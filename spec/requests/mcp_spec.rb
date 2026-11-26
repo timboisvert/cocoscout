@@ -56,6 +56,7 @@ RSpec.describe "MCP server", type: :request do
     expect(result["isError"]).to be(false), result.inspect
     expect(result["structuredContent"]["checkout_url"]).to include("/tickets/checkout/")
     expect(key.api_requests.last.path).to eq("/v1/checkouts")
+    expect(key.reload.last_used_at).to be_present
   end
 
   it "reports a tool's refusal as an error the tool can read" do

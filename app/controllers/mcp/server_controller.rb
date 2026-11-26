@@ -25,6 +25,7 @@ module Mcp
       key = ApiKey.authenticate(ActionController::HttpAuthentication::Token.token_and_options(request)&.first)
       return unauthorized unless key
 
+      key.touch_used!(request.remote_ip) # "Used 2 minutes ago" in Integrations
       message = JSON.parse(request.raw_post)
       return render(json: message.map { |m| answer(m, key) }.compact) if message.is_a?(Array)
 
