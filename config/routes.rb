@@ -22,6 +22,59 @@ Rails.application.routes.draw do
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
 
+  # The CocoScout API at api.cocoscout.com/v1 (plan: ~/.claude/plans/cocoscout-api.md).
+  # Reads for any key; writes for read-and-write keys. Everything is scoped to
+  # the key's organization (PublicApi::V1::BaseController).
+  constraints(SubdomainConstraint.new("api")) do
+    scope "v1", module: "public_api/v1", as: "public_api_v1", defaults: { format: :json } do
+      get "organization", to: "organization#show", as: :organization
+      resources :locations, only: %i[index show]
+      resources :productions, only: %i[index show create update]
+      resources :shows, only: %i[index show create update] do
+        member do
+          get :sales
+          post :cancel
+          put :sold_elsewhere
+          put :ticketing
+        end
+      end
+      resources :ticket_types, only: %i[create update destroy]
+      resources :orders, only: %i[index show create] do
+        member do
+          get :refund_quote
+          post :refunds
+          post :move
+        end
+      end
+      resources :tickets, only: %i[index show], param: :code do
+        member do
+          post :check_in
+          delete "check_in", action: :uncheck, as: :uncheck
+        end
+      end
+      resources :checkouts, only: %i[create show]
+      resources :comps, only: %i[create]
+      resources :passes, only: %i[index show]
+      resources :products, only: %i[index]
+      resources :discount_codes, only: %i[index show create update destroy]
+      resources :courses, only: %i[index show] do
+        member do
+          get :registrations
+          post :checkouts, action: :checkout
+        end
+      end
+      resources :mailing_lists, only: %i[index show]
+      resources :followers, only: %i[index show create] do
+        member { post :unsubscribe }
+      end
+      resources :webhook_endpoints, only: %i[index create destroy] do
+        member { post :test }
+      end
+    end
+    get "/", to: "public_api/v1/organization#home", defaults: { format: :json }
+    match "*path", to: "public_api/v1/organization#not_found", via: :all, defaults: { format: :json }
+  end
+
   # API (Hotwire Native mobile apps)
   namespace :api do
     namespace :v1 do

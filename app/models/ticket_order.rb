@@ -41,6 +41,8 @@ class TicketOrder < ApplicationRecord
   # The short link (cocoscout.com/t/CODE) that brought the buyer, if one did.
   belongs_to :short_link, optional: true
   belongs_to :user, optional: true
+  # Sold through the API (ApiKey), when it was.
+  belongs_to :api_key, optional: true
   # Who gave a comp from the show page.
   belongs_to :issued_by, class_name: "User", optional: true
   # The order these tickets were moved from (TicketOrderExchange).

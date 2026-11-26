@@ -87,7 +87,10 @@ Rails.application.configure do
   # only other inbound requests were credential scanners and ALB health checks.
   config.hosts = [
     "cocoscout.com",
-    "www.cocoscout.com"
+    "www.cocoscout.com",
+    # The API and the MCP server (plan: ~/.claude/plans/cocoscout-api.md).
+    "api.cocoscout.com",
+    "mcp.cocoscout.com"
   ]
 
   # Skip host authorization for the health check endpoint — the ALB health

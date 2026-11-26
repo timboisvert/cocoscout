@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+# Telling an organization's servers what happened (WebhookEndpoint). An event
+# is queued once per endpoint that wants it and delivered by
+# WebhookDeliveryJob, after the change that caused it commits.
+#
+#   Webhooks.publish(organization, "order.paid", { order: Api::Presenters.order(order) })
+#
+# Test keys never cause deliveries (nothing they do stays). Endpoints in test
+# mode only get "Send a test event" from the endpoint's page.
+module Webhooks
+  module_function
+
+  def publish(organization, event, data, mode: "live")
+    return if organization.nil? || Api::TestMode.on?
+    raise ArgumentError, "unknown webhook event #{event}" unless WebhookEndpoint::EVENTS.include?(event)
+
+    endpoints = organization.webhook_endpoints.enabled.where(mode: mode).select { |e| e.wants?(event) }
+    return if endpoints.empty?
+
+    uid = "evt_#{SecureRandom.base58(20)}"
+    payload = { id: uid, type: event, created_at: Time.current.iso8601, organization_id: organization.id, data: data }
+    endpoints.each do |endpoint|
+      delivery = endpoint.webhook_deliveries.create!(event: event, event_uid: uid, payload: payload, next_attempt_at: Time.current)
+      ActiveRecord.after_all_transactions_commit { WebhookDeliveryJob.perform_later(delivery.id) }
+    end
+  rescue StandardError => e
+    # A webhook must never break the sale or check-in that caused it.
+    Rails.error.report(e, context: { webhook_event: event, organization_id: organization&.id })
+    nil
+  end
+end

@@ -11,6 +11,8 @@ class CourseRegistration < ApplicationRecord
   belongs_to :course_offering
   belongs_to :person
   belongs_to :user, optional: true
+  # Started through the API (ApiKey), when it was.
+  belongs_to :api_key, optional: true
 
   has_one :production, through: :course_offering
 

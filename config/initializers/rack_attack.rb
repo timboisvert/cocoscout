@@ -19,7 +19,30 @@ class Rack::Attack
   # browsing a few headshot-heavy pages burned the whole 5-minute budget on
   # images and then 429'd on plain page loads.
   throttle("req/ip", limit: 300, period: 5.minutes) do |req|
-    req.ip unless req.path.start_with?("/assets", "/rails/active_storage")
+    req.ip unless req.path.start_with?("/assets", "/rails/active_storage") || api_host?(req)
+  end
+
+  # The API and the MCP server (plan: ~/.claude/plans/cocoscout-api.md) are
+  # counted per key: 120 requests a minute, 30 of them writes. A server
+  # syncing for a busy organization uses a sliver of that. The per-address
+  # ceiling here only catches floods without a key.
+  def self.api_host?(req)
+    req.host.to_s.start_with?("api.", "mcp.")
+  end
+
+  def self.api_key_bucket(req)
+    token = req.get_header("HTTP_AUTHORIZATION").to_s[/\ABearer\s+(\S+)/i, 1]
+    token.present? ? OpenSSL::Digest::SHA256.hexdigest(token)[0, 24] : nil
+  end
+
+  throttle("api/key", limit: 120, period: 1.minute) do |req|
+    api_key_bucket(req) if api_host?(req)
+  end
+  throttle("api/key/writes", limit: 30, period: 1.minute) do |req|
+    api_key_bucket(req) if req.host.to_s.start_with?("api.") && !req.get? && !req.head?
+  end
+  throttle("api/ip", limit: 600, period: 1.minute) do |req|
+    req.ip if api_host?(req)
   end
 
   # Auth endpoints: brute-force and bot-signup protection. The iOS app's
@@ -123,7 +146,17 @@ class Rack::Attack
     req.ip if req.path.start_with?("/rails/active_storage")
   end
 
-  self.throttled_responder = lambda do |_request|
+  self.throttled_responder = lambda do |request|
+    matched = request.env["rack.attack.matched"].to_s
+    if matched.start_with?("api/")
+      data = request.env["rack.attack.match_data"] || {}
+      period = data[:period].to_i.nonzero? || 60
+      retry_after = (period - (data[:epoch_time].to_i % period)).to_s
+      body = { error: { type: "slow_down", message: "Over #{data[:limit]} requests a minute for this key. Try again in #{retry_after} seconds." } }.to_json
+      next [ 429, { "Content-Type" => "application/json", "Retry-After" => retry_after, "RateLimit-Limit" => data[:limit].to_s,
+                    "RateLimit-Remaining" => "0", "RateLimit-Reset" => retry_after }, [ body ] ]
+    end
+
     [ 429, { "Content-Type" => "text/plain" }, [ "Too many requests. Slow down and try again shortly.\n" ] ]
   end
 end

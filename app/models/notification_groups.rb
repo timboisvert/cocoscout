@@ -43,6 +43,9 @@ module NotificationGroups
     # A new way into the account (SignIn::Connect; Tim, 2026-11-22): Apple or
     # Google connected. Its email always goes on its own, so no switch for it.
     Group.new("account", "Your account", "Apple or Google connected as a way to sign in.", :yours, true, nil, false, true, [], nil),
+    # The API (plan: ~/.claude/plans/cocoscout-api.md): a webhook that kept
+    # failing and was turned off, to whoever made it.
+    Group.new("integrations", "Connected tools and the API", "A webhook that kept failing and was turned off.", :yours, true, nil, false, true, [], nil),
     Group.new("platform", "New organizations and Pro", "An organization made, and an organization starting to pay for Pro. Superadmins only.", :platform, true, nil, false, true, [], nil)
   ].freeze
 

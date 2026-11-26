@@ -7,5 +7,8 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :show_change_batch
   # When the current day closes (DayClose), worked out once a request.
   attribute :day_closes
+  # The API key a request came in with (PublicApi), and whether it's a test
+  # key, whose writes are undone and whose emails and jobs never go out.
+  attribute :api_key, :api_dry_run
   delegate :user, to: :session, allow_nil: true
 end
