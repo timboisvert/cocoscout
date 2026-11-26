@@ -35,6 +35,8 @@ There are TWO levels of management pages:
 8. **V1.6 (was V1.5 until 2026-11-22): Integrations and imports.** A one-time mass import for organizations switching from Ticket Tailor or Eventbrite (events, orders, buyers, upcoming tickets that still scan at our door); Eventbrite kept in sync from one shared pool of seats; Square sales into show financials and Books; outside sellers such as discount sites; an open API and webhooks; website widgets, calendar feeds and search listings.
 9. **V1.7 (was V1.6 until 2026-11-22): Audience retention.** Patron records and donations (campaigns, thank-you letters, tax receipts), a buyer's own My tickets with wallet passes and transfers, buyer self-service date swaps, gift cards, and emails that bring people back (announcements, abandoned checkouts).
 
+**The CocoScout API (branch `api`, built 2026-11-25 to 26, not merged).** For a customer who wants to sell and track from their own tools. An organization API at api.cocoscout.com/v1 (Pro, keys per tool, read or read-and-write, live or test), webhooks, the MCP server at mcp.cocoscout.com for Claude, ChatGPT, and other tools that support MCP (with its sign-in at /oauth), the ticket card for organizations' own websites, cocoscout.com/developers with an open API reference, and "Connect your tools" on the marketing pages. Plan and build log: `~/.claude/plans/cocoscout-api.md`. Marketing talks about tools, never "AI" (Tim, 2026-11-25).
+
 Partner pages (landscape letter, one per release), written before the 2026-11-22 renumbering, so its 1.4, 1.5, and 1.6 are now 1.5, 1.6, and 1.7: https://claude.ai/artifact/CmapxyHabkThsMyQUjoLUh
 
 Ideas for 1.6 and 1.7, recorded to flesh out later: `~/.claude/plans/cocoscout-v1-6-integrations.md` and `~/.claude/plans/cocoscout-v1-7-audience-retention.md`.
@@ -42,7 +44,7 @@ Ideas for 1.6 and 1.7, recorded to flesh out later: `~/.claude/plans/cocoscout-v
 ### Branches (Tim, 2026-10-29; renumbered 2026-11-22)
 - **`main` stays free for bug fixes.** Fixes are committed to main and deployed from it, as today. No release work lands on main.
 - **Each release has its own branch**, cut from main: `v1.5` (advanced ticketing) now, later `v1.6` and `v1.7`. Two can be worked at once, depending on the cycles available. `v1.3` was merged and its branch and worktree removed on 2026-11-11; `v1.4` on 2026-11-22.
-- **Each release branch lives in its own worktree:** `.claude/worktrees/v1.5`. The shared checkout at `/Users/tim/Code/CocoScout` always stays on `main`, so Tim's localhost keeps serving main. To see a release, run its dev server from its worktree.
+- **Each release branch lives in its own worktree:** `.claude/worktrees/v1.5`. The API is on `api` in `.claude/worktrees/api` (test database 18). The shared checkout at `/Users/tim/Code/CocoScout` always stays on `main`, so Tim's localhost keeps serving main. To see a release, run its dev server from its worktree.
 - **When several sessions share a worktree or the main checkout**, commit by explicit path (`git commit -m "…" -- path1 path2`), never `git add` and then commit.
 - **Merge `main` into each release branch often**, so fixes reach it and the final merge is small.
 - **A release merges into `main`** when it's done and Tim says ship it, the way V1.1 did on 2026-10-28.
