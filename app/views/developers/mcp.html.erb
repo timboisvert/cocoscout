@@ -1,0 +1,160 @@
+<% content_for :title, "Claude, ChatGPT, and MCP: CocoScout for developers" %>
+<%= render layout: "developers/frame", locals: { active: :mcp } do %>
+  
+    <section class="w-full px-6 pt-16 pb-14 sm:pt-20 sm:pb-16 bg-slate-900 text-white">
+      <div class="max-w-6xl mx-auto grid lg:grid-cols-[1.1fr_1fr] gap-12 items-center">
+        <div>
+          <p class="text-pink-300 font-bold text-sm uppercase tracking-wide mb-4">MCP server</p>
+          <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold mb-5 coustard-regular leading-tight">Use CocoScout from Claude, ChatGPT, and other tools that support MCP.</h1>
+          <p class="text-lg sm:text-xl text-slate-300 leading-relaxed mb-6">If you already use one of these tools, connect it to CocoScout and work with your shows, tickets, courses, and followers there. No code, and no copying numbers between tabs.</p>
+          <div class="inline-flex items-center gap-3 rounded-xl bg-white/10 border border-white/15 px-4 py-3">
+            <span class="text-xs uppercase tracking-wide text-slate-400 font-semibold">Server</span>
+            <span class="font-mono text-pink-200">https://mcp.cocoscout.com</span>
+            <span class="text-xs font-semibold text-white bg-white/15 rounded px-2 py-1">Copy</span>
+          </div>
+          <p class="mt-4 text-sm text-slate-400">For Pro organizations. Owners and managers connect it.</p>
+        </div>
+        <div class="rounded-2xl bg-white text-slate-800 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
+            <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span></div>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-pink-50 text-pink-700 text-xs font-semibold px-2.5 py-1"><img src="/icon.png" class="w-4 h-4" alt="">CocoScout connected</span>
+          </div>
+          <div class="p-5 space-y-4 text-[15px] leading-relaxed">
+            <div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 text-white px-4 py-2.5">Compare November's ticket sales to October's, show by show.</div></div>
+            <div>
+              <div class="text-xs font-semibold text-slate-400 mb-1.5 flex items-center gap-1.5"><span class="inline-block w-1.5 h-1.5 rounded-full bg-pink-500"></span>Checked CocoScout · how_is_it_selling</div>
+              <div class="rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3">
+                <p class="mb-2">November is up 18%: 1,240 tickets against 1,051.</p>
+                <table class="w-full text-sm">
+                  <tr class="text-slate-500"><td>Show</td><td class="text-right">Oct</td><td class="text-right">Nov</td></tr>
+                  <tr class="border-t border-slate-200"><td>Late Night Sketch</td><td class="text-right">412</td><td class="text-right font-semibold">530</td></tr>
+                  <tr class="border-t border-slate-200"><td>Improv Jam</td><td class="text-right">388</td><td class="text-right font-semibold">401</td></tr>
+                  <tr class="border-t border-slate-200"><td>Stand-up Showcase</td><td class="text-right">251</td><td class="text-right font-semibold">309</td></tr>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Set up</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight">Connected in about a minute.</h2>
+        </div>
+        <div class="flex gap-2 mb-6 text-sm font-semibold">
+          <span class="px-4 py-2 rounded-full bg-pink-500 text-white">Claude</span>
+          <span class="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600">ChatGPT</span>
+          <span class="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600">Claude Code, Cursor, and others</span>
+        </div>
+        <div class="grid lg:grid-cols-3 gap-5">
+          <div class="rounded-2xl border border-slate-200 bg-white p-6">
+            <div class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center mb-4">1</div>
+            <h3 class="font-bold text-slate-900 text-lg mb-2">Add a connector</h3>
+            <p class="text-slate-600 text-sm leading-relaxed mb-4">In Claude, open Settings → Connectors and add a custom connector named CocoScout with this address.</p>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 font-mono text-sm text-slate-700">https://mcp.cocoscout.com</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6">
+            <div class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center mb-4">2</div>
+            <h3 class="font-bold text-slate-900 text-lg mb-2">Sign in to CocoScout</h3>
+            <p class="text-slate-600 text-sm leading-relaxed mb-4">A CocoScout window opens. Choose the organization and what the tool may do.</p>
+            <div class="rounded-xl border border-slate-200 overflow-hidden text-sm">
+              <div class="bg-gradient-to-r from-pink-500 to-pink-600 text-white font-semibold px-4 py-2.5">Connect Claude to CocoScout</div>
+              <div class="p-4 space-y-3">
+                <div class="rounded-lg border border-slate-200 px-3 py-2 flex justify-between"><span>The Basement</span><span class="text-slate-400">▾</span></div>
+                <label class="flex items-start gap-2"><span class="mt-1 w-3.5 h-3.5 rounded-full border-4 border-pink-500"></span><span><b>Read and write</b><span class="block text-xs text-slate-500">Check sales, issue comps, send checkout links, add followers</span></span></label>
+                <label class="flex items-start gap-2"><span class="mt-1 w-3.5 h-3.5 rounded-full border border-slate-300"></span><span><b>Read only</b><span class="block text-xs text-slate-500">Look, never change</span></span></label>
+                <div class="rounded-lg bg-pink-500 text-white text-center font-semibold py-2">Connect</div>
+              </div>
+            </div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6">
+            <div class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center mb-4">3</div>
+            <h3 class="font-bold text-slate-900 text-lg mb-2">Start talking</h3>
+            <p class="text-slate-600 text-sm leading-relaxed mb-4">Type what you want to know. The tool picks the right CocoScout tool on its own.</p>
+            <div class="space-y-2 text-sm">
+              <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">"Who's on tonight's guest list?"</div>
+              <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">"How many spots are left in Sketch 101?"</div>
+              <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">"Issue 4 comps for Saturday to the Daily Herald."</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-6 rounded-2xl bg-slate-900 text-slate-100 p-6 grid md:grid-cols-[1fr_1.3fr] gap-6 items-center">
+          <div><div class="font-semibold text-white mb-1">Using Claude Code, Cursor, or another tool with a config file?</div><p class="text-sm text-slate-400">Create an API key in Organization settings → Integrations and add it as a header. No sign-in window needed.</p></div>
+<pre class="text-[13px] leading-relaxed font-mono overflow-x-auto">{
+  <span class="text-pink-300">"mcpServers"</span>: {
+    <span class="text-pink-300">"cocoscout"</span>: {
+      <span class="text-pink-300">"url"</span>: <span class="text-emerald-200">"https://mcp.cocoscout.com"</span>,
+      <span class="text-pink-300">"headers"</span>: { <span class="text-pink-300">"Authorization"</span>: <span class="text-emerald-200">"Bearer cs_live_…"</span> }
+    }
+  }
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100 bg-white">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">What it can do</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight">What it can look up, and what it can do.</h2>
+        </div>
+        <div class="grid md:grid-cols-2 gap-5">
+          <div class="rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between"><span class="font-bold text-slate-900">Look things up</span><span class="text-xs font-semibold rounded-full bg-slate-200 text-slate-700 px-2.5 py-1">Read only and up</span></div>
+            <ul class="divide-y divide-slate-100 text-sm">
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">What's on sale, with prices and seats left</span><span class="font-mono text-slate-400">whats_on_sale</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">How a show, a run, or a month is selling</span><span class="font-mono text-slate-400">how_is_it_selling</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Tonight's guest list and check-ins</span><span class="font-mono text-slate-400">guest_list</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">An order, by buyer, email, or code</span><span class="font-mono text-slate-400">find_order</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Courses, spots left, and students</span><span class="font-mono text-slate-400">courses</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Followers, lists, and where they came from</span><span class="font-mono text-slate-400">followers</span></li>
+            </ul>
+          </div>
+          <div class="rounded-2xl border-2 border-pink-200 overflow-hidden">
+            <div class="px-6 py-4 bg-pink-50 border-b border-pink-100 flex items-center justify-between"><span class="font-bold text-slate-900">Get things done</span><span class="text-xs font-semibold rounded-full bg-pink-500 text-white px-2.5 py-1">Read and write</span></div>
+            <ul class="divide-y divide-slate-100 text-sm">
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Send a buyer a checkout link with seats held</span><span class="font-mono text-slate-400">checkout_link</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Issue comps, counted against the date's comps</span><span class="font-mono text-slate-400">issue_comps</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Make or change a discount code</span><span class="font-mono text-slate-400">discount_code</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Add someone to a mailing list</span><span class="font-mono text-slate-400">add_follower</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Check someone in at the door</span><span class="font-mono text-slate-400">check_in</span></li>
+              <li class="px-6 py-3 flex justify-between gap-4"><span class="text-slate-800">Add a date to a production and put it on sale</span><span class="font-mono text-slate-400">create_show</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Safe by design</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight">You stay in charge of what it can touch.</h2>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-2xl border border-slate-200 bg-white p-6"><div class="font-bold text-slate-900 coustard-regular mb-1">One organization</div><div class="text-sm text-slate-600 leading-relaxed">A connection sees the organization you chose and nothing else.</div></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6"><div class="font-bold text-slate-900 coustard-regular mb-1">Read only means read only</div><div class="text-sm text-slate-600 leading-relaxed">A read-only connection can't change a thing, whatever it's told.</div></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6"><div class="font-bold text-slate-900 coustard-regular mb-1">Its name on its work</div><div class="text-sm text-slate-600 leading-relaxed">Comps and codes it makes say "Claude (connected tool)" in CocoScout.</div></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6"><div class="font-bold text-slate-900 coustard-regular mb-1">No card numbers</div><div class="text-sm text-slate-600 leading-relaxed">Buyers always pay on CocoScout's own checkout, never inside the tool.</div></div>
+        </div>
+        <p class="mt-6 text-sm text-slate-500 max-w-3xl">Refunds, moving tickets, and canceling shows stay in CocoScout, where the refund policy and buyer notices are in front of you.</p>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-14 border-t border-slate-100 bg-gradient-to-br from-pink-50 via-white to-slate-50">
+      <div class="max-w-5xl mx-auto rounded-2xl border-2 border-pink-500 bg-white p-8 grid md:grid-cols-[1fr_auto] gap-6 items-center">
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1.5">Included with Pro</div>
+          <h3 class="text-2xl font-bold text-slate-900 coustard-regular mb-2">Connected tools come with Pro, at no extra charge.</h3>
+          <p class="text-slate-600">Connect as many as you like. On the free Producer plan, you'll see where to go Pro when you connect.</p>
+        </div>
+        <div class="flex flex-col gap-2">
+          <%= render "shared/button", text: "Go Pro", path: signup_path(intent: "producer", plan: "pro", interval: "year"), variant: "primary", size: "large" %>
+          <%= render "shared/button", text: "Compare plans", path: pricing_path, variant: "outline", size: "large" %>
+        </div>
+      </div>
+    </section>
+<% end %>

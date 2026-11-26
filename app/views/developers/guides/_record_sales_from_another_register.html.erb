@@ -1,0 +1,15 @@
+<p>Tickets your bar's register or another box office already took the money for can become real CocoScout tickets: they take seats, get QR codes the door scans, and can be emailed. No money moves through CocoScout, so there are no card fees, and nothing lands in your CocoScout balance.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Record the sale</h2>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">POST /v1/orders
+{
+  "paid": "elsewhere",
+  "show_id": 4812,
+  "tickets": [{ "ticket_type_id": 912, "quantity": 2 }],
+  "buyer": { "name": "Sam Reyes", "email": "sam@example.com" },
+  "email_tickets": true
+}</pre>
+<p>The order's <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">channel</code> is <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">elsewhere</code>. It shows on the guest list as Paid elsewhere.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Or record counts from another ticket site</h2>
+<p>When another site sold tickets and you only have the numbers, record them on the show the way you would on its page. They feed that site's row in Show Financials.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">PUT /v1/shows/4812/sold_elsewhere
+{ "source": "Hot Tix", "ticket_types": [{ "ticket_type_id": 912, "tickets": 6, "amount_cents": 9000 }] }</pre>

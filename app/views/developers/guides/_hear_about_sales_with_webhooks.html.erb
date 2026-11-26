@@ -1,0 +1,6 @@
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Add an address</h2>
+<p>In Organization settings → Integrations → Webhooks, add the https address of your server and choose the events it wants. Copy its signing secret.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Check each delivery</h2>
+<p>Verify the <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">CocoScout-Signature</code> header with your secret (see <%= link_to "Webhooks", developers_reference_path(topic: "webhooks"), class: "text-pink-600" %>), then answer 200.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Send a test event</h2>
+<p>The Webhooks page's Send a test event delivers a <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">ping</code> right away, and shows how it went under Recent deliveries.</p>

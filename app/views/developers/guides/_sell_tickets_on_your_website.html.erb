@@ -1,0 +1,32 @@
+<div class="flex flex-wrap gap-2 text-xs font-semibold"><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">5 minutes</span><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">No key for steps 1 and 2</span><span class="rounded-full bg-pink-100 text-pink-700 px-3 py-1">Pro</span></div>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Paste the card</h2>
+<p>Take a show's <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">embed_html</code> from the API, or write it yourself with your box office's address and the show's. The card uses the colors you set for your ticket pages.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">&lt;div data-cocoscout-tickets="the-basement"
+     data-event="late-night-sketch-dec-5-8pm"
+     data-view="card"&gt;&lt;/div&gt;
+&lt;script src="https://cocoscout.com/tickets/embed.js" async&gt;&lt;/script&gt;</pre>
+<div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-view="card"</span><span class="text-slate-600">One date, with quantities.</span></div>
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-view="button"</span><span class="text-slate-600">Just a "Buy tickets" button.</span></div>
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">no data-event</span><span class="text-slate-600">Your whole box office, every date.</span></div>
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-checkout="page"</span><span class="text-slate-600">Open checkout in a new tab on CocoScout instead of over your page.</span></div>
+</div>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Say thanks your way</h2>
+<p>When the buyer pays, your page gets a <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cocoscout:paid</code> event with the order code and ticket count. Buyer names and emails never pass through your page; read the order with the API if you need them. Closing the checkout sends <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cocoscout:closed</code>.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">document.addEventListener("cocoscout:paid", (event) =&gt; {
+  // { order_code: "K7Q2", tickets: 2 }
+  showThanks(`You're in! Order ${event.detail.order_code}.`);
+});</pre>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Or draw your own ticket picker</h2>
+<p>List the dates with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">GET /v1/shows?status=on_sale</code>, hold the seats from your server with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">POST /v1/checkouts</code>, and open that checkout over your page. Keep your key on your server; the checkout token is safe in the browser.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">// On your server
+const res = await fetch("https://api.cocoscout.com/v1/checkouts", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.COCOSCOUT_KEY}`,
+             "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+  body: JSON.stringify({ show_id: 4812, tickets: [{ ticket_type_id: 912, quantity: 2 }] })
+});
+const { checkout_token } = await res.json();
+
+// In the browser, with embed.js on the page
+CocoScout.checkout(checkout_token); // seats are held for 10 minutes</pre>

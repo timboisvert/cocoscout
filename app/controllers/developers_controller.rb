@@ -8,9 +8,18 @@ class DevelopersController < ApplicationController
 
   def index; end
   def mcp; end
-  def reference; end
+  # /developers/reference/:topic: a getting-started topic or a resource.
+  def reference
+    @topic = params[:topic].presence || "introduction"
+    @resource = ApiReference.resource(@topic)
+    raise ActionController::RoutingError, "No such topic" unless @resource || ApiReference.topic(@topic)
+  end
+
   def guides; end
-  def guide; end
+
+  def guide
+    @guide = ApiReference::GUIDES.find { |g| g[:slug] == params[:slug] } || raise(ActionController::RoutingError, "No such guide")
+  end
   def changelog; end
 
   def openapi

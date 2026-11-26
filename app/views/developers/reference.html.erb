@@ -1,0 +1,63 @@
+<% heading = @resource ? @resource.name : ApiReference.topic(@topic)[:name] %>
+<% content_for :title, "#{heading}: CocoScout API reference" %>
+<%
+  topics = ApiReference::TOPICS.map { |t| { label: t[:name], path: developers_reference_path(topic: t[:key]), active: t[:key] == @topic, group: "Getting started" } }
+  resources = ApiReference.resources.map { |r| { label: r.name, path: developers_reference_path(topic: r.key), active: r.key == @topic, group: "Resources" } }
+%>
+<%= render layout: "developers/frame", locals: { active: :reference } do %>
+  <div class="w-full bg-white">
+    <div class="max-w-[1440px] mx-auto md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+      <aside class="hidden md:block border-r border-slate-200 px-5 py-8 text-sm">
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">Getting started</div>
+        <ul class="space-y-0.5 mb-6">
+          <% topics.each do |t| %>
+            <li><%= link_to t[:label], t[:path], class: "block px-2 py-1 rounded-md #{t[:active] ? 'bg-pink-50 text-pink-700 font-semibold' : 'text-slate-600 hover:text-pink-600'}" %></li>
+          <% end %>
+        </ul>
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">Resources</div>
+        <ul class="space-y-0.5">
+          <% resources.each do |r| %>
+            <li><%= link_to r[:label], r[:path], class: "block px-2 py-1 rounded-md #{r[:active] ? 'bg-pink-50 text-pink-700 font-semibold' : 'text-slate-600 hover:text-pink-600'}" %></li>
+            <% if r[:active] %>
+              <ul class="ml-3 my-1 border-l border-slate-200 space-y-0.5">
+                <% @resource.endpoints.each do |endpoint| %>
+                  <li><a href="#<%= endpoint.anchor %>" class="flex items-center gap-2 pl-3 py-0.5 text-slate-600 hover:text-pink-600"><span class="font-mono text-[10px] font-bold <%= endpoint.method == 'GET' ? 'text-teal-700' : 'text-pink-700' %>"><%= endpoint.method == "DELETE" ? "DEL" : endpoint.method %></span><%= endpoint.title %></a></li>
+                <% end %>
+              </ul>
+            <% end %>
+          <% end %>
+        </ul>
+        <div class="mt-8 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600 space-y-2">
+          <div class="font-semibold text-slate-800">Machine-readable</div>
+          <%= link_to "/developers/openapi.json", developers_openapi_path, class: "block font-mono hover:text-pink-600" %>
+          <%= link_to "/developers/llms.txt", developers_llms_path, class: "block font-mono hover:text-pink-600" %>
+        </div>
+      </aside>
+
+      <div class="min-w-0">
+        <div class="px-4 sm:px-10 pt-6 md:pt-8 space-y-4">
+          <div class="md:hidden"><%= render "shared/section_picker", id: "reference-topics", sections: topics + resources, list_from: "md" %></div>
+          <div class="rounded-xl bg-pink-50 border border-pink-200 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-6">
+            <div class="flex items-start sm:items-center gap-3 text-sm text-slate-700">
+              <span class="inline-flex items-center rounded-full bg-pink-500 text-white text-xs font-bold px-2.5 py-1 flex-none">Pro</span>
+              <span>This reference is open to everyone. Calls need an API key, and keys come with Pro at no extra charge.</span>
+            </div>
+            <%= link_to "Compare plans →", pricing_path, class: "text-sm font-semibold text-pink-700 whitespace-nowrap" %>
+          </div>
+        </div>
+
+        <% if @resource %>
+          <%= render "developers/reference/resource", resource: @resource %>
+        <% else %>
+          <div class="px-4 sm:px-10 py-8 sm:py-10 max-w-3xl">
+            <div class="text-sm text-slate-400 mb-2">Getting started</div>
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular mb-5"><%= heading %></h1>
+            <div class="prose-reference space-y-4 text-slate-700 leading-relaxed">
+              <%= render "developers/reference/#{@topic.underscore}" %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

@@ -1,0 +1,18 @@
+<p>Every error has the same shape: a type your code can check, and a message a person can read.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">{
+  "error": {
+    "type": "cannot_sell",
+    "message": "Only 3 General tickets are left for Fri, Dec 5."
+  }
+}</pre>
+<div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
+  <% [ [ "400", "missing_parameter, bad_parameter, bad_json, bad_cursor", "Something in the request needs fixing; the message says what." ],
+       [ "401", "missing_key, bad_key", "No key, a mistyped one, or a revoked one." ],
+       [ "403", "pro_required, read_only_key", "The organization isn't on Pro, or the key can only read." ],
+       [ "404", "not_found, no_such_endpoint", "Nothing with that ID belongs to your organization, or no such path." ],
+       [ "409", "cancel_in_cocoscout, in_progress", "Do it in CocoScout, or the same Idempotency-Key is still being handled." ],
+       [ "422", "cannot_sell, cannot_comp, cannot_refund, cannot_move, invalid", "CocoScout couldn't do it, and says why." ],
+       [ "429", "slow_down", "Over the rate limit. Retry-After says when to try again." ] ].each do |status, types, words| %>
+    <div class="py-3 grid sm:grid-cols-[60px_260px_1fr] gap-1 sm:gap-4"><div class="font-mono font-semibold text-slate-900"><%= status %></div><div class="font-mono text-slate-700 text-xs pt-0.5"><%= types %></div><div class="text-slate-600"><%= words %></div></div>
+  <% end %>
+</div>

@@ -1,0 +1,7 @@
+<p>Any scanner can check people in: send the code from the ticket's QR, and get the same answer the door phone would.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">POST /v1/tickets/T9XK2M/check_in
+
+{ "result": "admitted", "message": "Admitted — General", "ticket": { … } }</pre>
+<p>The result is <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">admitted</code>, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">already</code> (with when), <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">wrong_show</code>, or <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">not_valid</code> (refunded or moved). Only <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">admitted</code> is a 200; the rest are 422 so a scanner can show red.</p>
+<p>A QR holds the ticket's page address, like <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">https://cocoscout.com/tickets/v/T9XK2M</code>; send the last part. To take one back, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">DELETE /v1/tickets/T9XK2M/check_in</code>.</p>
+<p>For the night's guest list, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">GET /v1/tickets?show_id=4812</code>, and add a webhook for <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">ticket.checked_in</code> to hear about every scan, yours or the door phone's.</p>

@@ -1,0 +1,7 @@
+<p>Lists come 50 at a time, up to 200 with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">limit</code>. When <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">has_more</code> is true, pass <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">next</code> as <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">after</code> for the next page.</p>
+<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">GET /v1/orders?limit=200
+{ "data": [ … ], "has_more": true, "next": "WzEyMzQ1XQ" }
+
+GET /v1/orders?limit=200&after=WzEyMzQ1XQ
+{ "data": [ … ], "has_more": false, "next": null }</pre>
+<p>To keep a copy in sync, pass <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">updated_since</code> with the time of your last sync. Shows, orders, tickets, and followers all take it. Or let <%= link_to "webhooks", developers_reference_path(topic: "webhooks"), class: "text-pink-600" %> tell you as things change.</p>

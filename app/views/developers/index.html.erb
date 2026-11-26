@@ -1,0 +1,184 @@
+<% content_for :title, "CocoScout for developers" %>
+<%= render layout: "developers/frame", locals: { active: :overview } do %>
+  
+
+    <section class="w-full px-6 pt-16 pb-16 sm:pt-20 sm:pb-20 bg-gradient-to-br from-pink-50 via-white to-slate-50">
+      <div class="max-w-6xl mx-auto grid lg:grid-cols-2 gap-12 items-center">
+        <div>
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-4">CocoScout for developers</p>
+          <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 mb-5 coustard-regular leading-tight">Build on CocoScout.</h1>
+          <p class="text-lg sm:text-xl text-slate-600 leading-relaxed mb-8">Connect your website, your spreadsheets, your register, and tools like Claude and ChatGPT to your shows, tickets, courses, and mailing lists. One simple API, webhooks when something sells, and an MCP server. Included with Pro.</p>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <%= render "shared/button", text: "Read the API reference", path: developers_reference_path, variant: "primary", size: "large" %>
+            <%= render "shared/button", text: "Sell on your website", path: developers_guide_path("sell-tickets-on-your-website"), variant: "outline", size: "large" %>
+          </div>
+          <p class="mt-5 text-sm text-slate-500">The reference is open to everyone, no account needed.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900 text-slate-100 shadow-2xl overflow-hidden">
+          <div class="flex items-center gap-4 px-5 py-3 border-b border-white/10 text-xs font-mono">
+            <span class="text-pink-300">curl</span><span class="text-slate-500">JavaScript</span><span class="text-slate-500">Python</span><span class="text-slate-500">Ruby</span>
+          </div>
+<pre class="p-5 text-[13px] leading-relaxed overflow-x-auto font-mono"><span class="text-slate-400"># What's on sale in December</span>
+curl https://api.cocoscout.com/v1/shows?from=2026-12-01 \
+  -H <span class="text-emerald-200">"Authorization: Bearer cs_live_8f2k…"</span>
+
+{
+  <span class="text-pink-300">"data"</span>: [{
+    <span class="text-pink-300">"id"</span>: <span class="text-amber-200">4812</span>,
+    <span class="text-pink-300">"production"</span>: { <span class="text-pink-300">"name"</span>: <span class="text-emerald-200">"Late Night Sketch"</span> },
+    <span class="text-pink-300">"starts_at"</span>: <span class="text-emerald-200">"2026-12-05T20:00:00-06:00"</span>,
+    <span class="text-pink-300">"status"</span>: <span class="text-emerald-200">"on_sale"</span>,
+    <span class="text-pink-300">"seats_left"</span>: <span class="text-amber-200">18</span>,
+    <span class="text-pink-300">"ticket_types"</span>: [
+      { <span class="text-pink-300">"name"</span>: <span class="text-emerald-200">"General"</span>, <span class="text-pink-300">"all_in_cents"</span>: <span class="text-amber-200">2350</span>,
+        <span class="text-pink-300">"seats_left"</span>: <span class="text-amber-200">10</span> }
+    ]
+  }],
+  <span class="text-pink-300">"has_more"</span>: <span class="text-amber-200">false</span>
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Three ways in</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight">Start with one line. Go as far as you like.</h2>
+        </div>
+        <div class="grid gap-5 md:grid-cols-3">
+          <div class="rounded-2xl border-2 border-pink-500 bg-white p-7 flex flex-col">
+            <div class="w-11 h-11 rounded-xl bg-pink-100 text-pink-500 flex items-center justify-center mb-4"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z"/></svg></div>
+            <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1">No code</div>
+            <h3 class="text-xl font-bold text-slate-900 mb-2">Claude and ChatGPT</h3>
+            <p class="text-slate-600 leading-relaxed mb-5 flex-1">Add CocoScout to Claude, ChatGPT, or any tool that supports MCP, then type what you want to know or do.</p>
+            <a href="<%= developers_mcp_path %>" class="text-pink-600 font-semibold">Set it up →</a>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-7 flex flex-col">
+            <div class="w-11 h-11 rounded-xl bg-pink-100 text-pink-500 flex items-center justify-center mb-4"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"/></svg></div>
+            <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">One line of HTML</div>
+            <h3 class="text-xl font-bold text-slate-900 mb-2">Your website</h3>
+            <p class="text-slate-600 leading-relaxed mb-5 flex-1">Paste a ticket card or your whole box office into any site. Checkout opens over your page, so buyers never leave.</p>
+            <a href="<%= developers_guide_path("sell-tickets-on-your-website") %>" class="text-pink-600 font-semibold">Sell on your website →</a>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-7 flex flex-col">
+            <div class="w-11 h-11 rounded-xl bg-pink-100 text-pink-500 flex items-center justify-center mb-4"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg></div>
+            <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">For developers</div>
+            <h3 class="text-xl font-bold text-slate-900 mb-2">The API</h3>
+            <p class="text-slate-600 leading-relaxed mb-5 flex-1">A small REST API with keys, webhooks, and test keys. Read everything, sell tickets, check people in, and add followers.</p>
+            <a href="<%= developers_reference_path %>" class="text-pink-600 font-semibold">API reference →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-24 bg-slate-900 text-white">
+      <div class="max-w-6xl mx-auto grid lg:grid-cols-2 gap-12 items-start">
+        <div>
+          <p class="text-pink-300 font-bold text-sm uppercase tracking-wide mb-3">MCP server</p>
+          <h2 class="text-3xl sm:text-5xl font-bold coustard-regular leading-tight mb-5">Use CocoScout from Claude or ChatGPT.</h2>
+          <p class="text-lg text-slate-300 leading-relaxed mb-8">For people who already use Claude, ChatGPT, or another tool that supports MCP. Add CocoScout once and the tool answers from your real numbers and, if you let it, takes care of small jobs.</p>
+          <ol class="space-y-5">
+            <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">1</span><div><div class="font-semibold text-white">Add CocoScout to the tool</div><div class="text-slate-400 text-sm mt-0.5">In Claude or ChatGPT, add a connector with <span class="font-mono text-pink-200">https://mcp.cocoscout.com</span>.</div></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">2</span><div><div class="font-semibold text-white">Sign in and choose your organization</div><div class="text-slate-400 text-sm mt-0.5">Pick "Read only" or "Read and write." You can disconnect it from Organization settings any time.</div></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">3</span><div><div class="font-semibold text-white">Talk to it</div><div class="text-slate-400 text-sm mt-0.5">Answers come from CocoScout, and anything it changes shows up in CocoScout with the tool's name on it.</div></div></li>
+          </ol>
+        </div>
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Things to try</div>
+          <div class="grid gap-3">
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"How many people are coming to tonight's show, and how many have checked in?"</div>
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"Compare this month's ticket sales to last month's, show by show."</div>
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"Which students signed up for Sketch 101 but haven't come to a show yet?"</div>
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"Make a 20% code for the Late Night Sketch run, good for 30 uses."</div>
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"Send Jordan a checkout link for two Front row seats on Saturday."</div>
+            <div class="rounded-xl bg-white/5 border border-white/10 px-5 py-4 text-slate-100">"Who followed us this week, and where did they come from?"</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100 bg-white">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">What organizations build</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight">Small tools that save a night's work.</h2>
+        </div>
+        <div class="grid gap-5 sm:grid-cols-2">
+          <div class="rounded-2xl border border-slate-200 p-6 grid grid-cols-[1fr_auto] gap-5 items-start">
+            <div><h3 class="font-bold text-slate-900 text-lg mb-1">Sell on your own website</h3><p class="text-slate-600 text-sm leading-relaxed">Your dates and prices drawn from the API in your site's own design, with checkout opening on top.</p><p class="mt-3 text-xs font-mono text-slate-400">GET /shows · POST /checkouts</p></div>
+            <div class="w-28 rounded-lg border border-slate-200 bg-[#f9f9f7] p-2 space-y-1.5"><div class="h-2 rounded bg-slate-300 w-16"></div><div class="h-2 rounded bg-slate-200 w-20"></div><div class="h-5 rounded bg-pink-500"></div></div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 p-6 grid grid-cols-[1fr_auto] gap-5 items-start">
+            <div><h3 class="font-bold text-slate-900 text-lg mb-1">A nightly sales spreadsheet</h3><p class="text-slate-600 text-sm leading-relaxed">Every show's sold, comped, and checked-in counts in the sheet the owners already live in, updated every morning.</p><p class="mt-3 text-xs font-mono text-slate-400">GET /shows/{id}/sales</p></div>
+            <div class="w-28 grid grid-cols-3 gap-0.5 rounded-lg border border-slate-200 bg-white p-1.5"><div class="h-2.5 bg-green-100"></div><div class="h-2.5 bg-green-100"></div><div class="h-2.5 bg-green-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div><div class="h-2.5 bg-slate-100"></div></div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 p-6 grid grid-cols-[1fr_auto] gap-5 items-start">
+            <div><h3 class="font-bold text-slate-900 text-lg mb-1">Followers from everywhere</h3><p class="text-slate-600 text-sm leading-relaxed">Sign-ups from your website form, your bar's guest Wi-Fi, or a newsletter tool, onto your CocoScout mailing list. Unsubscribes are always honored.</p><p class="mt-3 text-xs font-mono text-slate-400">POST /followers · follower.unsubscribed</p></div>
+            <div class="w-28 rounded-lg border border-slate-200 bg-white p-2 space-y-1.5"><div class="h-4 rounded border border-slate-200"></div><div class="h-4 rounded bg-slate-900"></div></div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 p-6 grid grid-cols-[1fr_auto] gap-5 items-start">
+            <div><h3 class="font-bold text-slate-900 text-lg mb-1">Your bar's register at the door</h3><p class="text-slate-600 text-sm leading-relaxed">Tickets rung up on another register become real tickets with QR codes, counted under their own source in Show Financials.</p><p class="mt-3 text-xs font-mono text-slate-400">POST /orders · paid: "elsewhere"</p></div>
+            <div class="w-28 rounded-lg border border-slate-200 bg-white p-2 flex items-center justify-center"><div class="grid grid-cols-4 gap-0.5"><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-white"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-slate-900"></div><div class="w-2.5 h-2.5 bg-slate-900"></div></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-3xl mb-10">
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">The API at a glance</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-4">Shows, tickets, courses, and followers.</h2>
+          <p class="text-lg text-slate-600 leading-relaxed">Plain JSON over HTTPS, one key per tool, and money in whole cents. If you've used any modern API, you already know how this one works.</p>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><div class="font-bold text-slate-900 mb-2">Shows</div><ul class="space-y-1 text-sm font-mono text-slate-600"><li><span class="text-teal-700 font-semibold">GET</span> /productions</li><li><span class="text-teal-700 font-semibold">GET</span> /shows</li><li><span class="text-teal-700 font-semibold">GET</span> /shows/{id}/sales</li><li><span class="text-pink-700 font-semibold">POST</span> /shows</li></ul></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><div class="font-bold text-slate-900 mb-2">Box office</div><ul class="space-y-1 text-sm font-mono text-slate-600"><li><span class="text-teal-700 font-semibold">GET</span> /orders</li><li><span class="text-pink-700 font-semibold">POST</span> /checkouts</li><li><span class="text-pink-700 font-semibold">POST</span> /comps</li><li><span class="text-pink-700 font-semibold">POST</span> /tickets/{code}/check_in</li></ul></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><div class="font-bold text-slate-900 mb-2">Courses</div><ul class="space-y-1 text-sm font-mono text-slate-600"><li><span class="text-teal-700 font-semibold">GET</span> /courses</li><li><span class="text-teal-700 font-semibold">GET</span> /courses/{id}/registrations</li><li><span class="text-pink-700 font-semibold">POST</span> /courses/{id}/checkouts</li></ul></div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-5"><div class="font-bold text-slate-900 mb-2">Mailing lists</div><ul class="space-y-1 text-sm font-mono text-slate-600"><li><span class="text-teal-700 font-semibold">GET</span> /mailing_lists</li><li><span class="text-teal-700 font-semibold">GET</span> /followers</li><li><span class="text-pink-700 font-semibold">POST</span> /followers</li></ul></div>
+        </div>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+          <div class="rounded-2xl bg-white border border-slate-200 p-5"><div class="font-semibold text-slate-900">Webhooks</div><div class="text-slate-600 mt-1">order.paid, ticket.checked_in, follower.added, and more, signed and retried for three days.</div></div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-5"><div class="font-semibold text-slate-900">Safe to retry</div><div class="text-slate-600 mt-1">Send an Idempotency-Key with any write and a retried sale never sells twice.</div></div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-5"><div class="font-semibold text-slate-900">Test keys</div><div class="text-slate-600 mt-1">A sandbox copy of your organization with sample shows and test cards.</div></div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-5"><div class="font-semibold text-slate-900">Generous limits</div><div class="text-slate-600 mt-1">120 reads and 30 writes a minute per key. Most organizations use a sliver of it.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100 bg-gradient-to-br from-pink-50 via-white to-slate-50">
+      <div class="max-w-5xl mx-auto grid md:grid-cols-[1.3fr_1fr] gap-8 items-center">
+        <div>
+          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Included with Pro</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-4">No developer plan. No extra charge.</h2>
+          <p class="text-lg text-slate-600 leading-relaxed mb-4">Everything on this page comes with Pro. Tickets sold from your website, the API, or a connected tool cost what they cost anywhere in CocoScout: 50¢ a ticket.</p>
+          <p class="text-slate-600 leading-relaxed">Not on Pro yet? Read the whole reference first; it's open to everyone. Your keys and test keys work the moment you go Pro.</p>
+        </div>
+        <div class="border-2 border-pink-500 rounded-2xl p-7 bg-white shadow-lg">
+          <div class="text-xl font-bold text-slate-900">Pro</div>
+          <div class="mt-1 text-4xl font-bold text-slate-900">$29<span class="text-base font-medium text-slate-500">/mo</span></div>
+          <div class="text-xs text-slate-500 mt-0.5">or $299/year</div>
+          <ul class="mt-5 space-y-2 text-sm text-slate-700">
+            <li class="flex gap-2"><span class="text-pink-500"><svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>Claude, ChatGPT, and other tools that support MCP</li>
+            <li class="flex gap-2"><span class="text-pink-500"><svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>API keys for every tool you use</li>
+            <li class="flex gap-2"><span class="text-pink-500"><svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>Webhooks and test keys</li>
+            <li class="flex gap-2"><span class="text-pink-500"><svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>Checkout card for your website</li>
+            <li class="flex gap-2"><span class="text-pink-500"><svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>Plus everything else in Pro</li>
+          </ul>
+          <div class="mt-6"><%= render "shared/button", text: "Go Pro", path: signup_path(intent: "producer", plan: "pro", interval: "year"), variant: "primary", size: "large", classes: "w-full justify-center" %></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="w-full bg-pink-500 text-white px-6 py-16">
+      <div class="max-w-4xl mx-auto text-center">
+        <h2 class="text-3xl sm:text-4xl coustard-regular mb-3">Connect CocoScout to everything else you use.</h2>
+        <p class="text-pink-100 text-lg mb-8 max-w-2xl mx-auto">Put a ticket card on your website today. It takes about a minute.</p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+          <a href="<%= developers_guide_path("sell-tickets-on-your-website") %>" class="inline-flex justify-center items-center px-8 py-3 rounded bg-white text-pink-700 font-semibold">Sell on your website</a>
+          <a href="<%= developers_reference_path %>" class="inline-flex justify-center items-center px-8 py-3 rounded border border-white/70 text-white font-medium">Read the API reference</a>
+        </div>
+      </div>
+    </section>
+<% end %>
