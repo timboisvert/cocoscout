@@ -1,8 +1,11 @@
 <p>Every request carries a key in the Authorization header. A key belongs to one organization and reaches only that organization's things.</p>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">Authorization: Bearer cs_live_8f2k…</pre>
+<%= render "developers/code", lang: "http", label: "Header", code: <<~'CODE'
+Authorization: Bearer cs_live_8f2k…
+CODE
+%>
 <ul class="list-disc pl-5 space-y-2">
   <li><strong>Owners and managers</strong> create keys in Organization settings → Integrations. Make one for each tool, so you can see what each did and revoke one without touching the others.</li>
-  <li><strong>Read only</strong> keys look; <strong>read and write</strong> keys also sell, comp, check in, and add followers. A read-only key gets <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">403 read_only_key</code> on a write.</li>
+  <li><strong>Read-only</strong> keys look; <strong>read and write</strong> keys also sell, comp, check in, and add followers. A read-only key gets <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">403 read_only_key</code> on a write.</li>
   <li><strong>Keys come with Pro</strong>, at no extra charge. When an organization isn't on Pro, its keys get <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">403 pro_required</code> until it is. Nothing is deleted.</li>
   <li>A key is shown once, when it's made. CocoScout keeps only a fingerprint of it. If one is lost, revoke it and create another.</li>
   <li>Keep keys on your server. Never put one in a web page; for checkouts in the browser, use the checkout's <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">checkout_token</code>.</li>

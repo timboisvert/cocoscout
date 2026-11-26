@@ -2,7 +2,8 @@
 <div class="flex flex-wrap gap-2">
   <% WebhookEndpoint::EVENTS.each do |event| %><span class="font-mono text-xs rounded bg-slate-100 px-2 py-1 text-slate-800"><%= event %></span><% end %>
 </div>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">POST https://example.com/cocoscout
+<%= render "developers/code", lang: "http", label: "What your server receives", code: <<~'CODE'
+POST https://example.com/cocoscout
 CocoScout-Signature: t=1764600400,v1=5f2b…
 
 {
@@ -11,14 +12,18 @@ CocoScout-Signature: t=1764600400,v1=5f2b…
   "created_at": "2026-12-01T14:06:40-06:00",
   "organization_id": 3,
   "data": { "order": { "code": "K7Q2", "total_cents": 4150, … } }
-}</pre>
+}
+CODE
+%>
 <h2 class="text-xl font-bold text-slate-900 pt-4">Checking the signature</h2>
 <p><code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">v1</code> is HMAC-SHA256 of <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">"&lt;t&gt;.&lt;raw body&gt;"</code> with the endpoint's signing secret. Compute it, compare, and reject a <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">t</code> more than five minutes old.</p>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">// Node.js
+<%= render "developers/code", lang: "js", label: "Node.js", code: <<~'CODE'
 const [t, v1] = header.split(",").map(p => p.split("=")[1]);
 const expected = crypto.createHmac("sha256", SECRET).update(`${t}.${rawBody}`).digest("hex");
 const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1)) &&
-           Math.abs(Date.now() / 1000 - Number(t)) < 300;</pre>
+           Math.abs(Date.now() / 1000 - Number(t)) < 300;
+CODE
+%>
 <ul class="list-disc pl-5 space-y-2">
   <li>Answer with any 2xx within ten seconds. Anything else is tried again for about three days.</li>
   <li>After 50 failures in a row the webhook is turned off, and whoever made it gets a notification. Turn it back on from the Webhooks page.</li>

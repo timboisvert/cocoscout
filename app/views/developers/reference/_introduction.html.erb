@@ -1,8 +1,11 @@
 <p>The CocoScout API gives your own tools what your box office, courses, and mailing lists hold: shows and what's on sale, orders and tickets, courses and students, followers. With a read-and-write key it sells tickets, issues comps, checks people in, and adds followers. It's plain JSON over HTTPS.</p>
 <h2 class="text-xl font-bold text-slate-900 pt-4">Your first call</h2>
 <p>Create a key in CocoScout under Organization settings → Integrations, then:</p>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">curl https://api.cocoscout.com/v1/organization \
-  -H "Authorization: Bearer cs_live_…"</pre>
+<%= render "developers/code", lang: "shell", code: <<~'CODE'
+curl https://api.cocoscout.com/v1/organization \
+  -H "Authorization: Bearer cs_live_…"
+CODE
+%>
 <h2 class="text-xl font-bold text-slate-900 pt-4">How it's shaped</h2>
 <ul class="list-disc pl-5 space-y-2">
   <li>Money is whole cents, always named: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">price_cents: 2000</code>.</li>

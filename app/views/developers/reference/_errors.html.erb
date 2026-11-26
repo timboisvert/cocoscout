@@ -1,10 +1,13 @@
 <p>Every error has the same shape: a type your code can check, and a message a person can read.</p>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">{
+<%= render "developers/code", lang: "json", label: "Error", code: <<~'CODE'
+{
   "error": {
     "type": "cannot_sell",
     "message": "Only 3 General tickets are left for Fri, Dec 5."
   }
-}</pre>
+}
+CODE
+%>
 <div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
   <% [ [ "400", "missing_parameter, bad_parameter, bad_json, bad_cursor", "Something in the request needs fixing; the message says what." ],
        [ "401", "missing_key, bad_key", "No key, a mistyped one, or a revoked one." ],

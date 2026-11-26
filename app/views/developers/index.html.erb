@@ -14,28 +14,28 @@
           </div>
           <p class="mt-5 text-sm text-slate-500">The reference is open to everyone, no account needed.</p>
         </div>
-        <div class="rounded-2xl bg-slate-900 text-slate-100 shadow-2xl overflow-hidden">
-          <div class="flex items-center gap-4 px-5 py-3 border-b border-white/10 text-xs font-mono">
-            <span class="text-pink-300">curl</span><span class="text-slate-500">JavaScript</span><span class="text-slate-500">Python</span><span class="text-slate-500">Ruby</span>
-          </div>
-<pre class="p-5 text-[13px] leading-relaxed overflow-x-auto font-mono"><span class="text-slate-400"># What's on sale in December</span>
-curl https://api.cocoscout.com/v1/shows?from=2026-12-01 \
-  -H <span class="text-emerald-200">"Authorization: Bearer cs_live_8f2k…"</span>
-
+        <div class="min-w-0 space-y-3">
+<%= render "developers/code", lang: "shell", label: "What's on sale in December", frame: "shadow-2xl", code: <<~'CODE'
+curl "https://api.cocoscout.com/v1/shows?from=2026-12-01" \
+  -H "Authorization: Bearer cs_live_8f2k…"
+CODE
+%>
+<%= render "developers/code", lang: "json", label: "Response", meta: "200", frame: "shadow-2xl", code: <<~'CODE'
 {
-  <span class="text-pink-300">"data"</span>: [{
-    <span class="text-pink-300">"id"</span>: <span class="text-amber-200">4812</span>,
-    <span class="text-pink-300">"production"</span>: { <span class="text-pink-300">"name"</span>: <span class="text-emerald-200">"Late Night Sketch"</span> },
-    <span class="text-pink-300">"starts_at"</span>: <span class="text-emerald-200">"2026-12-05T20:00:00-06:00"</span>,
-    <span class="text-pink-300">"status"</span>: <span class="text-emerald-200">"on_sale"</span>,
-    <span class="text-pink-300">"seats_left"</span>: <span class="text-amber-200">18</span>,
-    <span class="text-pink-300">"ticket_types"</span>: [
-      { <span class="text-pink-300">"name"</span>: <span class="text-emerald-200">"General"</span>, <span class="text-pink-300">"all_in_cents"</span>: <span class="text-amber-200">2350</span>,
-        <span class="text-pink-300">"seats_left"</span>: <span class="text-amber-200">10</span> }
+  "data": [{
+    "id": 4812,
+    "production": { "name": "Late Night Sketch" },
+    "starts_at": "2026-12-05T20:00:00-06:00",
+    "status": "on_sale",
+    "seats_left": 18,
+    "ticket_types": [
+      { "name": "General", "all_in_cents": 2350, "seats_left": 10 }
     ]
   }],
-  <span class="text-pink-300">"has_more"</span>: <span class="text-amber-200">false</span>
-}</pre>
+  "has_more": false
+}
+CODE
+%>
         </div>
       </div>
     </section>
@@ -80,7 +80,7 @@ curl https://api.cocoscout.com/v1/shows?from=2026-12-01 \
           <p class="text-lg text-slate-300 leading-relaxed mb-8">For people who already use Claude, ChatGPT, or another tool that supports MCP. Add CocoScout once and the tool answers from your real numbers and, if you let it, takes care of small jobs.</p>
           <ol class="space-y-5">
             <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">1</span><div><div class="font-semibold text-white">Add CocoScout to the tool</div><div class="text-slate-400 text-sm mt-0.5">In Claude or ChatGPT, add a connector with <span class="font-mono text-pink-200">https://mcp.cocoscout.com</span>.</div></div></li>
-            <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">2</span><div><div class="font-semibold text-white">Sign in and choose your organization</div><div class="text-slate-400 text-sm mt-0.5">Pick "Read only" or "Read and write." You can disconnect it from Organization settings any time.</div></div></li>
+            <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">2</span><div><div class="font-semibold text-white">Sign in and choose your organization</div><div class="text-slate-400 text-sm mt-0.5">Pick "Read-only" or "Read and write." You can disconnect it from Organization settings any time.</div></div></li>
             <li class="flex gap-4"><span class="w-8 h-8 rounded-full bg-pink-500 text-white font-bold flex items-center justify-center flex-shrink-0">3</span><div><div class="font-semibold text-white">Talk to it</div><div class="text-slate-400 text-sm mt-0.5">Answers come from CocoScout, and anything it changes shows up in CocoScout with the tool's name on it.</div></div></li>
           </ol>
         </div>

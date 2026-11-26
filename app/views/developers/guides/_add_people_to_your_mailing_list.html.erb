@@ -1,11 +1,17 @@
 <p>Sign-ups from your website's form, your bar's guest Wi-Fi, or another tool can land on your CocoScout lists. Someone who unsubscribed is never added back, and a bounced address never gets email.</p>
 <h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Add them</h2>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">POST /v1/followers
+<%= render "developers/code", lang: "http", label: "Request and response", code: <<~'CODE'
+POST /v1/followers
 { "email": "pat@example.com", "name": "Pat Kim" }
 
-{ "follower": { … }, "lists": [{ "mailing_list_id": 2, "result": "added" }] }</pre>
+{ "follower": { … }, "lists": [{ "mailing_list_id": 2, "result": "added" }] }
+CODE
+%>
 <p>Without <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">mailing_list_ids</code>, they go on your main list. Each list says <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">added</code>, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">already</code>, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">unsubscribed</code>, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">suppressed</code>, or <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">invalid</code>.</p>
 <h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Honor unsubscribes from elsewhere</h2>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">POST /v1/followers/4410/unsubscribe</pre>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+POST /v1/followers/4410/unsubscribe
+CODE
+%>
 <h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Keep another tool in step</h2>
 <p>Add a webhook for <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">follower.added</code> and <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">follower.unsubscribed</code> to hear about changes made in CocoScout, at checkout, or from an email's unsubscribe link.</p>

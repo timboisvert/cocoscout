@@ -90,7 +90,7 @@ module PublicApi
       def require_write!
         return if current_key.write?
 
-        raise Error.new("read_only_key", "This key is read only. Create a read-and-write key in Organization settings → Integrations to make changes.",
+        raise Error.new("read_only_key", "This key is read-only. Create a read-and-write key in Organization settings → Integrations to make changes.",
                         status: :forbidden)
       end
 

@@ -1,8 +1,11 @@
 <p>Networks fail, and tools retry. Send an <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">Idempotency-Key</code> with every write, and a retried request gets the first answer back instead of selling twice.</p>
-<pre class="rounded-2xl bg-slate-900 text-slate-100 p-5 text-[12.5px] leading-relaxed font-mono overflow-x-auto">curl -X POST https://api.cocoscout.com/v1/checkouts \
+<%= render "developers/code", lang: "shell", code: <<~'CODE'
+curl -X POST https://api.cocoscout.com/v1/checkouts \
   -H "Authorization: Bearer cs_live_…" \
   -H "Idempotency-Key: 5c1e9a2b-…" \
-  -d '{ "show_id": 4812, "tickets": [{ "ticket_type_id": 912, "quantity": 2 }] }'</pre>
+  -d '{ "show_id": 4812, "tickets": [{ "ticket_type_id": 912, "quantity": 2 }] }'
+CODE
+%>
 <ul class="list-disc pl-5 space-y-2">
   <li>Use a new random value (a UUID) for each new action, and the same value when retrying it.</li>
   <li>A key is remembered for a day. A replayed answer carries <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">Idempotent-Replayed: true</code>.</li>

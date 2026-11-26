@@ -314,8 +314,8 @@ module ApiReference
     if endpoint.body.any?
       sample = endpoint.body.select(&:required).to_h { |field| [ field.name.split(/[ ,]/).first, sample_value(field) ] }
       lines[-1] += " \\"
-      lines << %(  -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" \\)
-      lines << "  -d '#{JSON.generate(sample)}'"
+      lines << %(  -H "Content-Type: application/json" \\) << %(  -H "Idempotency-Key: $(uuidgen)" \\)
+      lines << "  -d '#{JSON.pretty_generate(sample).gsub("\n", "\n  ")}'"
     end
     lines.join("\n")
   end

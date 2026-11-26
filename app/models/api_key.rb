@@ -92,7 +92,7 @@ class ApiKey < ApplicationRecord
 
   def masked_token = "#{PREFIX.fetch(mode)}…#{token_last4}"
 
-  def access_words = write? ? "Read and write" : "Read only"
+  def access_words = write? ? "Read and write" : "Read-only"
 
   # How CocoScout names what this key did ("Issued by Our website (API)").
   def attribution

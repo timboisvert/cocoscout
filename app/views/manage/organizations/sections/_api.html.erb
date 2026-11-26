@@ -89,7 +89,7 @@
           </div>
           <fieldset>
             <legend class="block text-sm font-medium text-gray-700 mb-1">What it can do</legend>
-            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :access, "read", checked: true, class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read only</span><span class="block text-gray-500">Look at shows, sales, orders, courses, and followers. Never change anything.</span></span></label>
+            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :access, "read", checked: true, class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read-only</span><span class="block text-gray-500">Look at shows, sales, orders, courses, and followers. Never change anything.</span></span></label>
             <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :access, "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read and write</span><span class="block text-gray-500">Also sell tickets, issue comps, check people in, and add followers.</span></span></label>
           </fieldset>
           <fieldset>
