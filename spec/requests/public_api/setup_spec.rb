@@ -27,18 +27,15 @@ RSpec.describe "Public API: setting up shows, refunds, and moves", type: :reques
     expect(response).to have_http_status(:not_found)
   end
 
-  it "cancels a date nobody bought for, and refuses one with orders" do
+  it "never moves or cancels a date: that happens in CocoScout, where everyone is notified" do
     show = create(:show, production: production, date_and_time: 4.days.from_now)
     api_post "/v1/shows/#{show.id}/cancel", token: token
-    expect(json["status"]).to eq("canceled")
-
-    sold_show = create(:show, production: production, date_and_time: 6.days.from_now)
-    listing = TicketListing.create!(show: sold_show, status: "on_sale")
-    tier = listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 10)
-    Api::ElsewhereSale.record!(listing: listing, quantities: { tier.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key_and_token.first, email_tickets: false)
-    api_post "/v1/shows/#{sold_show.id}/cancel", token: token
-    expect(response).to have_http_status(:conflict)
-    expect(json.dig("error", "message")).to include("Cancel it in CocoScout")
+    expect(response).to have_http_status(:not_found)
+    api_post "/v1/shows/#{show.id}", token: token, body: { starts_at: 5.days.from_now.iso8601 }, method: :patch
+    expect(response).to have_http_status(:not_found)
+    expect(show.reload).to have_attributes(canceled: false, date_and_time: show.date_and_time)
+    expect(ApiReference.resources.flat_map(&:endpoints).map { |e| [ e.method, e.path ] })
+      .not_to include([ "PATCH", "/shows/{id}" ], [ "POST", "/shows/{id}/cancel" ])
   end
 
   it "pauses sales and resumes them" do

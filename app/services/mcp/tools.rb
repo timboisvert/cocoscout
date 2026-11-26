@@ -7,7 +7,8 @@ module Mcp
   # env), so the same rules, scoping, test mode, and request log apply. A
   # read-only connection sees only the tools that look things up.
   #
-  # Refunds, moving tickets, and canceling shows are left out on purpose:
+  # Refunds, moving tickets, and moving or canceling dates are left out on purpose
+  # (the API itself has no way to move or cancel a date either):
   # they happen in CocoScout, where the refund policy and the buyers' emails
   # are in front of whoever does them.
   module Tools

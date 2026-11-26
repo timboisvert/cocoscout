@@ -42,10 +42,11 @@ Rails.application.routes.draw do
       get "organization", to: "organization#show", as: :organization
       resources :locations, only: %i[index show]
       resources :productions, only: %i[index show create update]
-      resources :shows, only: %i[index show create update] do
+      # No changing or canceling a date: that happens in CocoScout, where the
+      # cast, staff, ticket buyers, and students are notified (Tim, 2026-11-26).
+      resources :shows, only: %i[index show create] do
         member do
           get :sales
-          post :cancel
           put :sold_elsewhere
           put :ticketing
         end

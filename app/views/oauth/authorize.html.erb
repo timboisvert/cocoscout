@@ -30,7 +30,7 @@
         <label class="flex items-start gap-2 py-1.5 text-sm"><%= radio_button_tag :access, "read", params[:access] != "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read-only</span><span class="block text-gray-500">Look at shows, sales, guest lists, orders, courses, and followers. Never change anything.</span></span></label>
         <label class="flex items-start gap-2 py-1.5 text-sm"><%= radio_button_tag :access, "write", params[:access] == "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read and write</span><span class="block text-gray-500">Also send checkout links, issue comps, make discount codes, add followers, check people in, and add dates.</span></span></label>
       </fieldset>
-      <p class="text-xs text-gray-500">Refunds, moving tickets, and canceling shows stay in CocoScout. Card numbers never pass through <%= @client.name %>.</p>
+      <p class="text-xs text-gray-500">Refunds, moving tickets, and moving or canceling dates stay in CocoScout. Card numbers never pass through <%= @client.name %>.</p>
       <div class="space-y-2">
         <%= render "shared/button", text: "Connect", variant: "primary", type: :submit, name: "decision", value: "allow", classes: "w-full justify-center" %>
         <%= render "shared/button", text: "Don't connect", variant: "secondary", type: :submit, name: "decision", value: "deny", classes: "w-full justify-center" %>

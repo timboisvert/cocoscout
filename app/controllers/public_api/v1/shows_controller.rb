@@ -5,6 +5,11 @@ module PublicApi
     # Shows: one date of a production. Public listings are performances
     # (revenue event types) and anything with tickets; rehearsals and meetings
     # come only with event_type=all.
+    #
+    # A date can be added here but never moved or canceled: those happen in
+    # CocoScout, which records who's touched (ShowChanges) and takes the
+    # manager to notifying the cast and staff, drops pending contract
+    # payments, and emails buyers and students (Tim, 2026-11-26).
     class ShowsController < BaseController
       def index
         scope = shows.includes(:production, :location, :location_space, ticket_listing: { ticket_tiers: [] })
@@ -46,37 +51,6 @@ module PublicApi
           ProductionTicketingDates.sync!(setup)
         end
         render_one Api::Presenters.show(show.reload, write: true), status: :created
-      end
-
-      # PATCH /v1/shows/:id: a moved date's buyers are told from CocoScout,
-      # as when it's moved on the page (the date's ticketing page offers it).
-      def update
-        show = find_show
-        raise Error.new("canceled", "That show was canceled.") if show.canceled
-
-        assign_show(show)
-        show.save!
-        render_one Api::Presenters.show(show.reload, write: true)
-      end
-
-      # POST /v1/shows/:id/cancel: only a date nobody has bought for. With
-      # tickets sold, a contract, or class sessions, it's canceled in
-      # CocoScout, where the refunds and everyone's emails are in front of you.
-      def cancel
-        show = find_show
-        raise Error.new("canceled", "That show was already canceled.") if show.canceled
-
-        listing = show.ticket_listing
-        sold = listing ? listing.ticket_orders.paid_like.count : 0
-        if sold.positive? || show.space_rental_id.present? || show.course_offering_id.present?
-          raise Error.new("cancel_in_cocoscout",
-                          "This show has #{sold.positive? ? "#{sold} #{'order'.pluralize(sold)}" : 'a contract or class sessions'}. Cancel it in CocoScout, where the refunds and everyone's emails are in front of you.",
-                          status: :conflict)
-        end
-
-        show.update!(canceled: true)
-        TicketShowCancellation.cancel_shows!([ show ], subject: nil, body: nil, by: acting_user, refund: false)
-        render_one Api::Presenters.show(show.reload, write: true)
       end
 
       # PUT /v1/shows/:id/ticketing { status: "on_sale"|"paused"|"closed", own_prices: true|false }
@@ -138,7 +112,7 @@ module PublicApi
       end
 
       def assign_show(show, require_time: false)
-        if body.key?(:starts_at) || require_time
+        if require_time
           show.date_and_time = Time.zone.parse(body.require(:starts_at).to_s) || raise(ArgumentError)
         end
         show.duration_minutes = body[:duration_minutes].presence&.to_i if body.key?(:duration_minutes)
