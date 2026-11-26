@@ -12,6 +12,11 @@ class Follower < ApplicationRecord
   has_many :follower_sources, dependent: :destroy
   has_many :mailing_list_memberships, dependent: :destroy
   has_many :mailing_lists, through: :mailing_list_memberships
+
+  # The organization's servers hear about unsubscribes (Webhooks, the API).
+  after_update_commit if: -> { saved_change_to_status? && status == "unsubscribed" } do
+    Webhooks.safely("follower.unsubscribed") { Webhooks.publish(organization, "follower.unsubscribed", { follower: Api::Presenters.follower(self) }) }
+  end
   has_many :follower_email_deliveries, dependent: :destroy
 
   normalizes :email, with: ->(email) { email.to_s.strip.downcase }

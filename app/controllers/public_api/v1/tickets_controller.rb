@@ -22,6 +22,21 @@ module PublicApi
         render_one Api::Presenters.ticket(find_ticket)
       end
 
+      # POST /v1/tickets/:code/check_in: the same answers the door phone gets.
+      def check_in
+        ticket = find_ticket
+        result = TicketDoor.new(ticket.ticket_listing, acting_user).check_in(ticket.code)
+        status = result.kind == :admitted ? :ok : :unprocessable_content
+        render json: { result: result.kind.to_s, message: result.message, ticket: Api::Presenters.ticket(result.ticket&.reload || ticket) }, status: status
+      end
+
+      # DELETE /v1/tickets/:code/check_in: take a check-in back.
+      def uncheck
+        ticket = find_ticket
+        TicketDoor.new(ticket.ticket_listing, acting_user).uncheck([ ticket ])
+        render_one({ result: "unchecked", ticket: Api::Presenters.ticket(ticket.reload) })
+      end
+
       private
 
       def find_ticket

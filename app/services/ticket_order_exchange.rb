@@ -168,6 +168,9 @@ class TicketOrderExchange
     TicketSalesSync.sync!(target.show)
     TicketingMilestones.check!(target)
     TicketOrderMailer.moved(exchange).deliver_later if email_them && order.buyer_email.present?
+    Webhooks.safely("order.moved") do
+      Webhooks.publish(order.organization, "order.moved", { from_order: Api::Presenters.order(order.reload), to_order: Api::Presenters.order(exchange.to_order) })
+    end
     exchange
   rescue Ticketing::Inventory::SoldOut
     raise Error, "#{target.display_title} on #{target.show.date_and_time.strftime('%a %b %-d')} doesn't have that many seats left."

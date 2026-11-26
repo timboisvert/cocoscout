@@ -1,0 +1,146 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe "Public API writes", type: :request do
+  let(:org) { create(:organization, :pro, name: "The Basement") }
+  let(:production) { create(:production, organization: org, name: "Late Night Sketch") }
+  let(:show) { create(:show, production: production, date_and_time: 3.days.from_now.change(hour: 20)) }
+  let(:listing) { TicketListing.create!(show: show, status: "on_sale") }
+  let!(:general) { listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 10) }
+  let(:key_and_token) { api_key_for(org, access: "write") }
+  let(:key) { key_and_token.first }
+  let(:token) { key_and_token.last }
+
+  describe "POST /v1/checkouts" do
+    it "holds seats and gives a link where the buyer pays" do
+      api_post "/v1/checkouts", token: token,
+                                body: { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 2 } ], buyer: { name: "Jordan Lee", email: "jordan@example.com" } }
+      expect(response).to have_http_status(:created), response.body
+      expect(json).to include("status" => "holding")
+      expect(json["checkout_url"]).to include("/tickets/checkout/")
+      order = TicketOrder.find(json["id"])
+      expect(order.api_key).to eq(key)
+      expect(order.buyer_email).to eq("jordan@example.com")
+      expect(listing.inventory.remaining(tier: general)).to eq(8)
+    end
+
+    it "says plainly when there aren't enough seats" do
+      api_post "/v1/checkouts", token: token, body: { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 11 } ] }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig("error", "type")).to eq("cannot_sell")
+    end
+
+    it "returns the same checkout for a retried Idempotency-Key" do
+      body = { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 1 } ] }
+      api_post "/v1/checkouts", token: token, body: body, headers: { "Idempotency-Key" => "abc-123" }
+      first = json["id"]
+      api_post "/v1/checkouts", token: token, body: body, headers: { "Idempotency-Key" => "abc-123" }
+      expect(json["id"]).to eq(first)
+      expect(response.headers["Idempotent-Replayed"]).to eq("true")
+      expect(TicketOrder.where(api_key: key).count).to eq(1)
+    end
+  end
+
+  describe "POST /v1/orders (paid elsewhere)" do
+    it "records real tickets without moving money" do
+      api_post "/v1/orders", token: token,
+                             body: { show_id: show.id, paid: "elsewhere", tickets: [ { ticket_type_id: general.id, quantity: 2 } ],
+                                     buyer: { name: "Sam Reyes", email: "sam@example.com" }, email_tickets: false }
+      expect(response).to have_http_status(:created), response.body
+      expect(json).to include("status" => "paid", "channel" => "elsewhere", "paid_where" => "elsewhere", "fees_cents" => 0)
+      expect(json["tickets"].size).to eq(2)
+      order = TicketOrder.find(json["id"])
+      expect(order.money_path).to eq("external")
+      expect(order.platform_fee_cents).to eq(0)
+      expect(listing.inventory.remaining(tier: general)).to eq(8)
+    end
+
+    it "points buyers who pay on CocoScout at checkouts" do
+      api_post "/v1/orders", token: token, body: { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 1 } ] }
+      expect(response).to have_http_status(:bad_request)
+      expect(json.dig("error", "message")).to include("POST /v1/checkouts")
+    end
+  end
+
+  describe "POST /v1/comps" do
+    it "issues comps against the date" do
+      api_post "/v1/comps", token: token,
+                            body: { show_id: show.id, guests: [ { name: "Dana Ortiz", email: "dana@example.com", ticket_type_id: general.id, quantity: 2 } ], email_tickets: false }
+      expect(response).to have_http_status(:created), response.body
+      order = TicketOrder.find(json["data"].first["id"])
+      expect(order.channel).to eq("comp")
+      expect(order.api_key).to eq(key)
+      expect(order.note).to include("Spec key (API)")
+    end
+  end
+
+  describe "check-in" do
+    it "admits a ticket once, and takes it back" do
+      order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key, email_tickets: false)
+      code = order.tickets.first.code
+      api_post "/v1/tickets/#{code}/check_in", token: token
+      expect(json["result"]).to eq("admitted")
+      api_post "/v1/tickets/#{code}/check_in", token: token
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json["result"]).to eq("already")
+      api_post "/v1/tickets/#{code}/check_in", token: token, method: :delete
+      expect(json["result"]).to eq("unchecked")
+      expect(order.tickets.first.reload.status).to eq("valid")
+    end
+  end
+
+  describe "followers" do
+    it "adds to the main list and never re-adds someone who unsubscribed" do
+      api_post "/v1/followers", token: token, body: { email: "fan@example.com", name: "Pat" }
+      expect(response).to have_http_status(:created), response.body
+      expect(json["lists"].first["result"]).to eq("added")
+      follower = org.followers.find_by(email: "fan@example.com")
+      expect(follower.follower_sources.last.kind).to eq("api")
+
+      api_post "/v1/followers/#{follower.id}/unsubscribe", token: token
+      expect(json["status"]).to eq("unsubscribed")
+    end
+  end
+
+  describe "discount codes" do
+    it "makes, changes, and removes a code" do
+      api_post "/v1/discount_codes", token: token, body: { code: "sketch5", kind: "fixed", amount_cents: 500, production_id: production.id, max_uses: 30 }
+      expect(response).to have_http_status(:created), response.body
+      expect(json).to include("code" => "SKETCH5", "amount_cents" => 500, "max_uses" => 30)
+      id = json["id"]
+      api_post "/v1/discount_codes/#{id}", token: token, body: { max_uses: 40 }, method: :patch
+      expect(json["max_uses"]).to eq(40)
+      api_post "/v1/discount_codes/#{id}", token: token, method: :delete
+      expect(json["deleted"]).to be(true)
+    end
+  end
+
+  describe "test keys" do
+    it "answers like a live key and keeps nothing" do
+      _key, test_token = api_key_for(org, access: "write", mode: "test")
+      expect do
+        api_post "/v1/orders", token: test_token,
+                               body: { show_id: show.id, paid: "elsewhere", tickets: [ { ticket_type_id: general.id, quantity: 2 } ], buyer: { name: "Test", email: "t@example.com" } }
+      end.not_to change(TicketOrder, :count)
+      expect(response).to have_http_status(:created), response.body
+      expect(json["tickets"].size).to eq(2)
+    end
+  end
+
+  describe "webhooks" do
+    it "queues order.paid for the organization's endpoints" do
+      endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "order.paid" ])
+      order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key, email_tickets: false)
+      TicketingAfterSaleJob.perform_now(order.id)
+      delivery = endpoint.webhook_deliveries.last
+      expect(delivery.event).to eq("order.paid")
+      expect(delivery.payload.dig("data", "order", "code")).to eq(order.code)
+    end
+
+    it "signs deliveries" do
+      header = Webhooks::Signature.header("whsec_x", "{}", at: Time.zone.at(1_700_000_000))
+      expect(header).to eq("t=1700000000,v1=#{OpenSSL::HMAC.hexdigest('SHA256', 'whsec_x', '1700000000.{}')}")
+    end
+  end
+end

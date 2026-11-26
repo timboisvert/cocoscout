@@ -32,6 +32,28 @@ module PublicApi
         render_one Api::Presenters.show_sales(find_show)
       end
 
+      # PUT /v1/shows/:id/sold_elsewhere
+      # { source_id | source: "Hot Tix", ticket_types: [{ ticket_type_id, tickets, amount_cents }] }
+      # The whole truth for that site on this show, as on the show's page:
+      # a type left out sold nothing there. Feeds that site's Show Financials row.
+      def sold_elsewhere
+        show = find_show
+        listing = show.ticket_listing || raise(Error.new("not_ticketed", "That show isn't set up for tickets."))
+        sources = current_organization.ticket_sources.hand_made.active
+        source = if body[:source_id].present? then sources.find(body[:source_id])
+        elsif body[:source].present? then sources.find_by("LOWER(name) = ?", body[:source].to_s.downcase.strip) ||
+                                           raise(Error.new("unknown_source", "#{body[:source]} isn't one of your ticket sources. Add it in Money settings → Ticket sources.", status: :not_found))
+        else raise Error.new("missing_parameter", "source_id or source is required.", status: :bad_request)
+        end
+        tiers = TicketOutsideSales.tiers_for(listing).index_by(&:id)
+        cells = Array(body[:ticket_types]).to_h do |row|
+          tier = tiers[row[:ticket_type_id].to_i] || raise(Error.new("bad_parameter", "Ticket type #{row[:ticket_type_id]} can't be sold elsewhere for this show.", status: :bad_request))
+          [ tier.id.to_s, { "tickets" => row[:tickets].to_i.to_s, "amount" => format("%.2f", row[:amount_cents].to_i / 100.0) } ]
+        end
+        TicketOutsideSales.record!(listing, { source.id => cells })
+        render_one Api::Presenters.show_sales(show.reload)
+      end
+
       private
 
       def shows

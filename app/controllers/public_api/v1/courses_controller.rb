@@ -22,6 +22,17 @@ module PublicApi
         paginate(scope) { |registration| Api::Presenters.registration(registration) }
       end
 
+      # POST /v1/courses/:id/checkouts: where a student registers and pays.
+      # Students keep a CocoScout account, so registering happens on
+      # CocoScout's page, signed in; this gives the link and whether it's open.
+      def checkout
+        course = find_course
+        open = course.accepting_registrations?
+        render_one({ course_id: course.id, accepting_registrations: open, spots_left: course.spots_remaining,
+                     reason: open ? nil : course.registration_closed_reason,
+                     url: course.short_code.present? ? Api::Presenters.url(:course_shortlink_url, code: course.short_code) : nil })
+      end
+
       private
 
       def courses

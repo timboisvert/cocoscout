@@ -21,7 +21,7 @@ module PublicApi
       class Error < StandardError
         attr_reader :status, :type
 
-        def initialize(type, message, status: :unprocessable_entity)
+        def initialize(type, message, status: :unprocessable_content)
           super(message)
           @type = type
           @status = status
@@ -99,7 +99,7 @@ module PublicApi
         digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post ].join("\n"))
         record = current_key.idempotency_keys.find_or_create_by!(key: key) { |r| r.request_digest = digest }
         if record.request_digest != digest
-          raise Error.new("idempotency_key_reused", "That Idempotency-Key was already used for a different request.", status: :unprocessable_entity)
+          raise Error.new("idempotency_key_reused", "That Idempotency-Key was already used for a different request.", status: :unprocessable_content)
         end
         if record.response_status
           response.headers["Idempotent-Replayed"] = "true"

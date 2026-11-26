@@ -18,6 +18,32 @@ module PublicApi
         render_one Api::Presenters.follower(current_organization.followers.find(params[:id]))
       end
 
+      # POST /v1/followers { email, name, mailing_list_ids }
+      # Adds to the main list when no lists are named. Someone who
+      # unsubscribed is never added back, and a bounced address never gets
+      # email.
+      def create
+        email = body.require(:email).to_s.strip
+        lists = body[:mailing_list_ids].present? ? current_organization.mailing_lists.where(archived_at: nil).find(Array(body[:mailing_list_ids])) : [ MailingList.main_for!(current_organization) ]
+        results = lists.map do |list|
+          entry = FollowerIntake::Entry.new(name: body[:name].to_s.squish.presence, email: email, status: nil)
+          intake = FollowerIntake.new(list)
+          status = intake.check([ entry ]).first.status
+          intake.add!([ entry ], kind: "api") if status == "new"
+          { mailing_list_id: list.id, result: status == "new" ? "added" : status }
+        end
+        follower = current_organization.followers.find_by("LOWER(email) = ?", email.downcase)
+        added = results.any? { |r| r[:result] == "added" }
+        render_one({ follower: follower && Api::Presenters.follower(follower.reload), lists: results }, status: added ? :created : :ok)
+      end
+
+      # POST /v1/followers/:id/unsubscribe: honor an unsubscribe from another tool.
+      def unsubscribe
+        follower = current_organization.followers.find(params[:id])
+        follower.unsubscribe!
+        render_one Api::Presenters.follower(follower.reload)
+      end
+
       private
 
       def list_id

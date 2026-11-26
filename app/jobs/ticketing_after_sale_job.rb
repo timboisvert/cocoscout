@@ -10,7 +10,7 @@ class TicketingAfterSaleJob < ApplicationJob
   # Which notice each way of selling sends (Tim, 2026-10-19: a setting for
   # each of online, door, comp and pass).
   NOTICES = {
-    "online" => :sale, "embed" => :sale,
+    "online" => :sale, "embed" => :sale, "elsewhere" => :sale,
     "door_tap" => :door_sale, "door_card" => :door_sale, "door_cash" => :door_sale,
     "comp" => :comp_issued,
     "pass" => :pass_redeemed, "door_pass" => :pass_redeemed
@@ -30,6 +30,8 @@ class TicketingAfterSaleJob < ApplicationJob
       LinkedSaleNotices.after_sale(kind, orders)
     end
     TicketingMilestones.check!(order.ticket_listing)
+    # The organization's servers hear about it too (Webhooks, the API).
+    Webhooks.publish(order.organization, "order.paid", { order: Api::Presenters.order(order) })
   end
 
   private

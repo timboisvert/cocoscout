@@ -21,7 +21,9 @@ class TicketOrder < ApplicationRecord
   # (Tap to Pay, TapToPay): an in-person charge, at Stripe's in-person rate.
   # pass / door_pass: a credit from a punch card or season pass, used online
   # or at the door (TicketPassCredits): nothing charged then.
-  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass].freeze
+  # elsewhere: sold and paid for outside CocoScout (another register or box
+  # office) and recorded through the API, with money_path "external".
+  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass elsewhere].freeze
   # Paid standing at the door, by card: they're checked in the moment it's paid.
   DOOR_CARD_CHANNELS = %w[door_card door_tap].freeze
   MONEY_PATHS = %w[cocoscout external cash none].freeze

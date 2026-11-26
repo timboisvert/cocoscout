@@ -23,6 +23,24 @@ module PublicApi
         render_one Api::Presenters.order(find_order(params[:id]))
       end
 
+      # POST /v1/orders: record a sale paid for outside CocoScout.
+      # { show_id, tickets: [{ ticket_type_id, quantity }], paid: "elsewhere", buyer: { name, email }, note, email_tickets }
+      def create
+        unless body[:paid] == "elsewhere"
+          raise Error.new("bad_parameter", "paid must be \"elsewhere\". To sell a ticket the buyer pays for on CocoScout, use POST /v1/checkouts.",
+                          status: :bad_request)
+        end
+        show = Show.where(production_id: current_organization.productions.select(:id)).find(body.require(:show_id))
+        listing = show.ticket_listing || raise(Error.new("not_ticketed", "That show isn't set up for tickets."))
+        buyer = body[:buyer].respond_to?(:to_unsafe_h) ? body[:buyer] : {}
+        order = Api::ElsewhereSale.record!(listing: listing, quantities: Api::Params.quantities(body), buyer_name: buyer[:name],
+                                           buyer_email: buyer[:email], api_key: current_key, note: body[:note],
+                                           email_tickets: Api::Params.bool(body[:email_tickets], default: true))
+        render_one Api::Presenters.order(order.reload), status: :created
+      rescue TicketCheckout::Error => e
+        raise Error.new("cannot_sell", e.message)
+      end
+
       private
 
       # By id, or by the code people read out at the door ("K7Q2").

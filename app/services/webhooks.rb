@@ -11,6 +11,23 @@
 module Webhooks
   module_function
 
+  # "Send a test event": a ping to one endpoint, whatever its events.
+  def ping!(endpoint)
+    uid = "evt_#{SecureRandom.base58(20)}"
+    payload = { id: uid, type: "ping", created_at: Time.current.iso8601, organization_id: endpoint.organization_id,
+                data: { message: "A test event from CocoScout." } }
+    delivery = endpoint.webhook_deliveries.create!(event: "ping", event_uid: uid, payload: payload, next_attempt_at: Time.current)
+    WebhookDeliveryJob.perform_later(delivery.id)
+    delivery
+  end
+
+  def safely(event)
+    yield
+  rescue StandardError => e
+    Rails.error.report(e, context: { webhook_event: event })
+    nil
+  end
+
   def publish(organization, event, data, mode: "live")
     return if organization.nil? || Api::TestMode.on?
     raise ArgumentError, "unknown webhook event #{event}" unless WebhookEndpoint::EVENTS.include?(event)
