@@ -82,6 +82,12 @@ RSpec.describe "MCP server", type: :request do
                     code_challenge: challenge, code_challenge_method: "S256", state: "xyz" }
       get "/oauth/authorize", params: authorize
       expect(response.body).to include("Connect Claude", "The Basement")
+      # Connect leaves for the tool's own site, so the form is a full page
+      # load (Turbo's fetch can't follow that redirect), and the page has no
+      # My sidebar around it.
+      page = Nokogiri::HTML(response.body)
+      expect(page.css("form[action='/oauth/authorize']").map { |f| f["data-turbo"] }.uniq).to eq([ "false" ])
+      expect(response.body).not_to include("My Tasks")
 
       post "/oauth/authorize", params: authorize.merge(decision: "allow", organization_id: org.id, access: "write")
       location = URI.parse(response.location)
@@ -110,5 +116,28 @@ RSpec.describe "MCP server", type: :request do
       post "/oauth/token", params: { grant_type: "authorization_code", code: code, client_id: client.uid, redirect_uri: "https://claude.ai/cb", code_verifier: "wrong" }
       expect(JSON.parse(response.body)["error"]).to eq("invalid_grant")
     end
+  end
+  it "lets tools that run in a web page reach the sign-in's machine endpoints and the server" do
+    process :options, "/oauth/token", headers: { "Origin" => "http://127.0.0.1:6274", "Access-Control-Request-Method" => "POST" }
+    expect(response).to have_http_status(:no_content)
+    expect(response.headers["access-control-allow-origin"]).to eq("*")
+
+    get "/.well-known/oauth-authorization-server"
+    expect(response.headers["access-control-allow-origin"]).to eq("*")
+
+    get "/oauth/authorize"
+    expect(response.headers["access-control-allow-origin"]).to be_nil
+  end
+
+  it "names the API's host on its calls into the API, which the host check requires" do
+    org = create(:organization, :pro)
+    key, = ApiKey.issue!(organization: org, name: "Claude", access: "read", kind: "connection")
+    seen = nil
+    allow(Rails.application).to receive(:call).and_wrap_original do |original, env|
+      seen = env["HTTP_HOST"]
+      original.call(env)
+    end
+    Mcp::Tools.call(key, "productions_and_places", {}, host: "mcp.cocoscout.com")
+    expect(seen).to eq("api.cocoscout.com")
   end
 end

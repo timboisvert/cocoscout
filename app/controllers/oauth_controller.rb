@@ -19,6 +19,9 @@
 class OauthController < ApplicationController
   allow_unauthenticated_access only: %i[metadata register token]
   skip_forgery_protection only: %i[register token]
+  # The Allow page opens in a popup from Claude or ChatGPT: just the page,
+  # like sign-in, without the My sidebar around it.
+  skip_before_action :show_my_sidebar
   before_action :load_authorization_request, only: %i[authorize approve]
 
   # GET /.well-known/oauth-authorization-server

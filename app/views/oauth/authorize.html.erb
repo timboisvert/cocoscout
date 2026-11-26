@@ -9,14 +9,14 @@
       notices: notices, legal: false } do %>
   <% if @organizations.empty? %>
     <p class="text-sm text-gray-700">Connected tools come with Pro, for organizations you manage. None of yours are on Pro yet.</p>
-    <%= form_with url: oauth_authorize_path, method: :post, class: "mt-6" do %>
+    <%= form_with url: oauth_authorize_path, method: :post, class: "mt-6", data: { turbo: false } do %>
       <% %w[client_id redirect_uri state code_challenge code_challenge_method response_type resource].each do |name| %>
         <%= hidden_field_tag name, params[name], id: nil %>
       <% end %>
       <%= render "shared/button", text: "Go back to #{@client.name}", variant: "secondary", type: :submit, name: "decision", value: "deny", classes: "w-full justify-center" %>
     <% end %>
   <% else %>
-    <%= form_with url: oauth_authorize_path, method: :post, class: "space-y-5" do %>
+    <%= form_with url: oauth_authorize_path, method: :post, class: "space-y-5", data: { turbo: false } do %>
       <% %w[client_id redirect_uri state code_challenge code_challenge_method response_type resource].each do |name| %>
         <%= hidden_field_tag name, params[name], id: nil %>
       <% end %>

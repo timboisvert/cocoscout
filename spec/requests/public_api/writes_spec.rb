@@ -12,6 +12,16 @@ RSpec.describe "Public API writes", type: :request do
   let(:key) { key_and_token.first }
   let(:token) { key_and_token.last }
 
+  describe "POST /v1/shows" do
+    it "takes the place, room, and length of the production's latest date unless given" do
+      show.update!(duration_minutes: 75)
+      api_post "/v1/shows", token: token, body: { production_id: production.id, starts_at: 10.days.from_now.change(hour: 20).iso8601 }
+      expect(response).to have_http_status(:created), response.body
+      added = Show.find(json["id"])
+      expect(added).to have_attributes(location_id: show.location_id, duration_minutes: 75)
+    end
+  end
+
   describe "POST /v1/checkouts" do
     it "holds seats and gives a link where the buyer pays" do
       api_post "/v1/checkouts", token: token,

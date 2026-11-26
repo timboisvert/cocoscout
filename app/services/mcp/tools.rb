@@ -72,7 +72,7 @@ module Mcp
         description: "Admit a ticket at the door by its code. Says if it was already used or is for another show.",
         inputSchema: { type: "object", required: %w[ticket_code], properties: { ticket_code: { type: "string" } } } },
       { name: "create_show", title: "Add a date",
-        description: "Add a date to a production. If the production's ticketing includes it, it goes on sale with the production's ticket types.",
+        description: "Add a date to a production. The place, room, and length are the production's latest date's unless given. If the production's ticketing includes it, it goes on sale with the production's ticket types.",
         inputSchema: { type: "object", required: %w[production_id starts_at],
                        properties: { production_id: { type: "integer" }, starts_at: { type: "string", description: "e.g. 2026-12-12T20:00:00-06:00" },
                                      duration_minutes: { type: "integer" }, location_id: { type: "integer" }, room_id: { type: "integer" },
@@ -217,7 +217,10 @@ module Mcp
         query_string = query.compact_blank.to_query
         env = Rack::MockRequest.env_for("https://#{@host}#{path}#{"?#{query_string}" if query_string.present?}",
                                         method: method, input: body ? JSON.generate(body) : "",
-                                        "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json")
+                                        "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json",
+                                        # Rack's mock env leaves Host out, and the app's host check
+                                        # (config.hosts) turns a request without one away.
+                                        "HTTP_HOST" => @host)
         env["cocoscout.api_key"] = @key
         status, _headers, rack_body = Rails.application.call(env)
         text = +""

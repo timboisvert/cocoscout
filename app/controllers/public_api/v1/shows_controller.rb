@@ -40,6 +40,7 @@ module PublicApi
         production = current_organization.productions.find(body.require(:production_id))
         show = production.shows.new(event_type: body[:event_type].presence || "show")
         assign_show(show, require_time: true)
+        like_the_last_date(show, production)
         show.save!
         if (setup = production.production_ticketing)&.enabled?
           ProductionTicketingDates.sync!(setup)
@@ -152,6 +153,21 @@ module PublicApi
         end
       rescue ArgumentError
         raise Error.new("bad_parameter", "starts_at must look like 2026-12-05T20:00:00-06:00.", status: :bad_request)
+      end
+
+      # A new date with no place or length given takes them from the
+      # production's latest date, the way "add a date" usually means.
+      def like_the_last_date(show, production)
+        last = production.shows.where(canceled: false).where.not(id: show.id).order(date_and_time: :desc).first
+        return unless last
+
+        unless body.key?(:location_id)
+          show.location = last.location
+          show.location_space = last.location_space
+          show.is_online = last.is_online
+          show.online_location_info = last.online_location_info if show.respond_to?(:online_location_info=)
+        end
+        show.duration_minutes = last.duration_minutes unless body.key?(:duration_minutes)
       end
 
       # on_sale includes dates that have sold out since (their status says
