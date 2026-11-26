@@ -164,7 +164,7 @@ module ApiReference
                        f("email", "string", "The buyer's email."), f("q", "string", "Part of the buyer's name."), f("from, to", "time", "When they were made."),
                        f("updated_since", "time", "Changed since then.") ] + PAGING),
           ep("GET", "/orders/{id}", "Get an order", "By id, or by its code (K7Q2).", response: ORDER_EXAMPLE),
-          ep("POST", "/orders", "Record a sale paid elsewhere", "Tickets another register or box office already took the money for. Real tickets with QR codes that take seats and get emailed; no money moves through CocoScout, so no card fees.",
+          ep("POST", "/orders", "Record a sale paid elsewhere", "Tickets another register or box office already took the money for. Real tickets with QR codes that take seats and get emailed; no money moves through CocoScout, so there's no CocoScout fee and no card fees.",
              body: [ f("paid", "string", "Must be \"elsewhere\".", required: true), f("show_id", "integer", "Which date.", required: true),
                      f("tickets", "array", "Each with ticket_type_id and quantity.", required: true), f("buyer", "object", "name and email."),
                      f("email_tickets", "boolean", "Email the tickets to the buyer (default true)."), f("note", "string", "For your records.") ]),

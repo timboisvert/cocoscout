@@ -4,7 +4,7 @@
     <div>
       <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1.5">Included with Pro</div>
       <h3 class="text-2xl font-bold text-slate-900 coustard-regular mb-2"><%= local_assigns[:title] || "No developer plan. No extra charge." %></h3>
-      <p class="text-slate-600"><%= local_assigns[:body] || "Everything here comes with Pro. Tickets sold from your website, the API, or a connected tool cost what they cost anywhere in CocoScout: 50¢ a ticket. The reference is open to everyone, so read it all first." %></p>
+      <p class="text-slate-600"><%= local_assigns[:body] || "Everything here comes with Pro. Tickets sold from your website, the API, or a connected tool cost what they cost anywhere in CocoScout: 50¢ a ticket. Sales you record from another register or ticket site are free, like comps. The reference is open to everyone, so read it all first." %></p>
     </div>
     <div class="flex flex-col sm:flex-row md:flex-col gap-2">
       <%= render "shared/button", text: "Go Pro", variant: "primary", size: "large", path: signup_path(intent: "producer", plan: "pro", interval: "year") %>
