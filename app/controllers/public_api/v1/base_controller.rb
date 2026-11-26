@@ -165,13 +165,17 @@ module PublicApi
       # columns plus id; `after` is the last row's cursor.
       def paginate(scope, order: [ :id ], &present)
         limit = params[:limit].present? ? params[:limit].to_i.clamp(1, MAX_LIMIT) : DEFAULT_LIMIT
-        table = scope.klass.arel_table.name
+        arel = scope.klass.arel_table
         columns = (Array(order) - [ :id ]).map(&:to_s)
-        scope = scope.reorder(*(columns.map { |c| "#{table}.#{c} ASC" } + [ "#{table}.id ASC" ]))
+        scope = scope.reorder(*(columns.map { |c| arel[c].asc } + [ arel[:id].asc ]))
         if (cursor = decode_cursor(params[:after]))
           values = cursor.first(columns.size).map { |v| v.is_a?(String) && v.match?(/\A\d{4}-\d\d-\d\dT/) ? Time.iso8601(v) : v }
-          lhs = (columns.map { |c| "#{table}.#{c}" } + [ "#{table}.id" ]).join(", ")
-          scope = scope.where("(#{lhs}) > (#{([ '?' ] * (columns.size + 1)).join(', ')})", *values, cursor.last)
+          # (a, b, id) > (x, y, z), spelled out so it stays Arel.
+          condition = arel[:id].gt(cursor.last)
+          columns.zip(values).reverse_each do |column, value|
+            condition = arel[column].gt(value).or(arel[column].eq(value).and(condition))
+          end
+          scope = scope.where(condition)
         end
         rows = scope.limit(limit + 1).to_a
         more = rows.size > limit

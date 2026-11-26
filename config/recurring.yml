@@ -123,6 +123,10 @@ development:
     class: ProductionTicketingDatesJob
     schedule: every hour
 
+  api_housekeeping:
+    class: ApiHousekeepingJob
+    schedule: at 4:20am every day America/Chicago
+
 production:
   mics_signup_alert_scheduler:
     class: MicSignupAlertSchedulerJob
@@ -317,3 +321,9 @@ production:
   production_ticketing_dates:
     class: ProductionTicketingDatesJob
     schedule: every hour
+
+  # The API: request logs, Idempotency-Keys, unused sign-in codes, and old
+  # webhook deliveries (ApiHousekeepingJob).
+  api_housekeeping:
+    class: ApiHousekeepingJob
+    schedule: at 4:20am every day America/Chicago

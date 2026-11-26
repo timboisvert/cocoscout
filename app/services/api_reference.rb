@@ -297,6 +297,10 @@ module ApiReference
     { key: "test-keys", name: "Test keys" }, { key: "webhooks", name: "Webhooks" }
   ].freeze
 
+  # Each getting-started topic's partial, looked up rather than built from the address.
+  TOPIC_PARTIALS = TOPICS.to_h { |t| [ t[:key], "developers/reference/#{t[:key].underscore}" ] }.freeze
+  GUIDE_PARTIALS = GUIDES.to_h { |g| [ g[:slug], "developers/guides/#{g[:slug].underscore}" ] }.freeze
+
   def resource(key) = resources.find { |r| r.key == key }
 
   def topic(key) = TOPICS.find { |t| t[:key] == key }
