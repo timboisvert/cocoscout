@@ -148,6 +148,19 @@ RSpec.describe "Public API writes", type: :request do
       expect(delivery.payload.dig("data", "order", "code")).to eq(order.code)
     end
 
+    it "never delivers into a private network" do
+      %w[10.0.0.5 127.0.0.1 169.254.169.254 172.20.1.1 192.168.1.10 ::1 fd00::1].each do |ip|
+        expect(WebhookDeliveryJob.private_address?(ip)).to be(true), ip
+      end
+      expect(WebhookDeliveryJob.private_address?("93.184.215.14")).to be(false)
+
+      allow(Rails.env).to receive_messages(development?: false, test?: false)
+      allow(Resolv).to receive(:getaddresses).with("internal.example.com").and_return([ "10.0.0.5" ])
+      expect { WebhookDeliveryJob.public_address_for("internal.example.com") }.to raise_error(WebhookDeliveryJob::PrivateAddress)
+      allow(Resolv).to receive(:getaddresses).with("hooks.example.com").and_return([ "93.184.215.14" ])
+      expect(WebhookDeliveryJob.public_address_for("hooks.example.com")).to eq("93.184.215.14")
+    end
+
     it "signs deliveries" do
       header = Webhooks::Signature.header("whsec_x", "{}", at: Time.zone.at(1_700_000_000))
       expect(header).to eq("t=1700000000,v1=#{OpenSSL::HMAC.hexdigest('SHA256', 'whsec_x', '1700000000.{}')}")

@@ -38,7 +38,8 @@ class WebhookEndpoint < ApplicationRecord
 
   def url_is_https
     parsed = URI.parse(url.to_s)
-    errors.add(:url, "must start with https://") unless parsed.is_a?(URI::HTTPS) && parsed.host.present?
+    local = Rails.env.development? && parsed.is_a?(URI::HTTP) && %w[localhost 127.0.0.1].include?(parsed.host)
+    errors.add(:url, "must start with https://") unless local || (parsed.is_a?(URI::HTTPS) && parsed.host.present?)
   rescue URI::InvalidURIError
     errors.add(:url, "isn't a web address")
   end

@@ -97,4 +97,11 @@ RSpec.describe "Public API reads", type: :request do
     expect(response).to have_http_status(:forbidden)
     expect(json.dig("error", "type")).to eq("read_only_key")
   end
+
+  it "lists every date with from=all, past ones too" do
+    create(:show, production: production, date_and_time: 20.days.ago.change(hour: 12))
+    api_get "/v1/shows?from=all&event_type=all", token: token
+    expect(response).to have_http_status(:ok), response.body
+    expect(json["data"].map { |row| row["starts_at"] }).to include(a_string_starting_with(20.days.ago.to_date.iso8601))
+  end
 end

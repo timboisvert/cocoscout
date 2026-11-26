@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "net/http"
+require "resolv"
+require "ipaddr"
 
 # Delivers one webhook (WebhookDelivery): POST the JSON with its signature,
 # and count anything but a 2xx in ten seconds as a failure. Failures are
@@ -11,6 +13,33 @@ class WebhookDeliveryJob < ApplicationJob
   queue_as :default
 
   TIMEOUT = 10
+
+  # Never call into a private network: an endpoint is somebody else's
+  # server on the internet, not one of ours (or the cloud's metadata
+  # address). The host is resolved here and the connection pinned to that
+  # address, so a name can't switch to a private one between the check and
+  # the call. Development may deliver to localhost, to try webhooks out.
+  PRIVATE_RANGES = %w[0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12
+                      192.168.0.0/16 ::1/128 fc00::/7 fe80::/10 ::ffff:0:0/96].map { |range| IPAddr.new(range) }.freeze
+
+  class PrivateAddress < StandardError; end
+
+  def self.private_address?(ip)
+    address = IPAddr.new(ip)
+    PRIVATE_RANGES.any? { |range| range.include?(address) }
+  rescue IPAddr::InvalidAddressError
+    true
+  end
+
+  # The address to connect to for a host, or PrivateAddress.
+  def self.public_address_for(host)
+    addresses = Resolv.getaddresses(host)
+    raise PrivateAddress, "#{host} doesn't resolve to an address." if addresses.empty?
+    return addresses.first if Rails.env.development? || Rails.env.test?
+    raise PrivateAddress, "#{host} is on a private network." if addresses.any? { |ip| private_address?(ip) }
+
+    addresses.first
+  end
 
   def perform(delivery_id)
     delivery = WebhookDelivery.find_by(id: delivery_id)
@@ -35,6 +64,7 @@ class WebhookDeliveryJob < ApplicationJob
   def post(endpoint, body)
     uri = URI.parse(endpoint.url)
     http = Net::HTTP.new(uri.host, uri.port)
+    http.ipaddr = self.class.public_address_for(uri.host)
     http.use_ssl = uri.scheme == "https"
     http.open_timeout = TIMEOUT
     http.read_timeout = TIMEOUT
@@ -45,6 +75,8 @@ class WebhookDeliveryJob < ApplicationJob
     request.body = body
     response = http.request(request)
     [ response.code.to_i, response.body.to_s.truncate(250) ]
+  rescue PrivateAddress => e
+    [ 0, e.message ]
   rescue StandardError => e
     [ 0, "#{e.class}: #{e.message}".truncate(250) ]
   end

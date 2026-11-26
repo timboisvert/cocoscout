@@ -85,6 +85,7 @@ Rails.application.routes.draw do
       end
     end
     get "/", to: "public_api/v1/organization#home", defaults: { format: :json }
+    get "/v1", to: "public_api/v1/organization#home", defaults: { format: :json }
     match "*path", to: "public_api/v1/organization#not_found", via: :all, defaults: { format: :json }
   end
 

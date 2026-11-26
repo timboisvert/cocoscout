@@ -13,7 +13,7 @@ module PublicApi
     class ShowsController < BaseController
       def index
         scope = shows.includes(:production, :location, :location_space, ticket_listing: { ticket_tiers: [] })
-        from = time_param(:from)
+        from = time_param(:from) unless params[:from] == "all" # every date, past ones too
         to = time_param(:to)
         scope = scope.where(date_and_time: (from || Time.current.beginning_of_day)..) unless params[:from] == "all" || (from.nil? && params[:status] == "past")
         scope = scope.where(date_and_time: ..(to.to_date == to ? to.end_of_day : to)) if to
