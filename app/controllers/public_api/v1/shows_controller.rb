@@ -32,6 +32,78 @@ module PublicApi
         render_one Api::Presenters.show_sales(find_show)
       end
 
+      # POST /v1/shows { production_id, starts_at, duration_minutes, location_id, room_id, name, event_type }
+      # A date the production's ticketing includes goes on sale with the
+      # production's ticket types and schedule, as it does when added on the
+      # page (ProductionTicketingDates).
+      def create
+        production = current_organization.productions.find(body.require(:production_id))
+        show = production.shows.new(event_type: body[:event_type].presence || "show")
+        assign_show(show, require_time: true)
+        show.save!
+        if (setup = production.production_ticketing)&.enabled?
+          ProductionTicketingDates.sync!(setup)
+        end
+        render_one Api::Presenters.show(show.reload, write: true), status: :created
+      end
+
+      # PATCH /v1/shows/:id: a moved date's buyers are told from CocoScout,
+      # as when it's moved on the page (the date's ticketing page offers it).
+      def update
+        show = find_show
+        raise Error.new("canceled", "That show was canceled.") if show.canceled
+
+        assign_show(show)
+        show.save!
+        render_one Api::Presenters.show(show.reload, write: true)
+      end
+
+      # POST /v1/shows/:id/cancel: only a date nobody has bought for. With
+      # tickets sold, a contract, or class sessions, it's canceled in
+      # CocoScout, where the refunds and everyone's emails are in front of you.
+      def cancel
+        show = find_show
+        raise Error.new("canceled", "That show was already canceled.") if show.canceled
+
+        listing = show.ticket_listing
+        sold = listing ? listing.ticket_orders.paid_like.count : 0
+        if sold.positive? || show.space_rental_id.present? || show.course_offering_id.present?
+          raise Error.new("cancel_in_cocoscout",
+                          "This show has #{sold.positive? ? "#{sold} #{'order'.pluralize(sold)}" : 'a contract or class sessions'}. Cancel it in CocoScout, where the refunds and everyone's emails are in front of you.",
+                          status: :conflict)
+        end
+
+        show.update!(canceled: true)
+        TicketShowCancellation.cancel_shows!([ show ], subject: nil, body: nil, by: acting_user, refund: false)
+        render_one Api::Presenters.show(show.reload, write: true)
+      end
+
+      # PUT /v1/shows/:id/ticketing { status: "on_sale"|"paused"|"closed", own_prices: true|false }
+      def ticketing
+        show = find_show
+        listing = show.ticket_listing || raise(Error.new("not_ticketed", "That show isn't set up for tickets. Turn on ticketing for its production in CocoScout first."))
+        if body.key?(:own_prices)
+          own = Api::Params.bool(body[:own_prices], default: false)
+          if own && listing.inherits_tiers
+            listing.update!(inherits_tiers: false)
+            listing.ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
+          elsif !own && !listing.inherits_tiers && (setup = listing.production_ticketing)
+            own_tiers = listing.ticket_tiers.active.to_a
+            listing.update!(inherits_tiers: true)
+            own_tiers.each(&:retire!)
+            ProductionTicketingSync.sync!(listing, setup)
+          end
+        end
+        if (to = body[:status].presence)
+          allowed = { "on_sale" => %w[draft paused closed], "paused" => %w[on_sale], "closed" => %w[on_sale paused] }
+          unless allowed.fetch(to, []).include?(listing.status) || listing.status == to
+            raise Error.new("bad_status", "A show that's #{listing.status.humanize(capitalize: false)} can't be made #{to.humanize(capitalize: false)}.")
+          end
+          listing.update!(status: to)
+        end
+        render_one Api::Presenters.show(show.reload, write: true)
+      end
+
       # PUT /v1/shows/:id/sold_elsewhere
       # { source_id | source: "Hot Tix", ticket_types: [{ ticket_type_id, tickets, amount_cents }] }
       # The whole truth for that site on this show, as on the show's page:
@@ -62,6 +134,24 @@ module PublicApi
 
       def find_show
         shows.find(params[:id])
+      end
+
+      def assign_show(show, require_time: false)
+        if body.key?(:starts_at) || require_time
+          show.date_and_time = Time.zone.parse(body.require(:starts_at).to_s) || raise(ArgumentError)
+        end
+        show.duration_minutes = body[:duration_minutes].presence&.to_i if body.key?(:duration_minutes)
+        show.secondary_name = body[:name].to_s.squish.presence if body.key?(:name)
+        if body.key?(:location_id)
+          show.location = body[:location_id].present? ? current_organization.locations.find(body[:location_id]) : nil
+          show.location_space = nil
+        end
+        if body[:room_id].present?
+          location = show.location || raise(Error.new("bad_parameter", "Choose a location_id before a room_id.", status: :bad_request))
+          show.location_space = location.location_spaces.find(body[:room_id])
+        end
+      rescue ArgumentError
+        raise Error.new("bad_parameter", "starts_at must look like 2026-12-05T20:00:00-06:00.", status: :bad_request)
       end
 
       # on_sale includes dates that have sold out since (their status says

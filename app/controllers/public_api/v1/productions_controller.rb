@@ -18,6 +18,22 @@ module PublicApi
         render_one Api::Presenters.production(production, shows_range: show_ranges(current_organization.productions.where(id: production.id))[production.id])
       end
 
+      # POST /v1/productions { name, description }
+      def create
+        production = current_organization.productions.create!(name: body.require(:name).to_s.squish, description: body[:description].presence)
+        render_one Api::Presenters.production(production), status: :created
+      end
+
+      # PATCH /v1/productions/:id { name, description }
+      def update
+        production = current_organization.productions.find(params[:id])
+        attrs = {}
+        attrs[:name] = body[:name].to_s.squish if body.key?(:name)
+        attrs[:description] = body[:description] if body.key?(:description)
+        production.update!(attrs)
+        render_one Api::Presenters.production(production)
+      end
+
       private
 
       def show_ranges(scope)

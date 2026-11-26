@@ -2,7 +2,85 @@
 
 module PublicApi
   module V1
+    # Ticket types live on a production's ticketing (every date that follows
+    # it gets them) or on one date with its own prices: never one ticket at
+    # a time (the ticketing cascade: box office, then production, then date).
     class TicketTypesController < BaseController
+      FIELDS = %i[name description price_cents quantity hidden unlock_code min_per_order max_per_order sells_at].freeze
+
+      # POST /v1/ticket_types { production_id | show_id, name, price_cents, quantity, ... }
+      def create
+        tier = if body[:production_id].present?
+          setup = production_ticketing(body[:production_id])
+          setup.ticket_tiers.new(position: setup.ticket_tiers.maximum(:position).to_i + 1)
+        elsif body[:show_id].present?
+          listing = own_priced_listing(body[:show_id])
+          listing.ticket_tiers.new(position: listing.ticket_tiers.maximum(:position).to_i + 1)
+        else
+          raise Error.new("missing_parameter", "production_id or show_id is required.", status: :bad_request)
+        end
+        tier.assign_attributes(attributes)
+        tier.save!
+        after_change(tier)
+        render_one present(tier), status: :created
+      end
+
+      def update
+        tier = find_tier
+        tier.update!(attributes)
+        after_change(tier)
+        render_one present(tier)
+      end
+
+      # Gone, or archived when tickets were sold on it (they keep their type).
+      def destroy
+        tier = find_tier
+        tier.retire!
+        after_change(tier)
+        render_one({ id: tier.id, deleted: true })
+      end
+
+      private
+
+      def attributes
+        FIELDS.each_with_object({}) { |field, attrs| attrs[field] = body[field] if body.key?(field) }
+      end
+
+      def production_ticketing(production_id)
+        production = current_organization.productions.find(production_id)
+        production.production_ticketing ||
+          raise(Error.new("not_ticketed", "#{production.name} isn't set up for tickets. Turn on its ticketing in CocoScout first."))
+      end
+
+      def own_priced_listing(show_id)
+        show = Show.where(production_id: current_organization.productions.select(:id)).find(show_id)
+        listing = show.ticket_listing || raise(Error.new("not_ticketed", "That show isn't set up for tickets."))
+        if listing.inherits_tiers && listing.production_ticketing
+          raise Error.new("uses_production_prices",
+                          "That date uses #{listing.production.name}'s ticket types. Change them on the production, or give the date its own prices first (PUT /v1/shows/#{show.id}/ticketing with own_prices: true).")
+        end
+        listing
+      end
+
+      def find_tier
+        tier = TicketTier.left_joins(:ticket_listing, :production_ticketing)
+                         .where("ticket_listings.organization_id = :org OR production_ticketings.production_id IN (:productions)",
+                                org: current_organization.id, productions: current_organization.productions.select(:id))
+                         .find(params[:id])
+        own_priced_listing(tier.ticket_listing.show_id) if tier.ticket_listing && tier.source_tier_id.present?
+        tier
+      end
+
+      # A production's types reach every date that follows it.
+      def after_change(tier)
+        ProductionTicketingSync.sync_all!(tier.production_ticketing) if tier.production_ticketing
+      end
+
+      def present(tier)
+        { id: tier.id, name: tier.name, description: tier.description.presence, price_cents: tier.price_cents, quantity: tier.quantity,
+          hidden: tier.hidden == true, sold_where: tier.sells_at, archived: tier.archived_at.present?,
+          production_id: tier.production_ticketing&.production_id, show_id: tier.ticket_listing&.show_id }
+      end
     end
   end
 end
