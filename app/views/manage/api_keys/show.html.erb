@@ -1,0 +1,58 @@
+<% content_for :title, @key.name %>
+<%# One API key or connected tool (plan: ~/.claude/plans/cocoscout-api.md):
+    what it can do, what it did, and revoking it. %>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Organizations", manage_organizations_path ], [ @organization.name, manage_organization_path(@organization) ],
+                   [ "Integrations", section_manage_organization_path(@organization, section: "integrations") ] ],
+    text: @key.name,
+    links: []
+  } %>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: @key.connection? ? "Connected tool" : "API key" do %>
+      <% unless @key.revoked? %>
+        <%= render "shared/button", text: @key.connection? ? "Disconnect" : "Revoke", variant: "primary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "revoke-api-key" } %>
+      <% end %>
+    <% end %>
+    <dl class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+      <div><dt class="text-gray-500">What it can do</dt><dd class="font-medium text-gray-900"><%= @key.access_words %><%= " · test key" if @key.test? %></dd></div>
+      <div><dt class="text-gray-500"><%= @key.connection? ? "Token" : "Key" %></dt><dd class="font-mono text-gray-900"><%= @key.masked_token %></dd></div>
+      <div><dt class="text-gray-500"><%= @key.connection? ? "Connected" : "Created" %></dt><dd class="text-gray-900"><%= @key.created_at.strftime("%b %-d, %Y") %><%= " by #{@key.created_by_user.person&.name || @key.created_by_user.email_address}" if @key.created_by_user %></dd></div>
+      <div><dt class="text-gray-500">Last used</dt><dd class="text-gray-900"><%= @key.last_used_at ? "#{time_ago_in_words(@key.last_used_at)} ago" : "Not yet" %></dd></div>
+      <div><dt class="text-gray-500">Calls in the last 30 days</dt><dd class="text-gray-900"><%= number_with_delimiter(@counts.values.sum) %><%= " (#{number_with_delimiter(@counts[true].to_i)} refused)" if @counts[true].to_i.positive? %></dd></div>
+      <div><dt class="text-gray-500">Orders it made</dt><dd class="text-gray-900"><%= number_with_delimiter(@orders_count) %></dd></div>
+      <% if @key.revoked? %>
+        <div class="sm:col-span-2"><dt class="text-gray-500"><%= @key.connection? ? "Disconnected" : "Revoked" %></dt><dd class="text-gray-900"><%= @key.revoked_at.strftime("%b %-d, %Y at %-l:%M %P") %><%= " by #{@key.revoked_by_user.person&.name || @key.revoked_by_user.email_address}" if @key.revoked_by_user %></dd></div>
+      <% end %>
+    </dl>
+  </section>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Recent calls", intro: "The last 100, kept for 30 days." %>
+    <% if @requests.empty? %>
+      <p class="px-6 py-5 text-sm text-gray-500">No calls yet.</p>
+    <% else %>
+      <ul class="divide-y divide-gray-100 text-sm">
+        <% @requests.each do |request| %>
+          <li class="px-6 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-0.5">
+            <span class="font-mono text-xs font-semibold w-14 <%= request.method == 'GET' ? 'text-teal-700' : 'text-pink-700' %>"><%= request.method %></span>
+            <span class="font-mono text-xs text-gray-800 min-w-0 flex-1 basis-48 truncate"><%= request.path %></span>
+            <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= request.status < 400 ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-800' %>"><%= request.status %></span>
+            <span class="text-xs text-gray-500 sm:w-36 sm:text-right"><%= request.created_at.strftime("%b %-d, %-l:%M:%S %P") %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+</div>
+
+<% unless @key.revoked? %>
+  <%= render "shared/confirm_modal", id: "revoke-api-key",
+        title: @key.connection? ? "Disconnect #{@key.name}?" : "Revoke #{@key.name}?",
+        message: @key.connection? ? "#{@key.name} stops working with #{@organization.name} at once. Someone can connect it again by signing in." : "Anything using this key stops working at once. This can't be undone; create a new key to replace it.",
+        confirm_text: @key.connection? ? "Disconnect" : "Revoke",
+        url: manage_organization_api_key_path(@organization, key_id: @key.id), method: :delete %>
+<% end %>

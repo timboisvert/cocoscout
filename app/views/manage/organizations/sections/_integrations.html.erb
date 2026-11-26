@@ -1,7 +1,8 @@
 <%# Organization settings → Integrations (Books V1.3, plan §9.3, §9.10):
     other systems the organization uses, each optional and turned on here.
     Registers and bars (Square), calendars (Google Calendar) and your bank.
-    Only what exists is listed (Tim, 2026-11-11): no roadmap cards. %>
+    Only what exists is listed (Tim, 2026-11-11): no roadmap cards.
+    Connected tools and the API come first (plan: ~/.claude/plans/cocoscout-api.md). %>
 <%
   square = @square
   square_state = if square.nil? || !square.connected? then [ "Not connected", "bg-gray-100 text-gray-700" ]
@@ -19,6 +20,8 @@
       <p class="text-sm text-gray-600 mt-1">Other systems your organization already uses, connected to CocoScout. Each one is optional, turned on here, and pulls on its own once it is connected. What comes in never goes on the books by itself; it lands on the day's worksheet in Settle up for someone to check.</p>
     </div>
   </div>
+
+  <%= render "manage/organizations/sections/api" %>
 
   <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
     <%= render "shared/section_heading", title: "Registers and bars" %>

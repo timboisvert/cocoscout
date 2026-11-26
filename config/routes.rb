@@ -89,6 +89,18 @@ Rails.application.routes.draw do
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
 
+  # CocoScout for developers (plan: ~/.claude/plans/cocoscout-api.md): the
+  # overview, Claude and ChatGPT over MCP, the API reference (open to
+  # everyone), guides, and the files tools read.
+  get "/developers",                     to: "developers#index",     as: "developers"
+  get "/developers/mcp",                 to: "developers#mcp",       as: "developers_mcp"
+  get "/developers/reference(/:topic)",  to: "developers#reference", as: "developers_reference"
+  get "/developers/guides",              to: "developers#guides",    as: "developers_guides"
+  get "/developers/guides/:slug",        to: "developers#guide",     as: "developers_guide"
+  get "/developers/changelog",           to: "developers#changelog", as: "developers_changelog"
+  get "/developers/openapi.json",        to: "developers#openapi",   as: "developers_openapi", format: false
+  get "/developers/llms.txt",            to: "developers#llms",      as: "developers_llms", format: false
+
   # Redirects from old /new paths
   get "/new", to: redirect("/")
   get "/new/for-performers", to: redirect("/for-performers")
@@ -1325,6 +1337,15 @@ Rails.application.routes.draw do
     post   "organizations/:id/integrations/google_calendar/connect", to: "google_calendar#connect",    as: "connect_organization_google_calendar"
     patch  "organizations/:id/integrations/google_calendar",         to: "google_calendar#update"
     post   "organizations/:id/integrations/google_calendar/sync",    to: "google_calendar#sync",       as: "sync_organization_google_calendar"
+    # Organization settings → Integrations → Connected tools and the API.
+    post   "organizations/:id/integrations/keys",              to: "api_keys#create",  as: "organization_api_keys"
+    get    "organizations/:id/integrations/keys/:key_id",      to: "api_keys#show",    as: "organization_api_key"
+    delete "organizations/:id/integrations/keys/:key_id",      to: "api_keys#destroy"
+    get    "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#index",  as: "organization_webhooks"
+    post   "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#create"
+    patch  "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#update", as: "organization_webhook"
+    delete "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#destroy"
+    post   "organizations/:id/integrations/webhooks/:endpoint_id/test", to: "webhook_endpoints#test", as: "test_organization_webhook"
     delete "organizations/:id/integrations/google_calendar",         to: "google_calendar#disconnect"
     get    "integrations/google_calendar/callback",                  to: "google_calendar#callback",   as: "google_calendar_callback"
 
