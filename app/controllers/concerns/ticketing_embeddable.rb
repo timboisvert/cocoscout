@@ -20,8 +20,13 @@ module TicketingEmbeddable
     params[:embed] == "1"
   end
 
+  # card: a ticket card on the organization's page (data-view="card"). Its
+  # Continue opens checkout over that page (embed.js), so the card's frame
+  # hands the checkout to the page and goes back to being the card.
   def embed_params
-    embed? ? { embed: "1" } : {}
+    return {} unless embed?
+
+    params[:card] == "1" ? { embed: "1", card: "1" } : { embed: "1" }
   end
 
   def allow_framing

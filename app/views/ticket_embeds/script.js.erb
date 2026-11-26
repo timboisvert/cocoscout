@@ -1,14 +1,31 @@
 (function () {
   "use strict";
   // CocoScout Tickets embed. Turns each [data-cocoscout-tickets] element on
-  // the page into a ticket widget; see TicketEmbedsController.
+  // the page into a ticket widget: the box office, one show, a "Buy tickets"
+  // button, or a ticket card (data-view="card"); see TicketEmbedsController.
   var origin = <%= raw request.base_url.to_json %>;
 
-  function pageUrl(el) {
+  function pageUrl(el, view) {
     var org = encodeURIComponent(el.getAttribute("data-cocoscout-tickets"));
     var event = el.getAttribute("data-event");
     var path = "/tickets/embed/" + org + (event ? "/" + encodeURIComponent(event) : "");
+    if (view === "card" && event) {
+      path += "?view=card" + (el.getAttribute("data-checkout") === "page" ? "&checkout=page" : "");
+    }
     return origin + path;
+  }
+
+  // The organization's page hears what happened: cocoscout:paid (with the
+  // order code and ticket count) and cocoscout:closed.
+  function announce(name, detail) {
+    var event;
+    try {
+      event = new CustomEvent(name, { detail: detail || {} });
+    } catch (e) {
+      event = document.createEvent("CustomEvent");
+      event.initCustomEvent(name, false, false, detail || {});
+    }
+    document.dispatchEvent(event);
   }
 
   function frame(src) {
@@ -37,7 +54,7 @@
     box.appendChild(iframe);
     overlay.appendChild(box);
     document.body.appendChild(overlay);
-    var shut = function () { overlay.remove(); document.removeEventListener("keydown", onKey); };
+    var shut = function () { overlay.remove(); document.removeEventListener("keydown", onKey); announce("cocoscout:closed"); };
     var onKey = function (e) { if (e.key === "Escape") shut(); };
     close.addEventListener("click", shut);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) shut(); });
@@ -47,7 +64,9 @@
   function mount(el) {
     if (el.getAttribute("data-cocoscout-mounted")) return;
     el.setAttribute("data-cocoscout-mounted", "1");
-    if (el.getAttribute("data-view") === "button") {
+    if (el.getAttribute("data-view") === "card") {
+      el.appendChild(frame(pageUrl(el, "card")));
+    } else if (el.getAttribute("data-view") === "button") {
       var button = document.createElement("button");
       button.type = "button";
       button.textContent = el.textContent.trim() || "Buy tickets";
@@ -59,6 +78,23 @@
       el.appendChild(frame(pageUrl(el)));
     }
   }
+
+  // A ticket card's checkout opens over the page; a paid order is announced.
+  window.addEventListener("message", function (e) {
+    if (e.origin !== origin || !e.data) return;
+    if (e.data.type === "cocoscout:open" && typeof e.data.url === "string" && e.data.url.indexOf(origin + "/tickets/") === 0) {
+      openOverlay(e.data.url);
+    } else if (e.data.type === "cocoscout:paid") {
+      announce("cocoscout:paid", { order_code: e.data.order_code, tickets: e.data.tickets });
+    }
+  });
+
+  // A checkout the organization's server made with the API (POST /v1/checkouts):
+  // CocoScout.checkout(checkout_token) opens it over the page.
+  window.CocoScout = window.CocoScout || {};
+  window.CocoScout.checkout = function (token) {
+    openOverlay(origin + "/tickets/checkout/" + encodeURIComponent(token) + "?embed=1");
+  };
 
   // Frames report their height so they fit without an inner scrollbar.
   window.addEventListener("message", function (e) {

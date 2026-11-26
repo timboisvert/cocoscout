@@ -135,6 +135,10 @@ class TicketsController < ApplicationController
         pass.credit_kind? ? pass.coverages.any? { |coverage| coverage.production_id == @listing.production_id } : pass.rows.any? { |row| row.ticket_listing_id == @listing.id }
       end
     end
+    # The ticket card for one date on the organization's own page (embed.js
+    # data-view="card", plan: ~/.claude/plans/cocoscout-api.md).
+    return render(:card) if embed? && params[:view] == "card" && @listing
+
     render :production
   end
 

@@ -36,6 +36,7 @@
     <p class="px-5 py-6 text-center text-gray-700">No tickets are on sale right now.</p>
   <% else %>
     <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
+          html: (local_assigns[:checkout_page] ? { target: "_blank" } : {}),
           data: { turbo: false, controller: "ticket-picker",
                   ticket_picker_listing_id_value: listing.id,
                   ticket_picker_hold_url_value: tickets_checkout_hold_path(token: "TOKEN", **embed_params),
@@ -49,7 +50,8 @@
                   ticket_picker_code_sentence_value: discount&.buyer_sentence.to_s } do %>
       <%= hidden_field_tag :code, code, data: { ticket_picker_target: "code" } if code %>
       <%= hidden_field_tag :hold, nil, id: nil, data: { ticket_picker_target: "holdInput" } %>
-      <%= hidden_field_tag :embed, "1" if embed? %>
+      <%= hidden_field_tag :embed, "1" if embed? && !local_assigns[:checkout_page] %>
+      <%= hidden_field_tag :card, "1" if local_assigns[:card] && !local_assigns[:checkout_page] %>
       <%= render "tickets/bot_trap", id: "event_website" %>
       <ul class="divide-y divide-gray-100">
         <% tiers.each do |tier| %>

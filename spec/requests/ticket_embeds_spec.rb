@@ -60,4 +60,31 @@ RSpec.describe "Ticketing embed", type: :request do
     get manage_ticketing_path
     expect(response.body).not_to include("Embed on your website")
   end
+
+  describe "the ticket card (data-view=\"card\")" do
+    it "is in the script, with the paid event and CocoScout.checkout" do
+      get tickets_embed_script_path
+      expect(response.body).to include('"card"', "cocoscout:open", "cocoscout:paid", "cocoscout:closed", "CocoScout.checkout")
+    end
+
+    it "shows one date with its ticket types, and hands checkout to the page" do
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card")
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("General", 'name="card"', "Continue to checkout")
+      expect(response.body).not_to include("About the show")
+
+      post tickets_start_checkout_path(org: "starsandgarters", event: listing.slug),
+           params: { quantities: { general.id => 2 }, embed: "1", card: "1" }
+      order = TicketOrder.last
+      expect(response).to redirect_to(tickets_checkout_path(token: order.token, embed: "1", card: "1"))
+      follow_redirect!
+      expect(response.body).to include("cocoscout:open")
+    end
+
+    it "opens checkout in a new tab with data-checkout=\"page\"" do
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card", checkout: "page")
+      expect(response.body).to include('target="_blank"')
+      expect(response.body).not_to include('name="card"')
+    end
+  end
 end
