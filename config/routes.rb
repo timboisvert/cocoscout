@@ -22,6 +22,18 @@ Rails.application.routes.draw do
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
 
+  # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
+  # use CocoScout through the API's own endpoints (Mcp::ServerController).
+  constraints(SubdomainConstraint.new("mcp")) do
+    get  "/.well-known/oauth-protected-resource(/*rest)", to: "mcp/server#resource_metadata", format: false
+    get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", format: false
+    post "/", to: "mcp/server#handle", as: "mcp_server"
+    post "/mcp", to: "mcp/server#handle"
+    match "/", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "/mcp", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "*path", to: "mcp/server#not_found", via: :all
+  end
+
   # The CocoScout API at api.cocoscout.com/v1 (plan: ~/.claude/plans/cocoscout-api.md).
   # Reads for any key; writes for read-and-write keys. Everything is scoped to
   # the key's organization (PublicApi::V1::BaseController).
@@ -88,6 +100,13 @@ Rails.application.routes.draw do
   get "/for-performers", to: "home#new_performers", as: "performers"
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
+
+  # Signing Claude, ChatGPT, and other MCP tools in (OauthController).
+  get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", as: "oauth_metadata", format: false
+  post "/oauth/register",  to: "oauth#register",  as: "oauth_register"
+  get  "/oauth/authorize", to: "oauth#authorize", as: "oauth_authorize"
+  post "/oauth/authorize", to: "oauth#approve"
+  post "/oauth/token",     to: "oauth#token",     as: "oauth_token"
 
   # CocoScout for developers (plan: ~/.claude/plans/cocoscout-api.md): the
   # overview, Claude and ChatGPT over MCP, the API reference (open to

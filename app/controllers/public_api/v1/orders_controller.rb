@@ -13,6 +13,7 @@ module PublicApi
         scope = scope.where(status: params[:status]) if params[:status].present?
         scope = scope.where(channel: params[:channel]) if params[:channel].present?
         scope = scope.where("LOWER(ticket_orders.buyer_email) = ?", params[:email].to_s.downcase.strip) if params[:email].present?
+        scope = scope.where("ticket_orders.buyer_name ILIKE ?", "%#{ActiveRecord::Base.sanitize_sql_like(params[:q].to_s.strip)}%") if params[:q].present?
         scope = scope.where("ticket_orders.updated_at > ?", time_param(:updated_since)) if params[:updated_since].present?
         scope = scope.where("ticket_orders.created_at >= ?", time_param(:from)) if params[:from].present?
         scope = scope.where("ticket_orders.created_at <= ?", time_param(:to)) if params[:to].present?

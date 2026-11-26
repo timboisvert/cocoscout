@@ -1,0 +1,40 @@
+<% content_for :title, "Connect #{@client.name} to CocoScout" %>
+<%# The consent page for a tool connecting over MCP (OauthController). %>
+<% notices = capture do %>
+  <% if flash.now[:alert] || alert %><%= render "shared/auth/notice", kind: :error, body: flash.now[:alert] || alert %><% end %>
+<% end %>
+<%= render layout: "shared/auth/shell", locals: {
+      title: "Connect #{@client.name}",
+      lede: "#{@client.name} wants to use CocoScout for one of your organizations. Choose which one, and what it may do. You can disconnect it any time in Organization settings → Integrations.",
+      notices: notices, legal: false } do %>
+  <% if @organizations.empty? %>
+    <p class="text-sm text-gray-700">Connected tools come with Pro, for organizations you manage. None of yours are on Pro yet.</p>
+    <%= form_with url: oauth_authorize_path, method: :post, class: "mt-6" do %>
+      <% %w[client_id redirect_uri state code_challenge code_challenge_method response_type resource].each do |name| %>
+        <%= hidden_field_tag name, params[name], id: nil %>
+      <% end %>
+      <%= render "shared/button", text: "Go back to #{@client.name}", variant: "secondary", type: :submit, name: "decision", value: "deny", classes: "w-full justify-center" %>
+    <% end %>
+  <% else %>
+    <%= form_with url: oauth_authorize_path, method: :post, class: "space-y-5" do %>
+      <% %w[client_id redirect_uri state code_challenge code_challenge_method response_type resource].each do |name| %>
+        <%= hidden_field_tag name, params[name], id: nil %>
+      <% end %>
+      <div>
+        <%= label_tag :organization_id, "Organization", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= select_tag :organization_id, options_from_collection_for_select(@organizations, :id, :name, params[:organization_id]),
+              class: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-pink-500" %>
+      </div>
+      <fieldset>
+        <legend class="block text-sm font-medium text-gray-700 mb-1">What <%= @client.name %> may do</legend>
+        <label class="flex items-start gap-2 py-1.5 text-sm"><%= radio_button_tag :access, "read", params[:access] != "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read only</span><span class="block text-gray-500">Look at shows, sales, guest lists, orders, courses, and followers. Never change anything.</span></span></label>
+        <label class="flex items-start gap-2 py-1.5 text-sm"><%= radio_button_tag :access, "write", params[:access] == "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read and write</span><span class="block text-gray-500">Also send checkout links, issue comps, make discount codes, add followers, check people in, and add dates.</span></span></label>
+      </fieldset>
+      <p class="text-xs text-gray-500">Refunds, moving tickets, and canceling shows stay in CocoScout. Card numbers never pass through <%= @client.name %>.</p>
+      <div class="space-y-2">
+        <%= render "shared/button", text: "Connect", variant: "primary", type: :submit, name: "decision", value: "allow", classes: "w-full justify-center" %>
+        <%= render "shared/button", text: "Don't connect", variant: "secondary", type: :submit, name: "decision", value: "deny", classes: "w-full justify-center" %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

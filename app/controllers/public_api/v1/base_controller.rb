@@ -55,6 +55,15 @@ module PublicApi
       def current_organization = current_key&.organization
 
       def authenticate_key!
+        # A call from the MCP server inside the app (Mcp::Tools) brings its
+        # key in the Rack env; nothing outside the app can put one there.
+        if (inside = request.env["cocoscout.api_key"]).is_a?(ApiKey) && !inside.revoked?
+          @current_key = inside
+          Current.organization = inside.organization
+          Current.api_key = inside
+          return
+        end
+
         token = bearer_token
         raise Error.new("missing_key", "Send your API key as Authorization: Bearer cs_live_….", status: :unauthorized) if token.blank?
 
