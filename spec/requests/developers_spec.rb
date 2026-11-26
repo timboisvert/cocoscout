@@ -50,4 +50,14 @@ RSpec.describe "Developers pages", type: :request do
     production = build(:production, public_key: "developers")
     expect(production).not_to be_valid
   end
+
+  it "is on the home page, For Producers, Pricing, and every footer, in words about tools" do
+    { root_path => "Plays well with the rest of your setup", producers_path => "Built to work with everything else you use",
+      pricing_path => "Claude, ChatGPT, and other tools that support MCP" }.each do |path, words|
+      get path
+      expect(response.body).to include(words), path
+      expect(response.body).to include(developers_reference_path)
+      expect(response.body).not_to match(/favorite AI|AI assistant/i)
+    end
+  end
 end

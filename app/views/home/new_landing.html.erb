@@ -92,6 +92,11 @@
             ["Sales tax, handled", "Charge it on each ticket and set it aside until you remit."],
             ["Straight to payouts", "Ticket money funds the payout run — no transfers in between."]
           ]],
+          ["Connect your tools", [
+            ["Your website", "A ticket card on your page; checkout opens on top."],
+            ["Open API &amp; webhooks", "Shows, tickets, courses, and followers, read and write."],
+            ["Claude and ChatGPT", "Use CocoScout from Claude, ChatGPT, and other tools that support MCP."]
+          ]],
           ["Money &amp; contracts", [
             ["Payouts &amp; splits", "Pay performers by the split you set, to their bank."],
             ["Financials", "Track revenue and expenses per show and production."],
@@ -176,6 +181,8 @@
         </div>
       </div>
     </section>
+
+    <%= render "home/connect_your_tools" %>
 
     <%# ==================== CASTING DEEP-DIVE ==================== %>
     <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100">
