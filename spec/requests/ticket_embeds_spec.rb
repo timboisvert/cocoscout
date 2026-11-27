@@ -87,4 +87,12 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(response.body).not_to include('name="card"')
     end
   end
+
+  it "tells the organization's page when an embedded order is paid, as a script the browser can run" do
+    order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 2 }, buyer_name: "Sam", buyer_email: nil,
+                                       api_key: nil, email_tickets: false)
+    get tickets_order_path(token: order.token, embed: "1")
+    expect(response.body).to include(%(postMessage({"type":"cocoscout:paid","order_code":"#{order.code}","tickets":2}, "*")))
+    expect(response.body).not_to include("&quot;cocoscout:paid")
+  end
 end
