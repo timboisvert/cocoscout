@@ -69,6 +69,19 @@ RSpec.describe "MCP server", type: :request do
     let(:verifier) { SecureRandom.urlsafe_base64(48) }
     let(:challenge) { Base64.urlsafe_encode64(OpenSSL::Digest::SHA256.digest(verifier), padding: false) }
 
+    it "tells a manager whose organizations aren't on Pro, and offers no Connect" do
+      free_user = create(:user, password: password)
+      free_org = create(:organization, owner: free_user, name: "Free Basement")
+      create(:organization_role, :manager, user: free_user, organization: free_org)
+      client = OauthClient.create!(name: "Claude", redirect_uris: [ "https://claude.ai/api/mcp/auth_callback" ])
+      post handle_signin_path, params: { email_address: free_user.email_address, password: password }
+      get "/oauth/authorize", params: { client_id: client.uid, redirect_uri: "https://claude.ai/api/mcp/auth_callback", response_type: "code",
+                                        code_challenge: challenge, code_challenge_method: "S256", state: "xyz" }
+      expect(response.body).to include("None of yours are on Pro yet")
+      expect(response.body).not_to include("Free Basement")
+      expect(Nokogiri::HTML(response.body).css("button[name='decision'][value='allow']")).to be_empty
+    end
+
     it "registers a tool, asks the manager, and trades the code for tokens" do
       host! "example.com"
       get "/.well-known/oauth-authorization-server"

@@ -11,6 +11,9 @@ class DevelopersController < ApplicationController
   # /developers/reference/:topic: a getting-started topic or a resource.
   def reference
     @topic = params[:topic].presence || "introduction"
+    # discount_codes, as the API spells it, finds discount-codes.
+    return redirect_to(developers_reference_path(topic: @topic.tr("_", "-")), status: :moved_permanently) if @topic.include?("_")
+
     @resource = ApiReference.resource(@topic)
     raise ActionController::RoutingError, "No such topic" unless @resource || ApiReference.topic(@topic)
   end

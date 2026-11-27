@@ -60,4 +60,10 @@ RSpec.describe "Developers pages", type: :request do
       expect(response.body).not_to match(/favorite AI|AI assistant/i)
     end
   end
+
+  it "sends a reference address spelled the API's way (discount_codes) to its page" do
+    get "/developers/reference/discount_codes"
+    expect(response).to redirect_to("/developers/reference/discount-codes")
+    expect(response).to have_http_status(:moved_permanently)
+  end
 end
