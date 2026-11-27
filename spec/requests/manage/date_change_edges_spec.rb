@@ -128,6 +128,35 @@ RSpec.describe "Cancel or move this date, the edges", type: :request do
     expect(response.body).not_to include("left to sort out")
   end
 
+  # Tim, 2026-11-27: the notification modals closed by themselves a second
+  # after opening (a click inside a section saved the page, and the redraw
+  # hid the modal); one button per notification, in his words; switches,
+  # not checkboxes.
+  it "has one white review button per notification, switches for its choices, and saves a section only from its backdrop" do
+    other_listing = TicketListing.create!(show: next_show, status: "on_sale")
+    other_listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 50)
+    sold(1, name: "Jordan Lee", email: "jordan@example.com")
+    ana = create(:person, name: "Ana Diaz", user: create(:user))
+    create(:show_person_role_assignment, show: show, assignable: ana)
+    change = start("cancel")
+    get manage_date_change_touches_path(change)
+
+    buyers = page.at_css("[data-touch-section='buyers']")
+    expect(buyers.css("button[data-modal-id^='msg-']").map { |b| [ b.text.strip, b["data-modal-id"] ] })
+      .to eq([ [ "Review and edit the notification sent to the buyers", "msg-buyers" ], [ "Review and edit the notification sent to the buyers", "msg-rebook" ] ])
+    # One of the two shows at a time, following the choice above it.
+    expect(buyers.at_css("button[data-modal-id='msg-rebook']").parent["class"]).to include("hidden", "group-has-[.rebook-choice:checked]/buyers:inline")
+    expect(buyers.at_css("input.rebook-choice")["value"]).to eq("rebook")
+    expect(buyers.text).not_to include("is canceled", "Read and edit")
+    expect(page.at_css("[data-touch-section='cast'] button[data-modal-id='msg-cast']").text.strip).to eq("Review and edit the notification sent to the cast")
+    expect(page.at_css("[data-choice='cast_notify'] input[type='checkbox']")["class"]).to include("sr-only peer")
+    # The save-on-close is only for a tap on the sheet's backdrop itself.
+    actions = page.css("[id^='sheet-']").map { |sheet| sheet["data-action"] }
+    expect(actions).to all(include("click->auto-submit#submitOnBackdrop"))
+    expect(actions.join(" ")).not_to match(/auto-submit#submit(\s|\z)/)
+    expect(File.read(Rails.root.join("app/javascript/controllers/auto_submit_controller.js"))).to include("event.target === event.currentTarget")
+  end
+
   it "says so when the dates were already canceled by the time it's confirmed" do
     change = start("cancel")
     show.update!(canceled: true)

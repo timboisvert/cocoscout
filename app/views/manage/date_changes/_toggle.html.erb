@@ -1,17 +1,28 @@
 <%#
-  One thing CocoScout will do, on or off. A one-time option on an action
-  form, so a plain pink checkbox (the switch is for saved settings).
-  Locals: change, key, title, detail (optional, may hold HTML), default
-  (optional, true), extra (optional HTML after the detail)
+  One thing CocoScout will do, on or off: a pink switch with its words
+  beside it (Tim, 2026-11-27: "these should have been toggles"), and under
+  it, when it sends something, a plain white button that opens that
+  notification to review and edit.
+  Locals: change, key, title, detail (optional), default (optional, true),
+  review (optional): { text:, modal: } for the button and the modal it opens
 %>
 <% on = change.on?(local_assigns[:key], default: local_assigns.fetch(:default, true)) %>
-<label class="flex items-start gap-3 py-3 cursor-pointer">
-  <%= hidden_field_tag "choices[#{key}]", "0", id: nil %>
-  <%= check_box_tag "choices[#{key}]", "1", on, id: "choice-#{key}",
-        class: "mt-0.5 h-4 w-4 shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
-  <span class="text-sm text-gray-700 leading-relaxed">
-    <span class="font-medium text-gray-900"><%= title %></span>
-    <% if local_assigns[:detail].present? %> <%= local_assigns[:detail] %><% end %>
-    <%= local_assigns[:extra] %>
-  </span>
-</label>
+<% id = "choice-#{key}" %>
+<div class="py-3" data-choice="<%= key %>">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0">
+      <%= render "shared/toggle_switch", name: "choices[#{key}]", checked: on, id: id, hidden_false: true, aria_label: strip_tags(title.to_s) %>
+    </span>
+    <label for="<%= id %>" class="pt-0.5 text-sm text-gray-700 leading-relaxed cursor-pointer">
+      <span class="font-medium text-gray-900"><%= title %></span>
+      <% if local_assigns[:detail].present? %> <%= local_assigns[:detail] %><% end %>
+    </label>
+  </div>
+  <% if (review = local_assigns[:review]) %>
+    <div class="mt-2 pl-14">
+      <%= render "shared/button", text: review[:text], variant: "secondary", size: "small", type: :button,
+            classes: "max-w-full !whitespace-normal text-left",
+            data: { controller: "modal", action: "click->modal#open", modal_id: review[:modal] } %>
+    </div>
+  <% end %>
+</div>

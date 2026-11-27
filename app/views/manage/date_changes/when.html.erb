@@ -74,12 +74,13 @@
               <p class="text-sm text-gray-600">Was <%= show.date_and_time.strftime("%A, %B %-d, %-l:%M") %> to <%= show.ends_at.strftime("%-l:%M %p") %><%= show.location ? ", #{show.location_space&.name || show.location.name}" : "" %>.<%= show.respond_to?(:call_time_enabled?) && show.call_time_enabled? && show.call_time ? " Call time moves with it." : "" %></p>
             <% end %>
             <% if @linked.any? %>
-              <label class="flex items-start gap-3 pt-1 cursor-pointer">
-                <%= hidden_field_tag "move[linked]", "0", id: nil %>
-                <%= check_box_tag "move[linked]", "1", move.key?("linked") ? ActiveModel::Type::Boolean.new.cast(move["linked"]) : true, id: "move-linked",
-                      class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { action: "change->auto-submit#submit" } %>
-                <span class="text-sm"><span class="font-medium text-gray-900">Move the linked <%= @linked.map { |l| l.display_name.presence || l.production.name }.uniq.to_sentence %> with it,</span> <span class="text-gray-600">by as much.</span></span>
-              </label>
+              <div class="flex items-start gap-3 pt-1">
+                <span class="shrink-0">
+                  <%= render "shared/toggle_switch", name: "move[linked]", checked: (move.key?("linked") ? ActiveModel::Type::Boolean.new.cast(move["linked"]) : true) || false,
+                        id: "move-linked", hidden_false: true, aria_label: "Move the linked events with it", data: { action: "change->auto-submit#submit" } %>
+                </span>
+                <label for="move-linked" class="pt-0.5 text-sm cursor-pointer"><span class="font-medium text-gray-900">Move the linked <%= @linked.map { |l| l.display_name.presence || l.production.name }.uniq.to_sentence %> with it,</span> <span class="text-gray-600">by as much.</span></label>
+              </div>
             <% end %>
           </div>
         </div>

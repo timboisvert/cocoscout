@@ -7,7 +7,8 @@
   row says what was just chosen. On by default on What it touches, whose
   form saves a draft; never where the form's submit does the change itself
   (Bring back). The form needs data-controller="auto-submit" for a tap
-  outside the sheet to save too.
+  outside the sheet to save too (submitOnBackdrop: only a tap on the
+  backdrop itself, never a click inside the section).
   Block: the card's contents.
 %>
 <% body = capture { yield } %>
@@ -22,7 +23,7 @@
     <svg class="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
   </button>
   <div id="sheet-<%= key %>" class="hidden sm:block max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:bg-black/45"
-       data-controller="modal" data-action="click->modal#closeOnBackdrop<%= ' click->auto-submit#submit' if save %>">
+       data-controller="modal" data-action="click->modal#closeOnBackdrop<%= ' click->auto-submit#submitOnBackdrop' if save %>">
     <div class="max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85vh] max-sm:flex max-sm:flex-col max-sm:bg-white max-sm:rounded-t-2xl"
          data-action="click->modal#stopPropagation" role="group" aria-label="<%= title %>">
       <div class="sm:hidden mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-gray-300" aria-hidden="true"></div>

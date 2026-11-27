@@ -80,7 +80,7 @@ RSpec.describe "Cancel or move this date", type: :request do
       expect(response).to have_http_status(:ok)
       sections = page.css("[data-touch-section]").map { |s| s["data-touch-section"] }
       expect(sections).to include("buyers", "cast", "staff")
-      expect(page.at_css("[data-touch-section='staff']").text).to include("Kai Turner", "Comes off")
+      expect(page.at_css("[data-touch-section='staff']").text).to include("Kai Turner", "Will be unscheduled")
 
       patch manage_date_change_touches_path(change), params: { commit: "review", choices: { buyers_action: "refund", cast_notify: "1", shifts_off: "1", staff_notify: "1" } }
       expect(response).to redirect_to(manage_date_change_review_path(change))

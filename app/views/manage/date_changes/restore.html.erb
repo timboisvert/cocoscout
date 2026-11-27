@@ -56,12 +56,12 @@
               <div class="border-t border-gray-100">
                 <%= render "manage/date_changes/toggle", change: @change, key: :buyers_email, default: false,
                       title: "Email the refunded buyers that it's back on,", detail: "with a link to buy again.",
-                      extra: tag.button("Read and edit the email", type: "button", class: "block mt-1 text-pink-600 hover:text-pink-700 font-medium cursor-pointer", data: { controller: "modal", action: "click->modal#open", modal_id: "msg-back-on" }) %>
+                      review: { text: "Review and edit the notification sent to the refunded buyers", modal: "msg-back-on" } %>
               </div>
             <% end %>
           <% end %>
           <% if refunded.any? %>
-            <%= render "manage/date_changes/message_modal", id: "msg-back-on", title: "The email to refunded buyers", prefix: "back_on",
+            <%= render "manage/date_changes/message_modal", id: "msg-back-on", title: "The notification sent to the refunded buyers", prefix: "back_on",
                   subject: @change.choice(:back_on_subject).presence || back_on[:subject], body: @change.choice(:back_on_body).presence || back_on[:body],
                   hint: "{{first_name}}, {{show_title}}, {{dates}}, and {{buy_url}} are filled in for each buyer." %>
           <% end %>

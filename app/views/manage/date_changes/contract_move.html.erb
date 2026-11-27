@@ -87,12 +87,13 @@
               <%= select_tag "move[location_space_id]", options_for_select(spaces.map { |sp| [ sp.name, sp.id ] }, (move["location_space_id"].presence || rental.location_space_id).to_i), include_blank: spaces.empty? ? (rental.location&.name || "The whole venue") : "The whole venue", class: "mt-1 #{input}", data: { action: "change->auto-submit#submit" } %>
             </label>
           </div>
-          <label class="flex items-center gap-3 cursor-pointer">
-            <%= hidden_field_tag "move[own_times]", "0", id: nil %>
-            <%= check_box_tag "move[own_times]", "1", times[:own], id: "move-own-times", disabled: what == "show",
-                  class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { action: "change->auto-submit#submit" } %>
-            <span class="text-sm font-medium text-gray-900">The show runs at different times than the rental</span>
-          </label>
+          <div class="flex items-center gap-3">
+            <% if what == "show" %><%= hidden_field_tag "move[own_times]", "1", id: nil %><% end %>
+            <%= render "shared/toggle_switch", name: (what == "show" ? nil : "move[own_times]"), checked: times[:own] ? true : false, id: "move-own-times",
+                  hidden_false: what != "show", disabled: what == "show", aria_label: "The show runs at different times than the rental",
+                  data: { action: "change->auto-submit#submit" } %>
+            <label for="move-own-times" class="text-sm font-medium text-gray-900 cursor-pointer">The show runs at different times than the rental</label>
+          </div>
           <% if times[:own] || what == "show" %>
             <div class="grid gap-3 grid-cols-2 2xl:grid-cols-4">
               <label class="block text-sm font-medium text-gray-700">Show starts

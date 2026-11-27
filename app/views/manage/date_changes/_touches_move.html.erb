@@ -31,9 +31,9 @@
     <%= render "manage/date_changes/toggle", change: change, key: :buyers_email,
           title: "Email everyone the #{place_only ? 'new place' : 'new date and time'}#{b.comps.any? ? ', comp holders too' : ''}.",
           detail: "Their tickets work #{place_only ? 'there' : 'at the new time'} as they are. Anyone it doesn't work for replies to the email.",
-          extra: tag.button("Read and edit the email", type: "button", class: "block mt-1 text-pink-600 hover:text-pink-700 font-medium cursor-pointer", data: { controller: "modal", action: "click->modal#open", modal_id: "msg-buyers" }) %>
+          review: { text: "Review and edit the notification sent to the buyers", modal: "msg-buyers" } %>
   <% end %>
-  <%= render "manage/date_changes/message_modal", id: "msg-buyers", title: "The email to ticket buyers", prefix: "buyers",
+  <%= render "manage/date_changes/message_modal", id: "msg-buyers", title: "The notification sent to the buyers", prefix: "buyers",
         subject: change.choice(:buyers_subject).presence || buyers_draft[:subject], body: change.choice(:buyers_body).presence || buyers_draft[:body],
         hint: "{{first_name}}, {{show_title}}, {{what_changed}} (date, time, place, or a combination), and {{changes}} (each of their dates, was and now) are filled in for each buyer." %>
 <% end %>
@@ -43,7 +43,7 @@
         summary: "#{change.on?(:cast_notify) ? (cast.people.size == 1 ? 'Notify 1 person' : "Notify all #{cast.people.size}") : "Don't notify"}#{@cast_conflicts.any? ? ", #{@cast_conflicts.size} can't make it" : ''}",
         intro: "#{pluralize(cast.people.size, 'person', plural: 'people')}#{@dests.any?(&:linked_to) ? ', in the show and the events moving with it' : ''}" do %>
     <%= render "manage/date_changes/toggle", change: change, key: :cast_notify, title: "Notify the cast of the #{what_new}.",
-          extra: (cast_section ? tag.button("Read and edit the message", type: "button", class: "block mt-1 text-pink-600 hover:text-pink-700 font-medium cursor-pointer", data: { controller: "modal", action: "click->modal#open", modal_id: "msg-cast" }) : nil) %>
+          review: (cast_section ? { text: "Review and edit the notification sent to the cast", modal: "msg-cast" } : nil) %>
     <% @cast_conflicts.each do |conflict| %>
       <% pid = conflict.person.id %>
       <div class="py-3 border-t border-gray-100">
@@ -58,7 +58,7 @@
   <% end %>
   <% if cast_section %>
     <% draft = previews.draft(cast_section) %>
-    <%= render "manage/date_changes/message_modal", id: "msg-cast", title: "The message to the cast", prefix: "cast", html: true,
+    <%= render "manage/date_changes/message_modal", id: "msg-cast", title: "The notification sent to the cast", prefix: "cast", html: true,
           subject: change.choice(:cast_subject).presence || draft[:subject], body: change.choice(:cast_body).presence || draft[:body],
           hint: previews.hint(cast_section),
           examples: !previews.per_person?(cast_section) ? [] : cast_section.recipients.first(3).map { |r| [ previews.filled_in_label(cast_section).sub("each person", r.person.name), previews.filled_in(cast_section, r) ] } %>
@@ -75,7 +75,7 @@
     <% end %>
     <% if staff.people.any? %>
       <%= render "manage/date_changes/toggle", change: change, key: :staff_notify, title: "Notify the staff#{place_only ? ' of the new place,' : ','}", detail: "by email and notification, naming each shift.",
-            extra: (staff_section ? tag.button("Read and edit the message", type: "button", class: "block mt-1 text-pink-600 hover:text-pink-700 font-medium cursor-pointer", data: { controller: "modal", action: "click->modal#open", modal_id: "msg-staff" }) : nil) %>
+            review: (staff_section ? { text: "Review and edit the notification sent to the staff", modal: "msg-staff" } : nil) %>
     <% end %>
     <ul class="py-2 border-t border-gray-100 divide-y divide-gray-100">
       <% staff.lines.each do |line| %>
@@ -108,18 +108,19 @@
     <% staff.staying.map(&:shift).uniq.each do |shift| %>
       <% next unless lead %>
       <div class="border-t border-gray-100">
-        <label class="flex items-start gap-3 py-3 cursor-pointer">
-          <%= hidden_field_tag "choices[add_shifts][#{shift.id}]", "0", id: nil %>
-          <%= check_box_tag "choices[add_shifts][#{shift.id}]", "1", ActiveModel::Type::Boolean.new.cast(add_choice[shift.id.to_s]), id: "add-shift-#{shift.id}",
-                class: "mt-0.5 h-4 w-4 shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
-          <span class="text-sm text-gray-700"><span class="font-medium text-gray-900">Add a <%= shift.role_label %> shift on <%= new_day %>, <%= (shift.starts_at + lead.offset).strftime("%-l:%M") %> to <%= (shift.ends_at + lead.offset).strftime("%-l:%M %p") %>,</span> open for cover.</span>
-        </label>
+        <div class="flex items-start gap-3 py-3">
+          <span class="shrink-0">
+            <%= render "shared/toggle_switch", name: "choices[add_shifts][#{shift.id}]", checked: ActiveModel::Type::Boolean.new.cast(add_choice[shift.id.to_s]) || false,
+                  id: "add-shift-#{shift.id}", hidden_false: true, aria_label: "Add a #{shift.role_label} shift on #{new_day}" %>
+          </span>
+          <label for="add-shift-<%= shift.id %>" class="pt-0.5 text-sm text-gray-700 cursor-pointer"><span class="font-medium text-gray-900">Add a <%= shift.role_label %> shift on <%= new_day %>, <%= (shift.starts_at + lead.offset).strftime("%-l:%M") %> to <%= (shift.ends_at + lead.offset).strftime("%-l:%M %p") %>,</span> open for cover.</label>
+        </div>
       </div>
     <% end %>
   <% end %>
   <% if staff_section %>
     <% draft = previews.draft(staff_section) %>
-    <%= render "manage/date_changes/message_modal", id: "msg-staff", title: "The message to the staff", prefix: "staff", html: true,
+    <%= render "manage/date_changes/message_modal", id: "msg-staff", title: "The notification sent to the staff", prefix: "staff", html: true,
           subject: change.choice(:staff_subject).presence || draft[:subject], body: change.choice(:staff_body).presence || draft[:body],
           hint: previews.hint(staff_section),
           examples: !previews.per_person?(staff_section) ? [] : staff_section.recipients.first(3).map { |r| [ previews.filled_in_label(staff_section).sub("each person", r.person.name), previews.filled_in(staff_section, r) ] } %>
@@ -151,8 +152,8 @@
   <%= render "manage/date_changes/section", key: "students", title: "Students", summary: change.on?(:students_email) ? "Email them the new time" : "Don't email them",
         intro: "Registered for #{plan.class_offerings.map(&:title).to_sentence}" do %>
     <%= render "manage/date_changes/toggle", change: change, key: :students_email, title: "Email the students the new time.",
-          extra: tag.button("Read and edit the email", type: "button", class: "block mt-1 text-pink-600 hover:text-pink-700 font-medium cursor-pointer", data: { controller: "modal", action: "click->modal#open", modal_id: "msg-students" }) %>
+          review: { text: "Review and edit the notification sent to the students", modal: "msg-students" } %>
   <% end %>
-  <%= render "manage/date_changes/message_modal", id: "msg-students", title: "The email to students", prefix: "students",
+  <%= render "manage/date_changes/message_modal", id: "msg-students", title: "The notification sent to the students", prefix: "students",
         subject: change.choice(:students_subject).presence || draft.subject, body: change.choice(:students_body).presence || draft.body %>
 <% end %>
