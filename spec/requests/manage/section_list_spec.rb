@@ -89,4 +89,23 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     expect(items.last["data-section-danger"]).to eq("true")
     expect(items.last["data-section-group"]).to be_nil
   end
+
+  # iPhone builds before "CocoSections/2" could leave the menu's button in
+  # the web view, over every page that came after (Tim, 2026-11-28). They
+  # keep the page's sheet.
+  it "keeps the sheet for iPhone app builds that could leave the menu's button behind" do
+    released = "CocoScout/1.4.2 (31; nav 2) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) " \
+               "AppleWebKit/605.1.15 Hotwire Native iOS; Turbo Native iOS; bridge-components: [form menu sections]"
+    picker = lambda do |user_agent|
+      get edit_manage_production_path(production), headers: { "User-Agent" => user_agent }
+      Nokogiri::HTML(response.body).at_css("[data-production-edit-sections] [data-section-picker]")
+    end
+
+    old_build = picker.(released)
+    expect(old_build["data-controller"]).to be_nil
+    expect(old_build.at_css("button[data-modal-id='production-edit-sections-sheet']")).to be_present
+
+    expect(picker.(released.sub("CocoDoorSound/1", "CocoDoorSound/1 CocoSections/2"))["data-controller"]).to eq("bridge--sections")
+    expect(picker.(released.sub("iPhone; CPU iPhone OS 18_0 like Mac OS X", "Linux; Android 14").gsub("iOS", "Android"))["data-controller"]).to eq("bridge--sections")
+  end
 end

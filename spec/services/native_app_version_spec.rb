@@ -26,6 +26,16 @@ RSpec.describe NativeAppVersion do
     expect(described_class.door_sound?(v1_1_ios.sub("(12; nav 2)", "(12; nav 2) CocoMenu/bar CocoAuth/1 CocoDoorSound/1"))).to be(true)
   end
 
+  # iPhone builds before "CocoSections/2" could leave the Section menu's
+  # button over every page that came after (Tim, 2026-11-28).
+  it "keeps the phone's own Section menu from iPhone builds that could leave its button behind" do
+    released = v1_1_ios.sub("(12; nav 2)", "(12; nav 2) CocoMenu/bar CocoAuth/1 CocoDoorSound/1").sub("[form menu]", "[form menu sections]")
+    expect(described_class.sections_menu?(released)).to be(false)
+    expect(described_class.sections_menu?(released.sub("CocoDoorSound/1", "CocoDoorSound/1 CocoSections/2"))).to be(true)
+    expect(described_class.sections_menu?(tap_to_pay_android)).to be(true)
+    expect(described_class.sections_menu?(browser)).to be(true)
+  end
+
   it "leaves browsers outside the app, with production mode" do
     expect(described_class.nav(browser)).to be_nil
     expect(described_class.production_mode?(browser)).to be(true)

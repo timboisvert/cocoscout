@@ -3,7 +3,9 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // Bridge Component: in the app, a page's Section row (shared/section_picker)
 // opens the phone's own menu in place of our sheet (Tim, 2026-11-20). Only
 // app builds that register "sections" load this; everything else, mobile
-// web and older installs included, keeps the sheet.
+// web and older installs included, keeps the sheet. So do iPhone builds
+// whose button could outlive its page: the row only names this controller
+// for builds NativeAppVersion.sections_menu? allows.
 //
 // The page tells the app where the row is and what the sections are; the app
 // answers with the one picked, and we click that section's row in the sheet,

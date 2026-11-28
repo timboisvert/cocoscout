@@ -15,7 +15,8 @@
       mark on the section showing (its sectionLabel and sectionItem targets).
 
   In the app, the row opens the phone's own menu in place of the sheet
-  (bridge/sections_controller.js), on builds that have it.
+  (bridge/sections_controller.js), on builds that have it and can be
+  trusted with it (NativeAppVersion.sections_menu?); the rest keep the sheet.
 
   From md up a settings page shows shared/section_list instead: pass
   list_from: "md" and the row stays until then. Sections with a `group:` sit
@@ -43,7 +44,7 @@
     ].compact)
   end
 %>
-<div class="<%= hide_from %> mb-5" data-section-picker data-controller="bridge--sections">
+<div class="<%= hide_from %> mb-5" data-section-picker<%= ' data-controller="bridge--sections"'.html_safe if NativeAppVersion.sections_menu?(request.user_agent) %>>
   <button type="button" data-controller="modal" data-action="click->bridge--sections#open click->modal#open" data-modal-id="<%= id %>" data-bridge--sections-target="row"
           class="w-full flex items-center justify-between gap-3 px-4 min-h-[48px] bg-white border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-900 cursor-pointer">
     <span class="flex items-center gap-2 min-w-0">

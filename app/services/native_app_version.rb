@@ -53,6 +53,17 @@ module NativeAppVersion
     nav(user_agent).nil? || user_agent.to_s.include?("CocoDoorSound/1")
   end
 
+  # A page's Section row opens the phone's own menu in the app
+  # (bridge/sections_controller.js). iPhone builds before "CocoSections/2"
+  # could leave that menu's button behind in the web view, where it opened a
+  # contract's sections from Ticketing, Settle up and whatever came after
+  # (Tim, 2026-11-28), so they get the page's sheet, as a phone's browser
+  # does. Android never had the button: its page takes the tap.
+  def sections_menu?(user_agent)
+    ua = user_agent.to_s
+    nav(ua).nil? || ua.include?("Android") || ua.include?("CocoSections/2")
+  end
+
   # Production mode and the generation-2 menu: everywhere on the web, and in
   # app builds that draw it.
   def production_mode?(user_agent)

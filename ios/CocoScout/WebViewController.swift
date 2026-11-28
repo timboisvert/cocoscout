@@ -164,6 +164,13 @@ final class WebViewController: HotwireWebViewController {
         navigationController?.setNavigationBarHidden(hidesBar, animated: animated)
     }
 
+    /// Every screen shares one web view. A Section button another screen
+    /// left in it (SectionsComponent) goes the moment this one is given it.
+    override func visitableDidActivateWebView(_ webView: WKWebView) {
+        super.visitableDidActivateWebView(webView)
+        SectionButton.clear(from: webView.scrollView, keeping: self)
+    }
+
     /// Hotwire puts the page's <title> in navigationItem.title once it renders;
     /// show it in the left-hand label instead.
     override func visitableDidRender() {
