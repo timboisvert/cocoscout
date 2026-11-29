@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# CocoScout for developers at cocoscout.com/developers (plan:
+# CocoScout for Developers at cocoscout.com/developers (plan:
 # ~/.claude/plans/cocoscout-api.md): open to everyone, signed in or not.
 class DevelopersController < ApplicationController
   allow_unauthenticated_access

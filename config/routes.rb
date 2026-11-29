@@ -110,7 +110,7 @@ Rails.application.routes.draw do
   post "/oauth/authorize", to: "oauth#approve"
   post "/oauth/token",     to: "oauth#token",     as: "oauth_token"
 
-  # CocoScout for developers (plan: ~/.claude/plans/cocoscout-api.md): the
+  # CocoScout for Developers (plan: ~/.claude/plans/cocoscout-api.md): the
   # overview, Claude and ChatGPT over MCP, the API reference (open to
   # everyone), guides, and the files tools read.
   get "/developers",                     to: "developers#index",     as: "developers"

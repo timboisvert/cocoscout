@@ -1,4 +1,4 @@
-<% content_for :title, "#{@guide[:title]}: CocoScout for developers" %>
+<% content_for :title, "#{@guide[:title]}: CocoScout for Developers" %>
 <%
   sections = ApiReference::GUIDES.map { |g| { label: g[:title], path: developers_guide_path(g[:slug]), active: g[:slug] == @guide[:slug] } }
   index = ApiReference::GUIDES.index(@guide)
