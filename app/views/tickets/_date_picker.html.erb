@@ -6,7 +6,7 @@
 <% card = local_assigns[:card] %>
 <% layouts = picker.layouts %>
 <% if layouts == [ :single ] %>
-  <%= render "tickets/date_picker/single", slot: picker.selected_slot, card: card %>
+  <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: card, only: true %>
 <% elsif layouts.any? %>
   <% chosen = picker.selected_slot %>
   <div class="space-y-3" data-ticket-date-place data-turbo-prefetch="false">
@@ -20,15 +20,8 @@
         <%= render "tickets/date_picker/calendar", picker: picker, date_path: date_path %>
       </div>
     <% end %>
-    <%# The chosen date, said once above its tickets, in full words (Tim,
-        2026-11-28: no abbreviations, no count of dates in the run). %>
-    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3" data-chosen-date>
-      <div class="font-semibold text-gray-900 <%= card ? 'text-lg' : 'text-lg sm:text-xl' %>"><%= chosen.starts_at.strftime("%A, %B %-d · %-l:%M %p") %></div>
-      <% if chosen.few? %>
-        <div class="text-sm font-semibold text-amber-700"><%= chosen.note %></div>
-      <% elsif chosen.note %>
-        <div class="text-sm text-gray-500"><%= chosen.note %></div>
-      <% end %>
-    </div>
+    <%# The chosen date, said once above its tickets, in the same tile one
+        date gets. %>
+    <%= render "tickets/date_picker/chosen", slot: chosen, card: card %>
   </div>
 <% end %>

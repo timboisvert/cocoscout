@@ -190,7 +190,7 @@ RSpec.describe "Public ticketing", type: :request do
       get tickets_event_path(org: "starsandgarters", event: production.public_key)
       page = response.body
       expect(page).to include("Every scene turns into an animal.", 'aria-label="Choose a date"', "Sold out", "data-chosen-date",
-                              show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"), "Continue to checkout",
+                              show.date_and_time.strftime("%A, %B %-d"), show.date_and_time.strftime("%-l:%M %p"), "Continue to checkout",
                               %(href="/tickets/starsandgarters/#{production.public_key}?date=#{listing.slug}"))
       expect(page).not_to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{later_listing.slug}"),
                                   "Select a date", "Change date")
@@ -199,15 +199,14 @@ RSpec.describe "Public ticketing", type: :request do
       # A date in the link: that date is chosen, its tickets follow.
       get tickets_event_path(org: "starsandgarters", event: production.public_key, date: show.date_and_time.to_date.iso8601)
       page = response.body
-      expect(page).to include("data-chosen-date", show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"),
+      expect(page).to include("data-chosen-date", show.date_and_time.strftime("%A, %B %-d"),
                               "Continue to checkout", %(name="quantities[#{general.id}]"))
-      # Said in full words, with no count of the run's dates (Tim, 2026-11-28).
-      expect(page).to include(show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"))
-      expect(page).not_to include(show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), "in this run")
+      # The chosen date is the date tile, in full words, with no count of the run's dates (Tim, 2026-11-28).
+      expect(page).not_to include(show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), "in this run", "only date")
 
       # A sold-out date's own link still opens it, chosen, and says so.
       get tickets_event_path(org: "starsandgarters", event: production.public_key, date: later.date_and_time.to_date.iso8601)
-      expect(response.body).to include(later.date_and_time.strftime("%A, %B %-d · %-l:%M %p"), "Sold out")
+      expect(response.body).to include(later.date_and_time.strftime("%A, %B %-d"), "Sold out")
       expect(response.body).not_to include("Continue to checkout")
 
       # A date's own link is the same page with that date chosen (Tim,
