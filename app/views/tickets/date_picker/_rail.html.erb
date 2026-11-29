@@ -52,21 +52,31 @@
            data-action="scroll->ticket-rail#hints" <%= "hidden" unless month == chosen_month %>>
         <% month.days.each do |day| %>
           <% chosen_day = day.slots.include?(chosen) %>
-          <div class="flex-none <%= tile_width %> snap-start rounded-xl border bg-white grid content-start justify-items-center gap-1.5 text-center <%= card ? 'px-1.5 py-2' : 'px-2 py-2.5' %>
-                      <%= chosen_day ? 'border-pink-500 ring-1 ring-inset ring-pink-500' : 'border-gray-200' %>"
-               data-ticket-rail-target="tile" data-wday="<%= day.date.wday %>" data-slots="<%= day.slots.size %>" <%= "data-chosen" if chosen_day %>>
+          <%# A day with one time is one tap: the whole tile is its link (Tim,
+              2026-11-28). With several times, each time is its own link. %>
+          <% only = day.slots.size == 1 && day.slots.first.open? ? day.slots.first : nil %>
+          <% tile_attrs = { class: "flex-none #{tile_width} snap-start rounded-xl border bg-white grid content-start justify-items-center gap-1.5 text-center #{card ? 'px-1.5 py-2' : 'px-2 py-2.5'} " \
+                                   "#{chosen_day ? 'border-pink-500 ring-1 ring-inset ring-pink-500' : "border-gray-200#{' hover:border-pink-300' if only}"}",
+                            data: { ticket_rail_target: "tile", wday: day.date.wday, slots: day.slots.size, chosen: (chosen_day ? "" : nil) } } %>
+          <% if only %>
+            <% tile_attrs[:href] = date_path.call(only.listing) %>
+            <% tile_attrs[:aria] = { label: "#{only.starts_at.strftime('%A, %B %-d')}, #{only.time_words}#{", #{only.note}" if only.note}", current: (only == chosen ? "page" : nil) } %>
+            <% tile_attrs[:data].merge!(turbo_action: "replace", action: "ticket-rail#remember") %>
+          <% end %>
+          <%= content_tag(only ? :a : :div, **tile_attrs) do %>
             <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500"><%= day.date.strftime("%a") %></div>
             <div class="coustard-regular <%= card ? 'text-xl' : 'text-2xl' %> leading-none text-gray-900"><%= day.date.day %></div>
             <% day.slots.each do |slot| %>
               <% label = "#{slot.starts_at.strftime('%A, %B %-d')}, #{slot.time_words}#{", #{slot.note}" if slot.note}" %>
+              <% current = slot == chosen %>
+              <% pill = "block w-full rounded-md px-0.5 py-1 font-semibold leading-tight #{card ? 'text-[11px]' : 'text-xs'}" %>
               <% if slot.sold_out? %>
-                <span class="w-full rounded-md px-0.5 py-1 font-semibold leading-tight text-gray-400 line-through <%= card ? 'text-[11px]' : 'text-xs' %>" aria-disabled="true" aria-label="<%= label %>">
+                <span class="<%= pill %> text-gray-400 line-through" aria-disabled="true" aria-label="<%= label %>">
                   <%= slot.short_time_words %><small class="block text-[10px] font-semibold">Sold out</small>
                 </span>
               <% else %>
-                <% current = slot == chosen %>
-                <%= link_to date_path.call(slot.listing), aria: { label: label, current: (current ? "page" : nil) }, data: { turbo_action: "replace", action: "ticket-rail#remember" },
-                      class: "block w-full rounded-md px-0.5 py-1 font-semibold leading-tight #{card ? 'text-[11px]' : 'text-xs'} #{current ? 'bg-pink-500 text-white' : 'bg-gray-100 text-gray-900 hover:bg-pink-50'}" do %>
+                <%= content_tag(only ? :span : :a, class: "#{pill} #{current ? 'bg-pink-500 text-white' : "bg-gray-100 text-gray-900#{' hover:bg-pink-50' unless only}"}",
+                      **(only ? {} : { href: date_path.call(slot.listing), aria: { label: label, current: (current ? "page" : nil) }, data: { turbo_action: "replace", action: "ticket-rail#remember" } })) do %>
                   <%= slot.short_time_words %>
                   <% if slot.few? %>
                     <small class="block text-[10px] font-semibold <%= current ? 'text-white' : 'text-amber-700' %>"><%= slot.left %> left</small>
@@ -76,7 +86,7 @@
                 <% end %>
               <% end %>
             <% end %>
-          </div>
+          <% end %>
         <% end %>
         <p hidden class="py-3 text-sm text-gray-500" data-ticket-rail-target="empty"></p>
       </div>

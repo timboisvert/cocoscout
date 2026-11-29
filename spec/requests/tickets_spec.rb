@@ -250,6 +250,12 @@ RSpec.describe "Public ticketing", type: :request do
         expect(counts).not_to be_empty
         counts.each { |n, label| expect(label).to eq(n == "1" ? "1 show" : "#{n} shows") }
         expect(counts.sum { |n, _| n.to_i }).to eq(4)
+        # On the rail, a day with one time is one link, the whole tile; a day
+        # with two has a link per time and the tile itself isn't one.
+        tiles = html.scan(/<(a|div)\b[^>]*data-ticket-rail-target="tile"[^>]*>/).flatten
+        expect(tiles.count("a")).to eq(2)
+        expect(tiles.count("div")).to eq(1)
+        expect(html).to match(/<a\b[^>]*data-ticket-rail-target="tile"[^>]*href="[^"]*date=#{listing.slug}"/)
         # A day with two times lists them both under the calendar.
         get tickets_event_path(org: "starsandgarters", event: production.public_key, date: (show.date_and_time + 1.day).to_date.iso8601)
         expect(response.body).to include("data-day-times")
