@@ -59,7 +59,7 @@ class TicketDoor
     ticket.reload
     if changed == 1
       Webhooks.safely("ticket.checked_in") do
-        Webhooks.publish(@listing.organization, "ticket.checked_in", { ticket: Api::Presenters.ticket(ticket) })
+        Webhooks.publish(@listing.organization, "ticket.checked_in") { { ticket: Api::Presenters.ticket(ticket) } }
       end
       return result(:admitted, ticket, "Admitted — #{ticket.type_label}")
     end

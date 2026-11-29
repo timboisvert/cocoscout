@@ -69,7 +69,7 @@ module Mcp
         serverInfo: { name: "CocoScout", version: "1.0" },
         instructions: "CocoScout runs #{key.organization.name}'s box office, courses, and mailing lists. Times are in #{key.organization.time_zone}. " \
                       "Money is in cents. Buyers always pay on CocoScout's own checkout page, so to sell a ticket, make a checkout link and give it to the buyer. " \
-                      "Refunds, moving tickets, and canceling shows happen in CocoScout itself."
+                      "Refunds, moving tickets, and moving or canceling dates happen in CocoScout itself."
       }
     end
 

@@ -15,7 +15,7 @@ class Follower < ApplicationRecord
 
   # The organization's servers hear about unsubscribes (Webhooks, the API).
   after_update_commit if: -> { saved_change_to_status? && status == "unsubscribed" } do
-    Webhooks.safely("follower.unsubscribed") { Webhooks.publish(organization, "follower.unsubscribed", { follower: Api::Presenters.follower(self) }) }
+    Webhooks.safely("follower.unsubscribed") { Webhooks.publish(organization, "follower.unsubscribed") { { follower: Api::Presenters.follower(self) } } }
   end
   has_many :follower_email_deliveries, dependent: :destroy
 

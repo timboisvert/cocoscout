@@ -14,7 +14,7 @@ class MailingListMembership < ApplicationRecord
   # The organization's servers hear about new followers (Webhooks, the API).
   after_create_commit do
     Webhooks.safely("follower.added") do
-      Webhooks.publish(follower.organization, "follower.added", { follower: Api::Presenters.follower(follower), mailing_list_id: mailing_list_id })
+      Webhooks.publish(follower.organization, "follower.added") { { follower: Api::Presenters.follower(follower), mailing_list_id: mailing_list_id } }
     end
   end
 

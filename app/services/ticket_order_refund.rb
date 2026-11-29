@@ -140,8 +140,10 @@ class TicketOrderRefund
 
     result = process!(order, quote, keep_fees: keep_fees, by: by, reason: reason, buyer_message: buyer_message, notify: notify,
                                     outside_policy: !check.within, policy_words: check.words)
+    # The webhook reads its own copy of the order: reloading the caller's
+    # would drop tickets it already loaded (a date change counts them after).
     Webhooks.safely("order.refunded") do
-      Webhooks.publish(order.organization, "order.refunded", { order: Api::Presenters.order(order.reload), refunded_cents: quote.amount_cents })
+      Webhooks.publish(order.organization, "order.refunded") { { order: Api::Presenters.order(TicketOrder.find(order.id)), refunded_cents: quote.amount_cents } }
     end
     result
   end

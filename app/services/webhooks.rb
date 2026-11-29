@@ -4,7 +4,11 @@
 # is queued once per endpoint that wants it and delivered by
 # WebhookDeliveryJob, after the change that caused it commits.
 #
-#   Webhooks.publish(organization, "order.paid", { order: Api::Presenters.order(order) })
+#   Webhooks.publish(organization, "order.paid") { { order: Api::Presenters.order(order) } }
+#
+# The block builds the event's data, and runs only when an endpoint wants
+# the event, so a sale or check-in at an organization without webhooks
+# does no extra work.
 #
 # Test keys never cause deliveries (nothing they do stays). Endpoints in test
 # mode only get "Send a test event" from the endpoint's page.
@@ -28,12 +32,14 @@ module Webhooks
     nil
   end
 
-  def publish(organization, event, data, mode: "live")
+  def publish(organization, event, data = nil, mode: "live", &build)
     return if organization.nil? || Api::TestMode.on?
     raise ArgumentError, "unknown webhook event #{event}" unless WebhookEndpoint::EVENTS.include?(event)
 
     endpoints = organization.webhook_endpoints.enabled.where(mode: mode).select { |e| e.wants?(event) }
     return if endpoints.empty?
+
+    data = build.call if build
 
     uid = "evt_#{SecureRandom.base58(20)}"
     payload = { id: uid, type: event, created_at: Time.current.iso8601, organization_id: organization.id, data: data }

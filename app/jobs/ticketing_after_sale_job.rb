@@ -31,7 +31,7 @@ class TicketingAfterSaleJob < ApplicationJob
     end
     TicketingMilestones.check!(order.ticket_listing)
     # The organization's servers hear about it too (Webhooks, the API).
-    Webhooks.publish(order.organization, "order.paid", { order: Api::Presenters.order(order) })
+    Webhooks.publish(order.organization, "order.paid") { { order: Api::Presenters.order(order) } }
   end
 
   private

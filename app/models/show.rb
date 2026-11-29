@@ -1393,7 +1393,7 @@ class Show < ApplicationRecord
     organization = production&.organization
     Webhooks.safely(event) do
       TimeZones.use(organization&.time_zone || TimeZones.default) do
-        Webhooks.publish(organization, event, { show: Api::Presenters.show(self), changed: saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled]) })
+        Webhooks.publish(organization, event) { { show: Api::Presenters.show(self), changed: saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled]) } }
       end
     end
   end

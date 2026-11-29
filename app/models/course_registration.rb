@@ -220,7 +220,7 @@ class CourseRegistration < ApplicationRecord
     event = status == "confirmed" ? "registration.confirmed" : "registration.refunded"
     Webhooks.safely(event) do
       TimeZones.use(organization&.time_zone || TimeZones.default) do
-        Webhooks.publish(organization, event, { registration: Api::Presenters.registration(self) })
+        Webhooks.publish(organization, event) { { registration: Api::Presenters.registration(self) } }
       end
     end
   end
