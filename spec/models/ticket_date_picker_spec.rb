@@ -50,7 +50,6 @@ RSpec.describe TicketDatePicker do
     expect(picker.months.sum(&:show_count)).to eq(4)
     expect(picker.selected_day.slots.map(&:listing)).to eq(listings.first(2))
     expect(picker.selected_month).to eq(first)
-    expect(picker.next_slots.map(&:listing)).to eq(listings.first(3))
   end
 
   it "marks a time few-left or sold out, and a day sold out when every time is" do
@@ -63,7 +62,6 @@ RSpec.describe TicketDatePicker do
     expect(few_slot).to have_attributes(state: :few, left: 2, note: "Only 2 left")
     expect(gone_slot).to be_sold_out
     expect(picker.months.first.days.last).to be_sold_out
-    expect(picker.next_slots.map(&:listing)).to eq([ few ])
   end
 
   it "offers weekday filters only past 30 dates on more than one weekday, Monday first" do

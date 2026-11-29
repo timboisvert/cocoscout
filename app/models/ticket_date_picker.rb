@@ -18,8 +18,6 @@ class TicketDatePicker
   # A production with more than this many dates, on more than one weekday,
   # gets "Only: Fris / Sats / Suns" chips on the rail.
   WEEKDAY_FILTER_AFTER = 30
-  # How many of the soonest dates the calendar offers under the grid.
-  NEXT_COUNT = 3
   # Monday first, so a Thursday-to-Sunday run reads Thurs, Fris, Sats, Suns.
   WEEKDAY_ORDER = [ 1, 2, 3, 4, 5, 6, 0 ].freeze
   WEEKDAY_PLURALS = %w[Suns Mons Tues Weds Thurs Fris Sats].freeze
@@ -31,7 +29,6 @@ class TicketDatePicker
     def sold_out? = state == :sold_out
     def few? = state == :few
     def open? = !sold_out?
-    def bookable? = state == :open || state == :few
 
     def time_words
       starts_at.strftime("%-l:%M %p")
@@ -112,10 +109,6 @@ class TicketDatePicker
 
     days = slots.map { |slot| slot.starts_at.wday }.uniq
     days.size > 1 ? WEEKDAY_ORDER & days : []
-  end
-
-  def next_slots
-    slots.select(&:bookable?).first(NEXT_COUNT)
   end
 
   private

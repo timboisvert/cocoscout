@@ -243,7 +243,8 @@ RSpec.describe "Public ticketing", type: :request do
         get tickets_event_path(org: "starsandgarters", event: production.public_key)
         html = response.body
         expect(html).to include(%(class="sm:hidden" data-date-layout="rail"), %(class="hidden sm:block" data-date-layout="calendar"),
-                                'data-controller="ticket-rail"', 'data-controller="ticket-calendar"', "Next:")
+                                'data-controller="ticket-rail"', 'data-controller="ticket-calendar"')
+        expect(html).not_to include("data-next-dates", "Next:")
         # Every month's count carries the word; never a bare number.
         counts = html.scan(/data-ticket-rail-target="count" data-count="(\d+)">([^<]+)</)
         expect(counts).not_to be_empty

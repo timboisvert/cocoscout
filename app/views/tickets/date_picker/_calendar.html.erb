@@ -3,7 +3,7 @@
     each time still on sale (amber when few are left), and a sold-out day is
     struck through. The arrows go only through months with shows
     (ticket_calendar_controller). A day with several times lists them under
-    the grid, and the next three dates are shortcuts below. Locals: picker, date_path. %>
+    the grid. No "Next:" shortcuts (Tim, 2026-11-28). Locals: picker, date_path. %>
 <%
   months = picker.months
   chosen = picker.selected_slot
@@ -83,15 +83,4 @@
     <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Few left</span>
     <span class="inline-flex items-center gap-1.5"><s>12</s> Sold out</span>
   </div>
-
-  <% upcoming = picker.next_slots %>
-  <% if upcoming.any? %>
-    <div class="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3 text-xs text-gray-500" data-next-dates>
-      <span>Next:</span>
-      <% upcoming.each do |slot| %>
-        <%= link_to slot.starts_at.strftime("%a %b %-d · %-l:%M %p"), date_path.call(slot.listing), data: remember,
-              class: "rounded-full border px-2.5 py-1 text-xs text-gray-900 #{slot == chosen ? 'border-pink-500 bg-pink-50 font-semibold' : 'border-gray-200 bg-white hover:border-pink-300'}" %>
-      <% end %>
-    </div>
-  <% end %>
 </nav>
