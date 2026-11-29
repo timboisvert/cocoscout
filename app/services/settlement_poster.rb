@@ -106,7 +106,8 @@ class SettlementPoster
         # A week's tips are one line: other days ride it too, and only this
         # day's share comes off (its day leaves the line's worksheet).
         sheet = contribution.worksheet_entries.dup
-        at = sheet.index { |entry| entry["date"].to_s == share.day_label && entry["amount_cents"].to_i == riding } || sheet.index { |entry| entry["date"].to_s == share.day_label }
+        mine = ->(entry) { entry["date"].to_s == share.day_iso || entry["date"].to_s == share.day_label }
+        at = sheet.index { |entry| mine.(entry) && entry["amount_cents"].to_i == riding } || sheet.index(&mine)
         sheet.delete_at(at) if at
         contribution.update!(amount_cents: left, worksheet: sheet.presence)
         contribution.payout_ledger_entries.where(entry_type: "earning").update_all(amount_cents: left, updated_at: Time.current)

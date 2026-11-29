@@ -3,7 +3,8 @@
 <div class="w-full mb-10" data-controller="pay-run tips-worksheet pay-draft help-modal pay-hidden-staff pay-tips"
      data-action="input->pay-run#recalc change->pay-run#recalc input->pay-hidden-staff#autoReveal change->pay-hidden-staff#autoReveal input->tips-worksheet#syncAll"
      data-pay-draft-url-value="<%= manage_staffing_pay_draft_path %>"
-     data-pay-draft-initial-value="<%= @draft %>">
+     data-pay-draft-initial-value="<%= @draft %>"
+     data-pay-draft-rendered-value="<%= Time.current.to_f %>">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [ ["Staffing", manage_staffing_index_path] ],
@@ -42,7 +43,7 @@
   <% else %>
     <%= form_with url: manage_create_staffing_pay_path, method: :post, class: "mt-4",
           data: { controller: "pay-confirm", "pay-draft-target": "form",
-                  action: "input->pay-draft#schedule change->pay-draft#schedule submit->pay-confirm#intercept" } do %>
+                  action: "input->pay-draft#schedule change->pay-draft#schedule submit->pay-confirm#intercept turbo:submit-start->pay-draft#stop" } do %>
       <%# ACH is the only funding method for now — no card option. %>
       <input type="hidden" name="funding_method" value="ach">
 
@@ -156,7 +157,7 @@
                 # fallback for role-less work.
                 role_rates = @role_rates_by_member[member.id] || []
                 entries = @approved_entries_by_person[member.person_id] || []
-                tips_waiting = (@tips_waiting_by_person[member.person_id] || []).map { |sh| { id: sh.id, date: sh.day_label, amount: format("%.2f", sh.owed_cents / 100.0), method: sh.method } }
+                tips_waiting = (@tips_waiting_by_person[member.person_id] || []).map { |sh| { id: sh.id, date: sh.day_iso, amount: format("%.2f", sh.owed_cents / 100.0), method: sh.method } }
                 tips_overpaid = @tips_overpaid_by_person[member.person_id] || []
                 comes_out_cents = tips_overpaid.sum { |sh| -sh.owed_cents }
               %>

@@ -5,7 +5,7 @@ import { Controller } from "@hotwired/stimulus"
 // worksheet breakdowns) as you go. The server clears the draft once a run is paid.
 export default class extends Controller {
     static targets = ["form"]
-    static values = { url: String, initial: String }
+    static values = { url: String, initial: String, rendered: String }
 
     connect() {
         if (this.initialValue) {
@@ -13,17 +13,32 @@ export default class extends Controller {
         }
     }
 
+    disconnect() {
+        clearTimeout(this.timer)
+    }
+
     schedule() {
+        if (this.stopped) return
         clearTimeout(this.timer)
         this.timer = setTimeout(() => this.save(), 800)
     }
 
+    // The form is on its way to the server, which clears the draft once the
+    // run is added. A save still waiting here landed after that and put the
+    // lines just paid back in the draft (Tim, 2026-11-28). The server also
+    // drops a save from a page drawn before the draft was cleared.
+    stop() {
+        clearTimeout(this.timer)
+        this.stopped = true
+    }
+
     save() {
+        if (this.stopped) return
         const token = document.querySelector('meta[name="csrf-token"]')?.content
         fetch(this.urlValue, {
             method: "PATCH",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": token, "Accept": "application/json" },
-            body: JSON.stringify({ draft: JSON.stringify(this.serialize()) })
+            body: JSON.stringify({ draft: JSON.stringify(this.serialize()), rendered: this.renderedValue })
         }).catch(() => {})
     }
 

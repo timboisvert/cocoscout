@@ -125,6 +125,78 @@ RSpec.describe "Manage::Staffing::Pay", type: :request do
       expect(PayDraft.read(org)).to be_nil
     end
 
+    # The page saves 0.8 seconds after the last change. That save could land
+    # after the run was added and the draft cleared, and put everything just
+    # paid back in the draft (Tim, 2026-11-28: Stars & Garters' draft held
+    # three days of tips already on the run being funded).
+    it "drops a save from a page drawn before the draft was cleared" do
+      drawn = Time.current.to_f
+      post manage_create_staffing_pay_path, params: { lines: { member.id.to_s => { hours: "4" } } }
+      expect(PayDraft.read(org)).to be_nil
+
+      patch manage_staffing_pay_draft_path, params: { draft: '{"lines":{"1":{"bonus":"50.00"}}}', rendered: drawn.to_s }, as: :json
+      expect(response).to have_http_status(:no_content)
+      expect(PayDraft.read(org)).to be_nil
+
+      # A page drawn since saves as always.
+      patch manage_staffing_pay_draft_path, params: { draft: '{"lines":{"1":{"bonus":"50.00"}}}', rendered: (Time.current.to_f + 1).to_s }, as: :json
+      expect(PayDraft.read(org)).to eq('{"lines":{"1":{"bonus":"50.00"}}}')
+    end
+
+    it "wires the page to stop saving once the form is on its way" do
+      get manage_staffing_pay_path
+      expect(CGI.unescapeHTML(response.body)).to include("turbo:submit-start->pay-draft#stop", "data-pay-draft-rendered-value=")
+    end
+
+    describe "tips pulled from Settle up" do
+      let(:day) { SettlementDay.create!(organization: org, date: Date.current - 3, status: "settled", settled_at: Time.current) }
+      let(:tips) { day.tip_shares.create!(person: person, amount_cents: 2_622, method: "payout", source: "computed") }
+      let(:line) { { tips: "26.22", tips_sheet: [ "#{tips.day_label}|26.22" ], tip_share_ids: [ tips.id ] } }
+
+      it "keeps each day on the run as a real date, even from a draft that held it as text" do
+        post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id.to_s => line } }
+
+        expect(tips.reload.payout_contribution).to have_attributes(label: "Tips", amount_cents: 2_622,
+                                                                   worksheet: [ { "date" => day.date.iso8601, "amount_cents" => 2_622 } ])
+      end
+
+      it "restores a draft with each day a real date, so the worksheet's date box shows it" do
+        PayDraft.write(org, JSON.generate("lines" => { member.id.to_s => line.stringify_keys.merge("tip_share_ids" => [ tips.id.to_s ]) }))
+
+        get manage_staffing_pay_path
+
+        expect(CGI.unescapeHTML(response.body)).to include(%("tips_sheet":["#{day.date.iso8601}|26.22"]))
+        expect(CGI.unescapeHTML(response.body)).not_to include("#{tips.day_label}|26.22")
+      end
+
+      it "never adds a day that is already on a run a second time" do
+        post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id.to_s => line } }
+        run = PayoutBatch.current_open_draft(org)
+        expect(run.total_cents).to eq(2_622)
+
+        # The same line again, as a stale draft or an old open page holds it, beside a bonus.
+        PayDraft.write(org, JSON.generate("lines" => { member.id.to_s => { "tips" => "26.22", "tips_sheet" => [ "#{tips.day_label}|26.22" ], "tip_share_ids" => [ tips.id.to_s ] } }))
+        get manage_staffing_pay_path
+        expect(CGI.unescapeHTML(response.body)).to include(%("tips":"","tips_sheet":[],"tip_share_ids":[]))
+
+        post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id.to_s => line.merge(bonus: "10.00") } }
+
+        expect(run.reload.total_cents).to eq(2_622 + 1_000)
+        expect(run.payout_contributions.where(label: "Tips").pluck(:amount_cents)).to eq([ 2_622 ])
+        expect(flash[:notice]).to include("Tips for #{tips.day_label} were left off: they are already on a payout run, or that day is open again in Settle up.")
+      end
+
+      it "says so when the tips already on a run were all the line had" do
+        post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id.to_s => line } }
+
+        post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id.to_s => line } }
+
+        expect(response).to redirect_to(manage_staffing_pay_path)
+        expect(flash[:alert]).to include("Enter hours or an amount for at least one person.", "Tips for #{tips.day_label} were left off")
+        expect(PayoutBatch.current_open_draft(org).total_cents).to eq(2_622)
+      end
+    end
+
     # A tips number read off the bar's POS exists nowhere else — discarding the
     # draft run must put everything hand-entered back into the shared draft.
     it "rebuilds the shared draft from a discarded staff run" do

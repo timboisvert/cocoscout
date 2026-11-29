@@ -141,7 +141,7 @@ class StaffPayRunService
 
     { shares: shares,
       part: { label: OVERPAID_TIPS_LABEL, amount: -over, excluded: false,
-              worksheet: shares.map { |share| { "date" => share.day_label, "amount_cents" => share.owed_cents } } } }
+              worksheet: shares.map { |share| { "date" => share.day_iso, "amount_cents" => share.owed_cents } } } }
   end
 
   # What comes out of each person's next pay for tips paid over, by person

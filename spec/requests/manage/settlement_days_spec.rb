@@ -744,9 +744,9 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(response.body).to include("3 people", "tips waiting from Settle up — $240.00 to pay through us", "Pull in tips")
       miles_share = record.tip_shares.find_by!(person: miles)
       member = org.organization_staff_members.find_by!(person: miles)
-      expect(response.body).to include(%(data-tips-waiting="#{ERB::Util.html_escape([ { id: miles_share.id, date: date.strftime("%b %-d"), amount: format("%.2f", miles_share.amount_cents / 100.0), method: "payout" } ].to_json)}"))
+      expect(response.body).to include(%(data-tips-waiting="#{ERB::Util.html_escape([ { id: miles_share.id, date: date.iso8601, amount: format("%.2f", miles_share.amount_cents / 100.0), method: "payout" } ].to_json)}"))
 
-      post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id => { tips: format("%.2f", miles_share.amount_cents / 100.0), tips_sheet: [ "#{date.strftime("%b %-d")}|#{format("%.2f", miles_share.amount_cents / 100.0)}" ], tip_share_ids: [ miles_share.id ] } } }
+      post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id => { tips: format("%.2f", miles_share.amount_cents / 100.0), tips_sheet: [ "#{date.iso8601}|#{format("%.2f", miles_share.amount_cents / 100.0)}" ], tip_share_ids: [ miles_share.id ] } } }
       expect(response).to have_http_status(:redirect)
       expect(miles_share.reload.payout_contribution).to have_attributes(label: "Tips", amount_cents: miles_share.amount_cents)
       expect(miles_share.payout_contribution.payout_batch).to be_open
@@ -760,7 +760,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       earlier = SettlementDay.create!(organization: org, date: date - 1, status: "settled", settled_at: Time.current)
       line = miles_share.payout_contribution
       other_share = earlier.tip_shares.create!(person: miles, amount_cents: 1_500, method: "payout", source: "computed", payout_contribution: line)
-      line.update!(amount_cents: line.amount_cents + 1_500, worksheet: line.worksheet_entries + [ { "date" => other_share.day_label, "amount_cents" => 1_500 } ])
+      line.update!(amount_cents: line.amount_cents + 1_500, worksheet: line.worksheet_entries + [ { "date" => other_share.day_iso, "amount_cents" => 1_500 } ])
       line.payout_ledger_entries.update_all(amount_cents: line.amount_cents)
       line.payout_batch_item.settle_amount!
 
@@ -771,7 +771,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(miles_share.reload.payout_contribution).to be_nil
       # Only this day's share came off: the other day's stays on the line, which is now just its amount.
       expect(other_share.reload.payout_contribution).to eq(line)
-      expect(line.reload).to have_attributes(amount_cents: 1_500, worksheet: [ { "date" => other_share.day_label, "amount_cents" => 1_500 } ])
+      expect(line.reload).to have_attributes(amount_cents: 1_500, worksheet: [ { "date" => other_share.day_iso, "amount_cents" => 1_500 } ])
       expect(line.payout_ledger_entries.pluck(:amount_cents)).to eq([ 1_500 ])
       expect(line.payout_batch_item.reload.amount_cents).to eq(1_500)
       expect(TipShare.waiting_for(org)).not_to include(miles_share)
@@ -814,8 +814,8 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
 
       # The week's pay goes on a run with both shares, and the run is submitted and paid.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: {
-        member.call(miles).id => { tips: "120.00", tips_sheet: [ "#{day_label}|120.00" ], tip_share_ids: [ miles_share.id ] },
-        member.call(camille).id => { tips: "120.00", tips_sheet: [ "#{day_label}|120.00" ], tip_share_ids: [ camille_share.id ] } } }
+        member.call(miles).id => { tips: "120.00", tips_sheet: [ "#{date.iso8601}|120.00" ], tip_share_ids: [ miles_share.id ] },
+        member.call(camille).id => { tips: "120.00", tips_sheet: [ "#{date.iso8601}|120.00" ], tip_share_ids: [ camille_share.id ] } } }
       first_run = PayoutBatch.current_open_draft(org)
       pay_out.call(first_run)
 
@@ -846,7 +846,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       get manage_staffing_pay_path
       body = CGI.unescapeHTML(response.body)
       expect(body).to include("tips waiting from Settle up — $40.00 to pay through us", "$40.00 in tips paid over on #{day_label} comes out of their next pay that covers it.",
-        %(data-comes-out-cents="4000"), { id: camille_share.id, date: day_label, amount: "40.00", method: "payout" }.to_json)
+        %(data-comes-out-cents="4000"), { id: camille_share.id, date: date.iso8601, amount: "40.00", method: "payout" }.to_json)
 
       # A pay too small to cover it is left whole.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.call(miles).id => { bonus: "30.00" } } }
@@ -857,10 +857,10 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       # The next one that covers it pays that much less, on a line of its own; Camille's difference rides her Tips line.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: {
         member.call(miles).id => { bonus: "100.00" },
-        member.call(camille).id => { tips: "40.00", tips_sheet: [ "#{day_label}|40.00" ], tip_share_ids: [ camille_share.id ] } } }
+        member.call(camille).id => { tips: "40.00", tips_sheet: [ "#{date.iso8601}|40.00" ], tip_share_ids: [ camille_share.id ] } } }
       expect(run.items.find_by(payee: miles).reload.amount_cents).to eq(3_000 + 10_000 - 4_000)
       expect(miles_share.reload.payout_contribution).to have_attributes(label: "Tips paid over", amount_cents: -4_000, category: "staffing",
-                                                                        worksheet: [ { "date" => day_label, "amount_cents" => -4_000 } ])
+                                                                        worksheet: [ { "date" => date.iso8601, "amount_cents" => -4_000 } ])
       expect(camille_share.reload.payout_contribution).to have_attributes(label: "Tips", amount_cents: 4_000)
       expect(TipShare.overpaid_for(org)).to be_empty
       get manage_money_settle_up_day_path(date.iso8601)
