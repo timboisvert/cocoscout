@@ -38,11 +38,17 @@ enum AppConfig {
     /// it (NativeAppVersion.menu_in_bar?). "CocoAuth/1": this build has its own
     /// sign-in screens (SignInScreen), which the server's JSON steps answer
     /// only for builds that say so (NativeAppVersion.native_sign_in?).
+    /// "CocoDoorSound/1": the door scanner beeps on silent and takes the door
+    /// page's Sound switch (NativeAppVersion.door_sound?).
+    /// "CocoSections/2": a page's Section row opens the phone's own menu and
+    /// its button never outlives its screen; earlier builds could leave it
+    /// over other pages, so the server gives them the page's sheet
+    /// (NativeAppVersion.sections_menu?).
     static let userAgentPrefix: String = {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1"
+        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoSections/2"
     }()
 
     static func url(_ path: String) -> URL {
