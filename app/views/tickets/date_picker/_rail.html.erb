@@ -2,7 +2,7 @@
     then a sideways row of day tiles with every time inside its tile. The
     tabs always say "shows"; when space is short there are fewer tabs, with
     arrows to page through months (ticket_rail_controller). A long run on
-    several weekdays gets "Only:" weekday chips. Locals: picker, date_path, card. %>
+    several weekdays gets "Only:" weekday chips. Locals: picker, date_link, card. %>
 <%
   months = picker.months
   chosen = picker.selected_slot
@@ -59,7 +59,7 @@
                                    "#{chosen_day ? 'border-pink-500 ring-1 ring-inset ring-pink-500' : "border-gray-200#{' hover:border-pink-300' if only}"}",
                             data: { ticket_rail_target: "tile", wday: day.date.wday, slots: day.slots.size, chosen: (chosen_day ? "" : nil) } } %>
           <% if only %>
-            <% tile_attrs[:href] = date_path.call(only.listing) %>
+            <% tile_attrs[:href] = date_link.call(only.listing) %>
             <% tile_attrs[:aria] = { label: "#{only.starts_at.strftime('%A, %B %-d')}, #{only.time_words}#{", #{only.note}" if only.note}", current: (only == chosen ? "page" : nil) } %>
             <% tile_attrs[:data].merge!(turbo_action: "replace", action: "ticket-rail#remember") %>
           <% end %>
@@ -76,7 +76,7 @@
                 </span>
               <% else %>
                 <%= content_tag(only ? :span : :a, class: "#{pill} #{current ? 'bg-pink-500 text-white' : "bg-gray-100 text-gray-900#{' hover:bg-pink-50' unless only}"}",
-                      **(only ? {} : { href: date_path.call(slot.listing), aria: { label: label, current: (current ? "page" : nil) }, data: { turbo_action: "replace", action: "ticket-rail#remember" } })) do %>
+                      **(only ? {} : { href: date_link.call(slot.listing), aria: { label: label, current: (current ? "page" : nil) }, data: { turbo_action: "replace", action: "ticket-rail#remember" } })) do %>
                   <%= slot.short_time_words %>
                   <% if slot.few? %>
                     <small class="block text-[10px] font-semibold <%= current ? 'text-white' : 'text-amber-700' %>"><%= slot.left %> left</small>

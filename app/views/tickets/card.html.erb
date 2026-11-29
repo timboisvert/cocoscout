@@ -9,7 +9,7 @@
 <% themed = @page_colors && !@page_colors.standard? %>
 <% title = @listing.own_title || @production.production_ticketing&.title.presence || @production.name %>
 <%
-  date_path = lambda do |listing|
+  date_link = lambda do |listing|
     tickets_embed_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: listing.slug, view: "card",
                              checkout: params[:checkout].presence, code: @code)
   end
@@ -19,7 +19,7 @@
     <div class="coustard-regular text-lg leading-tight text-gray-900"><%= title %></div>
     <div class="text-xs text-gray-500"><%= show.is_online ? "Online" : [ show.location&.name, show.location_space&.name ].compact_blank.uniq.join(" · ") %></div>
   </div>
-  <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing, card: true), date_path: date_path, card: true %>
+  <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing, card: true), date_link: date_link, card: true %>
   <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
         profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page",
         code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "card", card: nil) %>

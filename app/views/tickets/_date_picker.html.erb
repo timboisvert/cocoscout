@@ -2,7 +2,7 @@
     with no picker; otherwise the rail (month tabs and day tiles) under 640px
     and in the ticket card, and the month calendar on the full page above it.
     Every time is a link to its date's page, so the tickets below follow.
-    Locals: picker, date_path (a listing's link), card (the ticket card). %>
+    Locals: picker, date_link (a listing's link), card (the ticket card). %>
 <% card = local_assigns[:card] %>
 <% layouts = picker.layouts %>
 <% if layouts == [ :single ] %>
@@ -12,12 +12,12 @@
   <div class="space-y-3" data-ticket-date-place data-turbo-prefetch="false">
     <% if layouts.include?(:rail) %>
       <div class="<%= 'sm:hidden' if layouts.include?(:calendar) %>" data-date-layout="rail">
-        <%= render "tickets/date_picker/rail", picker: picker, date_path: date_path, card: card %>
+        <%= render "tickets/date_picker/rail", picker: picker, date_link: date_link, card: card %>
       </div>
     <% end %>
     <% if layouts.include?(:calendar) %>
       <div class="hidden sm:block" data-date-layout="calendar">
-        <%= render "tickets/date_picker/calendar", picker: picker, date_path: date_path %>
+        <%= render "tickets/date_picker/calendar", picker: picker, date_link: date_link %>
       </div>
     <% end %>
     <%# The chosen date, said once above its tickets, in the same tile one

@@ -3,7 +3,7 @@
     each time still on sale (amber when few are left), and a sold-out day is
     struck through. The arrows go only through months with shows
     (ticket_calendar_controller). A day with several times lists them under
-    the grid. No "Next:" shortcuts (Tim, 2026-11-28). Locals: picker, date_path. %>
+    the grid. No "Next:" shortcuts (Tim, 2026-11-28). Locals: picker, date_link. %>
 <%
   months = picker.months
   chosen = picker.selected_slot
@@ -46,7 +46,7 @@
                  aria-label="<%= date.strftime('%A, %B %-d') %>, sold out"><%= date.day %></div>
           <% else %>
             <% current = day == chosen_day %>
-            <%= link_to date_path.call(day.open_slots.first.listing), data: remember,
+            <%= link_to date_link.call(day.open_slots.first.listing), data: remember,
                   aria: { label: "#{date.strftime('%A, %B %-d')}, #{TicketDatePicker.shows_label(day.slots.size)}", current: (current ? "date" : nil) },
                   class: "#{cell} font-semibold #{current ? 'bg-pink-500 text-white' : 'bg-gray-100 text-gray-900 hover:bg-pink-50'}" do %>
               <span><%= date.day %></span>
@@ -69,7 +69,7 @@
           <span class="rounded-full border border-gray-200 px-3 py-1.5 text-sm text-gray-400 line-through" aria-disabled="true"><%= slot.time_words %></span>
         <% else %>
           <% current = slot == chosen %>
-          <%= link_to date_path.call(slot.listing), data: remember, aria: { current: (current ? "page" : nil) },
+          <%= link_to date_link.call(slot.listing), data: remember, aria: { current: (current ? "page" : nil) },
                 class: "rounded-full border px-3 py-1.5 text-sm text-gray-900 #{current ? 'border-pink-500 bg-pink-50 font-semibold' : 'border-gray-200 bg-white hover:border-pink-300'}" do %>
             <%= slot.time_words %><% if slot.few? %><span class="font-semibold text-amber-700"> · <%= slot.left %> left</span><% end %>
           <% end %>

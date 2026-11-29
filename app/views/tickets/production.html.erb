@@ -22,7 +22,7 @@
   # A link to the production describes the production; one to a date, that date.
   share_description = (@dated ? description : (setup&.description.presence || production_description || description))&.to_plain_text.to_s.squish
   page_url = @dated && selected ? tickets_event_url(org: @ticketing_profile.slug, event: selected.slug) : ticket_production_url(@ticketing_profile, @production)
-  date_path = ->(listing) { tickets_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: listing.slug, code: @code, **embed_params) }
+  date_link = ->(listing) { tickets_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: listing.slug, code: @code, **embed_params) }
   # The picture is the chosen date's (Show#ticket_page_image: its own wide
   # image, its own poster, then the production's), so each date's page
   # shows that date's art; with no date to show, the production's.
@@ -121,7 +121,7 @@
   <% if @listings.empty? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">No dates on sale right now.</div>
   <% else %>
-    <%= render "tickets/date_picker", picker: date_picker, date_path: date_path if date_picker %>
+    <%= render "tickets/date_picker", picker: date_picker, date_link: date_link if date_picker %>
 
     <% if selected %>
     <%= render "tickets/picker", listing: selected, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
