@@ -1,5 +1,6 @@
-<%# One date: no picker, the date stated plainly (Tim, 2026-11-28). The
-    same on the page and in the ticket card. Locals: slot, card. %>
+<%# One date: no picker, the date stated plainly (Tim, 2026-11-28), and
+    nothing about how many dates the show has. The same on the page and in
+    the ticket card. Locals: slot, card. %>
 <%
   show = slot.listing.show
   at = slot.starts_at
@@ -14,6 +15,5 @@
   <div class="min-w-0 grid gap-0.5">
     <div class="font-semibold text-gray-900"><%= at.strftime("%A, %B %-d") %><%= at.strftime(", %Y") if at.year != Date.current.year %></div>
     <div class="text-sm text-gray-800"><%= [ slot.time_words, room ].compact_blank.join(" · ") %></div>
-    <div class="text-xs text-gray-500">The only date for this show</div>
   </div>
 </div>

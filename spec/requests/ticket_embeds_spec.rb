@@ -97,8 +97,8 @@ RSpec.describe "Ticketing embed", type: :request do
 
       later.update!(status: "draft")
       get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card")
-      expect(response.body).to include("data-only-date", "The only date for this show")
-      expect(response.body).not_to include('data-controller="ticket-rail"')
+      expect(response.body).to include("data-only-date")
+      expect(response.body).not_to include('data-controller="ticket-rail"', "only date")
     end
 
     it "opens checkout in a new tab with data-checkout=\"page\"" do

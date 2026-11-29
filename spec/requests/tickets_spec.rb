@@ -223,8 +223,8 @@ RSpec.describe "Public ticketing", type: :request do
       later_listing.update!(status: "draft")
       get tickets_event_path(org: "starsandgarters", event: production.public_key)
       page = response.body
-      expect(page).to include("data-only-date", "The only date for this show", show.date_and_time.strftime("%A, %B %-d"), "Continue to checkout")
-      expect(page).not_to include("Choose a date", "data-chosen-date")
+      expect(page).to include("data-only-date", show.date_and_time.strftime("%A, %B %-d"), "Continue to checkout")
+      expect(page).not_to include("Choose a date", "data-chosen-date", "only date")
     end
 
     # Tim, 2026-11-28 (https://claude.ai/artifact/2SqEUain4GT5uXftN384wQ): the

@@ -4,7 +4,8 @@
 # (embed.js data-view="card"), the design Tim chose on 2026-11-28
 # (https://claude.ai/artifact/2SqEUain4GT5uXftN384wQ):
 #
-# - one date: no picker, just that date in a tile ("The only date for this show");
+# - one date: no picker, just that date in a tile (never a word about how
+#   many dates the show has, Tim 2026-11-28);
 # - phones, small embeds and the card: month tabs and a sideways rail of day
 #   tiles with each time inside its tile (tickets/date_picker/_rail);
 # - the full page at desktop width: a month calendar (tickets/date_picker/_calendar).
