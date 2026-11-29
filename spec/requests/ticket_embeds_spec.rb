@@ -93,7 +93,7 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(html).to include(CGI.escapeHTML(tickets_embed_event_path(org: "starsandgarters", event: key, date: later.slug, view: "card", checkout: "page")))
 
       get tickets_embed_event_path(org: "starsandgarters", event: key, date: later.slug, view: "card")
-      expect(response.body).to include(later.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), 'name="card"')
+      expect(response.body).to include(later.show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"), 'name="card"')
 
       later.update!(status: "draft")
       get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card")

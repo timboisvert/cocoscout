@@ -20,15 +20,14 @@
         <%= render "tickets/date_picker/calendar", picker: picker, date_path: date_path %>
       </div>
     <% end %>
-    <%# The chosen date, said once above its tickets. %>
-    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-2.5" data-chosen-date>
-      <div class="font-semibold text-gray-900"><%= chosen.starts_at.strftime("%a, %b %-d · %-l:%M %p") %></div>
+    <%# The chosen date, said once above its tickets, in full words (Tim,
+        2026-11-28: no abbreviations, no count of dates in the run). %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3" data-chosen-date>
+      <div class="font-semibold text-gray-900 <%= card ? 'text-lg' : 'text-lg sm:text-xl' %>"><%= chosen.starts_at.strftime("%A, %B %-d · %-l:%M %p") %></div>
       <% if chosen.few? %>
-        <div class="text-xs font-semibold text-amber-700"><%= chosen.note %></div>
+        <div class="text-sm font-semibold text-amber-700"><%= chosen.note %></div>
       <% elsif chosen.note %>
-        <div class="text-xs text-gray-500"><%= chosen.note %></div>
-      <% else %>
-        <div class="text-xs text-gray-500"><%= pluralize(picker.listings.size, "date") %> in this run</div>
+        <div class="text-sm text-gray-500"><%= chosen.note %></div>
       <% end %>
     </div>
   </div>
