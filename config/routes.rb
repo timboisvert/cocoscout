@@ -22,6 +22,73 @@ Rails.application.routes.draw do
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
 
+  # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
+  # use CocoScout through the API's own endpoints (Mcp::ServerController).
+  constraints(SubdomainConstraint.new("mcp")) do
+    get  "/.well-known/oauth-protected-resource(/*rest)", to: "mcp/server#resource_metadata", format: false
+    get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", format: false
+    post "/", to: "mcp/server#handle", as: "mcp_server"
+    post "/mcp", to: "mcp/server#handle"
+    match "/", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "/mcp", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "*path", to: "mcp/server#not_found", via: :all
+  end
+
+  # The CocoScout API at api.cocoscout.com/v1 (plan: ~/.claude/plans/cocoscout-api.md).
+  # Reads for any key; writes for read-and-write keys. Everything is scoped to
+  # the key's organization (PublicApi::V1::BaseController).
+  constraints(SubdomainConstraint.new("api")) do
+    scope "v1", module: "public_api/v1", as: "public_api_v1", defaults: { format: :json } do
+      get "organization", to: "organization#show", as: :organization
+      resources :locations, only: %i[index show]
+      resources :productions, only: %i[index show create update]
+      # No changing or canceling a date: that happens in CocoScout, where the
+      # cast, staff, ticket buyers, and students are notified (Tim, 2026-11-26).
+      resources :shows, only: %i[index show create] do
+        member do
+          get :sales
+          put :sold_elsewhere
+          put :ticketing
+        end
+      end
+      resources :ticket_types, only: %i[create update destroy]
+      resources :orders, only: %i[index show create] do
+        member do
+          get :refund_quote
+          post :refunds
+          post :move
+        end
+      end
+      resources :tickets, only: %i[index show], param: :code do
+        member do
+          post :check_in
+          delete "check_in", action: :uncheck, as: :uncheck
+        end
+      end
+      resources :checkouts, only: %i[create show]
+      resources :comps, only: %i[create]
+      resources :passes, only: %i[index show]
+      resources :products, only: %i[index]
+      resources :discount_codes, only: %i[index show create update destroy]
+      resources :courses, only: %i[index show] do
+        member do
+          get :registrations
+          post :checkouts, action: :checkout
+        end
+      end
+      resources :mailing_lists, only: %i[index show]
+      resources :followers, only: %i[index show create] do
+        member { post :unsubscribe }
+      end
+      resources :webhook_endpoints, only: %i[index create destroy] do
+        member { post :test }
+      end
+    end
+    get "/", to: "public_api/v1/organization#home", defaults: { format: :json }
+    get "/v1", to: "public_api/v1/organization#home", defaults: { format: :json }
+    match "*path", to: "public_api/v1/organization#not_found", via: :all, defaults: { format: :json }
+  end
+
   # API (Hotwire Native mobile apps)
   namespace :api do
     namespace :v1 do
@@ -35,6 +102,25 @@ Rails.application.routes.draw do
   get "/for-performers", to: "home#new_performers", as: "performers"
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
+
+  # Signing Claude, ChatGPT, and other MCP tools in (OauthController).
+  get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", as: "oauth_metadata", format: false
+  post "/oauth/register",  to: "oauth#register",  as: "oauth_register"
+  get  "/oauth/authorize", to: "oauth#authorize", as: "oauth_authorize"
+  post "/oauth/authorize", to: "oauth#approve"
+  post "/oauth/token",     to: "oauth#token",     as: "oauth_token"
+
+  # CocoScout for developers (plan: ~/.claude/plans/cocoscout-api.md): the
+  # overview, Claude and ChatGPT over MCP, the API reference (open to
+  # everyone), guides, and the files tools read.
+  get "/developers",                     to: "developers#index",     as: "developers"
+  get "/developers/mcp",                 to: "developers#mcp",       as: "developers_mcp"
+  get "/developers/reference(/:topic)",  to: "developers#reference", as: "developers_reference"
+  get "/developers/guides",              to: "developers#guides",    as: "developers_guides"
+  get "/developers/guides/:slug",        to: "developers#guide",     as: "developers_guide"
+  get "/developers/changelog",           to: "developers#changelog", as: "developers_changelog"
+  get "/developers/openapi.json",        to: "developers#openapi",   as: "developers_openapi", format: false
+  get "/developers/llms.txt",            to: "developers#llms",      as: "developers_llms", format: false
 
   # Redirects from old /new paths
   get "/new", to: redirect("/")
@@ -1294,6 +1380,15 @@ Rails.application.routes.draw do
     post   "organizations/:id/integrations/google_calendar/connect", to: "google_calendar#connect",    as: "connect_organization_google_calendar"
     patch  "organizations/:id/integrations/google_calendar",         to: "google_calendar#update"
     post   "organizations/:id/integrations/google_calendar/sync",    to: "google_calendar#sync",       as: "sync_organization_google_calendar"
+    # Organization settings → Integrations → Connected tools and the API.
+    post   "organizations/:id/integrations/keys",              to: "api_keys#create",  as: "organization_api_keys"
+    get    "organizations/:id/integrations/keys/:key_id",      to: "api_keys#show",    as: "organization_api_key"
+    delete "organizations/:id/integrations/keys/:key_id",      to: "api_keys#destroy"
+    get    "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#index",  as: "organization_webhooks"
+    post   "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#create"
+    patch  "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#update", as: "organization_webhook"
+    delete "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#destroy"
+    post   "organizations/:id/integrations/webhooks/:endpoint_id/test", to: "webhook_endpoints#test", as: "test_organization_webhook"
     delete "organizations/:id/integrations/google_calendar",         to: "google_calendar#disconnect"
     get    "integrations/google_calendar/callback",                  to: "google_calendar#callback",   as: "google_calendar_callback"
 

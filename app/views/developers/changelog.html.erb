@@ -1,0 +1,23 @@
+<% content_for :title, "Changelog: CocoScout for developers" %>
+<%= render layout: "developers/frame", locals: { active: :changelog } do %>
+  <section class="w-full px-6 py-14 sm:py-16 bg-white">
+    <div class="max-w-3xl mx-auto">
+      <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Changelog</p>
+      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-8">What changed, by date.</h1>
+      <p class="text-slate-600 mb-8">v1 only ever gains fields and endpoints. Anything that would break waits for v2.</p>
+      <div class="border-l-2 border-pink-200 pl-6 space-y-8">
+        <div>
+          <div class="text-sm font-semibold text-pink-600">v1</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">The CocoScout API</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>Shows, sales, orders, tickets, passes, products, discount codes, courses, mailing lists, and followers.</li>
+            <li>Checkouts, sales paid elsewhere, comps, check-in, followers, codes, new dates, ticket types, refunds, and moves.</li>
+            <li>Webhooks, test keys, and safe retries with Idempotency-Key.</li>
+            <li>The MCP server for Claude, ChatGPT, and other tools that support MCP.</li>
+            <li>The ticket card for your own website, with cocoscout:paid and CocoScout.checkout().</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+<% end %>

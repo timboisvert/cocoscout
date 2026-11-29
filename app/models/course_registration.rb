@@ -11,6 +11,8 @@ class CourseRegistration < ApplicationRecord
   belongs_to :course_offering
   belongs_to :person
   belongs_to :user, optional: true
+  # Started through the API (ApiKey), when it was.
+  belongs_to :api_key, optional: true
 
   has_one :production, through: :course_offering
 
@@ -25,6 +27,8 @@ class CourseRegistration < ApplicationRecord
   after_save :resync_course_payout, if: :money_changed?
   after_commit -> { CocoScoutLedgerPoster.post_for!(self) },
                if: -> { (saved_changes.keys & %w[stripe_fee_cents amount_cents tax_cents]).any? }
+  # The organization's servers hear about confirmations and refunds (Webhooks, the API).
+  after_commit :publish_api_status, if: -> { saved_change_to_status? && status.in?(%w[confirmed refunded]) }
 
   enum :status, {
     pending: "pending",
@@ -209,5 +213,15 @@ class CourseRegistration < ApplicationRecord
       invitee: person,
       context: course_offering
     ).destroy_all
+  end
+
+  def publish_api_status
+    organization = course_offering&.production&.organization
+    event = status == "confirmed" ? "registration.confirmed" : "registration.refunded"
+    Webhooks.safely(event) do
+      TimeZones.use(organization&.time_zone || TimeZones.default) do
+        Webhooks.publish(organization, event) { { registration: Api::Presenters.registration(self) } }
+      end
+    end
   end
 end

@@ -11,6 +11,12 @@ class MailingListMembership < ApplicationRecord
   # Someone joined a list that is shared through a contract: the Pro
   # organizations it's shared with get them too (SharedFollowers).
   after_create_commit { SharedFollowersSyncJob.perform_later(mailing_list_id) if mailing_list&.shared? }
+  # The organization's servers hear about new followers (Webhooks, the API).
+  after_create_commit do
+    Webhooks.safely("follower.added") do
+      Webhooks.publish(follower.organization, "follower.added") { { follower: Api::Presenters.follower(follower), mailing_list_id: mailing_list_id } }
+    end
+  end
 
   private
 

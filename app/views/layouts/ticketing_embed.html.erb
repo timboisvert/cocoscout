@@ -42,5 +42,29 @@
         send();
       })();
     </script>
+    <%# The ticket card's checkout (data-view="card"): hand it to the page,
+        which opens it over itself (embed.js), and go back to the card. %>
+    <% if params[:card] == "1" && controller_name == "ticket_checkouts" && action_name == "show" %>
+      <script>
+        (function () {
+          if (window.parent === window) return;
+          var url = new URL(window.location.href);
+          url.searchParams.delete("card");
+          window.parent.postMessage({ type: "cocoscout:open", url: url.toString() }, "*");
+          history.back();
+        })();
+      </script>
+    <% end %>
+    <%# Paid: the organization's page hears it (embed.js turns it into a
+        cocoscout:paid event). The order code and ticket count only, never
+        the buyer's name or email. %>
+    <% if content_for?(:cocoscout_paid) %>
+      <script>
+        (function () {
+          if (window.parent === window) return;
+          window.parent.postMessage(<%= raw content_for(:cocoscout_paid) %>, "*");
+        })();
+      </script>
+    <% end %>
   </body>
 </html>

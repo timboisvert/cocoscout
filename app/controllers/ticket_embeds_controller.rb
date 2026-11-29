@@ -8,8 +8,11 @@
 #
 # Each such element becomes a frame of the box office (or of one show, with
 # data-event="<show>"), sized to fit; data-view="button" makes a "Buy tickets"
-# button that opens the show in an overlay instead. Buying happens inside the
-# frame, start to finish.
+# button that opens the show in an overlay instead; data-view="card" is a
+# ticket card for one date whose Continue opens checkout in an overlay (or a
+# new tab, with data-checkout="page"). The page hears cocoscout:paid and
+# cocoscout:closed, and CocoScout.checkout(token) opens a checkout made with
+# the API (plan: ~/.claude/plans/cocoscout-api.md).
 class TicketEmbedsController < ApplicationController
   allow_unauthenticated_access
   # Rails refuses JavaScript requested by another site's <script> tag (its

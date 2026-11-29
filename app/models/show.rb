@@ -208,6 +208,11 @@ class Show < ApplicationRecord
   # Sign-up form instance management
   after_commit :create_sign_up_form_instances, on: :create
   after_commit :sync_sign_up_form_instances_on_cancel, on: :update, if: :saved_change_to_canceled?
+
+  # The organization's servers hear when a date moves or is canceled
+  # (Webhooks, the API).
+  API_CHANGE_FIELDS = %w[date_and_time duration_minutes location_id location_space_id secondary_name is_online].freeze
+  after_commit :publish_api_change, on: :update
   after_commit :sync_sign_up_form_instances_on_date_change, on: :update, if: :saved_change_to_date_and_time?
   before_destroy :cleanup_sign_up_form_instances
 
@@ -1377,5 +1382,19 @@ class Show < ApplicationRecord
     # copy couldn't follow; the daily pass (LinkedDates.sweep!, from
     # ContractDateRequestsSweepJob) catches up.
     Rails.logger.error("[LinkedDates] show #{id}: #{e.class}: #{e.message}")
+  end
+
+  def publish_api_change
+    event = if saved_change_to_canceled? && canceled then "show.canceled"
+    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? then "show.changed"
+    end
+    return unless event
+
+    organization = production&.organization
+    Webhooks.safely(event) do
+      TimeZones.use(organization&.time_zone || TimeZones.default) do
+        Webhooks.publish(organization, event) { { show: Api::Presenters.show(self), changed: saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled]) } }
+      end
+    end
   end
 end

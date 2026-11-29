@@ -130,6 +130,45 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.check_constraint "num_nonnulls(audition_request_id, sign_up_registration_id) = 1", name: "answers_one_owner"
   end
 
+  create_table "api_keys", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.bigint "oauth_client_id"
+    t.string "name", null: false
+    t.string "access", default: "read", null: false
+    t.string "mode", default: "live", null: false
+    t.string "kind", default: "key", null: false
+    t.string "token_digest", null: false
+    t.string "token_last4", null: false
+    t.datetime "token_expires_at"
+    t.string "refresh_token_digest"
+    t.datetime "last_used_at"
+    t.string "last_used_ip"
+    t.datetime "revoked_at"
+    t.bigint "revoked_by_user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_api_keys_on_created_by_user_id"
+    t.index ["oauth_client_id"], name: "index_api_keys_on_oauth_client_id"
+    t.index ["organization_id"], name: "index_api_keys_on_organization_id"
+    t.index ["refresh_token_digest"], name: "index_api_keys_on_refresh_token_digest", unique: true, where: "(refresh_token_digest IS NOT NULL)"
+    t.index ["revoked_by_user_id"], name: "index_api_keys_on_revoked_by_user_id"
+    t.index ["token_digest"], name: "index_api_keys_on_token_digest", unique: true
+  end
+
+  create_table "api_requests", force: :cascade do |t|
+    t.bigint "api_key_id", null: false
+    t.bigint "organization_id", null: false
+    t.string "method", null: false
+    t.string "path", null: false
+    t.integer "status", null: false
+    t.integer "duration_ms"
+    t.string "ip"
+    t.datetime "created_at", null: false
+    t.index ["api_key_id", "created_at"], name: "index_api_requests_on_api_key_id_and_created_at"
+    t.index ["organization_id", "created_at"], name: "index_api_requests_on_organization_id_and_created_at"
+  end
+
   create_table "app_activity_days", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.date "day", null: false
@@ -1206,6 +1245,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   end
 
   create_table "course_registrations", force: :cascade do |t|
+    t.bigint "api_key_id"
     t.bigint "course_offering_id", null: false
     t.bigint "person_id", null: false
     t.bigint "user_id"
@@ -1234,6 +1274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.bigint "added_by_id"
     t.jsonb "attended_show_ids", default: [], null: false
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
+    t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
     t.index ["course_offering_id"], name: "index_course_registrations_on_course_offering_id"
     t.index ["expires_at"], name: "index_course_registrations_on_expires_at", where: "((status)::text = 'pending'::text)"
@@ -1642,6 +1683,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.datetime "updated_at", null: false
     t.index "organization_id, lower((name)::text)", name: "index_house_services_on_org_and_name", unique: true
     t.index ["organization_id"], name: "index_house_services_on_organization_id"
+  end
+
+  create_table "idempotency_keys", force: :cascade do |t|
+    t.bigint "api_key_id", null: false
+    t.string "key", null: false
+    t.string "request_digest", null: false
+    t.integer "response_status"
+    t.text "response_body"
+    t.datetime "created_at", null: false
+    t.index ["api_key_id", "key"], name: "index_idempotency_keys_on_api_key_id_and_key", unique: true
+    t.index ["created_at"], name: "index_idempotency_keys_on_created_at"
   end
 
   create_table "integrations", force: :cascade do |t|
@@ -2244,6 +2296,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.index ["user_id", "digest", "digested_at"], name: "index_notifications_owed_a_digest", where: "(read_at IS NULL)"
     t.index ["user_id", "read_at"], name: "index_notifications_on_user_id_and_read_at"
     t.index ["user_id"], name: "index_notifications_on_user_id"
+  end
+
+  create_table "oauth_clients", force: :cascade do |t|
+    t.string "uid", null: false
+    t.string "name", null: false
+    t.jsonb "redirect_uris", default: [], null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["uid"], name: "index_oauth_clients_on_uid", unique: true
+  end
+
+  create_table "oauth_grants", force: :cascade do |t|
+    t.bigint "oauth_client_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "organization_id", null: false
+    t.string "access", default: "read", null: false
+    t.string "code_digest", null: false
+    t.string "code_challenge", null: false
+    t.string "redirect_uri", null: false
+    t.string "resource"
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_oauth_grants_on_code_digest", unique: true
+    t.index ["oauth_client_id"], name: "index_oauth_grants_on_oauth_client_id"
+    t.index ["organization_id"], name: "index_oauth_grants_on_organization_id"
+    t.index ["user_id"], name: "index_oauth_grants_on_user_id"
   end
 
   create_table "org_cash_entries", force: :cascade do |t|
@@ -4612,6 +4693,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   end
 
   create_table "ticket_orders", force: :cascade do |t|
+    t.bigint "api_key_id"
     t.bigint "organization_id", null: false
     t.bigint "ticket_listing_id", null: false
     t.string "code", null: false
@@ -4664,6 +4746,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.jsonb "follow_list_ids", default: [], null: false
     t.bigint "ticket_gift_certificate_id"
     t.integer "gift_certificate_cents", default: 0, null: false
+    t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
     t.index ["exchanged_from_id"], name: "index_ticket_orders_on_exchanged_from_id"
@@ -5239,6 +5322,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.index ["uploaded_by_id"], name: "index_w9_submissions_on_uploaded_by_id"
   end
 
+  create_table "webhook_deliveries", force: :cascade do |t|
+    t.bigint "webhook_endpoint_id", null: false
+    t.string "event", null: false
+    t.string "event_uid", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.string "status", default: "pending", null: false
+    t.integer "attempts", default: 0, null: false
+    t.datetime "next_attempt_at"
+    t.integer "response_status"
+    t.string "response_body"
+    t.datetime "delivered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["status", "next_attempt_at"], name: "index_webhook_deliveries_on_status_and_next_attempt_at"
+    t.index ["webhook_endpoint_id", "created_at"], name: "index_webhook_deliveries_on_webhook_endpoint_id_and_created_at"
+  end
+
+  create_table "webhook_endpoints", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.string "url", null: false
+    t.string "description"
+    t.text "secret", null: false
+    t.jsonb "events", default: [], null: false
+    t.string "mode", default: "live", null: false
+    t.integer "failure_count", default: 0, null: false
+    t.datetime "disabled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_webhook_endpoints_on_created_by_user_id"
+    t.index ["organization_id"], name: "index_webhook_endpoints_on_organization_id"
+  end
+
   create_table "webhook_events", force: :cascade do |t|
     t.string "provider", default: "stripe", null: false
     t.string "event_id", null: false
@@ -5268,6 +5384,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "answers", "audition_requests"
   add_foreign_key "answers", "questions"
   add_foreign_key "answers", "sign_up_registrations"
+  add_foreign_key "api_keys", "oauth_clients"
+  add_foreign_key "api_keys", "organizations"
+  add_foreign_key "api_keys", "users", column: "created_by_user_id"
+  add_foreign_key "api_keys", "users", column: "revoked_by_user_id"
+  add_foreign_key "api_requests", "api_keys"
+  add_foreign_key "api_requests", "organizations"
   add_foreign_key "app_activity_days", "users", on_delete: :cascade
   add_foreign_key "app_sessions", "users"
   add_foreign_key "asset_requests", "productions"
@@ -5394,6 +5516,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "course_offerings", "questionnaires"
   add_foreign_key "course_offerings", "users", column: "cancelled_by_user_id"
   add_foreign_key "course_offerings", "users", column: "created_by_user_id"
+  add_foreign_key "course_registrations", "api_keys"
   add_foreign_key "course_registrations", "course_offerings"
   add_foreign_key "course_registrations", "people"
   add_foreign_key "course_registrations", "users"
@@ -5447,6 +5570,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "house_service_roles", "house_roles"
   add_foreign_key "house_service_roles", "house_services"
   add_foreign_key "house_services", "organizations"
+  add_foreign_key "idempotency_keys", "api_keys"
   add_foreign_key "integrations", "organizations"
   add_foreign_key "integrations", "users", column: "connected_by_id"
   add_foreign_key "invoice_lines", "invoices"
@@ -5508,6 +5632,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "notifications", "messages", on_delete: :nullify
   add_foreign_key "notifications", "organizations"
   add_foreign_key "notifications", "users"
+  add_foreign_key "oauth_grants", "oauth_clients"
+  add_foreign_key "oauth_grants", "organizations"
+  add_foreign_key "oauth_grants", "users"
   add_foreign_key "org_cash_entries", "organizations"
   add_foreign_key "org_payouts", "course_offerings"
   add_foreign_key "org_payouts", "organizations"
@@ -5753,6 +5880,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "ticket_order_items", "ticket_orders"
   add_foreign_key "ticket_order_items", "ticket_products"
   add_foreign_key "ticket_order_items", "users", column: "fulfilled_by_id"
+  add_foreign_key "ticket_orders", "api_keys"
   add_foreign_key "ticket_orders", "organizations"
   add_foreign_key "ticket_orders", "short_links"
   add_foreign_key "ticket_orders", "ticket_discount_codes", on_delete: :nullify
@@ -5827,4 +5955,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "w9_submissions", "organizations"
   add_foreign_key "w9_submissions", "people"
   add_foreign_key "w9_submissions", "users", column: "uploaded_by_id"
+  add_foreign_key "webhook_deliveries", "webhook_endpoints"
+  add_foreign_key "webhook_endpoints", "organizations"
+  add_foreign_key "webhook_endpoints", "users", column: "created_by_user_id"
 end

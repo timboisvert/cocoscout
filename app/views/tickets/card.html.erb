@@ -1,0 +1,16 @@
+<% content_for :title, "#{@production.name} tickets" %>
+<%# The ticket card for one date, on the organization's own page (embed.js
+    data-view="card", plan: ~/.claude/plans/cocoscout-api.md). Continue
+    opens CocoScout's checkout over that page; with data-checkout="page" it
+    opens in a new tab instead. %>
+<% show = @listing.show %>
+<% themed = @page_colors && !@page_colors.standard? %>
+<div class="space-y-3" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
+  <div class="px-1">
+    <div class="text-lg font-bold text-gray-900"><%= show.date_and_time.strftime("%a, %b %-d · %-l:%M %p") %></div>
+    <div class="text-sm text-gray-500"><%= [ @production.name, show.location&.name, show.location_space&.name ].compact_blank.join(" · ") %></div>
+  </div>
+  <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+        profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page",
+        code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "card", card: nil) %>
+</div>

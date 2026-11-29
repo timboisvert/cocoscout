@@ -138,8 +138,14 @@ class TicketOrderRefund
     quote = quote(order, ticket_ids: ticket_ids, item_ids: item_ids, keep_fees: keep_fees, reprice: reprice)
     raise Error, "Those tickets were already refunded." if quote.empty?
 
-    process!(order, quote, keep_fees: keep_fees, by: by, reason: reason, buyer_message: buyer_message, notify: notify,
-                           outside_policy: !check.within, policy_words: check.words)
+    result = process!(order, quote, keep_fees: keep_fees, by: by, reason: reason, buyer_message: buyer_message, notify: notify,
+                                    outside_policy: !check.within, policy_words: check.words)
+    # The webhook reads its own copy of the order: reloading the caller's
+    # would drop tickets it already loaded (a date change counts them after).
+    Webhooks.safely("order.refunded") do
+      Webhooks.publish(order.organization, "order.refunded") { { order: Api::Presenters.order(TicketOrder.find(order.id)), refunded_cents: quote.amount_cents } }
+    end
+    result
   end
 
   # Part of what the buyer paid, their tickets kept: the difference when

@@ -14,6 +14,10 @@
 <% end %>
 
 <div class="mx-auto max-w-lg">
+  <% if @order.paid? && embed? %>
+    <%# to_json escapes <, >, and & (Rails), so it is safe as a script value. %>
+    <% content_for :cocoscout_paid, { type: "cocoscout:paid", order_code: @order.code, tickets: tickets.size }.to_json.html_safe %>
+  <% end %>
   <% if @order.paid? %>
     <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">You're going!</h1>
   <% elsif waiting %>

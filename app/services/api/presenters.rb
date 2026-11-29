@@ -1,0 +1,334 @@
+# frozen_string_literal: true
+
+module Api
+  # How the API describes each thing (plan: ~/.claude/plans/cocoscout-api.md).
+  # Money is whole cents with a _cents name; times are ISO 8601 in the
+  # organization's time zone (the request runs in it); ids are integers.
+  # The MCP server and webhooks use these same shapes.
+  module Presenters
+    module_function
+
+    def organization(org)
+      profile = org.ticketing_profile
+      {
+        id: org.id,
+        name: org.name,
+        time_zone: org.time_zone,
+        box_office_url: profile&.enabled? ? url(:tickets_box_office_url, org: profile.slug) : nil,
+        pro: org.on_paid_plan?
+      }
+    end
+
+    def location(location)
+      {
+        id: location.id,
+        name: location.name,
+        address1: location.address1,
+        address2: location.address2,
+        city: location.city,
+        state: location.state,
+        postal_code: location.postal_code,
+        archived: location.archived_at.present?,
+        rooms: location.location_spaces.map { |space| { id: space.id, name: space.name, capacity: space.capacity } }
+      }
+    end
+
+    def production(production, shows_range: nil)
+      first, last = shows_range || [ nil, nil ]
+      {
+        id: production.id,
+        name: production.name,
+        description: production.description&.to_plain_text.presence,
+        description_html: production.description&.body&.to_html.presence,
+        poster_url: attachment_url(production.safe_poster_variant(:large)),
+        archived: production.archived_at.present?,
+        first_show_at: first&.iso8601,
+        last_show_at: last&.iso8601,
+        updated_at: production.updated_at.iso8601
+      }
+    end
+
+    # A show (one date), with what's on sale for it when it's ticketed.
+    # write: hidden and unlisted ticket types are shown too.
+    def show(show, write: false)
+      listing = show.ticket_listing
+      inventory = listing&.inventory
+      types = listing ? ticket_types(listing, inventory, write: write) : []
+      {
+        id: show.id,
+        production: { id: show.production_id, name: show.production&.name },
+        name: show.secondary_name.presence,
+        event_type: show.event_type,
+        starts_at: show.date_and_time&.iso8601,
+        ends_at: show.ends_at&.iso8601,
+        venue: venue(show),
+        online: show.is_online == true,
+        status: show_status(show, listing, inventory),
+        seats_left: inventory&.remaining,
+        capacity: inventory&.capacity,
+        ticket_types: types,
+        url: listing_url(listing),
+        embed_html: listing && listing.status != "draft" ? embed_html(listing) : nil,
+        course_id: show.course_offering_id,
+        updated_at: [ show.updated_at, listing&.updated_at ].compact.max&.iso8601
+      }
+    end
+
+    def show_status(show, listing, inventory)
+      return "canceled" if show.canceled
+      return "past" if show.date_and_time && show.date_and_time < Time.current
+      return "not_ticketed" if listing.nil?
+
+      case listing.status
+      when "draft" then "draft"
+      when "paused" then "paused"
+      when "closed" then "door_only"
+      when "canceled" then "canceled"
+      else
+        if listing.on_sale_at && listing.on_sale_at > Time.current then "scheduled"
+        elsif inventory&.sold_out? then "sold_out"
+        elsif listing.selling? then "on_sale"
+        else "door_only"
+        end
+      end
+    end
+
+    def ticket_types(listing, inventory = listing.inventory, write: false)
+      tiers = listing.ticket_tiers.select { |t| t.archived_at.nil? }
+      tiers = tiers.reject { |t| t.hidden || t.unlisted? || !t.sells_online? } unless write
+      tiers.map do |tier|
+        {
+          id: tier.id,
+          name: tier.name,
+          description: tier.description.presence,
+          price_cents: tier.price_cents,
+          all_in_cents: TicketPricing.all_in_price_cents(listing, tier),
+          seats_left: inventory.remaining(tier: tier),
+          admits: tier.respond_to?(:admits) ? (tier.admits || 1) : 1,
+          sold_where: tier.sells_at,
+          hidden: tier.hidden == true,
+          on_sale: tier.selling?
+        }
+      end
+    end
+
+    def venue(show)
+      location = show.location
+      return nil unless location
+
+      {
+        location_id: location.id,
+        name: location.name,
+        room: show.location_space&.name,
+        address1: location.address1,
+        address2: location.address2,
+        city: location.city,
+        state: location.state,
+        postal_code: location.postal_code
+      }
+    end
+
+    # The per-show numbers (Ticketing::ListingStats).
+    def show_sales(show)
+      listing = show.ticket_listing
+      return { show_id: show.id, ticketed: false } unless listing
+
+      stats = Ticketing::ListingStats.of(listing)
+      {
+        show_id: show.id,
+        ticketed: true,
+        capacity: listing.inventory.capacity,
+        sold: stats.sold,
+        paid: stats.paid_sold,
+        comps: stats.comps,
+        sold_elsewhere: stats.sold_anywhere - stats.sold,
+        checked_in: stats.checked_in,
+        gross_cents: stats.gross_cents,
+        net_cents: stats.net_cents,
+        tax_cents: stats.tax_cents,
+        refunded_cents: stats.refunded_cents,
+        by_channel: stats.by_channel,
+        ticket_types: stats.by_tier.map do |row|
+          { id: row.tier.id, name: row.tier.name, sold: row.sold, comps: row.comps, sold_elsewhere: row.outside,
+            seats_left: row.remaining, gross_cents: row.gross_cents }
+        end
+      }
+    end
+
+    def order(order, tickets: true)
+      {
+        id: order.id,
+        code: order.code,
+        status: order.status,
+        show_id: order.ticket_listing&.show_id,
+        channel: order.channel,
+        paid_where: { "cocoscout" => "cocoscout", "external" => "elsewhere", "cash" => "cash", "none" => "free" }[order.money_path] || order.money_path,
+        buyer: { name: order.buyer_name, email: order.buyer_email, phone: order.buyer_phone.presence, follows: order.marketing_opt_in == true },
+        subtotal_cents: order.subtotal_cents,
+        discount_cents: order.discount_cents,
+        tax_cents: order.tax_cents,
+        fees_cents: order.buyer_fee_cents.to_i,
+        total_cents: order.total_cents,
+        refunded_cents: order.refunded_cents.to_i,
+        discount_code: order.ticket_discount_code&.code,
+        note: order.note.presence,
+        sold_through_api: order.api_key_id.present?,
+        paid_at: order.paid_at&.iso8601,
+        created_at: order.created_at.iso8601,
+        url: order.token.present? ? url(:tickets_order_url, token: order.token) : nil,
+        tickets: tickets ? order.tickets.map { |t| ticket(t, include_order: false) } : nil
+      }.compact
+    end
+
+    def ticket(ticket, include_order: true)
+      {
+        code: ticket.code,
+        status: ticket.status,
+        ticket_type: { id: ticket.ticket_tier_id, name: ticket.ticket_tier&.name },
+        show_id: ticket.ticket_listing&.show_id,
+        holder_name: ticket.holder_name.presence || ticket.ticket_order&.buyer_name,
+        price_cents: ticket.price_cents,
+        checked_in_at: ticket.checked_in_at&.iso8601,
+        order_code: include_order ? ticket.ticket_order&.code : nil,
+        url: url(:tickets_ticket_url, code: ticket.code)
+      }.compact
+    end
+
+    def pass(pass)
+      {
+        id: pass.id,
+        name: pass.name,
+        kind: pass.kind,
+        status: pass.status,
+        description: pass.description.presence,
+        price_cents: pass.price_cents,
+        all_in_cents: (pass.all_in_price_cents rescue nil),
+        credits: pass.credits,
+        sold: pass.sold_count,
+        left: pass.remaining,
+        ends_on: pass.ends_on&.iso8601,
+        url: (pass.organization.ticketing_profile ? url(:tickets_pass_url, org: pass.organization.ticketing_profile.slug, pass: pass.slug) : nil)
+      }
+    end
+
+    def product(product)
+      { id: product.id, name: product.name, description: product.description.presence, price_cents: product.price_cents,
+        sold: product.sold_count, archived: product.archived_at.present? }
+    end
+
+    def discount_code(code)
+      {
+        id: code.id,
+        code: code.code,
+        kind: code.kind,
+        amount_cents: code.kind == "fixed" ? code.amount_cents : nil,
+        percent: code.kind == "percent" ? code.percent : nil,
+        applies_to: code.ticket_listing_id ? { show_id: code.ticket_listing&.show_id } : (code.production_id ? { production_id: code.production_id } : "everything"),
+        ticket_type_ids: code.ticket_tier_ids.presence,
+        max_uses: code.max_uses,
+        min_tickets: code.min_tickets,
+        starts_at: code.starts_at&.iso8601,
+        ends_at: code.ends_at&.iso8601,
+        active: code.active,
+        uses: code.uses_count
+      }
+    end
+
+    def course(offering)
+      {
+        id: offering.id,
+        title: offering.title,
+        subtitle: offering.subtitle.presence,
+        production: { id: offering.production_id, name: offering.production&.name },
+        status: offering.status,
+        description: offering.description&.to_plain_text.presence,
+        instructor: offering.instructor_name.presence,
+        price_cents: offering.price_cents,
+        current_price_cents: offering.current_price_cents,
+        early_bird_price_cents: offering.early_bird_price_cents,
+        early_bird_until: offering.early_bird_deadline&.iso8601,
+        capacity: offering.capacity,
+        spots_left: offering.spots_remaining,
+        registration_opens_at: offering.opens_at&.iso8601,
+        registration_closes_at: offering.closes_at&.iso8601,
+        accepting_registrations: offering.accepting_registrations?,
+        sessions: offering.sessions.map { |s| { show_id: s.id, starts_at: s.date_and_time&.iso8601, canceled: s.canceled == true } },
+        url: offering.short_code.present? ? url(:course_shortlink_url, code: offering.short_code) : nil
+      }
+    end
+
+    def registration(registration)
+      person = registration.person
+      {
+        id: registration.id,
+        course_id: registration.course_offering_id,
+        status: registration.status,
+        student: { name: person&.name, email: person&.email.presence || registration.user&.email_address },
+        amount_cents: registration.amount_cents,
+        tax_cents: registration.tax_cents,
+        total_cents: registration.total_cents,
+        channel: registration.channel,
+        registered_at: (registration.registered_at || registration.created_at)&.iso8601,
+        paid_at: registration.paid_at&.iso8601,
+        refunded_at: registration.refunded_at&.iso8601
+      }
+    end
+
+    def mailing_list(list, count: nil)
+      { id: list.id, name: list.name, main: list.kind == "main", archived: list.archived_at.present?,
+        followers: count || list.followers.subscribed.count }
+    end
+
+    def follower(follower)
+      {
+        id: follower.id,
+        name: follower.name.presence,
+        email: follower.email,
+        status: follower.status,
+        lists: follower.mailing_lists.map { |l| { id: l.id, name: l.name } },
+        followed_at: (follower.consented_at || follower.created_at)&.iso8601,
+        unsubscribed_at: follower.unsubscribed_at&.iso8601,
+        sources: follower.follower_sources.sort_by(&:occurred_at).last(5).map { |s| { kind: s.kind, production_id: s.production_id, at: s.occurred_at&.iso8601 } }
+      }
+    end
+
+    def webhook_endpoint(endpoint, secret: false)
+      { id: endpoint.id, url: endpoint.url, description: endpoint.description, events: endpoint.events.presence || "all",
+        mode: endpoint.mode, enabled: !endpoint.disabled?, secret: secret ? endpoint.secret : nil,
+        created_at: endpoint.created_at.iso8601 }.compact
+    end
+
+    # The ticket card for a date, for any web page (TicketEmbedsController).
+    def embed_html(listing)
+      profile = listing.organization.ticketing_profile
+      return nil unless profile
+
+      script = url(:tickets_embed_script_url)
+      %(<div data-cocoscout-tickets="#{ERB::Util.h(profile.slug)}" data-event="#{ERB::Util.h(listing.slug)}" data-view="card"></div>\n) +
+        %(<script src="#{script}" async></script>)
+    end
+
+    def listing_url(listing)
+      return nil unless listing && listing.status != "draft"
+
+      profile = listing.organization.ticketing_profile
+      profile ? url(:tickets_event_url, org: profile.slug, event: listing.slug) : nil
+    end
+
+    def attachment_url(variant)
+      return nil unless variant
+
+      Rails.application.routes.url_helpers.rails_representation_url(variant, **url_options)
+    rescue StandardError
+      nil
+    end
+
+    def url(helper, **args)
+      Rails.application.routes.url_helpers.public_send(helper, **args, **url_options)
+    end
+
+    def url_options
+      Rails.application.config.action_mailer.default_url_options || { host: "cocoscout.com", protocol: "https" }
+    end
+  end
+end

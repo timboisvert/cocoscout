@@ -1,0 +1,12 @@
+<p>A test key answers like a live key and keeps nothing: anything it changes is undone right away, no emails go out, and no webhooks are sent. It reads your real shows, so what you build sees real data.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Create a test key</h2>
+<p>Organization settings → Integrations → Create a key, and choose Test. It starts with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cs_test_</code>.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Build against it</h2>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+POST /v1/orders   (with a test key)
+201 Created, with real-looking tickets, and nothing saved
+CODE
+%>
+<p>Refunds give the quote and stop. Moves describe where the tickets would go and stop.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Switch to a live key</h2>
+<p>When it works, create a live key and swap it in. Revoke the test key if you're done with it.</p>

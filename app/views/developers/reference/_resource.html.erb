@@ -1,0 +1,53 @@
+<%# One resource: what it is, its object, and each endpoint with an example.
+    Drawn from ApiReference. %>
+<div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] gap-6 lg:gap-10 px-4 sm:px-10 py-8 sm:py-10 border-b border-slate-100">
+  <div class="min-w-0">
+    <div class="text-sm text-slate-400 mb-2">Resources / <%= resource.name %></div>
+    <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular mb-4"><%= resource.name %></h1>
+    <p class="text-slate-600 leading-relaxed mb-8"><%= resource.intro %></p>
+    <h2 class="text-xl font-bold text-slate-900 mb-3">The object</h2>
+    <div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
+      <% resource.fields.each do |field| %>
+        <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4">
+          <div><span class="font-mono font-semibold text-slate-900 break-words"><%= field.name %></span> <span class="text-slate-400 text-xs"><%= field.type %></span></div>
+          <div class="text-slate-600"><%= field.description %></div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <div class="min-w-0">
+    <%= render "developers/code", lang: "json", label: "The #{resource.name.singularize.downcase} object", code: JSON.pretty_generate(resource.example) %>
+  </div>
+</div>
+
+<% resource.endpoints.each do |endpoint| %>
+  <div id="<%= endpoint.anchor %>" class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] gap-6 lg:gap-10 px-4 sm:px-10 py-8 sm:py-10 border-b border-slate-100 scroll-mt-20">
+    <div class="min-w-0">
+      <h2 class="text-2xl font-bold text-slate-900 mb-2"><%= endpoint.title %></h2>
+      <div class="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 font-mono text-sm mb-4">
+        <span class="font-bold <%= endpoint.method == 'GET' ? 'text-teal-700' : 'text-pink-700' %>"><%= endpoint.method %></span>
+        <span class="text-slate-800 break-all">/v1<%= endpoint.path %></span>
+        <% if endpoint.write %><span class="text-[11px] font-sans font-semibold text-pink-700 bg-white rounded px-1.5 py-0.5">Read-and-write key</span><% end %>
+      </div>
+      <p class="text-slate-600 leading-relaxed mb-6"><%= endpoint.description %></p>
+      <% [ [ "Query parameters", endpoint.params ], [ "Body", endpoint.body ] ].each do |label, fields| %>
+        <% next if fields.empty? %>
+        <h3 class="text-sm font-bold uppercase tracking-wide text-slate-500 mb-2"><%= label %></h3>
+        <div class="border-t border-slate-200 divide-y divide-slate-100 text-sm mb-6">
+          <% fields.each do |field| %>
+            <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4">
+              <div><span class="font-mono font-semibold text-slate-900 break-words"><%= field.name %></span> <span class="text-slate-400 text-xs"><%= field.type %></span><% if field.required %> <span class="text-xs font-semibold text-pink-700">required</span><% end %></div>
+              <div class="text-slate-600"><%= field.description %></div>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <div class="min-w-0 space-y-4">
+      <%= render "developers/code", lang: "shell", code: ApiReference.curl(endpoint) %>
+      <% if endpoint.response %>
+        <%= render "developers/code", lang: "json", label: "Response", meta: (endpoint.method == "POST" ? "201" : "200"), code: JSON.pretty_generate(endpoint.response), tall: true %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

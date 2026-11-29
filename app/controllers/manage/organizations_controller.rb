@@ -229,6 +229,11 @@ module Manage
         @square = @organization.integrations.square.first
         @last_pull = @square&.register_pulls&.recent&.first
         @google_calendar = @organization.integrations.google_calendar.first
+        # Connected tools and the API (plan: ~/.claude/plans/cocoscout-api.md).
+        @api_keys = @organization.api_keys.active.keys.includes(:created_by_user).order(:created_at)
+        @api_connections = @organization.api_keys.active.connections.includes(:created_by_user).order(:created_at)
+        @webhook_count = @organization.webhook_endpoints.enabled.count
+        @new_api_key = @organization.api_keys.find_by(id: flash[:new_api_key_id]) if flash[:new_api_token]
       when "agreements"
         @agreement_templates = @organization.agreement_templates.order(:name)
       when "danger"

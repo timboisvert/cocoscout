@@ -1,0 +1,7 @@
+<p>The limits are generous for an organization and tight for a runaway script. They're counted per key.</p>
+<div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><div class="font-semibold text-slate-900">120 requests a minute</div><div class="text-slate-600">Reads and writes together. A full sync of a season is a few dozen requests.</div></div>
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><div class="font-semibold text-slate-900">30 writes a minute</div><div class="text-slate-600">More than any box office sells, even on opening night.</div></div>
+  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><div class="font-semibold text-slate-900">10 minutes a hold</div><div class="text-slate-600">A checkout holds its seats for ten minutes, then they go back.</div></div>
+</div>
+<p>Every response says where you stand: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">RateLimit-Limit</code>, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">RateLimit-Remaining</code>, and <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">RateLimit-Reset</code> (seconds). Over the limit, you get <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">429 slow_down</code> with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">Retry-After</code>. Enterprise organizations can have higher limits by request.</p>
