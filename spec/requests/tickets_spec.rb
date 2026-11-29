@@ -184,43 +184,94 @@ RSpec.describe "Public ticketing", type: :request do
       create(:ticket, ticket_order: create(:ticket_order, ticket_listing: later_listing, status: "paid", expires_at: nil),
                       ticket_tier: later_listing.ticket_tiers.first)
 
-      # No date in the link, many dates (Tim, 2026-10-18, option C): the list
-      # is open, nothing is chosen, so no Close and no tickets yet.
+      # No date in the link, many dates: the next date on sale is chosen, and
+      # its tickets follow the picker (Tim, 2026-11-28). A sold-out date is
+      # in the picker, struck through, but isn't a link.
       get tickets_event_path(org: "starsandgarters", event: production.public_key)
       page = response.body
-      expect(page).to include("Every scene turns into an animal.", 'aria-label="Pick a date"', "Select a date", "Sold out",
-                              %(href="/tickets/starsandgarters/#{production.public_key}?date=#{later_listing.slug}"))
-      expect(page).not_to include("Continue to checkout", "Change date", ">Close<", "data-chosen-date")
+      expect(page).to include("Every scene turns into an animal.", 'aria-label="Choose a date"', "Sold out", "data-chosen-date",
+                              show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), "Continue to checkout",
+                              %(href="/tickets/starsandgarters/#{production.public_key}?date=#{listing.slug}"))
+      expect(page).not_to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{later_listing.slug}"),
+                                  "Select a date", "Change date")
       expect(production.public_key).to be_present
 
-      # A date in the link: the chosen date is a card with Change date, the list waits behind it, and the tickets follow.
+      # A date in the link: that date is chosen, its tickets follow.
       get tickets_event_path(org: "starsandgarters", event: production.public_key, date: show.date_and_time.to_date.iso8601)
       page = response.body
-      expect(page).to include("data-chosen-date", show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), "Change date", ">Close<",
-                              "Continue to checkout", %(name="quantities[#{general.id}]"), %(data-ticket-dates-target="list" class="hidden"))
+      expect(page).to include("data-chosen-date", show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"),
+                              "Continue to checkout", %(name="quantities[#{general.id}]"))
       expect(page).not_to include(show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"))
 
+      # A sold-out date's own link still opens it, chosen, and says so.
       get tickets_event_path(org: "starsandgarters", event: production.public_key, date: later.date_and_time.to_date.iso8601)
       expect(response.body).to include(later.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), "Sold out")
       expect(response.body).not_to include("Continue to checkout")
 
       # A date's own link is the same page with that date chosen (Tim,
-      # 2026-10-18): the card, Change date, and the tickets, never a second
-      # layout with the production's name and an Other dates link.
+      # 2026-10-18), never a second layout with an Other dates link.
       get event_path
-      expect(response.body).to include("data-chosen-date", "Change date", "Continue to checkout",
-                                       %(href="/tickets/starsandgarters/#{production.public_key}?date=#{later_listing.slug}"))
+      expect(response.body).to include("data-chosen-date", "Continue to checkout", 'aria-label="Choose a date"')
       expect(response.body).not_to include("Other dates", "/p/#{production.id}")
 
       get tickets_event_path(org: "starsandgarters", event: production.id.to_s)
       expect(response).to have_http_status(:not_found)
 
-      # One date needs no picking: the date is said once, then where, then the ages, then the tickets.
+      # One date needs no picking: the date in a tile, then the tickets.
       later_listing.update!(status: "draft")
       get tickets_event_path(org: "starsandgarters", event: production.public_key)
       page = response.body
-      expect(page).to include(show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"), "Continue to checkout")
-      expect(page).not_to include("Pick a date", "Change date", "data-chosen-date")
+      expect(page).to include("data-only-date", "The only date for this show", show.date_and_time.strftime("%A, %B %-d"), "Continue to checkout")
+      expect(page).not_to include("Choose a date", "data-chosen-date")
+    end
+
+    # Tim, 2026-11-28 (https://claude.ai/artifact/2SqEUain4GT5uXftN384wQ): the
+    # rail under 640px, the calendar above it, a tile for one date.
+    describe "choosing a date" do
+      def add_date(at, seats: 60)
+        added = TicketListing.create!(show: create(:show, production: production, date_and_time: at), status: "on_sale")
+        added.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: seats)
+        added
+      end
+
+      it "renders the rail for phones and the calendar for desktop, with months that always say shows" do
+        add_date(show.date_and_time + 1.day)
+        add_date(show.date_and_time + 1.day + 3.hours)
+        add_date(show.date_and_time + 40.days)
+
+        get tickets_event_path(org: "starsandgarters", event: production.public_key)
+        html = response.body
+        expect(html).to include(%(class="sm:hidden" data-date-layout="rail"), %(class="hidden sm:block" data-date-layout="calendar"),
+                                'data-controller="ticket-rail"', 'data-controller="ticket-calendar"', "Next:")
+        # Every month's count carries the word; never a bare number.
+        counts = html.scan(/data-ticket-rail-target="count" data-count="(\d+)">([^<]+)</)
+        expect(counts).not_to be_empty
+        counts.each { |n, label| expect(label).to eq(n == "1" ? "1 show" : "#{n} shows") }
+        expect(counts.sum { |n, _| n.to_i }).to eq(4)
+        # A day with two times lists them both under the calendar.
+        get tickets_event_path(org: "starsandgarters", event: production.public_key, date: (show.date_and_time + 1.day).to_date.iso8601)
+        expect(response.body).to include("data-day-times")
+      end
+
+      it "offers weekday chips only for a long run on more than one weekday" do
+        first = show.date_and_time
+        31.times { |i| add_date(first + (i + 1).days) }
+
+        get tickets_event_path(org: "starsandgarters", event: production.public_key)
+        expect(response.body).to include("data-weekday-filters", "Only:", ">Sats<")
+      end
+
+      it "puts a few-left warning and sold out on the time itself" do
+        few = add_date(show.date_and_time + 2.days, seats: 3)
+        gone = add_date(show.date_and_time + 3.days, seats: 1)
+        create(:ticket, ticket_order: create(:ticket_order, ticket_listing: gone, status: "paid", expires_at: nil), ticket_tier: gone.ticket_tiers.first)
+
+        get tickets_event_path(org: "starsandgarters", event: production.public_key)
+        html = response.body
+        expect(html).to include("3 left", "bg-amber-500", 'aria-disabled="true"', "line-through")
+        expect(html).to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{few.slug}"))
+        expect(html).not_to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{gone.slug}"))
+      end
     end
 
     it "says a date's own description and notes on its page (Tim, 2026-10-08)" do

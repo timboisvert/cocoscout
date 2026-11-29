@@ -1,0 +1,19 @@
+<%# One date: no picker, the date stated plainly (Tim, 2026-11-28). The
+    same on the page and in the ticket card. Locals: slot, card. %>
+<%
+  show = slot.listing.show
+  at = slot.starts_at
+  room = show.is_online ? "Online" : (show.location_space&.name.presence || show.location&.name)
+%>
+<div class="rounded-2xl border border-gray-200 bg-white flex items-center <%= local_assigns[:card] ? 'gap-2.5 p-2.5' : 'gap-3.5 p-3' %>" data-only-date>
+  <div class="flex-none <%= local_assigns[:card] ? 'w-[60px]' : 'w-[72px]' %> rounded-xl border border-pink-500 bg-pink-50 grid justify-items-center py-2 leading-tight">
+    <span class="text-[10px] font-bold uppercase tracking-widest text-pink-600"><%= at.strftime("%a") %></span>
+    <span class="coustard-regular <%= local_assigns[:card] ? 'text-2xl' : 'text-3xl' %> leading-none text-gray-900"><%= at.day %></span>
+    <span class="text-[10px] font-bold uppercase tracking-widest text-pink-600"><%= at.strftime("%b") %></span>
+  </div>
+  <div class="min-w-0 grid gap-0.5">
+    <div class="font-semibold text-gray-900"><%= at.strftime("%A, %B %-d") %><%= at.strftime(", %Y") if at.year != Date.current.year %></div>
+    <div class="text-sm text-gray-800"><%= [ slot.time_words, room ].compact_blank.join(" · ") %></div>
+    <div class="text-xs text-gray-500">The only date for this show</div>
+  </div>
+</div>

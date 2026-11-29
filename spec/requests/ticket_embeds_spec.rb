@@ -81,6 +81,26 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(response.body).to include("cocoscout:open")
     end
 
+    it "is the rail for many dates, a tile for one, and choosing a date stays in the card" do
+      later = TicketListing.create!(show: create(:show, production: show.production, date_and_time: 12.days.from_now), status: "on_sale")
+      later.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 60)
+
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card", checkout: "page")
+      html = response.body
+      expect(html).to include('data-controller="ticket-rail"', "data-chosen-date", "Continue to checkout")
+      expect(html).not_to include('data-controller="ticket-calendar"', "sm:hidden")
+      key = show.production.ticket_page_key
+      expect(html).to include(CGI.escapeHTML(tickets_embed_event_path(org: "starsandgarters", event: key, date: later.slug, view: "card", checkout: "page")))
+
+      get tickets_embed_event_path(org: "starsandgarters", event: key, date: later.slug, view: "card")
+      expect(response.body).to include(later.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), 'name="card"')
+
+      later.update!(status: "draft")
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card")
+      expect(response.body).to include("data-only-date", "The only date for this show")
+      expect(response.body).not_to include('data-controller="ticket-rail"')
+    end
+
     it "opens checkout in a new tab with data-checkout=\"page\"" do
       get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "card", checkout: "page")
       expect(response.body).to include('target="_blank"')

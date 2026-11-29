@@ -1,0 +1,87 @@
+<%# The rail (Tim, 2026-11-28): month tabs, each with its count of shows,
+    then a sideways row of day tiles with every time inside its tile. The
+    tabs always say "shows"; when space is short there are fewer tabs, with
+    arrows to page through months (ticket_rail_controller). A long run on
+    several weekdays gets "Only:" weekday chips. Locals: picker, date_path, card. %>
+<%
+  months = picker.months
+  chosen = picker.selected_slot
+  chosen_month = picker.selected_month
+  filters = picker.weekday_filters
+  this_year = Date.current.year
+  tile_width = card ? "w-[4.75rem]" : "w-[5.75rem]"
+  chevron = ->(d) { %(<svg class="mx-auto h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="#{d}" stroke-linecap="round" stroke-linejoin="round"/></svg>).html_safe }
+%>
+<nav class="rounded-2xl border border-gray-200 bg-white space-y-2.5 <%= card ? 'p-2.5' : 'p-3' %>" aria-label="Choose a date"
+     data-controller="ticket-rail" data-ticket-rail-month-value="<%= chosen_month.key %>">
+  <div class="flex items-stretch gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <button type="button" hidden data-ticket-rail-target="earlier" data-action="ticket-rail#earlier" aria-label="Earlier months"
+            class="flex-none w-8 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-default">
+      <%= chevron.call("M12.5 15l-5-5 5-5") %>
+    </button>
+    <% months.each_with_index do |month, index| %>
+      <% count = month.show_count %>
+      <button type="button" class="group flex-none min-w-0 grid rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-left leading-tight cursor-pointer hover:border-gray-400
+                                   aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:text-white"
+              aria-pressed="<%= month == chosen_month %>" data-ticket-rail-target="tab" data-month="<%= month.key %>"
+              data-month-name="<%= month.start.strftime('%B') %>" data-action="ticket-rail#choose">
+        <span class="text-sm font-semibold text-inherit"><%= month.start.strftime("%b") %><%= " ’#{month.start.strftime('%y')}" if month.start.month == 1 || (index.zero? && month.start.year != this_year) %></span>
+        <small class="text-[11px] whitespace-nowrap text-gray-500 group-aria-pressed:text-gray-300" data-ticket-rail-target="count" data-count="<%= count %>"><%= TicketDatePicker.shows_label(count) %></small>
+      </button>
+    <% end %>
+    <button type="button" hidden data-ticket-rail-target="later" data-action="ticket-rail#later" aria-label="Later months"
+            class="flex-none w-8 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-default">
+      <%= chevron.call("M7.5 5l5 5-5 5") %>
+    </button>
+  </div>
+
+  <% if filters.any? %>
+    <div class="flex flex-wrap items-center gap-1.5 text-xs text-gray-500" data-weekday-filters>
+      <span>Only:</span>
+      <% filters.each do |wday| %>
+        <button type="button" aria-pressed="false" data-ticket-rail-target="filter" data-wday="<%= wday %>" data-action="ticket-rail#filter"
+                class="rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-xs text-gray-700 cursor-pointer
+                       aria-pressed:border-solid aria-pressed:border-pink-500 aria-pressed:bg-pink-50 aria-pressed:text-pink-600 aria-pressed:font-semibold"><%= TicketDatePicker::WEEKDAY_PLURALS[wday] %></button>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div class="relative">
+    <% months.each do |month| %>
+      <div class="relative flex gap-2 overflow-x-auto snap-x snap-mandatory [scrollbar-width:thin] px-0.5 pt-0.5 pb-2" data-ticket-rail-target="rail" data-month="<%= month.key %>"
+           data-action="scroll->ticket-rail#hints" <%= "hidden" unless month == chosen_month %>>
+        <% month.days.each do |day| %>
+          <% chosen_day = day.slots.include?(chosen) %>
+          <div class="flex-none <%= tile_width %> snap-start rounded-xl border bg-white grid content-start justify-items-center gap-1.5 text-center <%= card ? 'px-1.5 py-2' : 'px-2 py-2.5' %>
+                      <%= chosen_day ? 'border-pink-500 ring-1 ring-inset ring-pink-500' : 'border-gray-200' %>"
+               data-ticket-rail-target="tile" data-wday="<%= day.date.wday %>" data-slots="<%= day.slots.size %>" <%= "data-chosen" if chosen_day %>>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500"><%= day.date.strftime("%a") %></div>
+            <div class="coustard-regular <%= card ? 'text-xl' : 'text-2xl' %> leading-none text-gray-900"><%= day.date.day %></div>
+            <% day.slots.each do |slot| %>
+              <% label = "#{slot.starts_at.strftime('%A, %B %-d')}, #{slot.time_words}#{", #{slot.note}" if slot.note}" %>
+              <% if slot.sold_out? %>
+                <span class="w-full rounded-md px-0.5 py-1 font-semibold leading-tight text-gray-400 line-through <%= card ? 'text-[11px]' : 'text-xs' %>" aria-disabled="true" aria-label="<%= label %>">
+                  <%= slot.short_time_words %><small class="block text-[10px] font-semibold">Sold out</small>
+                </span>
+              <% else %>
+                <% current = slot == chosen %>
+                <%= link_to date_path.call(slot.listing), aria: { label: label, current: (current ? "page" : nil) }, data: { turbo_action: "replace", action: "ticket-rail#remember" },
+                      class: "block w-full rounded-md px-0.5 py-1 font-semibold leading-tight #{card ? 'text-[11px]' : 'text-xs'} #{current ? 'bg-pink-500 text-white' : 'bg-gray-100 text-gray-900 hover:bg-pink-50'}" do %>
+                  <%= slot.short_time_words %>
+                  <% if slot.few? %>
+                    <small class="block text-[10px] font-semibold <%= current ? 'text-white' : 'text-amber-700' %>"><%= slot.left %> left</small>
+                  <% elsif slot.note %>
+                    <small class="block text-[10px] font-medium <%= current ? 'text-white' : 'text-gray-500' %>"><%= slot.note %></small>
+                  <% end %>
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+        <p hidden class="py-3 text-sm text-gray-500" data-ticket-rail-target="empty"></p>
+      </div>
+    <% end %>
+    <div hidden class="pointer-events-none absolute top-0 right-0 bottom-2 w-9 bg-gradient-to-l from-white to-transparent" data-ticket-rail-target="fade"></div>
+  </div>
+  <p hidden class="text-xs text-gray-500" data-ticket-rail-target="note"></p>
+</nav>
