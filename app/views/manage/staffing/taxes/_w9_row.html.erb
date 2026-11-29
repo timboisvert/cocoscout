@@ -5,8 +5,8 @@
 <% headshot = person.respond_to?(:safe_headshot_variant) ? person.safe_headshot_variant(:thumb) : nil %>
 <% pill = w9_pill(member) %>
 <% w9 = member.current_w9 %>
-<div class="flex items-center gap-3 px-3 py-2.5">
-  <%= link_to manage_edit_staffing_staff_path(member), class: "flex items-center gap-3 flex-1 min-w-0 group" do %>
+<div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+  <%= link_to manage_edit_staffing_staff_path(member), class: "flex items-center gap-3 flex-1 min-w-0 basis-48 group" do %>
     <% if headshot %>
       <%= image_tag headshot, alt: person.name, class: "w-9 h-9 rounded-lg object-cover flex-shrink-0" %>
     <% else %>
@@ -29,7 +29,7 @@
   <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium flex-shrink-0 <%= pill[:classes] %>"
         title="<%= pill[:title] %>"><%= pill[:text] %></span>
 
-  <div class="w-24 flex-shrink-0 flex justify-end">
+  <div class="w-24 flex-shrink-0 flex justify-end max-sm:ml-auto">
     <% if w9 %>
       <%= render "shared/button", text: "View W-9", variant: "outline", size: "xs", type: :link,
             path: manage_w9_staffing_tax_path(member), target: "_blank", rel: "noopener" %>

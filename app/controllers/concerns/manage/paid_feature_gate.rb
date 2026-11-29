@@ -61,6 +61,9 @@ module Manage
       # Services a show needs (Organization settings → Services)
       "manage/house_services" => :services,
       "manage/books" => :money,
+      # Money → Taxes: the hub, and 1099s and W-9s for everyone paid.
+      "manage/taxes" => :money,
+      "manage/tax1099s" => :money,
       "manage/settlement_days" => :money,
       "manage/ticket_outside_sales" => :money,
       "manage/money_records" => :money,

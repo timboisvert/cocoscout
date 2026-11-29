@@ -125,7 +125,7 @@ RSpec.describe "Phase 3 pages on a phone", type: :request do
     expect(handle["data-action"]).to include("touchstart->question-order#touchStart", "touchend->question-order#touchEnd")
   end
 
-  it "lays out the 1099 row for a phone and shows the W-9 pill there" do
+  it "lays out the W-9 and 1099 rows for a phone and shows the W-9 pill there" do
     staffer = create(:person, name: "Sam Staffer", email: "sam@example.com", user: create(:user))
     create(:organization_staff_member, organization: org, person: staffer, acknowledged_at: 1.week.ago)
     get manage_staffing_taxes_path
@@ -133,8 +133,17 @@ RSpec.describe "Phase 3 pages on a phone", type: :request do
     body = Nokogiri::HTML(response.body)
     pill = body.css("span").find { |s| s.text.strip == "W-9 needed" }
     expect(pill["class"]).not_to include("hidden")
-    row = body.at_css("[data-form-1099-row]")
-    expect(row["class"]).to include("flex-wrap sm:flex-nowrap") if row
+
+    # The 1099s' rows are in Money → Taxes now: a row wraps, with its pills on their own line.
+    allow(Tax::YearEarnings).to receive(:for).and_return(
+      staffer.id => Tax::YearEarnings::Result.new(person_id: staffer.id, paid_cents: 3_000_00, reimbursement_cents: 0, onchain_cents: 3_000_00,
+                                                  offline_cents: 0, onchain_return_cents: 0, kind_cents: { staff: 3_000_00 })
+    )
+    get manage_money_tax_1099s_path
+    expect(response).to have_http_status(:ok)
+    row = Nokogiri::HTML(response.body).at_css("a[data-tax-row='needs']")
+    expect(row["class"]).to include("flex-wrap sm:flex-nowrap")
+    expect(row.at_css(".max-sm\\:basis-full")).to be_present
   end
 
   describe "Books" do

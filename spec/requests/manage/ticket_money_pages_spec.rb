@@ -272,7 +272,7 @@ RSpec.describe "Manage ticketing money", type: :request do
     sold(2)
 
     get manage_ticket_taxes_path
-    expect(response.body).to include("Sales tax", "10.25%", "$4.10 to pay")
+    expect(response.body).to include("Sales tax 10.25%", "$4.10", "Mark paid")
     get manage_ticket_taxes_path(format: :csv)
     expect(response.media_type).to eq("text/csv")
     expect(response.body).to include("Sales tax,10.25%,,40.00,0.00,40.00,4.10,0.00,4.10")

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_193100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3399,6 +3399,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
     t.index ["organization_id", "tax_name", "rate_bps", "period_start"], name: "idx_sales_tax_remittances_lookup"
   end
 
+  create_table "sales_tax_schedules", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "tax_name", null: false
+    t.string "agency_name", null: false
+    t.string "filing_url"
+    t.string "account_number"
+    t.string "frequency", default: "monthly", null: false
+    t.integer "due_day", default: 20, null: false
+    t.string "basis", default: "sale", null: false
+    t.boolean "includes_register", default: false, null: false
+    t.integer "reminder_days_before", default: 7
+    t.jsonb "reminders_sent", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
+  end
+
   create_table "scheduling_rules", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "person_id", null: false
@@ -5721,6 +5738,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_180000) do
   add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
+  add_foreign_key "sales_tax_schedules", "organizations"
   add_foreign_key "scheduling_rules", "house_roles"
   add_foreign_key "scheduling_rules", "organizations"
   add_foreign_key "scheduling_rules", "people"

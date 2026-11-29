@@ -171,6 +171,7 @@ class OrganizationAccess
     "manage/books" => "books", "manage/ticket_balance" => "books", "manage/money_records" => "books", "manage/bank_statements" => "books",
     "manage/books_statements" => "books", "manage/books_taxes" => "books", "manage/money_files" => "books",
     "manage/bank_rules" => "books", "manage/books_setup" => "books",
+    "manage/taxes" => "books", "manage/tax1099s" => "books",
     "manage/money_settings" => "money_settings"
   }.freeze
 

@@ -1,0 +1,129 @@
+<%# Where one tax is paid, entered once (Tim, 2026-11-28): who it is paid to,
+    where they file, the account number, how often, the due day, and the
+    reminder. CocoScout takes the organization's word for all of it.
+
+    Locals: id (the modal's DOM id), tax (SalesTaxReturns::Tax),
+    register_offered (true when the register's sales tax could join this
+    tax), page_params (the page's year and basis, to come back to). %>
+<%
+  schedule = tax.schedule || SalesTaxSchedule.new(frequency: "monthly", due_day: 20, basis: "sale", reminder_days_before: SalesTaxSchedule::DEFAULT_REMINDER_DAYS)
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  radio_class = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  remind_id = "#{id}-remind"
+  form_id = "#{id}-form"
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg max-h-[92vh] flex flex-col overflow-hidden" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex-shrink-0">
+      <h3 class="text-lg font-semibold text-white"><%= tax.name %>: where it is paid</h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: manage_ticket_tax_schedules_path(**page_params), method: :post, scope: :schedule, id: form_id, class: "flex flex-col min-h-0",
+          data: { controller: "show-when" } do |f| %>
+      <%= f.hidden_field :tax_name, value: tax.name, id: "#{id}-tax-name" %>
+      <div class="px-6 py-5 space-y-4 overflow-y-auto">
+        <p class="text-sm text-gray-600">Enter this once. CocoScout uses it to show when each return is due, remind you, and walk you through it. The agency gave you these when you registered: look at its letter, or at your online account with it.</p>
+
+        <div class="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 text-sm text-gray-700">
+          <span class="font-medium text-gray-900"><%= tax.title %></span><% if tax.collected_on.any? %>, collected on <%= tax.collected_on.to_sentence %><% end %>.
+          <% unless tax.register_only? %>
+            <%= link_to "Change the name or rate in Sales tax settings", manage_ticketing_settings_section_path(section: "tax"), class: "text-pink-600 hover:text-pink-700 underline" %>
+          <% end %>
+        </div>
+
+        <% if register_offered || schedule.includes_register? %>
+          <% unless tax.register_only? %>
+            <label class="flex items-start gap-3 text-sm text-gray-900 cursor-pointer">
+              <%= f.check_box :includes_register, { checked: schedule.includes_register?, id: "#{id}-register", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" }, "1", "0" %>
+              <span>The sales tax your register collects goes on this return too.
+                <span class="block text-xs text-gray-500 mt-0.5">Leave it off when the register's tax is paid to a different agency, or on a different schedule.</span>
+              </span>
+            </label>
+          <% end %>
+        <% end %>
+
+        <div>
+          <label for="<%= id %>-agency" class="<%= label_class %>">Who you pay it to</label>
+          <%= f.text_field :agency_name, value: schedule.agency_name, id: "#{id}-agency", required: true, maxlength: 120,
+                placeholder: "For example, your state's Department of Revenue", class: input_class %>
+        </div>
+        <div>
+          <label for="<%= id %>-url" class="<%= label_class %>">Where you file and pay <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= f.url_field :filing_url, value: schedule.filing_url, id: "#{id}-url", maxlength: 500,
+                placeholder: "https://, the agency's filing site", class: input_class %>
+        </div>
+        <div>
+          <label for="<%= id %>-account" class="<%= label_class %>">Your account number with the agency <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= f.text_field :account_number, value: schedule.account_number, id: "#{id}-account", maxlength: 80,
+                placeholder: "Shown on its letters and returns", class: input_class %>
+        </div>
+
+        <fieldset>
+          <legend class="<%= label_class %>">How often you file</legend>
+          <div class="flex flex-wrap gap-x-5 gap-y-2">
+            <% SalesTaxSchedule::FREQUENCIES.each do |value, words| %>
+              <label class="inline-flex items-center gap-2 text-sm text-gray-900 cursor-pointer">
+                <%= f.radio_button :frequency, value, checked: schedule.frequency == value, id: "#{id}-frequency-#{value}", class: radio_class %>
+                <%= words %>
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+
+        <div>
+          <label for="<%= id %>-due-day" class="<%= label_class %>">When each return is due</label>
+          <div class="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+            <span>Day</span>
+            <%= f.number_field :due_day, value: schedule.due_day, id: "#{id}-due-day", min: 1, max: 31, required: true, inputmode: "numeric",
+                  class: "w-20 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+            <span>of the month after the period ends.</span>
+          </div>
+        </div>
+
+        <% unless tax.register_only? %>
+          <fieldset>
+            <legend class="<%= label_class %>">Your return counts each sale by</legend>
+            <div class="flex flex-wrap gap-x-5 gap-y-2">
+              <% [ [ "sale", "The day it sold" ], [ "event", "The day of the show or class" ] ].each do |value, words| %>
+                <label class="inline-flex items-center gap-2 text-sm text-gray-900 cursor-pointer">
+                  <%= f.radio_button :basis, value, checked: schedule.basis == value, id: "#{id}-basis-#{value}", class: radio_class %>
+                  <%= words %>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+
+        <div class="rounded-lg border border-gray-200 px-4 py-3">
+          <div class="flex items-start gap-3">
+            <%= render "shared/toggle_switch", name: "schedule[remind]", id: remind_id, checked: schedule.reminder?, hidden_false: true,
+                  aria_label: "Remind the managers before each return is due" %>
+            <div class="min-w-0 flex-1">
+              <label for="<%= remind_id %>" class="block text-sm font-medium text-gray-900 cursor-pointer">Remind the managers before each return is due</label>
+              <p class="mt-0.5 text-xs text-gray-500" data-show-unless="<%= remind_id %>">Nobody is reminded about this tax.</p>
+              <div data-show-when="<%= remind_id %>">
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                  <label for="<%= id %>-remind-days">A notification goes out</label>
+                  <%= f.number_field :reminder_days_before, value: schedule.reminder_days_before || SalesTaxSchedule::DEFAULT_REMINDER_DAYS, id: "#{id}-remind-days",
+                        min: SalesTaxSchedule::REMINDER_DAYS.min, max: SalesTaxSchedule::REMINDER_DAYS.max, inputmode: "numeric",
+                        class: "w-20 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+                  <span>days before, and again on the due day if the return isn't marked paid.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-xs text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-4 py-3">Not registered yet, or not sure which tax your tickets owe? Your accountant or your state's revenue department can tell you. CocoScout doesn't decide which taxes apply to you.</p>
+      </div>
+      <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2 flex-shrink-0">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

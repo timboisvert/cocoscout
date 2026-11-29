@@ -42,16 +42,34 @@ class OutsideTicketTax
 
   # By source, for shows dated in a period (an outside sale only has a show date).
   def self.rows(organization, from:, to:)
-    lines = TicketSalesLine.joins(:ticket_source, show_financials: :show)
-                           .where(ticket_sources: { organization_id: organization.id, tax_handling: "we_owe" })
-                           .where(shows: { canceled: false, date_and_time: from.beginning_of_day..to.end_of_day })
-                           .includes(:ticket_source)
+    rows_from(organization, lines_between(organization, from: from, to: to), rate_bps(organization))
+  end
+
+  # The same rows a month at a time, { first of the month => [Row] }, by
+  # the show's date, for a year or a run of returns read in one pass
+  # (SalesTaxReturns).
+  def self.rows_by_month(organization, from:, to:)
     bps = rate_bps(organization)
+    lines_between(organization, from: from, to: to).includes(show_financials: :show).to_a
+                 .group_by { |line| line.show_financials.show.date_and_time.to_date.beginning_of_month }
+                 .transform_values { |lines| rows_from(organization, lines, bps) }
+  end
+
+  def self.lines_between(organization, from:, to:)
+    TicketSalesLine.joins(:ticket_source, show_financials: :show)
+                   .where(ticket_sources: { organization_id: organization.id, tax_handling: "we_owe" })
+                   .where(shows: { canceled: false, date_and_time: from.beginning_of_day..to.end_of_day })
+                   .includes(:ticket_source)
+  end
+
+  def self.rows_from(organization, lines, bps)
     lines.group_by(&:ticket_source).map do |source, group|
       sales = group.sum { |l| (l.amount.to_f * 100).round }
       Row.new(source: source, sales_cents: sales, tax_cents: group.sum { |l| tax_cents(organization, (l.amount.to_f * 100).round, bps: bps) }, shows: group.map(&:show_financials_id).uniq.size)
     end.sort_by { |r| r.source.name }
   end
+
+  private_class_method :lines_between, :rows_from
 
   # Everything the books should carry, for the reconciliation: every posted
   # financials' outside tax.

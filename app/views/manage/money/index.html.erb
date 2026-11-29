@@ -18,6 +18,7 @@
     (module_access?(:bills_invoices) ? { icon: "banknotes", text: "Incoming Payments", description: "Track and collect money owed to you", path: manage_money_incoming_path } : nil),
     (module_access?(:bills_invoices) ? { icon: "file", text: "Bills", description: "What you owe and have not paid yet", path: manage_money_bills_path } : nil),
     (module_access?(:books) ? (books_setup_needed ? { icon: "book", text: "Books", description: "Start by setting up your categories", path: manage_money_books_setup_path } : { icon: "book", text: "Books", description: "All your money, and every dollar in and out", path: manage_money_books_path }) : nil),
+    (module_access?(:books) ? { icon: "document-text", text: "Taxes", description: "1099s, W-9s, sales tax, and the year for your return", path: manage_money_taxes_path } : nil),
     (module_access?(:money_settings) ? { icon: "cog", text: "Settings", description: "How you pay people", path: manage_money_settings_path } : nil)
   ].compact
 

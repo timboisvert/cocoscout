@@ -96,6 +96,12 @@
     <% end %>
   </div>
 
+  <p class="text-sm text-gray-600">
+    1099s are created, sent, and filed in
+    <%= link_to "Money, under Taxes", manage_money_tax_1099s_path, class: "text-pink-600 hover:text-pink-700" %>,
+    with <%= member.display_name %>'s staff pay and show pay on one form.
+  </p>
+
   <%# Upload a W-9 the org already has — its own form, outside every other. %>
   <div id="<%= upload_cid %>" class="hidden fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm overflow-y-auto"
        data-controller="modal" data-action="click->modal#closeOnBackdrop">

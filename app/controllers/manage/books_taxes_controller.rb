@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Manage
-  # Money → Books → Taxes (plan F): one year, summarized the way the forms
+  # Money → Taxes → Year summary (plan F; under the tax hub since 2026-11-28,
+  # it was Money → Books → Taxes): one year, summarized the way the forms
   # ask. Books access, by the grid. Nothing is filed from here.
   class BooksTaxesController < Manage::ManageController
     include BooksCategoriesGate

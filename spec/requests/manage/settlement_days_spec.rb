@@ -485,7 +485,7 @@ RSpec.describe "Manage::SettlementDays with a register", type: :request do
     expect(RegisterSalesTax.owed_total_cents(org)).to eq(1_000)
     expect(BooksReconciliation.check(org)).to be_empty
     get manage_ticket_taxes_path(period: date.strftime("%Y-%m"))
-    expect(response.body).to include("$10.00 collected at your register", "Lincoln Lodge")
+    expect(response.body).to include("Sales tax at your register", "Your register: Lincoln Lodge", "$10.00")
     expect(BooksTaxSummary.new(org, year: date.year).sales_tax[:register_cents]).to eq(1_000)
     expect(ChartOfAccounts.account(org, :tips_owed).natural_balance_cents).to eq(1_500)
     expect(ChartOfAccounts.account(org, :ticketing_fees).natural_balance_cents).to eq(330)

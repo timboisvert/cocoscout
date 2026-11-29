@@ -18,18 +18,18 @@ RSpec.describe "Manage::BooksTaxes", type: :request do
   end
 
   it "summarizes the year the way Schedule C asks, with sales tax and 1099s beside it, and a CSV" do
-    get manage_money_taxes_path(year: year)
+    get manage_money_tax_year_path(year: year)
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("Gross receipts (Schedule C, Part I)", "Sponsorship", "$5,000.00", "Rent", "$1,200.00", "Advertising", "$300.00", "Net profit", "$3,500.00",
                                      "Sales tax", "Owed on tickets other sites sold", "1099-NECs for #{year}", "Paid to CocoScout")
 
-    get manage_money_taxes_path(year: year, format: :csv)
+    get manage_money_tax_year_path(year: year, format: :csv)
     expect(response.body).to include("Gross receipts", "Sponsorship,5000.00", "Rent,1200.00", "Net profit,3500.00", "1099s issued,0,0.00")
   end
 
   it "groups income the 990-EZ way for a nonprofit" do
     org.update!(books_nonprofit: true)
-    get manage_money_taxes_path(year: year)
+    get manage_money_tax_year_path(year: year)
     expect(response.body).to include("Support and revenue (990-EZ, Part I)", "Contributions, gifts, and grants", "$5,000.00", "Change in net assets")
   end
 end

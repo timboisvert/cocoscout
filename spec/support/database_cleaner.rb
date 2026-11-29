@@ -263,4 +263,5 @@ def seed_content_templates
   CompRequestTemplates.ensure!(overwrite: true)
   VacancyTemplates.ensure!(overwrite: true)
   DateChangeTemplates.ensure!(overwrite: true)
+  SalesTaxTemplates.ensure!(overwrite: true)
 end

@@ -251,6 +251,13 @@ production:
     class: PerformerW9SweepJob
     schedule: at 10:15am every day
 
+  # A sales tax return coming due, or due today, for organizations that
+  # entered where the tax is paid and left reminders on: a notification to
+  # their managers.
+  sales_tax_reminders:
+    class: SalesTaxRemindersJob
+    schedule: at 9:30am every day
+
   # Ticket checkouts nobody paid for: their seat holds lapse after ten minutes.
   expire_ticket_holds:
     class: ExpireTicketHoldsJob

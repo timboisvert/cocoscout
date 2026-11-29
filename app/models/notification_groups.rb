@@ -35,7 +35,7 @@ module NotificationGroups
     Group.new("ticketing_sales", "Sales as they happen", "Each online sale, door sale, comp, and pass.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_reports", "Reports", "Daily summary, show day, after the show.", :ticketing, false, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_milestones", "Milestones", "Sales opened, almost sold out, sold out.", :ticketing, true, :plan, false, true, [], "Ticketing"),
-    Group.new("ticketing_money", "Money", "Refunds, disputes, withdrawals, canceled shows.", :ticketing, true, :plan, false, true, [], "Ticketing"),
+    Group.new("ticketing_money", "Money", "Refunds, disputes, withdrawals, canceled shows, and sales tax returns coming due.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     # CocoScout's superadmins only (SuperadminNotices; Tim, 2026-11-14: "I
     # get no notification when someone signs up for Pro"): a new organization,
     # and an organization starting to pay for Pro. Push and the list, never an

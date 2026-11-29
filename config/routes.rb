@@ -1689,9 +1689,22 @@ Rails.application.routes.draw do
     post   "money/books/balance/withdraw",        to: "ticket_balance#withdraw",         as: "ticket_balance_withdraw"
     post   "money/books/balance/top-up",          to: "ticket_balance#top_up",           as: "ticket_balance_top_up"
     patch  "money/books/balance/auto-withdraw",   to: "ticket_balance#update_auto_withdraw", as: "ticket_balance_auto_withdraw"
-    get    "ticketing/taxes",                     to: "ticket_taxes#show",               as: "ticket_taxes"
-    post   "ticketing/taxes/paid",                to: "ticket_taxes#mark_paid",          as: "ticket_tax_remittances"
-    delete "ticketing/taxes/paid/:id",            to: "ticket_taxes#unmark_paid",        as: "ticket_tax_remittance"
+    # Sales tax lives under Money → Taxes (Tim, 2026-11-28): the page, each
+    # return's walk-through, and where each tax is paid. The helper names
+    # are the ones every link already used; the old Ticketing address forwards.
+    get    "money/taxes/sales-tax",                 to: "ticket_taxes#show",             as: "ticket_taxes"
+    post   "money/taxes/sales-tax/paid",            to: "ticket_taxes#mark_paid",        as: "ticket_tax_remittances"
+    delete "money/taxes/sales-tax/paid/:id",        to: "ticket_taxes#unmark_paid",      as: "ticket_tax_remittance"
+    get    "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#tax_return",       as: "ticket_tax_return", constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    post   "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#pay_return",       constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    delete "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#unpay_return",     constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    post   "money/taxes/sales-tax/schedules",       to: "ticket_taxes#save_schedule",    as: "ticket_tax_schedules"
+    delete "money/taxes/sales-tax/schedules/:id",   to: "ticket_taxes#destroy_schedule", as: "ticket_tax_schedule"
+    get    "ticketing/taxes", to: redirect { |params, request|
+      format = params[:format].present? ? ".#{params[:format]}" : ""
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/sales-tax#{format}#{query}"
+    }
 
     # Staffing → Availability: the whole staff's availability on a month calendar.
     get   "staffing/availability",                to: "staffing/availability#index",     as: "staffing_availability"
@@ -1770,23 +1783,20 @@ Rails.application.routes.draw do
     delete "staffing/staff/:id",                  to: "staffing/staff#destroy",          as: "destroy_staffing_staff"
     post   "staffing/staff/:id/reactivate",       to: "staffing/staff#reactivate",       as: "reactivate_staffing_staff"
 
-    # Taxes — W-9s from every staff member (they're all contractors), and the
-    # 1099s built from them. :id is the staff member.
+    # Staffing → Taxes: a W-9 from every staff member (they're all
+    # contractors). :id is the staff member. The 1099s built from them are in
+    # Money → Taxes (Manage::Tax1099sController), for everyone paid.
     get    "staffing/taxes",                      to: "staffing/taxes#index",            as: "staffing_taxes"
     post   "staffing/taxes/w9/request",           to: "staffing/taxes#request_w9s",      as: "request_w9s_staffing_taxes"
     post   "staffing/taxes/w9/:id/request",       to: "staffing/taxes#request_w9",       as: "request_w9_staffing_tax"
     get    "staffing/taxes/w9/:id",               to: "staffing/taxes#w9",               as: "w9_staffing_tax"
     post   "staffing/taxes/w9/:id/upload",        to: "staffing/taxes#upload_w9",        as: "upload_w9_staffing_tax"
-
-    # 1099-NECs — generate, review, deliver, and download for filing.
-    post   "staffing/taxes/1099s/generate",        to: "staffing/taxes#generate_1099s",  as: "generate_1099s_staffing_taxes"
-    get    "staffing/taxes/1099s.csv",             to: "staffing/taxes#iris_export",     as: "iris_export_staffing_taxes"
-    get    "staffing/taxes/1099s/:id",             to: "staffing/taxes#form_1099",       as: "form_1099_staffing_tax"
-    patch  "staffing/taxes/1099s/:id",             to: "staffing/taxes#update_1099",     as: "update_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/deliver",     to: "staffing/taxes#deliver_1099",    as: "deliver_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/mark_filed",  to: "staffing/taxes#mark_1099_filed", as: "mark_filed_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/correct",     to: "staffing/taxes#correct_1099",    as: "correct_1099_staffing_tax"
-    delete "staffing/taxes/1099s/:id",             to: "staffing/taxes#void_1099",       as: "void_1099_staffing_tax"
+    # Where the 1099s' file and PDFs used to be.
+    get    "staffing/taxes/1099s",                to: redirect { |_params, request|
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/1099s#{'/irs-file.csv' if request.path.end_with?('.csv')}#{query}"
+    }
+    get    "staffing/taxes/1099s/:id",            to: redirect("/manage/money/taxes/1099s/forms/%{id}")
 
     # Shift CRUD + assignment lives at the staffing root (no longer scoped to /schedule).
     post   "staffing/shifts",                     to: "staffing/shifts#create",          as: "create_staffing_shift"
@@ -1833,7 +1843,42 @@ Rails.application.routes.draw do
     get  "money/books/statements/ledger", to: "books_statements#ledger", as: "money_statements_ledger"
     post "money/books/statements/lock", to: "books_statements#lock", as: "money_statements_lock"
     post "money/books/statements/unlock", to: "books_statements#unlock", as: "money_statements_unlock"
-    get  "money/books/taxes", to: "books_taxes#show", as: "money_taxes"
+    # Money → Taxes: the one place for every tax (Tim, 2026-11-28): the hub,
+    # then a page each for 1099s and W-9s, sales tax, and the year summary.
+    get  "money/taxes",      to: "taxes#index",      as: "money_taxes"
+    get  "money/taxes/year", to: "books_taxes#show", as: "money_tax_year"
+    # The year summary used to live at Money → Books → Taxes.
+    get  "money/books/taxes", to: redirect { |params, request|
+      format = params[:format].present? ? ".#{params[:format]}" : ""
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/year#{format}#{query}"
+    }
+    # 1099s and W-9s for everyone the organization paid (Manage::Tax1099sController).
+    # Its other routes go here, between these two comments.
+    get  "money/taxes/1099s",                   to: "tax1099s#index",  as: "money_tax_1099s"
+    get  "money/taxes/1099s/people/:person_id", to: "tax1099s#person", as: "money_tax_1099s_person"
+    # The year's 1099s: create the drafts, send the reviewed ones, mark the
+    # sent ones filed, and the one file to file from.
+    post   "money/taxes/1099s/create",        to: "tax1099s#create_forms",   as: "create_money_tax_1099s"
+    post   "money/taxes/1099s/send",          to: "tax1099s#deliver_ready",  as: "deliver_ready_money_tax_1099s"
+    post   "money/taxes/1099s/filed",         to: "tax1099s#mark_all_filed", as: "mark_all_filed_money_tax_1099s"
+    post   "money/taxes/1099s/w9-reminders",  to: "tax1099s#remind_w9s",     as: "remind_w9s_money_tax_1099s"
+    get    "money/taxes/1099s/irs-file",      to: "tax1099s#irs_file",       as: "irs_file_money_tax_1099s"
+    # One person: their W-9, and creating their 1099.
+    get    "money/taxes/1099s/people/:person_id/w9",         to: "tax1099s#w9",          as: "w9_money_tax_1099s_person"
+    post   "money/taxes/1099s/people/:person_id/w9-request", to: "tax1099s#request_w9",  as: "request_w9_money_tax_1099s_person"
+    post   "money/taxes/1099s/people/:person_id/create",     to: "tax1099s#create_form", as: "create_money_tax_1099s_person"
+    # One 1099 (:id): its two copies as PDFs, and its steps.
+    get    "money/taxes/1099s/forms/:id",                to: "tax1099s#form",           as: "money_tax_1099"
+    get    "money/taxes/1099s/forms/:id/recipient-copy", to: "tax1099s#recipient_copy", as: "recipient_copy_money_tax_1099"
+    patch  "money/taxes/1099s/forms/:id",                to: "tax1099s#update",         as: "update_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/review",         to: "tax1099s#review",         as: "review_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/send",           to: "tax1099s#deliver",        as: "deliver_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/mailed",         to: "tax1099s#mark_mailed",    as: "mark_mailed_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/filed",          to: "tax1099s#mark_filed",     as: "mark_filed_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/correct",        to: "tax1099s#correct",        as: "correct_money_tax_1099"
+    delete "money/taxes/1099s/forms/:id",                to: "tax1099s#void",           as: "void_money_tax_1099"
+    # End of the 1099s and W-9s routes.
     get  "money/files/:id", to: "money_files#show", as: "money_file"
     get  "money/books/bank", to: "bank_statements#show", as: "money_bank"
     post "money/books/bank", to: "bank_statements#create", as: "money_bank_import"

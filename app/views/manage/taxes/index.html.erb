@@ -1,0 +1,363 @@
+<% content_for :title, "Taxes" %>
+<%
+  money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
+  dollars = ->(cents) { number_to_currency(cents / 100.0, precision: 0) }
+  year_params = { tax_year: @tax_year }
+  roster = @roster
+  needs = roster ? roster.needs : []
+  missing = needs.reject(&:w9)
+  forms = needs.filter_map(&:form)
+  payer_ready = @tax_setting&.complete?
+  next_return = @returns_to_file&.first
+
+  cards = []
+  if @sees_people
+    cards << { icon: "document-text", text: "1099s and W-9s", description: "Who needs a 1099, and whose W-9 is missing",
+               path: manage_money_tax_1099s_path(year_params), badge: missing.size }
+  end
+  if @sees_sales_tax
+    cards << { icon: "banknotes", text: "Sales tax", description: "Which returns are due, and a walk-through for each",
+               path: manage_ticket_taxes_path, badge: @returns_to_file.size }
+  end
+  if @sees_books
+    cards << { icon: "chart-bar", text: "Year summary", description: "Income and expenses, the way the forms lay them out",
+               path: manage_money_tax_year_path(year: @tax_year) }
+  end
+  if @sees_staffing
+    cards << { icon: "users", text: "Staff W-9s", description: "W-9s from the people on your staff",
+               path: manage_staffing_taxes_path }
+    cards << { icon: "cog", text: "Tax settings", description: "Your payer details, for the 1099s you send",
+               path: manage_staffing_settings_section_path(section: "taxes") }
+  end
+
+  taxes_description = <<~HTML
+    <p>The one place for every tax your organization deals with: W-9s and 1099s for the people you pay, the sales tax you collect, and the year laid out for your tax return.</p>
+  HTML
+
+  kind_tags = { staff: "Staff", show: "Performer", contract: "Contract", instructor: "Instructor" }
+  kind_pay = { staff: "Staff pay", show: "Show pay", contract: "Contract payments", instructor: "Class pay" }
+  done_check = '<span class="w-6 h-6 rounded-full bg-green-100 text-green-700 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg></span>'.html_safe
+  open_ring = ->(color) { tag.span(class: "w-6 h-6 rounded-full border-2 #{color} flex-shrink-0 mt-0.5", "aria-hidden": "true") }
+%>
+
+<div class="w-full mb-10" data-tax-hub>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+
+  <%= render "shared/module_header", title: "Taxes", description: taxes_description, actions: cards %>
+
+  <% if @sees_people %>
+    <div class="mb-5">
+      <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
+        { partial: "shared/filters/dropdown_filter", locals: { label: "Tax year", name: "tax_year", selected: @tax_year.to_s,
+                                                               options: @tax_years.map { |y| { value: y, text: y.to_s } } } }
+      ] %>
+    </div>
+  <% end %>
+
+  <%# ---- To do, across every tax ---- %>
+  <% if @sees_people || @sees_sales_tax %>
+    <div class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6 mb-6" data-tax-todo>
+      <h2 class="text-lg font-semibold text-gray-900 mb-2">To do</h2>
+      <ul class="divide-y divide-gray-100">
+        <% if @sees_people %>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= payer_ready ? done_check : open_ring.call("border-amber-500") %>
+            <div class="flex-1 min-w-[14rem]">
+              <p class="text-sm font-medium text-gray-900">Your payer details</p>
+              <% if payer_ready %>
+                <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting.legal_name %>, EIN <%= @tax_setting.masked_ein %>. These go on every 1099.</p>
+              <% else %>
+                <p class="text-sm text-gray-600 mt-0.5">Your legal name, EIN, and address go on every 1099 you send.</p>
+              <% end %>
+            </div>
+            <% if @sees_staffing && !payer_ready %>
+              <%= render "shared/button", text: "Add payer details", variant: "primary", size: "small",
+                    path: manage_staffing_settings_section_path(section: "taxes") %>
+            <% end %>
+          </li>
+
+          <li class="flex flex-wrap items-start gap-3 py-3" data-todo-w9s>
+            <% if needs.empty? %>
+              <%= done_check %>
+              <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900">W-9s from the people who need a <%= @tax_year %> 1099</p>
+                <p class="text-sm text-gray-600 mt-0.5">Nobody has been paid <%= dollars.(roster.threshold_cents) %> or more in <%= @tax_year %>, so nobody needs a 1099 yet.</p>
+              </div>
+            <% else %>
+              <%= missing.empty? ? done_check : open_ring.call("border-amber-500") %>
+              <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900">W-9s from the <%= pluralize(needs.size, "person") %> who <%= needs.one? ? "needs" : "need" %> a <%= @tax_year %> 1099</p>
+                <% if missing.empty? %>
+                  <p class="text-sm text-gray-600 mt-0.5"><%= needs.one? ? "It is on file." : "All #{needs.size} are on file." %></p>
+                <% else %>
+                  <p class="text-sm text-gray-600 mt-0.5">
+                    <%= needs.size - missing.size %> on file.
+                    <%= missing.first(4).map(&:display_name).to_sentence %><%= " and #{pluralize(missing.size - 4, 'other')}" if missing.size > 4 %>
+                    <%= missing.one? ? "has" : "have" %> not given one yet.
+                  </p>
+                <% end %>
+              </div>
+              <%= render "shared/button", text: "Open 1099s and W-9s", variant: (missing.any? ? "primary" : "secondary"), size: "small",
+                    path: manage_money_tax_1099s_path(year_params) %>
+            <% end %>
+          </li>
+
+          <% if needs.any? %>
+            <li class="flex flex-wrap items-start gap-3 py-3" data-todo-1099s>
+              <%
+                filed = forms.count { |f| f.status == "filed" }
+                sent = forms.count { |f| f.status.in?(%w[delivered filed]) }
+                all_filed = forms.size == needs.size && filed == needs.size
+              %>
+              <%= all_filed ? done_check : open_ring.call(@year_closed ? "border-pink-500" : "border-gray-300") %>
+              <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900"><%= @tax_year %> 1099s: create, send, and file</p>
+                <% if all_filed %>
+                  <p class="text-sm text-gray-600 mt-0.5">All <%= needs.size %> are sent and filed.</p>
+                <% elsif @year_closed %>
+                  <p class="text-sm text-gray-600 mt-0.5">
+                    <%= forms.size %> of <%= needs.size %> created, <%= sent %> sent, and <%= filed %> filed.
+                    Each person's copy and the IRS filing are due <%= @due_date.strftime("%B %-d, %Y") %>.
+                  </p>
+                <% else %>
+                  <p class="text-sm text-gray-600 mt-0.5">
+                    Create and review them from January 1, once the year's last payments are in.
+                    Each person's copy and the IRS filing are due <%= @due_date.strftime("%B %-d, %Y") %>.
+                  </p>
+                <% end %>
+              </div>
+              <% if @year_closed && !all_filed %>
+                <%= render "shared/button", text: "Open 1099s and W-9s", variant: "primary", size: "small",
+                      path: manage_money_tax_1099s_path(year_params) %>
+              <% end %>
+            </li>
+          <% end %>
+        <% end %>
+
+        <% if @sees_sales_tax %>
+          <li class="flex flex-wrap items-start gap-3 py-3" data-todo-sales-tax>
+            <% if next_return %>
+              <%= open_ring.call(next_return.late? ? "border-amber-500" : "border-pink-500") %>
+              <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900">Sales tax: the <%= next_return.period_label %> return, <%= money.(next_return.to_pay_cents) %></p>
+                <p class="text-sm text-gray-600 mt-0.5">
+                  <% if next_return.due_on.nil? %>
+                    Enter where this tax is paid to see when each return is due.
+                  <% elsif next_return.late? %>
+                    It was due <%= next_return.due_on.strftime("%B %-d") %>.
+                  <% else %>
+                    It is due <%= next_return.due_on.strftime("%B %-d") %>.
+                  <% end %>
+                  <% if @returns_to_file.size > 1 %><%= pluralize(@returns_to_file.size - 1, "more return") %> <%= @returns_to_file.size == 2 ? "is" : "are" %> waiting too.<% end %>
+                </p>
+              </div>
+              <%= render "shared/button", text: "Open sales tax", variant: "primary", size: "small", path: manage_ticket_taxes_path %>
+            <% else %>
+              <%= done_check %>
+              <div class="flex-1 min-w-[14rem]">
+                <p class="text-sm font-medium text-gray-900">Sales tax: nothing to file right now</p>
+                <% upcoming = @returns_upcoming.first %>
+                <% if upcoming&.due_on %>
+                  <p class="text-sm text-gray-600 mt-0.5">The <%= upcoming.period_label %> return is due <%= upcoming.due_on.strftime("%B %-d") %>.</p>
+                <% end %>
+              </div>
+              <%= render "shared/button", text: "Open sales tax", variant: "secondary", size: "small", path: manage_ticket_taxes_path %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%# ---- The people paid this year, class by class ---- %>
+  <% if @sees_people %>
+    <% classes = roster.class_summary.select { |c| c[:paid].positive? } %>
+    <% totals = roster.totals %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-tax-classes>
+      <%= render "shared/section_heading", title: "The people you paid in #{@tax_year}",
+            intro: "A 1099 goes to each person paid #{dollars.(roster.threshold_cents)} or more in the year, with every kind of pay counted together." do %>
+        <%= link_to "All #{pluralize(totals[:paid], 'person')}", manage_money_tax_1099s_path(year_params), class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+      <% end %>
+      <% if classes.empty? %>
+        <p class="px-6 py-5 text-sm text-gray-500">Nobody was paid in <%= @tax_year %> yet. People appear here after the first payout run of the year.</p>
+      <% else %>
+        <%# Phones: a card per class. %>
+        <ul class="sm:hidden divide-y divide-gray-100">
+          <% classes.each do |c| %>
+            <li>
+              <%= link_to manage_money_tax_1099s_path(year_params.merge(paid_as: c[:kind])), class: "block px-4 py-3" do %>
+                <span class="flex items-baseline justify-between gap-3">
+                  <span class="text-sm font-semibold text-gray-900"><%= c[:label] %></span>
+                  <span class="text-xs text-gray-600"><%= c[:paid] %> paid</span>
+                </span>
+                <span class="block text-sm text-gray-700 mt-1">
+                  <span class="font-semibold text-gray-900"><%= c[:need] %></span> need a 1099<% if c[:need].positive? %>, <%= c[:w9_on_file] %> of <%= c[:need] %> W-9s on file<% end %>
+                </span>
+              <% end %>
+            </li>
+          <% end %>
+          <li class="px-4 py-3 bg-gray-50">
+            <span class="flex items-baseline justify-between gap-3">
+              <span class="text-sm font-semibold text-gray-900">Everyone</span>
+              <span class="text-xs text-gray-600"><%= totals[:paid] %> paid</span>
+            </span>
+            <span class="block text-sm text-gray-700 mt-1"><span class="font-semibold text-gray-900"><%= totals[:need] %></span> need a 1099. A person paid in more than one way is counted once, and gets one 1099.</span>
+          </li>
+        </ul>
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-xs text-gray-500">
+              <tr>
+                <th scope="col" class="px-6 py-2 text-left font-medium">Paid as</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">People paid</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Need a 1099</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Their W-9s on file</th>
+                <th scope="col" class="px-6 py-2 text-right font-medium">Close to <%= dollars.(roster.threshold_cents) %></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% classes.each do |c| %>
+                <tr>
+                  <th scope="row" class="px-6 py-3 text-left font-semibold text-gray-900">
+                    <%= link_to c[:label], manage_money_tax_1099s_path(year_params.merge(paid_as: c[:kind])), class: "hover:text-pink-600" %>
+                  </th>
+                  <td class="px-3 py-3 text-right tabular-nums text-gray-900"><%= c[:paid] %></td>
+                  <td class="px-3 py-3 text-right tabular-nums font-semibold text-gray-900"><%= c[:need] %></td>
+                  <td class="px-3 py-3 text-right">
+                    <% if c[:need].zero? %>
+                      <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">None needed</span>
+                    <% else %>
+                      <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium <%= c[:w9_on_file] >= c[:need] ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800' %>"><%= c[:w9_on_file] %> of <%= c[:need] %></span>
+                    <% end %>
+                  </td>
+                  <td class="px-6 py-3 text-right tabular-nums text-gray-900"><%= c[:close] %></td>
+                </tr>
+              <% end %>
+              <tr class="bg-gray-50 font-semibold">
+                <th scope="row" class="px-6 py-3 text-left text-gray-900">
+                  Everyone
+                  <span class="block text-xs font-normal text-gray-600 mt-0.5">A person paid in more than one way is counted once here, and gets one 1099.</span>
+                </th>
+                <td class="px-3 py-3 text-right tabular-nums text-gray-900"><%= totals[:paid] %></td>
+                <td class="px-3 py-3 text-right tabular-nums text-gray-900"><%= totals[:need] %></td>
+                <td class="px-3 py-3 text-right">
+                  <% if totals[:need].zero? %>
+                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">None needed</span>
+                  <% else %>
+                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium <%= totals[:w9_on_file] >= totals[:need] ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800' %>"><%= totals[:w9_on_file] %> of <%= totals[:need] %></span>
+                  <% end %>
+                </td>
+                <td class="px-6 py-3 text-right tabular-nums text-gray-900"><%= totals[:close] %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+      <% if @sees_staffing && @staff_w9s.present? %>
+        <%
+          on_file = @staff_w9s[:received].to_i
+          wanted = on_file + @staff_w9s[:requested].to_i + @staff_w9s[:not_requested].to_i
+        %>
+        <% if wanted.positive? %>
+          <p class="px-4 sm:px-6 py-3 border-t border-gray-100 text-sm text-gray-600" data-staff-w9s>
+            Staff W-9s: <%= on_file %> of <%= wanted %> on file. Everyone on staff gives one when they join, whatever they have been paid.
+            <%= link_to "Staffing, Taxes", manage_staffing_taxes_path, class: "font-medium text-pink-600 hover:text-pink-700" %>
+          </p>
+        <% end %>
+      <% end %>
+    </div>
+
+    <%# ---- Who needs a 1099: the default view ---- %>
+    <% if needs.any? %>
+      <div class="mb-6" data-tax-needs>
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-500">Needs a <%= @tax_year %> 1099</h2>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-pink-100 text-pink-800 text-[11px] font-medium"><%= needs.size %></span>
+          <span class="text-sm text-gray-600">Paid <%= dollars.(roster.threshold_cents) %> or more. Missing W-9s come first.</span>
+        </div>
+        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white divide-y divide-gray-100">
+          <% needs.each do |row| %>
+            <% headshot = row.person.safe_headshot_variant(:thumb) %>
+            <%= link_to manage_money_tax_1099s_person_path(row.person, year_params), class: "flex flex-wrap sm:flex-nowrap items-center gap-3 px-3 py-2.5 hover:bg-gray-50" do %>
+              <% if headshot %>
+                <%= image_tag headshot, alt: row.display_name, class: "w-9 h-9 rounded-lg object-cover flex-shrink-0" %>
+              <% else %>
+                <span class="w-9 h-9 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs flex-shrink-0"><%= row.person.initials %></span>
+              <% end %>
+              <span class="flex-1 min-w-0">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-sm font-medium text-gray-900"><%= row.display_name %></span>
+                  <% row.kinds.each do |kind| %>
+                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-700"><%= kind_tags[kind] %></span>
+                  <% end %>
+                </span>
+                <span class="block text-xs text-gray-600 mt-0.5">
+                  <%= row.kind_cents.map { |kind, cents| "#{kind_pay[kind]} #{dollars.(cents)}" }.join(" · ") %>
+                </span>
+              </span>
+              <% if row.w9 %>
+                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-green-100 text-green-700 flex-shrink-0">W-9 on file</span>
+              <% elsif row.w9_requested_at %>
+                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 flex-shrink-0">
+                  W-9 requested <%= row.w9_requested_at.strftime("%b %-d") %><% if row.w9_last_reminded_at && row.w9_last_reminded_at > row.w9_requested_at + 1.minute %>, reminded <%= row.w9_last_reminded_at.strftime("%b %-d") %><% end %>
+                </span>
+              <% else %>
+                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 flex-shrink-0">No W-9 yet</span>
+              <% end %>
+              <span class="w-24 text-right text-sm font-bold tabular-nums text-gray-900 flex-shrink-0 max-sm:ml-auto"><%= dollars.(row.total_cents) %></span>
+            <% end %>
+          <% end %>
+          <% if roster.close.any? %>
+            <%= link_to "See the #{pluralize(roster.close.size, 'person')} close to #{dollars.(roster.threshold_cents)}, and everyone else",
+                  manage_money_tax_1099s_path(year_params), class: "block px-3 py-3 text-sm font-medium text-pink-600 hover:text-pink-700" %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%# ---- Sales tax and the year, side by side ---- %>
+  <% if @summary %>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <% if @sees_sales_tax %>
+        <% tax = @summary.sales_tax %>
+        <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-tax-sales>
+          <%= render "shared/section_heading", padding: "px-5 py-3", title: "Sales tax in #{@tax_year}", title_basis: "basis-24" do %>
+            <%= link_to "Open sales tax", manage_ticket_taxes_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+          <% end %>
+          <ul class="divide-y divide-gray-100 text-sm">
+            <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Collected on tickets, products, and classes</span><span class="tabular-nums text-gray-900"><%= money.(tax[:collected_cents]) %></span></li>
+            <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Given back on refunds</span><span class="tabular-nums text-gray-900"><%= money.(tax[:refunded_cents]) %></span></li>
+            <% if tax[:register_cents].positive? %>
+              <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Collected at your register</span><span class="tabular-nums text-gray-900"><%= money.(tax[:register_cents]) %></span></li>
+            <% end %>
+            <% if tax[:outside_cents].positive? %>
+              <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Owed on tickets other sites sold</span><span class="tabular-nums text-gray-900"><%= money.(tax[:outside_cents]) %></span></li>
+            <% end %>
+            <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Paid to the government in <%= @tax_year %></span><span class="tabular-nums text-gray-900"><%= money.(tax[:paid_cents]) %></span></li>
+          </ul>
+          <div class="px-5 py-2.5 border-t border-gray-200 flex items-center justify-between gap-4 text-sm font-semibold <%= @set_aside_cents.to_i.positive? ? 'bg-amber-50' : 'bg-gray-50' %>">
+            <span>Set aside today</span><span class="tabular-nums"><%= money.(@set_aside_cents.to_i) %></span>
+          </div>
+        </section>
+      <% end %>
+      <% if @sees_books %>
+        <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-tax-year>
+          <%= render "shared/section_heading", padding: "px-5 py-3", title: "#{@tax_year} for your tax return", title_basis: "basis-24" do %>
+            <%= link_to "Open the year summary", manage_money_tax_year_path(year: @tax_year), class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+          <% end %>
+          <ul class="divide-y divide-gray-100 text-sm">
+            <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900"><%= @summary.nonprofit? ? "Support and revenue" : "Gross receipts" %></span><span class="tabular-nums text-gray-900"><%= money.(@summary.income_total_cents) %></span></li>
+            <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Expenses</span><span class="tabular-nums text-gray-900"><%= money.(@summary.spending_total_cents) %></span></li>
+            <% if roster && roster.totals[:need].positive? %>
+              <li class="flex items-center justify-between gap-4 px-5 py-2"><span class="text-gray-900">Paid to the people who need a 1099</span><span class="tabular-nums text-gray-900"><%= money.(roster.totals[:need_cents]) %></span></li>
+            <% end %>
+          </ul>
+          <div class="px-5 py-2.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-4 text-sm font-semibold">
+            <span><%= @summary.nonprofit? ? "Change in net assets" : "Net profit" %></span><span class="tabular-nums"><%= money.(@summary.net_cents) %></span>
+          </div>
+        </section>
+      <% end %>
+    </div>
+  <% end %>
+</div>

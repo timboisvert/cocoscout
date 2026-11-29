@@ -11,103 +11,156 @@ module Tax
   # NEC compensation excludes reimbursements — they're not compensation, just
   # expense refunds. Cash tips are already excluded from payouts. Bank returns
   # (ledger reversals) net back out. Payments to a corporation are still
-  # included here; the caller decides based on the recipient's W-9 classification
-  # whether to actually issue a 1099 to them.
+  # included here; Tax::YearRoster decides from the recipient's W-9
+  # classification whether a 1099 goes to them.
+  #
+  # Each result also says what the money was paid as (kind_cents), for the
+  # Money → Taxes pages (Tim, 2026-11-28): staff pay, show pay, contract
+  # payments, and class pay. A payout line's kind is read from the line
+  # itself (PayoutContribution#money_kind); advances and balance payouts
+  # count as show pay.
   class YearEarnings
     # Payout contribution labels that are NOT compensation.
     REIMBURSEMENT_LABELS = [ "Reimbursement" ].freeze
     CATEGORIES = %w[staffing performer].freeze
+    KINDS = %i[staff show contract instructor].freeze
+    KIND_BY_MONEY_KIND = { staff: :staff, contract: :contract, course: :instructor }.freeze
 
-    Result = Struct.new(:person_id, :paid_cents, :reimbursement_cents, :onchain_cents, :offline_cents, :onchain_return_cents, keyword_init: true) do
+    Result = Struct.new(:person_id, :paid_cents, :reimbursement_cents, :onchain_cents, :offline_cents, :onchain_return_cents, :kind_cents, keyword_init: true) do
       def net_cents
         paid_cents
       end
+
+      # { staff: 140_000, show: 120_000 }: what was paid as what, kinds that
+      # net to nothing left out. A result built without kinds (a spec's stub)
+      # is all show pay.
+      def kinds_cents
+        kinds = (kind_cents || {}).reject { |_, cents| cents.zero? }
+        kinds = { show: paid_cents } if kinds.empty? && paid_cents.to_i.nonzero?
+        kinds
+      end
     end
+
+    # One line of a person's year, for their page: when, what it was for,
+    # how it was paid (:payout_run, :another_way, or :returned by the bank),
+    # and whether it counts toward the 1099 (a reimbursement doesn't).
+    Payment = Struct.new(:person_id, :on, :kind, :label, :how, :cents, :counted, keyword_init: true)
 
     def self.for(organization, tax_year)
       new(organization, tax_year).call
     end
 
-    def initialize(organization, tax_year)
+    # person_id: narrows everything to one person (their page).
+    def initialize(organization, tax_year, person_id: nil)
       @organization = organization
       @tax_year = tax_year.to_i
+      @person_id = person_id
+      @payments = []
+    end
+
+    # Every line behind the totals, newest first. Filled by #call.
+    def payments
+      call if @results.nil?
+      @payments.each_with_index.sort_by { |payment, index| [ payment.on, -index ] }.reverse.map(&:first)
     end
 
     # { person_id => Result }
     def call
-      results = Hash.new { |h, id| h[id] = Result.new(person_id: id, paid_cents: 0, reimbursement_cents: 0, onchain_cents: 0, offline_cents: 0, onchain_return_cents: 0) }
+      results = Hash.new do |h, id|
+        h[id] = Result.new(person_id: id, paid_cents: 0, reimbursement_cents: 0, onchain_cents: 0, offline_cents: 0,
+                           onchain_return_cents: 0, kind_cents: Hash.new(0))
+      end
+      @payments = []
 
-      each_onchain_payment do |person_id, reportable_cents, reimbursement_cents|
+      each_onchain_payment do |person_id, on, by_kind, reimbursement_cents, labels, how|
         r = results[person_id]
-        r.paid_cents += reportable_cents
-        r.onchain_cents += reportable_cents
+        by_kind.each do |kind, cents|
+          r.paid_cents += cents
+          r.onchain_cents += cents
+          r.kind_cents[kind] += cents
+          note(person_id, on, kind, labels[kind], how, cents)
+        end
         r.reimbursement_cents += reimbursement_cents
+        note(person_id, on, nil, "Reimbursement", :payout_run, reimbursement_cents, counted: false)
       end
 
-      each_onchain_reversal do |person_id, reportable_cents, reimbursement_cents|
+      each_onchain_reversal do |person_id, on, by_kind, reimbursement_cents, labels|
         r = results[person_id]
-        r.paid_cents -= reportable_cents
-        r.onchain_return_cents += reportable_cents
+        by_kind.each do |kind, cents|
+          r.paid_cents -= cents
+          r.onchain_return_cents += cents
+          r.kind_cents[kind] -= cents
+          note(person_id, on, kind, labels[kind], :returned, -cents)
+        end
         r.reimbursement_cents -= reimbursement_cents
+        note(person_id, on, nil, "Reimbursement", :returned, -reimbursement_cents, counted: false)
       end
 
-      each_offline_payment do |person_id, reportable_cents, reimbursement_cents|
+      each_offline_payment do |person_id, on, reportable_cents, reimbursement_cents, label|
         r = results[person_id]
         r.paid_cents += reportable_cents
         r.offline_cents += reportable_cents
+        r.kind_cents[:staff] += reportable_cents
         r.reimbursement_cents += reimbursement_cents
+        note(person_id, on, :staff, label, :another_way, reportable_cents)
+        note(person_id, on, nil, "Reimbursement", :another_way, reimbursement_cents, counted: false)
       end
 
-      each_offline_contract_payment do |person_id, cents|
+      each_offline_contract_payment do |person_id, on, cents, label|
         r = results[person_id]
         r.paid_cents += cents
         r.offline_cents += cents
+        r.kind_cents[:contract] += cents
+        note(person_id, on, :contract, label, :another_way, cents)
       end
 
-      results
+      @results = results
     end
 
     private
+
+    def note(person_id, on, kind, label, how, cents, counted: true)
+      return if cents.zero?
+
+      @payments << Payment.new(person_id: person_id, on: on, kind: kind, label: label.presence, how: how, cents: cents, counted: counted)
+    end
+
+    def ledger_entries(entry_type)
+      scope = PayoutLedgerEntry.where(organization: @organization, category: CATEGORIES, entry_type: entry_type, payee_type: "Person")
+                               .where(occurred_at: year_range)
+      scope = scope.where(payee_id: @person_id) if @person_id
+      scope
+    end
 
     # Payments through CocoScout pay runs. One `payout` ledger entry per item;
     # its contributions itemize what it was for. Reimbursement components are
     # peeled off so they're not on the 1099.
     def each_onchain_payment
-      entries = PayoutLedgerEntry.where(organization: @organization, category: CATEGORIES, entry_type: "payout", payee_type: "Person")
-                                 .where(occurred_at: year_range)
-      entries.find_each do |entry|
+      ledger_entries("payout").find_each do |entry|
         item = entry.source
         # Show pay marked paid another way posts its own payout entry.
-        next yield(entry.payee_id, -entry.amount_cents, 0) if item.is_a?(ShowPayoutLineItem)
+        next yield(entry.payee_id, entry.occurred_at, { show: -entry.amount_cents }, 0, {}, :another_way) if item.is_a?(ShowPayoutLineItem)
         next unless item.is_a?(PayoutBatchItem)
 
-        reimbursement, reportable = split_item(item, entry.category)
-        # Guard against a hand-edited ledger entry whose amount doesn't match
-        # the underlying item (should never happen): scale.
-        gross = reimbursement + reportable
-        next if gross.zero?
+        # payout entries are negative
+        by_kind, reimbursement, labels = scaled_split(item, entry.category, -entry.amount_cents)
+        next if by_kind.nil?
 
-        actual = -entry.amount_cents # payout entries are negative
-        scale = actual.to_f / gross
-        yield entry.payee_id, (reportable * scale).round, (reimbursement * scale).round
+        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels, :payout_run
       end
     end
 
     # A payout that reached the payee's bank and was rejected — same split,
     # taken back out of the year.
     def each_onchain_reversal
-      entries = PayoutLedgerEntry.where(organization: @organization, category: CATEGORIES, entry_type: "reversal", payee_type: "Person")
-                                 .where(occurred_at: year_range)
-      entries.find_each do |entry|
+      ledger_entries("reversal").find_each do |entry|
         item = entry.source
         next unless item.is_a?(PayoutBatchItem)
 
-        reimbursement, reportable = split_item(item, entry.category)
-        gross = reimbursement + reportable
-        next if gross.zero?
+        by_kind, reimbursement, labels = scaled_split(item, entry.category, entry.amount_cents)
+        next if by_kind.nil?
 
-        scale = entry.amount_cents.to_f / gross
-        yield entry.payee_id, (reportable * scale).round, (reimbursement * scale).round
+        yield entry.payee_id, entry.occurred_at, by_kind, reimbursement, labels
       end
     end
 
@@ -117,6 +170,7 @@ module Tax
     def each_offline_payment
       entries = StaffTimeEntry.where(organization: @organization, offline_paid_at: year_range).where.not(offline_paid_at: nil)
                               .includes(:house_role, shift_assignment: { shift: :house_role })
+      entries = entries.where(person_id: @person_id) if @person_id
       members_by_person = @organization.organization_staff_members.where(person_id: entries.map(&:person_id).uniq)
                                        .includes(staff_role_qualifications: :house_role).index_by(&:person_id)
       entries.each do |entry|
@@ -129,7 +183,8 @@ module Tax
         end
         next if wages.zero? && reimbursement.zero?
 
-        yield entry.person_id, wages, reimbursement
+        role = entry.effective_house_role&.name
+        yield entry.person_id, entry.offline_paid_at, wages, reimbursement, [ "Hours", role ].compact.join(", ")
       end
     end
 
@@ -147,28 +202,53 @@ module Tax
       payments.each do |payment|
         person = payment.contract.contractor&.person
         next if person.nil? || ContractConnections.pay_target(payment.contract)
+        next if @person_id && person.id != @person_id
 
-        yield person.id, (payment.amount.to_d * 100).round.to_i
+        yield person.id, payment.paid_date.in_time_zone, (payment.amount.to_d * 100).round.to_i, payment.description.presence || "Contract payment"
       end
     end
 
+    # A paid item's lines of the entry's category, scaled to what the entry
+    # really moved (a hand-edited ledger entry should never differ from its
+    # item, but scale if it does): [{ kind => cents }, reimbursement cents,
+    # { kind => "what it was for" }]. The kinds add up to exactly what the
+    # one total would have rounded to, the odd cent going to the largest.
+    def scaled_split(item, category, actual_cents)
+      reimbursement, by_kind, labels = split_item(item, category)
+      reportable = by_kind.values.sum
+      gross = reimbursement + reportable
+      return nil if gross.zero?
+
+      scale = actual_cents.to_f / gross
+      scaled = by_kind.transform_values { |cents| (cents * scale).round }
+      odd = (reportable * scale).round - scaled.values.sum
+      if odd.nonzero? && scaled.any?
+        largest = scaled.max_by { |_, cents| cents.abs }.first
+        scaled[largest] += odd
+      end
+      [ scaled.reject { |_, cents| cents.zero? }, (reimbursement * scale).round, labels ]
+    end
+
     # Sum the payable contributions on a paid batch item, split into
-    # reimbursement (not on 1099) and everything else. Excluded contributions
-    # (cash tips) are already ignored.
+    # reimbursement (not on 1099) and everything else by kind. Excluded
+    # contributions (cash tips) are already ignored.
     # Only the lines of the entry's own category: since the runs merged, one
     # item can carry a person's staff pay and show pay, each posting its own
     # payout entry.
     def split_item(item, category)
       reimbursement = 0
-      reportable = 0
+      by_kind = Hash.new(0)
+      labels = Hash.new { |h, k| h[k] = [] }
       item.payout_contributions.payable.where(category: category).each do |c|
         if REIMBURSEMENT_LABELS.include?(c.label)
           reimbursement += c.amount_cents
         else
-          reportable += c.amount_cents
+          kind = KIND_BY_MONEY_KIND.fetch(c.money_kind, :show)
+          by_kind[kind] += c.amount_cents
+          labels[kind] << c.label
         end
       end
-      [ reimbursement, reportable ]
+      [ reimbursement, by_kind, labels.transform_values { |list| list.uniq.first(3).join(", ") } ]
     end
 
     def year_range

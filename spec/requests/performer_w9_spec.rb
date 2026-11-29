@@ -104,8 +104,9 @@ RSpec.describe "W-9s for performers and contract people", type: :request do
     PerformerW9SweepJob.perform_now
     sign_in(owner)
 
-    get manage_staffing_taxes_path
-    expect(response.body).to include("Performers and contract people", "Thea Fox", "$2,100", "Requested #{Time.current.strftime('%b %-d')}")
+    # Everyone paid is on one list in Money → Taxes (Tim, 2026-11-28).
+    get manage_money_tax_1099s_path(tax_year: year)
+    expect(response.body).to include("Needs a 1099", "Thea Fox", "Performer", "$2,100.00", "W-9 requested #{Time.current.strftime('%b %-d')}")
 
     org.create_tax_setting!(legal_name: "Stars & Garters LLC", ein: "123456789", address_line1: "1 State St",
                             city: "Chicago", state: "IL", zip: "60601")
