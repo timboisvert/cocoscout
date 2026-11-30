@@ -214,6 +214,26 @@ RSpec.describe "Production Home, show by show", type: :request do
     expect(day.at_css("[data-home-show='#{sat_show.id}'] [data-home-show-kind]")).to be_nil
   end
 
+  # Tim, 2026-11-30: the desktop week and the modal say it too, and a day
+  # with anything but shows counts events.
+  it "tacks it onto the name on the desktop week's row, names it in its modal, and counts the day's events" do
+    rehearsal = create(:show, :rehearsal, production: production, date_and_time: saturday.in_time_zone.change(hour: 14))
+    doc = page(days: 7, week_start: week_start.to_s)
+    week = doc.at_css("[data-home-week]")
+    # Tacked onto the end of the name, unless the name already says it.
+    expect(week.at_css("[data-home-show='#{rehearsal.id}']").text.squish).to include("#{production.name} Rehearsal")
+    expect(week.at_css("[data-home-show='#{sat_show.id}']").text).not_to include("Rehearsal")
+    production.update!(name: "The Big Rehearsal")
+    again = page(days: 7, week_start: week_start.to_s).at_css("[data-home-week] [data-home-show='#{rehearsal.id}']")
+    expect(again.text.scan("Rehearsal").size).to eq(1)
+    doc = page(days: 7, week_start: week_start.to_s)
+    expect(week.at_css("[data-day-header='#{saturday.iso8601}']").text).to match(/\b2 events\b/)
+    modal = doc.at_css("[data-show-modal='#{rehearsal.id}']")
+    expect(modal.at_css("[data-show-modal-kind]").text).to eq("Rehearsal")
+    expect(doc.at_css("#show-modal-#{rehearsal.id}").text).to include("Open the rehearsal")
+    expect(doc.at_css("[data-show-modal='#{sat_show.id}'] [data-show-modal-kind]")).to be_nil
+  end
+
   it "opens a week calendar whose rows go to that week, and has no month grid" do
     doc = page(week_start: week_start.to_s)
     picker = doc.at_css("[data-week-picker]")

@@ -17,8 +17,10 @@
   booked = if rental && (rental.starts_at != show.date_and_time || rental.ends_at != show.ends_at)
     "#{rental.starts_at.strftime("%-l:%M")}–#{rental.ends_at.strftime("%-l:%M %p")}"
   end
+  # An event that isn't a show says what it is (Tim, 2026-11-30), as its row does.
+  kind = show.event_type.to_s == "show" ? nil : event_type_label(show.event_type)
   footer = capture do
-    concat render("shared/button", text: "Open the show", variant: "secondary", size: "small", type: :link, path: manage_show_path(show.production, show))
+    concat render("shared/button", text: "Open the #{kind ? kind.downcase : 'show'}", variant: "secondary", size: "small", type: :link, path: manage_show_path(show.production, show))
     # Cancel or move this date (Tim, 2026-11-27); a canceled one comes back.
     if show.canceled?
       concat render("shared/button", text: "Bring this date back", variant: "secondary", size: "small", type: :link, path: manage_new_date_restore_path(show.production, show))
@@ -33,7 +35,7 @@
 <%= render layout: "shared/sheet", locals: { id: "show-modal-#{show.id}", title: "#{[ show.production&.name, show.secondary_name.presence ].compact.join(' · ')} · #{show.date_and_time.strftime('%a, %b %-d')}", footer: footer } do %>
   <div class="-mx-4 sm:-mx-6 -my-5" data-show-modal="<%= show.id %>">
     <div class="<%= section %> text-sm text-gray-600">
-      <%= hours %><%= " · #{venue}" if venue %><%= " · call #{call_time}" if call_time %>
+      <% if kind %><span class="font-semibold text-gray-900" data-show-modal-kind><%= kind %></span> · <% end %><%= hours %><%= " · #{venue}" if venue %><%= " · call #{call_time}" if call_time %>
       <% if show.canceled %><span class="ml-2 font-semibold text-red-700">Canceled</span><% end %>
       <% if booked %><p class="text-xs text-gray-500 mt-0.5" data-space-booked>Space booked <%= booked %></p><% end %>
     </div>

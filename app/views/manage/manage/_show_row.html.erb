@@ -18,6 +18,9 @@
   # An event that isn't a show says what it is, ahead of the room (Tim,
   # 2026-11-08): "Rehearsal · Main Stage". A show says nothing.
   kind = show.event_type.to_s == "show" ? nil : event_type_label(show.event_type)
+  # The desktop week tacks the kind onto the end of the name, "Rising Stars
+  # Rehearsal", unless the name already says it (Tim, 2026-11-30).
+  tack_on = kind && !phone && !show.production&.name.to_s.downcase.include?(kind.downcase)
   live = row.tickets&.live?
   tone = show.canceled ? "border-gray-200 bg-gray-50" : (live ? "border-pink-300 bg-white ring-2 ring-pink-100" : "border-gray-200 bg-white hover:border-pink-200")
 %>
@@ -26,7 +29,7 @@
         data-home-show="<%= show.id %>" aria-label="<%= show.display_name %>, <%= show.date_and_time.strftime("%-l:%M %p") %>">
   <span class="flex items-baseline gap-1.5 min-w-0 w-full <%= phone ? 'text-sm' : 'text-[11.5px]' %>">
     <span class="font-bold tabular-nums flex-shrink-0 text-gray-900"><%= show.date_and_time.strftime("%-l:%M") %></span>
-    <span class="font-semibold truncate min-w-0 <%= show.canceled ? 'line-through text-gray-500' : 'text-gray-900' %>"><%= show.production&.name %><%= " · #{show.secondary_name}" if show.secondary_name.present? && phone %></span>
+    <span class="font-semibold truncate min-w-0 <%= show.canceled ? 'line-through text-gray-500' : 'text-gray-900' %>"><%= show.production&.name %><%= " #{kind}" if tack_on %><%= " · #{show.secondary_name}" if show.secondary_name.present? && phone %></span>
     <% if show.canceled %>
       <span class="flex-shrink-0 text-[11px] font-semibold text-red-700">Canceled</span>
     <% elsif phone && (kind || venue) %>

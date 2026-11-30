@@ -53,7 +53,7 @@
           <div class="text-lg font-bold text-gray-900 leading-tight"><%= day.day %></div>
           <div class="text-[11px] text-gray-500 truncate">
             <% if rows.any? %>
-              <%= pluralize(rows.size, "show") %><% if (sold = home_sold_count(rows)).positive? %> · <%= sold %> sold<% end %>
+              <%# "2 shows" only when every one is a show; a rehearsal or a class makes them events (Tim, 2026-11-30). %><%= pluralize(rows.size, rows.all? { |r| r.show.event_type.to_s == "show" } ? "show" : "event") %><% if (sold = home_sold_count(rows)).positive? %> · <%= sold %> sold<% end %>
             <% elsif @home.audition_days[day] %>
               Auditions
             <% elsif staffing_days[day] %>
