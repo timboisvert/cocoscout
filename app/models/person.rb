@@ -47,7 +47,6 @@ class Person < ApplicationRecord
     Organization.staffing_day_parts_for_keys(keys)
   end
   has_many :staff_schedule_removals, dependent: :destroy
-  has_many :scheduling_rules, dependent: :destroy
 
   has_many :role_eligibilities, as: :member, dependent: :destroy
 

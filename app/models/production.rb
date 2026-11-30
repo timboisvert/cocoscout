@@ -17,7 +17,6 @@ class Production < ApplicationRecord
   has_many :asset_requests, dependent: :destroy
   has_many :shows, dependent: :destroy
   has_many :ticket_discount_codes, dependent: :destroy
-  has_many :scheduling_rules, dependent: :destroy
   # What every show of it needs (Services tab; see ShowServices).
   has_many :production_service_needs, dependent: :destroy
   has_many :event_linkages, dependent: :destroy

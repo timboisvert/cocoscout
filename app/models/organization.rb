@@ -48,7 +48,6 @@ class Organization < ApplicationRecord
   has_many :show_changes, dependent: :delete_all
   has_many :date_changes, dependent: :delete_all
   has_many :staffing_finalizations, dependent: :destroy
-  has_many :scheduling_rules, dependent: :destroy
   has_many :staff_schedule_removals, dependent: :destroy
   has_many :staff_agreement_templates, dependent: :destroy
   # Taxes: the org's payer details (for 1099s) and the W-9s its staff gave it.

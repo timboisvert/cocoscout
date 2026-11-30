@@ -9,15 +9,15 @@ module Manage
     # redirects back here), who's hidden from the Pay People grid, and the
     # org's payer details for W-9s and 1099s.
     class SettingsController < Manage::ManageController
-      SECTIONS = %w[agreements pay_people role_call regulars work_times notifications taxes ticketing].freeze
+      SECTIONS = %w[agreements pay_people role_call work_times notifications taxes ticketing].freeze
       SECTION_LABELS = { "agreements" => "Staff agreements", "pay_people" => "Pay People list",
-                         "role_call" => "Role Call", "regulars" => "Regulars",
+                         "role_call" => "Role Call",
                          "work_times" => "Work times", "notifications" => "Notifications",
                          "taxes" => "Taxes", "ticketing" => "Ticketing" }.freeze
       # The headings the sections sit under in the side list and the phone's
       # sheet (SectionNavHelper#section_groups).
       SECTION_GROUPS = { "agreements" => "Pay and paperwork", "pay_people" => "Pay and paperwork", "taxes" => "Pay and paperwork",
-                         "role_call" => "Scheduling", "regulars" => "Scheduling", "work_times" => "Scheduling",
+                         "role_call" => "Scheduling", "work_times" => "Scheduling",
                          "notifications" => "Scheduling", "ticketing" => "Scheduling" }.freeze
       DEFAULT_SECTION = "agreements"
 
@@ -39,8 +39,6 @@ module Manage
           # one at a time, gathered here so the whole roster reads at a glance.
           @role_call_roles = Current.organization.house_roles.active
                                     .where(role_type: ::HouseRole.role_types[:show_specific]).ordered.to_a
-        when "regulars"
-          @regulars_rule_count = Current.organization.scheduling_rules.active.count
         when "work_times"
           @day_part_keys = Current.organization.staffing_day_part_keys
         when "notifications"
@@ -61,8 +59,6 @@ module Manage
           update_coverage_alerts
         elsif params[:updating_role_call_roles].present?
           update_role_call_roles
-        elsif params[:updating_regulars].present?
-          update_regulars_toggle
         elsif params[:updating_work_times].present?
           update_work_times
         elsif params[:updating_notifications].present?
@@ -179,17 +175,6 @@ module Manage
         scope.where.not(id: included_ids).where(include_in_role_call: true)
              .update_all(include_in_role_call: false, updated_at: now)
         scope.where(include_in_role_call: false).count
-      end
-
-      # Regulars: when on, the scheduling page can match the org's standing
-      # rules against each week and bulk-create the shifts. (updating_regulars
-      # is a marker param so an unchecked box still routes here and turns it
-      # off.)
-      def update_regulars_toggle
-        enabled = params[:staffing_regulars_enabled].present?
-        Current.organization.update!(staffing_regulars_enabled: enabled)
-        redirect_to section_path("regulars"),
-                    notice: enabled ? "Regulars is on — Scheduling can now fill each week from your standing rules." : "Regulars turned off."
       end
 
       # Which managers get an in-app message when a staff member can't make a

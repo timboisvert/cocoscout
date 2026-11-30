@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2478,7 +2478,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
     t.jsonb "staffing_notification_user_ids", default: [], null: false
     t.integer "signature_expiry_days", default: 14, null: false
     t.string "referral_source"
-    t.boolean "staffing_regulars_enabled", default: false, null: false
     t.jsonb "staffing_day_parts", default: [], null: false
     t.integer "course_reminder_days_before", default: 2
     t.boolean "comped_usage", default: false, null: false
@@ -3415,25 +3414,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
-  end
-
-  create_table "scheduling_rules", force: :cascade do |t|
-    t.bigint "organization_id", null: false
-    t.bigint "person_id", null: false
-    t.bigint "house_role_id", null: false
-    t.integer "rule_type", default: 0, null: false
-    t.bigint "production_id"
-    t.integer "day_of_week"
-    t.time "starts_local_time"
-    t.time "ends_local_time"
-    t.datetime "archived_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["house_role_id"], name: "index_scheduling_rules_on_house_role_id"
-    t.index ["organization_id", "archived_at"], name: "index_scheduling_rules_on_organization_id_and_archived_at"
-    t.index ["organization_id"], name: "index_scheduling_rules_on_organization_id"
-    t.index ["person_id"], name: "index_scheduling_rules_on_person_id"
-    t.index ["production_id"], name: "index_scheduling_rules_on_production_id"
   end
 
   create_table "segments", force: :cascade do |t|
@@ -5740,10 +5720,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_090000) do
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
   add_foreign_key "sales_tax_schedules", "organizations"
-  add_foreign_key "scheduling_rules", "house_roles"
-  add_foreign_key "scheduling_rules", "organizations"
-  add_foreign_key "scheduling_rules", "people"
-  add_foreign_key "scheduling_rules", "productions"
   add_foreign_key "segments", "organizations"
   add_foreign_key "sessions", "users"
   add_foreign_key "settlement_days", "organizations"
