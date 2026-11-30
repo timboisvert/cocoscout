@@ -27,13 +27,11 @@ RSpec.describe TicketDatePicker do
     it "is a single tile for one date, wherever it shows" do
       one = [ date(start) ]
       expect(described_class.new(one, selected: one.first).layouts).to eq([ :single ])
-      expect(described_class.new(one, selected: one.first, card: true).layouts).to eq([ :single ])
     end
 
-    it "is the rail (narrow) and the calendar (wide) on the page, and only the rail in the card" do
+    it "is the rail for several dates, at every width (Tim, 2026-11-30: no month calendar)" do
       many = [ date(start), date(start + 7.days) ]
-      expect(described_class.new(many, selected: many.first).layouts).to eq(%i[rail calendar])
-      expect(described_class.new(many, selected: many.first, card: true).layouts).to eq([ :rail ])
+      expect(described_class.new(many, selected: many.first).layouts).to eq([ :rail ])
     end
 
     it "is nothing with no dates" do
@@ -48,7 +46,6 @@ RSpec.describe TicketDatePicker do
     first = picker.months.first
     expect(first.days.first.slots.size).to eq(2)
     expect(picker.months.sum(&:show_count)).to eq(4)
-    expect(picker.selected_day.slots.map(&:listing)).to eq(listings.first(2))
     expect(picker.selected_month).to eq(first)
   end
 

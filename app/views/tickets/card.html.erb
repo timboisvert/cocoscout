@@ -18,7 +18,7 @@
     <div class="coustard-regular text-lg leading-tight text-gray-900 page-heading"><%= title %></div>
     <div class="text-xs text-gray-500 page-faint"><%= show.is_online ? "Online" : [ show.location&.name, show.location_space&.name ].compact_blank.uniq.join(" · ") %></div>
   </div>
-  <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing, card: true), date_link: date_link, card: true %>
+  <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing), date_link: date_link, card: true %>
   <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
         profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page",
         code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "card", card: nil, **embed_color_params) %>

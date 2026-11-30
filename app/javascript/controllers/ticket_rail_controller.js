@@ -103,7 +103,7 @@ export default class extends Controller {
   layout() {
     const months = this.months
     if (!this.element.clientWidth) {
-      // Hidden (the calendar's width): just keep the right month showing.
+      // Not laid out yet (no width): just keep the right month showing.
       this.railTargets.forEach((rail) => { rail.hidden = rail.dataset.month !== this.month })
       return
     }

@@ -227,7 +227,8 @@ RSpec.describe "Public ticketing", type: :request do
     end
 
     # Tim, 2026-11-28 (https://claude.ai/artifact/2SqEUain4GT5uXftN384wQ): the
-    # rail under 640px, the calendar above it, a tile for one date.
+    # rail, a tile for one date. Since 2026-11-30 the rail at every width; the
+    # month calendar the page had at desktop width is gone.
     describe "choosing a date" do
       def add_date(at, seats: 60)
         added = TicketListing.create!(show: create(:show, production: production, date_and_time: at), status: "on_sale")
@@ -235,16 +236,15 @@ RSpec.describe "Public ticketing", type: :request do
         added
       end
 
-      it "renders the rail for phones and the calendar for desktop, with months that always say shows" do
+      it "renders the rail at every width, with no calendar, and months that always say shows" do
         add_date(show.date_and_time + 1.day)
         add_date(show.date_and_time + 1.day + 3.hours)
         add_date(show.date_and_time + 40.days)
 
         get tickets_event_path(org: "starsandgarters", event: production.public_key)
         html = response.body
-        expect(html).to include(%(class="sm:hidden" data-date-layout="rail"), %(class="hidden sm:block" data-date-layout="calendar"),
-                                'data-controller="ticket-rail"', 'data-controller="ticket-calendar"')
-        expect(html).not_to include("data-next-dates", "Next:")
+        expect(html).to include(%(<div data-date-layout="rail">), 'data-controller="ticket-rail"')
+        expect(html).not_to include('data-date-layout="calendar"', 'data-controller="ticket-calendar"', "sm:hidden", "data-next-dates", "Next:")
         # Every month's count carries the word; never a bare number.
         counts = html.scan(/data-ticket-rail-target="count" data-count="(\d+)">([^<]+)</)
         expect(counts).not_to be_empty
@@ -256,9 +256,6 @@ RSpec.describe "Public ticketing", type: :request do
         expect(tiles.count("a")).to eq(2)
         expect(tiles.count("div")).to eq(1)
         expect(html).to match(/<a\b[^>]*data-ticket-rail-target="tile"[^>]*href="[^"]*date=#{listing.slug}"/)
-        # A day with two times lists them both under the calendar.
-        get tickets_event_path(org: "starsandgarters", event: production.public_key, date: (show.date_and_time + 1.day).to_date.iso8601)
-        expect(response.body).to include("data-day-times")
       end
 
       it "offers weekday chips only for a long run on more than one weekday" do
@@ -276,7 +273,7 @@ RSpec.describe "Public ticketing", type: :request do
 
         get tickets_event_path(org: "starsandgarters", event: production.public_key)
         html = response.body
-        expect(html).to include("3 left", "bg-amber-500", 'aria-disabled="true"', "line-through")
+        expect(html).to include("3 left", "text-amber-700", 'aria-disabled="true"', "line-through")
         expect(html).to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{few.slug}"))
         expect(html).not_to include(%(href="/tickets/starsandgarters/#{production.public_key}?date=#{gone.slug}"))
       end

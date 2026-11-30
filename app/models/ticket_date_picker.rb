@@ -6,14 +6,13 @@
 #
 # - one date: no picker, just that date in a tile (never a word about how
 #   many dates the show has, Tim 2026-11-28);
-# - phones, small embeds and the card: month tabs and a sideways rail of day
-#   tiles with each time inside its tile (tickets/date_picker/_rail);
-# - the full page at desktop width: a month calendar (tickets/date_picker/_calendar).
+# - several dates: month tabs and a sideways rail of day tiles with each time
+#   inside its tile (tickets/date_picker/_rail), at every width, on the page
+#   and in the card. The month calendar the page had at desktop width is gone
+#   (Tim, 2026-11-30: "just going for the month rail").
 #
-# The page renders the rail and the calendar together and lets the width pick
-# (under 640px the rail); the card is always the rail. Each time is a link to
-# its date's page, so a date's address keeps working and choosing one updates
-# the tickets below.
+# Each time is a link to its date's page, so a date's address keeps working
+# and choosing one updates the tickets below.
 class TicketDatePicker
   # A production with more than this many dates, on more than one weekday,
   # gets "Only: Fris / Sats / Suns" chips on the rail.
@@ -59,21 +58,19 @@ class TicketDatePicker
   attr_reader :listings, :selected
 
   # listings: the production's dates on the page, soonest first. selected: the
-  # chosen one. card: the ticket card, which is always the rail.
-  def initialize(listings, selected:, card: false, at: Time.current)
+  # chosen one.
+  def initialize(listings, selected:, at: Time.current)
     @listings = listings
     @selected = selected
-    @card = card
     @at = at
   end
 
-  # Which layouts the page renders: [:single] for one date; the card [:rail];
-  # the full page [:rail, :calendar], the rail under 640px and the calendar above.
+  # Which layout to render: [:single] for one date, else [:rail].
   def layouts
     return [ :single ] if listings.one?
     return [] if listings.empty?
 
-    @card ? [ :rail ] : %i[rail calendar]
+    [ :rail ]
   end
 
   def slots
@@ -96,10 +93,6 @@ class TicketDatePicker
 
   def selected_month
     months.find { |month| month.start == selected_slot.starts_at.to_date.beginning_of_month } || months.first
-  end
-
-  def selected_day
-    selected_month.days.find { |day| day.date == selected_slot.starts_at.to_date }
   end
 
   # The weekdays to filter by (0 is Sunday), or none: only for a long run

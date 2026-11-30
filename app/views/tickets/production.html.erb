@@ -42,8 +42,8 @@
   address = show&.location && [ show.location.address1, show.location.city, show.location.state ].compact_blank.join(", ")
   map_url = address.present? ? "https://www.google.com/maps/search/?api=1&query=#{ERB::Util.url_encode([ show.location.name, address ].compact.join(', '))}" : nil
   # Choosing a date (TicketDatePicker, Tim 2026-11-28): one date is a tile,
-  # many are the rail on phones and the calendar at desktop width. A date is
-  # always chosen: the one in the link, else the next on sale.
+  # many are the rail, at every width (Tim, 2026-11-30). A date is always
+  # chosen: the one in the link, else the next on sale.
   date_picker = TicketDatePicker.new(@listings, selected: selected) if selected
 %>
 <%
