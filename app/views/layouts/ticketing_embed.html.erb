@@ -34,7 +34,8 @@
       <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
       <%= yield %>
       <p class="mt-4 text-right text-[11px] text-gray-400 page-faint">
-        <%= link_to "Ticketing by CocoScout", root_url, target: "_blank", rel: "noopener", class: "hover:text-gray-600" %>
+        <%# Always the real CocoScout, never this server's own address (Tim, 2026-11-30). %>
+        <%= link_to "Ticketing by CocoScout", "#{ApplicationHelper::CANONICAL_HOST}/", target: "_blank", rel: "noopener", class: "hover:text-gray-600" %>
       </p>
     </main>
     <script>

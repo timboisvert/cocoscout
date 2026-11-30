@@ -200,7 +200,7 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(html).to include("data-sheet-top", "data-only-date", starts.strftime("%A, %B %-d"),
                               "Balcony", ">Checkout<", "data-flat-picker", 'name="sheet" value="1"')
       expect(html).to include('data-sheet="dark"', "--page-bg: #171717", "--sheet-link: #ffffff", "cocoscout:sheet",
-                              "html, body { overflow: hidden; }")
+                              "html, body { overflow: hidden; }", 'href="https://cocoscout.com/"')
       expect(html).not_to include('data-controller="ticket-rail"', "data-chosen-date", 'name="card"', "Continue to checkout", "<img", "data-sheet-heading",
                                   "#{starts.strftime('%a, %b %-d')} · ")
     end
