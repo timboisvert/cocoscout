@@ -78,11 +78,14 @@ class ContractorPayoutRunService
     # that run, which go back to owed (PayoutContribution#undo_contract_deduction);
     # their ledger lines go with their contributions. Then the payment catches
     # up with ticket sales since, which a payment in a run never does.
-    def remove_contract_payment!(contract_payment)
+    # submitted: true is "Take back" on a run that's waiting on the payee's
+    # bank (PayoutRunRelease): the same undoing, on a run that's been sent but
+    # hasn't paid this payee.
+    def remove_contract_payment!(contract_payment, submitted: false)
       contribution = contract_payment.payout_contribution
       return failure("This payment isn't in a payout run.") unless contribution
       batch = contribution.payout_batch
-      unless batch.open? && !contribution.payout_batch_item&.paid?
+      unless (batch.open? || submitted) && !contribution.payout_batch_item&.paid?
         return failure("This payout run has been sent, so its payments can't come out.")
       end
 

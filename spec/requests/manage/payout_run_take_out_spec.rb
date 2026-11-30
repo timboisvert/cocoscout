@@ -72,6 +72,23 @@ RSpec.describe "Taking a line out of a draft payout run", type: :request do
     expect(PayoutBatch.current_open_draft(org).total_cents).to eq(24_750)
   end
 
+  # Tim, 2026-11-30: a run that's been sent, still waiting on this payee.
+  it "offers Take back once the run is sent and waiting, and takes the payment back as credit" do
+    batch = PayoutBatch.current_open_draft(org)
+    batch.update_columns(status: "partially_paid", funding_status: "succeeded")
+    line = share.payout_contribution
+
+    get manage_payout_batch_path(batch)
+    expect(response.body).to include("Take back", manage_take_back_line_payout_batch_path(batch, line), "the payment goes back to the contract")
+    expect(response.body).not_to include("Take out of this run")
+
+    post manage_take_back_line_payout_batch_path(batch, line)
+    expect(flash[:notice]).to eq("Took Pavlov — Oct 11 — 50% to them back from this run. $240.00 is now credit toward your next payout run. Pavlov is still owed it.")
+    expect(share.reload).not_to be_in_payout_run
+    expect(share).to be_status_pending
+    expect(PayoutFundingCredit.available_cents(org)).to eq(24_000)
+  end
+
   it "never reaches another organization's run" do
     other_owner = create(:user)
     other = create(:organization, :pro, owner: other_owner)

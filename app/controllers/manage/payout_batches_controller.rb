@@ -312,23 +312,27 @@ module Manage
     end
 
     # "Take back" on a run that's waiting on a payee's bank (Tim, 2026-11-30):
-    # a performer's show payout comes off the run and the money the run set
-    # aside for it becomes credit toward the next run. They stay owed; the
-    # show's payout page can remove the payout altogether.
+    # a show payout, a contract payment, or a person's staff pay comes off the
+    # run, and the money the run set aside for it becomes credit toward the
+    # next run. They stay owed (PayoutRunRelease).
     def take_back_line
       batch = organization.payout_batches.find(params[:id])
       contribution = batch.payout_contributions.find(params[:contribution_id])
-      unless PayoutRunRelease.takeable?(contribution)
-        redirect_to manage_payout_batch_path(batch), alert: "Only a show payout that's still waiting on this run can be taken back." and return
+      kind = PayoutRunRelease.take_back_kind(contribution)
+      unless kind
+        redirect_to manage_payout_batch_path(batch), alert: "Only pay that's still waiting on this run can be taken back." and return
       end
 
-      payee = contribution.payee&.try(:name) || "They"
-      label = contribution.label
+      # A contract payment names the contractor, not the person linked to them.
+      payee = (contribution.description.presence if kind == :contract_payment) || contribution.payee&.try(:name) || "The payee"
+      what = kind == :staff_pay ? "#{payee}'s staff pay" : contribution.label
       credit_cents = PayoutRunRelease.take_back!(contribution)
-      notice = "Took #{label} back from this run."
+      notice = "Took #{what} back from this run."
       notice += " #{helpers.number_to_currency(credit_cents / 100.0)} is now credit toward your next payout run." if credit_cents.positive?
-      notice += " #{payee} is still owed it."
+      notice += kind == :staff_pay ? " #{payee}'s hours and amounts are back in Pay People." : " #{payee} is still owed it."
       redirect_to (PayoutBatch.exists?(batch.id) ? manage_payout_batch_path(batch) : manage_payout_batches_path), notice: notice
+    rescue PayoutRunRelease::Error => e
+      redirect_to manage_payout_batch_path(batch), alert: e.message
     end
 
     # A contract payment whose ticket sales moved on since it went in: out and

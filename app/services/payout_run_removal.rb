@@ -70,6 +70,7 @@ class PayoutRunRemoval
     PayoutContribution.where(payout_batch_item_id: contribution.payout_batch_item_id, source_type: "ShowPayoutLineItem", source_id: ids).to_a
   end
 
+  # Also "Take back" on a run that's waiting on the person's bank (PayoutRunRelease).
   def self.remove_staff_pay!(item)
     batch = item.payout_batch
     ActiveRecord::Base.transaction do
@@ -84,5 +85,5 @@ class PayoutRunRemoval
     ActiveSupport::NumberHelper.number_to_currency(amount)
   end
 
-  private_class_method :siblings, :remove_staff_pay!, :money
+  private_class_method :siblings, :money
 end
