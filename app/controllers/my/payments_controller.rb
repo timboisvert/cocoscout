@@ -37,7 +37,7 @@ module My
                                .includes(payout_batch: :organization).find(params[:id])
         @contributions = @item.payout_contributions.includes(:source).order(:created_at).to_a
       when "show"
-        @line_item = ShowPayoutLineItem.where(payee: @person, manually_paid: true)
+        @line_item = ShowPayoutLineItem.where(payee: @person, manually_paid: true).not_removed
                                        .includes(show_payout: { show: :production }).find(params[:id])
       when "offset"
         @share = offset_shares.find(params[:id])

@@ -283,6 +283,10 @@ class PayoutCalculator
   # paid lines add up to, as a correction line beside them. Nothing when
   # they were paid exactly what the show pays.
   def correct!(payout, paid, attrs)
+    # A removed line was the organization's decision not to pay: whatever the
+    # show now works out for them, nothing is owed and nothing is corrected.
+    return if paid.any?(&:removed?)
+
     difference = attrs[:amount].to_d - paid.sum { |line| line.amount.to_d }
     return if difference.zero?
 

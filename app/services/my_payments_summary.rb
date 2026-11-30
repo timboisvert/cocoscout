@@ -277,7 +277,7 @@ class MyPaymentsSummary
 
   # Show payouts paid by hand (Zelle, Venmo…); run-paid ones are in their deposit.
   def show_payments
-    ShowPayoutLineItem.where(payee: person, manually_paid: true)
+    ShowPayoutLineItem.where(payee: person, manually_paid: true).not_removed
                       .order(Arel.sql("COALESCE(paid_at, manually_paid_at) DESC NULLS LAST")).limit(HISTORY_LIMIT)
                       .includes(show_payout: { show: { production: :organization } }).map do |li|
       show = li.show_payout&.show

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3732,6 +3732,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100000) do
     t.boolean "is_individual_allocation", default: false, null: false
     t.string "pay_choice", default: "run", null: false
     t.bigint "correction_of_id"
+    t.datetime "removed_at"
+    t.bigint "removed_by_id"
+    t.decimal "removed_amount", precision: 10, scale: 2
     t.index ["correction_of_id"], name: "index_show_payout_line_items_on_correction_of_id"
     t.index ["manually_paid_by_id"], name: "index_show_payout_line_items_on_manually_paid_by_id"
     t.index ["payee_type", "payee_id"], name: "index_show_payout_line_items_on_payee"

@@ -982,6 +982,21 @@
                                                       data: { action: "click->payment-actions#showMarkPaidModal", item_id: items.map(&:id).join(","),
                                                               item_name: item.payee_name, item_amount: number_to_currency(total_net_amount) },
                                                       title: "Record an offline payment (Zelle, check, cash)." } : nil
+                    # "Remove this payout" (Tim, 2026-11-30): the organization decides
+                    # not to pay this person for this show. Any unpaid line can go.
+                    removable_lines = items.select(&:removable?)
+                    remove_modal_id = "confirm-remove-payout-#{item.id}"
+                    remove_entry = removable_lines.any? ? { text: "Remove this payout", icon: "x-mark",
+                                                            data: { action: "click->modal#open", modal_id: remove_modal_id },
+                                                            title: "#{item.payee_name} will no longer be owed this." } : nil
+                    removable_total = number_to_currency(removable_lines.sum { |li| li.amount.to_d })
+                    on_submitted_run = removable_lines.any? { |li| (b = li.payout_contribution&.payout_batch) && !b.open? }
+                    on_draft_run = !on_submitted_run && removable_lines.any?(&:in_payout_run?)
+                    remove_message = "#{item.payee_name} will no longer be owed #{removable_total} for this show."
+                    remove_message += " The #{removable_total} already set aside on a payout run comes back to you as credit toward your next payout run." if on_submitted_run
+                    remove_message += " It also comes out of the draft payout run." if on_draft_run
+                    remove_message += " You can put the payout back from this page."
+                    all_removed = items.all?(&:removed?)
                     qr_modal = if needs_bank
                       capture do %>
                         <div data-qr-code-target="modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center" data-action="click->qr-code#closeOnBackdrop keydown.esc@window->qr-code#closeOnEscape">
@@ -1057,19 +1072,39 @@
                       </div>
                     </td>
                     <td class="flex-shrink-0 text-right lg:table-cell lg:py-3">
-                      <% if total_advance_deduction > 0 %>
+                      <% if total_advance_deduction > 0 && !all_removed %>
                         <div class="text-right">
                           <span class="text-xs text-gray-400 line-through"><%= number_to_currency(total_amount) %></span>
                           <div class="font-semibold <%= all_paid ? 'text-green-700' : 'text-gray-900' %>"><%= number_to_currency(total_net_amount) %></div>
                           <span class="text-[10px] text-amber-600">−<%= number_to_currency(total_advance_deduction) %> advance repaid</span>
                         </div>
+                      <% elsif all_removed %>
+                        <span class="font-semibold text-gray-400 line-through"><%= number_to_currency(items.sum { |li| li.removed_amount.to_d }) %></span>
                       <% else %>
                         <span class="font-semibold <%= all_paid ? 'text-green-700' : 'text-gray-900' %>"><%= number_to_currency(total_amount) %></span>
                       <% end %>
                     </td>
                     <% if is_calculated || @show_payout.paid? %>
                       <td class="w-full mt-1 text-right lg:w-auto lg:mt-0 lg:table-cell lg:py-3 lg:text-right">
-                        <% if all_paid %>
+                        <% if removable_lines.any? %>
+                          <%= render "shared/confirm_modal", id: remove_modal_id, title: "Remove this payout?",
+                                message: remove_message, confirm_text: "Remove",
+                                url: manage_remove_payout_money_show_payout_path(@show, removable_lines.map(&:id).join(",")), method: :post %>
+                        <% end %>
+                        <% if all_removed %>
+                          <%# Removed: the organization chose not to pay this. The line
+                              stays, struck through, and its menu puts it back. %>
+                          <div class="flex items-center justify-end gap-2" title="The organization removed this payout. Nothing is owed.">
+                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">Removed · <%= item.removed_at.strftime("%b %-d") %></span>
+                            <%= render "manage/show_payouts/row_menu",
+                                  entries: [ { text: "Put this payout back", icon: "arrow-left",
+                                               data: { action: "click->modal#open", modal_id: "confirm-restore-payout-#{item.id}" } } ] %>
+                            <%= render "shared/confirm_modal", id: "confirm-restore-payout-#{item.id}", title: "Put this payout back?",
+                                  message: "#{item.payee_name} will be owed #{number_to_currency(items.sum { |li| li.removed_amount.to_d })} for this show again.",
+                                  confirm_text: "Put back",
+                                  url: manage_restore_payout_money_show_payout_path(@show, items.map(&:id).join(",")), method: :delete %>
+                          </div>
+                        <% elsif all_paid %>
                           <%# One line: "Paid via Cash · Jul 31" (method + date only when known). %>
                           <div class="flex items-center justify-end gap-2">
                             <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-green-100 text-green-700">
@@ -1157,14 +1192,18 @@
                                     { text: "Take out of the payout run", icon: "x-mark",
                                       data: { action: "click->modal#open", modal_id: "remove-from-run-modal-#{item.id}" } },
                                     (paid_another_way && paid_another_way.merge(title: "Record an offline payment. This also takes them off the payout run; already-funded money becomes credit for your next run.")),
-                                    qr_entry
+                                    qr_entry,
+                                    remove_entry
                                   ],
                                   extra: safe_join([ remove_modal, qr_modal ].compact), qr_link: (my_payments_setup_url if needs_bank) %>
                           </div>
                         <% elsif item.auto_payout? %>
                           <%# Bank connected but not yet added — adding to a run is a manual step. %>
                           <div class="text-right" title="This person connected a bank, so they're paid through a payout run. Use “Add to payout run” above to include them.">
-                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">Bank connected</span>
+                            <div class="flex items-center justify-end gap-2">
+                              <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">Bank connected</span>
+                              <%= render "manage/show_payouts/row_menu", entries: [ remove_entry ] %>
+                            </div>
                           </div>
                         <% else %>
                           <%# No connected bank — they can't be paid on a payout run. If
@@ -1179,7 +1218,7 @@
                           <div class="text-right" title="<%= item.is_guest? ? "Guests aren't set up to be paid through CocoScout. If you've paid them another way, you can record it." : "This person hasn't connected a bank, so they can't be paid on a payout run. If you've already paid them another way, you can record it." %>">
                             <div class="flex items-center justify-end gap-2">
                               <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700"><%= item.is_guest? ? "Guest — unpaid" : "Needs payment setup" %></span>
-                              <%= render "manage/show_payouts/row_menu", entries: [ qr_entry, paid_another_way ],
+                              <%= render "manage/show_payouts/row_menu", entries: [ qr_entry, paid_another_way, remove_entry ],
                                     extra: qr_modal, qr_link: (my_payments_setup_url if needs_bank) %>
                             </div>
                             <% unless offline_ok || needs_bank %>

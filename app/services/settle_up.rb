@@ -619,7 +619,9 @@ class SettleUp
 
   def self.pay_row(line)
     batch = line.payout_contribution&.payout_batch
-    stage, note = if line.paid?
+    stage, note = if line.removed?
+      [ :paid, "Removed, not paid" ]
+    elsif line.paid?
       [ :paid, (line.manually_paid? ? "Paid another way#{line.payment_method_label ? " · #{line.payment_method_label}" : ''}" : "Paid, on a payout run") ]
     elsif batch&.open?
       [ :in_draft, "On the draft payout run" ]

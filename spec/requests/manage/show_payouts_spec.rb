@@ -266,6 +266,101 @@ RSpec.describe "Manage::ShowPayouts", type: :request do
         expect(jack_line.reload.payout_contribution.payout_batch).to eq(waiting)
       end
 
+      # Tim, 2026-11-30: "We have some people who are never gonna put their
+      # info in... stars and garters should be able to just choose to take
+      # that back."
+      describe "Remove this payout" do
+        before { post manage_calculate_money_show_payout_path(show) }
+
+        let(:jane_line) { payout.reload.line_items.find_by(payee: jane) }
+        let(:jack_line) { payout.reload.line_items.find_by(payee: jack) }
+
+        def put_on_waiting_run(line)
+          waiting = org.payout_batches.create!(kind: "payout", status: "partially_paid", funding_status: "succeeded", waiting_on_banks: true)
+          item = waiting.items.create!(payee: line.payee, amount_cents: 20_000, status: "pending")
+          PayoutContribution.create!(payout_batch: waiting, payout_batch_item: item, payee: line.payee, source: line,
+                                     amount_cents: 20_000, label: "The show")
+          waiting
+        end
+
+        it "offers it in an unpaid line's menu, removes the line, and takes it off the lists of money to pay" do
+          get manage_money_show_payout_path(show)
+          expect(response.body).to include("Remove this payout", manage_remove_payout_money_show_payout_path(show, jane_line.id.to_s))
+
+          post manage_remove_payout_money_show_payout_path(show, jane_line.id.to_s)
+
+          expect(flash[:notice]).to eq("Removed Jane Doe's payout of $200.00.")
+          expect(jane_line.reload).to be_removed
+          expect(jane_line.amount.to_f).to eq(0.0)
+          expect(jane_line.removed_amount.to_f).to eq(200.0)
+          expect(org.payout_balance_cents_for(jane)).to eq(0)
+          expect(PayoutLedgerEntry.where(source: jane_line)).to be_empty
+          expect(ShowPayoutLineItem.unpaid.where(id: jane_line.id)).to be_empty
+
+          breakdown = MoneyTodoService.payout_breakdown(payout.reload.line_items)
+          expect(breakdown[:counts][:paid]).to eq(0)
+          expect(breakdown[:amounts][:to_pay]).to eq(400.0)
+
+          get manage_money_show_payout_path(show)
+          expect(response.body).to include("Removed ·", "Put this payout back")
+        end
+
+        it "takes a line off a submitted run and turns the money set aside into credit" do
+          waiting = put_on_waiting_run(jack_line)
+
+          post manage_remove_payout_money_show_payout_path(show, jack_line.id.to_s)
+
+          expect(flash[:notice]).to eq("Removed Jack Sprat's payout of $200.00. $200.00 is now credit toward your next payout run.")
+          expect(jack_line.reload).to be_removed
+          expect(jack_line.payout_contribution).to be_nil
+          expect(PayoutFundingCredit.available_cents(org)).to eq(20_000)
+          expect(waiting.reload.items).to be_empty
+        end
+
+        it "leaves a paid line alone" do
+          jane_line.mark_paid_via_payout_run!(reference_id: "tr_jane")
+
+          post manage_remove_payout_money_show_payout_path(show, jane_line.id.to_s)
+
+          expect(flash[:alert]).to include("can't be removed")
+          expect(jane_line.reload).not_to be_removed
+        end
+
+        it "stays removed through a recalculation, and comes back when it is put back" do
+          post manage_remove_payout_money_show_payout_path(show, jane_line.id.to_s)
+          post manage_calculate_money_show_payout_path(show)
+
+          expect(payout.reload.line_items.where(payee: jane).count).to eq(1)
+          expect(jane_line.reload).to be_removed
+          expect(payout.line_items.find_by(payee: jack).amount.to_f).to eq(200.0)
+
+          delete manage_restore_payout_money_show_payout_path(show, jane_line.id.to_s)
+
+          expect(flash[:notice]).to eq("Jane Doe is owed $200.00 for this show again.")
+          expect(jane_line.reload).not_to be_removed
+          expect(jane_line).not_to be_paid
+          expect(jane_line.amount.to_f).to eq(200.0)
+          expect(org.payout_balance_cents_for(jane)).to eq(20_000)
+        end
+
+        it "takes a waiting line back from its run, leaving the payee owed" do
+          waiting = put_on_waiting_run(jack_line)
+          contribution = jack_line.payout_contribution
+
+          get manage_payout_batch_path(waiting)
+          expect(response.body).to include("Take back", manage_take_back_line_payout_batch_path(waiting, contribution))
+
+          post manage_take_back_line_payout_batch_path(waiting, contribution)
+
+          expect(flash[:notice]).to eq("Took The show back from this run. $200.00 is now credit toward your next payout run. Jack Sprat is still owed it.")
+          expect(jack_line.reload).not_to be_paid
+          expect(jack_line).not_to be_removed
+          expect(jack_line.payout_contribution).to be_nil
+          expect(PayoutFundingCredit.available_cents(org)).to eq(20_000)
+          expect(org.payout_balance_cents_for(jack)).to eq(20_000)
+        end
+      end
+
       it "hides Choose and Back while customized — only edit or remove the customization" do
         payout.update!(payout_scheme: flat_fifty, override_rules: { "distribution" => { "method" => "flat_fee", "flat_amount" => 60.0 } })
 

@@ -1964,6 +1964,7 @@ Rails.application.routes.draw do
     delete "money/payout-runs/:id", to: "payout_batches#destroy"
     delete "money/payout-runs/:id/lines/:contribution_id", to: "payout_batches#remove_line", as: "remove_line_payout_batch"
     post "money/payout-runs/:id/lines/:contribution_id/refresh", to: "payout_batches#refresh_line", as: "refresh_line_payout_batch"
+    post "money/payout-runs/:id/lines/:contribution_id/take-back", to: "payout_batches#take_back_line", as: "take_back_line_payout_batch"
 
     # Incoming payments: the receivables mirror of Payouts. Money owed TO the org,
     # almost all of it from contracts. Detail route before :production_id so the
@@ -2303,6 +2304,8 @@ Rails.application.routes.draw do
     post "money/shows/:id/payouts/line_items/:line_item_id/mark_paid", to: "show_payouts#mark_line_item_paid", as: "mark_line_item_paid_money_show_payout"
     delete "money/shows/:id/payouts/line_items/:line_item_id/mark_paid", to: "show_payouts#unmark_line_item_paid", as: "unmark_line_item_paid_money_show_payout"
     delete "money/shows/:id/payouts/line_items/:line_item_id/remove_from_run", to: "show_payouts#remove_from_run", as: "remove_line_item_from_run_money_show_payout"
+    post "money/shows/:id/payouts/line_items/:line_item_id/removed", to: "show_payouts#remove_payout", as: "remove_payout_money_show_payout"
+    delete "money/shows/:id/payouts/line_items/:line_item_id/removed", to: "show_payouts#restore_payout", as: "restore_payout_money_show_payout"
     post "money/shows/:id/payouts/mark_all_offline", to: "show_payouts#mark_all_offline", as: "mark_all_offline_money_show_payout"
     post "money/shows/:id/payouts/send_payment_reminders", to: "show_payouts#send_payment_reminders", as: "send_payment_reminders_money_show_payout"
     post "money/shows/:id/payouts/close_as_non_paying", to: "show_payouts#close_as_non_paying", as: "close_as_non_paying_money_show_payout"

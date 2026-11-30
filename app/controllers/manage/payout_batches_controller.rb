@@ -311,6 +311,26 @@ module Manage
       end
     end
 
+    # "Take back" on a run that's waiting on a payee's bank (Tim, 2026-11-30):
+    # a performer's show payout comes off the run and the money the run set
+    # aside for it becomes credit toward the next run. They stay owed; the
+    # show's payout page can remove the payout altogether.
+    def take_back_line
+      batch = organization.payout_batches.find(params[:id])
+      contribution = batch.payout_contributions.find(params[:contribution_id])
+      unless PayoutRunRelease.takeable?(contribution)
+        redirect_to manage_payout_batch_path(batch), alert: "Only a show payout that's still waiting on this run can be taken back." and return
+      end
+
+      payee = contribution.payee&.try(:name) || "They"
+      label = contribution.label
+      credit_cents = PayoutRunRelease.take_back!(contribution)
+      notice = "Took #{label} back from this run."
+      notice += " #{helpers.number_to_currency(credit_cents / 100.0)} is now credit toward your next payout run." if credit_cents.positive?
+      notice += " #{payee} is still owed it."
+      redirect_to (PayoutBatch.exists?(batch.id) ? manage_payout_batch_path(batch) : manage_payout_batches_path), notice: notice
+    end
+
     # A contract payment whose ticket sales moved on since it went in: out and
     # back in at the new amount.
     def refresh_line

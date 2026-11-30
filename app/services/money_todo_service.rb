@@ -616,6 +616,8 @@ class MoneyTodoService
     amounts = Hash.new(0.0)
     counts = Hash.new(0)
     line_items.each do |item|
+      next if item.removed? # nobody's money: not "to pay", and not "already paid" either
+
       col = payout_bucket(item.payout_contribution&.payout_batch, paid: item.paid?, upcoming: upcoming)
       amounts[col] += item.net_amount.to_f
       counts[col] += 1

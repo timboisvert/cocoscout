@@ -3,7 +3,7 @@
 module Manage
   class ShowPayoutsController < Manage::ManageController
     before_action :set_production
-    before_action :set_show_payout, only: [ :show, :update, :calculate, :reopen, :add_to_payout_run, :remove_from_run, :save_override, :clear_override, :apply_choice, :use_default, :mark_line_item_paid, :unmark_line_item_paid, :mark_all_offline, :send_payment_reminders, :close_as_non_paying, :add_line_item, :remove_line_item, :add_missing_cast, :issue_advances, :reset_calculation, :promote_guest ]
+    before_action :set_show_payout, only: [ :show, :update, :calculate, :reopen, :add_to_payout_run, :remove_from_run, :save_override, :clear_override, :apply_choice, :use_default, :mark_line_item_paid, :unmark_line_item_paid, :remove_payout, :restore_payout, :mark_all_offline, :send_payment_reminders, :close_as_non_paying, :add_line_item, :remove_line_item, :add_missing_cast, :issue_advances, :reset_calculation, :promote_guest ]
 
     def show
       @is_third_party = @production.third_party?
@@ -354,6 +354,46 @@ module Manage
                   notice: "#{line_item.payee_name} no longer marked as paid."
     end
 
+    # "Remove this payout" in a payee's ⋮ menu (Tim, 2026-11-30): the
+    # organization decides not to pay this person for this show. Their lines
+    # stay on the page as removed; a line on a payout run comes off it, and
+    # money a submitted run had set aside comes back as credit toward the
+    # next run. Paid lines are never touched.
+    def remove_payout
+      lines = @show_payout.line_items.where(id: params[:line_item_id].to_s.split(",").map(&:to_i))
+                          .includes(:payee, payout_contribution: %i[payout_batch payout_batch_item]).select(&:removable?)
+      if lines.empty? || lines.any? { |line| line.payout_contribution&.payout_batch_item&.paid? }
+        redirect_to back_to_path, alert: "This payout has been paid, so it can't be removed." and return
+      end
+
+      name = lines.first.payee_name
+      removed = lines.sum { |line| line.amount.to_d }
+      credit_cents = 0
+      ActiveRecord::Base.transaction do
+        lines.each do |line|
+          contribution = line.payout_contribution
+          line.remove!(Current.user)
+          credit_cents += PayoutRunRelease.release!(line, contribution, reason: "payout removed") if contribution
+        end
+      end
+
+      notice = "Removed #{name}'s payout of #{helpers.number_to_currency(removed)}."
+      notice += " #{helpers.number_to_currency(credit_cents / 100.0)} is now credit toward your next payout run." if credit_cents.positive?
+      redirect_to back_to_path, notice: notice
+    end
+
+    # "Put this payout back": owed again, at what it was.
+    def restore_payout
+      lines = @show_payout.line_items.where(id: params[:line_item_id].to_s.split(",").map(&:to_i)).select(&:removed?)
+      if lines.empty?
+        redirect_to back_to_path, alert: "This payout wasn't removed." and return
+      end
+
+      lines.each(&:restore!)
+      redirect_to back_to_path,
+                  notice: "#{lines.first.payee_name} is owed #{helpers.number_to_currency(lines.sum { |line| line.amount.to_d })} for this show again."
+    end
+
     # The day's Settle up page records a line paid another way from its own
     # card (Tim, 2026-11-04) and comes back to itself; anything else lands
     # back on this page.
@@ -622,30 +662,10 @@ module Manage
       end
     end
 
-    # Pull a hand-paid line out of its payout run. Draft run: the contribution
-    # just goes away (no money moved). Funded run: the item shrinks (or drops),
-    # and the freed, already-funded money becomes a PayoutFundingCredit that
-    # reduces the org's next funding debit — no refunds, no fees. A paid item
-    # is never touched: that money already went out.
+    # Pull a hand-paid line out of its payout run (PayoutRunRelease): on a
+    # funded run the freed money becomes credit toward the next run.
     def release_from_run!(line_item, contribution)
-      item = contribution.payout_batch_item
-      batch = contribution.payout_batch
-      return if item.nil? || item.paid?
-
-      funded = batch.funding_status.present? && batch.status != "draft"
-      before_cents = item.amount_cents
-      contribution.destroy! # resettles the item (shrinks/drops) and re-totals the batch
-      after_cents = PayoutBatchItem.find_by(id: item.id)&.amount_cents.to_i
-      freed = before_cents - after_cents
-
-      if funded && freed.positive?
-        PayoutFundingCredit.create!(
-          organization: batch.organization, amount_cents: freed, source: line_item,
-          note: "#{line_item.payee_name} released from payout run ##{batch.id} — paid another way"
-        )
-      end
-      # A partially-paid run whose last waiting item was just released is done.
-      PayoutBatchService.finalize_status!(batch.reload) if batch.reload.status == "partially_paid"
+      PayoutRunRelease.release!(line_item, contribution, reason: "paid another way")
     end
 
     # A contract show whose money is a set of logged contract payments. Show what
