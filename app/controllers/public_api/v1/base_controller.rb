@@ -214,7 +214,7 @@ module PublicApi
       def embed_view
         view = params[:embed_view].presence
         return nil unless view
-        return view if Api::Presenters::EMBED_VIEWS.include?(view)
+        return view if Api::Presenters::EMBED_VIEWS.include?(view) || view == "next"
 
         raise Error.new("bad_embed_view", "embed_view is one of #{Api::Presenters::EMBED_VIEWS.join(', ')}.", status: :bad_request)
       end

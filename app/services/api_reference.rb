@@ -24,7 +24,7 @@ module ApiReference
   end
 
   PAGING = [ f("limit", "integer", "Up to 200 a page, 50 by default."), f("after", "string", "The last page's `next`, for the page after it.") ].freeze
-  EMBED_VIEW = f("embed_view", "string", "Which ticket widget embed_html holds: link, button, next (the default), dates, tickets, full, or box-office.")
+  EMBED_VIEW = f("embed_view", "string", "Which ticket widget embed_html holds: link, button, single (the default), dates, tickets, full, or box-office.")
 
   SHOW_EXAMPLE = {
     id: 4812, production: { id: 77, name: "Late Night Sketch" }, name: nil, event_type: "show",
@@ -74,7 +74,7 @@ module ApiReference
         fields: [ f("name", "string", "The production's name."), f("description", "string or null", "Plain text, with description_html beside it."),
                   f("poster_url", "string or null", "The poster, large."), f("first_show_at, last_show_at", "string or null", "Its first and last dates that aren't canceled."),
                   f("archived", "boolean", "Archived in CocoScout."),
-                  f("embed_html", "string or null", "A Next show card for the whole run, ready to paste into a web page: the next date on sale and a Buy tickets button. embed_view picks another widget. Null when it isn't set up to sell tickets.") ],
+                  f("embed_html", "string or null", "A single show card for the whole run, ready to paste into a web page: the next date on sale and a Buy tickets button. embed_view picks another widget. Null when it isn't set up to sell tickets.") ],
         example: { id: 77, name: "Late Night Sketch", description: "Twelve sketches, one rule: nothing older than a week.", poster_url: "https://cocoscout.com/rails/active_storage/…",
                    archived: false, first_show_at: "2026-12-05T20:00:00-06:00", last_show_at: "2026-12-26T20:00:00-06:00",
                    embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch\"></div>…", updated_at: "2026-11-20T10:00:00-06:00" },
@@ -95,7 +95,7 @@ module ApiReference
                   f("seats_left, capacity", "integer or null", "Across every ticket type. Null when there's no limit."),
                   f("ticket_types", "array", "Each with id, name, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key."),
                   f("url", "string or null", "The show's page on your box office."),
-                  f("embed_html", "string or null", "A Next show card for this date, ready to paste into a web page: its date, time, and a Buy tickets button. embed_view picks another widget."),
+                  f("embed_html", "string or null", "A single show card for this date, ready to paste into a web page: its date, time, and a Buy tickets button. embed_view picks another widget."),
                   f("embed_key", "string or null", "The date as embed.js's data-date and short links write it, like dec-5.") ],
         example: SHOW_EXAMPLE,
         endpoints: [
@@ -285,7 +285,7 @@ module ApiReference
   end
 
   GUIDES = [
-    { slug: "sell-tickets-on-your-website", title: "Sell tickets on your website", lede: "A ticket button, a Next show card, or a whole ticket picker on your own page, with checkout opening on top of it." },
+    { slug: "sell-tickets-on-your-website", title: "Sell tickets on your website", lede: "A ticket button, a single show card, or a whole ticket picker on your own page, with checkout opening on top of it." },
     { slug: "nightly-sales-spreadsheet", title: "A nightly sales spreadsheet", lede: "Every show's numbers in your sheet, updated every morning." },
     { slug: "add-people-to-your-mailing-list", title: "Add people to your mailing list", lede: "Sign-ups from anywhere, onto your CocoScout lists." },
     { slug: "record-sales-from-another-register", title: "Record sales from another register", lede: "Tickets rung up elsewhere, as real CocoScout tickets." },

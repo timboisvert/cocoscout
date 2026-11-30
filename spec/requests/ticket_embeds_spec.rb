@@ -74,8 +74,9 @@ RSpec.describe "Ticketing embed", type: :request do
   describe "the seven views in the script" do
     it "has every view, the in-page look, and the paid event and CocoScout.checkout" do
       get tickets_embed_script_path
-      expect(response.body).to include('"link", "button", "next", "dates", "tickets", "full", "box-office"', 'view === "card"',
-                                       ".cocoscout-button{", ".cocoscout-next{", ".cocoscout-dates{", "--cocoscout-button-bg", "--cocoscout-button-fg",
+      expect(response.body).to include('"link", "button", "single", "dates", "tickets", "full", "box-office"', 'view === "card"', 'view === "next"',
+                                       'attr(el, "data-heading", "")',
+                                       ".cocoscout-button{", ".cocoscout-single{", ".cocoscout-dates{", "--cocoscout-button-bg", "--cocoscout-button-fg",
                                        "--cocoscout-radius", "--cocoscout-card-bg", "--cocoscout-border", "--cocoscout-muted", '".json"',
                                        "data-sold-out-label", "data-empty-text", "data-more-label", "data-date-style", "data-code",
                                        "cocoscout:open", "cocoscout:paid", "cocoscout:closed", "CocoScout.checkout")

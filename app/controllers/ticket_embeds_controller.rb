@@ -8,7 +8,8 @@
 #
 # Each such element becomes one of seven views (data-view), smallest first
 # (Tim, 2026-11-30): link (the site's own link opens checkout over the page),
-# button, next (the default: the next date with a button), dates (a short
+# button, single (the default: one date, the next on sale unless data-date
+# names one, with a button; "next" works too), dates (a short
 # list, a button on each), tickets (one date's ticket types in a frame),
 # full (the date rail and tickets in a frame; once "card", which still
 # works), and box-office (every show, in a frame). The first four are drawn

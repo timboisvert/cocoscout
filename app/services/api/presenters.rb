@@ -304,10 +304,11 @@ module Api
     end
 
     # embed.js's views (TicketEmbedsController), smallest first; ?embed_view=
-    # picks one, and leaving it out is next.
-    EMBED_VIEWS = %w[link button next dates tickets full box-office].freeze
+    # picks one, and leaving it out is single (once called next, which
+    # still works).
+    EMBED_VIEWS = %w[link button single dates tickets full box-office].freeze
 
-    # The ticket widget for a date, for any web page: the next card on that
+    # The ticket widget for a date, for any web page: the single show card on that
     # date (Tim, 2026-11-30), or another view.
     def embed_html(listing, view: nil)
       profile = listing.organization.ticketing_profile
@@ -316,7 +317,7 @@ module Api
       embed_snippet(profile, listing.slug, view, href: listing_url(listing))
     end
 
-    # A production's ticket widget: its next date on sale. Nil when it isn't
+    # A production's ticket widget: the single show card on its next date on sale. Nil when it isn't
     # set up to sell tickets.
     def production_embed_html(production, profile, view: nil)
       return nil unless profile
@@ -332,7 +333,7 @@ module Api
       tag = case view
       when "link" then %(<a href="#{ERB::Util.h(href)}" #{org} data-view="link">Tickets</a>)
       when "box-office" then %(<div #{org} data-view="box-office"></div>)
-      when nil, "next" then %(<div #{org} #{show}></div>)
+      when nil, "single", "next" then %(<div #{org} #{show}></div>)
       else %(<div #{org} #{show} data-view="#{ERB::Util.h(view)}"></div>)
       end
       %(#{tag}\n<script src="#{url(:tickets_embed_script_url)}" async></script>)

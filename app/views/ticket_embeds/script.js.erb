@@ -6,7 +6,8 @@
   //   link        the site's own <a href> to a CocoScout ticket page opens
   //               checkout over the page; its look is left alone
   //   button      a Buy tickets button
-  //   next        the default: the next date, its time, and a button
+  //   single      the default: one date (the next on sale, or data-date),
+  //               its time, and a button; "next" works too
   //   dates       upcoming dates, a Tickets button on each
   //   tickets     one date's ticket types, in a frame
   //   full        the date rail and tickets, in a frame (once "card")
@@ -15,7 +16,7 @@
   // and are styled through --cocoscout-* custom properties. Every button
   // opens checkout over the page, or in a new tab with data-checkout="page".
   var origin = <%= raw request.base_url.to_json %>;
-  var VIEWS = ["link", "button", "next", "dates", "tickets", "full", "box-office"];
+  var VIEWS = ["link", "button", "single", "dates", "tickets", "full", "box-office"];
 
   // The in-page views' look. First in <head>, and one class deep, so any
   // rule of the site's own wins; colors come from the custom properties,
@@ -31,15 +32,15 @@
     ".cocoscout-button:hover{filter:brightness(1.1)}",
     ".cocoscout-button:focus-visible{outline:2px solid " + BUTTON_BG + ";outline-offset:2px}",
     ".cocoscout-button-small{padding:.5em 1em;font-size:.9em}",
-    ".cocoscout-next,.cocoscout-dates{box-sizing:border-box;display:grid;line-height:1.35;text-align:left}",
-    ".cocoscout-next{justify-items:start;gap:.25em;max-width:26em;padding:1.25em 1.4em;background:var(--cocoscout-card-bg,transparent);" +
+    ".cocoscout-single,.cocoscout-dates{box-sizing:border-box;display:grid;line-height:1.35;text-align:left}",
+    ".cocoscout-single{justify-items:start;gap:.25em;max-width:26em;padding:1.25em 1.4em;background:var(--cocoscout-card-bg,transparent);" +
       "border:1px solid " + BORDER + ";border-radius:var(--cocoscout-radius,8px)}",
     ".cocoscout-dates{max-width:34em}",
     ".cocoscout-heading{margin:0 0 .2em;font-size:.78em;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:" + MUTED + "}",
     ".cocoscout-date{font-size:1.15em;font-weight:600}",
     ".cocoscout-time,.cocoscout-also,.cocoscout-sold-out,.cocoscout-empty,.cocoscout-dates-time{color:" + MUTED + "}",
     ".cocoscout-sold-out{font-weight:600}",
-    ".cocoscout-next .cocoscout-button{margin-top:.65em}",
+    ".cocoscout-single .cocoscout-button{margin-top:.65em}",
     ".cocoscout-dates .cocoscout-heading{margin-bottom:.5em}",
     ".cocoscout-dates-row{display:flex;align-items:center;justify-content:space-between;gap:.75em;padding:.6em 0;border-top:1px solid " + BORDER + "}",
     ".cocoscout-dates-when{display:grid}",
@@ -66,10 +67,11 @@
   function viewOf(el) {
     var view = (el.getAttribute("data-view") || "").toLowerCase();
     if (view === "card") return "full";
+    if (view === "next") return "single";
     if (VIEWS.indexOf(view) >= 0) return view;
-    // No data-view: the next date; with no show named, the box office, as
-    // before the views (2026-11-30).
-    return el.getAttribute("data-event") ? "next" : "box-office";
+    // No data-view: the single show card; with no show named, the box
+    // office, as before the views (2026-11-30).
+    return el.getAttribute("data-event") ? "single" : "box-office";
   }
 
   function org(el) {
@@ -259,9 +261,11 @@
     put(el, ticketButton(el, label, false, null, el.getAttribute("data-event"), wanted || null));
   }
 
-  function renderNext(el, data) {
-    var box = make("div", "cocoscout-next");
-    line(box, "cocoscout-heading", attr(el, "data-heading", "Next show"));
+  // The single show card: no heading unless the site gives one (Tim,
+  // 2026-11-30), then the date, its time, and a button.
+  function renderSingle(el, data) {
+    var box = make("div", "cocoscout-single");
+    line(box, "cocoscout-heading", attr(el, "data-heading", ""));
     var dates = upcoming(data);
     if (!dates.length) return empty(el, box);
     var index = Math.max(wantedIndex(el, data, dates), 0);
@@ -320,7 +324,7 @@
     put(el, box);
   }
 
-  var RENDER = { button: renderButton, next: renderNext, dates: renderDates };
+  var RENDER = { button: renderButton, single: renderSingle, dates: renderDates };
 
   function mountInPage(el, view) {
     addStyle();

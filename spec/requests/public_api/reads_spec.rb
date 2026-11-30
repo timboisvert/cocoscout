@@ -65,7 +65,7 @@ RSpec.describe "Public API reads", type: :request do
   describe "embed_html" do
     let!(:profile) { TicketingProfile.for(org).tap { |p| p.update!(enabled: true, slug: "the-basement") } }
 
-    it "is a show's Next show card for its date, another widget with embed_view, and gives the date's embed_key" do
+    it "is a show's single show card for its date, another widget with embed_view, and gives the date's embed_key" do
       api_get "/v1/shows/#{show.id}", token: token
       expect(json["embed_html"]).to start_with(%(<div data-cocoscout-tickets="the-basement" data-event="#{listing.slug}"></div>))
       expect(json["embed_html"]).to include("/tickets/embed.js")
@@ -76,11 +76,13 @@ RSpec.describe "Public API reads", type: :request do
       expect(json["data"].first["embed_html"]).to include(%(data-event="#{listing.slug}" data-view="dates"))
       api_get "/v1/shows/#{show.id}", token: token, params: { embed_view: "link" }
       expect(json["embed_html"]).to include(%(<a href="http://example.com/tickets/the-basement/#{listing.slug}" data-cocoscout-tickets="the-basement" data-view="link">Tickets</a>))
+      api_get "/v1/shows/#{show.id}", token: token, params: { embed_view: "next" }
+      expect(json["embed_html"]).not_to include("data-view")
       api_get "/v1/shows/#{show.id}", token: token, params: { embed_view: "box-office" }
       expect(json["embed_html"]).to start_with(%(<div data-cocoscout-tickets="the-basement" data-view="box-office"></div>))
     end
 
-    it "is a production's Next show card for the whole run, and nil before it sells tickets" do
+    it "is a production's single show card for the whole run, and nil before it sells tickets" do
       listing
       quiet = create(:production, organization: org, name: "Writers' Room")
       api_get "/v1/productions", token: token
@@ -96,7 +98,7 @@ RSpec.describe "Public API reads", type: :request do
       api_get "/v1/shows", token: token, params: { embed_view: "card" }
       expect(response).to have_http_status(:bad_request)
       expect(json.dig("error", "type")).to eq("bad_embed_view")
-      expect(json.dig("error", "message")).to eq("embed_view is one of link, button, next, dates, tickets, full, box-office.")
+      expect(json.dig("error", "message")).to eq("embed_view is one of link, button, single, dates, tickets, full, box-office.")
     end
   end
 
