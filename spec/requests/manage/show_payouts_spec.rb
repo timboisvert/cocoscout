@@ -235,6 +235,37 @@ RSpec.describe "Manage::ShowPayouts", type: :request do
         expect(payout.reload.line_items.find_by(payee: jane).amount.to_f).to eq(200.0)
       end
 
+      # Tim, 2026-11-30: Recalculate on a show from August rebuilt every line,
+      # so three paid people read as to pay again and two people waiting on
+      # bank info fell off the "Waiting on bank info" run.
+      it "leaves paid lines and lines on a submitted run alone when recalculated" do
+        post manage_calculate_money_show_payout_path(show)
+        jane_line = payout.reload.line_items.find_by(payee: jane)
+        jack_line = payout.line_items.find_by(payee: jack)
+        jane_line.mark_paid_via_payout_run!(reference_id: "tr_jane")
+        waiting = org.payout_batches.create!(kind: "payout", status: "partially_paid", funding_status: "succeeded", waiting_on_banks: true)
+        item = waiting.items.create!(payee: jack, amount_cents: 20_000, status: "pending")
+        PayoutContribution.create!(payout_batch: waiting, payout_batch_item: item, payee: jack, source: jack_line,
+                                   amount_cents: 20_000, label: "The show")
+
+        post manage_calculate_money_show_payout_path(show)
+
+        expect(jane_line.reload).to be_paid
+        expect(jack_line.reload.payout_contribution.payout_batch).to eq(waiting)
+        expect(waiting.items.reload.map(&:payee)).to eq([ jack ])
+        expect(payout.reload.line_items.where(payee: [ jane, jack ]).count).to eq(2)
+
+        # A changed amount is a correction beside the paid line, never a rebuilt line.
+        payout.update!(payout_scheme: flat_fifty)
+        post manage_calculate_money_show_payout_path(show)
+
+        expect(jane_line.reload).to be_paid
+        expect(jane_line.amount.to_f).to eq(200.0)
+        correction = payout.reload.line_items.find_by(payee: jane, correction_of: jane_line)
+        expect(correction.amount.to_f).to eq(-150.0)
+        expect(jack_line.reload.payout_contribution.payout_batch).to eq(waiting)
+      end
+
       it "hides Choose and Back while customized — only edit or remove the customization" do
         payout.update!(payout_scheme: flat_fifty, override_rules: { "distribution" => { "method" => "flat_fee", "flat_amount" => 60.0 } })
 

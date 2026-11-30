@@ -89,11 +89,17 @@ module Manage
         @show_payout.update!(act_counts: submitted_act_counts)
       end
 
-      # Calculate payouts
+      # Calculate payouts. A line that's paid, or on a run that's been
+      # submitted (the standing "Waiting on bank info" run too), stands as it
+      # is; a changed amount becomes a correction line beside it, the way
+      # Settle up recalculates (SettlementPayer). Rebuilding those lines
+      # dropped their paid marks and took waiting payees off their run (Tim,
+      # 2026-11-30: a show from August read as $51 to pay again).
       result = PayoutCalculator.calculate(
         show: @show,
         rules: rules,
-        act_counts: @show_payout.act_counts
+        act_counts: @show_payout.act_counts,
+        keep: kept_payout_lines(@show_payout)
       )
 
       if result[:success]
@@ -801,12 +807,19 @@ module Manage
       if rules.dig("distribution", "method").to_s == "per_act" && show.act_based?
         payout.update!(act_counts: show.lineup_act_counts)
       end
-      result = payout.keeping_pay_choices { PayoutCalculator.calculate(show: show, rules: rules, act_counts: payout.act_counts) }
+      result = payout.keeping_pay_choices do
+        PayoutCalculator.calculate(show: show, rules: rules, act_counts: payout.act_counts, keep: kept_payout_lines(payout))
+      end
       if result[:success]
         "Payouts recalculated: #{helpers.number_to_currency(result[:total])} total."
       else
         "The payouts couldn't be recalculated (#{result[:error]}) — recalculate when you're ready."
       end
+    end
+
+    # The lines a recalculation leaves alone: paid, or on a submitted run.
+    def kept_payout_lines(payout)
+      payout.line_items.includes(payout_contribution: :payout_batch).select(&:paid_or_submitted?)
     end
 
     # A notice with the recalculation's outcome added, when there was one.
