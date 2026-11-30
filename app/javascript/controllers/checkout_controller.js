@@ -17,6 +17,9 @@ export default class extends Controller {
         publishableKey: String,
         // The page's accent (PageColors#accent) for the card form; pink by default.
         accentColor: { type: String, default: "#ec4899" },
+        // The checkout sheet's colors for Stripe's form (theme and
+        // variables), over the defaults; empty elsewhere.
+        appearance: { type: Object, default: {} },
         amount: Number,
         free: Boolean,
         returnUrl: String,
@@ -44,8 +47,8 @@ export default class extends Controller {
             amount: this.amountValue,
             currency: "usd",
             appearance: {
-                theme: "stripe",
-                variables: { colorPrimary: this.accentColorValue, borderRadius: "8px", fontFamily: "Inter, system-ui, sans-serif" }
+                theme: this.appearanceValue.theme || "stripe",
+                variables: { colorPrimary: this.accentColorValue, borderRadius: "8px", fontFamily: "Inter, system-ui, sans-serif", ...(this.appearanceValue.variables || {}) }
             }
         })
         this.elements.create("payment", { layout: "tabs" }).mount(this.paymentTarget)

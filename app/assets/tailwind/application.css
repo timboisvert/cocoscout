@@ -257,3 +257,33 @@ body[data-page-colors] main .bg-pink-50 .hover\:border-pink-300:hover,
 body[data-page-colors] main .bg-white .hover\:border-pink-400:hover,
 body[data-page-colors] main .bg-gray-50 .hover\:border-pink-400:hover,
 body[data-page-colors] main .bg-pink-50 .hover\:border-pink-400:hover { border-color: var(--page-accent); }
+
+/* The checkout sheet: what a ticket button on an organization's own site
+   opens over it (embed.js, sheet=1; Tim, 2026-11-30). It is drawn on the
+   page background itself, so the white boxes become a faint well with no
+   frame, lines and words take the page's text and heading colors, and links
+   take --sheet-link (the button color when it stands out from the
+   background, else the heading color). The layout sets every property, the
+   standard colors included. :is() lifts each rule over the page-colors
+   rules above, hover ones included. */
+body[data-sheet] { color: var(--page-text); }
+body[data-sheet][data-page-colors] main :is(.text-gray-900, .text-gray-800, .text-slate-900) { color: var(--page-heading); }
+body[data-sheet][data-page-colors] main :is(.text-gray-700, .text-gray-600, .text-gray-500, .text-slate-700, .text-slate-600) { color: var(--page-text); }
+body[data-sheet][data-page-colors] main :is(.text-gray-400, .text-gray-300) { color: color-mix(in srgb, var(--page-text) 65%, transparent); }
+body[data-sheet][data-page-colors] main .placeholder-gray-400::placeholder { color: color-mix(in srgb, var(--page-text) 60%, transparent); }
+body[data-sheet][data-page-colors] main :is(.bg-white, .bg-gray-50, .bg-gray-100, .hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover) { background-color: var(--sheet-well); }
+body[data-sheet][data-page-colors] main :is(.border-gray-100, .border-gray-200, .divide-gray-100 > *, .divide-gray-200 > *) { border-color: var(--sheet-line); }
+body[data-sheet][data-page-colors] main :is(.border-gray-300, .hover\:border-gray-400:hover) { border-color: color-mix(in srgb, var(--page-text) 40%, transparent); }
+body[data-sheet][data-page-colors] main :is(.rounded-2xl.border, .rounded-2xl.border:hover) { border-color: transparent; }
+body[data-sheet][data-page-colors] main :is(.text-pink-500, .text-pink-600, .text-pink-700, .text-pink-800, .hover\:text-pink-600:hover, .hover\:text-pink-700:hover, .hover\:text-pink-800:hover) { color: var(--sheet-link); }
+body[data-sheet][data-page-colors] main :is(.border-pink-200, .border-pink-300, .border-pink-500, .hover\:border-pink-300:hover, .hover\:border-pink-400:hover, .focus\:border-pink-500:focus) { border-color: var(--sheet-link); }
+body[data-sheet][data-page-colors] main :is(.ring-pink-500, .focus\:ring-pink-500:focus) { --tw-ring-color: var(--sheet-link); }
+body[data-sheet][data-page-colors] main :is(.bg-pink-50, .bg-pink-100, .hover\:bg-pink-50:hover) { background-color: color-mix(in srgb, var(--page-button) 14%, var(--page-bg)); }
+body[data-sheet][data-page-colors] main :is(.bg-pink-500, .bg-pink-600, .hover\:bg-pink-600:hover) { background-color: var(--page-button); color: var(--page-button-ink); }
+/* The rail's chosen month: the heading color, its words the background's. */
+body[data-sheet][data-page-colors] main :is(.aria-pressed\:bg-gray-900[aria-pressed="true"], .aria-pressed\:bg-gray-900[aria-pressed="true"]:hover) { background-color: var(--page-heading); border-color: var(--page-heading); color: var(--page-bg); }
+body[data-sheet][data-page-colors] main [aria-pressed="true"] :is(.text-gray-500, .group-aria-pressed\:text-gray-300) { color: color-mix(in srgb, var(--page-bg) 72%, transparent); }
+body[data-sheet][data-page-colors] main .from-white { --tw-gradient-from: var(--page-bg); }
+/* Warnings stay readable on a dark sheet. */
+body[data-sheet="dark"] main .text-amber-700 { color: #fbbf24; }
+body[data-sheet="dark"] main .text-red-600 { color: #f87171; }

@@ -15,6 +15,11 @@
   // The first four are drawn in the site's own page, so they take its font,
   // and are styled through --cocoscout-* custom properties. Every button
   // opens checkout over the page, or in a new tab with data-checkout="page".
+  // Over the page is the checkout sheet (Tim, 2026-11-30): a panel in the
+  // page's own colors with the chosen date's tickets under one line naming
+  // the show and the date (the rail of dates too when no date was chosen),
+  // then buyer details and payment in the same panel. Centered on a wide
+  // screen, a sheet from the bottom on a phone.
   // A widget can name its own page colors (data-background-color,
   // data-button-color, data-heading-color, data-text-color): the frames,
   // the overlay, and checkout wear them, and the in-page views start from
@@ -54,7 +59,23 @@
     ".cocoscout-dates-when{display:grid}",
     ".cocoscout-dates-time{font-size:.85em}",
     ".cocoscout-dates .cocoscout-sold-out{padding:.5em .25em;font-size:.9em}",
-    ".cocoscout-more{justify-self:start;margin:.6em 0 0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9em;text-decoration:underline;cursor:pointer}"
+    ".cocoscout-more{justify-self:start;margin:.6em 0 0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9em;text-decoration:underline;cursor:pointer}",
+    // The checkout sheet. The panel is the sheet: its background is the
+    // page's, and the frame inside draws on it with nothing around it.
+    ".cocoscout-overlay{position:fixed;inset:0;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;" +
+      "padding:24px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(0,0,0,.6)}",
+    ".cocoscout-sheet{position:relative;flex:none;box-sizing:border-box;width:100%;max-width:440px;margin:auto;border-radius:14px;overflow:hidden;" +
+      "background:#fff;color:#111827;box-shadow:0 24px 64px rgba(0,0,0,.45);transition:opacity .15s ease}",
+    ".cocoscout-sheet[data-waiting]{opacity:0}",
+    ".cocoscout-sheet-frame{display:block;width:100%;height:240px;margin:0;border:0;background:transparent}",
+    ".cocoscout-close{position:absolute;top:8px;right:8px;z-index:1;box-sizing:border-box;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:999px;" +
+      "background:transparent;color:inherit;font:400 28px/36px system-ui,-apple-system,sans-serif;text-align:center;cursor:pointer;opacity:.7;-webkit-appearance:none;appearance:none}",
+    ".cocoscout-close:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}",
+    ".cocoscout-close:focus-visible{opacity:1;outline:2px solid currentColor;outline-offset:1px}",
+    "@media (max-width:640px){.cocoscout-overlay{padding:32px 0 0}" +
+      ".cocoscout-sheet{max-width:none;margin:auto 0 0;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}}",
+    "@media (max-width:640px) and (prefers-reduced-motion:no-preference){.cocoscout-sheet{animation:cocoscout-up .22s ease-out}}",
+    "@keyframes cocoscout-up{from{transform:translateY(40px)}to{transform:none}}"
   ].join("\n");
 
   function addStyle() {
@@ -135,12 +156,22 @@
     return el.getAttribute("data-checkout") === "page";
   }
 
-  // A show's page, or one date of it, over the page (or in a new tab).
+  // One date's tickets, or the show's with its dates when none is chosen,
+  // in the checkout sheet (or the show's page in a new tab).
   function openTickets(el, event, date) {
     var params = colorParams(el, { date: date || null, code: el.getAttribute("data-code") || null });
     var path = "/" + org(el) + "/" + encodeURIComponent(event) + query(params);
     if (newTab(el)) window.open(origin + "/tickets" + path, "_blank", "noopener");
-    else openOverlay(origin + "/tickets/embed" + path);
+    else openOverlay(origin + "/tickets/embed" + path, sheetColors(el));
+  }
+
+  // The sheet's background and words, when the page already knows them: the
+  // widget's own over the settings' (read with the dates), as the sheet
+  // itself will wear them. Otherwise the sheet says (cocoscout:sheet).
+  function sheetColors(el) {
+    if (el.cocoscoutSheet) return el.cocoscoutSheet;
+    var own = ownColors(el);
+    return own.background && own.heading ? { background: "#" + own.background, ink: "#" + own.heading } : null;
   }
 
   // The organization's page hears what happened: cocoscout:paid (with the
@@ -166,26 +197,43 @@
     return iframe;
   }
 
-  function openOverlay(src) {
+  // The checkout sheet over the page: the panel in the sheet's colors (as
+  // known, else hidden until the sheet says them), the close button in its
+  // words, and the frame sized to what's in it, so nothing scrolls inside.
+  // Escape, the close button, or a click beside the panel closes it, and
+  // focus goes back to the button that opened it.
+  function openOverlay(src, colors) {
+    addStyle();
     var opener = document.activeElement;
-    var overlay = document.createElement("div");
-    overlay.setAttribute("role", "dialog");
-    overlay.setAttribute("aria-modal", "true");
-    overlay.setAttribute("aria-label", "Tickets");
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto";
-    var box = document.createElement("div");
-    box.style.cssText = "position:relative;width:100%;max-width:640px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)";
-    var close = document.createElement("button");
+    var url = new URL(src);
+    url.searchParams.set("sheet", "1");
+    var overlay = make("div", "cocoscout-overlay");
+    var panel = make("div", "cocoscout-sheet");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-label", "Tickets");
+    var close = make("button", "cocoscout-close");
     close.type = "button";
     close.setAttribute("aria-label", "Close");
     close.innerHTML = "&times;";
-    close.style.cssText = "position:absolute;top:6px;right:10px;border:0;background:none;font-size:28px;line-height:1;color:#6b7280;cursor:pointer";
-    var iframe = frame(src);
+    var iframe = frame(url.toString());
+    iframe.className = "cocoscout-sheet-frame";
+    iframe.removeAttribute("style");
     iframe.removeAttribute("loading");
-    iframe.style.minHeight = "480px";
-    box.appendChild(close);
-    box.appendChild(iframe);
-    overlay.appendChild(box);
+    var wear = function (background, ink) {
+      if (background) panel.style.background = background;
+      if (ink) panel.style.color = ink;
+      panel.removeAttribute("data-waiting");
+    };
+    if (colors) wear(colors.background, colors.ink);
+    else {
+      panel.setAttribute("data-waiting", "");
+      setTimeout(function () { panel.removeAttribute("data-waiting"); }, 1500);
+    }
+    iframe.cocoscoutSheet = wear;
+    panel.appendChild(close);
+    panel.appendChild(iframe);
+    overlay.appendChild(panel);
     document.body.appendChild(overlay);
     var scroll = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
@@ -198,6 +246,8 @@
       announce("cocoscout:closed");
     };
     var onKey = function (e) { if (e.key === "Escape") shut(); };
+    // Escape pressed inside the sheet arrives from it as cocoscout:close.
+    iframe.cocoscoutClose = shut;
     close.addEventListener("click", shut);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) shut(); });
     document.addEventListener("keydown", onKey);
@@ -292,6 +342,8 @@
     if (feed.standard === false) COLORS.forEach(function (name) { if (feed[name]) colors[name] = hex(feed[name]); });
     var own = ownColors(el);
     for (var name in own) colors[name] = own[name];
+    // The checkout sheet will wear the same (white and near-black when nobody set any).
+    if (data) el.cocoscoutSheet = { background: "#" + (colors.background || "ffffff"), ink: "#" + (colors.heading || "111827") };
     var set = function (property, value) { if (value) el.style.setProperty("--cocoscout-default-" + property, value); };
     if (colors.button) {
       set("button-bg", "#" + colors.button);
@@ -429,7 +481,7 @@
       var address = embedAddress(link.href, el);
       if (!address) return;
       e.preventDefault();
-      openOverlay(address);
+      openOverlay(address, sheetColors(el));
     });
   }
 
@@ -478,14 +530,24 @@
     openOverlay(origin + "/tickets/checkout/" + encodeURIComponent(token) + "?embed=1");
   };
 
-  // Frames report their height so they fit without an inner scrollbar.
+  // Frames report their height so they fit without an inner scrollbar, and
+  // the checkout sheet its colors, for the panel and its close button.
   window.addEventListener("message", function (e) {
-    if (e.origin !== origin || !e.data || e.data.type !== "cocoscout:height") return;
+    if (e.origin !== origin || !e.data) return;
+    if (["cocoscout:height", "cocoscout:sheet", "cocoscout:close"].indexOf(e.data.type) < 0) return;
     var frames = document.querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) {
-      if (frames[i].contentWindow === e.source) frames[i].style.height = e.data.height + "px";
+      if (frames[i].contentWindow !== e.source) continue;
+      if (e.data.type === "cocoscout:height") frames[i].style.height = e.data.height + "px";
+      else if (e.data.type === "cocoscout:close") { if (frames[i].cocoscoutClose) frames[i].cocoscoutClose(); }
+      else if (frames[i].cocoscoutSheet) frames[i].cocoscoutSheet(hexColor(e.data.background), hexColor(e.data.ink));
     }
   });
+
+  function hexColor(value) {
+    var bare = hex(value);
+    return bare ? "#" + bare : null;
+  }
 
   function mountAll() {
     var els = document.querySelectorAll("[data-cocoscout-tickets]");

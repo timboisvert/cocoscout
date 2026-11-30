@@ -139,9 +139,11 @@ class TicketsController < ApplicationController
     # ~/.claude/plans/cocoscout-api.md): the full picker, the date rail and
     # one date's tickets (data-view="full", once "card"); or just that date's
     # tickets (data-view="tickets").
+    # A ticket button on that page opens the checkout sheet (sheet=1): the
+    # same tickets, under one line naming the show and the date.
     if embed? && @listing
       return render(:card) if %w[card full].include?(params[:view])
-      return render(:one_date) if params[:view] == "tickets"
+      return render(:one_date) if params[:view] == "tickets" || sheet?
     end
 
     render :production
