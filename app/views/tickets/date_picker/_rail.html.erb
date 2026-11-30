@@ -2,13 +2,19 @@
     then a sideways row of day tiles with every time inside its tile. The
     tabs always say "shows"; when space is short there are fewer tabs, with
     arrows to page through months (ticket_rail_controller). A long run on
-    several weekdays gets "Only:" weekday chips. Locals: picker, date_link, card. %>
+    several weekdays gets "Only:" weekday chips. The row of days never shows a
+    scrollbar: a round arrow sits over its left or right edge while there are
+    more days that way (Tim, 2026-11-30). keep: the ticket page's "Keep
+    Friday, December 4", which puts the chosen date's tile back
+    (ticket_date_change_controller). Locals: picker, date_link, card, keep. %>
 <%
   months = picker.months
   chosen = picker.selected_slot
   chosen_month = picker.selected_month
   filters = picker.weekday_filters
   this_year = Date.current.year
+  keep = local_assigns[:keep]
+  arrow = "absolute top-1/2 -translate-y-1/2 z-10 grid h-8 w-8 place-items-center rounded-full border border-gray-300 bg-white text-gray-700 shadow-sm cursor-pointer hover:border-gray-500 hover:text-gray-900"
   tile_width = card ? "w-[4.75rem]" : "w-[5.75rem]"
   chevron = ->(d) { %(<svg class="mx-auto h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="#{d}" stroke-linecap="round" stroke-linejoin="round"/></svg>).html_safe }
 %>
@@ -48,7 +54,7 @@
 
   <div class="relative">
     <% months.each do |month| %>
-      <div class="relative flex gap-2 overflow-x-auto snap-x snap-mandatory [scrollbar-width:thin] px-0.5 pt-0.5 pb-2" data-ticket-rail-target="rail" data-month="<%= month.key %>"
+      <div class="relative flex gap-2 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-pl-11 p-0.5" data-ticket-rail-target="rail" data-month="<%= month.key %>"
            data-action="scroll->ticket-rail#hints" <%= "hidden" unless month == chosen_month %>>
         <% month.days.each do |day| %>
           <% chosen_day = day.slots.include?(chosen) %>
@@ -91,7 +97,18 @@
         <p hidden class="py-3 text-sm text-gray-500" data-ticket-rail-target="empty"></p>
       </div>
     <% end %>
-    <div hidden class="pointer-events-none absolute top-0 right-0 bottom-2 w-9 bg-gradient-to-l from-white to-transparent" data-ticket-rail-target="fade"></div>
+    <div hidden class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-white to-transparent" data-ticket-rail-target="fadeBack"></div>
+    <div hidden class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-white to-transparent" data-ticket-rail-target="fade"></div>
+    <button type="button" hidden class="<%= arrow %> left-1" data-ticket-rail-target="back" data-action="ticket-rail#back" aria-label="Earlier dates"><%= chevron.call("M12.5 15l-5-5 5-5") %></button>
+    <button type="button" hidden class="<%= arrow %> right-1" data-ticket-rail-target="forward" data-action="ticket-rail#forward" aria-label="Later dates"><%= chevron.call("M7.5 5l5 5-5 5") %></button>
   </div>
-  <p hidden class="text-xs text-gray-500" data-ticket-rail-target="note"></p>
+  <% if keep %>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p hidden class="text-xs text-gray-500 whitespace-nowrap" data-ticket-rail-target="note"></p>
+      <button type="button" data-action="ticket-date-change#keep"
+              class="ml-auto whitespace-nowrap text-sm text-gray-600 underline underline-offset-2 hover:text-gray-900 cursor-pointer"><%= keep %></button>
+    </div>
+  <% else %>
+    <p hidden class="text-xs text-gray-500" data-ticket-rail-target="note"></p>
+  <% end %>
 </nav>

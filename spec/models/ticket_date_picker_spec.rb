@@ -23,6 +23,21 @@ RSpec.describe TicketDatePicker do
     end
   end
 
+  # The ticket page opens on the rail only when no date came in the link and
+  # two or more dates are in the next two weeks (Tim, 2026-11-30).
+  describe "#rail_open?" do
+    it "needs no date in the link and two dates within two weeks" do
+      soon = [ date(3.days.from_now), date(9.days.from_now), date(40.days.from_now) ]
+      expect(described_class.new(soon, selected: soon.first).rail_open?(dated: false)).to be(true)
+      expect(described_class.new(soon, selected: soon.first).rail_open?(dated: true)).to be(false)
+
+      one_soon = [ soon.first, soon.last ]
+      expect(described_class.new(one_soon, selected: one_soon.first).rail_open?(dated: false)).to be(false)
+      far = [ date(30.days.from_now), date(31.days.from_now) ]
+      expect(described_class.new(far, selected: far.first).rail_open?(dated: false)).to be(false)
+    end
+  end
+
   describe "#layouts" do
     it "is a single tile for one date, wherever it shows" do
       one = [ date(start) ]

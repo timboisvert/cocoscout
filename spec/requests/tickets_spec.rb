@@ -236,6 +236,38 @@ RSpec.describe "Public ticketing", type: :request do
         added
       end
 
+      # The page shows the rail or the chosen date's tile, never both (Tim,
+      # 2026-11-30). No date in the link and two dates within two weeks: the
+      # rail. Otherwise, or with a date in the link: the tile, whose "Select
+      # a different show" opens the rail. The row of days has arrows, never a
+      # scrollbar.
+      it "opens on the rail only with no date in the link and two dates in the next two weeks, else on the tile with Select a different show" do
+        later = add_date(show.date_and_time + 40.days)
+        rail_hidden = ->(html) { html.include?(%(data-ticket-date-change-target="rail" hidden)) }
+        tile_hidden = ->(html) { html.include?(%(data-ticket-date-change-target="tile" hidden)) }
+
+        # One date in the next two weeks: it is chosen, shown as the tile.
+        get tickets_event_path(org: "starsandgarters", event: production.public_key)
+        html = response.body
+        expect([ rail_hidden.call(html), tile_hidden.call(html) ]).to eq([ true, false ])
+        expect(html).to include("Select a different show", "Keep #{show.date_and_time.strftime('%A, %B %-d')}", 'data-controller="ticket-date-change"')
+        expect(html).to include('data-ticket-rail-target="back"', 'data-ticket-rail-target="forward"', "[scrollbar-width:none]")
+        expect(html).not_to include("[scrollbar-width:thin]")
+
+        # A second date within two weeks: the rail, with nothing to go back to.
+        add_date(show.date_and_time + 1.day)
+        get tickets_event_path(org: "starsandgarters", event: production.public_key)
+        html = response.body
+        expect([ rail_hidden.call(html), tile_hidden.call(html) ]).to eq([ false, true ])
+        expect(html).not_to include(">Keep ")
+
+        # A date in the link: always the tile.
+        get tickets_event_path(org: "starsandgarters", event: production.public_key, date: later.slug)
+        html = response.body
+        expect([ rail_hidden.call(html), tile_hidden.call(html) ]).to eq([ true, false ])
+        expect(html).to include("Select a different show", "Keep #{later.show.date_and_time.strftime('%A, %B %-d')}")
+      end
+
       it "renders the rail at every width, with no calendar, and months that always say shows" do
         add_date(show.date_and_time + 1.day)
         add_date(show.date_and_time + 1.day + 3.hours)
@@ -243,7 +275,7 @@ RSpec.describe "Public ticketing", type: :request do
 
         get tickets_event_path(org: "starsandgarters", event: production.public_key)
         html = response.body
-        expect(html).to include(%(<div data-date-layout="rail">), 'data-controller="ticket-rail"')
+        expect(html).to include(%(<div data-date-layout="rail" data-ticket-date-change-target="rail"), 'data-controller="ticket-rail"')
         expect(html).not_to include('data-date-layout="calendar"', 'data-controller="ticket-calendar"', "sm:hidden", "data-next-dates", "Next:")
         # Every month's count carries the word; never a bare number.
         counts = html.scan(/data-ticket-rail-target="count" data-count="(\d+)">([^<]+)</)

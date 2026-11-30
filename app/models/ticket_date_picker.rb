@@ -17,6 +17,10 @@ class TicketDatePicker
   # A production with more than this many dates, on more than one weekday,
   # gets "Only: Fris / Sats / Suns" chips on the rail.
   WEEKDAY_FILTER_AFTER = 30
+  # A ticket page reached with no date in its link opens on the rail when at
+  # least two of its dates are this soon; otherwise the next date is chosen
+  # and shown as its tile (Tim, 2026-11-30).
+  SOON = 14.days
   # Monday first, so a Thursday-to-Sunday run reads Thurs, Fris, Sats, Suns.
   WEEKDAY_ORDER = [ 1, 2, 3, 4, 5, 6, 0 ].freeze
   WEEKDAY_PLURALS = %w[Suns Mons Tues Weds Thurs Fris Sats].freeze
@@ -71,6 +75,16 @@ class TicketDatePicker
     return [] if listings.empty?
 
     [ :rail ]
+  end
+
+  # The ticket page (not the card or the checkout sheet) shows either the
+  # rail or the chosen date's tile, never both (Tim, 2026-11-30). The rail is
+  # showing on arrival only when no date came in the link and two or more
+  # dates are within SOON; "Select a different show" on the tile opens it.
+  def rail_open?(dated:)
+    return false if dated || listings.size < 2
+
+    listings.count { |listing| listing.show.date_and_time.between?(@at, @at + SOON) } >= 2
   end
 
   def slots

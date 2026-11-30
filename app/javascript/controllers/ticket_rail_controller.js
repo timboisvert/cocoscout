@@ -5,10 +5,12 @@ import { rememberPlace, readPlace } from "controllers/lib/ticket_date_place"
 // Tim 2026-11-28): month tabs over a sideways row of day tiles. Narrow spaces
 // show 3 month tabs, wider ones 5, with arrows to page through the rest; the
 // labels are never shortened ("1 show", "4 shows"). The "Only:" chips keep one
-// weekday's tiles and recount each month. The times are links to their date's
+// weekday's tiles and recount each month. The row of days has no scrollbar: a
+// round arrow over its left or right edge moves it while there are more days
+// that way (Tim, 2026-11-30). The times are links to their date's
 // page; the server marks the chosen one.
 export default class extends Controller {
-  static targets = ["tab", "earlier", "later", "rail", "tile", "count", "filter", "note", "fade", "empty"]
+  static targets = ["tab", "earlier", "later", "rail", "tile", "count", "filter", "note", "fade", "fadeBack", "back", "forward", "empty"]
   static values = { month: String }
 
   connect() {
@@ -51,6 +53,10 @@ export default class extends Controller {
     this.hints()
   }
 
+  // The arrows over the row of days: most of a row at a time.
+  back() { this.slide(-1) }
+  forward() { this.slide(1) }
+
   // Before a time's link loads its page: where to put things back.
   remember() {
     rememberPlace(this.element, { rail: true, month: this.month, weekday: this.weekday, railScroll: this.currentRail?.scrollLeft || 0 })
@@ -66,7 +72,12 @@ export default class extends Controller {
     const more = tiles.length - Math.floor((rail.clientWidth + 8) / width)
     this.noteTarget.hidden = more <= 0
     if (more > 0) this.noteTarget.textContent = `Swipe for ${more} more in ${tab?.dataset.monthName || "this month"}`
-    this.fadeTarget.hidden = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 4
+    const atEnd = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 4
+    const atStart = rail.scrollLeft <= 4
+    this.fadeTarget.hidden = atEnd
+    this.forwardTarget.hidden = atEnd
+    this.fadeBackTarget.hidden = atStart
+    this.backTarget.hidden = atStart
     this.emptyTargets.forEach((empty) => {
       const mine = empty.parentElement === rail
       empty.hidden = !(mine && tiles.length === 0 && this.weekday != null)
@@ -78,6 +89,14 @@ export default class extends Controller {
   }
 
   // private
+
+  slide(direction) {
+    const rail = this.currentRail
+    if (!rail) return
+    const tile = this.visibleTiles(rail)[0]
+    const step = Math.max(rail.clientWidth - (tile ? tile.getBoundingClientRect().width + 8 : 0), 80)
+    rail.scrollBy({ left: direction * step, behavior: "smooth" })
+  }
 
   get currentRail() {
     return this.railTargets.find((rail) => rail.dataset.month === this.month)
@@ -158,6 +177,6 @@ export default class extends Controller {
     const rail = this.currentRail
     const tile = rail && this.tileTargets.find((t) => rail.contains(t) && t.hasAttribute("data-chosen"))
     if (!tile || !rail.clientWidth) return
-    if (tile.offsetLeft + tile.offsetWidth > rail.scrollLeft + rail.clientWidth) rail.scrollLeft = tile.offsetLeft - 2
+    if (tile.offsetLeft + tile.offsetWidth > rail.scrollLeft + rail.clientWidth) rail.scrollLeft = tile.offsetLeft - 44 // clear of the arrow over the left edge
   }
 }

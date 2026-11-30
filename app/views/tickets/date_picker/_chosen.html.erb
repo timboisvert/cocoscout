@@ -2,7 +2,9 @@
     the time and the room (Tim, 2026-11-28). One date shows only this; with
     many it sits under the picker as the date chosen. Never a word about how
     many dates the show has; a seat warning only when there is one.
-    Locals: slot, card, only (the show's one date). %>
+    change: the ticket page's "Select a different show", which opens the rail
+    in this tile's place (Tim, 2026-11-30).
+    Locals: slot, card, only (the show's one date), change. %>
 <%
   card = local_assigns[:card]
   show = slot.listing.show
@@ -23,6 +25,15 @@
       <div class="text-sm font-semibold text-amber-700"><%= slot.note %></div>
     <% elsif slot.note %>
       <div class="text-sm text-gray-500"><%= slot.note %></div>
+    <% end %>
+    <% if local_assigns[:change] %>
+      <div class="mt-0.5">
+        <button type="button" data-action="ticket-date-change#open" data-ticket-date-change-target="opener" aria-expanded="false"
+                class="inline-flex items-center gap-1.5 text-sm font-semibold text-pink-600 underline underline-offset-2 hover:text-pink-700 cursor-pointer">
+          <svg class="h-4 w-4 flex-none" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3" stroke-linecap="round"/></svg>
+          Select a different show
+        </button>
+      </div>
     <% end %>
   </div>
 </div>

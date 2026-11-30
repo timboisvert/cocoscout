@@ -3,11 +3,31 @@
     width, on the page and in the ticket card (Tim, 2026-11-30: the month
     calendar the page had at desktop width is gone). Every time is a link to
     its date's page, so the tickets below follow.
-    Locals: picker, date_link (a listing's link), card (the ticket card). %>
+    The ticket page passes dated (was a date in the link?), and then shows the
+    rail or the chosen date's tile, never both (Tim, 2026-11-30): the tile's
+    "Select a different show" opens the rail in its place, and choosing a
+    time loads that date's page, which is the tile again
+    (ticket_date_change_controller). The card and the checkout sheet don't
+    pass it and keep the rail over the tile.
+    Locals: picker, date_link (a listing's link), card (the ticket card),
+    dated. %>
 <% card = local_assigns[:card] %>
+<% switching = local_assigns.key?(:dated) %>
 <% layouts = picker.layouts %>
 <% if layouts == [ :single ] %>
   <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: card, only: true %>
+<% elsif layouts.any? && switching %>
+  <% chosen = picker.selected_slot %>
+  <% open = picker.rail_open?(dated: dated) %>
+  <div data-ticket-date-place data-turbo-prefetch="false" data-controller="ticket-date-change">
+    <div data-date-layout="rail" data-ticket-date-change-target="rail" <%= "hidden" unless open %>>
+      <%= render "tickets/date_picker/rail", picker: picker, date_link: date_link, card: card,
+            keep: (open ? nil : "Keep #{chosen.starts_at.strftime('%A, %B %-d')}") %>
+    </div>
+    <div data-ticket-date-change-target="tile" <%= "hidden" if open %>>
+      <%= render "tickets/date_picker/chosen", slot: chosen, card: card, change: true %>
+    </div>
+  </div>
 <% elsif layouts.any? %>
   <% chosen = picker.selected_slot %>
   <div class="space-y-3" data-ticket-date-place data-turbo-prefetch="false">

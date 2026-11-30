@@ -121,7 +121,7 @@
   <% if @listings.empty? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">No dates on sale right now.</div>
   <% else %>
-    <%= render "tickets/date_picker", picker: date_picker, date_link: date_link if date_picker %>
+    <%= render "tickets/date_picker", picker: date_picker, date_link: date_link, dated: @dated if date_picker %>
 
     <% if selected %>
     <%= render "tickets/picker", listing: selected, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
