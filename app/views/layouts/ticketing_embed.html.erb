@@ -10,6 +10,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Coustard:wght@400;900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
     <%= yield :head %>
     <%= stylesheet_link_tag :app %>
+    <%# The checkout sheet is always sized to fit by embed.js: no scrollbar of
+        its own, even for the moment between growing and the new height. %>
+    <% if sheet? %><style>html, body { overflow: hidden; }</style><% end %>
     <%= javascript_importmap_tags %>
   </head>
 

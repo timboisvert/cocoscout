@@ -190,6 +190,7 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(response.body).to include('searchParams.set("sheet", "1")', ".cocoscout-sheet{", "max-width:440px", "@media (max-width:640px)",
                                        ".cocoscout-close{", "cocoscout:sheet", "cocoscout:close", "flex:none")
       expect(response.body).not_to include("background:#fff;border-radius:16px;padding:16px")
+      expect(response.body).to include('iframe.setAttribute("scrolling", "no")')
     end
 
     it "is one date's tile and its tickets, with no show name, poster, or other dates" do
@@ -198,7 +199,8 @@ RSpec.describe "Ticketing embed", type: :request do
       starts = later.show.date_and_time
       expect(html).to include("data-sheet-top", "data-only-date", starts.strftime("%A, %B %-d"),
                               "Balcony", ">Checkout<", "data-flat-picker", 'name="sheet" value="1"')
-      expect(html).to include('data-sheet="dark"', "--page-bg: #171717", "--sheet-link: #ffffff", "cocoscout:sheet")
+      expect(html).to include('data-sheet="dark"', "--page-bg: #171717", "--sheet-link: #ffffff", "cocoscout:sheet",
+                              "html, body { overflow: hidden; }")
       expect(html).not_to include('data-controller="ticket-rail"', "data-chosen-date", 'name="card"', "Continue to checkout", "<img", "data-sheet-heading",
                                   "#{starts.strftime('%a, %b %-d')} · ")
     end

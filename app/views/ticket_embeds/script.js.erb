@@ -61,10 +61,13 @@
     ".cocoscout-dates .cocoscout-sold-out{padding:.5em .25em;font-size:.9em}",
     ".cocoscout-more{justify-self:start;margin:.6em 0 0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9em;text-decoration:underline;cursor:pointer}",
     // The checkout sheet. The panel is the sheet: its background is the
-    // page's, and the frame inside draws on it with nothing around it.
+    // page's, and the frame inside draws on it with nothing around it. On a
+    // wide screen its top stays put near the top, so opening the price
+    // breakdown or adding a ticket grows it downward instead of jumping it
+    // to re-center (Tim, 2026-11-30); on a phone it's a bottom sheet.
     ".cocoscout-overlay{position:fixed;inset:0;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;" +
       "padding:24px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(0,0,0,.6)}",
-    ".cocoscout-sheet{position:relative;flex:none;box-sizing:border-box;width:100%;max-width:440px;margin:auto;border-radius:14px;overflow:hidden;" +
+    ".cocoscout-sheet{position:relative;flex:none;box-sizing:border-box;width:100%;max-width:440px;margin:min(8vh,64px) auto auto;border-radius:14px;overflow:hidden;" +
       "background:#fff;color:#111827;box-shadow:0 24px 64px rgba(0,0,0,.45);transition:opacity .15s ease}",
     ".cocoscout-sheet[data-waiting]{opacity:0}",
     ".cocoscout-sheet-frame{display:block;width:100%;height:240px;margin:0;border:0;background:transparent}",
@@ -193,6 +196,10 @@
     iframe.title = "Tickets";
     iframe.setAttribute("allow", "payment");
     iframe.setAttribute("loading", "lazy");
+    // This script sizes every frame to what's in it, so a frame never needs
+    // its own scrollbar; without this one flashes while the content grows,
+    // before the new height arrives (Tim, 2026-11-30).
+    iframe.setAttribute("scrolling", "no");
     iframe.style.cssText = "width:100%;border:0;display:block;min-height:320px;background:transparent";
     return iframe;
   }
