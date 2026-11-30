@@ -114,7 +114,10 @@ RSpec.describe "Cancel or move this date", type: :request do
 
       # The date's own page links to the record, and offers to bring it back.
       get manage_show_path(production, dec4)
-      expect(response.body).to include(manage_date_change_path(change), manage_new_date_restore_path(production, dec4))
+      expect(response.body).to include(manage_new_date_restore_path(production, dec4))
+      line = page.at_css("[data-last-date-change]")
+      expect(line.text.squish).to include("Canceled by", "See the cancellation details")
+      expect(line.at_css("a")["href"]).to eq(manage_date_change_path(change))
     end
   end
 
@@ -162,6 +165,12 @@ RSpec.describe "Cancel or move this date", type: :request do
       expect(Nokogiri::HTML(body).text).to include("If the change doesn't work for you, just reply to this email.")
       expect(body).not_to include("/refund")
       expect(jordan.reload.status).to eq("paid")
+
+      # A move is over and done: the date's own page says nothing of it
+      # (Tim, 2026-11-30).
+      get manage_show_path(production, dec4)
+      expect(page.at_css("[data-last-date-change]")).to be_nil
+      expect(response.body).not_to include(manage_date_change_path(change), "What was done")
     end
 
     it "moves a run of dates to another weekday, keeping a date whose room is booked where it is" do

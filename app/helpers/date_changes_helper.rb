@@ -57,4 +57,12 @@ module DateChangesHelper
   def date_change_kind_word(change)
     { "cancel" => "Canceled", "move" => "Moved", "restore" => "Brought back", "delete" => "Deleted" }[change.kind]
   end
+
+  # A canceled date's own page, on its cancel: "Canceled by Tim on November
+  # 27." The link to the record follows it.
+  def date_change_line(change)
+    who = change.created_by_user&.person&.name&.split&.first
+    at = change.applied_at || change.created_at
+    [ date_change_kind_word(change), ("by #{who}" if who), "on #{at.strftime('%B %-d')}" ].compact.join(" ") + "."
+  end
 end
