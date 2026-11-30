@@ -413,11 +413,16 @@ class SettleUp
 
   # Revenue shows that aren't canceled and aren't course sessions: the same
   # shows that used to be listed as needing financials.
+  # preload, not includes: with the productions condition, includes loaded
+  # everything in one join, which drops each association's own order, so a
+  # show's ticket lines (and expense rows) could come back in any order and
+  # the card named its ticket types out of order (a spec failed on it,
+  # 2026-11-30).
   def self.revenue_shows(organization)
     Show.joins(:production).where(productions: { organization_id: organization.id })
         .where(event_type: EventTypes.revenue_event_types, canceled: false)
         .where.not(production_id: Production.courses.select(:id))
-        .includes(:production, :ticket_listing, show_financials: %i[expense_items ticket_sales_lines])
+        .preload(:production, :ticket_listing, show_financials: %i[expense_items ticket_sales_lines])
         .order(:date_and_time)
   end
 
