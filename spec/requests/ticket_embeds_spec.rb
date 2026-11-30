@@ -61,10 +61,144 @@ RSpec.describe "Ticketing embed", type: :request do
     expect(response.body).not_to include("Embed on your website")
   end
 
-  describe "the ticket card (data-view=\"card\")" do
-    it "is in the script, with the paid event and CocoScout.checkout" do
+  it "has every widget's snippet, with a real show, on the Embed tab for when it comes back" do
+    Current.organization = org
+    html = CGI.unescapeHTML(ApplicationController.render(partial: "manage/ticketing_settings/sections/embed", locals: { ticketing_profile: profile }))
+    key = show.production.ticket_page_key
+    expect(html).to include(%(data-view="link"), %(data-event="#{key}" data-view="button"), %(data-event="#{key}"></div>), %(data-view="dates"),
+                            %(data-date="#{ShortLink.date_suffix(show)}" data-view="tickets"), %(data-view="full"), %(data-view="box-office"))
+  ensure
+    Current.reset
+  end
+
+  describe "the seven views in the script" do
+    it "has every view, the in-page look, and the paid event and CocoScout.checkout" do
       get tickets_embed_script_path
-      expect(response.body).to include('"card"', "cocoscout:open", "cocoscout:paid", "cocoscout:closed", "CocoScout.checkout")
+      expect(response.body).to include('"link", "button", "single", "dates", "tickets", "full", "box-office"', 'view === "card"', 'view === "next"',
+                                       'attr(el, "data-heading", "")',
+                                       ".cocoscout-button{", ".cocoscout-single{", ".cocoscout-dates{", "--cocoscout-button-bg", "--cocoscout-button-fg",
+                                       "--cocoscout-radius", "--cocoscout-card-bg", "--cocoscout-border", "--cocoscout-muted", '".json"',
+                                       "data-sold-out-label", "data-empty-text", "data-more-label", "data-date-style", "data-code",
+                                       "cocoscout:open", "cocoscout:paid", "cocoscout:closed", "CocoScout.checkout")
+    end
+  end
+
+  describe "the feed the in-page views draw from" do
+    let(:production) { show.production }
+
+    it "lists the show's upcoming dates on sale, with nothing private, for any site to read" do
+      sold_out = TicketListing.create!(show: create(:show, production: production, date_and_time: 9.days.from_now.change(hour: 19, min: 30)), status: "on_sale")
+      sold_out.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 60, availability: "sold_out")
+      TicketListing.create!(show: create(:show, production: production, date_and_time: 10.days.from_now), status: "paused")
+      TicketListing.create!(show: create(:show, production: production, date_and_time: 11.days.from_now), status: "draft")
+      TicketListing.create!(show: create(:show, production: production, date_and_time: 12.days.from_now, canceled: true), status: "on_sale")
+
+      get tickets_embed_feed_path(org: "starsandgarters", event: production.ticket_page_key)
+      expect(response).to have_http_status(:ok)
+      expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
+      expect(response.headers["Cache-Control"]).to include("public", "max-age=60")
+      body = response.parsed_body
+      expect(body).to include("title" => "Improvised Animorphs", "page" => production.ticket_page_key, "selected" => nil, "count" => 2)
+      expect(body["colors"]).to eq("background" => "#ffffff", "button" => "#ec4899", "heading" => "#111827", "text" => "#4b5563",
+                                   "button_text" => "#ffffff", "standard" => true)
+      expect(body["dates"].map { |d| d["slug"] }).to eq([ listing.slug, sold_out.slug ])
+      expect(body["dates"].map { |d| d["sold_out"] }).to eq([ false, true ])
+      starts = sold_out.show.date_and_time.in_time_zone(org.time_zone.presence || TimeZones.default)
+      expect(body["dates"].last).to include("key" => starts.strftime("%b-%-d").downcase, "long" => starts.strftime("%A, %B %-d, %Y"),
+                                            "short" => starts.strftime("%a, %b %-d"), "time" => starts.strftime("%-l:%M %p"))
+      expect(response.body).not_to include("price", "2000", "remaining", "email")
+    end
+
+    it "names the date a date's own address points at" do
+      get tickets_embed_feed_path(org: "starsandgarters", event: listing.slug)
+      expect(response.parsed_body).to include("selected" => listing.slug, "page" => show.production.ticket_page_key)
+    end
+
+    it "carries the ticket page colors the widgets start from" do
+      profile.update!(page_button_color: "#ffffff", page_background_color: "#000000")
+      get tickets_embed_feed_path(org: "starsandgarters", event: show.production.ticket_page_key)
+      expect(response.parsed_body["colors"]).to include("background" => "#000000", "button" => "#ffffff", "button_text" => "#111827", "standard" => false)
+    end
+
+    it "is not found for a show that isn't there, or a box office that isn't open" do
+      get tickets_embed_feed_path(org: "starsandgarters", event: "nothing-here")
+      expect(response).to have_http_status(:not_found)
+      profile.update!(enabled: false)
+      get tickets_embed_feed_path(org: "starsandgarters", event: show.production.ticket_page_key)
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "a widget's own page colors" do
+    it "is in the script, for the frames, the overlay, and the in-page look" do
+      get tickets_embed_script_path
+      expect(response.body).to include('COLORS = ["background", "button", "heading", "text"]', '"data-" + name + "-color"', 'name + "_color"',
+                                       "--cocoscout-default-card-bg", "--cocoscout-heading")
+    end
+
+    it "wears them over the settings' in a frame, and carries them through checkout" do
+      profile.update!(page_heading_color: "#222222")
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "tickets", button_color: "7C1714", background_color: "#fff", text_color: "nope")
+      html = response.body
+      expect(html).to include("data-page-colors", "--page-button: #7c1714", "--page-heading: #222222", "--page-bg: #ffffff", "--page-text: #4b5563")
+      expect(html).to include('name="button_color" value="#7c1714"')
+      expect(html).not_to include('name="background_color"', 'name="text_color"')
+
+      post tickets_start_checkout_path(org: "starsandgarters", event: listing.slug),
+           params: { quantities: { general.id => 1 }, embed: "1", card: "1", button_color: "#7c1714" }
+      order = TicketOrder.last
+      expect(response).to redirect_to(tickets_checkout_path(token: order.token, embed: "1", card: "1", button_color: "#7c1714"))
+      get tickets_checkout_path(token: order.token, embed: "1", button_color: "#7c1714")
+      expect(response.body).to include("data-page-colors", "--page-button: #7c1714")
+    end
+
+    it "leaves a standard page untouched when the widget names none, and ignores them outside embed mode" do
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "full")
+      expect(response.body).not_to include("data-page-colors")
+      get tickets_event_path(org: "starsandgarters", event: listing.slug, button_color: "7c1714")
+      expect(response.body).not_to include("--page-button: #7c1714")
+    end
+  end
+
+  describe "one date's tickets (data-view=\"tickets\")" do
+    it "shows the date's ticket types with no rail, and hands checkout to the page" do
+      later = TicketListing.create!(show: create(:show, production: show.production, date_and_time: 12.days.from_now), status: "on_sale")
+      later.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 60)
+
+      get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, view: "tickets")
+      html = response.body
+      expect(html).to include("General", 'name="card"', ">Checkout<", later.show.date_and_time.strftime("%A, %B %-d"), "data-one-date-heading")
+      expect(html).not_to include('data-controller="ticket-rail"', "Continue to checkout", "Improvised Animorphs</div>")
+      expect(html).to include("+$").or include("incl. $")
+
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "tickets", label: "Get seats", heading: "")
+      expect(response.body).to include(">Get seats<")
+      expect(response.body).not_to include("data-one-date-heading")
+    end
+  end
+
+  describe "the short link in the link view" do
+    it "keeps embed mode and the code through the redirect, framed" do
+      link = ShortLink.canonical_for!(show.production)
+      # The short link's own address takes "code", so a discount code rides as promo.
+      get short_link_path(code: link.code, date: ShortLink.date_suffix(show)), params: { embed: "1", promo: "SKETCH5", button_color: "7c1714" }
+      expect(response).to have_http_status(:found)
+      location = URI.parse(response.location)
+      expect(location.path).to eq(tickets_event_path(org: "starsandgarters", event: show.production.ticket_page_key))
+      expect(Rack::Utils.parse_query(location.query)).to include("embed" => "1", "code" => "SKETCH5", "date" => ShortLink.date_suffix(show), "button_color" => "7c1714")
+      expect(response.headers["X-Frame-Options"]).to be_nil
+      expect(response.headers["Content-Security-Policy"]).to eq("frame-ancestors *")
+
+      get short_link_path(code: link.code)
+      expect(response.location).not_to include("embed")
+      expect(response.headers["X-Frame-Options"]).to eq("SAMEORIGIN")
+    end
+  end
+
+  describe "the full picker (data-view=\"full\", once \"card\")" do
+    it "is the same picker by either name" do
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, view: "full")
+      expect(response.body).to include("data-only-date", "Continue to checkout", 'name="card"')
     end
 
     it "shows one date with its ticket types, and hands checkout to the page" do

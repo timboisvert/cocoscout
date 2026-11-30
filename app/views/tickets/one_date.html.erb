@@ -1,0 +1,21 @@
+<% content_for :title, "#{@production.name} tickets" %>
+<%# One date's tickets on the organization's own page (embed.js
+    data-view="tickets"; Tim, 2026-11-30, after the ticket widget on a
+    comedy club's site): no show name and no date rail, since the page
+    around it says which show; each ticket type with its price and what's
+    added to it, the − / + of the full picker, the total, and Checkout,
+    which opens checkout over that page with the seats held (or in a new
+    tab, with data-checkout="page"). A line above says which date: the
+    widget's data-heading in its place, or nothing when that's empty. %>
+<% starts = @listing.show.date_and_time %>
+<% heading = params.key?(:heading) ? params[:heading].to_s : "#{starts.strftime('%A, %B %-d')} · #{starts.strftime('%-l:%M %p')}" %>
+<div class="space-y-2">
+  <% if heading.present? %>
+    <div class="px-1 text-sm font-semibold text-gray-900 page-heading" data-one-date-heading><%= heading %></div>
+  <% end %>
+  <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+        profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page", price_lines: true,
+        submit_label: params[:label].presence || "Checkout",
+        code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "tickets", label: params[:label].presence,
+                                           heading: params[:heading], checkout: params[:checkout].presence, **embed_color_params) %>
+</div>

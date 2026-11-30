@@ -543,6 +543,7 @@ Rails.application.routes.draw do
   scope "/tickets", as: "tickets" do
     # The widget a theater puts on its own website, and the pages it frames.
     get  "embed.js",                   to: "ticket_embeds#script",    as: "embed_script", format: false
+    get  "embed/:org/:event.json",     to: "ticket_embeds#feed",      as: "embed_feed", format: false, defaults: { format: "json" }
     get  "embed/:org",                 to: "tickets#box_office",      as: "embed_box_office", defaults: { embed: "1" }
     get  "embed/:org/:event",          to: "tickets#event",           as: "embed_event", defaults: { embed: "1" }
     get  "orders/:token",              to: "ticket_orders#show",      as: "order"

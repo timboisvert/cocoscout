@@ -232,7 +232,7 @@ class TicketCheckoutsController < ApplicationController
     @purchase = @order.ticket_purchase
     @ticketing_profile = TicketingProfile.for(@listing.organization)
     # Checkout wears the date's page colors, as its ticket page does.
-    @page_colors = PageColors.for(@ticketing_profile, @listing.production_ticketing, @listing)
+    @page_colors = with_embed_colors(PageColors.for(@ticketing_profile, @listing.production_ticketing, @listing))
     use_time_zone_of(@listing.organization)
   end
 

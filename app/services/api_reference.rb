@@ -24,6 +24,7 @@ module ApiReference
   end
 
   PAGING = [ f("limit", "integer", "Up to 200 a page, 50 by default."), f("after", "string", "The last page's `next`, for the page after it.") ].freeze
+  EMBED_VIEW = f("embed_view", "string", "Which ticket widget embed_html holds: link, button, single (the default), dates, tickets, full, or box-office.")
 
   SHOW_EXAMPLE = {
     id: 4812, production: { id: 77, name: "Late Night Sketch" }, name: nil, event_type: "show",
@@ -33,7 +34,8 @@ module ApiReference
     ticket_types: [ { id: 912, name: "General", price_cents: 2000, all_in_cents: 2350, seats_left: 10, admits: 1, sold_where: "everywhere", hidden: false, on_sale: true },
                     { id: 913, name: "Front row", price_cents: 3000, all_in_cents: 3450, seats_left: 0, admits: 1, sold_where: "everywhere", hidden: false, on_sale: true } ],
     url: "https://cocoscout.com/tickets/the-basement/late-night-sketch-dec-5-8pm",
-    embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch-dec-5-8pm\" data-view=\"card\"></div>…",
+    embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch-dec-5-8pm\"></div>…",
+    embed_key: "dec-5",
     course_id: nil, updated_at: "2026-12-01T14:02:11-06:00"
   }.freeze
 
@@ -71,12 +73,14 @@ module ApiReference
         key: "productions", name: "Productions", intro: "A production is the show itself, like Late Night Sketch. Its dates are shows.",
         fields: [ f("name", "string", "The production's name."), f("description", "string or null", "Plain text, with description_html beside it."),
                   f("poster_url", "string or null", "The poster, large."), f("first_show_at, last_show_at", "string or null", "Its first and last dates that aren't canceled."),
-                  f("archived", "boolean", "Archived in CocoScout.") ],
+                  f("archived", "boolean", "Archived in CocoScout."),
+                  f("embed_html", "string or null", "A single show card for the whole run, ready to paste into a web page: the next date on sale and a Buy tickets button. embed_view picks another widget. Add data-button-color, data-background-color, data-heading-color, or data-text-color to it for colors of its own. Null when it isn't set up to sell tickets.") ],
         example: { id: 77, name: "Late Night Sketch", description: "Twelve sketches, one rule: nothing older than a week.", poster_url: "https://cocoscout.com/rails/active_storage/…",
-                   archived: false, first_show_at: "2026-12-05T20:00:00-06:00", last_show_at: "2026-12-26T20:00:00-06:00", updated_at: "2026-11-20T10:00:00-06:00" },
+                   archived: false, first_show_at: "2026-12-05T20:00:00-06:00", last_show_at: "2026-12-26T20:00:00-06:00",
+                   embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch\"></div>…", updated_at: "2026-11-20T10:00:00-06:00" },
         endpoints: [ ep("GET", "/productions", "List productions", "Productions that aren't archived. archived=true lists archived ones, archived=all lists both.",
-                        params: [ f("archived", "string", "true or all.") ] + PAGING),
-                     ep("GET", "/productions/{id}", "Get a production", "One production."),
+                        params: [ f("archived", "string", "true or all."), EMBED_VIEW ] + PAGING),
+                     ep("GET", "/productions/{id}", "Get a production", "One production.", params: [ EMBED_VIEW ]),
                      ep("POST", "/productions", "Create a production", "A new production. Set up its ticketing in CocoScout.",
                         body: [ f("name", "string", "Its name.", required: true), f("description", "string", "What it is.") ]),
                      ep("PATCH", "/productions/{id}", "Change a production", "Its name or description.",
@@ -90,16 +94,18 @@ module ApiReference
                   f("status", "string", "on_sale, sold_out, scheduled, draft, paused, door_only, not_ticketed, past, or canceled."),
                   f("seats_left, capacity", "integer or null", "Across every ticket type. Null when there's no limit."),
                   f("ticket_types", "array", "Each with id, name, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key."),
-                  f("url", "string or null", "The show's page on your box office."), f("embed_html", "string or null", "A ticket card for this date, ready to paste into a web page.") ],
+                  f("url", "string or null", "The show's page on your box office."),
+                  f("embed_html", "string or null", "A single show card for this date, ready to paste into a web page: its date, time, and a Buy tickets button. embed_view picks another widget. Add data-button-color, data-background-color, data-heading-color, or data-text-color to it for colors of its own; it starts in your ticket page colors."),
+                  f("embed_key", "string or null", "The date as embed.js's data-date and short links write it, like dec-5.") ],
         example: SHOW_EXAMPLE,
         endpoints: [
           ep("GET", "/shows", "List shows", "Your performances, soonest first: shows and anything with tickets. With no filters, every show from today on.",
              params: [ f("from, to", "date", "Shows on or after from, and on or before to. from=all includes past shows."),
                        f("production_id", "integer", "One production's dates."), f("status", "string", "For example on_sale, for a \"Buy tickets\" list."),
                        f("event_type", "string", "all includes rehearsals and meetings."), f("include_canceled", "boolean", "Include canceled dates."),
-                       f("updated_since", "time", "Only shows changed since then, for keeping a copy in sync.") ] + PAGING,
+                       f("updated_since", "time", "Only shows changed since then, for keeping a copy in sync."), EMBED_VIEW ] + PAGING,
              response: { data: [ SHOW_EXAMPLE ], has_more: false, next: nil }),
-          ep("GET", "/shows/{id}", "Get a show", "One date.", response: SHOW_EXAMPLE),
+          ep("GET", "/shows/{id}", "Get a show", "One date.", params: [ EMBED_VIEW ], response: SHOW_EXAMPLE),
           ep("GET", "/shows/{id}/sales", "A show's sales", "Sold, comps, sold elsewhere, checked in, and money, by ticket type.",
              response: { show_id: 4812, ticketed: true, capacity: 68, sold: 42, paid: 36, comps: 6, sold_elsewhere: 4, checked_in: 0, gross_cents: 98700, net_cents: 93120,
                          tax_cents: 0, refunded_cents: 0, by_channel: { online: 31, embed: 5, comp: 6 },
@@ -279,7 +285,7 @@ module ApiReference
   end
 
   GUIDES = [
-    { slug: "sell-tickets-on-your-website", title: "Sell tickets on your website", lede: "A ticket card on your own page, with checkout opening on top of it." },
+    { slug: "sell-tickets-on-your-website", title: "Sell tickets on your website", lede: "A ticket button, a single show card, or a whole ticket picker on your own page, with checkout opening on top of it." },
     { slug: "nightly-sales-spreadsheet", title: "A nightly sales spreadsheet", lede: "Every show's numbers in your sheet, updated every morning." },
     { slug: "add-people-to-your-mailing-list", title: "Add people to your mailing list", lede: "Sign-ups from anywhere, onto your CocoScout lists." },
     { slug: "record-sales-from-another-register", title: "Record sales from another register", lede: "Tickets rung up elsewhere, as real CocoScout tickets." },

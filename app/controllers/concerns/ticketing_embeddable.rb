@@ -11,7 +11,7 @@ module TicketingEmbeddable
   included do
     layout -> { embed? ? "ticketing_embed" : "storefront" }
     after_action :allow_framing, if: :embed?
-    helper_method :embed?, :embed_params
+    helper_method :embed?, :embed_params, :embed_color_params
   end
 
   private
@@ -26,7 +26,28 @@ module TicketingEmbeddable
   def embed_params
     return {} unless embed?
 
-    params[:card] == "1" ? { embed: "1", card: "1" } : { embed: "1" }
+    (params[:card] == "1" ? { embed: "1", card: "1" } : { embed: "1" }).merge(embed_color_params)
+  end
+
+  # The page colors a widget names (embed.js data-background-color,
+  # data-button-color, data-heading-color, data-text-color; Tim, 2026-11-30)
+  # as ?background_color=, and so on: six-digit hex, with or without #;
+  # anything else is left out. They ride along with embed mode, so the
+  # whole purchase wears them.
+  def embed_color_params
+    return {} unless embed?
+
+    PageColors::FIELDS.keys.each_with_object({}) do |key, colors|
+      hex = PageColors.normalize(params[:"#{key}_color"])
+      colors[:"#{key}_color"] = hex if hex&.match?(PageColors::HEX)
+    end
+  end
+
+  # The page's colors with the widget's on top: the widget's, then the
+  # date's, the production's, the box office's, and the standard ones.
+  def with_embed_colors(colors)
+    overrides = embed_color_params.transform_keys { |name| name.to_s.delete_suffix("_color").to_sym }
+    overrides.empty? ? colors : colors.with(**overrides)
   end
 
   def allow_framing

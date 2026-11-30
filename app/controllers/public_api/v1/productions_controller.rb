@@ -4,18 +4,20 @@ module PublicApi
   module V1
     class ProductionsController < BaseController
       def index
-        scope = current_organization.productions.with_rich_text_description
+        scope = current_organization.productions.with_rich_text_description.includes(:production_ticketing)
         scope = params[:archived].to_s == "true" ? scope.where.not(archived_at: nil) : scope.where(archived_at: nil) unless params[:archived].to_s == "all"
         ranges = nil
+        view = embed_view
         paginate(scope) do |production|
           ranges ||= show_ranges(scope)
-          Api::Presenters.production(production, shows_range: ranges[production.id])
+          Api::Presenters.production(production, shows_range: ranges[production.id], profile: profile, embed_view: view)
         end
       end
 
       def show
         production = current_organization.productions.find(params[:id])
-        render_one Api::Presenters.production(production, shows_range: show_ranges(current_organization.productions.where(id: production.id))[production.id])
+        render_one Api::Presenters.production(production, shows_range: show_ranges(current_organization.productions.where(id: production.id))[production.id],
+                                                          profile: profile, embed_view: embed_view)
       end
 
       # POST /v1/productions { name, description }
@@ -35,6 +37,10 @@ module PublicApi
       end
 
       private
+
+      def profile
+        @profile ||= current_organization.ticketing_profile
+      end
 
       def show_ranges(scope)
         Show.where(production_id: scope.select(:id), canceled: false).group(:production_id)

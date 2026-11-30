@@ -5,20 +5,33 @@
   profile = ticketing_profile
   base = request.base_url
   upcoming = Current.organization.ticket_listings.where.not(status: "draft").joins(:show)
-                    .where("shows.date_and_time >= ?", Time.current).order("shows.date_and_time").limit(50).to_a
-  example_event = upcoming.first&.slug || "your-show-oct-10"
+                    .where("shows.date_and_time >= ?", Time.current).order("shows.date_and_time").limit(50).includes(:show, :production).to_a
+  first = upcoming.first
+  example_show = first&.production&.ticket_page_key || "your-show"
+  example_date = first ? ShortLink.date_suffix(first.show) : "oct-10"
+  example_link = first ? tickets_event_url(org: profile.slug, event: example_show, date: example_date) : "#{base}/tickets/#{profile.slug}/your-show?date=oct-10"
+  org = %(data-cocoscout-tickets="#{profile.slug}")
+  show = %(data-event="#{example_show}")
+  # The seven widgets, smallest first (embed.js; Tim, 2026-11-30).
   snippets = [
-    [ "Your box office", "Every show on sale, on your own site. Buyers pick a date and check out without leaving the page.",
-      %(<div data-cocoscout-tickets="#{profile.slug}"></div>\n<script src="#{base}/tickets/embed.js" async></script>) ],
-    [ "One show", "Just one date's tickets. Use the show's address from Shows on sale.",
-      %(<div data-cocoscout-tickets="#{profile.slug}" data-event="#{example_event}"></div>\n<script src="#{base}/tickets/embed.js" async></script>) ],
-    [ "A Buy tickets button", "A pink button that opens the show's tickets over your page.",
-      %(<div data-cocoscout-tickets="#{profile.slug}" data-event="#{example_event}" data-view="button">Buy tickets</div>\n<script src="#{base}/tickets/embed.js" async></script>) ]
-  ]
+    [ "Your own link", "Keep the button on your site. Clicking it opens tickets over your page; any link to your ticket pages works.",
+      %(<a href="#{example_link}" #{org} data-view="link">Tickets</a>) ],
+    [ "A Buy tickets button", "A button that opens the show's tickets over your page. Add data-date=\"#{example_date}\" for one date.",
+      %(<div #{org} #{show} data-view="button"></div>) ],
+    [ "Single show card", "The next date on sale, its time, and a button. It moves on to the next date by itself.",
+      %(<div #{org} #{show}></div>) ],
+    [ "Dates list", "Upcoming dates, a button on each.",
+      %(<div #{org} #{show} data-view="dates"></div>) ],
+    [ "Tickets for one date", "One date's ticket types and quantities, with a Checkout button.",
+      %(<div #{org} #{show} data-date="#{example_date}" data-view="tickets"></div>) ],
+    [ "Full picker", "The show's dates and the chosen date's tickets.",
+      %(<div #{org} #{show} data-view="full"></div>) ],
+    [ "Your box office", "Every show on sale. Buyers pick a date and check out without leaving the page.",
+      %(<div #{org} data-view="box-office"></div>) ]
+  ].map { |title, explanation, code| [ title, explanation, %(#{code}\n<script src="#{base}/tickets/embed.js" async></script>) ] }
 %>
 <div class="space-y-5">
   <p class="text-sm text-gray-600">Paste one of these into your site's HTML. Prices, seats, and sold-out shows stay up to date by themselves. Add the script line once per page, however many widgets you use.</p>
-  </div>
   <div class="divide-y divide-gray-100 border-y border-gray-200">
     <% snippets.each_with_index do |(title, explanation, code), index| %>
       <div class="py-5">
@@ -36,10 +49,11 @@
   </div>
   <% if upcoming.any? %>
     <div>
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Show addresses</h3>
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Show addresses and dates</h3>
+      <p class="mt-1 text-xs text-gray-600">The address goes in data-event, and the date in data-date.</p>
       <ul class="mt-2 space-y-1 text-sm">
         <% upcoming.each do |listing| %>
-          <li class="flex flex-wrap justify-between gap-2"><span class="text-gray-700"><%= listing.display_title %> · <%= listing.starts_at.strftime("%b %-d") %></span><code class="text-xs text-gray-600"><%= listing.slug %></code></li>
+          <li class="flex flex-wrap justify-between gap-2"><span class="text-gray-700"><%= listing.display_title %> · <%= listing.starts_at.strftime("%b %-d") %></span><code class="text-xs text-gray-600"><%= listing.production.ticket_page_key %> · <%= ShortLink.date_suffix(listing.show) %></code></li>
         <% end %>
       </ul>
     </div>

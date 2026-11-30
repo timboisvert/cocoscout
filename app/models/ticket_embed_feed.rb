@@ -1,0 +1,80 @@
+# frozen_string_literal: true
+
+# What embed.js's in-page widgets draw from (data-view button, next, and
+# dates; plan: ~/.claude/plans/cocoscout-api.md): one show's upcoming dates
+# on sale, each with its time, its short key (dec-12, as short links and
+# data-date write it), and whether it's sold out. Served public and
+# CORS-open at /tickets/embed/:org/:event.json, so it carries nothing a
+# ticket page doesn't already show: no prices, no seat counts, no buyers,
+# and the page colors the in-page widgets start from.
+#
+# event is the show's page address (its production's ticket page key) or
+# one date's address (a listing slug), which then comes back as selected.
+class TicketEmbedFeed
+  # Enough for any list a widget draws; count still says how many there are.
+  MAX_DATES = 60
+
+  def self.find(profile, event)
+    return nil unless profile&.enabled?
+
+    organization = profile.organization
+    chosen = organization.ticket_listings.find_by(slug: event.to_s)
+    chosen = nil if chosen && chosen.status == "draft"
+    key = event.to_s.downcase
+    production = chosen&.production || ProductionTicketing.production_at(organization, key) ||
+                 organization.productions.find_by(public_key: key) || ProductionTicketing.production_once_at(organization, key)
+    production ? new(profile, production, chosen) : nil
+  end
+
+  attr_reader :profile, :production, :chosen
+
+  def initialize(profile, production, chosen = nil)
+    @profile = profile
+    @production = production
+    @chosen = chosen
+  end
+
+  # Dates whose tickets sell online right now, soonest first. A sold-out
+  # date stays in (the widgets say it's sold out); a date not on sale yet,
+  # paused, or door only doesn't.
+  def listings
+    @listings ||= profile.organization.ticket_listings
+                         .where(production_id: production.id, status: "on_sale")
+                         .joins(:show).where(shows: { canceled: false })
+                         .where("shows.date_and_time > ?", Time.current)
+                         .includes(:ticket_tiers, :show)
+                         .order("shows.date_and_time").to_a
+                         .select(&:selling?)
+  end
+
+  def as_json(*)
+    Time.use_zone(profile.organization.time_zone.presence || TimeZones.default) do
+      colors = PageColors.for(profile, production.production_ticketing)
+      {
+        title: production.production_ticketing&.title.presence || production.name,
+        page: production.ticket_page_key,
+        selected: chosen&.slug,
+        count: listings.size,
+        # The page colors from the settings: the widgets start from them
+        # (the button always; the rest once the organization sets any).
+        colors: colors.to_h.merge(button_text: colors.button_ink, standard: colors.standard?),
+        dates: listings.first(MAX_DATES).map { |listing| date(listing) }
+      }
+    end
+  end
+
+  private
+
+  def date(listing)
+    starts = listing.show.date_and_time.in_time_zone
+    {
+      key: starts.strftime("%b-%-d").downcase, # ShortLink.date_suffix
+      slug: listing.slug,
+      starts_at: starts.iso8601,
+      long: starts.strftime("%A, %B %-d, %Y"),
+      short: starts.strftime("%a, %b %-d"),
+      time: starts.strftime("%-l:%M %p"),
+      sold_out: listing.inventory.sold_out?
+    }
+  end
+end

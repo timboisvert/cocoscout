@@ -15,12 +15,15 @@
 
   <%# The public ticket pages inside a theater's own website (/tickets/embed.js):
       no header or footer, a transparent background, and the page's height
-      sent up so the frame grows to fit — no inner scrollbar. %>
-  <body class="inter-regular text-slate-700 bg-transparent">
+      sent up so the frame grows to fit — no inner scrollbar. Page colors
+      (the settings', or a widget's own) go on the body, as the storefront
+      layout puts them, since the page-colors rules read them there. %>
+  <% themed = @page_colors && !@page_colors.standard? %>
+  <body class="inter-regular text-slate-700 bg-transparent" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
     <main class="px-1 py-2">
       <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
       <%= yield %>
-      <p class="mt-4 text-right text-[11px] text-gray-400">
+      <p class="mt-4 text-right text-[11px] text-gray-400 page-faint">
         <%= link_to "Ticketing by CocoScout", root_url, target: "_blank", rel: "noopener", class: "hover:text-gray-600" %>
       </p>
     </main>
