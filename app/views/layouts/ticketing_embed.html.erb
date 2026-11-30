@@ -18,9 +18,16 @@
       sent up so the frame grows to fit — no inner scrollbar. Page colors
       (the settings', or a widget's own) go on the body, as the storefront
       layout puts them, since the page-colors rules read them there. %>
+  <%# The checkout sheet (sheet=1, embed.js) always wears its colors, the
+      standard ones included, since it is drawn on the background itself. %>
   <% themed = @page_colors && !@page_colors.standard? %>
-  <body class="inter-regular text-slate-700 bg-transparent" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
-    <main class="px-1 py-2">
+  <% sheet_colors = (@page_colors || PageColors.new) if sheet? %>
+  <% if sheet_colors %>
+    <body class="inter-regular text-slate-700 bg-transparent" data-page-colors data-sheet="<%= sheet_colors.dark? ? 'dark' : 'light' %>" style="<%= sheet_colors.sheet_style %>">
+  <% else %>
+    <body class="inter-regular text-slate-700 bg-transparent" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
+  <% end %>
+    <main class="<%= sheet_colors ? 'px-4 sm:px-5 pt-4 pb-3' : 'px-1 py-2' %>">
       <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
       <%= yield %>
       <p class="mt-4 text-right text-[11px] text-gray-400 page-faint">
@@ -45,6 +52,18 @@
         send();
       })();
     </script>
+    <%# The sheet's own colors, so the panel around it and its close button match. %>
+    <% if sheet_colors %>
+      <script>
+        if (window.parent !== window) {
+          window.parent.postMessage(<%= raw({ type: "cocoscout:sheet", background: sheet_colors.background, ink: sheet_colors.heading }.to_json) %>, "*");
+          // Escape inside the sheet closes it, as it does on the page around it.
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !e.defaultPrevented) window.parent.postMessage({ type: "cocoscout:close" }, "*");
+          });
+        }
+      </script>
+    <% end %>
     <%# The ticket card's checkout (data-view="card"): hand it to the page,
         which opens it over itself (embed.js), and go back to the card. %>
     <% if params[:card] == "1" && controller_name == "ticket_checkouts" && action_name == "show" %>

@@ -74,7 +74,12 @@
       <% tickets.each_with_index do |ticket, index| %>
         <div class="rounded-xl border border-gray-200 bg-white p-4 text-center">
           <div class="text-xs text-gray-500">Ticket <%= index + 1 %> of <%= tickets.size %> · <%= ticket.ticket_tier.name %></div>
-          <div class="mx-auto mt-3 w-40"><%= ticket_qr_svg(ticket) %></div>
+          <%# A door scanner reads dark on white, so in the checkout sheet (a dark one too) the code keeps its own white. %>
+          <% if sheet? %>
+            <div class="mx-auto mt-3 w-44 rounded-lg p-2" style="background: #ffffff" data-ticket-qr><%= ticket_qr_svg(ticket) %></div>
+          <% else %>
+            <div class="mx-auto mt-3 w-40"><%= ticket_qr_svg(ticket) %></div>
+          <% end %>
           <% if ticket.checked_in? %><div class="mt-2 text-xs font-medium text-gray-500">Checked in</div><% end %>
         </div>
       <% end %>

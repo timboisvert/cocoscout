@@ -177,15 +177,73 @@ RSpec.describe "Ticketing embed", type: :request do
     end
   end
 
+  describe "the checkout sheet (what a ticket button opens over the page)" do
+    let!(:later) do
+      TicketListing.create!(show: create(:show, production: show.production, date_and_time: 12.days.from_now), status: "on_sale").tap do |l|
+        l.ticket_tiers.create!(name: "Balcony", price_cents: 2_500, quantity: 40)
+      end
+    end
+    let(:dark) { { background_color: "171717", button_color: "ffffff", heading_color: "ffffff", text_color: "a3a3a3" } }
+
+    it "is in the script: the panel in the page's colors, a bottom sheet on a phone, and closing from inside" do
+      get tickets_embed_script_path
+      expect(response.body).to include('searchParams.set("sheet", "1")', ".cocoscout-sheet{", "max-width:440px", "@media (max-width:640px)",
+                                       ".cocoscout-close{", "cocoscout:sheet", "cocoscout:close", "flex:none")
+      expect(response.body).not_to include("background:#fff;border-radius:16px;padding:16px")
+    end
+
+    it "is one date's tickets under one line naming the show and the date, with no poster, venue, or other dates" do
+      get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, sheet: "1", **dark)
+      html = response.body
+      starts = later.show.date_and_time
+      expect(html).to include("data-sheet-heading", "Improvised Animorphs", "#{starts.strftime('%a, %b %-d')} · #{starts.strftime('%-l:%M %p')}",
+                              "Balcony", ">Checkout<", "data-flat-picker", 'name="sheet" value="1"')
+      expect(html).to include('data-sheet="dark"', "--page-bg: #171717", "--sheet-link: #ffffff", "cocoscout:sheet")
+      expect(html).not_to include('data-controller="ticket-rail"', "data-chosen-date", 'name="card"', "Continue to checkout", "<img")
+    end
+
+    it "is the rail of dates over the tickets for the whole show, and choosing a date keeps the rail" do
+      get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, sheet: "1")
+      html = response.body
+      expect(html).to include('data-controller="ticket-rail"', "data-sheet-heading", "General", 'data-sheet="light"')
+      expect(html).to include(CGI.escapeHTML(tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, rail: "1", sheet: "1")))
+      expect(html).not_to include("data-chosen-date")
+
+      get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, rail: "1", sheet: "1")
+      expect(response.body).to include('data-controller="ticket-rail"', "Balcony")
+    end
+
+    it "wears the standard colors when nobody set any, and only in embed mode" do
+      get tickets_embed_event_path(org: "starsandgarters", event: listing.slug, sheet: "1")
+      expect(response.body).to include("data-page-colors", 'data-sheet="light"', "--page-bg: #ffffff", "--sheet-link: #ec4899")
+      get tickets_event_path(org: "starsandgarters", event: listing.slug, sheet: "1")
+      expect(response.body).not_to include("data-sheet")
+    end
+
+    it "holds the seats and goes on to buyer details and payment in the sheet, in its colors, with no poster or room" do
+      post tickets_start_checkout_path(org: "starsandgarters", event: later.slug), params: { quantities: { later.ticket_tiers.first.id => 2 }, embed: "1", sheet: "1", **dark }
+      order = TicketOrder.last
+      expect(response).to redirect_to(tickets_checkout_path(token: order.token, embed: "1", sheet: "1", **dark.transform_values { |hex| "##{hex}" }))
+
+      follow_redirect!
+      html = response.body
+      expect(html).to include('data-sheet="dark"', "Your details", "Change tickets", "&quot;theme&quot;:&quot;night&quot;", "&quot;colorText&quot;:&quot;#ffffff&quot;")
+      # Change tickets goes back to the sheet's tickets, colors and all.
+      expect(html).to include(CGI.escapeHTML(tickets_event_path(org: "starsandgarters", event: later.slug, **dark.transform_values { |hex| "##{hex}" }, embed: "1", sheet: "1")))
+      expect(html).not_to include("coustard-regular\">Checkout", "<img")
+    end
+  end
+
   describe "the short link in the link view" do
     it "keeps embed mode and the code through the redirect, framed" do
       link = ShortLink.canonical_for!(show.production)
       # The short link's own address takes "code", so a discount code rides as promo.
-      get short_link_path(code: link.code, date: ShortLink.date_suffix(show)), params: { embed: "1", promo: "SKETCH5", button_color: "7c1714" }
+      get short_link_path(code: link.code, date: ShortLink.date_suffix(show)), params: { embed: "1", promo: "SKETCH5", button_color: "7c1714", sheet: "1" }
       expect(response).to have_http_status(:found)
       location = URI.parse(response.location)
       expect(location.path).to eq(tickets_event_path(org: "starsandgarters", event: show.production.ticket_page_key))
-      expect(Rack::Utils.parse_query(location.query)).to include("embed" => "1", "code" => "SKETCH5", "date" => ShortLink.date_suffix(show), "button_color" => "7c1714")
+      expect(Rack::Utils.parse_query(location.query)).to include("embed" => "1", "code" => "SKETCH5", "date" => ShortLink.date_suffix(show), "button_color" => "7c1714",
+                                                                 "sheet" => "1")
       expect(response.headers["X-Frame-Options"]).to be_nil
       expect(response.headers["Content-Security-Policy"]).to eq("frame-ancestors *")
 
@@ -248,5 +306,11 @@ RSpec.describe "Ticketing embed", type: :request do
     get tickets_order_path(token: order.token, embed: "1")
     expect(response.body).to include(%(postMessage({"type":"cocoscout:paid","order_code":"#{order.code}","tickets":2}, "*")))
     expect(response.body).not_to include("&quot;cocoscout:paid")
+    expect(response.body).not_to include("data-ticket-qr")
+
+    # In the checkout sheet, dark or not, each ticket's code keeps its own white for the door's scanner.
+    get tickets_order_path(token: order.token, embed: "1", sheet: "1", background_color: "171717")
+    expect(response.body).to include('data-sheet="dark"', "cocoscout:paid")
+    expect(response.body.scan('style="background: #ffffff" data-ticket-qr').size).to eq(2)
   end
 end

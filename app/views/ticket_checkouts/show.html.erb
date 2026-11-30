@@ -19,6 +19,17 @@
   door_sale = @order.channel == "door_card"
   at_door = door_sale && !@listing.door_ahead?
   offers = @expired || pass ? [] : @listing.product_offers(at_door: at_door)
+  # In the checkout sheet (embed.js) the show is already named above the
+  # tickets: no poster or room here either, a smaller heading, and Stripe's
+  # card form in the sheet's colors.
+  if sheet?
+    image = nil
+    place = nil
+    colors = @page_colors || PageColors.new
+    stripe_appearance = { theme: (colors.dark? ? "night" : "stripe"),
+                          variables: { colorPrimary: colors.sheet_link, colorBackground: colors.sheet_well, colorText: colors.heading,
+                                       colorTextSecondary: colors.text, colorTextPlaceholder: colors.text } }
+  end
 %>
 <% content_for :title, "Checkout · #{@listing.display_title}" %>
 <% content_for :head do %>
@@ -28,8 +39,8 @@
 <%# Layout A, like the show's page: one calm centered column. The pieces
     (summary, countdown, details, payment) are shared/checkout partials, the
     same ones a course registration uses. %>
-<div class="mx-auto max-w-xl space-y-5">
-  <h1 class="page-heading text-center text-3xl sm:text-4xl coustard-regular text-gray-900"><%= at_door ? "Pay at the door" : "Checkout" %></h1>
+<div class="mx-auto max-w-xl <%= sheet? ? 'space-y-4' : 'space-y-5' %>">
+  <h1 class="page-heading <%= sheet? ? 'pr-10 text-lg font-semibold' : 'text-center text-3xl sm:text-4xl coustard-regular' %> text-gray-900"><%= at_door ? "Pay at the door" : "Checkout" %></h1>
 
   <% if @expired %>
     <%= render "shared/checkout/expired", held: "these seats", back_path: back_path, back_text: "Back to tickets" %>
@@ -41,6 +52,7 @@
             checkout_target: "form",
             checkout_publishable_key_value: stripe_publishable_key.to_s,
             checkout_accent_color_value: @page_colors&.accent || PageColors::DEFAULTS[:button],
+            checkout_appearance_value: (stripe_appearance || {}).to_json,
             checkout_amount_value: card_cents,
             checkout_free_value: free,
             checkout_return_url_value: tickets_checkout_done_url(token: @order.token, **embed_params),

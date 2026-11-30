@@ -11,7 +11,7 @@ module TicketingEmbeddable
   included do
     layout -> { embed? ? "ticketing_embed" : "storefront" }
     after_action :allow_framing, if: :embed?
-    helper_method :embed?, :embed_params, :embed_color_params
+    helper_method :embed?, :sheet?, :embed_params, :embed_color_params
   end
 
   private
@@ -20,13 +20,25 @@ module TicketingEmbeddable
     params[:embed] == "1"
   end
 
+  # The checkout sheet: what a ticket button on the organization's page
+  # opens over it (embed.js; Tim, 2026-11-30). One date's ticket types under
+  # a line naming the show and the date, then buyer details and payment, all
+  # in the widget's page colors, with no white boxes inside the sheet.
+  def sheet?
+    embed? && params[:sheet] == "1"
+  end
+
   # card: a ticket card on the organization's page (data-view="card"). Its
   # Continue opens checkout over that page (embed.js), so the card's frame
-  # hands the checkout to the page and goes back to being the card.
+  # hands the checkout to the page and goes back to being the card. sheet:
+  # the checkout sheet, kept on every step through to the tickets.
   def embed_params
     return {} unless embed?
 
-    (params[:card] == "1" ? { embed: "1", card: "1" } : { embed: "1" }).merge(embed_color_params)
+    params = { embed: "1" }
+    params[:card] = "1" if self.params[:card] == "1"
+    params[:sheet] = "1" if sheet?
+    params.merge(embed_color_params)
   end
 
   # The page colors a widget names (embed.js data-background-color,

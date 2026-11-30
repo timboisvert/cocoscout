@@ -8,6 +8,34 @@
     tab, with data-checkout="page"). A line above says which date: the
     widget's data-heading in its place, or nothing when that's empty. %>
 <% starts = @listing.show.date_and_time %>
+<% if sheet? %>
+  <%# The checkout sheet (embed.js, Tim 2026-11-30): what a ticket button on
+      the organization's page opens over it. One line names the show and the
+      date; no poster, no venue, no other dates. A button for the whole show
+      (no date named) gets the rail of dates under that line, and choosing a
+      date stays in the sheet with its rail (rail=1). %>
+  <% rail = (params[:rail] == "1" || !@dated) && @listings.size > 1 %>
+  <%
+    sheet_link = lambda do |listing, **extra|
+      tickets_embed_event_path(org: @ticketing_profile.slug, event: rail ? @production.ticket_page_key : listing.slug,
+                               date: (listing.slug if rail), rail: ("1" if rail), sheet: "1",
+                               checkout: params[:checkout].presence, **extra, **embed_color_params)
+    end
+  %>
+  <div class="space-y-3">
+    <p class="pr-10 text-[15px] leading-snug" data-sheet-heading>
+      <span class="font-semibold text-gray-900 page-heading"><%= @listing.display_title %></span>
+      <span class="text-gray-600 page-text whitespace-nowrap"> · <%= starts.strftime("%a, %b %-d") %><%= starts.strftime(", %Y") if starts.year != Date.current.year %> · <%= starts.strftime("%-l:%M %p") %></span>
+    </p>
+    <% if rail %>
+      <%= render "tickets/date_picker/rail", picker: TicketDatePicker.new(@listings, selected: @listing, card: true),
+            date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
+    <% end %>
+    <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+          profile: @ticketing_profile, checkout_page: params[:checkout] == "page", price_lines: true, flat: true,
+          submit_label: params[:label].presence || "Checkout", code_url: sheet_link.call(@listing) %>
+  </div>
+<% else %>
 <% heading = params.key?(:heading) ? params[:heading].to_s : "#{starts.strftime('%A, %B %-d')} · #{starts.strftime('%-l:%M %p')}" %>
 <div class="space-y-2">
   <% if heading.present? %>
@@ -19,3 +47,4 @@
         code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "tickets", label: params[:label].presence,
                                            heading: params[:heading], checkout: params[:checkout].presence, **embed_color_params) %>
 </div>
+<% end %>
