@@ -17,7 +17,7 @@
       gets the rail of dates with that tile under it as the date chosen, and
       choosing a date stays in the sheet with its rail (rail=1). %>
   <% rail = params[:rail] == "1" || !@dated %>
-  <% picker = TicketDatePicker.new(rail ? @listings : [ @listing ], selected: @listing, card: true) %>
+  <% picker = TicketDatePicker.new(rail ? @listings : [ @listing ], selected: @listing) %>
   <%
     sheet_link = lambda do |listing, **extra|
       tickets_embed_event_path(org: @ticketing_profile.slug, event: rail ? @production.ticket_page_key : listing.slug,
