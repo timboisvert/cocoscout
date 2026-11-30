@@ -10,8 +10,8 @@
 <% starts = @listing.show.date_and_time %>
 <% if sheet? %>
   <%# The checkout sheet (embed.js, Tim 2026-11-30): what a ticket button on
-      the organization's page opens over it. The show's name on one small
-      line, then the chosen date in the same tile the ticket page uses
+      the organization's page opens over it. No show name: the buyer clicked
+      it on that show's own page (Tim, 2026-11-30). The chosen date in the same tile the ticket page uses
       (weekday, day, and month, with the full date, time, and room); no
       poster and no other dates. A button for the whole show (no date named)
       gets the rail of dates with that tile under it as the date chosen, and
@@ -26,12 +26,14 @@
     end
   %>
   <div class="space-y-3">
-    <p class="pr-10 text-sm font-semibold leading-snug text-gray-900 page-heading" data-sheet-heading><%= @listing.display_title %></p>
-    <% if rail %>
-      <%= render "tickets/date_picker", picker: picker, date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
-    <% else %>
-      <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: true, only: true %>
-    <% end %>
+    <%# Room on the right for the sheet's close button. %>
+    <div class="pr-10" data-sheet-top>
+      <% if rail %>
+        <%= render "tickets/date_picker", picker: picker, date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
+      <% else %>
+        <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: true, only: true %>
+      <% end %>
+    </div>
     <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
           profile: @ticketing_profile, checkout_page: params[:checkout] == "page", price_lines: true, flat: true,
           submit_label: params[:label].presence || "Checkout", code_url: sheet_link.call(@listing) %>

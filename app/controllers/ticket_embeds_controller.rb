@@ -25,8 +25,10 @@ class TicketEmbedsController < ApplicationController
   # script's whole job, and it carries nothing private.
   skip_forgery_protection
 
+  # Five minutes, not an hour: a browser that kept the old script went on
+  # opening the old checkout for an hour after a deploy (Tim, 2026-11-30).
   def script
-    expires_in 1.hour, public: true
+    expires_in 5.minutes, public: true
     render template: "ticket_embeds/script", formats: :js, content_type: "text/javascript", layout: false
   end
 
