@@ -46,6 +46,7 @@ RSpec.describe "Phase 3 leftovers on a phone", type: :request do
 
   it "opens the contract money step's Add a payment as a sheet on a phone, with pink buttons and 44px removes" do
     contract = create(:contract, organization: org, contractor_name: "Rental Co", status: "draft")
+    answer_tickets(contract) # Financials comes after the Tickets step
     get manage_payments_contract_wizard_path(contract)
     expect(response).to have_http_status(:ok)
     doc = Nokogiri::HTML(response.body)

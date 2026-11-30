@@ -18,7 +18,10 @@ export default class extends Controller {
         "perEventTermsConfig", "perEventDiscount", "perEventDiscountConfig", "perEventDiscountPercent", "perEventTerms",
         "perEventTermsDaysConfig", "perEventTermsDays", "perEventTermsDaysLabel",
         // Structure buttons
-        "flatFeeBtn", "perEventBtn", "revenueShareBtn",
+        "flatFeeBtn", "perEventBtn", "revenueShareBtn", "minusFeeBtn",
+        // Tickets minus our fee is a flat fee underneath: its own card, with
+        // the flat fee's direction question put away
+        "flatFeeDirectionRow", "flatFeeTitle",
         // Revenue share targets
         "revenueShareConfig", "revenueSource", "revenueOurShare", "revenueTheirShare",
         "revenueGuarantee", "revenueGuaranteeConfig", "revenueGuaranteeAmount", "revenueGuaranteeScope", "revenueGuaranteeLabel", "revenueGuaranteeHelp", "revenueSettlement",
@@ -196,9 +199,10 @@ export default class extends Controller {
     }
 
     // "org" (we sell + hold the money), "contractor" (they sell), or "" (no tickets).
+    // The Tickets step holds the question now; this page carries its answer.
     get whoSellsTickets() {
-        const checked = this.element.querySelector('input[name="who_sells_tickets"]:checked')
-        return checked ? checked.value : ""
+        const field = this.element.querySelector('input[name="who_sells_tickets"]')
+        return field ? field.value : ""
     }
 
     // Revenue share splits ticket revenue, so it only makes sense when tickets are
@@ -221,6 +225,15 @@ export default class extends Controller {
             this.updateStructureJson()
             this.updateStructureButtons()
             this.showConfigPanel("flat_fee")
+        }
+
+        // Tickets minus our fee needs us selling them: a deal left on it after
+        // the Tickets answer changed goes back to a plain flat fee.
+        if (this.whoSellsTickets !== "org" && this.currentCard === "minus_fee" && this.hasFlatFeeDirectionTarget) {
+            this.flatFeeDirectionTarget.value = "incoming"
+            this.syncChoiceCards()
+            this.updateStructureButtons()
+            this.refreshFlatFeeUi()
         }
     }
 
@@ -388,13 +401,31 @@ export default class extends Controller {
         }
     }
 
+    // Four cards, three stored structures: "Tickets Minus Fee" is a flat fee
+    // whose direction is ticket_revenue_minus_fee, so every reader of the
+    // deal keeps working. Picking Flat Fee from it goes back to "They pay us".
     selectStructureBtn(event) {
-        const structure = event.currentTarget.dataset.structure
-        this.currentStructure = structure
+        const card = event.currentTarget.dataset.structure
+        const minusFee = card === "minus_fee"
+        this.currentStructure = minusFee ? "flat_fee" : card
+        if (this.hasFlatFeeDirectionTarget) {
+            if (minusFee) {
+                this.flatFeeDirectionTarget.value = "ticket_revenue_minus_fee"
+            } else if (card === "flat_fee" && this.flatFeeIsMinusFee) {
+                this.flatFeeDirectionTarget.value = "incoming"
+                this.syncChoiceCards()
+            }
+        }
         this.updateStructureJson()
         this.updateStructureButtons()
-        this.showConfigPanel(structure)
+        this.showConfigPanel(this.currentStructure)
+        this.refreshFlatFeeUi()
         this.updateSummary()
+    }
+
+    // Which of the four cards the stored deal is.
+    get currentCard() {
+        return this.currentStructure === "flat_fee" && this.flatFeeIsMinusFee ? "minus_fee" : this.currentStructure
     }
 
     updateStructureButtons() {
@@ -404,14 +435,15 @@ export default class extends Controller {
         const buttons = [
             { target: "flatFeeBtn", structure: "flat_fee" },
             { target: "perEventBtn", structure: "per_event" },
-            { target: "revenueShareBtn", structure: "revenue_share" }
+            { target: "revenueShareBtn", structure: "revenue_share" },
+            { target: "minusFeeBtn", structure: "minus_fee" }
         ]
 
         buttons.forEach(({ target, structure }) => {
             const btn = this[`has${target.charAt(0).toUpperCase() + target.slice(1)}Target`] ? this[`${target}Target`] : null
             if (btn) {
                 btn.className = btn.className.replace(/bg-pink-500|bg-white|text-white|text-gray-700|border-pink-500|border-gray-300|hover:border-pink-400/g, '').trim()
-                if (this.currentStructure === structure) {
+                if (this.currentCard === structure) {
                     btn.classList.add(...activeClasses.split(' '))
                 } else {
                     btn.classList.add(...inactiveClasses.split(' '))
@@ -532,6 +564,13 @@ export default class extends Controller {
 
         if (this.hasFlatFeeTicketRevenueHintTarget) {
             this.flatFeeTicketRevenueHintTarget.classList.toggle("hidden", !isTicketRevenue)
+        }
+        // Its own card answers which way the money goes, so the question goes.
+        if (this.hasFlatFeeDirectionRowTarget) {
+            this.flatFeeDirectionRowTarget.classList.toggle("hidden", isTicketRevenue)
+        }
+        if (this.hasFlatFeeTitleTarget) {
+            this.flatFeeTitleTarget.textContent = isTicketRevenue ? "Tickets Minus Fee Details" : "Flat Fee Details"
         }
         if (this.hasFlatFeeBasisConfigTarget) {
             this.flatFeeBasisConfigTarget.classList.toggle("hidden", !isTicketRevenue)

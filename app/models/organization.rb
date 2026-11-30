@@ -442,6 +442,13 @@ class Organization < ApplicationRecord
       subscription_status.in?(%w[active trialing past_due]) || (subscription_canceled_at.present? && subscription_canceled_at >= first)
   end
 
+  # Ticketing is enabled: the organization has it and its box office is on.
+  # What a contract goes by when it offers "On CocoScout" (Tim, 2026-11-30:
+  # a contract never switches the box office on by itself).
+  def ticketing_enabled?
+    feature_available?(:ticketing) && ticketing_profile&.enabled? == true
+  end
+
   # Whether a given feature (symbol from PAID_FEATURES, or any free feature) is
   # available to this org. Free features and courses are always available.
   def feature_available?(feature)

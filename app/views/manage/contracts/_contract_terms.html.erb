@@ -74,7 +74,13 @@
                 <% end %>
               </ul>
             <% else %>
-              <p class="text-sm text-amber-600">We sell the tickets, but no ticket tiers are set yet.</p>
+              <%# Only a gap when the nights are on CocoScout: sold somewhere
+                  else, the contract carries no tiers (the Tickets step). %>
+              <% if contract.cocoscout_ticketing_mode == "none" %>
+                <p class="text-sm text-gray-600">We sell the tickets somewhere else.</p>
+              <% else %>
+                <p class="text-sm text-amber-600">On CocoScout, with no ticket tiers entered yet.</p>
+              <% end %>
             <% end %>
             <% discounts.each do |discount| %>
               <p class="text-sm text-gray-600 mt-2">

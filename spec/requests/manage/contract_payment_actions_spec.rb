@@ -380,6 +380,7 @@ RSpec.describe "Manage contract payment actions", type: :request do
 
     it "saves the per-contract choice from the Financials step" do
       contract = create(:contract, organization: org, contractor_name: "Lighting Co", status: "draft")
+      answer_tickets(contract) # Financials comes after the Tickets step
 
       post manage_payments_contract_wizard_path(contract), params: {
         payment_structure: "flat_fee",

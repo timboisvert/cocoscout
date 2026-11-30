@@ -1,7 +1,7 @@
 <% content_for :title, "Create Contract - #{local_assigns[:step_name] || 'Setup'}" %>
 
 <div class="w-full mb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [
@@ -12,10 +12,10 @@
   } %>
 
   <%
-    # Settlement-first flow. Schedule merges bookings + preview (internal steps 2 &
-    # 3 both read as "Schedule"); Financials comes before everything downstream;
-    # Ticketing only appears once we're the ones selling; e-sign contracts skip the
-    # Documents (upload) step since they generate their PDF.
+    # The schedule, then Tickets (where people get tickets for these nights:
+    # every contract passes through it, and its answer decides which deals
+    # Financials offers), then the money. E-sign contracts skip the Documents
+    # (upload) step since they generate their PDF.
     persisted = defined?(@contract) && @contract.persisted?
     esign = persisted && @contract.signing_mode_esign?
     # The data-collection steps, in order.
@@ -25,9 +25,9 @@
       # Who's on the contract (its own step, after About: Tim, 2026-10-16); 12 is its own number, placed here.
       { num: 12, name: "People", path: persisted ? manage_people_contract_wizard_path(@contract) : nil },
       { num: 2, name: "Schedule", path: persisted ? manage_bookings_contract_wizard_path(@contract) : nil },
+      { num: 3, name: "Tickets", path: persisted ? manage_tickets_contract_wizard_path(@contract) : nil },
       { num: 4, name: "Financials", path: persisted ? manage_payments_contract_wizard_path(@contract) : nil }
     ]
-    data_steps << { num: 5, name: "Ticketing", path: manage_ticketing_contract_wizard_path(@contract) } if persisted && @contract.org_sells_tickets?
     data_steps << { num: 6, name: "Services", path: persisted ? manage_tech_contract_wizard_path(@contract) : nil }
     data_steps << { num: 7, name: "Documents", path: persisted ? manage_documents_contract_wizard_path(@contract) : nil } unless esign
     data_steps << { num: 8, name: esign ? "Review" : "Review", path: persisted ? manage_review_contract_wizard_path(@contract) : nil }
@@ -44,8 +44,8 @@
       ]
       current_index = { 9 => 1, 10 => 2, 11 => 3 }[@step] || 0
     else
-      # Data phase: the collection steps, expanded. (Normalize schedule-preview 3→2.)
-      current_step = @step == 3 ? 2 : @step
+      # Data phase: the collection steps, expanded.
+      current_step = @step
       wizard_steps = data_steps
       current_index = wizard_steps.index { |s| s[:num] == current_step } || 0
     end

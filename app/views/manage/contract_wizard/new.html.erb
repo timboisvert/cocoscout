@@ -14,9 +14,9 @@
 
   <%# The same frame as every later step: the step bar, then one full-width
       card with the step's heading (Tim, 2026-11-18). The bar is the short
-      list; Ticketing and Documents join it once the contract calls for them. %>
+      list; Documents joins it once the contract calls for it. %>
   <%= render "shared/wizard_steps", current_index: 0,
-        steps: %w[About People Schedule Financials Services Review].map { |name| { name: name } } %>
+        steps: %w[About People Schedule Tickets Financials Services Review].map { |name| { name: name } } %>
 
   <div class="w-full">
     <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-8">

@@ -1199,6 +1199,7 @@ class Contract < ApplicationRecord
     update_draft_step(:payment_structure, amend["payment_structure"]) if amend.key?("payment_structure")
     update_draft_step(:payment_config, amend["payment_config"]) if amend.key?("payment_config")
     update_draft_step(:ticketing, amend["ticketing"]) if amend.key?("ticketing")
+    update!(shares_ticket_sales: amend["shares_ticket_sales"]) if amend.key?("shares_ticket_sales")
     if amend.key?("services")
       # The shifts the manager agreed come off with the services they were
       # for (ContractServiceStaffImpact), read before the services change.
@@ -2325,10 +2326,49 @@ class Contract < ApplicationRecord
   COCOSCOUT_TICKETING_MODES = %w[on_sale setup_only none].freeze
 
   def cocoscout_ticketing_mode
-    mode = draft_ticketing["cocoscout"].to_s
-    return mode if COCOSCOUT_TICKETING_MODES.include?(mode)
+    ContractTicketsAnswer.mode_of(draft_ticketing)
+  end
 
-    ActiveModel::Type::Boolean.new.cast(draft_ticketing["list_on_cocoscout"]) ? "setup_only" : "none"
+  # The Tickets step's one answer, "Where do people get tickets for these
+  # nights?", read out of what the contract stores (ContractTicketsAnswer):
+  # on CocoScout, sold somewhere else by us, sold by the contractor, or no
+  # tickets. Not answered on a brand-new draft.
+  def tickets_answer
+    ContractTicketsAnswer.read(who: tickets_seller, answered: tickets_answered?, ticketing: draft_ticketing,
+                               contractor_url: draft_payment_config["contractor_tickets_url"], organization: organization)
+  end
+
+  # A contract that has taken effect has an answer, whatever it stored. A
+  # draft has one once the step was saved; a draft from before the step
+  # (we sell, and where was never said) has to pass through it.
+  def tickets_answered?
+    return true unless status_draft?
+    return false unless draft_payment_config.key?("who_sells_tickets")
+
+    tickets_seller != "org" || draft_ticketing.key?("cocoscout") || draft_ticketing.key?("list_on_cocoscout")
+  end
+
+  # Who sells, as the Tickets step stored it: an explicit "no tickets" (the
+  # key present and empty) stays no tickets. who_sells_tickets fills an
+  # empty answer from the deal, for contracts from before the question
+  # existed; those have no key at all, and still read through it.
+  def tickets_seller
+    config = draft_payment_config
+    config.key?("who_sells_tickets") ? config["who_sells_tickets"].presence : who_sells_tickets
+  end
+
+  # Why the deal no longer fits the Tickets answer, or nil when it does. A
+  # split needs tickets, tickets minus our fee needs us selling them, and a
+  # deal saved before the seller changed has its payments facing the wrong
+  # way until Financials is saved again ("deal_needs_review").
+  def deal_tickets_problem(config: draft_payment_config, structure: draft_payment_structure, who: tickets_seller)
+    if structure == "revenue_share" && who.blank?
+      "A revenue share needs tickets, and this contract has none. Choose how the money works again."
+    elsif structure == "flat_fee" && config["flat_fee_direction"] == "ticket_revenue_minus_fee" && who != "org"
+      "Tickets minus our fee only works when we sell the tickets. Choose how the money works again."
+    elsif config["deal_needs_review"]
+      "The Tickets answer changed after the deal was saved. Save Financials again so its payments follow."
+    end
   end
 
   # Where tickets are sold when they aren't on CocoScout: the step's link when

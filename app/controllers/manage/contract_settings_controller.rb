@@ -5,7 +5,7 @@ module Manage
   # as a tab, so only the section you're looking at loads its data and a link
   # can point straight at it.
   class ContractSettingsController < Manage::ManageController
-    SECTIONS = %w[payments invoices services templates signing notifications].freeze
+    SECTIONS = %w[payments invoices services ticketing templates signing notifications].freeze
     DEFAULT_SECTION = "payments"
 
     before_action :set_section, only: %i[show]
@@ -19,6 +19,8 @@ module Manage
         @invoice_details = Hash(Current.organization.invoice_details)
       when "services"
         @services = Current.organization.house_services.ordered.includes(:house_roles)
+      when "ticketing"
+        @ticketing_enabled = Current.organization.ticketing_enabled?
       when "templates"
         @contract_templates = Current.organization.contract_templates.order(:name)
       when "signing"
@@ -68,6 +70,20 @@ module Manage
 
       Current.organization.update!(signature_expiry_days: days)
       redirect_to section_path("signing"), notice: "Contracts now expire #{days} days after they're sent."
+    end
+
+    # Whether a contract that includes CocoScout Ticketing has to carry its
+    # tickets before the Tickets step continues. Only an organization with
+    # ticketing enabled has the setting to change.
+    def update_ticketing
+      unless Current.organization.ticketing_enabled?
+        redirect_to section_path("ticketing"), alert: "Ticketing isn't enabled for #{Current.organization.name}." and return
+      end
+
+      required = params[:contracts_require_tickets] == "1"
+      Current.organization.update!(contracts_require_tickets: required)
+      redirect_to section_path("ticketing"),
+                  notice: required ? "Contracts now need their tickets entered." : "Contracts can now be written before their tickets are entered."
     end
 
     # Which of the organization's services contracts offer, with each one's

@@ -91,7 +91,7 @@
             </li>
           <% end %>
         </ul>
-        <p class="mt-3 text-xs text-gray-500">On the contract the moment it's activated. They see <%= @contract.production_name.presence || "the production" %>'s dates, ticket sales and what the contract pays on their own My pages; nothing of yours, and nothing they can change.</p>
+        <p class="mt-3 text-xs text-gray-500">On the contract the moment it's activated. They see <%= @contract.production_name.presence || "the production" %>'s dates<%= @contract.tickets_answer.cocoscout? && @contract.shares_ticket_sales? ? ", ticket sales," : "" %> and what the contract pays on their own My pages; nothing of yours, and nothing they can change.</p>
       <% else %>
         <p class="text-sm text-gray-500">Nobody on it yet besides <%= @contract.contractor_name %>.</p>
       <% end %>
@@ -147,6 +147,64 @@
       <% end %>
     </div>
 
+    <%# Tickets — the Tickets step's one answer, and what it carries %>
+    <% answer = @contract.tickets_answer %>
+    <% contractor = @contract.contractor_name.presence || "The contractor" %>
+    <div class="border border-gray-200 rounded-lg p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-medium text-gray-900">Tickets</h3>
+        <%= link_to manage_tickets_contract_wizard_path(@contract), class: "text-sm text-pink-600 hover:text-pink-700" do %>
+          Edit
+        <% end %>
+      </div>
+      <p class="text-sm text-gray-700">
+        <% site = (TicketLink.recognize(answer.url) if answer.url) %>
+        <% case answer.answer %>
+        <% when "cocoscout" %>
+          <% if answer.tiers.empty? %>
+            <span class="font-medium text-pink-700">On CocoScout:</span> the tickets are still to be entered in Ticketing, so nothing is on sale yet.
+          <% elsif @contract.cocoscout_ticketing_mode == "on_sale" %>
+            <span class="font-medium text-pink-700">On CocoScout:</span> these nights go on sale when the contract takes effect.
+          <% else %>
+            <span class="font-medium text-pink-700">On CocoScout, sales closed:</span> everything is set up in Ticketing, and you turn the production on.
+          <% end %>
+        <% when "elsewhere" %>
+          <span class="font-medium text-gray-900">We sell them somewhere else</span><% if site %>, on <%= link_to site[:name], site[:url], target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700" %><% end %>.
+        <% when "contractor" %>
+          <span class="font-medium text-gray-900"><%= contractor %> sells them</span><% if site %>, on <%= link_to site[:name], site[:url], target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700" %><% end %>.
+        <% when "none" %>
+          <span class="font-medium text-gray-900">No tickets.</span> These nights aren't ticketed.
+        <% else %>
+          <span class="text-amber-600">Where people get tickets hasn't been chosen yet.</span>
+        <% end %>
+      </p>
+      <% if answer.cocoscout? %>
+        <% if answer.tiers.any? %>
+          <ul class="mt-3 space-y-1 text-sm text-gray-700">
+            <% answer.tiers.each do |tier| %>
+              <li class="flex items-center justify-between">
+                <span><%= tier["name"] %><% if tier["quantity"].present? %> <span class="text-gray-500">· <%= tier["quantity"] %> seats</span><% end %></span>
+                <span class="font-medium"><%= number_to_currency(tier["price"]) %></span>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+        <% answer.discounts.each do |discount| %>
+          <p class="text-sm text-gray-600 mt-2">
+            Discount <span class="font-medium"><%= discount["code"] %></span>:
+            <%= discount["amount_type"] == "percent" ? "#{discount["amount"]}% off" : "#{number_to_currency(discount["amount"])} off" %>
+            <%= discount["applies_to"] == "specific" ? "(#{(discount["tier_names"] || []).join(", ")})" : "(all tickets)" %>
+          </p>
+        <% end %>
+        <% people = @contract.draft_people.filter_map { |member| member["name"].presence } %>
+        <% who = people.any? ? people.to_sentence : "The people on this contract" %>
+        <p class="mt-3 pt-3 border-t border-gray-100 text-sm text-gray-700">
+          <%= who %> <%= @contract.shares_ticket_sales? ? "can see how tickets are selling." : "can't see how tickets are selling." %>
+          Comps for the people on this contract: <%= @contract_comps_words %>.
+        </p>
+      <% end %>
+    </div>
+
     <%# The deal — every term set on Financials, so nothing needs a click back %>
     <div class="border border-gray-200 rounded-lg p-4">
       <div class="flex items-center justify-between mb-3">
@@ -156,7 +214,8 @@
         <% end %>
       </div>
       <dl class="space-y-2 text-sm">
-        <% @contract.deal_summary.each do |line| %>
+        <%# Who sells the tickets is the Tickets card's, just above. %>
+        <% @contract.deal_summary.reject { |line| line[:label] == "Who sells the tickets" }.each do |line| %>
           <div class="flex justify-between gap-4">
             <dt class="text-gray-500 flex-shrink-0"><%= line[:label] %></dt>
             <dd class="text-gray-900 text-right"><%= line[:value] %></dd>
@@ -206,52 +265,6 @@
         <p class="text-sm text-gray-500">No payments scheduled</p>
       <% end %>
     </div>
-
-    <%# Ticketing — only when we're the ones selling %>
-    <% ticketing = @contract.draft_ticketing %>
-    <% tiers = ticketing["tiers"] || [] %>
-    <% discounts = Contract.ticketing_discounts(ticketing) %>
-    <% if @contract.org_sells_tickets? || tiers.any? || discounts.any? %>
-      <div class="border border-gray-200 rounded-lg p-4">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-medium text-gray-900">Ticketing</h3>
-          <%= link_to manage_ticketing_contract_wizard_path(@contract), class: "text-sm text-pink-600 hover:text-pink-700" do %>
-            Edit
-          <% end %>
-        </div>
-        <% if tiers.any? %>
-          <ul class="space-y-1 text-sm text-gray-700">
-            <% tiers.each do |tier| %>
-              <li class="flex items-center justify-between">
-                <span><%= tier["name"] %><% if tier["quantity"].present? %> <span class="text-gray-500">· <%= tier["quantity"] %> seats</span><% end %></span>
-                <span class="font-medium"><%= number_to_currency(tier["price"]) %></span>
-              </li>
-            <% end %>
-          </ul>
-        <% else %>
-          <p class="text-sm text-amber-600">No ticket tiers set yet.</p>
-        <% end %>
-        <% if @contract.org_sells_tickets? && Current.organization&.feature_available?(:ticketing) %>
-          <% mode = @contract.cocoscout_ticketing_mode %>
-          <p class="mt-2 text-sm text-gray-700">
-            <% if mode == "on_sale" %>
-              <span class="font-medium text-pink-700">On CocoScout:</span> these nights go on sale when the contract takes effect.
-            <% elsif mode == "setup_only" %>
-              <span class="font-medium text-gray-900">On CocoScout, sales closed:</span> set up in Ticketing; you turn the production on.
-            <% else %>
-              <span class="font-medium text-gray-900">Not on CocoScout</span><%= ": tickets at #{TicketLink.recognize(@contract.outside_tickets_url)&.dig(:name) || 'another site'}" if @contract.outside_tickets_url %>.
-            <% end %>
-          </p>
-        <% end %>
-        <% discounts.each do |discount| %>
-          <p class="text-sm text-gray-600 mt-2">
-            Discount <span class="font-medium"><%= discount["code"] %></span>:
-            <%= discount["amount_type"] == "percent" ? "#{discount["amount"]}% off" : "#{number_to_currency(discount["amount"])} off" %>
-            <%= discount["applies_to"] == "specific" ? "(#{(discount["tier_names"] || []).join(", ")})" : "(all tickets)" %>
-          </p>
-        <% end %>
-      </div>
-    <% end %>
 
     <%# Services %>
     <% services = @contract.draft_services %>

@@ -113,6 +113,7 @@ RSpec.describe "Contract wizard: People step", type: :request do
       { "person_id" => athena.id, "email" => "athena@example.com", "name" => "Athena Rae" },
       { "user_id" => 0, "name" => "Gone", "role" => "manager" }
     ]))
+    answer_tickets(contract.reload) # the Tickets step, which activation waits on
 
     expect { post manage_activate_contract_wizard_path(contract) }.to have_enqueued_mail(Manage::TeamMailer, :contract_invite).twice
     expect(TeamInvitation.find_by(email: "athena@example.com", contract: contract).person).to eq(athena)

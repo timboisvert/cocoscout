@@ -11,6 +11,14 @@ RSpec.describe "Financials step choice cards", type: :request do
 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
+  # Financials comes after the Tickets step: answered here as "we sell them
+  # somewhere else", which offers every deal. Merged into whatever config an
+  # example has set, just before the page is opened.
+  def get(path, **options)
+    answer_tickets(contract.reload, "elsewhere") if path == manage_payments_contract_wizard_path(contract) && !contract.reload.tickets_answered?
+    super
+  end
+
   it "renders the settings as radio cards rather than dropdowns" do
     get manage_payments_contract_wizard_path(contract)
 

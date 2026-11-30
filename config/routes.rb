@@ -2137,6 +2137,8 @@ Rails.application.routes.draw do
                                               as: "contract_settings_invoices"
     # Which of the organization's services contracts offer, and their terms.
     patch  "contracts/settings/services",     to: "contract_settings#update_services", as: "contract_settings_services"
+    # Whether a contract that includes CocoScout Ticketing must carry its tickets.
+    patch  "contracts/settings/ticketing",    to: "contract_settings#update_ticketing", as: "contract_settings_ticketing"
     # Contract-document templates. The list is the "Templates" tab of Contract
     # Settings (contract_settings#show); this owns the form pages + mutations.
     # Pathed under "contracts/templates" so it never collides with a contract :id.
@@ -2197,6 +2199,8 @@ Rails.application.routes.draw do
         get "amend/bookings", action: :amend_bookings, as: :amend_bookings
         post "amend/bookings", action: :save_amend_bookings, as: :save_amend_bookings
         get "amend/events", action: :amend_events, as: :amend_events
+        get "amend/tickets", action: :amend_tickets, as: :amend_tickets
+        post "amend/tickets", action: :save_amend_tickets, as: :save_amend_tickets
         get "amend/payments", action: :amend_payments, as: :amend_payments
         post "amend/payments", action: :save_amend_payments, as: :save_amend_payments
         # Financials' second screen: every date with its terms (Review the dates).
@@ -2252,6 +2256,9 @@ Rails.application.routes.draw do
     get   "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#review_dates", as: "review_dates_contract_wizard"
     patch "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#save_review_dates"
     post  "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#finish_review_dates"
+    get  "contracts/:contract_id/wizard/tickets", to: "contract_wizard#tickets", as: "tickets_contract_wizard"
+    post "contracts/:contract_id/wizard/tickets", to: "contract_wizard#save_tickets"
+    # The old Ticketing step's address: lands on Tickets.
     get  "contracts/:contract_id/wizard/ticketing", to: "contract_wizard#ticketing", as: "ticketing_contract_wizard"
     post "contracts/:contract_id/wizard/ticketing", to: "contract_wizard#save_ticketing"
     get  "contracts/:contract_id/wizard/tech", to: "contract_wizard#tech", as: "tech_contract_wizard"

@@ -1,10 +1,17 @@
-<%= render layout: "manage/contracts/amend_layout", locals: { step_name: "Financials", current: 3, width: "max-w-5xl" } do %>
-    <p class="text-gray-600 mb-6">Update the deal: who sells the tickets, how it settles, and every payment on this contract.</p>
+<%= render layout: "manage/contracts/amend_layout", locals: { step_name: "Financials", current: 4, width: "max-w-5xl" } do %>
+    <p class="text-gray-600 mb-6">Update the deal: how it settles, and every payment on this contract.</p>
+
+    <% if @deal_problem %>
+      <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><%= @deal_problem %></div>
+    <% end %>
 
     <%= render "manage/contracts/financials_fields",
           contract: @contract,
           form_url: save_amend_payments_manage_contract_path(@contract),
-          back_path: amend_events_manage_contract_path(@contract),
+          back_path: amend_tickets_manage_contract_path(@contract),
+          who_sells: @who_sells,
+          tickets_line: @tickets_answer.line(@contract.contractor_name),
+          tickets_path: amend_tickets_manage_contract_path(@contract),
           existing_payments: @existing_payments,
           existing_payment_structure: @existing_payment_structure,
           existing_payment_config: @existing_payment_config,

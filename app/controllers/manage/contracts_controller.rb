@@ -880,12 +880,55 @@ module Manage
       @all_events_after = build_unified_event_list(@remaining_rentals, @new_bookings, @locations_map, @spaces_map, @moves)
     end
 
-    # Step 3: The deal — the same Financials editor as the create wizard (who
-    # sells, settlement, the generated payment list, add-a-payment, how they may
+    # Step 3: Tickets — the same one question as a new contract's Tickets
+    # step (where people get tickets for these nights), before the money.
+    # Seeded from the contract as it stands, or from what's staged.
+    def amend_tickets
+      load_amend_tickets
+    end
+
+    def save_amend_tickets
+      answer = ContractTicketsAnswer.from_params(
+        answer: params[:tickets_answer], ticketing_json: params[:ticketing], open_sales: params[:open_sales],
+        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url]
+      )
+      if (problem = answer.problem(Current.organization))
+        load_amend_tickets(answer)
+        @tickets_problem = problem
+        flash.now[:alert] = problem
+        render :amend_tickets, status: :unprocessable_content
+        return
+      end
+
+      # Only what changed is staged, so an amendment that never touched the
+      # tickets doesn't read as one that did.
+      staged = @contract.amend_data
+      current = staged_tickets_answer
+      config = staged_amend_payment_config
+      if answer.who_sells != current.who_sells || answer.contractor_url != current.contractor_url
+        config = answer.merge_into(config)
+        # A different seller turns a split's payments the other way: the
+        # deal has to be saved again on Financials before this is applied.
+        config["deal_needs_review"] = true if answer.who_sells != current.who_sells
+        staged = staged.merge("payment_config" => config)
+      end
+      staged = staged.merge("ticketing" => answer.ticketing) unless same_tickets?(answer, current)
+      if answer.cocoscout?
+        shares = params[:shares_ticket_sales] != "0"
+        staged = shares == @contract.shares_ticket_sales ? staged.except("shares_ticket_sales") : staged.merge("shares_ticket_sales" => shares)
+      end
+      @contract.update_amend_data(staged)
+      redirect_to amend_payments_manage_contract_path(@contract)
+    end
+
+    # Step 4: The deal — the same Financials editor as the create wizard
+    # (settlement, the generated payment list, add-a-payment, how they may
     # pay us). Seeded from the contract's current config and payments (or the
     # staged edits if you've been here before), applied on Confirm.
     def amend_payments
       @amend_data = @contract.amend_data
+      @tickets_answer = staged_tickets_answer
+      @who_sells = @tickets_answer.who_sells.to_s
 
       @existing_payment_structure = @amend_data["payment_structure"].presence || @contract.draft_payment_structure
       @existing_payment_config = @amend_data["payment_config"].presence || @contract.draft_payment_config
@@ -893,6 +936,9 @@ module Manage
 
       offline = Array(@existing_payment_config["accepted_payment_methods"]) - [ "online" ]
       @offline_payment_methods = offline.presence || @contract.offline_payment_methods
+
+      @deal_problem = @contract.deal_tickets_problem(config: @existing_payment_config, structure: @existing_payment_structure,
+                                                     who: @tickets_answer.who_sells)
 
       # The per-event count reflects the schedule after this amendment's add/removes.
       @bookings = effective_amend_bookings
@@ -904,9 +950,16 @@ module Manage
       payment_structure = params[:payment_structure].presence || "flat_fee"
       payment_config = params[:payment_config].present? ? JSON.parse(params[:payment_config]) : {}
 
-      # Who sells is its own question; settlement basis derives from the structure.
-      who_sells = params[:who_sells_tickets].presence
-      payment_config["who_sells_tickets"] = who_sells.in?(%w[org contractor]) ? who_sells : nil
+      # Who sells the tickets, and their link, are the Tickets step's: kept
+      # as it left them, whatever this form sent. A split needs tickets, and
+      # tickets minus our fee needs us selling them.
+      tickets = staged_tickets_answer
+      payment_config.delete("deal_needs_review") # saving the deal is what settles it
+      payment_config["who_sells_tickets"] = tickets.who_sells
+      payment_config["contractor_tickets_url"] = tickets.contractor_url
+      if (problem = @contract.deal_tickets_problem(config: payment_config, structure: payment_structure, who: tickets.who_sells))
+        return redirect_to(amend_payments_manage_contract_path(@contract), alert: problem)
+      end
       payment_config["settlement_basis"] = settlement_basis_for(payment_structure, payment_config)
 
       # How they may pay us — online always, plus whatever offline methods are ticked.
@@ -972,12 +1025,12 @@ module Manage
       redirect_to amend_ticketing_tech_manage_contract_path(@contract)
     end
 
-    # Step 4: Amend the production name, ticketing, and services. Ticketing is
-    # plain config on draft_data; services are catalog line items that become
-    # billable payments, reconciled on apply. Staged in amend_data.
+    # Step 5: Services — catalog line items that become billable payments,
+    # reconciled on apply. Staged in amend_data. (The address still says
+    # ticketing_tech: tickets used to share this step, and have their own
+    # now, amend_tickets.)
     def amend_ticketing_tech
       @amend_data = @contract.amend_data
-      @ticketing = @amend_data["ticketing"] || @contract.draft_ticketing
       @service_options = Current.organization.house_services.offered_on_contracts.ordered.includes(:house_roles)
       @existing_services = @amend_data["services"] || @contract.draft_services
       # The contract's live dates as amended so far: surviving rentals plus any
@@ -990,18 +1043,13 @@ module Manage
     end
 
     def save_amend_ticketing_tech
-      ticketing_data = params[:ticketing].present? ? (JSON.parse(params[:ticketing]) rescue {}) : {}
-
       # Same parser as the wizard — this path used to hand-roll the hash and
       # silently dropped the settlement choice on every amendment.
       # Settled dates aren't posted (they're locked); they keep what they had.
       services = ContractServicesChange.new(@contract).merge(Contract.normalize_service_rows(params[:services]))
 
       existing_amend = @contract.amend_data
-      @contract.update_amend_data(existing_amend.merge(
-        "ticketing" => ticketing_data,
-        "services" => services
-      ))
+      @contract.update_amend_data(existing_amend.merge("services" => services))
 
       redirect_to amend_review_manage_contract_path(@contract)
     end
@@ -1039,7 +1087,14 @@ module Manage
 
       # Ticketing & services: staged values (present only if the user visited that
       # step), compared against the contract's current values for the summary.
-      @ticketing_changed = @amend_data.key?("ticketing") && @amend_data["ticketing"] != @contract.draft_ticketing
+      @ticketing_changed = (@amend_data.key?("ticketing") && @amend_data["ticketing"] != @contract.draft_ticketing) ||
+                           (@amend_data.key?("shares_ticket_sales") && @amend_data["shares_ticket_sales"] != @contract.shares_ticket_sales) ||
+                           staged_tickets_answer.answer != @contract.tickets_answer.answer
+      @tickets_answer = staged_tickets_answer
+      @tickets_shares = @amend_data.key?("shares_ticket_sales") ? @amend_data["shares_ticket_sales"] : @contract.shares_ticket_sales
+      @deal_problem = @contract.deal_tickets_problem(config: staged_amend_payment_config,
+                                                     structure: @amend_data["payment_structure"].presence || @contract.draft_payment_structure,
+                                                     who: @tickets_answer.who_sells)
       @services_changed = @amend_data.key?("services") && @amend_data["services"] != @contract.draft_services
       @new_ticketing = @amend_data["ticketing"] if @ticketing_changed
       @new_services = @amend_data["services"] if @services_changed
@@ -1071,6 +1126,12 @@ module Manage
       end
 
       @amend_data = @contract.amend_data
+      # A deal that no longer fits the Tickets answer goes back to Financials.
+      problem = @contract.deal_tickets_problem(config: staged_amend_payment_config,
+                                               structure: @amend_data["payment_structure"].presence || @contract.draft_payment_structure,
+                                               who: staged_tickets_answer.who_sells)
+      return redirect_to(amend_payments_manage_contract_path(@contract), alert: problem) if problem
+
       # The shifts the manager has just agreed come off the schedule ride with
       # the amendment, so they go when it takes effect: now, or once it's signed.
       if @amend_data.key?("services")
@@ -1399,6 +1460,41 @@ module Manage
         line, sub = view.date_terms_words(type, staged[key] || {})
         { at: Time.zone.parse(key), kind: EventTypes.labels[type] || type.titleize, line: line, sub: sub, note: staged.dig(key, "note") }
       end.sort_by { |c| c[:at] }
+    end
+
+    # The deal config as this amendment has it so far: staged, else the
+    # contract's own.
+    def staged_amend_payment_config
+      @contract.amend_data["payment_config"].presence || @contract.draft_payment_config
+    end
+
+    # The Tickets answer as this amendment has it so far. A contract that
+    # has taken effect always has one (older ones through who_sells_tickets'
+    # own fallback), so it reads as answered.
+    def staged_tickets_answer
+      config = staged_amend_payment_config
+      who = config.key?("who_sells_tickets") ? config["who_sells_tickets"].presence : @contract.who_sells_tickets
+      ContractTicketsAnswer.read(who: who, answered: true, ticketing: @contract.amend_data["ticketing"] || @contract.draft_ticketing,
+                                 contractor_url: config["contractor_tickets_url"], organization: Current.organization)
+    end
+
+    def same_tickets?(a, b)
+      a.answer == b.answer && a.url == b.url && a.tiers == b.tiers && a.discounts == b.discounts &&
+        a.ticketing["cocoscout"] == b.ticketing["cocoscout"]
+    end
+
+    # Everything the amend flow's Tickets screen shows; answer is what was
+    # just sent when the step is shown again with a problem.
+    def load_amend_tickets(answer = nil)
+      @tickets = answer || staged_tickets_answer
+      @offered = ContractTicketsAnswer.offered(Current.organization)
+      staged = @contract.amend_data
+      @shares_ticket_sales = if params.key?(:shares_ticket_sales) then params[:shares_ticket_sales] != "0"
+      elsif staged.key?("shares_ticket_sales") then staged["shares_ticket_sales"]
+      else @contract.shares_ticket_sales
+      end
+      @tiers_required = Current.organization.contracts_require_tickets?
+      @contract_comps_words = ContractTicketsAnswer.contract_comps_words(Current.organization)
     end
 
     def effective_amend_bookings

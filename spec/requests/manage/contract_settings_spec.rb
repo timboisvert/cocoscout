@@ -37,6 +37,40 @@ RSpec.describe "Manage::ContractSettings", type: :request do
     expect(response).to redirect_to(manage_contract_settings_section_path(section: "payments"))
   end
 
+  # Tim, 2026-11-30: whether ticketing is enabled for the organization (its
+  # box office is on), and, when it is, whether a contract that includes
+  # CocoScout Ticketing has to carry its tickets.
+  describe "ticketing" do
+    it "says ticketing isn't enabled, with no setting, while the box office is off" do
+      get manage_contract_settings_section_path(section: "ticketing")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Ticketing isn't enabled for #{ERB::Util.html_escape(org.name)}.", "Enable ticketing",
+                                       manage_ticketing_settings_section_path(section: "box_office"))
+      expect(response.body).not_to include("contracts_require_tickets")
+
+      # ...and the setting can't be changed from a stale page.
+      patch manage_contract_settings_ticketing_path, params: { contracts_require_tickets: "0" }
+      expect(org.reload.contracts_require_tickets).to be(true)
+    end
+
+    it "says ticketing is enabled, and saves whether contracts need their tickets entered" do
+      enable_ticketing(org)
+      get manage_contract_settings_section_path(section: "ticketing")
+
+      expect(response.body).to include("Ticketing is enabled for #{ERB::Util.html_escape(org.name)}.",
+                                       "Require tickets to be entered when a contract includes CocoScout Ticketing")
+      expect(response.body).to match(/name="contracts_require_tickets"[^>]*checked/) # on to start
+
+      patch manage_contract_settings_ticketing_path, params: { contracts_require_tickets: "0" }
+      expect(response).to redirect_to(manage_contract_settings_section_path(section: "ticketing"))
+      expect(org.reload.contracts_require_tickets).to be(false)
+
+      patch manage_contract_settings_ticketing_path, params: { contracts_require_tickets: "1" }
+      expect(org.reload.contracts_require_tickets).to be(true)
+    end
+  end
+
   describe "invoices" do
     it "shows the next number and what invoices will say, falling back to what CocoScout knows" do
       org.update!(name: "Stars & Garters")

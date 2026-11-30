@@ -1,0 +1,57 @@
+<%# Contract Settings → Ticketing (Tim, 2026-11-30): whether ticketing is
+    enabled for the organization (its box office is on), and, when it is,
+    whether a contract that includes CocoScout Ticketing has to carry its
+    tickets before the Tickets step continues. Ticketing itself is enabled
+    in Ticketing's own settings, never here. %>
+<% organization = Current.organization %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+  <div class="px-6 py-4 border-b border-gray-200">
+    <h2 class="text-lg font-semibold text-gray-900">Tickets on contracts</h2>
+    <p class="text-sm text-gray-600 mt-1">
+      <% if @ticketing_enabled %>
+        A contract's Tickets step can put its nights on sale on CocoScout. This is where you choose what that step requires.
+      <% else %>
+        A contract's Tickets step records where people get tickets for its nights.
+      <% end %>
+    </p>
+  </div>
+
+  <% if @ticketing_enabled %>
+    <%= form_with url: manage_contract_settings_ticketing_path, method: :patch, class: "px-6 py-5" do %>
+      <div class="flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 max-w-2xl">
+        <%= icon("check-circle", class: "w-5 h-5 text-green-600 flex-shrink-0") %>
+        <div class="text-sm">
+          <p class="font-medium text-gray-900">Ticketing is enabled for <%= organization.name %>.</p>
+          <p class="text-gray-600 mt-0.5">
+            A contract can sell its nights on CocoScout.
+            <%= link_to "Open Ticketing", manage_ticketing_path, class: "text-pink-600 underline hover:text-pink-700" %>
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-start gap-3 max-w-2xl">
+        <%= render "shared/toggle_switch", name: "contracts_require_tickets", checked: organization.contracts_require_tickets?,
+              hidden_false: true, id: "contracts_require_tickets",
+              aria_label: "Require tickets to be entered when a contract includes CocoScout Ticketing" %>
+        <label for="contracts_require_tickets" class="min-w-0 cursor-pointer">
+          <span class="block text-sm font-medium text-gray-900">Require tickets to be entered when a contract includes CocoScout Ticketing</span>
+          <span class="block text-xs text-gray-600 mt-0.5">The Tickets step won't continue until at least one ticket tier is entered. Turn this off to write the contract first and enter the tickets later in Ticketing.</span>
+        </label>
+      </div>
+
+      <div class="mt-6">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  <% else %>
+    <div class="px-6 py-5">
+      <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 max-w-2xl text-sm">
+        <p class="font-medium text-gray-900">Ticketing isn't enabled for <%= organization.name %>.</p>
+        <p class="text-gray-600 mt-0.5">
+          A contract can't sell its nights on CocoScout until it is. It can still record that tickets are sold somewhere else, or that the contractor sells them.
+          <%= link_to "Enable ticketing", manage_ticketing_settings_section_path(section: "box_office"), class: "text-pink-600 underline hover:text-pink-700" %>
+        </p>
+      </div>
+    </div>
+  <% end %>
+</div>

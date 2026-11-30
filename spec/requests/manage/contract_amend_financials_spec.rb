@@ -18,17 +18,21 @@ RSpec.describe "Manage::Contracts amend financials & conflicts", type: :request 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
   describe "the Financials step" do
-    it "renders the shared who-sells / settlement editor" do
+    it "renders the shared settlement editor, with the Tickets answer as one line" do
       get amend_payments_manage_contract_path(contract)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Who sells the tickets?")
+      # Who sells is the Tickets step's question, the step before this one.
+      expect(response.body).not_to include("Who sells the tickets?")
+      expect(response.body).to include("Tickets:</span>", %(href="#{amend_tickets_manage_contract_path(contract)}"))
       expect(response.body).to include("How does the money work?")
     end
 
     it "stages the deal config and payment list into amend_data" do
+      post save_amend_tickets_manage_contract_path(contract), params: { tickets_answer: "contractor" }
+      expect(response).to redirect_to(amend_payments_manage_contract_path(contract))
+
       post save_amend_payments_manage_contract_path(contract), params: {
-        who_sells_tickets: "contractor",
         payment_structure: "revenue_share",
         payment_config: { "revenue_our_share" => 30, "revenue_their_share" => 70, "revenue_settlement" => "monthly" }.to_json,
         payments: [ { "description" => "Revenue Share Settlement", "amount" => 0, "amount_tbd" => true } ].to_json,

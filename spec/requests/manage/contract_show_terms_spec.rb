@@ -113,6 +113,6 @@ RSpec.describe "Manage::Contracts show — Contract Terms", type: :request do
     expect(body).to include("2 events · 4 hrs × $30.00/hr")
     expect(body).to include("taken out of their payout")
     # We sell but set no tiers yet — the panel says so instead of hiding it.
-    expect(body).to include("no ticket tiers are set yet")
+    expect(body).to include("We sell the tickets somewhere else.")
   end
 end

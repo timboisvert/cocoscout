@@ -11,13 +11,15 @@ RSpec.describe "Manage::ContractWizard payments (v2 direction)", type: :request 
 
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
+  # Who sells is the Tickets step's answer, given before Financials: "org"
+  # here is "we sell them somewhere else", nil is "no tickets".
   def save_payments(structure:, config:, who_sells: nil, payments: [ { "amount" => 100, "direction" => "incoming" } ])
+    answer_tickets(contract, { "org" => "elsewhere", "contractor" => "contractor" }.fetch(who_sells, "none"))
     post manage_payments_contract_wizard_path(contract), params: {
       payments: payments.to_json,
       payment_structure: structure,
-      payment_config: config.to_json,
-      who_sells_tickets: who_sells
-    }.compact
+      payment_config: config.to_json
+    }
     contract.reload
   end
 
@@ -28,20 +30,40 @@ RSpec.describe "Manage::ContractWizard payments (v2 direction)", type: :request 
     expect(contract.draft_payments.map { |p| p["direction"] }).to all(eq("outgoing"))
   end
 
-  it "keeps where they sell only when they sell, and asks for it only then" do
+  it "keeps who sells, and their link, as the Tickets step left them, whatever the form sends" do
+    answer_tickets(contract, "contractor", url: "https://www.eventbrite.com/e/123")
     post manage_payments_contract_wizard_path(contract), params: { payments: [].to_json, payment_structure: "flat_fee", payment_config: {}.to_json,
-                                                                  who_sells_tickets: "contractor", contractor_tickets_url: "https://www.eventbrite.com/e/123" }
-    expect(contract.reload.draft_payment_config["contractor_tickets_url"]).to eq("https://www.eventbrite.com/e/123")
+                                                                  who_sells_tickets: "org", contractor_tickets_url: "https://example.com/other" }
+    config = contract.reload.draft_payment_config
+    expect(config.values_at("who_sells_tickets", "contractor_tickets_url")).to eq([ "contractor", "https://www.eventbrite.com/e/123" ])
+  end
 
+  it "turns away a deal that doesn't fit the Tickets answer" do
+    # A split with no tickets.
+    answer_tickets(contract, "none")
+    post manage_payments_contract_wizard_path(contract), params: { payments: [].to_json, payment_structure: "revenue_share", payment_config: {}.to_json }
+    expect(response).to redirect_to(manage_payments_contract_wizard_path(contract))
+    expect(flash[:alert]).to include("A revenue share needs tickets")
+    expect(contract.reload.draft_data).not_to have_key("payment_structure")
+
+    # Tickets minus our fee when the contractor sells them.
+    answer_tickets(contract, "contractor")
+    post manage_payments_contract_wizard_path(contract),
+         params: { payments: [].to_json, payment_structure: "flat_fee", payment_config: { "flat_fee_direction" => "ticket_revenue_minus_fee" }.to_json }
+    expect(flash[:alert]).to include("only works when we sell the tickets")
+  end
+
+  it "offers Tickets Minus Fee as its own card only when we sell the tickets" do
+    answer_tickets(contract, "elsewhere")
     get manage_payments_contract_wizard_path(contract)
-    expect(response.body).to match(/<div class="mt-3 " data-contract-payments-target="theySellLink">/)
+    expect(response.body).to include(%(data-structure="minus_fee"), "Tickets Minus Fee")
+    # ...and the flat fee's own question is the two plain directions.
+    expect(response.body).not_to include(%(name="flat_fee_direction_choice" value="ticket_revenue_minus_fee"))
 
-    post manage_payments_contract_wizard_path(contract), params: { payments: [].to_json, payment_structure: "flat_fee", payment_config: {}.to_json,
-                                                                  who_sells_tickets: "org", contractor_tickets_url: "https://www.eventbrite.com/e/123" }
-    expect(contract.reload.draft_payment_config["contractor_tickets_url"]).to be_nil
-
+    answer_tickets(contract, "contractor")
     get manage_payments_contract_wizard_path(contract)
-    expect(response.body).to include(%(<div class="mt-3 hidden" data-contract-payments-target="theySellLink">))
+    expect(response.body).not_to include(%(data-structure="minus_fee"))
+    expect(response.body).to include("reports the sales for each date, and pays us our share")
   end
 
   it "Case 2 — revenue share, they sell → payments stamped incoming" do
@@ -50,7 +72,7 @@ RSpec.describe "Manage::ContractWizard payments (v2 direction)", type: :request 
   end
 
   it "Case 3 — flat fee minus ticket revenue → outgoing" do
-    save_payments(structure: "flat_fee",
+    save_payments(who_sells: "org", structure: "flat_fee",
                   config: { "flat_fee_direction" => "ticket_revenue_minus_fee", "flat_fee_amount" => 500 },
                   payments: [ { "amount" => 0, "amount_tbd" => true, "direction" => "incoming" } ])
     expect(contract.draft_payment_config["settlement_basis"]).to eq("revenue_minus_fee")
