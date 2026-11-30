@@ -5,7 +5,8 @@
 # on sale, each with its time, its short key (dec-12, as short links and
 # data-date write it), and whether it's sold out. Served public and
 # CORS-open at /tickets/embed/:org/:event.json, so it carries nothing a
-# ticket page doesn't already show: no prices, no seat counts, no buyers.
+# ticket page doesn't already show: no prices, no seat counts, no buyers,
+# and the page colors the in-page widgets start from.
 #
 # event is the show's page address (its production's ticket page key) or
 # one date's address (a listing slug), which then comes back as selected.
@@ -54,7 +55,9 @@ class TicketEmbedFeed
         page: production.ticket_page_key,
         selected: chosen&.slug,
         count: listings.size,
-        colors: { button: colors.button, button_text: colors.button_ink },
+        # The page colors from the settings: the widgets start from them
+        # (the button always; the rest once the organization sets any).
+        colors: colors.to_h.merge(button_text: colors.button_ink, standard: colors.standard?),
         dates: listings.first(MAX_DATES).map { |listing| date(listing) }
       }
     end

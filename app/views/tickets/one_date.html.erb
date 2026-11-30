@@ -7,16 +7,15 @@
     which opens checkout over that page with the seats held (or in a new
     tab, with data-checkout="page"). A line above says which date: the
     widget's data-heading in its place, or nothing when that's empty. %>
-<% themed = @page_colors && !@page_colors.standard? %>
 <% starts = @listing.show.date_and_time %>
 <% heading = params.key?(:heading) ? params[:heading].to_s : "#{starts.strftime('%A, %B %-d')} · #{starts.strftime('%-l:%M %p')}" %>
-<div class="space-y-2" <% if themed %>data-page-colors style="<%= @page_colors.style %>"<% end %>>
+<div class="space-y-2">
   <% if heading.present? %>
-    <div class="px-1 text-sm font-semibold text-gray-900" data-one-date-heading><%= heading %></div>
+    <div class="px-1 text-sm font-semibold text-gray-900 page-heading" data-one-date-heading><%= heading %></div>
   <% end %>
   <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
         profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page", price_lines: true,
         submit_label: params[:label].presence || "Checkout",
         code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "tickets", label: params[:label].presence,
-                                           heading: params[:heading], checkout: params[:checkout].presence) %>
+                                           heading: params[:heading], checkout: params[:checkout].presence, **embed_color_params) %>
 </div>

@@ -54,6 +54,10 @@
       <%= hidden_field_tag :hold, nil, id: nil, data: { ticket_picker_target: "holdInput" } %>
       <%= hidden_field_tag :embed, "1" if embed? && !local_assigns[:checkout_page] %>
       <%= hidden_field_tag :card, "1" if local_assigns[:card] && !local_assigns[:checkout_page] %>
+      <%# A widget's own page colors carry on to checkout (TicketingEmbeddable). %>
+      <% unless local_assigns[:checkout_page] %>
+        <% embed_color_params.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+      <% end %>
       <%= render "tickets/bot_trap", id: "event_website" %>
       <ul class="divide-y divide-gray-100">
         <% tiers.each do |tier| %>

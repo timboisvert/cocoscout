@@ -50,4 +50,10 @@ RSpec.describe PageColors do
     expect(described_class.new(button: "#ec4899").accent).to eq("#ec4899")
     expect(described_class.new(button: "#f5c518").accent).to eq("#6e590b")
   end
+
+  it "takes a widget's own colors over the ones it has, one by one" do
+    colors = described_class.new(button: "#7c1714", heading: "#222222").with(background: "#000000", text: nil)
+    expect(colors.to_h).to eq(background: "#000000", button: "#7c1714", heading: "#222222", text: described_class::DEFAULTS[:text])
+    expect(colors.button_ink).to eq("#ffffff")
+  end
 end

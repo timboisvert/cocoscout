@@ -52,6 +52,13 @@ class PageColors
     FIELDS.keys.index_with { |key| public_send(key) }
   end
 
+  # These colors with some replaced: a widget on an organization's own site
+  # can name its own (embed.js data-button-color and the rest), over the
+  # date's, production's, or box office's (TicketingEmbeddable).
+  def with(**overrides)
+    self.class.new(**to_h.merge(overrides.compact))
+  end
+
   def standard?
     to_h == DEFAULTS
   end

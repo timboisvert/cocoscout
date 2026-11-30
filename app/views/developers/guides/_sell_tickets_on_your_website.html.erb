@@ -208,13 +208,39 @@ CODE
 %>
 
 <%= step.call(3, "Match your site") %>
-<p>The four widgets drawn in your page use your site's font. Their buttons start in the button color from your ticket page settings, and the rest follows your site's own text color, so they sit on a dark page or a light one. Set these CSS custom properties on the widget, or on <%= code.call(":root") %>, to change them:</p>
+<p>Every widget starts in the colors you set for your ticket pages. The four drawn in your page also use your site's font, and until you set any page colors, everything but their buttons follows your site's own text color, so they sit on a dark page or a light one.</p>
+<p>To give one widget its own colors, add the same four your ticket page settings have. They're six-digit hex colors, with or without the #. They replace the settings' colors for that widget only, including the checkout it opens, so the whole purchase matches.</p>
+<div class="overflow-x-auto rounded-xl border border-slate-200">
+  <table class="w-full min-w-[560px] text-sm">
+    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-2.5">Attribute</th><th class="px-4 py-2.5">In your page</th><th class="px-4 py-2.5">In a frame and in checkout</th></tr></thead>
+    <tbody class="divide-y divide-slate-100 align-top">
+      <% [
+           [ "data-button-color", "Buttons. Their words are white or near-black, whichever reads better.", "Buttons, links, and the chosen date." ],
+           [ "data-background-color", "Behind the single show card.", "The page behind the ticket boxes." ],
+           [ "data-heading-color", "The date.", "The show's name and the date above the tickets." ],
+           [ "data-text-color", "Times, the heading, \"Sold out\", and the lines between dates.", "Words on the page behind the ticket boxes." ]
+         ].each do |name, page, frame| %>
+        <tr><td class="px-4 py-2.5 font-mono text-slate-900 whitespace-nowrap"><%= name %></td><td class="px-4 py-2.5 text-slate-600"><%= page %></td><td class="px-4 py-2.5 text-slate-600"><%= frame %></td></tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+<%= render "developers/code", lang: "html", label: "HTML", code: <<~'CODE'
+<div data-cocoscout-tickets="the-basement"
+     data-event="late-night-sketch"
+     data-view="tickets"
+     data-button-color="#7c1714"
+     data-background-color="#ffffff"></div>
+CODE
+%>
+<p>For finer control of the four in your page, set these CSS custom properties on the widget, or on <%= code.call(":root") %>. They win over the colors above:</p>
 <%= render "developers/code", lang: "css", label: "CSS", code: <<~'CODE'
 [data-cocoscout-tickets] {
   --cocoscout-button-bg: #ffffff;  /* buttons */
   --cocoscout-button-fg: #000000;  /* their words */
   --cocoscout-radius: 0;           /* buttons and the card's corners */
   --cocoscout-card-bg: #181818;    /* behind the single show card */
+  --cocoscout-heading: #ffffff;    /* the dates */
   --cocoscout-border: #3a3a3a;     /* the card's edge, and lines between dates */
   --cocoscout-muted: #a8a8a8;      /* headings, times, and "Sold out" */
 }

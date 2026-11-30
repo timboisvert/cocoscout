@@ -15,15 +15,22 @@
   // The first four are drawn in the site's own page, so they take its font,
   // and are styled through --cocoscout-* custom properties. Every button
   // opens checkout over the page, or in a new tab with data-checkout="page".
+  // A widget can name its own page colors (data-background-color,
+  // data-button-color, data-heading-color, data-text-color): the frames,
+  // the overlay, and checkout wear them, and the in-page views start from
+  // them; the --cocoscout-* properties still win over everything.
   var origin = <%= raw request.base_url.to_json %>;
   var VIEWS = ["link", "button", "single", "dates", "tickets", "full", "box-office"];
 
   // The in-page views' look. First in <head>, and one class deep, so any
-  // rule of the site's own wins; colors come from the custom properties,
-  // which start from the ticket page colors (the button) and the site's own
-  // text color (the rest), so they sit on a dark site or a light one.
-  var MUTED = "var(--cocoscout-muted,color-mix(in srgb,currentColor 68%,transparent))";
-  var BORDER = "var(--cocoscout-border,rgba(128,128,128,.4))";
+  // rule of the site's own wins. Colors come from the --cocoscout-* custom
+  // properties, then the widget's own page colors, then the ticket page
+  // colors from the settings (the button always; the rest when the
+  // organization set any), then the site's own text color, so with nothing
+  // set they sit on a dark site or a light one.
+  var MUTED = "var(--cocoscout-muted,var(--cocoscout-default-muted,color-mix(in srgb,currentColor 68%,transparent)))";
+  var BORDER = "var(--cocoscout-border,var(--cocoscout-default-border,rgba(128,128,128,.4)))";
+  var HEADING = "var(--cocoscout-heading,var(--cocoscout-default-heading,currentColor))";
   var BUTTON_BG = "var(--cocoscout-button-bg,var(--cocoscout-default-button-bg,#ec4899))";
   var CSS = [
     ".cocoscout-button{box-sizing:border-box;display:inline-block;margin:0;padding:.7em 1.3em;border:0;border-radius:var(--cocoscout-radius,8px);" +
@@ -33,11 +40,12 @@
     ".cocoscout-button:focus-visible{outline:2px solid " + BUTTON_BG + ";outline-offset:2px}",
     ".cocoscout-button-small{padding:.5em 1em;font-size:.9em}",
     ".cocoscout-single,.cocoscout-dates{box-sizing:border-box;display:grid;line-height:1.35;text-align:left}",
-    ".cocoscout-single{justify-items:start;gap:.25em;max-width:26em;padding:1.25em 1.4em;background:var(--cocoscout-card-bg,transparent);" +
+    ".cocoscout-single{justify-items:start;gap:.25em;max-width:26em;padding:1.25em 1.4em;background:var(--cocoscout-card-bg,var(--cocoscout-default-card-bg,transparent));" +
       "border:1px solid " + BORDER + ";border-radius:var(--cocoscout-radius,8px)}",
     ".cocoscout-dates{max-width:34em}",
     ".cocoscout-heading{margin:0 0 .2em;font-size:.78em;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:" + MUTED + "}",
-    ".cocoscout-date{font-size:1.15em;font-weight:600}",
+    ".cocoscout-date{font-size:1.15em;font-weight:600;color:" + HEADING + "}",
+    ".cocoscout-dates-date{color:" + HEADING + "}",
     ".cocoscout-time,.cocoscout-also,.cocoscout-sold-out,.cocoscout-empty,.cocoscout-dates-time{color:" + MUTED + "}",
     ".cocoscout-sold-out{font-weight:600}",
     ".cocoscout-single .cocoscout-button{margin-top:.65em}",
@@ -89,13 +97,47 @@
     return parts.length ? "?" + parts.join("&") : "";
   }
 
+  // ---- Page colors ------------------------------------------------------
+
+  var COLORS = ["background", "button", "heading", "text"];
+
+  // "#1a2b3c" or "1A2B3C" as "1a2b3c"; anything else is no color.
+  function hex(value) {
+    var bare = String(value || "").trim().replace(/^#/, "").toLowerCase();
+    return /^[0-9a-f]{6}$/.test(bare) ? bare : null;
+  }
+
+  // The widget's own page colors: { button: "1a2b3c", ... }.
+  function ownColors(el) {
+    var colors = {};
+    COLORS.forEach(function (name) {
+      var value = hex(el.getAttribute("data-" + name + "-color"));
+      if (value) colors[name] = value;
+    });
+    return colors;
+  }
+
+  // The same, as the frames' and overlay's ?button_color=1a2b3c.
+  function colorParams(el, params) {
+    var colors = ownColors(el);
+    for (var name in colors) params[name + "_color"] = colors[name];
+    return params;
+  }
+
+  // White words on a dark button, near-black on a light one (PageColors#button_ink).
+  function ink(color) {
+    var lum = function (c) { c = c / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    var n = [0, 2, 4].map(function (i) { return lum(parseInt(color.substr(i, 2), 16)); });
+    return 0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2] < 0.4 ? "#ffffff" : "#111827";
+  }
+
   function newTab(el) {
     return el.getAttribute("data-checkout") === "page";
   }
 
   // A show's page, or one date of it, over the page (or in a new tab).
   function openTickets(el, event, date) {
-    var params = { date: date || null, code: el.getAttribute("data-code") || null };
+    var params = colorParams(el, { date: date || null, code: el.getAttribute("data-code") || null });
     var path = "/" + org(el) + "/" + encodeURIComponent(event) + query(params);
     if (newTab(el)) window.open(origin + "/tickets" + path, "_blank", "noopener");
     else openOverlay(origin + "/tickets/embed" + path);
@@ -238,11 +280,29 @@
     put(el, box);
   }
 
-  // The ticket page colors start the button's; the site's own CSS wins.
+  // The in-page views' starting colors: the widget's own page colors over
+  // the settings' (all four once the organization set any, else just the
+  // button). Button is the button, background the card, heading the date,
+  // and text the rest, with the lines between dates drawn from it. The
+  // site's own --cocoscout-* properties win over these.
   function paint(el, data) {
-    if (!data.colors) return;
-    el.style.setProperty("--cocoscout-default-button-bg", data.colors.button);
-    el.style.setProperty("--cocoscout-default-button-fg", data.colors.button_text);
+    var feed = (data && data.colors) || {};
+    var colors = {};
+    if (feed.button) colors.button = hex(feed.button);
+    if (feed.standard === false) COLORS.forEach(function (name) { if (feed[name]) colors[name] = hex(feed[name]); });
+    var own = ownColors(el);
+    for (var name in own) colors[name] = own[name];
+    var set = function (property, value) { if (value) el.style.setProperty("--cocoscout-default-" + property, value); };
+    if (colors.button) {
+      set("button-bg", "#" + colors.button);
+      set("button-fg", own.button || !feed.button_text ? ink(colors.button) : feed.button_text);
+    }
+    if (colors.background) set("card-bg", "#" + colors.background);
+    if (colors.heading) set("heading", "#" + colors.heading);
+    if (colors.text) {
+      set("muted", "#" + colors.text);
+      set("border", "rgba(" + [0, 2, 4].map(function (i) { return parseInt(colors.text.substr(i, 2), 16); }).join(",") + ",.35)");
+    }
   }
 
   function renderButton(el, data) {
@@ -334,6 +394,7 @@
       RENDER[view](el, data);
     }, function () {
       // The dates couldn't be read: a plain button to the show's page.
+      paint(el, null);
       renderButton(el, null);
     });
   }
@@ -355,6 +416,8 @@
     var code = el.getAttribute("data-code");
     var name = /^\/t\//.test(url.pathname) ? "promo" : "code";
     if (code && !url.searchParams.has(name)) url.searchParams.set(name, code);
+    var colors = colorParams(el, {});
+    for (var color in colors) url.searchParams.set(color, colors[color]);
     return url.toString();
   }
 
@@ -374,7 +437,7 @@
 
   function frameAddress(el, view) {
     var event = el.getAttribute("data-event");
-    var params = { code: el.getAttribute("data-code") || null };
+    var params = colorParams(el, { code: el.getAttribute("data-code") || null });
     if (view === "box-office" || !event) return origin + "/tickets/embed/" + org(el) + query(params);
     params.view = view === "tickets" ? "tickets" : "card";
     params.date = el.getAttribute("data-date") || null;
