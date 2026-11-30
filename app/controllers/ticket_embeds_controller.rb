@@ -3,16 +3,20 @@
 # /tickets/embed.js — the one script a theater puts on its own website to sell
 # tickets there:
 #
-#   <div data-cocoscout-tickets="starsandgarters"></div>
+#   <div data-cocoscout-tickets="starsandgarters" data-event="thehollyproblem"></div>
 #   <script src="https://cocoscout.com/tickets/embed.js" async></script>
 #
-# Each such element becomes a frame of the box office (or of one show, with
-# data-event="<show>"), sized to fit; data-view="button" makes a "Buy tickets"
-# button that opens the show in an overlay instead; data-view="card" is a
-# ticket card for one date whose Continue opens checkout in an overlay (or a
-# new tab, with data-checkout="page"). The page hears cocoscout:paid and
-# cocoscout:closed, and CocoScout.checkout(token) opens a checkout made with
-# the API (plan: ~/.claude/plans/cocoscout-api.md).
+# Each such element becomes one of seven views (data-view), smallest first
+# (Tim, 2026-11-30): link (the site's own link opens checkout over the page),
+# button, next (the default: the next date with a button), dates (a short
+# list, a button on each), tickets (one date's ticket types in a frame),
+# full (the date rail and tickets in a frame; once "card", which still
+# works), and box-office (every show, in a frame). The first four are drawn
+# in the site's own page from #feed, so they take its font; every button
+# opens checkout over the page (or in a new tab, with data-checkout="page").
+# The page hears cocoscout:paid and cocoscout:closed, and
+# CocoScout.checkout(token) opens a checkout made with the API (plan:
+# ~/.claude/plans/cocoscout-api.md).
 class TicketEmbedsController < ApplicationController
   allow_unauthenticated_access
   # Rails refuses JavaScript requested by another site's <script> tag (its
@@ -23,5 +27,20 @@ class TicketEmbedsController < ApplicationController
   def script
     expires_in 1.hour, public: true
     render template: "ticket_embeds/script", formats: :js, content_type: "text/javascript", layout: false
+  end
+
+  # GET /tickets/embed/:org/:event.json: a show's upcoming dates for the
+  # in-page views (TicketEmbedFeed). Any site may read it; it holds only what
+  # the ticket page shows, and a minute old is new enough.
+  def feed
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    feed = Rails.cache.fetch([ "ticket-embed-feed", params[:org].to_s.downcase, params[:event].to_s ], expires_in: 1.minute, skip_nil: true) do
+      profile, = TicketingProfile.at_address(params[:org])
+      TicketEmbedFeed.find(profile, params[:event])&.as_json
+    end
+    return head(:not_found) unless feed
+
+    expires_in 1.minute, public: true
+    render json: feed
   end
 end

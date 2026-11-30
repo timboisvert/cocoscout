@@ -135,9 +135,14 @@ class TicketsController < ApplicationController
         pass.credit_kind? ? pass.coverages.any? { |coverage| coverage.production_id == @listing.production_id } : pass.rows.any? { |row| row.ticket_listing_id == @listing.id }
       end
     end
-    # The ticket card for one date on the organization's own page (embed.js
-    # data-view="card", plan: ~/.claude/plans/cocoscout-api.md).
-    return render(:card) if embed? && params[:view] == "card" && @listing
+    # On the organization's own page (embed.js, plan:
+    # ~/.claude/plans/cocoscout-api.md): the full picker, the date rail and
+    # one date's tickets (data-view="full", once "card"); or just that date's
+    # tickets (data-view="tickets").
+    if embed? && @listing
+      return render(:card) if %w[card full].include?(params[:view])
+      return render(:one_date) if params[:view] == "tickets"
+    end
 
     render :production
   end

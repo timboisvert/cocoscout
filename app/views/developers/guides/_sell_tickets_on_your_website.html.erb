@@ -1,21 +1,230 @@
-<div class="flex flex-wrap gap-2 text-xs font-semibold"><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">5 minutes</span><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">No key for steps 1 and 2</span><span class="rounded-full bg-pink-100 text-pink-700 px-3 py-1">Pro</span></div>
-<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Paste the card</h2>
-<p>Take a show's <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">embed_html</code> from the API, or write it yourself with your box office's address and the show's. The card uses the colors you set for your ticket pages.</p>
+<%# Sell tickets on your website (embed.js, TicketEmbedsController): the
+    seven widgets smallest first, each with a picture of it on a site and
+    its snippet (Tim, 2026-11-30); then its words, its colors, the paid
+    event, and a picker of your own. The pictures are drawn here, not
+    live, in the widgets' default look. %>
+<%
+  step = lambda do |number, title|
+    tag.h2(class: "text-2xl font-bold text-slate-900 flex items-center gap-3 pt-4") do
+      tag.span(number, class: "w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none") + title
+    end
+  end
+  code = ->(text) { tag.code(text, class: "font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5") }
+  # "Your site": a page in its own font, as the in-page widgets see it.
+  site = "rounded-xl border border-slate-200 bg-white p-5 sm:p-6 font-serif text-slate-900 min-w-0"
+  muted = "text-slate-500"
+  pink_button = "inline-block rounded-lg bg-pink-500 text-white font-semibold px-5 py-2.5"
+  # CocoScout's own frame, in the ticket page colors.
+  frame = "rounded-xl border border-slate-200 bg-white p-4 font-sans text-slate-900 min-w-0"
+  widgets = [
+    { view: "link", title: "Your own link", where: :page,
+      what: "Keep the button you already have. embed.js leaves its look alone and opens tickets over your page when it's clicked. Any link to a CocoScout ticket page works, a short link included, so it needs no data-event. Without JavaScript it's still an ordinary link.",
+      code: <<~'CODE' },
+        <a href="https://cocoscout.com/t/K7M2P/dec-12"
+           data-cocoscout-tickets="the-basement"
+           data-view="link"
+           class="your-own-button">Get seats</a>
+      CODE
+    { view: "button", title: "Button", where: :page,
+      what: "Just a button. Name one date with data-date and checkout opens on that date's tickets; name only the show and it opens on its dates. The button's words are data-label, or the element's own text.",
+      code: <<~'CODE' },
+        <div data-cocoscout-tickets="the-basement"
+             data-event="late-night-sketch"
+             data-view="button"
+             data-label="Buy Tickets"></div>
+      CODE
+    { view: "next", title: "Next show card", where: :page, default: true,
+      what: "The soonest date on sale, its time, and a button. When that show starts, the card moves on to the next date by itself. A sold-out date says so and offers the next date with seats. This is what you get when you leave out data-view.",
+      code: <<~'CODE' },
+        <div data-cocoscout-tickets="the-basement"
+             data-event="late-night-sketch"></div>
+      CODE
+    { view: "dates", title: "Dates list", where: :page,
+      what: "Upcoming dates in a short list, each with a button that opens checkout on that date. It shows five, then a link to the rest; data-limit changes how many.",
+      code: <<~'CODE' },
+        <div data-cocoscout-tickets="the-basement"
+             data-event="late-night-sketch"
+             data-view="dates"
+             data-limit="5"></div>
+      CODE
+    { view: "tickets", title: "Tickets for one date", where: :frame,
+      what: "One date's ticket types, each price with what's added to it, a quantity for each, the total, and a Checkout button. No date picker, so it suits a page for a single night. Checkout opens over your page with the seats already held.",
+      code: <<~'CODE' },
+        <div data-cocoscout-tickets="the-basement"
+             data-event="late-night-sketch"
+             data-date="dec-12"
+             data-view="tickets"></div>
+      CODE
+    { view: "full", title: "Full picker", where: :frame,
+      what: "The show's name, its dates, and the chosen date's tickets. Good for a page that's all about one show. It used to be called card, and data-view=\"card\" still works.",
+      code: <<~'CODE' },
+        <div data-cocoscout-tickets="the-basement"
+             data-event="late-night-sketch"
+             data-view="full"></div>
+      CODE
+    { view: "box-office", title: "Whole box office", where: :frame,
+      what: "Every show you have on sale, soonest first.",
+      code: <<~'CODE' }
+        <div data-cocoscout-tickets="the-basement"
+             data-view="box-office"></div>
+      CODE
+  ]
+%>
+<div class="flex flex-wrap gap-2 text-xs font-semibold"><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">5 minutes</span><span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">No key for steps 1 to 4</span><span class="rounded-full bg-pink-100 text-pink-700 px-3 py-1">Pro</span></div>
+
+<%= step.call(1, "Choose a widget") %>
+<p>There are seven, from a link you already have to your whole box office. Add the script once per page, anywhere in it, however many widgets the page has:</p>
+<%= render "developers/code", lang: "html", label: "HTML, once per page", code: %(<script src="https://cocoscout.com/tickets/embed.js" async></script>) %>
+<p>Then put a widget where it goes. Write it with your box office's address and the show's (both are in the show's ticket page link), or take <%= code.call("embed_html") %> from the API: every show and production has one, the Next show card unless you add <%= code.call("?embed_view=dates") %> or another view.</p>
+<nav class="flex flex-wrap gap-2 text-sm" aria-label="Widgets">
+  <% widgets.each do |widget| %>
+    <%= link_to "##{widget[:view]}", class: "rounded-full border px-3 py-1 font-mono #{widget[:default] ? 'border-pink-300 bg-pink-50 text-pink-700' : 'border-slate-200 text-slate-700 hover:border-pink-300'}" do %><%= widget[:view] %><%= " · default" if widget[:default] %><% end %>
+  <% end %>
+</nav>
+<p class="text-sm text-slate-500">The first four are drawn right in your page, in your site's font, and take your colors through CSS (step 3). The last three are drawn by CocoScout in a frame, in the colors you set for your ticket pages, and the frame grows to fit.</p>
+
+<% widgets.each do |widget| %>
+  <section id="<%= widget[:view] %>" class="scroll-mt-24 space-y-3 pt-3">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h3 class="text-lg font-bold text-slate-900"><%= widget[:title] %></h3>
+      <span class="font-mono text-sm text-pink-700">data-view="<%= widget[:view] %>"</span>
+      <% if widget[:default] %><span class="rounded-full bg-pink-500 text-white text-[11px] font-bold uppercase tracking-wide px-2 py-0.5">Default</span><% end %>
+    </div>
+    <p class="text-slate-600"><%= widget[:what] %></p>
+    <div class="grid lg:grid-cols-2 gap-4 items-start">
+      <% case widget[:view] %>
+      <% when "link" %>
+        <div class="<%= site %>">
+          <p class="text-sm <%= muted %> mb-3">Late Night Sketch · Sat, Dec 12 · 7:30 PM</p>
+          <span class="inline-block border-2 border-slate-900 px-5 py-2.5 text-sm uppercase tracking-wider">Get seats</span>
+        </div>
+      <% when "button" %>
+        <div class="<%= site %>"><span class="<%= pink_button %>">Buy Tickets</span></div>
+      <% when "next" %>
+        <div class="<%= site %>">
+          <div class="max-w-xs rounded-lg border border-slate-300 p-5 space-y-1">
+            <div class="text-xs font-semibold uppercase tracking-widest <%= muted %>">Next show</div>
+            <div class="text-lg font-semibold">Saturday, December 5, 2026</div>
+            <div class="<%= muted %>">8:00 PM</div>
+            <div class="pt-2"><span class="<%= pink_button %>">Buy tickets</span></div>
+          </div>
+        </div>
+      <% when "dates" %>
+        <div class="<%= site %>">
+          <div class="text-xs font-semibold uppercase tracking-widest <%= muted %> mb-2">Upcoming shows</div>
+          <% [ [ "Fri, Dec 5", "8:00 PM", false ], [ "Sat, Dec 6", "8:00 PM", true ], [ "Fri, Dec 12", "8:00 PM", false ] ].each do |day, time, sold_out| %>
+            <div class="flex items-center justify-between gap-3 border-t border-slate-300 py-2.5">
+              <span class="grid leading-tight"><span><%= day %></span><span class="text-sm <%= muted %>"><%= time %></span></span>
+              <% if sold_out %><span class="text-sm font-semibold <%= muted %> px-1">Sold out</span><% else %><span class="inline-block rounded-lg bg-pink-500 text-white text-sm font-semibold px-4 py-2">Tickets</span><% end %>
+            </div>
+          <% end %>
+          <span class="text-sm underline">4 more dates</span>
+        </div>
+      <% when "tickets" %>
+        <div class="<%= frame %>">
+          <div class="text-sm font-semibold mb-2">Friday, December 12 · 8:00 PM</div>
+          <div class="rounded-2xl border border-slate-200">
+            <div class="flex items-center gap-3 px-4 py-3">
+              <div class="flex-1 min-w-0"><div class="font-semibold">General</div><div class="text-sm font-semibold">$20.00</div><div class="text-xs text-slate-600">+$0.55 fees</div><div class="text-xs text-slate-600">+$2.05 Sales tax</div></div>
+              <div class="flex items-center gap-2"><span class="w-9 h-9 rounded-full border border-slate-300 grid place-items-center text-lg">−</span><span class="w-5 text-center font-semibold">2</span><span class="w-9 h-9 rounded-full border border-pink-400 text-pink-600 grid place-items-center text-lg">+</span></div>
+            </div>
+            <div class="border-t border-slate-100 px-4 py-3 space-y-2.5">
+              <div class="flex justify-between"><span class="text-slate-700">2 tickets</span><span class="font-bold">$45.20</span></div>
+              <div class="rounded-lg bg-pink-500 text-white text-center font-semibold py-2.5">Checkout</div>
+            </div>
+          </div>
+        </div>
+      <% when "full" %>
+        <div class="<%= frame %> space-y-3">
+          <div><div class="coustard-regular text-lg leading-tight">Late Night Sketch</div><div class="text-xs text-slate-500">The Basement · Main room</div></div>
+          <div class="flex gap-1.5 overflow-hidden">
+            <% [ [ "Fri", "5" ], [ "Sat", "6" ], [ "Fri", "12" ], [ "Sat", "13" ], [ "Fri", "19" ] ].each_with_index do |(day, number), index| %>
+              <span class="flex-none rounded-xl border <%= index == 2 ? 'border-pink-400 bg-pink-50' : 'border-slate-200' %> px-2.5 py-1.5 text-center text-[11px] leading-tight text-slate-600"><%= day %><b class="block text-base text-slate-900"><%= number %></b>8:00</span>
+            <% end %>
+          </div>
+          <div class="flex items-center justify-between border-t border-slate-100 pt-2.5 text-sm"><span class="font-semibold">General · $22.60</span><span class="text-slate-500">− 2 +</span></div>
+          <div class="rounded-lg bg-pink-500 text-white text-center font-semibold py-2.5 text-sm">Continue to checkout</div>
+        </div>
+      <% when "box-office" %>
+        <div class="<%= frame %> space-y-2 text-sm">
+          <% [ [ "Thu", "4", "Open Mic Night", "7:30 PM" ], [ "Fri", "5", "Late Night Sketch", "8:00 PM" ], [ "Sat", "6", "The Improvised Musical", "9:30 PM" ] ].each do |day, number, name, time| %>
+            <div class="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-100 pb-2 last:border-0">
+              <span class="text-center text-[11px] leading-tight text-slate-500"><%= day %><b class="block text-base text-slate-900"><%= number %></b></span>
+              <span class="min-w-0"><span class="block font-semibold truncate"><%= name %></span><span class="text-xs text-slate-500"><%= time %></span></span>
+              <span class="rounded-md bg-pink-500 text-white text-xs font-semibold px-2.5 py-1">Tickets</span>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <%= render "developers/code", lang: "html", label: "HTML", code: widget[:code] %>
+    </div>
+  </section>
+<% end %>
+
+<h3 class="text-lg font-bold text-slate-900 pt-3">Other settings</h3>
+<div class="overflow-x-auto rounded-xl border border-slate-200">
+  <table class="w-full min-w-[560px] text-sm">
+    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-2.5">Attribute</th><th class="px-4 py-2.5">Widgets</th><th class="px-4 py-2.5">What it does</th></tr></thead>
+    <tbody class="divide-y divide-slate-100 align-top">
+      <% [
+           [ "data-view", "all", "link, button, next (the default), dates, tickets, full, or box-office. With no data-event and no data-view, the whole box office." ],
+           [ "data-event", "all but link and box-office", "The show's address, like late-night-sketch, or one date's address. Both are in your ticket page links." ],
+           [ "data-date", "button, next, tickets, full", "One date, written dec-12. Without it, the next date on sale." ],
+           [ "data-limit", "dates", "How many dates before the link to the rest: 5 unless you change it." ],
+           [ "data-checkout=\"page\"", "all", "Opens checkout in a new tab on CocoScout instead of over your page." ],
+           [ "data-code", "all but box-office", "A discount or access code, applied when checkout opens." ]
+         ].each do |name, used, what| %>
+        <tr><td class="px-4 py-2.5 font-mono text-slate-900 whitespace-nowrap"><%= name %></td><td class="px-4 py-2.5 text-slate-600"><%= used %></td><td class="px-4 py-2.5 text-slate-600"><%= what %></td></tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+
+<%= step.call(2, "Change the words") %>
+<p>Every piece of text a widget shows can be changed with an attribute. Set one to an empty string to hide that line.</p>
+<div class="overflow-x-auto rounded-xl border border-slate-200">
+  <table class="w-full min-w-[640px] text-sm">
+    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-2.5">Attribute</th><th class="px-4 py-2.5">Widgets</th><th class="px-4 py-2.5">Unless you change it</th><th class="px-4 py-2.5">What it is</th></tr></thead>
+    <tbody class="divide-y divide-slate-100 align-top">
+      <% [
+           [ "data-label", "button, next, dates, tickets", "\"Buy tickets\"; \"Tickets\" on each date in dates; \"Checkout\" in tickets", "The button's words. On button, the element's own text works too." ],
+           [ "data-heading", "next, dates, tickets", "\"Next show\"; \"Upcoming shows\"; the date in tickets", "The small heading above the card, the list, or the tickets." ],
+           [ "data-sold-out-label", "button, next, dates", "\"Sold out\"", "What a sold-out date shows in place of its button." ],
+           [ "data-next-date-label", "next", "\"Next date:\"", "Before the next date with seats, when the card's date is sold out." ],
+           [ "data-empty-text", "next, dates", "\"No shows on sale right now.\"", "What shows when nothing is on sale. Empty hides the whole widget." ],
+           [ "data-more-label", "dates", "\"4 more dates\"", "The link under a cut-off list. {count} is the number of dates left." ],
+           [ "data-date-style", "next, dates", "long in next, short in dates", "long is \"Saturday, December 5, 2026\"; short is \"Sat, Dec 5\"." ]
+         ].each do |name, used, default, what| %>
+        <tr><td class="px-4 py-2.5 font-mono text-slate-900 whitespace-nowrap"><%= name %></td><td class="px-4 py-2.5 text-slate-600"><%= used %></td><td class="px-4 py-2.5 text-slate-500"><%= default %></td><td class="px-4 py-2.5 text-slate-600"><%= what %></td></tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
 <%= render "developers/code", lang: "html", label: "HTML", code: <<~'CODE'
 <div data-cocoscout-tickets="the-basement"
-     data-event="late-night-sketch-dec-5-8pm"
-     data-view="card"></div>
-<script src="https://cocoscout.com/tickets/embed.js" async></script>
+     data-event="late-night-sketch"
+     data-heading="Coming up"
+     data-label="Get tickets"></div>
 CODE
 %>
-<div class="border-t border-slate-200 divide-y divide-slate-100 text-sm">
-  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-view="card"</span><span class="text-slate-600">One date, with quantities.</span></div>
-  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-view="button"</span><span class="text-slate-600">Just a "Buy tickets" button.</span></div>
-  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">no data-event</span><span class="text-slate-600">Your whole box office, every date.</span></div>
-  <div class="py-3 grid sm:grid-cols-[220px_1fr] gap-1 sm:gap-4"><span class="font-mono text-slate-900">data-checkout="page"</span><span class="text-slate-600">Open checkout in a new tab on CocoScout instead of over your page.</span></div>
-</div>
-<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Say thanks your way</h2>
-<p>When the buyer pays, your page gets a <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cocoscout:paid</code> event with the order code and ticket count. Buyer names and emails never pass through your page; read the order with the API if you need them. Closing the checkout sends <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cocoscout:closed</code>.</p>
+
+<%= step.call(3, "Match your site") %>
+<p>The four widgets drawn in your page use your site's font. Their buttons start in the button color from your ticket page settings, and the rest follows your site's own text color, so they sit on a dark page or a light one. Set these CSS custom properties on the widget, or on <%= code.call(":root") %>, to change them:</p>
+<%= render "developers/code", lang: "css", label: "CSS", code: <<~'CODE'
+[data-cocoscout-tickets] {
+  --cocoscout-button-bg: #ffffff;  /* buttons */
+  --cocoscout-button-fg: #000000;  /* their words */
+  --cocoscout-radius: 0;           /* buttons and the card's corners */
+  --cocoscout-card-bg: #181818;    /* behind the Next show card */
+  --cocoscout-border: #3a3a3a;     /* the card's edge, and lines between dates */
+  --cocoscout-muted: #a8a8a8;      /* headings, times, and "Sold out" */
+}
+CODE
+%>
+<p>For anything further, each piece has a class: <%= code.call(".cocoscout-button") %>, <%= code.call(".cocoscout-next") %>, <%= code.call(".cocoscout-dates") %>, <%= code.call(".cocoscout-heading") %>, <%= code.call(".cocoscout-date") %>, <%= code.call(".cocoscout-time") %>, and <%= code.call(".cocoscout-sold-out") %>. Your own rules win over the widget's.</p>
+
+<%= step.call(4, "Say thanks your way") %>
+<p>When the buyer pays, your page gets a <%= code.call("cocoscout:paid") %> event with the order code and ticket count. Buyer names and emails never pass through your page; read the order with the API if you need them. Closing the checkout sends <%= code.call("cocoscout:closed") %>.</p>
 <%= render "developers/code", lang: "js", label: "JavaScript", code: <<~'CODE'
 document.addEventListener("cocoscout:paid", (event) => {
   // { order_code: "K7Q2", tickets: 2 }
@@ -23,8 +232,9 @@ document.addEventListener("cocoscout:paid", (event) => {
 });
 CODE
 %>
-<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Or draw your own ticket picker</h2>
-<p>List the dates with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">GET /v1/shows?status=on_sale</code>, hold the seats from your server with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">POST /v1/checkouts</code>, and open that checkout over your page. Keep your key on your server; the checkout token is safe in the browser.</p>
+
+<%= step.call(5, "Or draw your own ticket picker") %>
+<p>List the dates with <%= code.call("GET /v1/shows?status=on_sale") %>, hold the seats from your server with <%= code.call("POST /v1/checkouts") %>, and open that checkout over your page. Keep your key on your server; the checkout token is safe in the browser.</p>
 <%= render "developers/code", lang: "js", label: "JavaScript", code: <<~'CODE'
 // On your server
 const res = await fetch("https://api.cocoscout.com/v1/checkouts", {

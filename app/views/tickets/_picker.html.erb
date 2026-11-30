@@ -2,7 +2,9 @@
     price (tap it for what it's made of), the total, Continue to checkout,
     and "Have a code?". The date's page and the production's page both
     render it. Locals: listing, tiers, inventory, tax, code, preview,
-    profile, code_url (where the code form goes). %>
+    profile, code_url (where the code form goes); on the organization's own
+    page, price_lines (what each price leaves out on lines under it, not
+    behind a tap) and submit_label (embed.js data-view="tickets"). %>
 <%
   show = listing.show
   note = public_listing_note(listing, inventory)
@@ -84,7 +86,18 @@
                 </div>
               <% end %>
               <div data-full-price>
-              <% if breakdown && breakdown.rows.size > 1 %>
+              <% if local_assigns[:price_lines] && breakdown && breakdown.rows.size > 1 %>
+                <%# "+$0.55 fees", "+$2.05 Sales tax" under the price, as a
+                    ticket widget on a theater's site lays them out; "incl."
+                    for what the price already holds. %>
+                <% shown = TicketPricing.shown_price_cents(listing, tier) %>
+                <div class="text-sm font-semibold text-gray-900 mt-0.5"><%= ticket_price(shown) %></div>
+                <% breakdown.rows.drop(1).each do |label, cents| %>
+                  <% fees = label == "Fees" %>
+                  <% added = shown != breakdown.total_cents && (fees || tax_added) %>
+                  <div class="text-xs text-gray-600 tabular-nums"><%= added ? "+" : "incl. " %><%= number_to_currency(cents / 100.0) %> <%= fees ? "fees" : label %></div>
+                <% end %>
+              <% elsif breakdown && breakdown.rows.size > 1 %>
                 <details class="mt-0.5">
                   <summary class="<%= summary_class %> text-sm font-semibold text-gray-900">
                     <span class="underline decoration-dotted decoration-gray-400 underline-offset-4"><%= ticket_price(TicketPricing.shown_price_cents(listing, tier)) %></span>
@@ -145,7 +158,7 @@
             </p>
           </div>
         <% end %>
-        <%= render "shared/button", text: "Continue to checkout", variant: "primary", size: "jumbo", type: :submit, classes: "disabled:opacity-50",
+        <%= render "shared/button", text: local_assigns[:submit_label].presence || "Continue to checkout", variant: "primary", size: "jumbo", type: :submit, classes: "disabled:opacity-50",
               data: { ticket_picker_target: "submit" } %>
         <% if discount %>
           <%# What the code does, and under its minimum, how many more tickets it takes. %>

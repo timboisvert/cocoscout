@@ -209,6 +209,16 @@ module PublicApi
         raise Error.new("bad_parameter", "#{name} must be a date or time, like 2026-12-01 or 2026-12-01T20:00:00-06:00.", status: :bad_request)
       end
 
+      # ?embed_view= on shows and productions: which ticket widget
+      # embed_html holds (Api::Presenters::EMBED_VIEWS).
+      def embed_view
+        view = params[:embed_view].presence
+        return nil unless view
+        return view if Api::Presenters::EMBED_VIEWS.include?(view)
+
+        raise Error.new("bad_embed_view", "embed_view is one of #{Api::Presenters::EMBED_VIEWS.join(', ')}.", status: :bad_request)
+      end
+
       def integer_param(name)
         raw = params[name]
         return nil if raw.blank?

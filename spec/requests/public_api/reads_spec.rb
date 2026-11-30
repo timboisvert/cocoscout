@@ -62,6 +62,44 @@ RSpec.describe "Public API reads", type: :request do
     expect(json["data"].map { |p| p["id"] }).to eq([ production.id ])
   end
 
+  describe "embed_html" do
+    let!(:profile) { TicketingProfile.for(org).tap { |p| p.update!(enabled: true, slug: "the-basement") } }
+
+    it "is a show's Next show card for its date, another widget with embed_view, and gives the date's embed_key" do
+      api_get "/v1/shows/#{show.id}", token: token
+      expect(json["embed_html"]).to start_with(%(<div data-cocoscout-tickets="the-basement" data-event="#{listing.slug}"></div>))
+      expect(json["embed_html"]).to include("/tickets/embed.js")
+      expect(json["embed_html"]).not_to include("data-view")
+      expect(json["embed_key"]).to eq(show.date_and_time.strftime("%b-%-d").downcase)
+
+      api_get "/v1/shows", token: token, params: { embed_view: "dates" }
+      expect(json["data"].first["embed_html"]).to include(%(data-event="#{listing.slug}" data-view="dates"))
+      api_get "/v1/shows/#{show.id}", token: token, params: { embed_view: "link" }
+      expect(json["embed_html"]).to include(%(<a href="http://example.com/tickets/the-basement/#{listing.slug}" data-cocoscout-tickets="the-basement" data-view="link">Tickets</a>))
+      api_get "/v1/shows/#{show.id}", token: token, params: { embed_view: "box-office" }
+      expect(json["embed_html"]).to start_with(%(<div data-cocoscout-tickets="the-basement" data-view="box-office"></div>))
+    end
+
+    it "is a production's Next show card for the whole run, and nil before it sells tickets" do
+      listing
+      quiet = create(:production, organization: org, name: "Writers' Room")
+      api_get "/v1/productions", token: token
+      by_id = json["data"].index_by { |p| p["id"] }
+      expect(by_id[production.id]["embed_html"]).to start_with(%(<div data-cocoscout-tickets="the-basement" data-event="#{production.ticket_page_key}"></div>))
+      expect(by_id[quiet.id]["embed_html"]).to be_nil
+
+      api_get "/v1/productions/#{production.id}", token: token, params: { embed_view: "button" }
+      expect(json["embed_html"]).to include(%(data-event="#{production.ticket_page_key}" data-view="button"))
+    end
+
+    it "refuses a widget that isn't one" do
+      api_get "/v1/shows", token: token, params: { embed_view: "card" }
+      expect(response).to have_http_status(:bad_request)
+      expect(json.dig("error", "type")).to eq("bad_embed_view")
+      expect(json.dig("error", "message")).to eq("embed_view is one of link, button, next, dates, tickets, full, box-office.")
+    end
+  end
+
   it "gives a show's sales" do
     api_get "/v1/shows/#{show.id}/sales", token: token
     expect(json).to include("show_id" => show.id, "ticketed" => true, "sold" => 0, "capacity" => 60)

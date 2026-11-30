@@ -1,18 +1,102 @@
 (function () {
   "use strict";
   // CocoScout Tickets embed. Turns each [data-cocoscout-tickets] element on
-  // the page into a ticket widget: the box office, one show, a "Buy tickets"
-  // button, or a ticket card (data-view="card"); see TicketEmbedsController.
+  // the page into one of seven ticket views (data-view), smallest first
+  // (Tim, 2026-11-30; see TicketEmbedsController):
+  //   link        the site's own <a href> to a CocoScout ticket page opens
+  //               checkout over the page; its look is left alone
+  //   button      a Buy tickets button
+  //   next        the default: the next date, its time, and a button
+  //   dates       upcoming dates, a Tickets button on each
+  //   tickets     one date's ticket types, in a frame
+  //   full        the date rail and tickets, in a frame (once "card")
+  //   box-office  every show on sale, in a frame
+  // The first four are drawn in the site's own page, so they take its font,
+  // and are styled through --cocoscout-* custom properties. Every button
+  // opens checkout over the page, or in a new tab with data-checkout="page".
   var origin = <%= raw request.base_url.to_json %>;
+  var VIEWS = ["link", "button", "next", "dates", "tickets", "full", "box-office"];
 
-  function pageUrl(el, view) {
-    var org = encodeURIComponent(el.getAttribute("data-cocoscout-tickets"));
-    var event = el.getAttribute("data-event");
-    var path = "/tickets/embed/" + org + (event ? "/" + encodeURIComponent(event) : "");
-    if (view === "card" && event) {
-      path += "?view=card" + (el.getAttribute("data-checkout") === "page" ? "&checkout=page" : "");
+  // The in-page views' look. First in <head>, and one class deep, so any
+  // rule of the site's own wins; colors come from the custom properties,
+  // which start from the ticket page colors (the button) and the site's own
+  // text color (the rest), so they sit on a dark site or a light one.
+  var MUTED = "var(--cocoscout-muted,color-mix(in srgb,currentColor 68%,transparent))";
+  var BORDER = "var(--cocoscout-border,rgba(128,128,128,.4))";
+  var BUTTON_BG = "var(--cocoscout-button-bg,var(--cocoscout-default-button-bg,#ec4899))";
+  var CSS = [
+    ".cocoscout-button{box-sizing:border-box;display:inline-block;margin:0;padding:.7em 1.3em;border:0;border-radius:var(--cocoscout-radius,8px);" +
+      "background:" + BUTTON_BG + ";color:var(--cocoscout-button-fg,var(--cocoscout-default-button-fg,#fff));" +
+      "font:inherit;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer;-webkit-appearance:none;appearance:none}",
+    ".cocoscout-button:hover{filter:brightness(1.1)}",
+    ".cocoscout-button:focus-visible{outline:2px solid " + BUTTON_BG + ";outline-offset:2px}",
+    ".cocoscout-button-small{padding:.5em 1em;font-size:.9em}",
+    ".cocoscout-next,.cocoscout-dates{box-sizing:border-box;display:grid;line-height:1.35;text-align:left}",
+    ".cocoscout-next{justify-items:start;gap:.25em;max-width:26em;padding:1.25em 1.4em;background:var(--cocoscout-card-bg,transparent);" +
+      "border:1px solid " + BORDER + ";border-radius:var(--cocoscout-radius,8px)}",
+    ".cocoscout-dates{max-width:34em}",
+    ".cocoscout-heading{margin:0 0 .2em;font-size:.78em;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:" + MUTED + "}",
+    ".cocoscout-date{font-size:1.15em;font-weight:600}",
+    ".cocoscout-time,.cocoscout-also,.cocoscout-sold-out,.cocoscout-empty,.cocoscout-dates-time{color:" + MUTED + "}",
+    ".cocoscout-sold-out{font-weight:600}",
+    ".cocoscout-next .cocoscout-button{margin-top:.65em}",
+    ".cocoscout-dates .cocoscout-heading{margin-bottom:.5em}",
+    ".cocoscout-dates-row{display:flex;align-items:center;justify-content:space-between;gap:.75em;padding:.6em 0;border-top:1px solid " + BORDER + "}",
+    ".cocoscout-dates-when{display:grid}",
+    ".cocoscout-dates-time{font-size:.85em}",
+    ".cocoscout-dates .cocoscout-sold-out{padding:.5em .25em;font-size:.9em}",
+    ".cocoscout-more{justify-self:start;margin:.6em 0 0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9em;text-decoration:underline;cursor:pointer}"
+  ].join("\n");
+
+  function addStyle() {
+    if (document.getElementById("cocoscout-embed-style")) return;
+    var style = document.createElement("style");
+    style.id = "cocoscout-embed-style";
+    style.textContent = CSS;
+    var head = document.head || document.documentElement;
+    head.insertBefore(style, head.firstChild);
+  }
+
+  // A text attribute: its value, empty included (empty hides that line),
+  // or the default when it isn't there.
+  function attr(el, name, fallback) {
+    return el.hasAttribute(name) ? el.getAttribute(name) : fallback;
+  }
+
+  function viewOf(el) {
+    var view = (el.getAttribute("data-view") || "").toLowerCase();
+    if (view === "card") return "full";
+    if (VIEWS.indexOf(view) >= 0) return view;
+    // No data-view: the next date; with no show named, the box office, as
+    // before the views (2026-11-30).
+    return el.getAttribute("data-event") ? "next" : "box-office";
+  }
+
+  function org(el) {
+    return encodeURIComponent(el.getAttribute("data-cocoscout-tickets") || "");
+  }
+
+  // ?a=1&b=2, leaving out what isn't set (an empty string is set).
+  function query(params) {
+    var parts = [];
+    for (var key in params) {
+      if (Object.prototype.hasOwnProperty.call(params, key) && params[key] !== null && params[key] !== undefined) {
+        parts.push(encodeURIComponent(key) + "=" + encodeURIComponent(params[key]));
+      }
     }
-    return origin + path;
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+
+  function newTab(el) {
+    return el.getAttribute("data-checkout") === "page";
+  }
+
+  // A show's page, or one date of it, over the page (or in a new tab).
+  function openTickets(el, event, date) {
+    var params = { date: date || null, code: el.getAttribute("data-code") || null };
+    var path = "/" + org(el) + "/" + encodeURIComponent(event) + query(params);
+    if (newTab(el)) window.open(origin + "/tickets" + path, "_blank", "noopener");
+    else openOverlay(origin + "/tickets/embed" + path);
   }
 
   // The organization's page hears what happened: cocoscout:paid (with the
@@ -39,7 +123,11 @@
   }
 
   function openOverlay(src) {
+    var opener = document.activeElement;
     var overlay = document.createElement("div");
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Tickets");
     overlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto";
     var box = document.createElement("div");
     box.style.cssText = "position:relative;width:100%;max-width:640px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)";
@@ -49,37 +137,264 @@
     close.innerHTML = "&times;";
     close.style.cssText = "position:absolute;top:6px;right:10px;border:0;background:none;font-size:28px;line-height:1;color:#6b7280;cursor:pointer";
     var iframe = frame(src);
+    iframe.removeAttribute("loading");
     iframe.style.minHeight = "480px";
     box.appendChild(close);
     box.appendChild(iframe);
     overlay.appendChild(box);
     document.body.appendChild(overlay);
-    var shut = function () { overlay.remove(); document.removeEventListener("keydown", onKey); announce("cocoscout:closed"); };
+    var scroll = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    close.focus();
+    var shut = function () {
+      overlay.remove();
+      document.documentElement.style.overflow = scroll;
+      document.removeEventListener("keydown", onKey);
+      if (opener && opener.focus) opener.focus();
+      announce("cocoscout:closed");
+    };
     var onKey = function (e) { if (e.key === "Escape") shut(); };
     close.addEventListener("click", shut);
     overlay.addEventListener("click", function (e) { if (e.target === overlay) shut(); });
     document.addEventListener("keydown", onKey);
   }
 
+  // ---- The in-page views ----------------------------------------------
+
+  // A show's upcoming dates on sale (TicketEmbedFeed), read once per show
+  // however many widgets name it.
+  var feeds = {};
+  function feed(el) {
+    var url = origin + "/tickets/embed/" + org(el) + "/" + encodeURIComponent(el.getAttribute("data-event")) + ".json";
+    if (!feeds[url]) {
+      feeds[url] = new Promise(function (resolve, reject) {
+        var timer = setTimeout(function () { reject(new Error("timeout")); }, 6000);
+        fetch(url, { credentials: "omit" }).then(function (response) {
+          if (!response.ok) throw new Error(String(response.status));
+          return response.json();
+        }).then(function (data) { clearTimeout(timer); resolve(data); }, function (error) { clearTimeout(timer); reject(error); });
+      });
+    }
+    return feeds[url];
+  }
+
+  // Dates that haven't started yet: a card moves on by itself.
+  function upcoming(data) {
+    var now = Date.now();
+    return (data.dates || []).filter(function (date) { return Date.parse(date.starts_at) > now; });
+  }
+
+  // data-date ("dec-12", or a date's own address), else the date the
+  // widget's data-event names, else the soonest.
+  function wantedIndex(el, data, dates) {
+    var wanted = (el.getAttribute("data-date") || data.selected || "").toLowerCase();
+    for (var i = 0; wanted && i < dates.length; i++) {
+      if (dates[i].key === wanted || dates[i].slug === wanted) return i;
+    }
+    return -1;
+  }
+
+  function make(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function line(parent, className, text) {
+    if (text) parent.appendChild(make("div", className, text));
+  }
+
+  // A button opening a show's page on one date (a feed date, or as the
+  // widget names it), or on its date picker.
+  function ticketButton(el, label, small, date, event, named) {
+    var button = make("button", "cocoscout-button" + (small ? " cocoscout-button-small" : ""), label);
+    button.type = "button";
+    if (date) button.setAttribute("aria-label", label + ", " + date.long + " at " + date.time);
+    button.addEventListener("click", function () { openTickets(el, event, date ? date.slug : named); });
+    return button;
+  }
+
+  function put(el, node) {
+    el.textContent = "";
+    el.appendChild(node);
+  }
+
+  function dateText(el, date, fallback) {
+    return attr(el, "data-date-style", fallback) === "short" ? date.short : date.long;
+  }
+
+  // Nothing on sale: the empty text, or nothing at all when it's empty.
+  function empty(el, box) {
+    var text = attr(el, "data-empty-text", "No shows on sale right now.");
+    if (!text) {
+      el.textContent = "";
+      el.style.display = "none";
+      return;
+    }
+    line(box, "cocoscout-empty", text);
+    put(el, box);
+  }
+
+  // The ticket page colors start the button's; the site's own CSS wins.
+  function paint(el, data) {
+    if (!data.colors) return;
+    el.style.setProperty("--cocoscout-default-button-bg", data.colors.button);
+    el.style.setProperty("--cocoscout-default-button-fg", data.colors.button_text);
+  }
+
+  function renderButton(el, data) {
+    var label = el.getAttribute("data-label") || el.cocoscoutText || "Buy tickets";
+    var wanted = (el.getAttribute("data-date") || "").toLowerCase();
+    if (data && wanted) {
+      var dates = upcoming(data);
+      var index = wantedIndex(el, data, dates);
+      if (index >= 0 && dates[index].sold_out) {
+        var soldOut = attr(el, "data-sold-out-label", "Sold out");
+        el.textContent = "";
+        if (soldOut) el.appendChild(make("span", "cocoscout-sold-out", soldOut));
+        return;
+      }
+    }
+    put(el, ticketButton(el, label, false, null, el.getAttribute("data-event"), wanted || null));
+  }
+
+  function renderNext(el, data) {
+    var box = make("div", "cocoscout-next");
+    line(box, "cocoscout-heading", attr(el, "data-heading", "Next show"));
+    var dates = upcoming(data);
+    if (!dates.length) return empty(el, box);
+    var index = Math.max(wantedIndex(el, data, dates), 0);
+    var date = dates[index];
+    var label = el.getAttribute("data-label") || "Buy tickets";
+    line(box, "cocoscout-date", dateText(el, date, "long"));
+    line(box, "cocoscout-time", date.time);
+    if (date.sold_out) {
+      line(box, "cocoscout-sold-out", attr(el, "data-sold-out-label", "Sold out"));
+      // A sold-out date offers the next one with seats.
+      var next = null;
+      for (var i = index + 1; i < dates.length && !next; i++) if (!dates[i].sold_out) next = dates[i];
+      if (next) {
+        var prefix = attr(el, "data-next-date-label", "Next date:");
+        line(box, "cocoscout-also", (prefix ? prefix + " " : "") + dateText(el, next, "long") + " at " + next.time);
+        box.appendChild(ticketButton(el, label, false, next, data.page));
+      }
+    } else {
+      box.appendChild(ticketButton(el, label, false, date, data.page));
+    }
+    put(el, box);
+  }
+
+  function renderDates(el, data) {
+    var box = make("div", "cocoscout-dates");
+    line(box, "cocoscout-heading", attr(el, "data-heading", "Upcoming shows"));
+    var dates = upcoming(data);
+    if (!dates.length) return empty(el, box);
+    var limit = parseInt(el.getAttribute("data-limit"), 10);
+    if (!(limit > 0)) limit = 5;
+    var label = el.getAttribute("data-label") || "Tickets";
+    var soldOut = attr(el, "data-sold-out-label", "Sold out");
+    dates.slice(0, limit).forEach(function (date) {
+      var row = make("div", "cocoscout-dates-row");
+      var when = make("span", "cocoscout-dates-when");
+      when.appendChild(make("span", "cocoscout-dates-date", dateText(el, date, "short")));
+      when.appendChild(make("span", "cocoscout-dates-time", date.time));
+      row.appendChild(when);
+      if (date.sold_out) row.appendChild(make("span", "cocoscout-sold-out", soldOut));
+      else row.appendChild(ticketButton(el, label, true, date, data.page));
+      box.appendChild(row);
+    });
+    // Dates past the limit (and past the feed's own list): one link to the
+    // show's date picker.
+    var total = (data.count || dates.length) - ((data.dates || []).length - dates.length);
+    var rest = total - Math.min(limit, dates.length);
+    if (rest > 0) {
+      var more = attr(el, "data-more-label", rest === 1 ? "1 more date" : "{count} more dates");
+      if (more) {
+        var link = make("button", "cocoscout-more", more.replace(/\{count\}/g, String(rest)));
+        link.type = "button";
+        link.addEventListener("click", function () { openTickets(el, data.page, null); });
+        box.appendChild(link);
+      }
+    }
+    put(el, box);
+  }
+
+  var RENDER = { button: renderButton, next: renderNext, dates: renderDates };
+
+  function mountInPage(el, view) {
+    addStyle();
+    if (!el.getAttribute("data-event")) return;
+    feed(el).then(function (data) {
+      paint(el, data);
+      RENDER[view](el, data);
+    }, function () {
+      // The dates couldn't be read: a plain button to the show's page.
+      renderButton(el, null);
+    });
+  }
+
+  // ---- link: the site's own link to a ticket page ----------------------
+
+  // A CocoScout ticket page's address (/tickets/<org>/<show>?date=, or a
+  // short link /t/CODE(/dec-12)) as the same page in embed mode, or null
+  // for anything else.
+  function embedAddress(href, el) {
+    var url;
+    try { url = new URL(href, window.location.href); } catch (e) { return null; }
+    var bare = function (host) { return host.replace(/^www\./, ""); };
+    if (bare(url.host) !== bare(new URL(origin).host) || !/^\/(t|tickets)\//.test(url.pathname)) return null;
+    url.protocol = new URL(origin).protocol;
+    url.searchParams.set("embed", "1");
+    // A short link's own address takes "code", so a discount code rides
+    // as promo there (ShortLinksController).
+    var code = el.getAttribute("data-code");
+    var name = /^\/t\//.test(url.pathname) ? "promo" : "code";
+    if (code && !url.searchParams.has(name)) url.searchParams.set(name, code);
+    return url.toString();
+  }
+
+  function mountLink(el) {
+    el.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || newTab(el)) return;
+      var link = e.target.closest ? e.target.closest("a[href]") : null;
+      if (!link || !el.contains(link)) return;
+      var address = embedAddress(link.href, el);
+      if (!address) return;
+      e.preventDefault();
+      openOverlay(address);
+    });
+  }
+
+  // ---- The framed views -------------------------------------------------
+
+  function frameAddress(el, view) {
+    var event = el.getAttribute("data-event");
+    var params = { code: el.getAttribute("data-code") || null };
+    if (view === "box-office" || !event) return origin + "/tickets/embed/" + org(el) + query(params);
+    params.view = view === "tickets" ? "tickets" : "card";
+    params.date = el.getAttribute("data-date") || null;
+    if (newTab(el)) params.checkout = "page";
+    if (view === "tickets") {
+      params.label = el.getAttribute("data-label") || null;
+      if (el.hasAttribute("data-heading")) params.heading = el.getAttribute("data-heading");
+    }
+    return origin + "/tickets/embed/" + org(el) + "/" + encodeURIComponent(event) + query(params);
+  }
+
   function mount(el) {
     if (el.getAttribute("data-cocoscout-mounted")) return;
     el.setAttribute("data-cocoscout-mounted", "1");
-    if (el.getAttribute("data-view") === "card") {
-      el.appendChild(frame(pageUrl(el, "card")));
-    } else if (el.getAttribute("data-view") === "button") {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.textContent = el.textContent.trim() || "Buy tickets";
-      button.style.cssText = "background:#ec4899;color:#fff;border:0;border-radius:8px;padding:10px 18px;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer";
-      button.addEventListener("click", function () { openOverlay(pageUrl(el)); });
-      el.textContent = "";
-      el.appendChild(button);
-    } else {
-      el.appendChild(frame(pageUrl(el)));
+    var view = viewOf(el);
+    if (view === "link") return mountLink(el);
+    if (RENDER[view]) {
+      el.cocoscoutText = el.textContent.trim();
+      return mountInPage(el, view);
     }
+    el.appendChild(frame(frameAddress(el, view)));
   }
 
-  // A ticket card's checkout opens over the page; a paid order is announced.
+  // A framed view's checkout opens over the page; a paid order is announced.
   window.addEventListener("message", function (e) {
     if (e.origin !== origin || !e.data) return;
     if (e.data.type === "cocoscout:open" && typeof e.data.url === "string" && e.data.url.indexOf(origin + "/tickets/") === 0) {

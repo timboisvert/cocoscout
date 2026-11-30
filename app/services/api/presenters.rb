@@ -33,8 +33,11 @@ module Api
       }
     end
 
-    def production(production, shows_range: nil)
+    # profile: the organization's box office, for the ticket widget
+    # (embed_html, the next date's card unless embed_view names another).
+    def production(production, shows_range: nil, profile: :find, embed_view: nil)
       first, last = shows_range || [ nil, nil ]
+      profile = production.organization&.ticketing_profile if profile == :find
       {
         id: production.id,
         name: production.name,
@@ -44,13 +47,14 @@ module Api
         archived: production.archived_at.present?,
         first_show_at: first&.iso8601,
         last_show_at: last&.iso8601,
+        embed_html: production_embed_html(production, profile, view: embed_view),
         updated_at: production.updated_at.iso8601
       }
     end
 
     # A show (one date), with what's on sale for it when it's ticketed.
     # write: hidden and unlisted ticket types are shown too.
-    def show(show, write: false)
+    def show(show, write: false, embed_view: nil)
       listing = show.ticket_listing
       inventory = listing&.inventory
       types = listing ? ticket_types(listing, inventory, write: write) : []
@@ -68,7 +72,8 @@ module Api
         capacity: inventory&.capacity,
         ticket_types: types,
         url: listing_url(listing),
-        embed_html: listing && listing.status != "draft" ? embed_html(listing) : nil,
+        embed_html: listing && listing.status != "draft" ? embed_html(listing, view: embed_view) : nil,
+        embed_key: show.date_and_time ? ShortLink.date_suffix(show) : nil,
         course_id: show.course_offering_id,
         updated_at: [ show.updated_at, listing&.updated_at ].compact.max&.iso8601
       }
@@ -298,14 +303,39 @@ module Api
         created_at: endpoint.created_at.iso8601 }.compact
     end
 
-    # The ticket card for a date, for any web page (TicketEmbedsController).
-    def embed_html(listing)
+    # embed.js's views (TicketEmbedsController), smallest first; ?embed_view=
+    # picks one, and leaving it out is next.
+    EMBED_VIEWS = %w[link button next dates tickets full box-office].freeze
+
+    # The ticket widget for a date, for any web page: the next card on that
+    # date (Tim, 2026-11-30), or another view.
+    def embed_html(listing, view: nil)
       profile = listing.organization.ticketing_profile
       return nil unless profile
 
-      script = url(:tickets_embed_script_url)
-      %(<div data-cocoscout-tickets="#{ERB::Util.h(profile.slug)}" data-event="#{ERB::Util.h(listing.slug)}" data-view="card"></div>\n) +
-        %(<script src="#{script}" async></script>)
+      embed_snippet(profile, listing.slug, view, href: listing_url(listing))
+    end
+
+    # A production's ticket widget: its next date on sale. Nil when it isn't
+    # set up to sell tickets.
+    def production_embed_html(production, profile, view: nil)
+      return nil unless profile
+      return nil unless production.production_ticketing || production.ticket_listings.where.not(status: "draft").exists?
+
+      key = production.ticket_page_key
+      embed_snippet(profile, key, view, href: url(:tickets_event_url, org: profile.slug, event: key))
+    end
+
+    def embed_snippet(profile, event, view, href:)
+      org = %(data-cocoscout-tickets="#{ERB::Util.h(profile.slug)}")
+      show = %(data-event="#{ERB::Util.h(event)}")
+      tag = case view
+      when "link" then %(<a href="#{ERB::Util.h(href)}" #{org} data-view="link">Tickets</a>)
+      when "box-office" then %(<div #{org} data-view="box-office"></div>)
+      when nil, "next" then %(<div #{org} #{show}></div>)
+      else %(<div #{org} #{show} data-view="#{ERB::Util.h(view)}"></div>)
+      end
+      %(#{tag}\n<script src="#{url(:tickets_embed_script_url)}" async></script>)
     end
 
     def listing_url(listing)

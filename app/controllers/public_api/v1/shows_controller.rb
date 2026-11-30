@@ -25,11 +25,12 @@ module PublicApi
                        .where("shows.event_type IN (?) OR ticket_listings.id IS NOT NULL", EventTypes.revenue_event_types)
         end
         scope = with_status(scope, params[:status]) if params[:status].present?
-        paginate(scope, order: [ :date_and_time ]) { |show| Api::Presenters.show(show, write: current_key.write?) }
+        view = embed_view
+        paginate(scope, order: [ :date_and_time ]) { |show| Api::Presenters.show(show, write: current_key.write?, embed_view: view) }
       end
 
       def show
-        render_one Api::Presenters.show(find_show, write: current_key.write?)
+        render_one Api::Presenters.show(find_show, write: current_key.write?, embed_view: embed_view)
       end
 
       # GET /v1/shows/:id/sales
