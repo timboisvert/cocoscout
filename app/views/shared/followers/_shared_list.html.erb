@@ -1,13 +1,16 @@
 <%# One mailing list shared through a contract (SharedFollowers), as the
     people it's shared with see it: everyone still following, newest first,
-    with when each joined and how, a search, Download and Copy addresses.
+    with when each joined and how, a search, and one Export button (Tim,
+    2026-11-30: "copying addresses versus downloading versus exporting,
+    those should all be from one place. That's exporting"). Export opens a
+    window with the two ways out: a spreadsheet, or the addresses copied.
     Read-only: nothing is sent from here.
     Locals:
       list           the sharing organization's MailingList
       rows           SharedFollowers.rows(list, q:)
       title          the card's heading
       intro          one line under it
-      download_path  where Download goes
+      download_path  where the spreadsheet comes from
       q              the search words, if any
       search_path    where the search form posts (GET) %>
 <%
@@ -17,10 +20,8 @@
 <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-shared-list="<%= list.id %>">
   <%= render "shared/section_heading", padding: "px-4 py-3", title: title, intro: intro do %>
     <% if rows.any? %>
-      <span data-controller="copy-text" data-copy-text-text-value="<%= addresses %>">
-        <%= render "shared/button", text: "Copy addresses", variant: "secondary", size: "small", type: :button, data: { action: "click->copy-text#copy" } %>
-      </span>
-      <%= render "shared/button", text: "Download", variant: "primary", size: "small", path: download_path, data: { turbo: false } %>
+      <%= render "shared/button", text: "Export", variant: "secondary", size: "small", type: :button,
+            data: { controller: "modal", action: "click->modal#open", modal_id: "export-list-#{list.id}" } %>
     <% end %>
   <% end %>
   <div class="px-4 py-3 border-b border-gray-100">
@@ -49,4 +50,31 @@
 </section>
 <% if rows.any? %>
   <p class="text-xs text-gray-500 mt-1.5">Newest first. Someone who has stopped following, or whose address bounced, is no longer listed.</p>
+<% end %>
+<% if rows.any? %>
+  <%
+    tile = "w-full flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-left cursor-pointer"
+    icon_tile = "w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center flex-shrink-0"
+    copy_note = q.present? ? "The #{pluralize(rows.size, 'address')} that #{rows.size == 1 ? 'matches' : 'match'} your search, to paste into an email" : "#{pluralize(rows.size, 'address')}, to paste into an email"
+  %>
+  <%= render "manage/mailing_lists/modal", id: "export-list-#{list.id}", title: "Export #{list.name}",
+        body: capture {
+          concat(tag.div(class: "space-y-3") do
+            concat(link_to(download_path, class: tile, data: { turbo: false, action: "click->modal#close" }) do
+              concat tag.div(tag.svg(tag.path(d: "M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2"), class: "w-5 h-5 text-pink-600", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24"), class: icon_tile)
+              concat(tag.div(class: "flex-1 min-w-0") do
+                concat tag.div("Download a spreadsheet", class: "font-medium text-gray-900")
+                concat tag.div("Everyone on this list: name, email, when each joined, and how", class: "text-xs text-gray-500")
+              end)
+            end)
+            concat(tag.button(type: "button", class: tile, data: { controller: "copy-text", copy_text_text_value: addresses, action: "click->copy-text#copy" }) do
+              concat tag.div(tag.svg(tag.path(d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2"), class: "w-5 h-5 text-pink-600", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24"), class: icon_tile)
+              concat(tag.div(class: "flex-1 min-w-0") do
+                concat tag.div("Copy the email addresses", class: "font-medium text-gray-900", data: { copy_text_target: "label" })
+                concat tag.div(copy_note, class: "text-xs text-gray-500")
+              end)
+            end)
+          end)
+        },
+        footer: capture { render("shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) } %>
 <% end %>

@@ -82,7 +82,12 @@ RSpec.describe "Followers shared through a contract", type: :request do
 
     it "says who the list is for and what it collects from, and can be changed" do
       get manage_mailing_list_path(list)
-      expect(response.body).to include("Who this list is for").and include("Thea Example").and include("From the contract")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-list-contractor]").text).to include("Contractor", "Thea Example", "Shared")
+      expect(doc.at_css("[data-collects-from]").text).to include("Under contract")
+      # Every change is in the Actions box; the cards only tell (Tim, 2026-11-30).
+      expect(doc.css("[data-list-contractor] button, [data-collects-from] button")).to be_empty
+      expect(response.body).to include("Change the contractor")
 
       patch manage_mailing_list_contractor_path(list), params: { contractor_id: "", shared_with_contractor: "1" }
       expect(list.reload.contractor).to be_nil
@@ -127,7 +132,12 @@ RSpec.describe "Followers shared through a contract", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("My Followers").and include("Dana Whitfield").and include("dana@example.com")
-        .and include("Added by Stars and Garters").and include("Nothing is sent from this page")
+        .and include("Added by Stars and Garters").and include("export a list and send from your own email")
+      # Exporting is one button, whose window holds the spreadsheet and the copied addresses (Tim, 2026-11-30).
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.css("[data-shared-list] button").map { |b| b.text.strip }.reject(&:blank?)).to eq([ "Export" ])
+      expect(doc.at_css("#export-list-#{list.id}").text).to include("Download a spreadsheet", "Copy the email addresses", "1 address, to paste into an email")
+      expect(doc.at_css("#export-list-#{list.id} a[href='#{my_followers_download_path(list)}']")).to be_present
 
       get my_followers_download_path(list)
       expect(response.media_type).to eq("text/csv")

@@ -118,7 +118,11 @@ RSpec.describe "Mailing lists", type: :request do
     expect(doc.at_css("[data-collects-from]").text).to include("Comedy Hour", "Contract", "Send me news about Dan Feltey's shows")
     expect(doc.at_css("[data-who-can-see]")).to be_nil # lists aren't shared outside the organization
     expect(response.body).not_to include("Change who can see it", "My Followers")
-    expect(response.body).to include("Change where it collects", "Export", "Rename", "Archive this list")
+    expect(doc.at_css("[data-checkout-box]").text).to include("The box at checkout says", "Send me news about Dan Feltey's shows")
+    expect(response.body).to include("Choose a contractor", "Choose productions", "Rename", "Ticketing checkout page", "Edit the text displayed on the checkout page", "Export", "Archive this list")
+    # Renaming and the checkout page's text are two windows, each with its one field.
+    expect(doc.css("#rename-modal input[type=text]").map { |i| i["name"] }).to eq([ "mailing_list[name]" ])
+    expect(doc.css("#words-modal input[type=text]").map { |i| i["name"] }).to eq([ "mailing_list[checkout_words]" ])
     # The standard sub-page header: the breadcrumb line, not a big title.
     expect(response.body).to include(manage_mailing_lists_path, "Write an email")
   end
@@ -187,7 +191,7 @@ RSpec.describe "Mailing lists", type: :request do
     let!(:gone) { Follower.for!(org, "gone@example.com", name: "Gone").tap { |f| main.mailing_list_memberships.create!(follower: f); f.unsubscribe! } }
 
     it "writes a draft to the main list, reviews it with who gets it, sends it, and shows what it did" do
-      get manage_new_follower_email_path
+      post manage_follower_emails_path
       email = org.follower_emails.last
       expect(response).to redirect_to(manage_edit_follower_email_path(email))
       expect(email.list_ids).to eq([ main.id ])
@@ -214,11 +218,23 @@ RSpec.describe "Mailing lists", type: :request do
 
     it "announces a show with a starter draft and the show's block" do
       show = create(:show, production: create(:production, organization: org, name: "Laugh-Along, Live!"), date_and_time: 5.days.from_now.change(hour: 20))
-      get manage_new_follower_email_path(show_id: show.id)
+      post manage_follower_emails_path(show_id: show.id)
       email = org.follower_emails.last
       expect(email.subject).to start_with("Laugh-Along, Live!:")
       expect(email.body.to_s).to include("{{first_name}}")
       expect(email.show_ids).to eq([ show.id ])
+    end
+
+    it "never makes a draft from a GET, which the browser fetches before a click" do
+      expect { get "/manage/mailing-lists/emails/new" }.not_to change(FollowerEmail, :count)
+      expect(response).to redirect_to(manage_mailing_lists_path)
+
+      get manage_mailing_lists_path
+      get manage_mailing_list_path(main)
+      expect(FollowerEmail.count).to eq(0)
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("form[action='#{manage_follower_emails_path(list_id: main.id)}'][method=post]")).to be_present
+      expect(doc.css("a[href*='/mailing-lists/emails']")).to be_empty
     end
 
     it "sends a test to the manager" do

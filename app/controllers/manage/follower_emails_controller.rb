@@ -7,10 +7,12 @@ module Manage
   class FollowerEmailsController < ManageController
     include TicketingHelper
 
-    before_action :set_email, except: :new
+    before_action :set_email, except: :create
 
-    # A new draft, aimed at a list or segment, or announcing a show.
-    def new
+    # A new draft, aimed at a list or segment, or announcing a show. A POST,
+    # never a GET: the browser fetches links before they're clicked, and a
+    # GET here saved a draft each time the pointer rested on "New email".
+    def create
       email = Current.organization.follower_emails.new(created_by: Current.user, status: "draft")
       list = Current.organization.mailing_lists.active.find_by(id: params[:list_id])
       segment = Current.organization.segments.find_by(id: params[:segment_id])

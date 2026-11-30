@@ -9,7 +9,7 @@
 
   <p class="text-sm text-gray-600 mb-5 max-w-3xl">
     <%= @lists.map { |list| list.organization.name }.uniq.to_sentence %> <%= @lists.map(&:organization_id).uniq.one? ? "shares" : "share" %> the people who signed up to hear about your shows.
-    You can download a list or copy the addresses.
+    To email them from your own email, export a list.
     <% if @pro %>They are also on your own mailing lists, where you can email them.<% end %>
   </p>
 

@@ -53,8 +53,8 @@ module Manage
       # A list for a contractor: who it can be for, and what that brings.
       unless @list.main? || @list.received?
         @contractors = Current.organization.contractors.order(:name).to_a
-        @contract_productions = @list.contract_productions.to_a
       end
+      @contract_productions = @list.contract_productions.to_a
     end
 
     def create
@@ -97,9 +97,9 @@ module Manage
       contractor = Current.organization.contractors.find_by(id: params[:contractor_id])
       @list.update!(contractor: contractor, shared_with_contractor: contractor ? params[:shared_with_contractor] != "0" : true)
       SharedFollowersSyncJob.perform_later(@list.id) if @list.shared?
-      notice = if contractor.nil? then "This list isn't for a contractor now."
-      elsif @list.shared? then "This list is for #{contractor.name}, and shared with the people on #{contractor.name}'s contracts."
-      else "This list is for #{contractor.name}. It isn't shared."
+      notice = if contractor.nil? then "This list has no contractor now."
+      elsif @list.shared? then "This list is #{contractor.name}'s, and shared with the people on #{contractor.name}'s contracts."
+      else "This list is #{contractor.name}'s. It isn't shared."
       end
       redirect_to manage_mailing_list_path(@list), notice: notice
     end

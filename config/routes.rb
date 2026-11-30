@@ -2091,7 +2091,11 @@ Rails.application.routes.draw do
     get    "/mailing-lists/segments/:id",                     to: "segments#show",                  as: "segment"
     patch  "/mailing-lists/segments/:id",                     to: "segments#update"
     delete "/mailing-lists/segments/:id",                     to: "segments#destroy"
-    get    "/mailing-lists/emails/new",                       to: "follower_emails#new",            as: "new_follower_email"
+    # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
+    # link ahead of a click, so a GET that saved one left "Untitled" drafts
+    # nobody had started. The old address goes back to Mailing lists.
+    post   "/mailing-lists/emails",                           to: "follower_emails#create",         as: "follower_emails"
+    get    "/mailing-lists/emails/new",                       to: redirect("/manage/mailing-lists")
     get    "/mailing-lists/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
     get    "/mailing-lists/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
     patch  "/mailing-lists/emails/:id",                       to: "follower_emails#update"

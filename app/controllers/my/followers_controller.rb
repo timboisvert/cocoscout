@@ -4,7 +4,8 @@ module My
   # My Followers (Tim, 2026-11-17): the mailing lists an organization shares
   # with the people on a contract (SharedFollowers), for a contract that
   # hasn't moved into an organization of their own. They look, search,
-  # download and copy the addresses. Nothing is ever sent from here.
+  # and export (a spreadsheet, or the addresses copied). Nothing is ever
+  # sent from here.
   class FollowersController < ApplicationController
     before_action :require_authentication
     before_action { @show_my_sidebar = true }
