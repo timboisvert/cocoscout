@@ -4,6 +4,12 @@ module Manage
   class ContractWizardController < ManageController
     include CrossOrgPersonLookup
     before_action :set_contract, except: %i[new create_draft]
+    # A contract that's live is only in the wizard to have an amendment
+    # signed and sent: Prepare, Sign, and Send. Its other steps hold what was
+    # entered when the contract was first written, not the contract as it
+    # stands or the amendment (Tim, 2026-11-30: Review listed two old dates).
+    before_action :keep_live_contract_to_signing, except: %i[new create_draft resume prepare save_prepare sign save_sign
+                                                             send_step save_send link_signer unsign cancel]
 
     # Step 1: Choose the contractor. A GET must never mint a draft — Turbo
     # prefetches links on hover, so a create-on-GET here stamped out an identical
@@ -507,7 +513,7 @@ module Manage
       @active_templates = @contract.organization.contract_templates.active.order(:name)
       @selected_template = @active_templates.find { |t| t.id == params[:template_id].to_i } ||
                            @contract.contract_template || @active_templates.first
-      @rendered_document = @selected_template ? @contract.render_document_for(@selected_template) : nil
+      @rendered_document = @selected_template ? @contract.document_to_sign(template: @selected_template) : nil
     end
 
     def save_prepare
@@ -529,7 +535,7 @@ module Manage
 
       @step = 10
       @contract.update_column(:wizard_step, [ 10, @contract.wizard_step ].max)
-      @rendered_document = @contract.render_signable_document
+      @rendered_document = @contract.document_to_sign
     end
 
     def save_sign
@@ -537,7 +543,7 @@ module Manage
 
       if signer_name.blank? || params[:agree] != "1"
         @step = 10
-        @rendered_document = @contract.render_signable_document
+        @rendered_document = @contract.document_to_sign
         flash.now[:alert] = "Type your name and confirm to sign."
         render :sign, status: :unprocessable_content
         return
@@ -551,7 +557,10 @@ module Manage
     # Step 11: Send — review what's going out, then send it for signature.
     def send_step
       return redirect_to manage_review_contract_wizard_path(@contract) unless @contract.signing_mode_esign?
-      return redirect_to manage_sign_contract_wizard_path(@contract) unless @contract.organization_signature
+      # Signed and not yet sent. Contract#organization_signature won't do: on
+      # an amendment nobody has signed yet it answers with the signature on
+      # the version before, and this page said "You've signed".
+      return redirect_to manage_sign_contract_wizard_path(@contract) unless @contract.signing_awaiting_send?
 
       @step = 11
       @contract.update_column(:wizard_step, [ 11, @contract.wizard_step ].max)
@@ -641,9 +650,10 @@ module Manage
     # first signing goes back to Review with the signature taken off.
     def unsign
       if @contract.amendment_pending?
+        signed = @contract.signing_awaiting_send?
         @contract.reopen_pending_amendment!
         redirect_to amend_review_manage_contract_path(@contract),
-                    notice: "Unsigned. Your changes are still here: change what you need, then stage and sign again."
+                    notice: "#{'Unsigned. ' if signed}Your changes are still here: change what you need, then apply and sign again."
       elsif @contract.unsign!
         @contract.update_column(:wizard_step, 8)
         redirect_to manage_review_contract_wizard_path(@contract), notice: "Unsigned. Change what you need, then sign again."
@@ -689,6 +699,16 @@ module Manage
 
     def set_contract
       @contract = Current.organization.contracts.find(params[:contract_id])
+    end
+
+    def keep_live_contract_to_signing
+      return if @contract.status_draft?
+
+      if @contract.amendment_pending?
+        redirect_to manage_sign_contract_wizard_path(@contract)
+      else
+        redirect_to manage_contract_path(@contract)
+      end
     end
 
     # The Tickets step is done when its question has an answer this

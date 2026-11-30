@@ -1,6 +1,13 @@
 <%= render layout: "manage/contract_wizard/wizard_layout", locals: { step_name: "Sign" } do %>
   <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular">Sign the contract</h2>
-  <p class="text-gray-600 mb-6">You're signing this on behalf of <%= @contract.organization.name %>. Once you sign, you'll send it to <%= @contract.contractor_name %> to sign too.</p>
+  <% amending = @contract.amendment_pending? %>
+  <p class="text-gray-600 mb-6">
+    <% if amending %>
+      This is the contract with your changes in it. You're signing it on behalf of <%= @contract.organization.name %>. Once you sign, you'll send it to <%= @contract.contractor_name %> to sign too, and nothing changes on the contract until they do.
+    <% else %>
+      You're signing this on behalf of <%= @contract.organization.name %>. Once you sign, you'll send it to <%= @contract.contractor_name %> to sign too.
+    <% end %>
+  </p>
 
   <% if flash[:alert] %>
     <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
@@ -21,11 +28,11 @@
     </div>
   </div>
 
-  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-controller="sign-gate">
     <div class="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-pink-500 to-pink-600">
       <h3 class="text-sm font-semibold text-white">Sign as <%= @contract.organization.name %></h3>
     </div>
-    <%= form_with url: manage_sign_contract_wizard_path(@contract), method: :post, local: true, data: { controller: "sign-gate" } do %>
+    <%= form_with url: manage_sign_contract_wizard_path(@contract), method: :post, local: true, id: "contract-sign-form" do %>
       <div class="p-6 space-y-4">
         <div>
           <label for="signer_name" class="block text-sm font-medium text-gray-900 mb-1.5">Your full name <span class="text-pink-500">*</span></label>
@@ -45,13 +52,23 @@
         <p class="text-xs text-gray-500">Your signature is recorded with your account, the date and time, and your IP address.</p>
       </div>
 
-      <div class="px-6 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
-        <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: manage_prepare_contract_wizard_path(@contract) %>
-        <%# Starts enabled so it works without JS; sign-gate disables until valid when present, and the server validates regardless. %>
-        <%= render "shared/button", text: "Sign contract", variant: "primary", size: "medium", type: :submit,
-              classes: "disabled:opacity-50 disabled:cursor-not-allowed", data: { sign_gate_target: "submit" } %>
-      </div>
     <% end %>
+    <%# The buttons sit outside the sign form (tied to it by form=), so the
+        amendment's "Change something" can be a form of its own beside Back. %>
+    <div class="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: manage_prepare_contract_wizard_path(@contract) %>
+        <% if amending %>
+          <%# Back to the amendment's review page, with the changes kept. %>
+          <%= form_with url: manage_unsign_contract_wizard_path(@contract), method: :post, local: true do %>
+            <%= render "shared/button", text: "Change something", variant: "secondary", size: "medium", type: :submit %>
+          <% end %>
+        <% end %>
+      </div>
+      <%# Starts enabled so it works without JS; sign-gate disables until valid when present, and the server validates regardless. %>
+      <%= render "shared/button", text: "Sign contract", variant: "primary", size: "medium", type: :submit, form_id: "contract-sign-form",
+            classes: "disabled:opacity-50 disabled:cursor-not-allowed", data: { sign_gate_target: "submit" } %>
+    </div>
   </div>
 
   <%# Teammate signing — the next iteration. %>

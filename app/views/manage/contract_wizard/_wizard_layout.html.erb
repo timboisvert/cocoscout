@@ -1,13 +1,15 @@
-<% content_for :title, "Create Contract - #{local_assigns[:step_name] || 'Setup'}" %>
+<%# A live contract is here to have an amendment signed and sent. %>
+<% amending_contract = defined?(@contract) && @contract.persisted? && !@contract.status_draft? %>
+<% content_for :title, "#{amending_contract ? 'Amend Contract' : 'Create Contract'} - #{local_assigns[:step_name] || 'Setup'}" %>
 
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Contracts", manage_contracts_path]
-    ],
-    text: "New Contract",
+    breadcrumbs: amending_contract ?
+      [ ["Contracts", manage_contracts_path], [@contract.production_name.presence || @contract.contractor_name, manage_contract_path(@contract)] ] :
+      [ ["Contracts", manage_contracts_path] ],
+    text: amending_contract ? "Amendment" : "New Contract",
     links: []
   } %>
 
@@ -33,7 +35,17 @@
     data_steps << { num: 8, name: esign ? "Review" : "Review", path: persisted ? manage_review_contract_wizard_path(@contract) : nil }
 
     # 9, 10 and 11 only: People is step 12, and it belongs to the data phase.
-    if esign && [ 9, 10, 11 ].include?(@step)
+    if amending_contract
+      # An amendment's changes were made on its own pages, so there's no
+      # "Set up" to go back to here: those steps hold the contract as it
+      # was first written.
+      wizard_steps = [
+        { name: "Prepare", path: manage_prepare_contract_wizard_path(@contract) },
+        { name: "Sign", path: manage_sign_contract_wizard_path(@contract) },
+        { name: "Send", path: manage_send_contract_wizard_path(@contract) }
+      ]
+      current_index = { 9 => 0, 10 => 1, 11 => 2 }[@step] || 0
+    elsif esign && [ 9, 10, 11 ].include?(@step)
       # Document phase (Prepare/Sign/Send): the whole data journey compresses into a
       # single clickable "Set up" group, followed by the three document steps.
       wizard_steps = [

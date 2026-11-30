@@ -305,7 +305,10 @@ class Contract < ApplicationRecord
     transaction do
       # Cut (or refresh) the version this signature is against, and sign THAT
       # text — the two must be byte-identical, so never render twice.
-      version = current_version&.refreshable? ? refresh_version!(current_version) : cut_version!(requires_signature: true, created_by: signed_by)
+      # An amendment waiting on signature keeps its own version, signed
+      # before or not: a new one would leave the staged changes behind.
+      reuse = current_version&.refreshable? || amendment_pending?
+      version = reuse ? refresh_version!(current_version) : cut_version!(requires_signature: true, created_by: signed_by)
       snapshot = version.content_snapshot
       # Scoped to this version. Unscoped, re-signing v2 would delete v1's
       # historical signature — the whole point of keeping versions.
@@ -1163,9 +1166,19 @@ class Contract < ApplicationRecord
 
   # Re-render a version that hasn't been signed or sent yet, rather than cutting
   # another one — repeated edits before sending shouldn't inflate the number.
+  #
+  # A version holding a staged amendment is rendered with the amendment in
+  # it. Rendered from the live contract, the document lost every change the
+  # amendment made (its new dates, its new deal), and that is what both
+  # parties then signed (Tim, 2026-11-30).
   def refresh_version!(version)
-    version.update!(content_snapshot: render_signable_document.to_s,
-                    deal_snapshot: version_deal_snapshot,
+    document, snapshot = if version.staged_amendment.present?
+      preview_amendment(version.staged_amendment, force_overlap: version.force_overlap?)
+    else
+      [ render_signable_document.to_s, version_deal_snapshot ]
+    end
+    version.update!(content_snapshot: document,
+                    deal_snapshot: snapshot,
                     contract_template: contract_template,
                     template_version: contract_template&.version)
     version
@@ -1292,12 +1305,12 @@ class Contract < ApplicationRecord
   # inside a savepoint and rolled back, so the document we send for signature
   # describes the proposed deal while the live records still describe the
   # current one.
-  def preview_amendment(amend = amend_data, force_overlap: false)
+  def preview_amendment(amend = amend_data, force_overlap: false, template: contract_template)
     document = nil
     snapshot = nil
     transaction(requires_new: true) do
       apply_amendment!(amend, force_overlap: force_overlap)
-      document = render_signable_document.to_s
+      document = render_document_for(template).to_s
       snapshot = version_deal_snapshot
       raise ActiveRecord::Rollback
     end
@@ -1310,6 +1323,16 @@ class Contract < ApplicationRecord
   def amendment_pending?
     v = current_version
     v.present? && v.requires_signature? && v.executed_at.nil? && v.staged_amendment.present?
+  end
+
+  # The document the Prepare and Sign steps show: with an amendment waiting
+  # on signature, the contract as the amendment leaves it; otherwise the
+  # contract as it stands.
+  def document_to_sign(template: contract_template)
+    return render_document_for(template) unless amendment_pending?
+
+    version = current_version
+    preview_amendment(version.staged_amendment, force_overlap: version.force_overlap?, template: template).first.html_safe
   end
 
   # Throws away an amendment staged for signature (Tim, 2026-10-18: Cancel
