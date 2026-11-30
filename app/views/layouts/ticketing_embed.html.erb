@@ -43,9 +43,13 @@
         if (window.parent === window) return;
         var last = 0;
         function send() {
+          // The body's own height, never the document's: the document's
+          // scrollHeight is at least the frame's height, so a frame that had
+          // grown could never shrink again, and a shorter step left empty
+          // space under it (Tim, 2026-11-30).
           // scrollHeight rounds down: a page 350.6px tall says 350, and the
           // frame shows a scrollbar for the last pixel. Round the body up.
-          var height = Math.max(document.documentElement.scrollHeight,
+          var height = Math.max(document.body.scrollHeight,
                                 Math.ceil(document.body.getBoundingClientRect().bottom + window.scrollY));
           if (height === last) return;
           last = height;

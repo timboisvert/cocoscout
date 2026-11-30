@@ -526,6 +526,14 @@
     if (e.data.type === "cocoscout:open" && typeof e.data.url === "string" && e.data.url.indexOf(origin + "/tickets/") === 0) {
       openOverlay(e.data.url);
     } else if (e.data.type === "cocoscout:paid") {
+      // The buyer paid from the bottom of a long checkout: show the
+      // confirmation from its top, not wherever the sheet was scrolled to
+      // (Tim, 2026-11-30).
+      var sheets = document.querySelectorAll(".cocoscout-overlay");
+      for (var i = 0; i < sheets.length; i++) {
+        var paid = sheets[i].querySelector("iframe");
+        if (paid && paid.contentWindow === e.source) sheets[i].scrollTop = 0;
+      }
       announce("cocoscout:paid", { order_code: e.data.order_code, tickets: e.data.tickets });
     }
   });

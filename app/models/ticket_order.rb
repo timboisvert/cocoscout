@@ -98,7 +98,18 @@ class TicketOrder < ApplicationRecord
   def refund_policy_words
     return nil if money_path == "none" || total_cents.to_i.zero?
 
-    (RefundPolicy.from_snapshot(refund_policy) || RefundPolicy.for(ticket_listing)).words
+    buyer_refund_policy.words
+  end
+
+  # The policy this order was bought under (its snapshot), else today's.
+  def buyer_refund_policy
+    RefundPolicy.from_snapshot(refund_policy) || RefundPolicy.for(ticket_listing)
+  end
+
+  # False under "All sales are final": the confirmation never tells a buyer
+  # how to request a refund the policy just said there isn't (Tim, 2026-11-30).
+  def refund_requests?
+    buyer_refund_policy.kind != "none"
   end
 
   def hold_expired?(at = Time.current)
