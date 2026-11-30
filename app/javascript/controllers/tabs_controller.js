@@ -116,7 +116,12 @@ export default class extends Controller {
         const unfilled = this.plainValue ? [] : ["bg-gray-50"]
         this.tabTargets.forEach((tab, i) => {
             // A line of a settings page's side list (shared/section_list).
-            if ("sectionListItem" in tab.dataset) return markListItem(tab, i === idx);
+            // The list puts its lines under headings, so a line's place in
+            // the list isn't its section's number: its data-index is.
+            if ("sectionListItem" in tab.dataset) {
+                const own = parseInt(tab.dataset.index, 10);
+                return markListItem(tab, (isNaN(own) ? i : own) === idx);
+            }
             if (i === idx) {
                 tab.classList.add("border-pink-500", "text-pink-600", ...fill);
                 tab.classList.remove("border-transparent", "text-gray-500", ...unfilled);
