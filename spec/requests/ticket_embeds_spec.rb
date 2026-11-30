@@ -192,22 +192,22 @@ RSpec.describe "Ticketing embed", type: :request do
       expect(response.body).not_to include("background:#fff;border-radius:16px;padding:16px")
     end
 
-    it "is one date's tickets under one line naming the show and the date, with no poster, venue, or other dates" do
+    it "is one date's tile and its tickets, with the show's name on one small line and no poster or other dates" do
       get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, sheet: "1", **dark)
       html = response.body
       starts = later.show.date_and_time
-      expect(html).to include("data-sheet-heading", "Improvised Animorphs", "#{starts.strftime('%a, %b %-d')} · #{starts.strftime('%-l:%M %p')}",
+      expect(html).to include("data-sheet-heading", "Improvised Animorphs", "data-only-date", starts.strftime("%A, %B %-d"),
                               "Balcony", ">Checkout<", "data-flat-picker", 'name="sheet" value="1"')
       expect(html).to include('data-sheet="dark"', "--page-bg: #171717", "--sheet-link: #ffffff", "cocoscout:sheet")
-      expect(html).not_to include('data-controller="ticket-rail"', "data-chosen-date", 'name="card"', "Continue to checkout", "<img")
+      expect(html).not_to include('data-controller="ticket-rail"', "data-chosen-date", 'name="card"', "Continue to checkout", "<img",
+                                  "#{starts.strftime('%a, %b %-d')} · ")
     end
 
     it "is the rail of dates over the tickets for the whole show, and choosing a date keeps the rail" do
       get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, sheet: "1")
       html = response.body
-      expect(html).to include('data-controller="ticket-rail"', "data-sheet-heading", "General", 'data-sheet="light"')
+      expect(html).to include('data-controller="ticket-rail"', "data-chosen-date", "data-sheet-heading", "General", 'data-sheet="light"')
       expect(html).to include(CGI.escapeHTML(tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, rail: "1", sheet: "1")))
-      expect(html).not_to include("data-chosen-date")
 
       get tickets_embed_event_path(org: "starsandgarters", event: show.production.ticket_page_key, date: later.slug, rail: "1", sheet: "1")
       expect(response.body).to include('data-controller="ticket-rail"', "Balcony")

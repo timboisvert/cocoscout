@@ -10,11 +10,14 @@
 <% starts = @listing.show.date_and_time %>
 <% if sheet? %>
   <%# The checkout sheet (embed.js, Tim 2026-11-30): what a ticket button on
-      the organization's page opens over it. One line names the show and the
-      date; no poster, no venue, no other dates. A button for the whole show
-      (no date named) gets the rail of dates under that line, and choosing a
-      date stays in the sheet with its rail (rail=1). %>
-  <% rail = (params[:rail] == "1" || !@dated) && @listings.size > 1 %>
+      the organization's page opens over it. The show's name on one small
+      line, then the chosen date in the same tile the ticket page uses
+      (weekday, day, and month, with the full date, time, and room); no
+      poster and no other dates. A button for the whole show (no date named)
+      gets the rail of dates with that tile under it as the date chosen, and
+      choosing a date stays in the sheet with its rail (rail=1). %>
+  <% rail = params[:rail] == "1" || !@dated %>
+  <% picker = TicketDatePicker.new(rail ? @listings : [ @listing ], selected: @listing, card: true) %>
   <%
     sheet_link = lambda do |listing, **extra|
       tickets_embed_event_path(org: @ticketing_profile.slug, event: rail ? @production.ticket_page_key : listing.slug,
@@ -23,13 +26,11 @@
     end
   %>
   <div class="space-y-3">
-    <p class="pr-10 text-[15px] leading-snug" data-sheet-heading>
-      <span class="font-semibold text-gray-900 page-heading"><%= @listing.display_title %></span>
-      <span class="text-gray-600 page-text whitespace-nowrap"> · <%= starts.strftime("%a, %b %-d") %><%= starts.strftime(", %Y") if starts.year != Date.current.year %> · <%= starts.strftime("%-l:%M %p") %></span>
-    </p>
+    <p class="pr-10 text-sm font-semibold leading-snug text-gray-900 page-heading" data-sheet-heading><%= @listing.display_title %></p>
     <% if rail %>
-      <%= render "tickets/date_picker/rail", picker: TicketDatePicker.new(@listings, selected: @listing, card: true),
-            date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
+      <%= render "tickets/date_picker", picker: picker, date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
+    <% else %>
+      <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: true, only: true %>
     <% end %>
     <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
           profile: @ticketing_profile, checkout_page: params[:checkout] == "page", price_lines: true, flat: true,
