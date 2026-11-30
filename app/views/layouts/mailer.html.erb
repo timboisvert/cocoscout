@@ -121,7 +121,8 @@
     </div>
 
     <div class="email-container">
-      <%= yield %>
+      <%# Links get their pink on the tag: Gmail ignores the rule above. %>
+      <%= EmailLinks.pink(yield) %>
     </div>
 
     <%# Who sent it and for whom, where to change what you get, and how to
