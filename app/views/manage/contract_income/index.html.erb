@@ -1,0 +1,59 @@
+<%# What contracts pay this organization (Manage::ContractIncomeController).
+    What Money opens as on the Producer plan. From the controller:
+    @contracts, @payee_contract_ids, @pay_targets, @needs_bank, @tax_years,
+    @pro. %>
+<% content_for :title, "Money" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@pro ? [ [ "Money", manage_money_index_path ] ] : []), text: (@pro ? "From your contracts" : "Money"), links: [] } %>
+  <p class="text-sm text-gray-600 mb-5 max-w-3xl">
+    What your contracts with other organizations pay, payment by payment, and where each one stands.
+  </p>
+
+  <% if @needs_bank %>
+    <%= render "shared/alert_panel",
+          eyebrow: "Getting paid on your contracts",
+          headline: "Connect a bank account for your contract payments",
+          body: "What your contracts pay is sent straight to a bank account, and you haven't connected one yet.",
+          actions: [ { text: "Connect a bank account", path: my_payments_setup_path } ] %>
+  <% end %>
+
+  <div class="space-y-4">
+    <% @contracts.each do |contract| %>
+      <% payee = @payee_contract_ids.include?(contract.id) %>
+      <% target = @pay_targets[contract.id] %>
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-contract-income="<%= contract.id %>">
+        <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-gray-900 truncate"><%= contract.production&.name || contract.production_name %></div>
+            <div class="text-sm text-gray-600">Paid by <%= contract.organization.name %></div>
+          </div>
+          <%= link_to "View the contract", manage_contracts_with_you_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+        </div>
+        <%= render "my/contracts/payments", contract: contract, payee: payee %>
+        <div class="border-t border-gray-100 px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span class="text-gray-600">
+            <% if target %>
+              <%= contract.organization.name %>'s payments go into <%= target.name %>'s CocoScout balance.
+            <% elsif payee %>
+              <%= contract.organization.name %>'s payments go to your bank account.
+            <% else %>
+              <%= contract.organization.name %>'s payments go to <%= contract.contractor_name.presence || "the contractor" %>.
+            <% end %>
+          </span>
+          <% if payee %>
+            <%= link_to "Change where payments go", manage_connections_path, class: "font-medium text-pink-600 hover:text-pink-700" %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @tax_years.any? %>
+    <div class="mt-6"><%= render "shared/my_tax_years", rows: @tax_years, title: "Taxes" %></div>
+  <% end %>
+
+  <% unless @pro %>
+    <div class="mt-6"><%= render "shared/pro_callout", feature: :money %></div>
+  <% end %>
+</div>

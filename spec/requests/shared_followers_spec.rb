@@ -229,6 +229,31 @@ RSpec.describe "Followers shared through a contract", type: :request do
       expect(response.body).to include("Want to sell your own tickets?")
     end
 
+    it "opens Contracts as the contracts written with it, and lists Contracts in the main part of the side list" do
+      get manage_contracts_path
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("The contracts other organizations have written with Thea Presents")
+      expect(response.body).to include("Stars and Garters").and include("Want to write your own contracts?")
+      # Ticketing, Mailing lists and Contracts have something in them; the
+      # rest sit under More tools.
+      expect(response.body).to include("More tools")
+      expect(%i[ticketing mailing_lists contracts money].map { |feature| OpenSections.in_main_list?(theirs, feature) }).to all(be(true))
+      expect(%i[staffing reports].map { |feature| OpenSections.in_main_list?(theirs, feature) }).to all(be(false))
+    end
+
+    it "opens Money as what its contracts pay" do
+      get manage_money_index_path
+      expect(response).to redirect_to(manage_contract_income_path)
+      follow_redirect!
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("What your contracts with other organizations pay")
+      expect(response.body).to include("Paid by Stars and Garters").and include("Want to track your own money and pay your people?")
+    end
+
     it "still shows the paywall to a free organization with nothing shared" do
       list.update!(shared_with_contractor: false)
       get manage_mailing_lists_path

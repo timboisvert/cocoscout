@@ -2080,6 +2080,10 @@ Rails.application.routes.draw do
     get    "/shared-followers",                               to: "shared_followers#index",         as: "shared_followers"
     get    "/shared-followers/:id/download",                  to: "shared_followers#download",      as: "shared_followers_download"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
+    # The contracts other organizations have written with this one, in its
+    # own Contracts section (Tim, 2026-11-30): free, like the two above.
+    get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
+    get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
     patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
     get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/mailing-lists",                                  to: "mailing_lists#create"

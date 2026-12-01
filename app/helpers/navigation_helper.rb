@@ -157,10 +157,10 @@ module NavigationHelper
         { label: "Money", path: manage_money_index_path, icon: "money", feature: :money, module: "money",
           active: %w[money money_financials money_payouts show_payouts show_financials money_settings books ticket_balance money_incoming
                      settlement_days ticket_outside_sales money_records bank_statements bills invoices payout_calculations payout_batches advances
-                     tax1099s ticket_taxes books_taxes].include?(controller_name) || controller_path == "manage/taxes" },
+                     tax1099s ticket_taxes books_taxes contract_income].include?(controller_name) || controller_path == "manage/taxes" },
         # Contracts is its own Pro module — a deal with someone doesn't require Money.
         { label: "Contracts", path: manage_contracts_path, icon: "documents", feature: :contracts, module: "contracts",
-          active: %w[contracts contract_wizard contract_payments contract_documents contractors contract_settings].include?(controller_name) },
+          active: %w[contracts contract_wizard contract_payments contract_documents contractors contract_settings contracts_with_you].include?(controller_name) },
         { label: "Reports", path: manage_reports_path, icon: "reports", feature: :reports, module: "reports",
           active: controller_name == "reports" }
       ]

@@ -21,6 +21,11 @@
     (module_access?(:books) ? { icon: "document-text", text: "Taxes", description: "1099s, W-9s, sales tax, and the year for your return", path: manage_money_taxes_path } : nil),
     (module_access?(:money_settings) ? { icon: "cog", text: "Settings", description: "How you pay people", path: manage_money_settings_path } : nil)
   ].compact
+  # What other organizations' contracts pay this one sits beside its own
+  # money (Tim, 2026-11-30), only when there is a contract.
+  if Current.organization.manageable_by?(Current.user) && OpenSections.contracts_with(Current.organization).exists?
+    money_actions << { icon: "banknotes", text: "From your contracts", description: "What other organizations' contracts pay you", path: manage_contract_income_path }
+  end
 
   payout_columns = @todo.payouts.columns.map { |c| Manage::MoneyPayoutsHelper::AWAITING_PAYOUT_COLUMNS[c][:label] }
 
