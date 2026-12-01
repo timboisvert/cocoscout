@@ -212,6 +212,10 @@ class Show < ApplicationRecord
   # The organization's servers hear when a date moves or is canceled
   # (Webhooks, the API).
   API_CHANGE_FIELDS = %w[date_and_time duration_minutes location_id location_space_id secondary_name is_online].freeze
+  # The date's own poster put on or replaced counts as a change: the
+  # organization's website shows it (Tim, 2026-11-30: "changing a show image
+  # should fire a webhook"). Taken off: #publish_poster_change.
+  before_save { @poster_changed = attachment_changes.key?("poster") }
   after_commit :publish_api_change, on: :update
   after_commit :sync_sign_up_form_instances_on_date_change, on: :update, if: :saved_change_to_date_and_time?
   before_destroy :cleanup_sign_up_form_instances
@@ -527,6 +531,13 @@ class Show < ApplicationRecord
     return safe_wide_image_variant(:small) if wide_image.attached?
 
     production&.wide_image&.attached? ? production.safe_wide_image_variant(:small) : nil
+  end
+
+  # show.changed for a poster that was taken off. Purging one saves nothing on
+  # the show, so whoever purges it says so (Manage::ShowsController).
+  def publish_poster_change
+    @poster_changed = true
+    publish_api_change
   end
 
   def safe_poster_variant(variant_name)
@@ -1385,15 +1396,19 @@ class Show < ApplicationRecord
   end
 
   def publish_api_change
+    poster_changed = @poster_changed
+    @poster_changed = false
+    changed = saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled])
+    changed << "poster" if poster_changed
     event = if saved_change_to_canceled? && canceled then "show.canceled"
-    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? then "show.changed"
+    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? || poster_changed then "show.changed"
     end
     return unless event
 
     organization = production&.organization
     Webhooks.safely(event) do
       TimeZones.use(organization&.time_zone || TimeZones.default) do
-        Webhooks.publish(organization, event) { { show: Api::Presenters.show(self), changed: saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled]) } }
+        Webhooks.publish(organization, event) { { show: Api::Presenters.show(self), changed: changed } }
       end
     end
   end

@@ -497,7 +497,10 @@ module Manage
           # Handle poster and wide image removal for all events in the group
           if update_params[:remove_poster] == "1"
             @show.recurrence_group.each do |show|
-              show.poster.purge if show.poster.attached?
+              next unless show.poster.attached?
+
+              show.poster.purge
+              show.publish_poster_change
             end
           end
           if update_params[:remove_wide_image] == "1"
@@ -534,7 +537,10 @@ module Manage
         # Users can remove a show from the series explicitly if needed.
 
         # Handle poster and wide image removal
-        @show.poster.purge if update_params[:remove_poster] == "1" && @show.poster.attached?
+        if update_params[:remove_poster] == "1" && @show.poster.attached?
+          @show.poster.purge
+          @show.publish_poster_change
+        end
         update_params.delete(:remove_poster)
         @show.wide_image.purge if update_params[:remove_wide_image] == "1" && @show.wide_image.attached?
         update_params.delete(:remove_wide_image)

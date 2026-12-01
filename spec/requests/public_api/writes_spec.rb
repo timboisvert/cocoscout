@@ -173,6 +173,32 @@ RSpec.describe "Public API writes", type: :request do
       expect { poster.destroy! }.to change { endpoint.webhook_deliveries.count }.by(1)
     end
 
+    # A date's own art on the organization's website (Tim, 2026-11-30:
+    # "changing a show image should fire a webhook").
+    it "queues show.changed when a date's own poster is put on, replaced or taken off, and not for anything else" do
+      endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
+      changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
+      image = -> { fixture_file_upload("test_image.png", "image/png") }
+
+      show.poster.attach(image.call)
+      expect(changed.call).to eq([ [ "poster" ] ])
+      expect(endpoint.webhook_deliveries.last.event).to eq("show.changed")
+      expect(endpoint.webhook_deliveries.last.payload.dig("data", "show")).to include("id" => show.id)
+      expect(endpoint.webhook_deliveries.last.payload.dig("data", "show", "poster_url")).to include("/rails/active_storage/representations/")
+
+      Show.find(show.id).update!(poster: image.call, secondary_name: "Late show")
+      expect(changed.call.last).to contain_exactly("secondary_name", "poster")
+      Show.find(show.id).update!(secondary_name: "Later show")
+      expect(changed.call.last).to eq([ "secondary_name" ])
+      expect { Show.find(show.id).update!(notes: "Bring the fog machine.") }.not_to change { endpoint.webhook_deliveries.count }
+
+      bare = Show.find(show.id)
+      bare.poster.purge
+      expect { bare.publish_poster_change }.to change { endpoint.webhook_deliveries.count }.by(1)
+      expect(changed.call.last).to eq([ "poster" ])
+      expect(endpoint.webhook_deliveries.last.payload.dig("data", "show", "poster_url")).to be_nil
+    end
+
     it "queues order.paid for the organization's endpoints" do
       endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "order.paid" ])
       order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key, email_tickets: false)
