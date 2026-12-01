@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-RSpec.describe "My::Dashboard", type: :request do
+RSpec.describe "My::Dashboard", type: :request, landing: false do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:password) { "Password123!" }

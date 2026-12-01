@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+# Where a contract lives on the contractor's side: an organization of their
+# own (Tim, 2026-11-30: "when we make a contract with someone, if they
+# don't already have their own organization, we should create the
+# organization for them"). The organization that wrote the contract never
+# decides, and nothing is matched by name: the only fact used is which
+# organizations the contractor's own sign-in runs.
+#
+#   they run none      one is made, named from the contractor record, and
+#                      the contract is connected to it (arrive!)
+#   they run some      they choose, on the connect pages; it connects at
+#                      once (ContractConnections.request!)
+#
+# Called when a contract goes live, and by the pass that moves the
+# contractors who were there before this (contractors:move_to_organizations).
+class ContractLanding
+  # The contract arrives by itself when there is nothing to choose: the
+  # contractor signs in, runs no organization, and the contract is live and
+  # not connected. Returns the connection, or nil when it didn't land.
+  def self.arrive!(contract)
+    return nil unless lands_by_itself?(contract)
+
+    user = ContractConnections.contractor_user(contract)
+    ContractConnection.transaction do
+      organization = make_organization!(contract, user)
+      ContractConnections.request!(contract: contract, user: user, organization: organization,
+                                   new_production_name: contract.production&.name || contract.production_name)
+    end
+  end
+
+  def self.lands_by_itself?(contract)
+    user = ContractConnections.contractor_user(contract)
+    user.present? && contract.status_active? && contract.connections.live.none? &&
+      ContractConnections.managed_organization_ids(user).empty?
+  end
+
+  # The organization, on the Producer plan, owned by the contractor. Its
+  # name is the contractor record's (contractors.name), which the
+  # contractor can change. It is made quietly: no new-organization notice.
+  def self.make_organization!(contract, user)
+    name = contract.contractor&.name.presence || contract.contractor_name
+    organization = Organization.create!(name: name, owner: user, made_for_contractor_at: Time.current)
+    OrganizationRole.create!(user: user, organization: organization, company_role: "manager")
+    person = contract.contractor&.person
+    organization.people << person if person && !organization.people.include?(person)
+    organization
+  end
+
+  # The organization made for this person that they haven't opened yet:
+  # their next sign-in opens its first-visit page, once (Tim, 2026-11-30:
+  # "They'll see it when they log in next").
+  def self.unopened_organization_for(user)
+    return nil unless user
+
+    Organization.where(owner_id: user.id, first_opened_at: nil).where.not(made_for_contractor_at: nil).order(:made_for_contractor_at).first
+  end
+end

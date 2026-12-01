@@ -64,10 +64,8 @@
 
   <% if none_yet %>
     <p class="text-sm text-gray-500 mt-4">You'll need an organization of your own first. Creating one is free, and when it's ready you can come back to My Contracts and connect this contract to it.</p>
-  <% elsif @standing_organization %>
-    <p class="text-sm text-gray-500 mt-4"><%= org %> has already agreed to connect your later contracts to <%= @standing_organization.name %>, so this one won't need their approval again. It will connect as soon as you finish these steps, and <%= org %> will be notified.</p>
   <% else %>
-    <p class="text-sm text-gray-500 mt-4"><%= org %> needs to accept before anything happens. Until they do, nothing changes for either of you.</p>
+    <p class="text-sm text-gray-500 mt-4">It connects as soon as you finish these steps. Nothing about the contract itself changes.</p>
   <% end %>
 
   <div class="mt-8 flex items-center justify-between">

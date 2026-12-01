@@ -78,7 +78,21 @@ module Authentication
       return producer_intent_landing_path(plan: plan, interval: interval)
     end
 
-    last_mode_path(user)
+    first_visit_path_for(user) || last_mode_path(user)
+  end
+
+  # An organization was made for this person so their contract had one to
+  # live in (ContractLanding), and they haven't opened it: this sign-in
+  # opens its first-visit page, once (Tim, 2026-11-30: no notice is sent;
+  # "they'll see it when they log in next"). nil otherwise, and on a V1
+  # install, which has no production mode.
+  def first_visit_path_for(user)
+    organization = ContractLanding.unopened_organization_for(user)
+    return nil unless organization && NativeAppVersion.production_mode?(request.user_agent)
+
+    session[:current_organization_id] = {} unless session[:current_organization_id].is_a?(Hash)
+    session[:current_organization_id][user.id.to_s] = organization.id
+    manage_welcome_path
   end
 
   # The mode this person last used: production mode (/manage) or My. V1

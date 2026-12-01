@@ -3,6 +3,12 @@
 module My
   class DashboardController < ApplicationController
     def index
+      # Someone already signed in when their organization was made opens it
+      # from here, once (ContractLanding).
+      if (first_visit = first_visit_path_for(Current.user))
+        return redirect_to(first_visit)
+      end
+
       # Get all active profiles and their IDs
       @people = Current.user.people.active.order(:created_at).to_a
       @all_profiles = @people # alias for backward compatibility with view

@@ -6,7 +6,7 @@ require "rails_helper"
 # managers — the contractor automatically, team and cast by ticking, anyone
 # by search or invitation — and they see sold of seats, sales and names,
 # never emails, and can change nothing.
-RSpec.describe "Ticket sales viewers", type: :request do
+RSpec.describe "Ticket sales viewers", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }

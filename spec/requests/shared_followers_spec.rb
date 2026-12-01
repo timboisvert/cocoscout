@@ -7,7 +7,7 @@ require "rails_helper"
 # shared with everyone on the contract. On My when the contract isn't
 # connected to an organization of their own; in that organization once it
 # is: read-only on the free plan, its own followers on Pro.
-RSpec.describe "Followers shared through a contract", type: :request do
+RSpec.describe "Followers shared through a contract", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }

@@ -9,6 +9,8 @@ module My
   # side gets. The last one posts the request; the organization that wrote
   # the contract accepts or declines.
   class ContractConnectionsController < ApplicationController
+    include OrganizationContext
+
     before_action :require_authentication
     before_action { @show_my_sidebar = true }
     before_action :set_contract
@@ -17,7 +19,6 @@ module My
 
     def start
       @shows = LinkedDates.contract_shows(@contract).to_a
-      @standing_organization = @organizations.find { |organization| ContractConnections.standing_yes(@contract, organization: organization) }
     end
 
     # Which organization (when they run several) and which production.
@@ -28,7 +29,9 @@ module My
       @suggested = @productions.find { |production| production.name.casecmp?(contract_name) }
       @new_name = contract_name
       @can_make_new = !@organization.at_production_limit?
-      @standing = ContractConnections.standing_yes(@contract, organization: @organization)
+      # It connects when they finish (Tim, 2026-11-30: linking is automatic);
+      # the pages read @standing for "connects now" wording.
+      @standing = true
     end
 
     # How the dates already in their production line up with the contract's.
@@ -42,7 +45,9 @@ module My
 
     def review
       @comparison = LinkedDates.compare(@contract, @production) if @production
-      @standing = ContractConnections.standing_yes(@contract, organization: @organization)
+      # It connects when they finish (Tim, 2026-11-30: linking is automatic);
+      # the pages read @standing for "connects now" wording.
+      @standing = true
       # The other people who manage it: they see the sales too.
       @managers = User.where(id: [ @organization.owner_id ] + @organization.organization_roles.where(company_role: "manager").pluck(:user_id))
                       .where.not(id: Current.user.id)
@@ -53,12 +58,11 @@ module My
       connection = ContractConnections.request!(contract: @contract, user: Current.user, organization: @organization, production: @production,
                                                 new_production_name: @new_name, note: params[:note], date_answers: date_answers)
       org = @contract.organization.name
-      notice = if connection.connected?
-        "Your contract is now connected, and #{org} has been notified. You'll find their dates in #{connection.production_name}, in #{@organization.name}."
-      else
-        "Your request has been sent, and #{org} has been notified. Nothing will change until they accept."
-      end
-      redirect_to my_contracts_path, notice: notice
+      # It now lives in their organization: that's where they land, in its
+      # own Contracts section.
+      switch_organization!(@organization.id)
+      redirect_to manage_contracts_with_you_path,
+                  notice: "Your contract with #{org} is now in #{@organization.name}. You'll find its dates in #{connection.production_name}."
     rescue ActiveRecord::RecordInvalid => e
       redirect_to my_contracts_path, alert: e.record.errors.full_messages.to_sentence
     rescue ContractConnections::NotAllowed

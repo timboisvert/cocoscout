@@ -128,18 +128,30 @@ class ContractConnections
     raise NotAllowed unless can_request?(user, contract)
     raise NotAllowed unless organizations_for(user, contract).exists?(id: organization.id)
 
-    standing = standing_yes(contract, organization: organization)
     connection = contract.connections.create!(
       organization: contract.organization, linked_organization: organization, linked_production: production,
       new_production_name: (new_production_name.to_s.strip.presence unless production), requested_by: user,
       note: note.to_s.strip.presence, date_answers: date_answers || {}, **sales_defaults(organization)
     )
-    if standing
-      # They already said yes to this: it connects now, and they're notified.
-      accept!(connection, user: standing.answered_by, later_contracts: standing.later_contracts, standing: true)
-    else
-      ContractConnectionNotices.requested(connection)
+    # It connects now (Tim, 2026-11-30: "The linking will be automatic"):
+    # the organization that wrote the contract said yes by sending it, so
+    # there is no request for it to answer.
+    connect!(connection)
+  end
+
+  # The connection itself: the production is made if a new one was named,
+  # and the contract's dates go into it. Nobody is notified: it is where the
+  # contract lives, not news (ContractLanding uses it too).
+  def self.connect!(connection)
+    return connection unless connection.requested?
+
+    ContractConnection.transaction do
+      production = connection.linked_production || LinkedDates.create_production!(connection)
+      connection.update!(status: "connected", linked_production: production, answered_at: Time.current)
+      LinkedDates.connect!(connection)
     end
+    # A list shared through this contract now belongs in their organization.
+    SharedFollowersSyncJob.perform_later(organization_id: connection.linked_organization_id)
     connection
   end
 

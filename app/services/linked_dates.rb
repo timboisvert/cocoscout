@@ -151,7 +151,8 @@ class LinkedDates
 
     # The production a connection asked to have made from the contract.
     def create_production!(connection)
-      connection.linked_organization.productions.create!(name: connection.new_production_name.presence || connection.contract.production&.name)
+      connection.linked_organization.productions.create!(name: connection.new_production_name.presence || connection.contract.production&.name,
+                                                         from_contract: true)
     end
 
     # Accepted: every date on the contract goes into their production. A

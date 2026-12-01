@@ -22,11 +22,7 @@
       be rehearsals, and those are shared like any other. %>
   <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular"><%= @standing ? "Review and connect" : "Review and send your request" %></h2>
   <p class="text-gray-600 mt-2">
-    <% if @standing %>
-      Check what you chose. <%= org %> has already agreed to connect your later contracts, so this one connects as soon as you press Connect, and <%= org %> will be notified.
-    <% else %>
-      Check what you chose, then send the request. <%= org %> needs to accept it, and nothing changes for either of you until they do.
-    <% end %>
+    Check what you chose. The contract connects as soon as you press Connect, and nothing about the contract itself changes.
   </p>
 
   <div class="bg-white border border-gray-200 rounded-lg overflow-hidden mt-6">

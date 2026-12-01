@@ -2607,9 +2607,11 @@ class Contract < ApplicationRecord
     GoogleCalendarFullSyncJob.perform_later(organization_id) if GoogleCalendarSync.on_for?(organization_id)
   end
 
-  # An offer that can't be made never undoes the contract going live.
+  # The contract lands in the contractor's own organization, made for them
+  # when they run none (ContractLanding); someone who runs one is offered
+  # theirs to choose. Neither ever undoes the contract going live.
   def offer_to_connect
-    ContractConnections.offer!(self)
+    ContractLanding.arrive!(self) || ContractConnections.offer!(self)
   rescue StandardError => e
     Rails.logger.error("[Contract] #{id} offer to connect: #{e.class}: #{e.message}")
   end

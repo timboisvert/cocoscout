@@ -5,7 +5,7 @@ require "rails_helper"
 # One show, two organizations, through the pages: the contractor's connect
 # steps, the other organization's answer, and what each side then sees of
 # the dates and their ticket sales.
-RSpec.describe "Contract connections", type: :request do
+RSpec.describe "Contract connections", type: :request, landing: false do
   let(:password) { "Password123!" }
   # The organization that wrote the contract and sells the tickets.
   let!(:owner) { create(:user, password: password) }
@@ -78,7 +78,7 @@ RSpec.describe "Contract connections", type: :request do
       expect(response).to redirect_to(my_connect_contract_review_path(contract, organization_id: theirs.id, production: their_production.id))
 
       get my_connect_contract_review_path(contract, organization_id: theirs.id, production: their_production.id)
-      expect(response.body).to include("Send the request").and include("What Stars and Garters will see").and include("Review and send your request").and include("your dates that aren't on the contract")
+      expect(response.body).to include("Connect").and include("What Stars and Garters will see").and include("Review and connect").and include("your dates that aren't on the contract")
     end
 
     it "asks about a date of theirs on the same day at another time" do
@@ -120,38 +120,16 @@ RSpec.describe "Contract connections", type: :request do
       expect(ContractConnection.last.date_answers).to include("pairs" => { contract_show.id.to_s => near.id }, "calls" => [ contract_show.id.to_s ])
     end
 
-    it "sends the request, and shows it waiting with a way to take it back" do
+    it "connects at once, and lands them in their organization's Contracts" do
       expect do
-        post my_connect_contract_path(contract), params: { organization_id: theirs.id, production: their_production.id, note: "So my team can see sales." }
+        post my_connect_contract_path(contract), params: { organization_id: theirs.id, production: their_production.id }
       end.to change(ContractConnection, :count).by(1)
-      expect(response).to redirect_to(my_contracts_path)
-
-      get my_contracts_path
-      expect(response.body).to include("Waiting for Stars and Garters").and include("Withdraw")
-
-      delete my_connect_contract_path(contract)
-      expect(ContractConnection.last.status).to eq("withdrawn")
-    end
-
-    it "connects a later contract at once when the other organization already agreed to, and says so on every step" do
-      connected!
-      later = create(:contract, :active, organization: venue, production: production, contractor: contractor,
-                                         contractor_name: contractor.name, contractor_email: contractor.email)
-      later_night = night + 2.weeks
-      later_rental = later.space_rentals.create!(location: location, starts_at: later_night, ends_at: later_night + 2.hours, confirmed: true)
-      production.shows.create!(date_and_time: later_night, duration_minutes: 120, location: location, space_rental: later_rental)
-
-      get my_connect_contract_path(later)
-      expect(response.body).to include("has already agreed to connect your later contracts to The Holly Problem")
-
-      get my_connect_contract_review_path(later, organization_id: theirs.id, production: their_production.id)
-      expect(response.body).to include("as soon as you press Connect")
-      expect(response.body).not_to include("Send the request")
-
-      post my_connect_contract_path(later), params: { organization_id: theirs.id, production: their_production.id }
-      expect(later.connections.last.status).to eq("connected")
+      # Sending the contract was the other organization's yes (Tim,
+      # 2026-11-30): there is no request for it to answer.
+      expect(ContractConnection.last).to be_connected
+      expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
-      expect(response.body).to include("Your contract is now connected")
+      expect(response.body).to include("is now in The Holly Problem").and include("The contracts other organizations have written with The Holly Problem")
     end
 
     it "puts the offer away with Not now, leaving a quiet link, and takes it off their organization's home" do
@@ -213,7 +191,12 @@ RSpec.describe "Contract connections", type: :request do
   end
 
   describe "the other organization's answer" do
-    let!(:connection) { ContractConnections.request!(contract: contract, user: user, organization: theirs, production: their_production, note: "So my team can see sales.") }
+    # A request from before connecting became immediate (Tim, 2026-11-30):
+    # the rows that were waiting then can still be answered.
+    let!(:connection) do
+      contract.connections.create!(organization: venue, linked_organization: theirs, linked_production: their_production,
+                                   requested_by: user, note: "So my team can see sales.")
+    end
 
     before { sign_in(owner) }
 
@@ -265,15 +248,10 @@ RSpec.describe "Contract connections", type: :request do
       expect(their_production.shows.first).to have_attributes(linked_show_id: nil)
     end
 
-    it "lets the organization notify the contractor that a contract can be connected, once, before anything connects it" do
-      connection.update!(status: "withdrawn")
+    it "has nothing on an unconnected contract about notifying the contractor: contracts connect by themselves" do
       connection.destroy!
       get manage_contract_path(contract)
-      expect(response.body).to include("run this show on CocoScout too?").and include("Notify #{contractor.name}")
-
-      expect { post tell_connection_manage_contract_path(contract) }.to change(user.notifications, :count).by(1)
-      follow_redirect!
-      expect(response.body).to include("was notified on")
+      expect(response.body).not_to include("run this show on CocoScout too?")
       expect(response.body).not_to include("Notify #{contractor.name}")
     end
 

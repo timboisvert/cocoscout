@@ -269,6 +269,10 @@ class Production < ApplicationRecord
   validate :public_key_not_reserved
   validate :public_key_change_frequency
   validate :within_free_production_limit, on: :create
+  # Set while a production is being made to hold another organization's
+  # contract dates (LinkedDates.create_production!): it doesn't count toward
+  # the Producer plan's one production.
+  attr_accessor :from_contract
 
   # Callbacks
   before_validation :generate_public_key, on: :create
@@ -822,6 +826,7 @@ class Production < ApplicationRecord
   # schedulable productions. Courses and archived productions don't count.
   # Controllers catch this earlier for a friendlier upgrade prompt.
   def within_free_production_limit
+    return if from_contract
     return if type_course?
     return if archived?
     return if organization.nil?
