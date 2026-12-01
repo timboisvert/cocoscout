@@ -7,7 +7,8 @@
 # CORS-open at /tickets/embed/:org/:event.json, so it carries nothing a
 # ticket page doesn't already show: no prices, no seat counts, no buyers,
 # and the page colors the in-page widgets start from. #about is the show's
-# words and poster, for a website that shows them itself.
+# words and poster, for a website that shows them itself, and .all_about is
+# that for every show at once.
 #
 # event is the show's page address (its production's ticket page key) or
 # one date's address (a listing slug), which then comes back as selected.
@@ -25,6 +26,26 @@ class TicketEmbedFeed
     production = chosen&.production || ProductionTicketing.production_at(organization, key) ||
                  organization.productions.find_by(public_key: key) || ProductionTicketing.production_once_at(organization, key)
     production ? new(profile, production, chosen) : nil
+  end
+
+  # /tickets/embed/:org.json: #about for every production the box office has
+  # announced, by name, each with the codes of the short links that lead to
+  # it (link_codes: the code a link shows today and the ones it had before),
+  # so a website that only knows cocoscout.com/t/CODE finds its show without
+  # following the link. Nil when the box office isn't open.
+  def self.all_about(profile)
+    return nil unless profile&.enabled?
+
+    organization = profile.organization
+    ids = organization.ticket_listings.where.not(status: "draft").distinct.pluck(:production_id)
+    codes = Hash.new { |by_production, id| by_production[id] = [] }
+    ShortLink.live.where(target_type: "Production", target_id: ids).order(:id).each do |link|
+      codes[link.target_id].concat([ link.code, *Array(link.past_codes) ])
+    end
+    organization.productions.where(id: ids).with_rich_text_description
+                .includes(:production_ticketing, posters: { image_attachment: :blob }).order(:name, :id).map do |production|
+      new(profile, production).about(announced: true).merge(link_codes: codes[production.id].uniq)
+    end
   end
 
   attr_reader :profile, :production, :chosen
@@ -69,8 +90,8 @@ class TicketEmbedFeed
   # organization's own website to show the same (Tim, 2026-11-30). Nil until
   # the production has had a date on its box office: a show nobody has
   # announced isn't described to whoever guesses its address.
-  def about
-    return nil unless announced?
+  def about(announced: announced?)
+    return nil unless announced
 
     {
       title: production.production_ticketing&.title.presence || production.name,

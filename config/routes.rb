@@ -545,6 +545,7 @@ Rails.application.routes.draw do
     get  "embed.js",                   to: "ticket_embeds#script",    as: "embed_script", format: false
     get  "embed/:org/:event.json",     to: "ticket_embeds#feed",      as: "embed_feed", format: false, defaults: { format: "json" }
     get  "embed/:org/:event/about.json", to: "ticket_embeds#about",   as: "embed_about", format: false, defaults: { format: "json" }
+    get  "embed/:org.json",            to: "ticket_embeds#about_all", as: "embed_about_all", format: false, defaults: { format: "json" }
     get  "embed/:org",                 to: "tickets#box_office",      as: "embed_box_office", defaults: { embed: "1" }
     get  "embed/:org/:event",          to: "tickets#event",           as: "embed_event", defaults: { embed: "1" }
     get  "orders/:token",              to: "ticket_orders#show",      as: "order"

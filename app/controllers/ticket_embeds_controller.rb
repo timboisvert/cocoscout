@@ -60,4 +60,19 @@ class TicketEmbedsController < ApplicationController
     response.headers["Cache-Control"] = "no-store"
     render json: about
   end
+
+  # GET /tickets/embed/:org.json: every show the box office has announced, as
+  # #about gives each, in one answer (TicketEmbedFeed.all_about). A website
+  # that lists forty shows reads this once instead of asking about each show
+  # (Tim, 2026-11-30: "Isn't there a way for it to make few requests, instead
+  # of 68?"). Fresh every time, like #about.
+  def about_all
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    profile, = TicketingProfile.at_address(params[:org])
+    shows = TicketEmbedFeed.all_about(profile)
+    return head(:not_found) unless shows
+
+    response.headers["Cache-Control"] = "no-store"
+    render json: { shows: shows }
+  end
 end

@@ -175,6 +175,66 @@ RSpec.describe "Ticketing embed", type: :request do
     end
   end
 
+  # One request for a whole website, not two per show (Tim, 2026-11-30).
+  describe "what every show says about itself (the box office's .json)" do
+    let(:production) { show.production }
+
+    it "lists each announced show as its about.json has it, with the short link codes that lead to it" do
+      production.update!(tagline: "Kids who turn into animals", description: "<div>Five teens.</div>")
+      production.posters.create!(image: fixture_file_upload("test_image.png", "image/png"), is_primary: true)
+      canonical = ShortLink.canonical_for!(production)
+      named = ShortLink.create!(target: production, kind: "named", label: "Poster", organization: org)
+      named.update!(code: "NEWCODE1")
+      gone = ShortLink.create!(target: production, kind: "named", label: "Old flyer", organization: org, archived_at: Time.current)
+      other = create(:production, organization: org, name: "Aardvark Hour")
+      TicketListing.create!(show: create(:show, production: other, date_and_time: 9.days.from_now), status: "on_sale")
+      past = create(:production, organization: org, name: "Zebra Night")
+      TicketListing.create!(show: create(:show, production: past, date_and_time: 3.days.ago), status: "on_sale")
+
+      get tickets_embed_about_all_path(org: "starsandgarters")
+      expect(response).to have_http_status(:ok)
+      expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
+      expect(response.headers["Cache-Control"]).to include("no-store")
+      shows = response.parsed_body["shows"]
+      expect(shows.pluck("title")).to eq([ "Aardvark Hour", "Improvised Animorphs", "Zebra Night" ])
+
+      get tickets_embed_about_path(org: "starsandgarters", event: production.ticket_page_key)
+      one = shows.find { |entry| entry["page"] == production.ticket_page_key }
+      expect(one.except("link_codes")).to eq(response.parsed_body)
+      expect(one).to include("tagline" => "Kids who turn into animals", "description" => "Five teens.")
+      expect(one["poster_url"]).to include("/rails/active_storage/representations/")
+      expect(one["link_codes"]).to include(canonical.code, "NEWCODE1", *named.reload.past_codes)
+      expect(one["link_codes"]).not_to include(gone.code)
+      expect(shows.first).to include("tagline" => nil, "description" => nil, "poster_url" => nil, "link_codes" => [])
+      expect(response.body).not_to include("price", "2000", "email")
+    end
+
+    it "leaves out a show nobody has announced, and another organization's" do
+      unannounced = create(:production, organization: org, name: "Secret Show", description: "Not yet.")
+      TicketListing.create!(show: create(:show, production: unannounced, date_and_time: 9.days.from_now), status: "draft")
+      elsewhere = create(:production, name: "Somebody Else's Show")
+      TicketListing.create!(show: create(:show, production: elsewhere, date_and_time: 9.days.from_now), status: "on_sale")
+
+      get tickets_embed_about_all_path(org: "starsandgarters")
+      expect(response.parsed_body["shows"].pluck("title")).to eq([ "Improvised Animorphs" ])
+      expect(response.body).not_to include("Secret Show", "Not yet.", "Somebody Else")
+    end
+
+    it "is not found for a box office that isn't there or isn't open" do
+      get tickets_embed_about_all_path(org: "nobody-here")
+      expect(response).to have_http_status(:not_found)
+      profile.update!(enabled: false)
+      get tickets_embed_about_all_path(org: "starsandgarters")
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "leaves the box office page in a frame where it was" do
+      get tickets_embed_box_office_path(org: "starsandgarters")
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq("text/html")
+    end
+  end
+
   describe "a widget's own page colors" do
     it "is in the script, for the frames, the overlay, and the in-page look" do
       get tickets_embed_script_path
