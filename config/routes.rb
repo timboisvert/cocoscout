@@ -2183,7 +2183,6 @@ Rails.application.routes.draw do
         # The contractor's request to connect the contract to their own
         # organization: accept, decline, and later unlink (ContractConnections).
         post "connection/accept", action: :accept_connection, as: :accept_connection
-        post "connection/tell", action: :tell_connection, as: :tell_connection
         post "connection/decline", action: :decline_connection, as: :decline_connection
         post "connection/unlink", action: :unlink_connection, as: :unlink_connection
         patch "connection/later_contracts", action: :update_connection_later_contracts, as: :connection_later_contracts

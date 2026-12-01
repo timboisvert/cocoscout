@@ -104,23 +104,6 @@ class ContractConnections
             .includes(:organization, :production).select { |contract| dates_ahead?(contract) }
   end
 
-  # The organization that wrote the contract points the contractor at it
-  # ("Tell <contractor>"): once per contract, to a contractor who can sign
-  # in. It says nothing about whether they run an organization: the page it
-  # opens does, to them alone.
-  def self.can_tell?(contract)
-    contract.status_active? && contract.connect_told_at.nil? && contract.connections.none? &&
-      contractor_user(contract).present? && dates_ahead?(contract)
-  end
-
-  def self.tell!(contract, user:)
-    return false unless can_tell?(contract)
-
-    contract.update_columns(connect_told_at: Time.current, connect_told_by_id: user&.id)
-    ContractConnectionNotices.told(contract, contractor_user(contract))
-    true
-  end
-
   # The request. `production` is one of theirs; without one,
   # `new_production_name` is made into a production when it's accepted.
   # `date_answers` is what they said about dates already there (LinkedDates).

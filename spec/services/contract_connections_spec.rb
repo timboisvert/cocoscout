@@ -436,22 +436,6 @@ RSpec.describe ContractConnections, landing: false do
     end
   end
 
-  describe ".tell!" do
-    it "lets the organization notify the contractor once that the contract can be connected" do
-      expect(described_class.can_tell?(contract)).to be(true)
-      expect { described_class.tell!(contract, user: owner) }.to change(user.notifications, :count).by(1)
-      expect(user.notifications.last.title).to eq("Stars and Garters invites you to link your production to their contract")
-      expect(contract.reload).to have_attributes(connect_told_by_id: owner.id)
-      expect(described_class.can_tell?(contract)).to be(false)
-      expect { described_class.tell!(contract, user: owner) }.not_to change(user.notifications, :count)
-    end
-
-    it "isn't offered for a contractor who can't sign in, or once a connection has been requested" do
-      request!
-      expect(described_class.can_tell?(contract)).to be(false)
-    end
-  end
-
   describe "whose images the ticket page shows (LinkedArt)" do
     # A fresh file each time: an attached one has been read to its end.
     def png = { io: StringIO.new(Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")), filename: "wide.png", content_type: "image/png" }
