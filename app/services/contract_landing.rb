@@ -23,16 +23,31 @@ class ContractLanding
 
     user = ContractConnections.contractor_user(contract)
     ContractConnection.transaction do
-      organization = make_organization!(contract, user)
+      organization = made_organization_for(user, contract) || make_organization!(contract, user)
       ContractConnections.request!(contract: contract, user: user, organization: organization,
                                    new_production_name: contract.production&.name || contract.production_name)
     end
   end
 
+  # Nothing to choose: the contractor signs in, the contract is live and
+  # not connected, and the only organization they run, if any, is the one
+  # that was made for them (their second contract joins their first there,
+  # in a production of its own).
   def self.lands_by_itself?(contract)
     user = ContractConnections.contractor_user(contract)
-    user.present? && contract.status_active? && contract.connections.live.none? &&
-      ContractConnections.managed_organization_ids(user).empty?
+    return false unless user.present? && contract.status_active? && contract.connections.live.none?
+
+    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
+    theirs.empty? || made_organization_for(user, contract).present?
+  end
+
+  # The organization that was made for this person, when it's the only one
+  # they run.
+  def self.made_organization_for(user, contract)
+    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
+    return nil unless theirs.one?
+
+    Organization.where(id: theirs, owner_id: user.id).where.not(made_for_contractor_at: nil).first
   end
 
   # The organization, on the Producer plan, owned by the contractor. Its
