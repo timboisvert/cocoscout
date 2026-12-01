@@ -6,7 +6,8 @@
 # data-date write it), and whether it's sold out. Served public and
 # CORS-open at /tickets/embed/:org/:event.json, so it carries nothing a
 # ticket page doesn't already show: no prices, no seat counts, no buyers,
-# and the page colors the in-page widgets start from.
+# and the page colors the in-page widgets start from. #about is the show's
+# words and poster, for a website that shows them itself.
 #
 # event is the show's page address (its production's ticket page key) or
 # one date's address (a listing slug), which then comes back as selected.
@@ -61,6 +62,29 @@ class TicketEmbedFeed
         dates: listings.first(MAX_DATES).map { |listing| date(listing) }
       }
     end
+  end
+
+  # /tickets/embed/:org/:event/about.json: how the production reads on its
+  # ticket page (its name, tagline, description and poster), for the
+  # organization's own website to show the same (Tim, 2026-11-30). Nil until
+  # the production has had a date on its box office: a show nobody has
+  # announced isn't described to whoever guesses its address.
+  def about
+    return nil unless announced?
+
+    {
+      title: production.production_ticketing&.title.presence || production.name,
+      page: production.ticket_page_key,
+      tagline: production.tagline,
+      description: production.description&.to_plain_text.presence,
+      description_html: production.description&.body&.to_html.presence,
+      poster_url: Api::Presenters.attachment_url(production.safe_poster_variant(:large)),
+      updated_at: production.updated_at.iso8601
+    }
+  end
+
+  def announced?
+    profile.organization.ticket_listings.where(production_id: production.id).where.not(status: "draft").exists?
   end
 
   private

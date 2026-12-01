@@ -18,6 +18,9 @@ class Poster < ApplicationRecord
 
   after_create :set_as_primary_if_only_poster
   before_validation :unset_other_primaries, if: :will_save_change_to_is_primary?
+  # A new main poster, a new picture on it, or the main poster gone: the
+  # production looks different on the organization's own website.
+  after_commit :publish_production_change
 
   scope :primary, -> { where(is_primary: true) }
 
@@ -31,6 +34,12 @@ class Poster < ApplicationRecord
   end
 
   private
+
+  def publish_production_change
+    return unless is_primary? || saved_change_to_is_primary?
+
+    Production.find_by(id: production_id)&.publish_details_change(poster: true)
+  end
 
   def image_content_type
     return unless image.attached? && !image.content_type.in?(%w[image/jpeg image/jpg image/png])

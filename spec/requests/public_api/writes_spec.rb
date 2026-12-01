@@ -138,7 +138,41 @@ RSpec.describe "Public API writes", type: :request do
     end
   end
 
+  describe "a production's tagline" do
+    it "is set and changed with the name and description, and read back" do
+      api_post "/v1/productions", token: token, body: { name: "Holiday Special", tagline: " A Holiday  Sketch Show ", description: "Songs and stunts." }
+      expect(response).to have_http_status(:created), response.body
+      expect(json).to include("name" => "Holiday Special", "tagline" => "A Holiday Sketch Show", "description" => "Songs and stunts.")
+
+      api_post "/v1/productions/#{json['id']}", token: token, method: :patch, body: { tagline: "Now With Ghosts" }
+      expect(json).to include("name" => "Holiday Special", "tagline" => "Now With Ghosts")
+      api_post "/v1/productions/#{json['id']}", token: token, method: :patch, body: { tagline: "" }
+      expect(json["tagline"]).to be_nil
+    end
+  end
+
   describe "webhooks" do
+    # What an organization's own website listens for to rebuild itself with
+    # the new words or picture (Tim, 2026-11-30).
+    it "queues production.changed when the name, tagline, description, or main poster changes, and not for anything else" do
+      endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "production.changed" ])
+      changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
+
+      production.update!(tagline: "New sketches every week")
+      production.update!(description: "Twelve sketches.")
+      production.update!(name: "Later Night Sketch", contact_email: "hello@example.com")
+      expect(changed.call).to eq([ [ "tagline" ], [ "description" ], [ "name" ] ])
+      expect(endpoint.webhook_deliveries.last.event).to eq("production.changed")
+      expect(endpoint.webhook_deliveries.last.payload.dig("data", "production")).to include("id" => production.id, "name" => "Later Night Sketch", "tagline" => "New sketches every week")
+
+      expect { Production.find(production.id).update!(contact_email: "other@example.com") }.not_to change { endpoint.webhook_deliveries.count }
+
+      poster = production.posters.create!(image: fixture_file_upload("test_image.png", "image/png"))
+      expect(changed.call.last).to eq([ "poster" ])
+      expect { production.posters.create!(name: "A spare") }.not_to change { endpoint.webhook_deliveries.count }
+      expect { poster.destroy! }.to change { endpoint.webhook_deliveries.count }.by(1)
+    end
+
     it "queues order.paid for the organization's endpoints" do
       endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "order.paid" ])
       order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key, email_tickets: false)

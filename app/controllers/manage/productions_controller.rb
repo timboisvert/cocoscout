@@ -474,7 +474,7 @@ module Manage
     # Note: cast_talent_pool_ids and show_upcoming_event_types are processed
     # before this method is called to convert arrays to JSON strings
     def production_params
-      permitted = %i[name logo description notes contact_email public_key public_profile_enabled
+      permitted = %i[name tagline logo description notes contact_email public_key public_profile_enabled
                      show_cast_members show_upcoming_events show_upcoming_events_mode
                      show_upcoming_event_types cast_talent_pool_ids
                      auto_create_event_pages auto_create_event_pages_mode event_visibility_overrides]

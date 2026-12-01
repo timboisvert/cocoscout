@@ -2,7 +2,7 @@
 <%= render layout: "manage/contracts/amend_layout", locals: { step_name: "Change the basic info" } do %>
     <h2 class="text-2xl coustard-regular text-gray-900 mb-1">Change the basic info</h2>
     <p class="text-gray-600 mb-6">
-      What the production is called and how it's described. The dates, the money, and the signed
+      What the production is called, its tagline, and how it's described. The dates, the money, and the signed
       contract stay exactly as they are, so there's nothing to re-sign.
     </p>
 
@@ -17,6 +17,16 @@
           <input type="text" name="production_name" id="production_name" value="<%= @production_name %>" required
                  placeholder="e.g. Music & Improv Show" class="<%= input_class %>">
           <p class="mt-1.5 text-xs text-gray-500">Shown on the contract, the calendar, and the ticket page.</p>
+        </div>
+
+        <div>
+          <label for="tagline" class="block text-sm font-medium text-gray-900 mb-1.5">
+            Tagline
+            <span class="text-gray-400 font-normal">(optional)</span>
+          </label>
+          <input type="text" name="tagline" id="tagline" value="<%= @tagline %>" maxlength="150"
+                 placeholder="e.g. A Holiday Sketch Show" class="<%= input_class %>">
+          <p class="mt-1.5 text-xs text-gray-500">One line that goes under the name.</p>
         </div>
 
         <div>

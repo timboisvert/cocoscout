@@ -129,6 +129,52 @@ RSpec.describe "Ticketing embed", type: :request do
     end
   end
 
+  # The organization's own website shows the production the way CocoScout has
+  # it, and rebuilds itself when that changes (Tim, 2026-11-30).
+  describe "what the show says about itself (about.json)" do
+    let(:production) { show.production }
+
+    it "gives the name, tagline, description and poster, fresh every time, for any site to read" do
+      production.update!(tagline: "  Kids who turn into   animals ", description: "<div>Five teens.</div><div>One hawk.</div>")
+      production.posters.create!(image: fixture_file_upload("test_image.png", "image/png"), is_primary: true)
+
+      get tickets_embed_about_path(org: "starsandgarters", event: production.ticket_page_key)
+      expect(response).to have_http_status(:ok)
+      expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
+      expect(response.headers["Cache-Control"]).to include("no-store")
+      body = response.parsed_body
+      expect(body).to include("title" => "Improvised Animorphs", "page" => production.ticket_page_key, "tagline" => "Kids who turn into animals")
+      expect(body["description"]).to include("Five teens.", "One hawk.")
+      expect(body["description_html"]).to include("<div>Five teens.</div>")
+      expect(body["poster_url"]).to include("/rails/active_storage/representations/")
+      expect(response.body).not_to include("price", "2000", "email")
+
+      production.update!(description: "Six teens now.")
+      get tickets_embed_about_path(org: "starsandgarters", event: production.ticket_page_key)
+      expect(response.parsed_body["description"]).to eq("Six teens now.")
+    end
+
+    it "has nulls for what the production doesn't have" do
+      get tickets_embed_about_path(org: "starsandgarters", event: production.ticket_page_key)
+      expect(response.parsed_body).to include("tagline" => nil, "description" => nil, "poster_url" => nil)
+    end
+
+    it "is not found for a show nobody has announced, one that isn't there, or a box office that isn't open" do
+      unannounced = create(:production, organization: org, name: "Secret Show", description: "Not yet.")
+      get tickets_embed_about_path(org: "starsandgarters", event: unannounced.ticket_page_key)
+      expect(response).to have_http_status(:not_found)
+      TicketListing.create!(show: create(:show, production: unannounced, date_and_time: 9.days.from_now), status: "draft")
+      get tickets_embed_about_path(org: "starsandgarters", event: unannounced.ticket_page_key)
+      expect(response).to have_http_status(:not_found)
+
+      get tickets_embed_about_path(org: "starsandgarters", event: "nothing-here")
+      expect(response).to have_http_status(:not_found)
+      profile.update!(enabled: false)
+      get tickets_embed_about_path(org: "starsandgarters", event: production.ticket_page_key)
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe "a widget's own page colors" do
     it "is in the script, for the frames, the overlay, and the in-page look" do
       get tickets_embed_script_path

@@ -71,20 +71,21 @@ module ApiReference
       ),
       Resource.new(
         key: "productions", name: "Productions", intro: "A production is the show itself, like Late Night Sketch. Its dates are shows.",
-        fields: [ f("name", "string", "The production's name."), f("description", "string or null", "Plain text, with description_html beside it."),
+        fields: [ f("name", "string", "The production's name."), f("tagline", "string or null", "The one line under its name."),
+                  f("description", "string or null", "Plain text, with description_html beside it."),
                   f("poster_url", "string or null", "The poster, large."), f("first_show_at, last_show_at", "string or null", "Its first and last dates that aren't canceled."),
                   f("archived", "boolean", "Archived in CocoScout."),
                   f("embed_html", "string or null", "A single show card for the whole run, ready to paste into a web page: the next date on sale and a Buy tickets button. embed_view picks another widget. Add data-button-color, data-background-color, data-heading-color, or data-text-color to it for colors of its own. Null when it isn't set up to sell tickets.") ],
-        example: { id: 77, name: "Late Night Sketch", description: "Twelve sketches, one rule: nothing older than a week.", poster_url: "https://cocoscout.com/rails/active_storage/…",
+        example: { id: 77, name: "Late Night Sketch", tagline: "New sketches every week", description: "Twelve sketches, one rule: nothing older than a week.", poster_url: "https://cocoscout.com/rails/active_storage/…",
                    archived: false, first_show_at: "2026-12-05T20:00:00-06:00", last_show_at: "2026-12-26T20:00:00-06:00",
                    embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch\"></div>…", updated_at: "2026-11-20T10:00:00-06:00" },
         endpoints: [ ep("GET", "/productions", "List productions", "Productions that aren't archived. archived=true lists archived ones, archived=all lists both.",
                         params: [ f("archived", "string", "true or all."), EMBED_VIEW ] + PAGING),
                      ep("GET", "/productions/{id}", "Get a production", "One production.", params: [ EMBED_VIEW ]),
                      ep("POST", "/productions", "Create a production", "A new production. Set up its ticketing in CocoScout.",
-                        body: [ f("name", "string", "Its name.", required: true), f("description", "string", "What it is.") ]),
-                     ep("PATCH", "/productions/{id}", "Change a production", "Its name or description.",
-                        body: [ f("name", "string", "Its name."), f("description", "string", "What it is.") ]) ]
+                        body: [ f("name", "string", "Its name.", required: true), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]),
+                     ep("PATCH", "/productions/{id}", "Change a production", "Its name, tagline, or description.",
+                        body: [ f("name", "string", "Its name."), f("tagline", "string", "The one line under its name."), f("description", "string", "What it is.") ]) ]
       ),
       Resource.new(
         key: "shows", name: "Shows",
@@ -286,6 +287,7 @@ module ApiReference
 
   GUIDES = [
     { slug: "sell-tickets-on-your-website", title: "Sell tickets on your website", lede: "A ticket button, a single show card, or a whole ticket picker on your own page, with checkout opening on top of it." },
+    { slug: "keep-your-website-in-step", title: "Keep your website in step", lede: "A show's description, tagline and poster on your own site, changing when they change here." },
     { slug: "nightly-sales-spreadsheet", title: "A nightly sales spreadsheet", lede: "Every show's numbers in your sheet, updated every morning." },
     { slug: "add-people-to-your-mailing-list", title: "Add people to your mailing list", lede: "Sign-ups from anywhere, onto your CocoScout lists." },
     { slug: "record-sales-from-another-register", title: "Record sales from another register", lede: "Tickets rung up elsewhere, as real CocoScout tickets." },

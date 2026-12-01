@@ -46,4 +46,18 @@ class TicketEmbedsController < ApplicationController
     expires_in 1.minute, public: true
     render json: feed
   end
+
+  # GET /tickets/embed/:org/:event/about.json: the show's name, tagline,
+  # description and poster (TicketEmbedFeed#about), for the organization's own
+  # website to show. Read fresh every time: a website rebuilding itself because
+  # the description just changed (production.changed) must get the new one.
+  def about
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    profile, = TicketingProfile.at_address(params[:org])
+    about = TicketEmbedFeed.find(profile, params[:event])&.about
+    return head(:not_found) unless about
+
+    response.headers["Cache-Control"] = "no-store"
+    render json: about
+  end
 end

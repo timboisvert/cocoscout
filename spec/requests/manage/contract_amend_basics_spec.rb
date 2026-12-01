@@ -36,6 +36,23 @@ RSpec.describe "Contracts — change the basic info", type: :request do
     expect(response.body).to include('value="Nuns4Fun"', "Old words")
   end
 
+  it "changes the tagline alone, and leaves it alone when the form doesn't carry one" do
+    get amend_basics_manage_contract_path(contract)
+    expect(response.body).to include('name="tagline"')
+
+    post apply_amend_basics_manage_contract_path(contract), params: { production_name: "Nuns4Fun", description: "Old words", tagline: " A Habit-Forming  Comedy " }
+    expect(response).to redirect_to(manage_contract_path(contract))
+    expect(flash[:notice]).to eq("Updated the tagline.")
+    expect(production.reload.tagline).to eq("A Habit-Forming Comedy")
+
+    post apply_amend_basics_manage_contract_path(contract), params: { production_name: "Nuns4Fun", description: "Old words" }
+    expect(flash[:notice]).to eq("Nothing to change.")
+    expect(production.reload.tagline).to eq("A Habit-Forming Comedy")
+
+    get edit_manage_production_path(production)
+    expect(response.body).to include("A Habit-Forming Comedy")
+  end
+
   it "renames the production and the contract and rewrites the description, with no new version" do
     versions_before = contract.contract_versions.count
 

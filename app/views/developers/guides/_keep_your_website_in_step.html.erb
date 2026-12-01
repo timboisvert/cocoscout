@@ -1,0 +1,17 @@
+<p>Your website decides which shows it lists. For the ones it lists, CocoScout can supply the words and the picture, so a description, tagline or poster changed here shows up there without anyone editing the site.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Read what the show says</h2>
+<p>Every show with a ticket page has a small public file beside it, at <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">https://cocoscout.com/tickets/embed/your-box-office/your-show/about.json</code>. It needs no key, and it's read fresh every time:</p>
+<pre class="rounded-xl bg-slate-900 text-slate-100 text-[13px] leading-relaxed p-4 overflow-x-auto"><code>{
+  "title": "Late Night Sketch",
+  "page": "late-night-sketch",
+  "tagline": "New sketches every week",
+  "description": "Twelve sketches, one rule: nothing older than a week.",
+  "description_html": "&lt;div&gt;Twelve sketches, one rule: nothing older than a week.&lt;/div&gt;",
+  "poster_url": "https://cocoscout.com/rails/active_storage/…",
+  "updated_at": "2026-11-20T10:00:00-06:00"
+}</code></pre>
+<p>A field the show doesn't have is null, so keep your own words as the fallback. A show that has never had a date on your box office isn't there yet (404), so nothing you haven't announced is described to anyone. With a key, <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">GET /v1/productions</code> has the same fields for every production at once.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Rebuild when it changes</h2>
+<p>In Organization settings → Integrations → Webhooks, add an address for the <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">production.changed</code> event. It's sent when a production's name, tagline, description or main poster changes, and its <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">changed</code> list says which. A site that's built ahead of time (Vercel, Netlify, and the like) can use its host's deploy hook as the address: each change starts a build, and the build reads the file above.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Keep selling from the same page</h2>
+<p>The dates and the ticket buttons come from <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">embed.js</code>, which is always current on its own. See <%= link_to "Sell tickets on your website", developers_guide_path("sell-tickets-on-your-website"), class: "text-pink-600" %>.</p>

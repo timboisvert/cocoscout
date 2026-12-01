@@ -464,13 +464,14 @@ module Manage
     def amend_choose
     end
 
-    # Name and description only: what the production is called and how its
-    # ticket page and public listing describe it. The contract's dates, money
+    # Name, tagline and description only: what the production is called and
+    # how its ticket page and public listing describe it. The contract's dates, money
     # and signed paperwork stay as they are, so there's nothing to re-sign.
     def amend_basics
       return redirect_to(manage_contract_path(@contract), alert: "This contract has no production yet.") unless @contract.production
 
       @production_name = @contract.production.name
+      @tagline = @contract.production.tagline
       @description = @contract.production.description
     end
 
@@ -479,6 +480,7 @@ module Manage
       return redirect_to(manage_contract_path(@contract), alert: "This contract has no production yet.") unless production
 
       @production_name = params[:production_name].to_s.strip
+      @tagline = params[:tagline].to_s.squish
       @description = params[:description].to_s
 
       if @production_name.blank?
@@ -496,14 +498,16 @@ module Manage
       current = production.description.body || ActionText::Content.new("")
       emptied = incoming.to_plain_text.blank?
       described = emptied ? current.to_plain_text.present? : incoming.to_html != current.to_html
+      # A form sent without the tagline field leaves the tagline alone.
+      retagged = params.key?(:tagline) && @tagline != production.tagline.to_s
 
-      unless renamed || described
+      unless renamed || described || retagged
         redirect_to manage_contract_path(@contract), notice: "Nothing to change."
         return
       end
 
       @contract.transaction do
-        production.update!(name: @production_name, description: (emptied ? "" : @description))
+        production.update!({ name: @production_name, description: (emptied ? "" : @description) }.merge(retagged ? { tagline: @tagline } : {}))
         if renamed
           @contract.update!(production_name: @production_name)
           # Its other contracts that still carry the old name follow it.
@@ -516,8 +520,10 @@ module Manage
         "Renamed to #{@production_name}, with its new description."
       elsif renamed
         "Renamed to #{@production_name}."
-      else
+      elsif described
         "Updated the description."
+      else
+        "Updated the tagline."
       end
       redirect_to manage_contract_path(@contract), notice: notice
     rescue ActiveRecord::RecordInvalid => e

@@ -41,6 +41,7 @@ module Api
       {
         id: production.id,
         name: production.name,
+        tagline: production.tagline,
         description: production.description&.to_plain_text.presence,
         description_html: production.description&.body&.to_html.presence,
         poster_url: attachment_url(production.safe_poster_variant(:large)),
