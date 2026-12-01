@@ -2855,6 +2855,7 @@ class Contract < ApplicationRecord
     rent_by_date = license_concrete_rent_by_date
     space_names = license_space_names
     rent_label = license_rent_label
+    settled = license_settled_times
 
     document_bookings.filter_map do |b|
       # The contract licenses the whole booked slot (e.g. 8–11 PM), so Start and
@@ -2873,9 +2874,24 @@ class Contract < ApplicationRecord
         end: ends_at ? ends_at.strftime("%-l:%M %p") : "—",
         show_time: booking_show_times(b)&.then { |t| [ t[:starts_at], t[:ends_at] ].compact.map { |x| x.strftime("%-l:%M %p") }.join("–") },
         stage: space_id ? (space_names[space_id] || "Stage") : "Entire venue",
-        rent: license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label
+        rent: settled.include?(starts_at.to_i) ? "Settled" : (license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label)
       }
     end
+  end
+
+  # The dates whose money is done: paid, in a payout run, or with the
+  # night's numbers confirmed. An amended contract still lists them, but
+  # their Rent reads "Settled": what a past night came to isn't a term of
+  # the contract going forward, and a bare "$215.00" didn't say who made it
+  # (Tim, 2026-11-30). A draft has none.
+  def license_settled_times
+    return Set.new if status_draft?
+
+    # Fresh rows, not the cached association: an amendment being previewed
+    # has just rewritten them inside a savepoint.
+    SpaceRental.where(contract_id: id).includes(:shows)
+               .select { |r| ContractDateChanges.settled_for?(contract: self, rental: r, shows: r.shows.to_a) }
+               .to_set { |r| r.starts_at.to_i }
   end
 
   # A date priced its own way on Review the dates reads its own price on the

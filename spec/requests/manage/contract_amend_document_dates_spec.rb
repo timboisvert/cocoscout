@@ -73,6 +73,27 @@ RSpec.describe "Amended contract documents carry the amended dates", type: :requ
     end
   end
 
+  # Tim, 2026-11-30: an amendment adding dates listed the October night as
+  # "$215.00", what it came to, beside the dates still to come.
+  describe "a date that's already settled" do
+    before do
+      create(:contract_payment, :paid, contract: contract, show: show, amount: 215, due_date: original_at.to_date)
+      contract.update_amend_data(
+        "new_bookings" => [ { "location_id" => location.id, "starts_at" => added_at.iso8601, "duration" => "2" } ]
+      )
+      post apply_amendments_manage_contract_path(contract), params: { requires_signature: "1" }
+    end
+
+    it "stays on the document as Settled, without what it came to" do
+      document = contract.reload.current_version.content_snapshot
+
+      expect(document).to include("Fri Oct 2, 2026")
+      expect(document).to include("Settled")
+      expect(document).not_to include("$215")
+      expect(document).to include("Fri Nov 6, 2026")
+    end
+  end
+
   describe "changing the dates, then re-signing" do
     it "renders the moved date, not the one the wizard wrote down" do
       post apply_amend_dates_manage_contract_path(contract),
