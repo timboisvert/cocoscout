@@ -988,7 +988,11 @@ Rails.application.routes.draw do
     post   "/changes/:id/restore",        to: "date_changes#apply_restore", as: "apply_date_change_restore"
     post   "/changes/:id/problems/:key/retry",   to: "date_changes#retry_problem",   as: "retry_date_change_problem"
     post   "/changes/:id/problems/:key/resolve", to: "date_changes#resolve_problem", as: "resolve_date_change_problem"
-    post "/shows/:production_id/:id/upload_poster", to: "shows#upload_poster", as: "upload_poster_show"
+    # A show's own poster and wide image (ShowImages), held to the
+    # organization's specification.
+    post   "/shows/:production_id/:id/images/:kind",        to: "show_images#upload",         as: "show_image", constraints: { kind: /poster|wide/ }
+    delete "/shows/:production_id/:id/images/:kind",        to: "show_images#remove",         constraints: { kind: /poster|wide/ }
+    post   "/shows/:production_id/:id/images/:kind/series", to: "show_images#copy_to_series", as: "show_image_series", constraints: { kind: /poster|wide/ }
     post "/shows/:production_id/:id/link_show", to: "shows#link_show", as: "link_show"
     delete "/shows/:production_id/:id/unlink_show", to: "shows#unlink_show", as: "unlink_show"
     delete "/shows/:production_id/:id/delete_linkage", to: "shows#delete_linkage", as: "delete_linkage_show"
@@ -1021,8 +1025,7 @@ Rails.application.routes.draw do
     # Visual Assets (production-level)
     delete "/shows/:production_id/visual_assets/:id/destroy_poster", to: "visual_assets#destroy_poster", as: "destroy_poster_production_visual_asset"
     patch "/shows/:production_id/visual_assets/:id/set_primary_poster", to: "visual_assets#set_primary_poster", as: "set_primary_poster_production_visual_asset"
-    patch  "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#update_wide_image", as: "wide_image_production_visual_asset"
-    delete "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#remove_wide_image"
+    delete "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#remove_wide_image", as: "wide_image_production_visual_asset"
     # The organization's list on a production (Tim, 2026-11-19): one upload
     # for any item, its written items, its own additional files, and the one
     # link that asks someone outside for them.

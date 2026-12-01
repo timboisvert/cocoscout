@@ -49,9 +49,9 @@ RSpec.describe "Wide images", type: :request do
     get edit_manage_production_path(production, tab: 1)
     expect(response.body).to include("Wide image", "Not here yet. 16:9, at least 1280 × 720. JPG, PNG, or WebP.")
 
-    patch manage_wide_image_production_visual_asset_path(production), params: { production: { wide_image: picture } }
-    expect(response).to redirect_to(edit_manage_production_path(production, tab: 1))
-    expect(flash[:notice]).to eq("Wide image saved.")
+    wide = AssetSpec.for(org).find { |spec| spec.builtin == "wide" }
+    post manage_upload_production_visual_asset_path(production), params: { spec_id: wide.id, file: asset_image(1280, 720) }
+    expect(response.parsed_body["ok"]).to be(true)
     expect(production.reload.wide_image).to be_attached
 
     get edit_manage_production_path(production, tab: 1)
@@ -79,13 +79,15 @@ RSpec.describe "Wide images", type: :request do
   end
 
   it "lets one show use its own wide image, and drop it again" do
-    patch manage_show_path(production, show), params: { show: { wide_image: picture } }
+    production.wide_image.attach(picture)
+    post manage_show_image_path(production, show, "wide"), params: { file: asset_image(1280, 720) }
+    expect(response.parsed_body["ok"]).to be(true)
     expect(show.reload.wide_image).to be_attached
 
     get manage_edit_show_path(production, show)
-    expect(response.body).to include("This show's own wide image.", "Use Improvised Animorphs")
+    expect(response.body).to include("This show&#39;s own", "Use Improvised Animorphs&#39;")
 
-    patch manage_show_path(production, show), params: { show: { remove_wide_image: "1" } }
+    delete manage_show_image_path(production, show, "wide")
     expect(show.reload.wide_image).not_to be_attached
   end
 

@@ -51,16 +51,12 @@ RSpec.describe "Edit-show screen", type: :request do
     endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
     changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
 
-    patch manage_production_show_path(production, show), params: {
-      show: { event_type: "show", date_and_time: show.date_and_time, poster: fixture_file_upload("test_image.png", "image/png") }
-    }
+    post manage_show_image_path(production, show, "poster"), params: { file: asset_image(1080, 1440) }
     expect(show.reload.poster).to be_attached
     expect(changed.call.size).to eq(1)
     expect(changed.call.last).to include("poster")
 
-    patch manage_production_show_path(production, show), params: {
-      show: { event_type: "show", date_and_time: show.date_and_time, remove_poster: "1" }
-    }
+    delete manage_show_image_path(production, show, "poster")
     expect(show.reload.poster).not_to be_attached
     expect(changed.call.size).to eq(2)
     expect(changed.call.last).to eq([ "poster" ])

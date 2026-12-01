@@ -534,7 +534,7 @@ class Show < ApplicationRecord
   end
 
   # show.changed for a poster that was taken off. Purging one saves nothing on
-  # the show, so whoever purges it says so (Manage::ShowsController).
+  # the show, so whoever purges it says so (ShowImages#remove!).
   def publish_poster_change
     @poster_changed = true
     publish_api_change

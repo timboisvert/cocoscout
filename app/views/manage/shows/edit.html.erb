@@ -12,7 +12,9 @@
     { label: "Schedule", group: "Details", partial: "tab_schedule" },
     { label: "Location", group: "Details", partial: "tab_location" },
     { label: "Casting & Visibility", group: "Public", partial: "tab_visibility" },
-    { label: "Visual Assets", group: "Public", partial: "tab_media" },
+    # Visual Assets saves each picture as it is chosen (ShowImages). Sits at
+    # ProductionsHelper::SHOW_VISUAL_ASSETS_TAB.
+    { label: "Visual Assets", group: "Public", partial: "tab_media", save: false },
     { label: "Tickets", group: "Business", partial: "tab_tickets", pro: true, locked: !@production.organization.feature_available?(:ticketing) },
     # What this show needs (after-V1 #6): Pro and the managers', and no tab at
     # all otherwise. Sits at ProductionsHelper::SHOW_SERVICES_TAB.
@@ -51,12 +53,14 @@
       <% series = @show.recurrence_group.order(:date_and_time) %>
       <div class="mb-5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm text-pink-900">
-          <span class="font-semibold">One of <%= pluralize(series.count, "event") %> in a series</span>,
-          <%= series.first.date_and_time.strftime("%b %-d") %> to <%= series.last.date_and_time.strftime("%b %-d, %Y") %>.
-          Saving changes only this one unless you switch this on.
+          <% series_from = series.first.date_and_time %>
+          <% series_to = series.last.date_and_time %>
+          This is one of <%= pluralize(series.count, "event") %> in a series that runs from
+          <%= series_from.strftime(series_from.year == series_to.year ? "%B %-d" : "%B %-d, %Y") %> to <%= series_to.strftime("%B %-d, %Y") %>.
+          Your changes are saved to this event only.
         </div>
         <div class="flex items-center gap-2 text-sm font-medium text-pink-900">
-          <span>Save to all <%= series.count %></span>
+          <span>Save changes to all <%= series.count %> events</span>
           <%= render "shared/toggle_switch", form: form, field: :recurrence_edit_scope, checked: false, checked_value: "all", unchecked_value: "this" %>
         </div>
       </div>
@@ -94,6 +98,7 @@
   <%= render "manage/shows/edit/move_modal" %>
   <%= render "manage/shows/edit/location_modal" %>
   <%= render "manage/shows/edit/danger_modals" %>
+  <%= render "manage/shows/edit/media_modals" %>
 </div>
 
 <%# Turbo frame for the recurring series modal %>

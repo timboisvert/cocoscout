@@ -10,14 +10,13 @@
 <%# Cache key includes production posters' max updated_at so uploading a
     production-wide poster busts the show card's cache even though show.updated_at
     doesn't change. %>
-<% cache ["show_info_card_v8", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
+<% cache ["show_info_card_v9", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
 <%
   poster_url = safe_poster_url(show)
   has_poster = poster_url && !show.canceled
   production = show.production
 %>
-<div class="border border-gray-200 rounded-lg overflow-hidden bg-white mb-6"
-     data-controller="poster-upload">
+<div class="border border-gray-200 rounded-lg overflow-hidden bg-white mb-6">
   <div class="flex flex-col lg:flex-row lg:items-stretch">
     <%# Left side: poster + details (flex-1) %>
     <div class="flex-1">
@@ -35,14 +34,15 @@
               <%= image_tag poster_url, alt: "Show Poster", class: "w-full h-full object-cover" %>
             </div>
           <% else %>
-            <button type="button"
-                    data-action="click->poster-upload#open"
-                    class="<%= poster_box_classes %> aspect-[3/4] rounded bg-gray-200 hover:bg-pink-50 hover:border-pink-400 flex flex-col items-center justify-center gap-1 border border-gray-300 transition-colors cursor-pointer group">
+            <%# No poster here or on the production: its Visual Assets is
+                where one is added, held to the organization's size. %>
+            <%= link_to manage_edit_show_path(production, show, tab: ProductionsHelper::SHOW_VISUAL_ASSETS_TAB),
+                  class: "#{poster_box_classes} aspect-[3/4] rounded bg-gray-200 hover:bg-pink-50 hover:border-pink-400 flex flex-col items-center justify-center gap-1 border border-gray-300 transition-colors cursor-pointer group" do %>
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-gray-400 group-hover:text-pink-500">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
               </svg>
               <span class="text-[10px] font-medium text-gray-500 group-hover:text-pink-600 text-center px-1 leading-tight">Add poster</span>
-            </button>
+            <% end %>
           <% end %>
         </div>
 
@@ -260,14 +260,6 @@
         </div>
       </div>
     <% end %>
-  <% end %>
-
-  <%# Upload-poster modal (rendered inside the poster-upload controller scope).
-      Only render when no poster yet, to avoid the production.shows.size query
-      on the read-only with-poster path. %>
-  <% unless has_poster %>
-    <% multi_show = production&.shows&.size.to_i > 1 %>
-    <%= render "manage/shows/upload_poster_modal", show: show, production: production, multi_show: multi_show %>
   <% end %>
 </div>
 <% end %>

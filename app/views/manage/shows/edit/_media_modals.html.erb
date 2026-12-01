@@ -1,0 +1,36 @@
+<%# The Visual Assets section's confirm modals (edit/tab_media), rendered
+    outside the edit form since each carries its own form: going back to
+    the production's picture, and putting this date's own picture on every
+    date of its series. The modal draws its message as HTML, so each one
+    is escaped here: a production's name is whatever someone typed. %>
+<%
+  kind = @show.event_type.to_s.titleize.downcase.presence || "event"
+  name = possessive(@production.name)
+  images = ShowImages.new(@show)
+  series = (images.series_dates + [ @show ]).sort_by(&:date_and_time)
+  series_from = series.first.date_and_time
+  series_to = series.last.date_and_time
+  series_words = "#{series_from.strftime(series_from.year == series_to.year ? '%B %-d' : '%B %-d, %Y')} to #{series_to.strftime('%B %-d, %Y')}"
+%>
+<% images.images.select(&:own?).each do |image| %>
+  <% if image.inherited_preview %>
+    <%= render "shared/confirm_modal", id: "show-image-remove-#{image.kind}",
+          title: "Use #{name} #{image.noun}?",
+          message: h("This #{kind} will use #{name} #{image.noun} instead of its own."),
+          confirm_text: "Use #{name}",
+          url: manage_show_image_path(@production, @show, image.kind), method: :delete %>
+  <% else %>
+    <%= render "shared/confirm_modal", id: "show-image-remove-#{image.kind}",
+          title: "Remove this #{kind}'s #{image.noun}?",
+          message: h("#{@production.name} has no #{image.noun} either, so this #{kind} will have none."),
+          confirm_text: "Remove",
+          url: manage_show_image_path(@production, @show, image.kind), method: :delete %>
+  <% end %>
+  <% if series.size > 1 %>
+    <%= render "shared/confirm_modal", id: "show-image-series-#{image.kind}",
+          title: "Use this #{image.noun} on every date in the series?",
+          message: h("All #{series.size} dates in the series, from #{series_words}, will use this #{image.noun}. A date that has its own #{image.noun} now will use this one instead."),
+          confirm_text: "Use on every date",
+          url: manage_show_image_series_path(@production, @show, image.kind), method: :post %>
+  <% end %>
+<% end %>

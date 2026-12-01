@@ -270,7 +270,7 @@
           <% own_images.each do |show| %>
             <li class="py-2 flex flex-wrap items-baseline justify-between gap-2">
               <%= link_to "#{show.date_and_time.strftime('%a %b %-d, %Y · %-l:%M %p')}#{" · #{show.secondary_name}" if show.secondary_name.present?}",
-                    manage_edit_show_path(production, show, tab: 4), class: "text-gray-900 hover:text-pink-600" %>
+                    manage_edit_show_path(production, show, tab: ProductionsHelper::SHOW_VISUAL_ASSETS_TAB), class: "text-gray-900 hover:text-pink-600" %>
               <span class="text-xs text-gray-500"><%= [ ("own poster" if show.poster.attached?), ("own wide image" if show.wide_image.attached?) ].compact.join(" and ").capitalize %></span>
             </li>
           <% end %>
