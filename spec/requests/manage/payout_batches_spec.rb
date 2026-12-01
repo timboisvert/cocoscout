@@ -248,6 +248,6 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     post handle_signin_path, params: { email_address: free_owner.email_address, password: password }
 
     get manage_payout_batches_path
-    expect(response).to have_http_status(:payment_required)
+    expect(response).to be_an_open_section_page
   end
 end

@@ -205,7 +205,7 @@ RSpec.describe "Followers shared through a contract", type: :request do
       expect(response).to redirect_to(manage_shared_followers_path)
       follow_redirect!
 
-      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Emailing them from CocoScout is part of Pro")
+      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Want to email your followers yourself?")
       get manage_shared_followers_download_path(list)
       expect(response.body).to include("dana@example.com")
       expect(theirs.followers.count).to eq(0)
@@ -226,13 +226,13 @@ RSpec.describe "Followers shared through a contract", type: :request do
       get manage_ticketing_path
       expect(response).to redirect_to(manage_sold_elsewhere_path)
       follow_redirect!
-      expect(response.body).to include("Selling tickets yourself is part of Pro")
+      expect(response.body).to include("Want to sell your own tickets?")
     end
 
     it "still shows the paywall to a free organization with nothing shared" do
       list.update!(shared_with_contractor: false)
       get manage_mailing_lists_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
     end
   end
 

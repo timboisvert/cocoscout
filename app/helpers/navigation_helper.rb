@@ -137,8 +137,8 @@ module NavigationHelper
     ]
     free_items.select! { |item| item[:module].nil? || can_see.call(item[:module]) }
 
-    # The Pro-tier modules, grouped under a small "Pro" heading so the whole set
-    # reads as Pro without a badge on each one.
+    # The sections an organization starts things in on Pro. Each opens on
+    # every plan (Manage::PaidFeatureGate); where each sits is decided below.
     pro_items = []
     # The whole Pro group is for the organization's owners and managers
     # (PaidFeatureGate::MANAGER_ONLY_FEATURES), plus whoever a grid lets in
@@ -147,21 +147,21 @@ module NavigationHelper
     # ticket checkout), then Staffing, Money, Contracts, Reports.
     if pro_access
       pro_items += [
-        { label: "Ticketing", path: manage_ticketing_path, icon: "ticketing", locked: !on_paid_plan, feature: :ticketing, module: "ticketing",
+        { label: "Ticketing", path: manage_ticketing_path, icon: "ticketing", feature: :ticketing, module: "ticketing",
           active: %w[ticketing ticketing_settings ticket_listings ticket_orders ticket_comps ticket_products ticket_gift_certificates
-                     production_ticketings ticket_passes ticket_offers ticket_offer_wizard ticket_sales_viewers short_links].include?(controller_name) },
-        { label: "Mailing lists", path: manage_mailing_lists_path, icon: "mailing_lists", locked: !on_paid_plan, feature: :mailing_lists, module: "mailing_lists",
-          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails].include?(controller_name) },
-        { label: "Staffing", path: manage_staffing_index_path, icon: "staffing", locked: !on_paid_plan, feature: :staffing, module: "staffing",
+                     production_ticketings ticket_passes ticket_offers ticket_offer_wizard ticket_sales_viewers short_links sold_elsewhere].include?(controller_name) },
+        { label: "Mailing lists", path: manage_mailing_lists_path, icon: "mailing_lists", feature: :mailing_lists, module: "mailing_lists",
+          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails shared_followers].include?(controller_name) },
+        { label: "Staffing", path: manage_staffing_index_path, icon: "staffing", feature: :staffing, module: "staffing",
           active: controller_path.to_s.start_with?("manage/staffing") },
-        { label: "Money", path: manage_money_index_path, icon: "money", locked: !on_paid_plan, feature: :money, module: "money",
+        { label: "Money", path: manage_money_index_path, icon: "money", feature: :money, module: "money",
           active: %w[money money_financials money_payouts show_payouts show_financials money_settings books ticket_balance money_incoming
                      settlement_days ticket_outside_sales money_records bank_statements bills invoices payout_calculations payout_batches advances
                      tax1099s ticket_taxes books_taxes].include?(controller_name) || controller_path == "manage/taxes" },
         # Contracts is its own Pro module — a deal with someone doesn't require Money.
-        { label: "Contracts", path: manage_contracts_path, icon: "documents", locked: !on_paid_plan, feature: :contracts, module: "contracts",
+        { label: "Contracts", path: manage_contracts_path, icon: "documents", feature: :contracts, module: "contracts",
           active: %w[contracts contract_wizard contract_payments contract_documents contractors contract_settings].include?(controller_name) },
-        { label: "Reports", path: manage_reports_path, icon: "reports", locked: !on_paid_plan, feature: :reports, module: "reports",
+        { label: "Reports", path: manage_reports_path, icon: "reports", feature: :reports, module: "reports",
           active: controller_name == "reports" }
       ]
       if governed
@@ -171,9 +171,16 @@ module NavigationHelper
       end
     end
 
-    # No Pro heading for someone with nothing under it (a producer on a team).
-    sections = [ { label: nil, items: free_items } ]
-    sections << { label: "Pro", items: pro_items } if pro_items.any?
+    # Nothing is hidden and nothing is locked (Tim, 2026-11-30). A section
+    # sits in the main list when it has something in it for this
+    # organization: it can start things there (Pro), or another organization
+    # has something with it there (OpenSections). Every other section sits
+    # under "More tools", and opens its own page saying what it is and what
+    # Pro adds. On Pro there is no "More tools". No heading for someone
+    # with nothing under it (a producer on a team).
+    in_main, more = pro_items.partition { |item| on_paid_plan || OpenSections.from_others?(Current.organization, item[:feature]) }
+    sections = [ { label: nil, items: free_items + in_main } ]
+    sections << { label: "More tools", items: more } if more.any?
     sections
   end
 

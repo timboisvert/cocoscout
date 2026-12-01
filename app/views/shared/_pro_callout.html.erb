@@ -1,0 +1,48 @@
+<%#
+  What Pro adds in a section, on a page that is open on every plan (Tim,
+  2026-11-30: no Pro walls; each section "still has a way for people to
+  understand what they don't have"). One box: a question, one sentence, and
+  a button that opens the upgrade modal with the section's highlights and
+  the price. Never rendered for an organization on Pro: the caller checks.
+
+  Locals:
+    feature (required) PAID_FEATURES symbol: ticketing, contracts, money…
+    title, body (optional) the words; OpenSections.copy_for(feature) when left out
+    capabilities (optional) true to list the section's highlights in the box
+      too (a section with nothing in it yet)
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  copy = OpenSections.copy_for(feature)
+  callout_title = local_assigns[:title].presence || copy[:title]
+  callout_body = local_assigns[:body].presence || copy[:body]
+  highlights = local_assigns[:capabilities] ? Array(Manage::PaidFeatureGate::FEATURE_DETAILS.dig(feature.to_sym, :capabilities)) : []
+%>
+<div class="bg-pink-50 border border-pink-200 rounded-lg px-4 py-4" data-pro-callout="<%= feature %>">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0 max-w-2xl">
+      <div class="text-sm font-semibold text-gray-900"><%= callout_title %></div>
+      <% if callout_body.present? %><p class="text-sm text-gray-600 mt-0.5"><%= callout_body %></p><% end %>
+    </div>
+    <% unless highlights.any? %>
+      <%= render "shared/button", text: "See what Pro adds", variant: "primary", size: "small",
+            path: manage_billing_upgrade_path(feature: feature.to_s),
+            data: { action: "click->upgrade-modal#open", upgrade_feature: feature.to_s } %>
+    <% end %>
+  </div>
+  <% if highlights.any? %>
+    <div class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <% highlights.each do |highlight| %>
+        <div>
+          <div class="text-sm font-semibold text-gray-900"><%= highlight[:title] %></div>
+          <p class="text-sm text-gray-600"><%= highlight[:body] %></p>
+        </div>
+      <% end %>
+    </div>
+    <div class="mt-4">
+      <%= render "shared/button", text: "See what Pro adds", variant: "primary", size: "small",
+            path: manage_billing_upgrade_path(feature: feature.to_s),
+            data: { action: "click->upgrade-modal#open", upgrade_feature: feature.to_s } %>
+    </div>
+  <% end %>
+</div>

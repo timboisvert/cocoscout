@@ -1,0 +1,19 @@
+<%# A section's page on the Producer plan while nothing has reached the
+    organization there (Manage::PaidFeatureGate): what the section is, what
+    will appear in it, and what Pro adds. It replaces the full-page paywall.
+    From the gate: @open_feature, @open_copy (OpenSections.copy_for). %>
+<% content_for :title, @open_copy[:name] %>
+<div class="w-full mb-10 max-w-4xl" data-open-section="<%= @open_feature %>">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: @open_copy[:name], links: [] } %>
+  <% if @open_copy[:intro].present? %>
+    <p class="text-sm text-gray-600 mb-5 max-w-3xl"><%= @open_copy[:intro] %></p>
+  <% end %>
+  <% if @open_copy[:empty_title].present? %>
+    <div class="bg-white border border-dashed border-gray-300 rounded-lg px-4 py-5 mb-5">
+      <div class="text-sm font-semibold text-gray-900"><%= @open_copy[:empty_title] %></div>
+      <p class="text-sm text-gray-600 mt-1 max-w-3xl"><%= @open_copy[:empty_body] %></p>
+    </div>
+  <% end %>
+  <%= render "shared/pro_callout", feature: @open_feature, capabilities: true %>
+</div>

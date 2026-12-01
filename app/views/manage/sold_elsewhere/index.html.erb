@@ -11,11 +11,7 @@
   <% @productions.each do |production| %>
     <%= render "manage/production_sales/sold_elsewhere_card", production: production %>
   <% end %>
-  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-own-box-office-is-pro>
-    <div class="min-w-0 max-w-2xl">
-      <div class="text-sm font-semibold text-gray-900">Selling tickets yourself is part of Pro</div>
-      <p class="text-sm text-gray-600">You don't need it for the dates above. On Pro you can sell tickets for your other dates from your own box office.</p>
-    </div>
-    <%= render "shared/button", text: "See what Pro includes", variant: "secondary", size: "small", path: manage_billing_path %>
+  <div data-own-box-office-is-pro>
+    <%= render "shared/pro_callout", feature: :ticketing %>
   </div>
 </div>
