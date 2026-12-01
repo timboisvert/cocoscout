@@ -70,6 +70,7 @@
   <%= form_with url: my_connect_contract_review_path(@contract), method: :get, class: "mt-6 space-y-6" do %>
     <input type="hidden" name="organization_id" value="<%= @organization.id %>">
     <input type="hidden" name="production" value="<%= @production.id %>">
+    <% if @moving %><input type="hidden" name="move" value="1"><% end %>
 
     <% @comparison.questions.each do |contract_show, candidates| %>
       <%
@@ -225,7 +226,7 @@
 
     <div class="mt-8 flex items-center justify-between">
       <%= render "shared/button", text: "Back", variant: "secondary", size: "medium",
-            path: my_connect_contract_production_path(@contract, organization_id: @organization.id) %>
+            path: my_connect_contract_production_path(@contract, organization_id: @organization.id, move: (1 if @moving)) %>
       <%= render "shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit %>
     </div>
   <% end %>

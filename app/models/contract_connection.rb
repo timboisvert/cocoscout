@@ -67,18 +67,6 @@ class ContractConnection < ApplicationRecord
 
   def cast_level = (:numbers unless cast_sales == "nothing")
 
-  # What the organization chose for later contracts, said to the
-  # contractor's side (ContractConnections.standing_yes acts on it).
-  def later_contracts_words
-    seller = organization.name
-    case later_contracts
-    when "production"
-      "#{seller} has agreed to connect later contracts for #{contract.production&.name || 'this production'}. You can connect each one from My Contracts without waiting for approval."
-    when "all" then "#{seller} has agreed to connect every later contract with you. You can connect each one from My Contracts without waiting for approval."
-    else "#{seller} will get a request for each later contract."
-    end
-  end
-
   private
 
   def organizations_differ

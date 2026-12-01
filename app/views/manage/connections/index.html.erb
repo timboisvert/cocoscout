@@ -47,14 +47,15 @@
         # After unlinking: the coming dates kept from this contract.
         kept = connection.status == "unlinked" ? LinkedDates.released_coming(connection).to_a : []
         badge = { "connected" => [ "Connected", "bg-green-100 text-green-700" ], "requested" => [ "Waiting for #{seller.name}", "bg-amber-100 text-amber-700" ],
-                  "unlinked" => [ "Unlinked", "bg-gray-100 text-gray-600" ] }[connection.status]
+                  "unlinked" => [ "No longer here", "bg-gray-100 text-gray-600" ] }[connection.status]
       %>
       <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-connection="<%= connection.status %>">
         <%= render "shared/section_heading", title: seller.name,
               intro: "Contract for #{connection.contract.production&.name || connection.contract.production_name} · #{pluralize(on_contract, 'date')}" do %>
           <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold <%= badge.last %>"><%= badge.first %></span>
-          <% if connection.connected? %>
-            <%= render "shared/button", text: "Unlink", variant: "secondary", size: "small", path: manage_unlinking_connection_path(connection) %>
+          <% if connection.connected? && ContractConnections.can_move?(Current.user, connection.contract) %>
+            <%= render "shared/button", text: "Move this contract", variant: "secondary", size: "small",
+                  path: my_connect_contract_production_path(connection.contract, move: 1) %>
           <% end %>
         <% end %>
 
@@ -120,10 +121,6 @@
                   When you change them, the ticket page changes too.
                 <% end %>
               </dd>
-            </div>
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4 px-6 py-3">
-              <dt class="text-gray-600">Later contracts</dt>
-              <dd class="text-gray-900 sm:text-right max-w-md"><%= connection.later_contracts_words %></dd>
             </div>
           <% end %>
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4 px-6 py-3">

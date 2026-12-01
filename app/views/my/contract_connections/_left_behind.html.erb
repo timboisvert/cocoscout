@@ -1,0 +1,44 @@
+<%# Moving a contract, on the last step: what should happen to the coming
+    dates in the production it leaves (My::ContractConnectionsController).
+    Dates that have happened always stay; a date someone is cast in or
+    scheduled to work is never removed for them.
+
+    Locals:
+      from        the connection it is leaving
+      coming      its coming dates in that production
+      with_people how many of those have anyone cast or scheduled %>
+<%
+  left = from.linked_organization.name
+  production_name = from.production_name
+  one = coming.size == 1
+  choice_class = "flex items-start p-4 border border-gray-200 rounded-lg cursor-pointer hover:border-pink-400 transition-colors has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 bg-white"
+  radio_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+%>
+<fieldset data-left-behind>
+  <legend class="font-semibold text-gray-900">What should happen to the <%= pluralize(coming.size, "date") %> still to come in <%= production_name %>, in <%= left %>?</legend>
+  <p class="text-sm text-gray-600 mt-1">Dates that have already happened stay in <%= production_name %>, with their cast and everything else on them.</p>
+  <div class="space-y-2 mt-3">
+    <label class="<%= choice_class %>">
+      <input type="radio" name="dates" value="remove" checked class="<%= radio_class %>">
+      <div class="ml-3">
+        <div class="text-sm font-medium text-gray-900">Remove <%= one ? "it" : "them" %> from <%= left %></div>
+        <div class="text-sm text-gray-600 mt-0.5">
+          <% if with_people.zero? %>
+            We'll delete <%= one ? "it" : "them" %> from <%= production_name %>. Nobody is cast in <%= one ? "it" : "any of them" %> or scheduled to work <%= one ? "it" : "them" %>.
+          <% elsif with_people == coming.size %>
+            <%= one ? "This date has" : "All of these dates have" %> people cast or scheduled, so <%= one ? "it" : "they" %> will stay in <%= left %> as its own. You can cancel <%= one ? "it" : "them" %> there afterwards, so that the people on <%= one ? "it" : "them" %> are notified.
+          <% else %>
+            We'll delete the <%= pluralize(coming.size - with_people, "date") %> that nobody is on. The other <%= with_people == 1 ? "one has" : "#{with_people} have" %> people cast or scheduled, so <%= with_people == 1 ? "it" : "they" %> will stay in <%= left %>, and you can cancel <%= with_people == 1 ? "it" : "them" %> there afterwards so that those people are notified.
+          <% end %>
+        </div>
+      </div>
+    </label>
+    <label class="<%= choice_class %>">
+      <input type="radio" name="dates" value="keep" class="<%= radio_class %>">
+      <div class="ml-3">
+        <div class="text-sm font-medium text-gray-900">Keep <%= one ? "it" : "them" %> in <%= left %> too</div>
+        <div class="text-sm text-gray-600 mt-0.5"><%= one ? "It stays there as #{possessive(left)} own date, with its" : "They stay there as #{possessive(left)} own dates, with their" %> cast and call times, and no longer <%= one ? "follows" : "follow" %> the contract. <%= one ? "The date" : "The dates" %> will be in both organizations.</div>
+      </div>
+    </label>
+  </div>
+</fieldset>

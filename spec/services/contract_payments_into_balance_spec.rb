@@ -79,9 +79,10 @@ RSpec.describe "Contract payments into the contractor's organization's balance" 
       expect(paying.call).to be_empty
     end
 
-    it "stops when the connection ends" do
+    it "stops when the contract moves to another organization of the contractor's" do
       choose_balance!
-      ContractConnections.unlink!(connection, user: user)
+      elsewhere = create(:organization, owner: user, name: "Another Company")
+      ContractConnections.move!(contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem")
       expect(ContractConnections.pay_target(contract.reload)).to be_nil
     end
   end

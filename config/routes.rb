@@ -875,8 +875,6 @@ Rails.application.routes.draw do
     # owners and managers.
     get   "/connections",                 to: "connections#index",       as: "connections"
     patch "/connections/:id",             to: "connections#update",      as: "connection"
-    get   "/connections/:id/unlink",      to: "connections#unlinking",   as: "unlinking_connection"
-    post  "/connections/:id/unlink",      to: "connections#unlink",      as: "unlink_connection"
     post  "/connections/:id/remove_dates", to: "connections#remove_dates", as: "connection_remove_dates"
     patch "/connections/:id/pay_to",      to: "connections#pay_to",      as: "connection_pay_to"
     patch "/connections/:id/notify",      to: "connections#notify",      as: "connection_notify"
@@ -2181,11 +2179,10 @@ Rails.application.routes.draw do
         # The organization's "no" to a contractor's request about a date.
         post "date_requests/:request_id/keep", action: :keep_date_request, as: :keep_date_request
         # The contractor's request to connect the contract to their own
-        # organization: accept, decline, and later unlink (ContractConnections).
+        # organization: accept and decline, for a request made before contracts connected by
+        # themselves (ContractConnections).
         post "connection/accept", action: :accept_connection, as: :accept_connection
         post "connection/decline", action: :decline_connection, as: :decline_connection
-        post "connection/unlink", action: :unlink_connection, as: :unlink_connection
-        patch "connection/later_contracts", action: :update_connection_later_contracts, as: :connection_later_contracts
         patch "connection/images", action: :update_connection_images, as: :connection_images
         get "amend/dates", action: :amend_dates, as: :amend_dates
         get "amend/dates/review", action: :review_amend_dates, as: :review_amend_dates

@@ -12,7 +12,6 @@ class ContractConnectionNotices
     def requested(connection) = to_organization(connection, "contract_connection_requested", note: connection.note.to_s)
     def reminder(connection) = to_organization(connection, "contract_connection_reminder")
     # A later contract, connected under the yes they gave before.
-    def connected_by_earlier_yes(connection) = to_organization(connection, "contract_connection_connected_by_earlier_yes")
     def accepted(connection) = to_contractor(connection, "contract_connection_accepted")
     def declined(connection) = to_contractor(connection, "contract_connection_declined", note: connection.answer_note.to_s)
 
@@ -48,17 +47,6 @@ class ContractConnectionNotices
     def offer(contract, user, organizations)
       about_contract(contract, user, "contract_connection_offer",
                      linked_organization_name: organizations.one? ? organizations.first.name : "your own organization")
-    end
-
-    def told(contract, user) = about_contract(contract, user, "contract_connection_told")
-
-    # Whoever ended it isn't notified of their own doing.
-    def unlinked(connection, by_contractor_side:)
-      if by_contractor_side
-        to_organization(connection, "contract_connection_unlinked_by_contractor")
-      else
-        to_contractor(connection, "contract_connection_unlinked_by_organization")
-      end
     end
 
     # A request taken back: the organization's notifications about it that

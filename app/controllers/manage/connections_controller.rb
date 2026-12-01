@@ -5,12 +5,15 @@ module Manage
   # contractor's own organization (ContractConnections). Each brings that
   # contract's dates into one of this organization's productions, with their
   # ticket sales read-only. Here: where each stands, who in this
-  # organization sees the sales, any question left about a date, and Unlink.
+  # organization sees the sales, any question left about a date, and Move
+  # this contract (My::ContractConnectionsController), for the contractor
+  # who runs another organization. A contract is never left unconnected, so
+  # nothing here unlinks one.
   # Free, for owners and managers; it's a page (status and actions), not a
   # settings tab.
   class ConnectionsController < Manage::ManageController
     before_action :ensure_org_owner_or_manager
-    before_action :set_connection, only: %i[update unlinking unlink remove_dates answer_date pay_to notify]
+    before_action :set_connection, only: %i[update remove_dates answer_date pay_to notify]
 
     def index
       # One card per contract: its latest connection. A contract unlinked and
@@ -30,32 +33,9 @@ module Manage
       end
     end
 
-    # Before unlinking: what it ends and what it doesn't, the smaller things
-    # that may be what they're after, and whether the coming dates stay.
-    def unlinking
-      return redirect_to(manage_connections_path) unless @connection.connected?
-
-      @coming = LinkedDates.following_for(@connection).where(canceled: false).where("shows.date_and_time > ?", Time.current).order(:date_and_time).to_a
-      @with_people = @coming.count { |show| LinkedDates.people_on?(show) }
-    end
-
-    def unlink
-      remove = params[:dates] == "remove"
-      ContractConnections.unlink!(@connection, user: Current.user, remove_coming: remove)
-      seller = @connection.organization.name
-      left = LinkedDates.released_coming(@connection).count
-      words = if remove && left.zero?
-        "The coming dates were removed from #{@connection.production_name}."
-      elsif remove
-        "The coming dates nobody was on were removed. #{helpers.pluralize(left, 'date')} with people on #{left == 1 ? 'it' : 'them'} stayed in #{@connection.production_name}, as your own."
-      else
-        "Its dates stay in #{@connection.production_name} as your own."
-      end
-      redirect_to manage_connections_path, notice: "Unlinked from #{seller}. #{words} #{seller} has been notified."
-    end
-
-    # After the connection has ended (either side): remove the coming dates
-    # kept from it that nobody is on.
+    # After a contract has left this organization (moved, or unlinked before
+    # contracts stopped being unlinked): remove the coming dates kept from it
+    # that nobody is on.
     def remove_dates
       return redirect_to(manage_connections_path) unless @connection.status == "unlinked"
 

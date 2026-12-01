@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 # Connecting a contract to the contractor's own organization
-# (ContractConnection): the request, the answer, and ending it. The
-# contractor requests; the organization that wrote the contract accepts or
-# declines; either side can unlink. The dates themselves are LinkedDates'.
+# (ContractConnection). It connects when the contractor chooses where it
+# goes, with nobody's approval, and it is never left unconnected after
+# that: the contractor can move it to another organization they run, and
+# the organization that wrote it can't disconnect it (Tim, 2026-11-30). The
+# dates themselves are LinkedDates'.
 class ContractConnections
   class NotAllowed < StandardError; end
 
@@ -138,23 +140,49 @@ class ContractConnections
     connection
   end
 
-  # The yes the organization already gave for a later contract: a contract
-  # of the same contractor's that it connected to this same organization of
-  # theirs, choosing then to connect later ones too: every later contract,
-  # or the ones for the same production of its own. Its choice as it stands
-  # today (it can change it on that contract's page); a connection since
-  # unlinked carries nothing.
-  def self.standing_yes(contract, organization:)
-    return nil unless contract && organization
+  # Where the contractor could move a connected contract: another
+  # organization they run. Only the contractor moves it.
+  def self.move_targets(user, contract)
+    current = contract && contract.connections.connected.first
+    return Organization.none unless current && contractor?(user, contract) && contract.status_active?
 
-    ContractConnection.connected.where(organization_id: contract.organization_id, linked_organization_id: organization.id)
-                      .where.not(contract_id: contract.id).where.not(later_contracts: "ask")
-                      .joins(:contract).where(contracts: { contractor_id: contract.contractor_id })
-                      .includes(:contract).order(answered_at: :desc)
-                      .detect do |earlier|
-      earlier.later_contracts == "all" ||
-        (contract.production_id.present? && earlier.contract.production_id == contract.production_id)
+    organizations_for(user, contract).where.not(id: current.linked_organization_id)
+  end
+
+  def self.can_move?(user, contract)
+    move_targets(user, contract).exists?
+  end
+
+  # "Move this contract": it leaves the organization it is in and connects
+  # to another of the contractor's, in one step, so it is never left
+  # unconnected. Nothing already done is undone: the dates in the
+  # production it leaves stay there as that organization's own and stop
+  # following; `remove_coming` takes away the coming ones nobody is on
+  # (LinkedDates.remove_released!). The organization that wrote the
+  # contract isn't asked or notified, except that payments it was sending
+  # into the first organization's balance go to the contractor's bank
+  # again, which it is notified of as any change of where it pays.
+  def self.move!(contract:, user:, organization:, production: nil, new_production_name: nil, date_answers: {}, remove_coming: false)
+    current = contract.connections.connected.first
+    raise NotAllowed unless current && move_targets(user, contract).exists?(id: organization.id)
+
+    connection = ContractConnection.transaction do
+      LinkedDates.release!(current)
+      # dismissed_at: nothing is left on the contract's card saying it is
+      # no longer connected, because it is, somewhere else.
+      current.update!(status: "unlinked", ended_by: user, ended_at: Time.current, dismissed_at: Time.current)
+      LinkedDates.remove_released!(current) if remove_coming
+      moved = contract.connections.create!(
+        organization: contract.organization, linked_organization: organization, linked_production: production,
+        new_production_name: (new_production_name.to_s.strip.presence unless production), requested_by: user,
+        date_answers: date_answers || {}, **sales_defaults(organization)
+      )
+      connect!(moved)
     end
+    # Lists shared through the contract leave the first organization too.
+    SharedFollowersSyncJob.perform_later(organization_id: current.linked_organization_id)
+    ContractConnectionNotices.pay_to_changed(connection) if current.pay_into_balance
+    connection
   end
 
   # The contractor takes an unanswered request back.
@@ -167,41 +195,20 @@ class ContractConnections
     connection
   end
 
-  # The organization's yes. The production is made now if they asked for a
-  # new one, and the contract's dates go into it.
-  # `standing`: it connects under a yes they gave earlier (standing_yes), so
-  # nobody answered just now: the organization is notified, not the
-  # contractor who has just done it.
-  def self.accept!(connection, user:, later_contracts: "ask", standing: false)
+  # The organization's yes to a request made before contracts connected by
+  # themselves. The production is made now if they asked for a new one, and
+  # the contract's dates go into it.
+  def self.accept!(connection, user:)
     return connection unless connection.requested?
 
     ContractConnection.transaction do
       production = connection.linked_production || LinkedDates.create_production!(connection)
       connection.update!(status: "connected", linked_production: production, answered_by: user, answered_at: Time.current)
-      # Under an earlier yes it takes that choice as it is; an answer given
-      # now is the organization's latest word for this contractor.
-      standing ? connection.update!(later_contracts: later_contracts) : choose_later_contracts!(connection, later_contracts)
       LinkedDates.connect!(connection)
     end
-    standing ? ContractConnectionNotices.connected_by_earlier_yes(connection) : ContractConnectionNotices.accepted(connection)
+    ContractConnectionNotices.accepted(connection)
     # A list shared through this contract now belongs in their organization.
     SharedFollowersSyncJob.perform_later(organization_id: connection.linked_organization_id)
-    connection
-  end
-
-  # The organization's choice for later contracts with this contractor. It
-  # is one answer, whichever contract's page it's given on, so the other
-  # contracts already connected to the same organization of theirs are
-  # brought into line: "ask" and "every later contract" hold for all of
-  # them, and "this production" narrows any that said every one.
-  def self.choose_later_contracts!(connection, choice)
-    choice = choice.to_s.presence_in(ContractConnection::LATER_CONTRACTS) || "ask"
-    connection.update!(later_contracts: choice)
-    others = ContractConnection.connected.where(organization_id: connection.organization_id, linked_organization_id: connection.linked_organization_id)
-                               .where.not(id: connection.id)
-                               .where(contract_id: Contract.where(contractor_id: connection.contract.contractor_id).select(:id))
-    others = others.where(later_contracts: "all") if choice == "production"
-    others.where.not(later_contracts: choice).update_all(later_contracts: choice, updated_at: Time.current)
     connection
   end
 
@@ -210,23 +217,6 @@ class ContractConnections
 
     connection.update!(status: "declined", answered_by: user, answered_at: Time.current, answer_note: note.to_s.strip.presence)
     ContractConnectionNotices.declined(connection)
-    connection
-  end
-
-  # Either side ends it. Nothing already done is undone: the dates in the
-  # contractor's production stay, as their own, and stop following.
-  # `remove_coming`: the contractor's side also removes the coming dates
-  # nobody is on (LinkedDates.remove_released!); otherwise every date stays.
-  def self.unlink!(connection, user:, remove_coming: false)
-    return connection unless connection.connected?
-
-    by_contractor_side = theirs?(connection, user)
-    ContractConnection.transaction do
-      LinkedDates.release!(connection)
-      connection.update!(status: "unlinked", ended_by: user, ended_at: Time.current)
-      LinkedDates.remove_released!(connection) if remove_coming && by_contractor_side
-    end
-    ContractConnectionNotices.unlinked(connection, by_contractor_side: by_contractor_side)
     connection
   end
 

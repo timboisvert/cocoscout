@@ -4,7 +4,7 @@
     @organizations, @organization, @productions, @suggested (same name as
     the contract's production, only ever a suggestion), @new_name,
     @can_make_new. %>
-<% content_for :title, "Connect: your production" %>
+<% content_for :title, @moving ? "Move this contract" : "Connect: your production" %>
 <%
   org = @contract.organization.name
   choice_class = "flex items-start p-4 border border-gray-200 rounded-lg cursor-pointer hover:border-pink-400 transition-colors has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 bg-white"
@@ -19,14 +19,20 @@
 
   <% dates = LinkedDates.contract_shows(@contract).where(canceled: false).count %>
   <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular">Where would you like these dates to go?</h2>
+  <% if @moving %>
+    <p class="text-gray-600 mt-2" data-moving-from>
+      This contract is in <%= @from.linked_organization.name %> now, with its dates in <%= @from.production_name %>. Moving it puts its dates, their ticket sales, and what it pays into another organization you run.
+    </p>
+  <% end %>
   <p class="text-gray-600 mt-2">
     Your contract with <%= org %> has <%= pluralize(dates, "date") %>. Choose the production in <%= @organization.name %> that they
-    belong to, and we'll add them there <%= @standing ? "as soon as you finish these steps" : "once #{org} accepts" %>.
+    belong to, and we'll add them there as soon as you finish these steps.
   </p>
 
   <% if @organizations.many? %>
     <%= form_with url: my_connect_contract_production_path(@contract), method: :get, class: "mt-6" do %>
-      <label for="connect_organization" class="block text-sm font-medium text-gray-700 mb-1">You run more than one organization on CocoScout. Which one is this show in?</label>
+      <% if @moving %><input type="hidden" name="move" value="1"><% end %>
+      <label for="connect_organization" class="block text-sm font-medium text-gray-700 mb-1"><%= @moving ? "Which organization should this contract move to?" : "You run more than one organization on CocoScout. Which one is this show in?" %></label>
       <div class="flex gap-2">
         <select name="organization_id" id="connect_organization" class="<%= input_class %>">
           <% @organizations.each do |organization| %>
@@ -40,6 +46,7 @@
 
   <%= form_with url: my_connect_contract_dates_path(@contract), method: :get, class: "mt-6" do %>
     <input type="hidden" name="organization_id" value="<%= @organization.id %>">
+    <% if @moving %><input type="hidden" name="move" value="1"><% end %>
     <fieldset>
       <legend class="sr-only">The production to add the dates to</legend>
       <div class="space-y-2">
@@ -68,7 +75,7 @@
             <input type="radio" name="production" value="new" <%= "checked" if first.nil? %> class="<%= radio_class %>">
             <div class="ml-3 flex-1 min-w-0">
               <div class="text-sm font-medium text-gray-900">Create a new production for them</div>
-              <div class="text-sm text-gray-500 mb-2">We'll create it <%= @standing ? "when you finish these steps" : "as soon as #{org} accepts" %>, with the contract's <%= pluralize(dates, "date") %> already in it. What would you like to call it?</div>
+              <div class="text-sm text-gray-500 mb-2">We'll create it when you finish these steps, with the contract's <%= pluralize(dates, "date") %> already in it. What would you like to call it?</div>
               <input type="text" name="new_name" value="<%= @new_name %>" maxlength="120" aria-label="The new production's name" class="<%= input_class %>">
             </div>
           </label>
@@ -81,7 +88,7 @@
     </fieldset>
 
     <div class="mt-8 flex items-center justify-between">
-      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: my_connect_contract_path(@contract) %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: (@moving ? contracts_home_path : my_connect_contract_path(@contract)) %>
       <%= render "shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit %>
     </div>
   <% end %>
