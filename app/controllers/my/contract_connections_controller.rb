@@ -9,10 +9,9 @@ module My
   # side gets. The last one posts the request; the organization that wrote
   # the contract accepts or declines.
   class ContractConnectionsController < ApplicationController
-    include OrganizationContext
+    include ContractsHome
 
     before_action :require_authentication
-    before_action { @show_my_sidebar = true }
     before_action :set_contract
     before_action :require_requestable, only: %i[start production dates review create]
     before_action :set_choices, only: %i[dates review create]
@@ -64,9 +63,9 @@ module My
       redirect_to manage_contracts_with_you_path,
                   notice: "Your contract with #{org} is now in #{@organization.name}. You'll find its dates in #{connection.production_name}."
     rescue ActiveRecord::RecordInvalid => e
-      redirect_to my_contracts_path, alert: e.record.errors.full_messages.to_sentence
+      redirect_to contracts_home_path, alert: e.record.errors.full_messages.to_sentence
     rescue ContractConnections::NotAllowed
-      redirect_to my_contracts_path, alert: "That contract can't be connected right now."
+      redirect_to contracts_home_path, alert: "That contract can't be connected right now."
     end
 
     # Take back a request nobody has answered.
@@ -74,9 +73,9 @@ module My
       connection = @contract.connections.requested.first
       if connection && ContractConnections.theirs?(connection, Current.user)
         ContractConnections.withdraw!(connection, user: Current.user)
-        redirect_to my_contracts_path, notice: "Request withdrawn."
+        redirect_to contracts_home_path, notice: "Request withdrawn."
       else
-        redirect_to my_contracts_path, alert: "There's no request to withdraw."
+        redirect_to contracts_home_path, alert: "There's no request to withdraw."
       end
     end
 
@@ -84,9 +83,9 @@ module My
     # contract's card.
     def not_now
       ContractConnections.not_now!(@contract, user: Current.user)
-      redirect_to my_contracts_path
+      redirect_to contracts_home_path
     rescue ContractConnections::NotAllowed
-      redirect_to my_contracts_path
+      redirect_to contracts_home_path
     end
 
     # Clear an answer (declined, unlinked) from the contract's card.
@@ -94,7 +93,7 @@ module My
       @contract.connections.where(status: %w[declined unlinked], dismissed_at: nil).find_each do |connection|
         connection.update!(dismissed_at: Time.current) if ContractConnections.theirs?(connection, Current.user)
       end
-      redirect_to my_contracts_path
+      redirect_to contracts_home_path
     end
 
     private
@@ -103,7 +102,7 @@ module My
     def set_contract
       people_ids = Current.user.people.select(:id)
       @contract = Contract.joins(:contractor).where(contractors: { person_id: people_ids }).find_by(id: params[:id])
-      redirect_to my_contracts_path, alert: "That contract isn't available." if @contract.nil?
+      redirect_to contracts_home_path, alert: "That contract isn't available." if @contract.nil?
     end
 
     def require_requestable
@@ -114,7 +113,7 @@ module My
       return if action_name == "start" && @organizations.empty? && ContractConnections.contractor?(Current.user, @contract) &&
                 @contract.status_active? && @contract.connections.live.none?
 
-      redirect_to my_contracts_path, alert: "That contract can't be connected right now."
+      redirect_to contracts_home_path, alert: "That contract can't be connected right now."
     end
 
     def chosen_organization

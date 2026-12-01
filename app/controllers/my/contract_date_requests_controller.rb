@@ -7,6 +7,8 @@ module My
   # organization changes the contract. Only the contractor asks: a contract
   # person reads the contract and nothing more.
   class ContractDateRequestsController < ApplicationController
+    include ContractsHome
+
     before_action :require_authentication
     before_action :set_contract
     before_action :set_date_request, only: %i[withdraw dismiss]
@@ -22,28 +24,28 @@ module My
       show = adding ? nil : ContractDateRequests.askable_shows(@contract).find_by(id: params[:show_id])
       kind = adding ? "add" : params[:kind].to_s.presence_in(ContractDateRequest::KINDS - %w[add])
       if kind.nil? || (!adding && show.nil?)
-        redirect_to my_contracts_path, alert: "Choose a date and what you need." and return
+        redirect_to contracts_home_path, alert: "Choose a date and what you need." and return
       end
 
       proposed_at = kind.in?(%w[move add]) ? parse_in_zone(params[:proposed_at]) : nil
       ContractDateRequests.ask!(contract: @contract, user: Current.user, show: show, kind: kind,
                                 proposed_at: proposed_at, note: params[:note])
       notified = "#{@contract.organization.name} has been notified."
-      redirect_to my_contracts_path, notice: kind == "question" ? notified : "#{notified} Nothing changes until they change the contract."
+      redirect_to contracts_home_path, notice: kind == "question" ? notified : "#{notified} Nothing changes until they change the contract."
     rescue ActiveRecord::RecordInvalid => e
-      redirect_to my_contracts_path, alert: e.record.errors.full_messages.to_sentence
+      redirect_to contracts_home_path, alert: e.record.errors.full_messages.to_sentence
     rescue ContractDateRequests::NotAllowed
-      redirect_to my_contracts_path, alert: "That date isn't available for a request."
+      redirect_to contracts_home_path, alert: "That date isn't available for a request."
     end
 
     def withdraw
       ContractDateRequests.withdraw!(@date_request, user: Current.user)
-      redirect_to my_contracts_path, notice: "Request withdrawn."
+      redirect_to contracts_home_path, notice: "Request withdrawn."
     end
 
     def dismiss
       ContractDateRequests.dismiss!(@date_request, user: Current.user)
-      redirect_to my_contracts_path
+      redirect_to contracts_home_path
     end
 
     private
@@ -54,12 +56,12 @@ module My
       @contract = Contract.joins(:contractor).where(contractors: { person_id: people_ids }).find_by(id: params[:id])
       return if @contract && ContractDateRequests.can_ask?(Current.user, @contract)
 
-      redirect_to my_contracts_path, alert: "That contract isn't available."
+      redirect_to contracts_home_path, alert: "That contract isn't available."
     end
 
     def set_date_request
       @date_request = @contract.date_requests.find_by(id: params[:request_id])
-      redirect_to my_contracts_path, alert: "That request isn't available." if @date_request.nil?
+      redirect_to contracts_home_path, alert: "That request isn't available." if @date_request.nil?
     end
 
     # The organization's own clock: the day and time asked for are read as

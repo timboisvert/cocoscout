@@ -24,6 +24,8 @@ module Manage
                           .order(created_at: :desc)
       return redirect_to(manage_path) unless scope.exists?
 
+      # The pages a card opens come back here (ContractsHome).
+      session[:contracts_home] = "organization"
       load_contracts_page(scope)
       # Here the contract is where it lives: its ticket numbers show on its
       # card, not a pointer to somewhere else.

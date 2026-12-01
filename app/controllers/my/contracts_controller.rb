@@ -8,19 +8,19 @@ module My
   # or sign), with their terms and, for the contractor, how to get paid.
   class ContractsController < ApplicationController
     include ContractsPage
+    include ContractsHome
 
     before_action :require_authentication
     before_action :set_reportable_contract, only: [ :report_sales, :save_sales_report ]
 
     def index
-      @show_my_sidebar = true
+      remember_contracts_home("my")
       load_contracts_page(my_contracts)
     end
 
     # Case 2: the contractor enters ticket sales for each show themselves. We
     # trust the numbers — no manager approval.
     def report_sales
-      @show_my_sidebar = true
       @shows = reportable_shows
     end
 
@@ -58,7 +58,7 @@ module My
         end
       end
 
-      redirect_to my_contracts_path,
+      redirect_to contracts_home_path,
                   notice: "Thanks — your ticket sales are in. #{@contract.organization.name} will bill you your share."
     end
 
@@ -88,11 +88,11 @@ module My
                           .find_by(id: params[:id])
 
       if @contract.nil?
-        redirect_to my_contracts_path, alert: "That contract isn't available." and return
+        redirect_to contracts_home_path, alert: "That contract isn't available." and return
       end
 
       unless @contract.contractor_reports_sales?
-        redirect_to my_contracts_path, alert: "There's nothing to report on this contract." and return
+        redirect_to contracts_home_path, alert: "There's nothing to report on this contract." and return
       end
     end
 
