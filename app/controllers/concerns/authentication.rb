@@ -78,7 +78,18 @@ module Authentication
       return producer_intent_landing_path(plan: plan, interval: interval)
     end
 
-    first_visit_path_for(user) || last_mode_path(user)
+    first_visit_path_for(user) || contract_to_place_path_for(user) || last_mode_path(user)
+  end
+
+  # Someone who runs an organization has a live contract that lives nowhere
+  # yet, and has never been asked where it should go: this sign-in opens
+  # the connect pages for it, once (ContractLanding.unplaced_contract_for).
+  def contract_to_place_path_for(user)
+    contract = ContractLanding.unplaced_contract_for(user)
+    return nil unless contract
+
+    contract.update_columns(connect_offered_at: Time.current)
+    my_connect_contract_path(contract)
   end
 
   # An organization was made for this person so their contract had one to

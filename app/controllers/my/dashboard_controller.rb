@@ -5,7 +5,7 @@ module My
     def index
       # Someone already signed in when their organization was made opens it
       # from here, once (ContractLanding).
-      if (first_visit = first_visit_path_for(Current.user))
+      if (first_visit = first_visit_path_for(Current.user) || contract_to_place_path_for(Current.user))
         return redirect_to(first_visit)
       end
 

@@ -62,6 +62,21 @@ class ContractLanding
     organization
   end
 
+  # A live contract of theirs that lives nowhere yet and that they've never
+  # been asked about, when they run an organization it could go in. Their
+  # next sign-in opens the connect pages for it, once (Tim, 2026-11-30: the
+  # contractors who already ran an organization are "asked at their next
+  # sign-in"). connect_offered_at marks that they've been asked, as the
+  # offer notification does for a contract that goes live later.
+  def self.unplaced_contract_for(user)
+    return nil unless user
+
+    Contract.where(status: "active", connect_offered_at: nil, connect_offer_dismissed_at: nil)
+            .joins(:contractor).where(contractors: { person_id: user.people.select(:id) })
+            .where.not(id: ContractConnection.live.select(:contract_id))
+            .order(:created_at).detect { |contract| ContractConnections.can_request?(user, contract) }
+  end
+
   # The organization made for this person that they haven't opened yet:
   # their next sign-in opens its first-visit page, once (Tim, 2026-11-30:
   # "They'll see it when they log in next").

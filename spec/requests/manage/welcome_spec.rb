@@ -54,6 +54,27 @@ RSpec.describe "The first visit to an organization made for a contractor", type:
     expect(response).to redirect_to(manage_welcome_path)
   end
 
+  it "asks someone who runs an organization where an unplaced contract should go, once, at their next sign-in" do
+    # A contractor who ran an organization before contracts landed by
+    # themselves: their contract lives nowhere, and nobody has asked.
+    runs = create(:user, password: password)
+    runs_person = create(:person, user: runs, name: "Carded Person").tap { |p| runs.update!(default_person: p) }
+    create(:organization_role, :manager, user: runs, organization: create(:organization, owner: runs, name: "Carded"))
+    carded = create(:contractor, organization: venue, person: runs_person, name: "Yas, and! Comedy")
+    carded_show = create(:production, organization: venue, production_type: "third_party", name: "Carded")
+    unplaced = create(:contract, :active, organization: venue, production: carded_show, contractor: carded, contractor_name: carded.name)
+    unplaced.update_columns(connect_offered_at: nil)
+    Notification.where(user: runs).delete_all
+
+    post handle_signin_path, params: { email_address: runs.email_address, password: password }
+    expect(response).to redirect_to(my_connect_contract_path(unplaced))
+    expect(unplaced.reload.connect_offered_at).to be_present
+
+    get signout_path
+    post handle_signin_path, params: { email_address: runs.email_address, password: password }
+    expect(response).not_to redirect_to(my_connect_contract_path(unplaced))
+  end
+
   it "has no welcome page for an organization someone started themselves" do
     other = create(:user, password: password)
     create(:person, user: other).tap { |p| other.update!(default_person: p) }
