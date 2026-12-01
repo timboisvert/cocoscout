@@ -199,6 +199,24 @@ RSpec.describe "Public API writes", type: :request do
       expect(endpoint.webhook_deliveries.last.payload.dig("data", "show", "poster_url")).to be_nil
     end
 
+    it "queues show.changed when a date's own title, tagline or description changes, and a show says them" do
+      endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
+      changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
+      listing
+
+      TicketListing.find(listing.id).update!(tagline: "  Sing along,  loudly ")
+      TicketListing.find(listing.id).update!(description: "<div>Snow and songs.</div>")
+      TicketListing.find(listing.id).update!(title: "White Christmas", door_note: "Doors at 7")
+      expect(changed.call).to eq([ [ "tagline" ], [ "description" ], [ "title" ] ])
+      expect(endpoint.webhook_deliveries.last.event).to eq("show.changed")
+      expect(endpoint.webhook_deliveries.last.payload.dig("data", "show")).to include("id" => show.id, "tagline" => "Sing along, loudly", "description" => "Snow and songs.")
+      expect { TicketListing.find(listing.id).update!(door_note: "Doors at 6:30", max_per_order: 4) }.not_to change { endpoint.webhook_deliveries.count }
+
+      api_get "/v1/shows/#{show.id}", token: token
+      expect(json).to include("tagline" => "Sing along, loudly", "description" => "Snow and songs.", "poster_url" => nil)
+      expect(TicketListing.new(show: show, tagline: "x" * 151)).not_to be_valid
+    end
+
     it "queues order.paid for the organization's endpoints" do
       endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "order.paid" ])
       order = Api::ElsewhereSale.record!(listing: listing, quantities: { general.id => 1 }, buyer_name: "Sam", buyer_email: nil, api_key: key, email_tickets: false)

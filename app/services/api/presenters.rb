@@ -63,6 +63,8 @@ module Api
         id: show.id,
         production: { id: show.production_id, name: show.production&.name },
         name: show.secondary_name.presence,
+        tagline: listing&.tagline,
+        description: listing&.description&.to_plain_text.presence,
         event_type: show.event_type,
         starts_at: show.date_and_time&.iso8601,
         ends_at: show.ends_at&.iso8601,

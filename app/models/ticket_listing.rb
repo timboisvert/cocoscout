@@ -24,6 +24,15 @@ class TicketListing < ApplicationRecord
   belongs_to :contract, optional: true
   # This date's own words, when they differ from the production's and its ticketing's.
   has_rich_text :description
+  # And its own one line under the name (Tim, 2026-11-30: "We have
+  # descriptions on shows. So we should have tag lines on shows as well").
+  validates :tagline, length: { maximum: 150 }
+  before_validation { self.tagline = tagline.to_s.squish.presence }
+  # show.changed: the title, tagline or description an organization's own
+  # website shows for this date is different now (Show sends it for the date
+  # itself and its poster).
+  before_save :note_description_change
+  after_commit :publish_words_change, on: :update
 
   has_many :ticket_tiers, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :ticket_listing
   has_many :ticket_orders, dependent: :restrict_with_error
@@ -85,6 +94,25 @@ class TicketListing < ApplicationRecord
   # managers' lists.)
   def display_title
     title.presence || production_ticketing&.title.presence || show.secondary_name.presence || production&.name || show.display_name
+  end
+
+  # The description is its own record, saved after this one, so whether this
+  # save changes it is asked here, while it still knows (as Production does).
+  def note_description_change
+    @description_changed = association(:rich_text_description).loaded? && rich_text_description&.changed? || false
+  end
+
+  def publish_words_change
+    changed = saved_changes.keys & %w[title tagline]
+    changed << "description" if @description_changed
+    @description_changed = false
+    return if changed.empty? || show.nil?
+
+    Webhooks.safely("show.changed") do
+      TimeZones.use(organization&.time_zone || TimeZones.default) do
+        Webhooks.publish(organization, "show.changed") { { show: Api::Presenters.show(show), changed: changed } }
+      end
+    end
   end
 
   # A title this date has of its own, or nil: one set on its ticketing Page

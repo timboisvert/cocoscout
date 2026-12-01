@@ -42,10 +42,19 @@ class TicketEmbedFeed
     ShortLink.live.where(target_type: "Production", target_id: ids).order(:id).each do |link|
       codes[link.target_id].concat([ link.code, *Array(link.past_codes) ])
     end
+    dates = upcoming(organization.ticket_listings.where(production_id: ids)).group_by(&:production_id)
     organization.productions.where(id: ids).with_rich_text_description
                 .includes(:production_ticketing, posters: { image_attachment: :blob }).order(:name, :id).map do |production|
-      new(profile, production).about(announced: true).merge(link_codes: codes[production.id].uniq)
+      new(profile, production).about(announced: true, listings: dates[production.id] || []).merge(link_codes: codes[production.id].uniq)
     end
+  end
+
+  # The dates a website shows: announced, not canceled, today's and later,
+  # soonest first, with what #own_date reads already loaded.
+  def self.upcoming(listings)
+    listings.where.not(status: %w[draft canceled]).joins(:show).where(shows: { canceled: false })
+            .where("shows.date_and_time >= ?", Time.current.beginning_of_day)
+            .includes(:rich_text_description, show: { poster_attachment: :blob }).order("shows.date_and_time").to_a
   end
 
   attr_reader :profile, :production, :chosen
@@ -86,21 +95,46 @@ class TicketEmbedFeed
   end
 
   # /tickets/embed/:org/:event/about.json: how the production reads on its
-  # ticket page (its name, tagline, description and poster), for the
-  # organization's own website to show the same (Tim, 2026-11-30). Nil until
+  # ticket page (its name, tagline, description and poster), and what each
+  # coming date has of its own (dates), for the organization's own website
+  # to show the same (Tim, 2026-11-30). Nil until
   # the production has had a date on its box office: a show nobody has
   # announced isn't described to whoever guesses its address.
-  def about(announced: announced?)
+  def about(announced: announced?, listings: nil)
     return nil unless announced
 
+    Time.use_zone(profile.organization.time_zone.presence || TimeZones.default) do
+      listings ||= self.class.upcoming(profile.organization.ticket_listings.where(production_id: production.id))
+      {
+        title: production.production_ticketing&.title.presence || production.name,
+        page: production.ticket_page_key,
+        tagline: production.tagline,
+        description: production.description&.to_plain_text.presence,
+        description_html: production.description&.body&.to_html.presence,
+        poster_url: Api::Presenters.attachment_url(production.safe_poster_variant(:large)),
+        updated_at: production.updated_at.iso8601,
+        dates: listings.first(MAX_DATES).map { |listing| own_date(listing) }
+      }
+    end
+  end
+
+  # One date in #about: when it is, and what it has of its own (a title, a
+  # tagline, a description, a poster). Null where it wears the production's,
+  # so a website keeps what it already shows there.
+  def own_date(listing)
+    listing.association(:production).target = production
+    show = listing.show
+    starts = show.date_and_time.in_time_zone
     {
-      title: production.production_ticketing&.title.presence || production.name,
-      page: production.ticket_page_key,
-      tagline: production.tagline,
-      description: production.description&.to_plain_text.presence,
-      description_html: production.description&.body&.to_html.presence,
-      poster_url: Api::Presenters.attachment_url(production.safe_poster_variant(:large)),
-      updated_at: production.updated_at.iso8601
+      key: starts.strftime("%b-%-d").downcase, # ShortLink.date_suffix
+      slug: listing.slug,
+      starts_at: starts.iso8601,
+      title: listing.own_title,
+      tagline: listing.tagline,
+      description: listing.description&.to_plain_text.presence,
+      description_html: listing.description&.body&.to_html.presence,
+      poster_url: Api::Presenters.attachment_url(show.safe_poster_variant(:large)),
+      updated_at: [ listing.updated_at, show.updated_at ].max.iso8601
     }
   end
 
