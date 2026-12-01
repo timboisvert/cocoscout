@@ -6,7 +6,9 @@ require "rails_helper"
 # revenue split), the contractor self-reports ticket sales from /my/contracts.
 # We trust the numbers, write them to ShowFinancials, and let the sync generate
 # the incoming payment for our cut.
-RSpec.describe "My::Contracts report sales", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is what these pages are for.
+RSpec.describe "My::Contracts report sales", type: :request, landing: false do
   let(:password) { "Password123!" }
   let!(:user) { create(:user, password: password) }
   let!(:person) { create(:person, user: user) }

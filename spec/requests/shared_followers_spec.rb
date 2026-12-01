@@ -211,10 +211,9 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(theirs.followers.count).to eq(0)
     end
 
-    it "moves the list off My, with a pointer to where it lives now" do
+    it "moves the list off My: My Followers opens the organization's own Followers page" do
       get my_followers_path
-      expect(response.body).to include("is in Thea Presents now")
-      expect(response.body).not_to include("Dana Whitfield")
+      expect(response).to redirect_to(manage_shared_followers_path)
 
       post set_organization_path(id: theirs.id), params: { return_to: manage_shared_followers_path }
       expect(response).to redirect_to(manage_shared_followers_path)

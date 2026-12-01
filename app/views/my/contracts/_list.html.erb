@@ -114,8 +114,10 @@
           <% sales = @ticket_sales.fetch(contract.id, []) %>
           <% if sales.any? %>
             <div class="mt-2 flex flex-wrap gap-1.5">
+              <%# In the organization the contract lives in, a date's numbers open its own sales page there. %>
+              <% here = controller_path.start_with?("manage/") && connection&.connected? && connection.linked_organization_id == Current.organization&.id ? connection.linked_production : nil %>
               <% sales.each do |listing, stats| %>
-                <%= link_to my_show_tickets_path(listing.show_id), class: "inline-flex items-center gap-1 rounded-full bg-pink-50 px-2.5 py-0.5 text-xs font-medium text-pink-700 hover:bg-pink-100" do %>
+                <%= link_to (here ? manage_production_sale_path(here, listing) : my_show_tickets_path(listing.show_id)), class: "inline-flex items-center gap-1 rounded-full bg-pink-50 px-2.5 py-0.5 text-xs font-medium text-pink-700 hover:bg-pink-100" do %>
                   <%= listing.show.date_and_time.strftime("%b %-d") %> · <%= stats.sold_words %>
                 <% end %>
               <% end %>

@@ -509,11 +509,24 @@ RSpec.describe "Contract connections", type: :request, landing: false do
     end
 
     it "moves the ticket numbers off My for someone who runs the organization, and leaves them for someone who doesn't" do
-      on_sale!
+      listing = on_sale!
       sign_in(user)
+      # Their only contract lives in The Holly Problem: My Contracts opens its Contracts.
+      get my_contracts_path
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      # The date's numbers open the organization's own sales page, not a My page.
+      expect(response.body).not_to include(my_show_tickets_path(contract_show))
+      expect(response.body).to include(manage_production_sale_path(their_production, listing))
+      get manage_production_sale_path(their_production, listing)
+      expect(response).to have_http_status(:ok)
+
+      # With another contract that lives nowhere, My Contracts stays, and points to the organization for this one.
+      create(:contract, :completed, organization: venue, production: production, contractor: contractor,
+                                    contractor_name: contractor.name, contractor_email: contractor.email)
       get my_contracts_path
       expect(response.body).to include("dates, ticket sales, and followers are in The Holly Problem now").and include("Open The Holly Problem")
-      expect(response.body).not_to include(my_show_tickets_path(contract_show))
 
       # Someone on the contract who doesn't run The Holly Problem keeps the My views:
       # the date's chip on My Contracts, and its Tickets page under the show.

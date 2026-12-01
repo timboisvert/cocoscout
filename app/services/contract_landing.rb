@@ -103,6 +103,26 @@ class ContractLanding
             .order(:created_at).detect { |contract| ContractConnections.can_request?(user, contract) }
   end
 
+  # The organization to open in place of My Contracts: every contract this
+  # person would see there lives in an organization they run (Tim,
+  # 2026-11-30: "Nothing of the contract stays on My"). Returns the one
+  # holding the contract that arrived last, or nil while any contract of
+  # theirs lives nowhere, or in an organization they don't run (a person
+  # added to someone else's contract).
+  def self.home_for(user)
+    return nil unless user
+
+    contract_ids = Contract.visible_to(user).where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'").pluck(:id)
+    managed = ContractConnections.managed_organization_ids(user)
+    return nil if contract_ids.empty? || managed.empty?
+
+    living = ContractConnection.where(contract_id: contract_ids, linked_organization_id: managed, status: %w[connected placed])
+                               .order(created_at: :desc).pluck(:contract_id, :linked_organization_id)
+    return nil unless living.map(&:first).uniq.size == contract_ids.size
+
+    Organization.find_by(id: living.first.last)
+  end
+
   # The organization made for this person that they haven't opened yet:
   # their next sign-in opens its first-visit page, once (Tim, 2026-11-30:
   # "They'll see it when they log in next").

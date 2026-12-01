@@ -14,6 +14,15 @@ module My
     before_action :set_reportable_contract, only: [ :report_sales, :save_sales_report ]
 
     def index
+      # Every contract of theirs lives in an organization they run: that
+      # organization's Contracts is the page (ContractLanding.home_for), so
+      # every link that says My Contracts lands there.
+      if NativeAppVersion.production_mode?(request.user_agent) && (home = ContractLanding.home_for(Current.user))
+        switch_organization!(home.id)
+        flash.keep
+        return redirect_to(manage_contracts_with_you_path)
+      end
+
       remember_contracts_home("my")
       load_contracts_page(my_contracts)
     end

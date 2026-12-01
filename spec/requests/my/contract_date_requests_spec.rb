@@ -4,7 +4,9 @@ require "rails_helper"
 
 # My Contracts: the contractor asks the organization about one of the
 # contract's dates, sees where the request stands, and can take it back.
-RSpec.describe "My contract date requests", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is what these pages are for.
+RSpec.describe "My contract date requests", type: :request, landing: false do
   let(:password) { "Password123!" }
   let!(:user) { create(:user, password: password) }
   let!(:person) { create(:person, user: user) }

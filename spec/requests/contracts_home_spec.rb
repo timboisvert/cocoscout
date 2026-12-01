@@ -40,9 +40,19 @@ RSpec.describe "Where a contract's pages go back to", type: :request do
     expect(response).to redirect_to(manage_contracts_with_you_path)
   end
 
-  it "goes back to My Contracts after a request made from there" do
+  it "opens the organization's Contracts in place of My Contracts, since their only contract lives there" do
+    get my_contracts_path
+    expect(response).to redirect_to(manage_contracts_with_you_path)
+    expect(ContractLanding.home_for(user)).to eq(Organization.find_by!(owner: user))
+  end
+
+  it "keeps My Contracts, and goes back to it, while another contract of theirs lives nowhere" do
+    create(:contract, :completed, organization: venue, production: production, contractor: contractor,
+                                  contractor_name: contractor.name, contractor_email: contractor.email)
+    expect(ContractLanding.home_for(user)).to be_nil
     get manage_contracts_with_you_path
     get my_contracts_path
+    expect(response).to have_http_status(:ok)
 
     request_a_question
     expect(response).to redirect_to(my_contracts_path)
