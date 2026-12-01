@@ -13,6 +13,9 @@
             <li>Productions have a tagline: the one line under the name. It's read and written with the name and description.</li>
             <li>Each show's ticket page has a public about.json beside it, with its name, tagline, description and poster, for your own site to show.</li>
             <li>The box office has one public file with every announced show in it (/tickets/embed/your-box-office.json), so a site reads all of its shows in one request. Each show lists the codes of the short links that lead to it.</li>
+            <li>A date can have its own tagline, beside its own title and description. A show has tagline, description and poster_url: the date's own, null where it uses the production's.</li>
+            <li>The show.changed webhook is also sent when a date's own poster, title, tagline or description changes (changed says which).</li>
+            <li>about.json and the box office's one file list each coming date under dates, with what it has of its own.</li>
             <li>The production.changed webhook is sent when a production's name, tagline, description or main poster changes, so a site can rebuild itself.</li>
           </ul>
         </div>

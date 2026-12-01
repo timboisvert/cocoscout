@@ -63,6 +63,8 @@ module Api
         id: show.id,
         production: { id: show.production_id, name: show.production&.name },
         name: show.secondary_name.presence,
+        tagline: listing&.tagline,
+        description: listing&.description&.to_plain_text.presence,
         event_type: show.event_type,
         starts_at: show.date_and_time&.iso8601,
         ends_at: show.ends_at&.iso8601,
@@ -75,6 +77,7 @@ module Api
         url: listing_url(listing),
         embed_html: listing && listing.status != "draft" ? embed_html(listing, view: embed_view) : nil,
         embed_key: show.date_and_time ? ShortLink.date_suffix(show) : nil,
+        poster_url: attachment_url(show.safe_poster_variant(:large)),
         course_id: show.course_offering_id,
         updated_at: [ show.updated_at, listing&.updated_at ].compact.max&.iso8601
       }

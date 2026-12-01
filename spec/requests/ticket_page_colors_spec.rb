@@ -94,6 +94,20 @@ RSpec.describe "Ticket page colors", type: :request do
     expect(body_tag["style"]).to include("--page-bg: #0f172a")
   end
 
+  # A date's own tagline sits with its title and description (Tim, 2026-11-30).
+  it "saves a date's own tagline with its other words, and clears it when the date follows its production again" do
+    get manage_edit_ticket_listing_path(listing, section: "page")
+    expect(response.body).to include('name="ticket_listing[tagline]"')
+
+    patch manage_ticket_listing_path(listing), params: { section: "page", ticket_listing: { own_page: "1", tagline: "  Sing along,   loudly " } }
+    expect(listing.reload.tagline).to eq("Sing along, loudly")
+    get manage_edit_ticket_listing_path(listing, section: "page")
+    expect(Nokogiri::HTML(response.body).at("#ticket_listing_tagline")["value"]).to eq("Sing along, loudly")
+
+    patch manage_ticket_listing_path(listing), params: { section: "page", ticket_listing: { own_page: "0" } }
+    expect(listing.reload.tagline).to be_nil
+  end
+
   it "lets a date override what it follows, naming its production when the production has its own" do
     ProductionTicketing.for(production).update!(page_background_color: "#fdf2f8", page_button_color: "#be185d", page_heading_color: "#500724", page_text_color: "#831843")
     get manage_edit_ticket_listing_path(listing, section: "page")

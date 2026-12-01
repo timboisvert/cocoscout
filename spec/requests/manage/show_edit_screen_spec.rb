@@ -45,6 +45,24 @@ RSpec.describe "Edit-show screen", type: :request do
     expect(response.body).to include("recurring")
   end
 
+  # The organization's website shows a date's own art (Tim, 2026-11-30:
+  # "changing a show image should fire a webhook").
+  it "tells the organization's servers when the date's poster is put on and when it's taken off" do
+    endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
+    changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
+
+    poster = AssetSpec.for(org).find { |spec| spec.builtin == "poster" }
+    post manage_show_asset_path(production, show, poster.id), params: { file: asset_image(1080, 1440) }
+    expect(show.reload.poster).to be_attached
+    expect(changed.call.size).to eq(1)
+    expect(changed.call.last).to include("poster")
+
+    delete manage_show_asset_path(production, show, poster.id)
+    expect(show.reload.poster).not_to be_attached
+    expect(changed.call.size).to eq(2)
+    expect(changed.call.last).to eq([ "poster" ])
+  end
+
   it "saves fields from the reorganized tabs" do
     patch manage_production_show_path(production, show), params: {
       show: {

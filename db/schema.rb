@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_234117) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_004700) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3600,6 +3600,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_234117) do
     t.index ["waived_by_id"], name: "index_show_advance_waivers_on_waived_by_id"
   end
 
+  create_table "show_assets", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "asset_spec_id", null: false
+    t.text "text_value"
+    t.integer "width"
+    t.integer "height"
+    t.bigint "uploaded_by_user_id"
+    t.string "uploaded_by_name"
+    t.string "last_change"
+    t.datetime "changed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["asset_spec_id"], name: "index_show_assets_on_asset_spec_id"
+    t.index ["show_id", "asset_spec_id"], name: "index_show_assets_one_per_spec", unique: true
+    t.index ["uploaded_by_user_id"], name: "index_show_assets_on_uploaded_by_user_id"
+  end
+
   create_table "show_attendance_records", force: :cascade do |t|
     t.bigint "show_id", null: false
     t.bigint "show_person_role_assignment_id"
@@ -4632,6 +4649,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_234117) do
     t.string "page_text_color"
     t.boolean "team_comp_requests"
     t.boolean "contract_comp_requests"
+    t.string "tagline"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -5751,6 +5769,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_234117) do
   add_foreign_key "show_advance_waivers", "people"
   add_foreign_key "show_advance_waivers", "shows"
   add_foreign_key "show_advance_waivers", "users", column: "waived_by_id"
+  add_foreign_key "show_assets", "asset_specs"
+  add_foreign_key "show_assets", "shows"
+  add_foreign_key "show_assets", "users", column: "uploaded_by_user_id"
   add_foreign_key "show_attendance_records", "people"
   add_foreign_key "show_attendance_records", "show_person_role_assignments"
   add_foreign_key "show_attendance_records", "shows"

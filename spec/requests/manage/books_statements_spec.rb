@@ -14,7 +14,9 @@ RSpec.describe "Manage::BooksStatements", type: :request do
   before do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
     org.money_records.create!(kind: "in", on: Date.current.beginning_of_month, amount_cents: 90_000, category_key: "sponsorship", counterparty: "Chamber", via: "bank", production: production, recorded_by: owner)
-    org.money_records.create!(kind: "out", on: Date.current.beginning_of_month + 1, amount_cents: 24_000, category_key: "production", counterparty: "Lumber", via: "card", recorded_by: owner)
+    # Both on the 1st: a record dated the 2nd is still to come when the suite
+    # runs on the 1st, and the balance sheet as of today leaves it out.
+    org.money_records.create!(kind: "out", on: Date.current.beginning_of_month, amount_cents: 24_000, category_key: "production", counterparty: "Lumber", via: "card", recorded_by: owner)
   end
 
   it "shows profit and loss for the month, by production too, and offers print, PDF and CSV" do
@@ -108,7 +110,10 @@ RSpec.describe "Manage::BooksStatements", type: :request do
     expect(bill).not_to be_valid
 
     # Something the engine restates inside the lock lands on the first open day.
-    old = org.money_records.create!(kind: "out", on: Date.current, amount_cents: 1_000, category_key: "supplies", counterparty: "Y", via: "bank")
+    # Dated the 2nd, never the first open day itself: on the 1st of a month
+    # "today" is that day, and a restatement that lands where the entry
+    # already stands changes nothing.
+    old = org.money_records.create!(kind: "out", on: last_month + 2, amount_cents: 1_000, category_key: "supplies", counterparty: "Y", via: "bank")
     LedgerPosting.post!(organization: org, source: old, kind: "recorded", entry_date: last_month - 5, cash_date: last_month - 5, memo: "restated",
                         lines: [ { account: :supplies, amount_cents: 1_000 }, { account: :bank, amount_cents: -1_000 } ])
     entry = JournalEntry.live.find_by(source_type: "MoneyRecord", source_id: old.id, kind: "recorded")

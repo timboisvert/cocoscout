@@ -1,0 +1,92 @@
+<%# One image on a show's Visual Assets: the production's, or (the switch on)
+    this date's own, held to the item's specification and kept as it is
+    chosen. Its confirms are in edit/media_modals, outside the edit form.
+    Locals: item (ShowAssets::Item), assets (ShowAssets), production, kind
+    (the event's word: "show"), name (the production's name, possessive). %>
+<%
+  spec = item.spec
+  inherited_preview = item.inherited.present? ? item.inherited.preview : nil
+  preview = item.preview || inherited_preview
+  others = assets.series_dates.size
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-show-asset="<%= spec.id %>"
+     data-controller="own-asset asset-upload" data-own-asset-own-value="<%= item.own? %>" data-asset-upload-reload-value="true"
+     data-asset-upload-url-value="<%= manage_show_asset_path(production, @show, spec.id) %>" data-asset-upload-spec-value="<%= spec.id %>"
+     data-asset-upload-width-value="<%= spec.width %>" data-asset-upload-height-value="<%= spec.height %>"
+     data-asset-upload-types-value="<%= spec.content_types.to_json %>" data-asset-upload-formats-value="<%= spec.formats_words %>"
+     data-asset-upload-max-bytes-value="<%= spec.max_bytes %>" data-asset-upload-max-mb-value="<%= spec.max_megabytes %>"
+     data-asset-upload-ratio-value="<%= spec.ratio_label %>" data-asset-upload-shape-value="<%= spec.square? ? 'square' : (spec.width > spec.height ? 'wide' : 'tall') %>">
+  <%= render "manage/ticketing/own_switch", title: spec.name, what: item.noun, follows: production.name,
+        settings_path: edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets)),
+        intro: (spec.used_for.present? ? "For #{spec.used_for.sub(/\A./, &:downcase)}." : nil),
+        only: "this date", name: nil, id: "show_asset_own_#{spec.id}", checked: item.own?,
+        data: { own_asset_target: "switch", action: "change->own-asset#toggle" } %>
+  <div class="px-6 py-5">
+    <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+      <div class="w-28 h-20 flex-shrink-0 flex items-center justify-center rounded-lg bg-gray-50">
+        <input type="file" class="hidden" accept="<%= spec.content_types.join(',') %>" data-asset-upload-target="input" data-action="change->asset-upload#choose" aria-label="Choose a file for this date's own <%= item.noun %>">
+        <div class="hidden w-full px-2 text-center" data-asset-upload-target="progress">
+          <p class="text-[11px] text-gray-700 truncate" data-asset-upload-target="filename"></p>
+          <div class="mt-1 h-1.5 rounded-full bg-gray-200 overflow-hidden"><div class="h-1.5 bg-pink-500" style="width: 0%" data-asset-upload-target="bar"></div></div>
+          <p class="text-[11px] text-gray-500 mt-1" data-asset-upload-target="percent"></p>
+        </div>
+        <div class="flex items-center justify-center w-full h-full" data-asset-upload-target="idle">
+          <% if preview %>
+            <%= image_tag preview, alt: "#{item.own? ? "This #{kind}'s own" : name} #{item.noun}", class: "max-h-20 max-w-28 w-auto h-auto rounded shadow-sm" %>
+          <% else %>
+            <%= render "manage/visual_assets/shape", spec: spec, box: 64, dashed: true %>
+          <% end %>
+        </div>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm text-gray-900" data-show-asset-status>
+          <% if item.own? %>
+            This <%= kind %>'s own. <%= item.file_words %>
+          <% elsif item.inherited.present? %>
+            This <%= kind %> uses <%= name %> <%= item.noun %>.
+          <% else %>
+            <%= production.name %> has no <%= item.noun %> yet, and neither does this <%= kind %>.
+          <% end %>
+        </p>
+        <p class="hidden text-sm font-medium text-red-700 mt-1" role="alert" data-asset-upload-target="error"></p>
+        <fieldset <%= "disabled" unless item.own? %> data-own-asset-target="fields" class="mt-3 disabled:opacity-50">
+          <p class="text-sm text-gray-500"><%= spec.description_line %> Up to <%= spec.max_megabytes %> MB.</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <%= render "shared/button", text: item.own? ? "Replace" : "Upload", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->asset-upload#pick" } %>
+            <% if item.own? %>
+              <%= render "shared/button", text: "Download original", variant: "secondary", size: "small", path: rails_blob_path(item.attachment, disposition: "attachment") %>
+            <% end %>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+
+    <% if item.own? %>
+      <%# Turning the switch off opens the confirm through this (own_asset_controller). %>
+      <button type="button" class="hidden" tabindex="-1" aria-hidden="true" data-own-asset-target="removeTrigger"
+              data-controller="modal" data-action="click->modal#open" data-modal-id="show-asset-remove-<%= spec.id %>"></button>
+    <% end %>
+
+    <%# One date of a series with its own picture: which dates have it,
+        and the one button that puts it on all of them. %>
+    <% if item.own? && others.positive? %>
+      <% sharing = assets.series_sharing(spec) %>
+      <div class="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3" data-show-asset-series="<%= spec.id %>">
+        <p class="text-sm text-gray-600">
+          <% if sharing == others %>
+            Every date in the series uses this <%= item.noun %>.
+          <% elsif sharing.zero? %>
+            This <%= item.noun %> is on <%= @show.date_and_time.strftime("%A, %B %-d") %> only.
+          <% else %>
+            This <%= item.noun %> is on <%= sharing + 1 %> of the <%= others + 1 %> dates in the series.
+          <% end %>
+        </p>
+        <% unless sharing == others %>
+          <%= render "shared/button", text: "Use it on every date in the series", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "show-asset-series-#{spec.id}" } %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</div>

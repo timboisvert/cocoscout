@@ -91,7 +91,7 @@ RSpec.describe "Visual asset requests", type: :request do
     it "lists the organization's items with what is here and what is not" do
       get edit_manage_production_path(production, tab: 1)
 
-      expect(response.body).to include("You have 0 of the 5 items The Lantern Room requires for every production.")
+      expect(response.body).to include("You have 0 of the 6 items The Lantern Room requires for every production.")
       expect(response.body).to include("Instagram square", "Not here yet. 1:1, at least 1080 × 1080. JPG or PNG.", "Request these", "Additional files")
       # The request starts with plain, businesslike words (Tim, 2026-11-19).
       expect(response.body).to include("The Lantern Room requests the visual assets and written details listed below for Late Bloomers.")
@@ -285,7 +285,7 @@ RSpec.describe "Visual asset requests", type: :request do
       get asset_request_path(token: request_record.token)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Images and details for Late Bloomers", "0 of 5 done", "Instagram square", "Short blurb")
+      expect(response.body).to include("Images and details for Late Bloomers", "0 of 6 done", "Instagram square", "Short blurb")
       expect(response.body).to include("Manage your production with CocoScout", "it stays free for up to six events a month")
       expect(response.body).not_to include("Built in")
     end
@@ -301,7 +301,7 @@ RSpec.describe "Visual asset requests", type: :request do
       body = response.parsed_body
       expect(body["ok"]).to be(true)
       expect(body["card_html"]).to include("Yours is 1080 × 1080.")
-      expect(body["progress_html"]).to include("1 of 5 done")
+      expect(body["progress_html"]).to include("1 of 6 done")
       expect(production.production_assets.find_by(asset_spec: instagram).uploaded_by_name).to eq("Dana Whitfield")
     end
 
@@ -363,7 +363,7 @@ RSpec.describe "Visual asset requests", type: :request do
 
       production.asset_requests.create!(created_by: manager)
       get my_contracts_path
-      expect(response.body).to include("Images and details for The Lantern Room", "0 of 5 have been added.", "Add images and details")
+      expect(response.body).to include("Images and details for The Lantern Room", "0 of 6 have been added.", "Add images and details")
 
       get my_contract_assets_path(contract)
       expect(response).to have_http_status(:ok)
@@ -403,7 +403,7 @@ RSpec.describe "Visual asset requests", type: :request do
 
       request_record.update_column(:last_activity_at, 11.minutes.ago)
       expect { AssetRequestActivityJob.perform_now(request_record.id) }.to change(Notification, :count).by(1)
-      expect(manager.notifications.last.title).to eq("Late Bloomers: Dana Whitfield added the Instagram square and the Short blurb. 2 of 5 received.")
+      expect(manager.notifications.last.title).to eq("Late Bloomers: Dana Whitfield added the Instagram square and the Short blurb. 2 of 6 received.")
 
       expect { AssetRequestActivityJob.perform_now(request_record.id) }.not_to change(Notification, :count)
     end

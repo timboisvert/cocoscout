@@ -4,7 +4,7 @@ module Manage
   class ShowsController < Manage::ManageController
     before_action :set_production, except: [ :org_index, :org_calendar ]
     before_action :check_production_access, except: [ :org_index, :org_calendar ]
-    before_action :set_show, only: %i[ show edit update destroy cancel cancel_show delete_show uncancel link_show unlink_show transfer transfer_select transfer_preview turn_casting_on attendance update_attendance create_walkin add_to_series link_into_series confirm_time_change apply_time_change upload_poster ]
+    before_action :set_show, only: %i[ show edit update destroy cancel cancel_show delete_show uncancel link_show unlink_show transfer transfer_select transfer_preview turn_casting_on attendance update_attendance create_walkin add_to_series link_into_series confirm_time_change apply_time_change ]
     before_action :ensure_user_is_manager, except: %i[index show recurring_series org_index org_calendar]
 
     # Org-level shows index (moved from org_shows_controller)
@@ -494,20 +494,6 @@ module Manage
                                              :recurrence_pattern, :recurrence_start_datetime,
                                              :recurrence_end_date, :recurrence_end_type, :recurrence_custom_end_date)
 
-          # Handle poster and wide image removal for all events in the group
-          if update_params[:remove_poster] == "1"
-            @show.recurrence_group.each do |show|
-              show.poster.purge if show.poster.attached?
-            end
-          end
-          if update_params[:remove_wide_image] == "1"
-            @show.recurrence_group.each do |show|
-              show.wide_image.purge if show.wide_image.attached?
-            end
-          end
-          update_params.delete(:remove_poster)
-          update_params.delete(:remove_wide_image)
-
           updated_count = 0
 
           @show.recurrence_group.each do |show|
@@ -533,12 +519,6 @@ module Manage
         # Keep the show in its recurrence group even if date/time changes.
         # Users can remove a show from the series explicitly if needed.
 
-        # Handle poster and wide image removal
-        @show.poster.purge if update_params[:remove_poster] == "1" && @show.poster.attached?
-        update_params.delete(:remove_poster)
-        @show.wide_image.purge if update_params[:remove_wide_image] == "1" && @show.wide_image.attached?
-        update_params.delete(:remove_wide_image)
-
         # If the date/time is changing AND existing sign-up registrations are tied to
         # this show, divert to a confirm screen so the manager picks how to handle them.
         # Skip the diversion when applying a previously-confirmed change.
@@ -560,40 +540,6 @@ module Manage
                       status: :see_other
         else
           render :edit, status: :unprocessable_content
-        end
-      end
-    end
-
-    # Attach a poster to either this single show or the show's production.
-    # Triggered from the Upload Poster modal on the show page.
-    def upload_poster
-      file = params[:file]
-      scope = params[:scope].presence_in(%w[show production]) || "show"
-
-      if file.blank?
-        redirect_to manage_show_path(@production, @show), alert: "Please choose an image to upload." and return
-      end
-
-      unless file.content_type.to_s.start_with?("image/")
-        redirect_to manage_show_path(@production, @show), alert: "Poster must be an image file." and return
-      end
-
-      if scope == "show"
-        @show.poster.attach(file)
-        if @show.save
-          redirect_to manage_show_path(@production, @show), notice: "Poster uploaded for this event."
-        else
-          redirect_to manage_show_path(@production, @show), alert: @show.errors.full_messages.to_sentence.presence || "Could not save poster."
-        end
-      else
-        # Create a Production-level Poster and mark it primary. Existing per-show
-        # posters are intentionally left in place — uploading a production-wide
-        # poster shouldn't surprise-wipe individual customizations.
-        poster = @production.posters.new(image: file, name: file.original_filename.to_s, is_primary: true)
-        if poster.save
-          redirect_to manage_show_path(@production, @show), notice: "Poster uploaded for the entire production."
-        else
-          redirect_to manage_show_path(@production, @show), alert: poster.errors.full_messages.to_sentence.presence || "Could not save poster."
         end
       end
     end
@@ -1729,7 +1675,10 @@ module Manage
     def show_params
       # No production_id: it let an update move a show into another org's
       # production. Moving a show between productions is the Transfer flow.
-      permitted = params.require(:show).permit(:event_type, :secondary_name, :date_and_time, :duration_minutes, :poster, :remove_poster, :wide_image, :remove_wide_image, :location_id, :location_space_id,
+      # No poster or wide image: a show's own pictures go through
+      # Manage::ShowAssetsController, which holds them to the organization's
+      # specification.
+      permitted = params.require(:show).permit(:event_type, :secondary_name, :date_and_time, :duration_minutes, :location_id, :location_space_id,
                                                :event_frequency, :recurrence_pattern, :recurrence_end_date, :recurrence_end_type, :recurrence_start_datetime, :recurrence_custom_end_date,
                                                :recurrence_edit_scope, :recurrence_group_id, :casting_enabled, :casting_source, :casting_mode, :is_online, :online_location_info,
                                                :public_profile_visible, :use_custom_roles, :call_time, :call_time_enabled, :attendance_enabled, :notes,

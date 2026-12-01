@@ -35,7 +35,7 @@ module ApiReference
                     { id: 913, name: "Front row", price_cents: 3000, all_in_cents: 3450, seats_left: 0, admits: 1, sold_where: "everywhere", hidden: false, on_sale: true } ],
     url: "https://cocoscout.com/tickets/the-basement/late-night-sketch-dec-5-8pm",
     embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch-dec-5-8pm\"></div>…",
-    embed_key: "dec-5",
+    embed_key: "dec-5", poster_url: nil, tagline: nil, description: nil,
     course_id: nil, updated_at: "2026-12-01T14:02:11-06:00"
   }.freeze
 
@@ -97,7 +97,9 @@ module ApiReference
                   f("ticket_types", "array", "Each with id, name, price_cents, all_in_cents, and seats_left. Hidden types appear only with a read-and-write key."),
                   f("url", "string or null", "The show's page on your box office."),
                   f("embed_html", "string or null", "A single show card for this date, ready to paste into a web page: its date, time, and a Buy tickets button. embed_view picks another widget. Add data-button-color, data-background-color, data-heading-color, or data-text-color to it for colors of its own; it starts in your ticket page colors."),
-                  f("embed_key", "string or null", "The date as embed.js's data-date and short links write it, like dec-5.") ],
+                  f("embed_key", "string or null", "The date as embed.js's data-date and short links write it, like dec-5."),
+                  f("poster_url", "string or null", "This date's own poster, large. Null when it has none and wears the production's."),
+                  f("tagline, description", "string or null", "This date's own tagline and description. Null where it uses the production's.") ],
         example: SHOW_EXAMPLE,
         endpoints: [
           ep("GET", "/shows", "List shows", "Your performances, soonest first: shows and anything with tickets. With no filters, every show from today on.",

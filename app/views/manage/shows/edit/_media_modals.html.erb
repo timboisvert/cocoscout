@@ -1,0 +1,39 @@
+<%# What the Visual Assets section's boxes use from outside the edit form
+    (edit/tab_media): the form each written item's field and Save belong to,
+    and the confirm modals for going back to the production's picture and
+    for putting this date's own picture on every date of its series. The
+    modal draws its message as HTML, so each one is escaped here: a
+    production's name is whatever someone typed. %>
+<%
+  kind = @show.event_type.to_s.titleize.downcase.presence || "event"
+  name = possessive(@production.name)
+  assets = ShowAssets.new(@show)
+  series = (assets.series_dates + [ @show ]).sort_by(&:date_and_time)
+  series_from = series.first.date_and_time
+  series_to = series.last.date_and_time
+  series_words = "#{series_from.strftime(series_from.year == series_to.year ? '%B %-d' : '%B %-d, %Y')} to #{series_to.strftime('%B %-d, %Y')}"
+%>
+<% assets.text_items.select(&:overridable?).each do |item| %>
+  <%= form_with url: manage_show_asset_path(@production, @show, item.spec.id), method: :patch, id: "show-asset-text-#{item.spec.id}" do %><% end %>
+<% end %>
+<% assets.image_items.select(&:own?).each do |item| %>
+  <% url = manage_show_asset_path(@production, @show, item.spec.id) %>
+  <% if item.inherited.present? %>
+    <%= render "shared/confirm_modal", id: "show-asset-remove-#{item.spec.id}",
+          title: "Use #{name} #{item.noun}?",
+          message: h("This #{kind} will use #{name} #{item.noun} instead of its own."),
+          confirm_text: "Use #{name}", url: url, method: :delete %>
+  <% else %>
+    <%= render "shared/confirm_modal", id: "show-asset-remove-#{item.spec.id}",
+          title: "Remove this #{kind}'s #{item.noun}?",
+          message: h("#{@production.name} has no #{item.noun} either, so this #{kind} will have none."),
+          confirm_text: "Remove", url: url, method: :delete %>
+  <% end %>
+  <% if series.size > 1 %>
+    <%= render "shared/confirm_modal", id: "show-asset-series-#{item.spec.id}",
+          title: "Use this #{item.noun} on every date in the series?",
+          message: h("All #{series.size} dates in the series, from #{series_words}, will use this #{item.noun}. A date that has its own #{item.noun} now will use this one instead."),
+          confirm_text: "Use on every date",
+          url: manage_show_asset_series_path(@production, @show, item.spec.id), method: :post %>
+  <% end %>
+<% end %>
