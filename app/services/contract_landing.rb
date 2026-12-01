@@ -11,6 +11,8 @@
 #                      the contract is connected to it (arrive!)
 #   they run some      they choose, on the connect pages; it connects at
 #                      once (ContractConnections.request!)
+#   they chose before  a later contract from the same sender goes where
+#                      the last one went, and they can move it
 #
 # A contract sent for the contractor's signature gets its place first
 # (place!), so it is read and signed in the organization; its dates arrive
@@ -19,52 +21,97 @@
 # Called when a contract goes live, and by the pass that moves the
 # contractors who were there before this (contractors:move_to_organizations).
 class ContractLanding
-  # The contract arrives by itself when there is nothing to choose: the
-  # contractor signs in, runs no organization, and the contract is live and
-  # not connected. Returns the connection, or nil when it didn't land.
+  # Where a contract goes when there is nothing to choose: the organization
+  # (nil for "make one") and the production in it (nil for "a new one"), or
+  # nil when the contractor chooses for themselves.
+  #
+  #   a contract from the same sender       the organization chosen last time.
+  #   was connected before                  A contract for the same show goes
+  #                                         into the same production; any
+  #                                         other gets a production of its own
+  #   they run no organization              one is made
+  #   they run only the one made for them   that one, in a production of its own
+  #   they run an organization and have     they choose (the connect pages)
+  #   never chosen for this sender
+  #
+  # A contract for the same show waits for the contractor when that
+  # production has dates of its own, so the step that keeps a date from
+  # being listed twice runs.
+  Destination = Struct.new(:organization, :production)
+
+  def self.destination(contract)
+    user = ContractConnections.contractor_user(contract)
+    return nil unless user
+
+    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
+    if (earlier = chosen_last_time(contract, theirs))
+      production = same_show_production(contract, earlier)
+      return production == :choose ? nil : Destination.new(earlier.linked_organization, production)
+    end
+    return Destination.new(nil, nil) if theirs.empty?
+
+    made = made_organization_for(user, contract)
+    made && Destination.new(made, nil)
+  end
+
+  # The connection of the last contract from the same sender, with the same
+  # contractor, that is connected to an organization they still run.
+  def self.chosen_last_time(contract, managed_ids)
+    return nil if managed_ids.empty? || contract.contractor_id.nil?
+
+    ContractConnection.connected.where(organization_id: contract.organization_id, linked_organization_id: managed_ids)
+                      .where.not(contract_id: contract.id)
+                      .where(contract_id: Contract.where(contractor_id: contract.contractor_id).select(:id))
+                      .includes(:linked_organization, :linked_production, :contract).order(answered_at: :desc, id: :desc).first
+  end
+
+  # The production the earlier contract's dates are in, when this contract
+  # is for the same show; nil for a production of its own; :choose when the
+  # same show's production has dates of its own to line up.
+  def self.same_show_production(contract, earlier)
+    production = earlier.linked_production
+    return nil unless production && contract.production_id.present? && earlier.contract.production_id == contract.production_id
+
+    LinkedDates.compare(contract, production).nothing_to_check? ? production : :choose
+  end
+
+  # The contract arrives by itself when there is nothing to choose
+  # (destination) and it is live and not connected. Returns the connection,
+  # or nil when it didn't land. Nobody is notified.
   def self.arrive!(contract)
     placed = contract.connections.placed.first
     return ContractConnections.connect!(placed) if placed && contract.status_active?
     return nil unless lands_by_itself?(contract)
 
     user = ContractConnections.contractor_user(contract)
+    to = destination(contract)
     ContractConnection.transaction do
-      organization = made_organization_for(user, contract) || make_organization!(contract, user)
-      ContractConnections.request!(contract: contract, user: user, organization: organization,
+      organization = to.organization || make_organization!(contract, user)
+      ContractConnections.request!(contract: contract, user: user, organization: organization, production: to.production,
                                    new_production_name: contract.production&.name || contract.production_name)
     end
   end
 
   # The contract is out for the contractor's signature and isn't live yet:
-  # when there is nothing to choose, it gets its place now, in the
-  # organization made for them (made here if this is their first), with no
-  # notice, so the card that says "Review & sign" is in the organization.
-  # Its dates stay where they are until it goes live (arrive!). Someone who
-  # runs an organization of their own chooses once it is live, as before.
+  # when there is nothing to choose, it gets its place now (an organization
+  # is made here if this is their first), with no notice, so the card that
+  # says "Review & sign" is in the organization. Its dates stay where they
+  # are until it goes live (arrive!).
   def self.place!(contract)
     user = ContractConnections.contractor_user(contract)
     return nil unless user.present? && contract.signing_out_for_signature? && !contract.status_active? && contract.connections.live.none?
 
-    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
-    return nil unless theirs.empty? || made_organization_for(user, contract).present?
-
+    to = destination(contract) or return nil
     ContractConnection.transaction do
-      organization = made_organization_for(user, contract) || make_organization!(contract, user)
-      ContractConnections.place!(contract: contract, user: user, organization: organization,
+      organization = to.organization || make_organization!(contract, user)
+      ContractConnections.place!(contract: contract, user: user, organization: organization, production: to.production,
                                  new_production_name: contract.production&.name || contract.production_name)
     end
   end
 
-  # Nothing to choose: the contractor signs in, the contract is live and
-  # not connected, and the only organization they run, if any, is the one
-  # that was made for them (their second contract joins their first there,
-  # in a production of its own).
   def self.lands_by_itself?(contract)
     user = ContractConnections.contractor_user(contract)
-    return false unless user.present? && contract.status_active? && contract.connections.live.none?
-
-    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
-    theirs.empty? || made_organization_for(user, contract).present?
+    user.present? && contract.status_active? && contract.connections.live.none? && destination(contract).present?
   end
 
   # The organization that was made for this person, when it's the only one

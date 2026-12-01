@@ -128,10 +128,10 @@ class ContractConnections
   # organization it will live in, before its dates go anywhere
   # (ContractLanding.place!). connect! finishes it when the contract goes
   # live.
-  def self.place!(contract:, user:, organization:, new_production_name:)
+  def self.place!(contract:, user:, organization:, new_production_name:, production: nil)
     contract.connections.create!(
-      organization: contract.organization, linked_organization: organization, status: "placed",
-      new_production_name: new_production_name.to_s.strip.presence, requested_by: user, **sales_defaults(organization)
+      organization: contract.organization, linked_organization: organization, linked_production: production, status: "placed",
+      new_production_name: (new_production_name.to_s.strip.presence unless production), requested_by: user, **sales_defaults(organization)
     )
   end
 
