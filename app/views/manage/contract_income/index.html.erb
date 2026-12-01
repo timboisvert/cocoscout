@@ -42,7 +42,8 @@
             <% end %>
           </span>
           <% if payee %>
-            <%= link_to "Change where payments go", manage_connections_path, class: "font-medium text-pink-600 hover:text-pink-700" %>
+            <% settings = contract.connections.connected.find_by(linked_organization_id: Current.organization.id) %>
+            <%= link_to "Change where payments go", (settings ? manage_connection_path(settings) : manage_connections_path), class: "font-medium text-pink-600 hover:text-pink-700" %>
           <% end %>
         </div>
       </div>

@@ -874,6 +874,8 @@ Rails.application.routes.draw do
     # the contractor's own organization (ContractConnections). Free, for
     # owners and managers.
     get   "/connections",                 to: "connections#index",       as: "connections"
+    # One contract's settings, opened from its card in Contracts.
+    get   "/connections/:id",             to: "connections#show"
     patch "/connections/:id",             to: "connections#update",      as: "connection"
     post  "/connections/:id/remove_dates", to: "connections#remove_dates", as: "connection_remove_dates"
     patch "/connections/:id/pay_to",      to: "connections#pay_to",      as: "connection_pay_to"

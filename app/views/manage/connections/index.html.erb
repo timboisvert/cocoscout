@@ -25,14 +25,24 @@
 %>
 <div class="w-full mb-10" data-controller="modal">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: "Connections", links: [] } %>
+  <%
+    in_contracts = OpenSections.contracts_with(Current.organization).exists?
+    single = @single
+  %>
+  <%= render partial: "shared/top_menu", locals: {
+        breadcrumbs: (in_contracts ? [ [ "Contracts", manage_contracts_with_you_path ] ] : []),
+        text: (single ? "Your contract with #{@connections.first.organization.name}" : "Dates, ticket sales, and payments"), links: [] } %>
   <p class="text-sm text-gray-600 mb-6 max-w-3xl">
-    These are the other organizations on CocoScout that present your dates under a contract. Each connection brings
-    that organization's dates, along with how they're selling, into one of your productions.
+    <% if single %>
+      Where this contract's dates are in <%= Current.organization.name %>, who sees how they're selling, and where its payments are sent.
+    <% else %>
+      These are the other organizations on CocoScout that present your dates under a contract. Each contract brings
+      that organization's dates, along with how they're selling, into one of your productions.
+    <% end %>
   </p>
 
   <% if @connections.empty? %>
-    <p class="text-sm text-gray-600">No contract is connected to <%= Current.organization.name %> yet. If you're the contractor on a contract with another organization, you can connect it from My Contracts.</p>
+    <p class="text-sm text-gray-600">No contract is connected to <%= Current.organization.name %> yet. A contract another organization writes with you appears in Contracts.</p>
   <% end %>
 
   <div class="space-y-8 max-w-4xl">

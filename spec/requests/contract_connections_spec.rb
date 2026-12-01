@@ -279,6 +279,25 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).not_to include("Unlink", "Move this contract")
     end
 
+    it "opens a contract's settings from its card in Contracts, and comes back to them" do
+      sign_in(user)
+      post set_organization_path(id: theirs.id)
+      get manage_contracts_with_you_path
+      expect(response.body).to include("Dates, ticket sales, and payments").and include(manage_connection_path(connection))
+
+      get manage_connection_path(connection)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Your contract with Stars and Garters").and include("Who in The Holly Problem sees")
+      expect(response.body).to include(%(href="#{manage_contracts_with_you_path}"))
+
+      patch manage_connection_path(connection), params: { connection: { cast_sales: "nothing" } }
+      expect(response).to redirect_to(manage_connection_path(connection))
+
+      # No item of its own in the organization's menu while the contract lives here.
+      get manage_path
+      expect(response.body).not_to include(%(href="#{manage_connections_path}"))
+    end
+
     it "saves who sees the sales" do
       sign_in(user)
       patch manage_connection_path(connection), params: { connection: { cast_sales: "nothing", team_viewer_sales: "nothing" } }

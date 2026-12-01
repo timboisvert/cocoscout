@@ -9,11 +9,15 @@ module Manage
   # this contract (My::ContractConnectionsController), for the contractor
   # who runs another organization. A contract is never left unconnected, so
   # nothing here unlinks one.
-  # Free, for owners and managers; it's a page (status and actions), not a
-  # settings tab.
+  # Free, for owners and managers. It is part of Contracts (Tim,
+  # 2026-11-30: a connection is a fact about a contract, not a page of its
+  # own): each contract's card there opens its own settings (show), and
+  # every action comes back to them. The list of all of them (index) stays
+  # for a contract that has left this organization, whose kept dates are
+  # removed from it.
   class ConnectionsController < Manage::ManageController
     before_action :ensure_org_owner_or_manager
-    before_action :set_connection, only: %i[update remove_dates answer_date pay_to notify]
+    before_action :set_connection, only: %i[show update remove_dates answer_date pay_to notify]
 
     def index
       # One card per contract: its latest connection. A contract unlinked and
@@ -23,13 +27,23 @@ module Manage
                           .uniq(&:contract_id)
     end
 
+    # One contract's settings: the same card, alone.
+    def show
+      # Still out for signature: nothing to set until its dates arrive.
+      return redirect_to(manage_contracts_with_you_path) if @connection.placed?
+
+      @connections = [ @connection ]
+      @single = true
+      render :index
+    end
+
     # Who in this organization sees the ticket sales, below its owners and
     # managers: the box office's own three choices.
     def update
       if @connection.update(params.fetch(:connection, {}).permit(:team_manager_sales, :team_viewer_sales, :cast_sales))
-        redirect_to manage_connections_path, notice: "Saved."
+        redirect_to manage_connection_path(@connection), notice: "Saved."
       else
-        redirect_to manage_connections_path, alert: @connection.errors.full_messages.to_sentence
+        redirect_to manage_connection_path(@connection), alert: @connection.errors.full_messages.to_sentence
       end
     end
 
@@ -37,12 +51,12 @@ module Manage
     # contracts stopped being unlinked): remove the coming dates kept from it
     # that nobody is on.
     def remove_dates
-      return redirect_to(manage_connections_path) unless @connection.status == "unlinked"
+      return redirect_to(manage_connection_path(@connection)) unless @connection.status == "unlinked"
 
       removed, kept = LinkedDates.remove_released!(@connection)
       notice = "#{helpers.pluralize(removed, 'date')} removed from #{@connection.production_name}."
       notice += " #{helpers.pluralize(kept, 'date')} with people on #{kept == 1 ? 'it' : 'them'} stayed: cancel #{kept == 1 ? 'it' : 'them'} yourself, so they're notified." if kept.positive?
-      redirect_to manage_connections_path, notice: notice
+      redirect_to manage_connection_path(@connection), notice: notice
     end
 
     # Who on this side is notified as the contract's tickets sell and comps
@@ -50,7 +64,7 @@ module Manage
     def notify
       chosen = LinkedSaleNotices.choose!(@connection, params[:user_ids], by: Current.user)
       notice = chosen.empty? ? "Saved. Nobody is notified as tickets sell." : "Saved. #{helpers.pluralize(chosen.size, 'person')} will be notified as tickets sell."
-      redirect_to manage_connections_path, notice: notice
+      redirect_to manage_connection_path(@connection), notice: notice
     end
 
     # Where the other organization's payments under the contract are sent:
@@ -65,18 +79,18 @@ module Manage
       else
         "Saved. #{seller}'s payments for this contract will go to your bank. #{seller} has been notified."
       end
-      redirect_to manage_connections_path, notice: notice
+      redirect_to manage_connection_path(@connection), notice: notice
     rescue ContractConnections::NotAllowed
-      redirect_to manage_connections_path, alert: "Only the contractor on this contract can choose where its payments are sent."
+      redirect_to manage_connection_path(@connection), alert: "Only the contractor on this contract can choose where its payments are sent."
     end
 
     # A question left open when connecting: is this date of ours the same
     # show as theirs?
     def answer_date
       LinkedDates.resolve!(@connection, contract_show_id: params[:contract_show_id], show_id: params[:show_id], same: params[:same] == "1")
-      redirect_to manage_connections_path, notice: (params[:same] == "1" ? "Treated as the same show. Its cast stays." : "Kept as two events.")
+      redirect_to manage_connection_path(@connection), notice: (params[:same] == "1" ? "Treated as the same show. Its cast stays." : "Kept as two events.")
     rescue ArgumentError => e
-      redirect_to manage_connections_path, alert: e.message
+      redirect_to manage_connection_path(@connection), alert: e.message
     end
 
     private

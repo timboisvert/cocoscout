@@ -26,6 +26,11 @@
         <% end %>
       </div>
     </div>
+    <% if !local_assigns[:moved] && controller_path.start_with?("manage/") && Current.organization&.id == connection.linked_organization_id %>
+      <%# In the organization the contract lives in: its settings (Manage::ConnectionsController#show). %>
+      <%= render "shared/button", text: "Dates, ticket sales, and payments", variant: "outline-pink", size: "small",
+            classes: "flex-shrink-0", path: manage_connection_path(connection) %>
+    <% end %>
     <% if local_assigns[:moved] %>
       <%= form_with url: set_organization_path(id: connection.linked_organization_id), method: :post, local: true, class: "flex-shrink-0" do %>
         <%= hidden_field_tag :return_to, (connection.linked_production ? manage_production_path(connection.linked_production) : manage_connections_path) %>
