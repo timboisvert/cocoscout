@@ -6,7 +6,9 @@ require "rails_helper"
 # a contractor brings get the contractor's visibility on My and nothing more.
 # The Contractor stays the one party that signs and is paid. Nobody here is
 # a production team member, and nothing of the organization's is theirs.
-RSpec.describe "Contract people", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is the page this is about.
+RSpec.describe "Contract people", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }

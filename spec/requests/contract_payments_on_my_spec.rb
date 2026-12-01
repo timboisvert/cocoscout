@@ -4,7 +4,9 @@ require "rails_helper"
 
 # A contractor sees their contract's payments on My Contracts and My Payments,
 # each tied to its contract and saying where it stands (Tim, 2026-11-22).
-RSpec.describe "Contract payments on My Contracts and My Payments", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is the page this is about.
+RSpec.describe "Contract payments on My Contracts and My Payments", type: :request, landing: false do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }

@@ -350,7 +350,8 @@ RSpec.describe "Visual asset requests", type: :request do
     end
   end
 
-  describe "My Contracts, signed in" do
+  # landing: false keeps the contract on My, which is the page this is about.
+  describe "My Contracts, signed in", landing: false do
     let!(:dana) { create(:user, password: password) }
     let!(:dana_person) { create(:person, user: dana, name: "Dana Whitfield") }
     let!(:contractor) { create(:contractor, organization: org, person: dana_person) }

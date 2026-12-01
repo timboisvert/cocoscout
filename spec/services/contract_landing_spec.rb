@@ -174,7 +174,9 @@ describe "a later contract from the same sender" do
     later.update!(status: "active")
 
     expect(later.connections).to be_empty
-    expect(described_class.unplaced_contract_for(user)).to eq(later)
+    # They are offered it, as anyone who runs an organization is, and choose on the connect pages.
+    expect(later.reload.connect_offered_at).to be_present
+    expect(ContractConnections.can_request?(user, later)).to be(true)
   end
 
   it "follows the contract when it was moved: the next one goes where it is now" do
