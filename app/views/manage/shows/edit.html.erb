@@ -12,7 +12,7 @@
     { label: "Schedule", group: "Details", partial: "tab_schedule" },
     { label: "Location", group: "Details", partial: "tab_location" },
     { label: "Casting & Visibility", group: "Public", partial: "tab_visibility" },
-    # Visual Assets saves each picture as it is chosen (ShowImages). Sits at
+    # Visual Assets saves each item on its own (ShowAssets). Sits at
     # ProductionsHelper::SHOW_VISUAL_ASSETS_TAB.
     { label: "Visual Assets", group: "Public", partial: "tab_media", save: false },
     { label: "Tickets", group: "Business", partial: "tab_tickets", pro: true, locked: !@production.organization.feature_available?(:ticketing) },

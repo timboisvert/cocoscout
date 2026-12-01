@@ -988,11 +988,12 @@ Rails.application.routes.draw do
     post   "/changes/:id/restore",        to: "date_changes#apply_restore", as: "apply_date_change_restore"
     post   "/changes/:id/problems/:key/retry",   to: "date_changes#retry_problem",   as: "retry_date_change_problem"
     post   "/changes/:id/problems/:key/resolve", to: "date_changes#resolve_problem", as: "resolve_date_change_problem"
-    # A show's own poster and wide image (ShowImages), held to the
-    # organization's specification.
-    post   "/shows/:production_id/:id/images/:kind",        to: "show_images#upload",         as: "show_image", constraints: { kind: /poster|wide/ }
-    delete "/shows/:production_id/:id/images/:kind",        to: "show_images#remove",         constraints: { kind: /poster|wide/ }
-    post   "/shows/:production_id/:id/images/:kind/series", to: "show_images#copy_to_series", as: "show_image_series", constraints: { kind: /poster|wide/ }
+    # A show's own items from the organization's list of visual assets
+    # (ShowAssets), each held to its specification.
+    post   "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#upload",         as: "show_asset", constraints: { id: /\d+/, spec_id: /\d+/ }
+    patch  "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#save_text",      constraints: { id: /\d+/, spec_id: /\d+/ }
+    delete "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#remove",         constraints: { id: /\d+/, spec_id: /\d+/ }
+    post   "/shows/:production_id/:id/assets/:spec_id/series", to: "show_assets#copy_to_series", as: "show_asset_series", constraints: { id: /\d+/, spec_id: /\d+/ }
     post "/shows/:production_id/:id/link_show", to: "shows#link_show", as: "link_show"
     delete "/shows/:production_id/:id/unlink_show", to: "shows#unlink_show", as: "unlink_show"
     delete "/shows/:production_id/:id/delete_linkage", to: "shows#delete_linkage", as: "delete_linkage_show"

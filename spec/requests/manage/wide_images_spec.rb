@@ -70,24 +70,25 @@ RSpec.describe "Wide images", type: :request do
     expect(page).to include("Poster", "Not here yet. 3:4, at least 1080 × 1440. JPG or PNG.", "Wide image")
     expect(page.index("Not here yet. 3:4")).to be < page.index("Not here yet. 16:9")
     expect(page).not_to include("Logo", "Posters used by individual shows")
-    expect(page).to include("None. Every show and event uses the poster and wide image above.")
+    expect(page).to include("None. Every show and event uses the images above.")
 
     show.update!(wide_image: picture)
     get edit_manage_production_path(production, tab: 1)
-    expect(response.body).to include("1 show or event uses its own poster or wide image", "See which ones",
+    expect(response.body).to include("1 show or event uses an image of its own", "See which ones",
                                      manage_edit_show_path(production, show, tab: 4), "Own wide image")
   end
 
   it "lets one show use its own wide image, and drop it again" do
     production.wide_image.attach(picture)
-    post manage_show_image_path(production, show, "wide"), params: { file: asset_image(1280, 720) }
+    wide = AssetSpec.for(org).find { |spec| spec.builtin == "wide" }
+    post manage_show_asset_path(production, show, wide.id), params: { file: asset_image(1280, 720) }
     expect(response.parsed_body["ok"]).to be(true)
     expect(show.reload.wide_image).to be_attached
 
     get manage_edit_show_path(production, show)
-    expect(response.body).to include("This show&#39;s own", "Use Improvised Animorphs&#39;")
+    expect(response.body).to include("This show's own. 1280 × 720, PNG.", "Use Improvised Animorphs&#39; wide image?")
 
-    delete manage_show_image_path(production, show, "wide")
+    delete manage_show_asset_path(production, show, wide.id)
     expect(show.reload.wide_image).not_to be_attached
   end
 

@@ -89,6 +89,8 @@ class Show < ApplicationRecord
     tickets_mode.present?
   end
   has_one :ticket_listing, dependent: :destroy
+  # Its own items from the organization's list of visual assets (ShowAssets).
+  has_many :show_assets, dependent: :destroy
   # A date picked by hand for its production's ticketing (every contracted
   # night selling on CocoScout is one): the pick goes with the show.
   has_many :production_ticketing_shows, dependent: :delete_all
@@ -534,7 +536,7 @@ class Show < ApplicationRecord
   end
 
   # show.changed for a poster that was taken off. Purging one saves nothing on
-  # the show, so whoever purges it says so (ShowImages#remove!).
+  # the show, so whoever purges it says so (ShowAssets#remove!).
   def publish_poster_change
     @poster_changed = true
     publish_api_change

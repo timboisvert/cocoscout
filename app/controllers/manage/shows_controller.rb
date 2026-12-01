@@ -1676,7 +1676,7 @@ module Manage
       # No production_id: it let an update move a show into another org's
       # production. Moving a show between productions is the Transfer flow.
       # No poster or wide image: a show's own pictures go through
-      # Manage::ShowImagesController, which holds them to the organization's
+      # Manage::ShowAssetsController, which holds them to the organization's
       # specification.
       permitted = params.require(:show).permit(:event_type, :secondary_name, :date_and_time, :duration_minutes, :location_id, :location_space_id,
                                                :event_frequency, :recurrence_pattern, :recurrence_end_date, :recurrence_end_type, :recurrence_start_datetime, :recurrence_custom_end_date,

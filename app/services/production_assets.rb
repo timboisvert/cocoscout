@@ -8,8 +8,9 @@
 # The built-ins write through to where the app already reads them, so no
 # page that shows a production's pictures changes: the Poster becomes the
 # production's primary poster (the one before it stays as another poster),
-# the Wide image is its wide_image, and the Show description is its
-# description. A ProductionAsset row remembers who added each and when.
+# the Wide image is its wide_image, the Show description is its
+# description, and the Tagline is its tagline. A ProductionAsset row
+# remembers who added each and when.
 class ProductionAssets
   class Item
     attr_reader :spec, :record
@@ -51,6 +52,9 @@ class ProductionAssets
     def text
       return nil unless spec.text?
       return @production.description&.to_plain_text.to_s.strip.presence if spec.builtin == "description"
+      # The tagline is the production's own; what was typed into the item
+      # before it was built in stands until the production has one.
+      return @production.tagline.presence || record&.text_value.to_s.strip.presence if spec.builtin == "tagline"
 
       record&.text_value.to_s.strip.presence
     end
@@ -171,6 +175,9 @@ class ProductionAssets
     ProductionAsset.transaction do
       if spec.builtin == "description"
         production.update!(description: words.present? ? paragraphs(words) : nil)
+      elsif spec.builtin == "tagline"
+        production.update!(tagline: words.presence)
+        record.text_value = nil
       else
         record.text_value = words.presence
       end

@@ -1,112 +1,30 @@
-<%# Visual Assets: this event's own poster and wide image (ShowImages), a
-    row each, drawn the way the production's Visual Assets tab draws its
-    rows and held to the same specification (the organization's Poster and
-    Wide image, checked by AssetCheck). Each row shows the picture in use:
-    the event's own, or the production's it falls back to. A file is checked
-    and kept as it is chosen, so this section has no Save Changes; its
-    confirm modals are in edit/media_modals, outside the edit form.
-    Locals: form (unused: nothing here is one of the form's fields). %>
+<%# Visual Assets: every item on the organization's list (AssetSpec), the
+    pictures and then the written items, a box each. A date uses its
+    production's unless a box's switch is on and it has its own, by the one
+    override control ticketing uses (manage/ticketing/own_switch; Tim,
+    2026-12-01: "solve the page in a way like we've done on ticketing, with
+    overrides at the show level"). A picture is checked against its item's
+    specification and kept as it is chosen; a written item is saved by its
+    box's Save. Nothing here waits for the page's Save Changes, and the
+    forms and confirm modals the boxes use are in edit/media_modals, outside
+    the edit form. Locals: form (unused), input_class. %>
 <%
   kind = @show.event_type.to_s.titleize.downcase.presence || "event"
   production = @show.production
   name = possessive(production.name)
-  images = ShowImages.new(@show)
-  others = images.series_dates.size
+  assets = ShowAssets.new(@show)
+  locals = { assets: assets, production: production, kind: kind, name: name }
 %>
-<div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-show-images>
-  <%= render "shared/section_heading", title: "Images",
-        intro: "This #{kind} uses #{name} poster and wide image unless you give it its own here, for a special guest night, say." %>
-  <div class="divide-y divide-gray-100">
-    <% images.images.each do |image| %>
-      <% spec = image.spec %>
-      <% preview = image.preview || image.inherited_preview %>
-      <div class="px-4 sm:px-6 py-4" data-show-image-row="<%= image.kind %>"
-           data-controller="asset-upload" data-asset-upload-reload-value="true"
-           data-asset-upload-url-value="<%= manage_show_image_path(production, @show, image.kind) %>" data-asset-upload-spec-value="<%= spec.id %>"
-           data-asset-upload-width-value="<%= spec.width %>" data-asset-upload-height-value="<%= spec.height %>"
-           data-asset-upload-types-value="<%= spec.content_types.to_json %>" data-asset-upload-formats-value="<%= spec.formats_words %>"
-           data-asset-upload-max-bytes-value="<%= spec.max_bytes %>" data-asset-upload-max-mb-value="<%= spec.max_megabytes %>"
-           data-asset-upload-ratio-value="<%= spec.ratio_label %>" data-asset-upload-shape-value="<%= spec.square? ? 'square' : (spec.width > spec.height ? 'wide' : 'tall') %>"
-           data-action="dragover->asset-upload#dragOver dragleave->asset-upload#dragLeave drop->asset-upload#drop">
-        <div class="flex flex-col sm:flex-row sm:items-start gap-4">
-          <div class="w-28 h-20 flex-shrink-0 flex items-center justify-center rounded-lg bg-gray-50">
-            <input type="file" class="hidden" accept="<%= spec.content_types.join(',') %>" data-asset-upload-target="input" data-action="change->asset-upload#choose" aria-label="Choose a file for this <%= kind %>'s <%= image.noun %>">
-            <div class="hidden w-full px-2 text-center" data-asset-upload-target="progress">
-              <p class="text-[11px] text-gray-700 truncate" data-asset-upload-target="filename"></p>
-              <div class="mt-1 h-1.5 rounded-full bg-gray-200 overflow-hidden"><div class="h-1.5 bg-pink-500" style="width: 0%" data-asset-upload-target="bar"></div></div>
-              <p class="text-[11px] text-gray-500 mt-1" data-asset-upload-target="percent"></p>
-            </div>
-            <div class="flex items-center justify-center w-full h-full" data-asset-upload-target="idle">
-              <% if preview %>
-                <%= image_tag preview, alt: "#{image.own? ? "This #{kind}'s own" : name} #{image.noun}", class: "max-h-20 max-w-28 w-auto h-auto rounded shadow-sm" %>
-              <% else %>
-                <%= render "manage/visual_assets/shape", spec: spec, box: 64, dashed: true %>
-              <% end %>
-            </div>
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-[15px] font-medium text-gray-900"><%= spec.name %></span>
-              <% if image.own? %>
-                <span class="inline-flex items-center rounded-md bg-pink-50 px-2 py-0.5 text-xs font-medium text-pink-700">This <%= kind %>'s own</span>
-              <% elsif image.inherited_preview %>
-                <span class="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600"><%= name %></span>
-              <% end %>
-            </div>
-            <p class="text-sm text-gray-500">
-              <% if image.own? %>
-                <%= image.file_words %>
-              <% elsif image.inherited_preview %>
-                To give this <%= kind %> its own: <%= spec.description_line %>
-              <% elsif image.kind == "wide" %>
-                No wide image yet, here or on <%= production.name %>, so ticket pages and shared links use the poster. <%= spec.description_line %>
-              <% else %>
-                No poster yet, here or on <%= production.name %>. <%= spec.description_line %>
-              <% end %>
-              <% if spec.used_for.present? %><span class="block">For <%= spec.used_for.sub(/\A./, &:downcase) %>.</span><% end %>
-            </p>
-            <p class="hidden text-sm font-medium text-red-700 mt-1" role="alert" data-asset-upload-target="error"></p>
-            <%# The buttons sit under the words: three of them beside the
-                words left the words a sliver of the row. %>
-            <div class="mt-3 flex flex-wrap gap-2">
-            <% if image.own? %>
-              <%= render "shared/button", text: "Download original", variant: "secondary", size: "small", path: rails_blob_path(image.attachment, disposition: "attachment") %>
-            <% end %>
-            <%= render "shared/button", text: image.own? ? "Replace" : "Upload", variant: "secondary", size: "small", type: :button,
-                  data: { action: "click->asset-upload#pick" } %>
-            <% if image.own? %>
-              <%= render "shared/button", text: image.inherited_preview ? "Use #{name}" : "Remove", variant: "secondary", size: "small", type: :button,
-                    data: { controller: "modal", action: "click->modal#open", modal_id: "show-image-remove-#{image.kind}" } %>
-            <% end %>
-            </div>
-          </div>
-        </div>
-
-        <%# One date of a series with its own picture: which dates have it,
-            and the one button that puts it on all of them. %>
-        <% if image.own? && others.positive? %>
-          <% sharing = images.series_sharing(image.kind) %>
-          <div class="mt-4 sm:ml-32 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3" data-show-image-series="<%= image.kind %>">
-            <p class="text-sm text-gray-600">
-              <% if sharing == others %>
-                Every date in the series uses this <%= image.noun %>.
-              <% elsif sharing.zero? %>
-                This <%= image.noun %> is on <%= @show.date_and_time.strftime("%A, %B %-d") %> only.
-              <% else %>
-                This <%= image.noun %> is on <%= sharing + 1 %> of the <%= others + 1 %> dates in the series.
-              <% end %>
-            </p>
-            <% unless sharing == others %>
-              <%= render "shared/button", text: "Use it on every date in the series", variant: "secondary", size: "small", type: :button,
-                    data: { controller: "modal", action: "click->modal#open", modal_id: "show-image-series-#{image.kind}" } %>
-            <% end %>
-          </div>
-        <% end %>
-      </div>
-    <% end %>
-  </div>
-  <div class="px-4 sm:px-6 py-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-    <p class="text-xs text-gray-500">Both are always shown whole, never cropped. A picture is checked and kept as soon as you choose it.</p>
-    <%= link_to "Change #{name} images in its Visual Assets", edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets)), class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
-  </div>
+<div class="space-y-6" data-show-assets>
+  <p class="text-sm text-gray-600">
+    Every picture and written item on <%= possessive(production.organization.name) %> list. This <%= kind %> uses
+    <%= link_to "#{name} visual assets", edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets)), class: "text-pink-600 hover:text-pink-700 underline" %>
+    unless you give it its own here, for a special guest night, say. Pictures are always shown whole, never cropped.
+  </p>
+  <% assets.image_items.each do |item| %>
+    <%= render "manage/shows/edit/asset_image_box", locals.merge(item: item) %>
+  <% end %>
+  <% assets.text_items.each do |item| %>
+    <%= render "manage/shows/edit/asset_text_box", locals.merge(item: item, input_class: input_class) %>
+  <% end %>
 </div>
