@@ -18,7 +18,7 @@ module Manage
     def index
       # One card per contract: its latest connection. A contract unlinked and
       # connected again has earlier rows, and each showed as its own card.
-      @connections = scope.where.not(status: %w[withdrawn declined])
+      @connections = scope.where.not(status: %w[withdrawn declined placed])
                           .includes(:organization, :linked_production, :requested_by, contract: :production).order(created_at: :desc).to_a
                           .uniq(&:contract_id)
     end

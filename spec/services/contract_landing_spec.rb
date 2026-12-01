@@ -76,4 +76,54 @@ RSpec.describe ContractLanding do
     expect(connection).to be_connected
     expect(connection.linked_production.organization).to eq(mine)
   end
+
+describe "a contract sent for the contractor's signature" do
+  let(:unsigned) do
+    create(:contract, organization: venue, production: production, contractor: contractor, contractor_name: "Athena Someone",
+                      signing_mode: :esign, signing_state: :awaiting_send)
+  end
+
+  def send!
+    unsigned.update!(signing_state: :out_for_signature, signing_token: SecureRandom.urlsafe_base64(24), sent_for_signature_at: Time.current)
+  end
+
+  it "gets its place in an organization made for them, to be read and signed there, before any date goes anywhere" do
+    unsigned
+    expect { send! }.to change(Organization, :count).by(1).and change(Notification, :count).by(0)
+
+    theirs = Organization.find_by!(owner: user)
+    expect(theirs).to be_made_for_contractor
+    expect(unsigned.connections.sole).to have_attributes(status: "placed", linked_organization: theirs, linked_production: nil)
+    expect(theirs.productions).to be_empty
+    expect(OpenSections.contracts_with(theirs)).to contain_exactly(unsigned)
+    expect(OpenSections.from_others?(theirs, :contracts)).to be(true)
+    expect(OpenSections.from_others?(theirs, :money)).to be(false)
+  end
+
+  it "connects there when it goes live: the production is made and the dates arrive" do
+    send!
+    theirs = Organization.find_by!(owner: user)
+
+    expect { unsigned.update!(status: "active") }.not_to change(Organization, :count)
+    expect(unsigned.connections.sole).to be_connected
+    expect(theirs.productions.pluck(:name)).to eq([ "It Left The Group Chat" ])
+  end
+
+  it "leaves the organization's Contracts while the request is pulled back, and returns when it is sent again" do
+    send!
+    theirs = Organization.find_by!(owner: user)
+    unsigned.update!(signing_state: :awaiting_send)
+    expect(OpenSections.contracts_with(theirs)).to be_empty
+
+    expect { send! }.not_to change(ContractConnection, :count)
+    expect(OpenSections.contracts_with(theirs)).to contain_exactly(unsigned)
+  end
+
+  it "places nothing for someone who runs an organization of their own: they choose once it is live" do
+    mine = create(:organization, owner: user, name: "Carded")
+    create(:organization_role, :manager, user: user, organization: mine)
+
+    expect { send! }.not_to change(ContractConnection, :count)
+  end
+end
 end

@@ -19,7 +19,11 @@
     <%= render "shared/alert_panel",
           eyebrow: "Your contract with #{contract.organization.name}",
           headline: (contract.signing_out_for_signature? ? "#{name} is ready to sign" : name),
-          body: "Its dates are in your production, and they follow the contract: when #{contract.organization.name} changes a date, yours changes too.",
+          body: (if contract.status_active?
+                   "Its dates are in your production, and they follow the contract: when #{contract.organization.name} changes a date, yours changes too."
+                 else
+                   "Read it and sign it here. Once it's signed, its dates appear in a production of yours and follow the contract."
+                 end),
           actions: [ { text: (contract.signing_out_for_signature? ? "Review the contract" : "Open the contract"), path: manage_contracts_with_you_path } ] %>
   <% end %>
 

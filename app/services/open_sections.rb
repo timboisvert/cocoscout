@@ -64,7 +64,9 @@ class OpenSections
     case feature.to_sym
     when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any?
     when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists?
-    when :contracts, :money then contracts_with(organization).exists?
+    when :contracts then contracts_with(organization).exists?
+    # A contract still out for signature pays nothing yet.
+    when :money then contracts_with(organization).where.not(status: "draft").exists?
     else false
     end
   end
@@ -74,7 +76,12 @@ class OpenSections
   def self.contracts_with(organization)
     return Contract.none unless organization
 
-    Contract.where(id: ContractConnection.connected.where(linked_organization_id: organization.id).select(:contract_id))
+    theirs = ContractConnection.where(linked_organization_id: organization.id)
+    # Connected, or placed there while it is out for the contractor's
+    # signature (ContractLanding.place!): a request pulled back or expired
+    # isn't shown until it is sent again.
+    Contract.where(id: theirs.connected.select(:contract_id))
+            .or(Contract.where(id: theirs.placed.select(:contract_id), signing_state: "out_for_signature"))
   end
 
   # Whether a section belongs in the side list's main part: the organization

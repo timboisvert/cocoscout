@@ -20,6 +20,7 @@ class Contract < ApplicationRecord
   # A contract that has just gone live is offered to its contractor to
   # connect, when they run an organization of their own (ContractConnections.offer!).
   after_commit :offer_to_connect, if: -> { saved_change_to_status? && status_active? }
+  after_commit :place_with_contractor, if: -> { saved_change_to_signing_state? && signing_out_for_signature? }
   has_many :ticket_listings, dependent: :nullify
   # A contract is FOR one production (the real-world show). A production can be the
   # subject of many contracts over time — see Production#contracts.
@@ -2610,6 +2611,15 @@ class Contract < ApplicationRecord
   # The contract lands in the contractor's own organization, made for them
   # when they run none (ContractLanding); someone who runs one is offered
   # theirs to choose. Neither ever undoes the contract going live.
+  # Sent for the contractor's signature: it gets its place in the
+  # organization made for them, to be read and signed there
+  # (ContractLanding.place!). Never undoes the sending.
+  def place_with_contractor
+    ContractLanding.place!(self)
+  rescue StandardError => e
+    Rails.logger.error("[Contract] #{id} place with contractor: #{e.class}: #{e.message}")
+  end
+
   def offer_to_connect
     ContractLanding.arrive!(self) || ContractConnections.offer!(self)
   rescue StandardError => e

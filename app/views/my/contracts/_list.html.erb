@@ -68,7 +68,7 @@
         # (ContractConnections), and whether one can be requested.
         connection = @connections[contract.id]
         connectable = @connectable_contract_ids.include?(contract.id)
-        connection_row = connectable || connection&.live? || (payee && connection && connection.dismissed_at.nil? && connection.status.in?(%w[declined unlinked]))
+        connection_row = connectable || (connection&.live? && !connection.placed?) || (payee && connection && connection.dismissed_at.nil? && connection.status.in?(%w[declined unlinked]))
         # Images and details the organization is asking for (AssetRequest).
         asset_request = contract.production_id && @asset_requests[contract.production_id]
         asset_counts = asset_request && ProductionAssets.new(contract.production).counts

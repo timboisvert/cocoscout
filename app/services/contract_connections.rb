@@ -124,11 +124,22 @@ class ContractConnections
     connect!(connection)
   end
 
+  # A place for a contract that is out for the contractor's signature: the
+  # organization it will live in, before its dates go anywhere
+  # (ContractLanding.place!). connect! finishes it when the contract goes
+  # live.
+  def self.place!(contract:, user:, organization:, new_production_name:)
+    contract.connections.create!(
+      organization: contract.organization, linked_organization: organization, status: "placed",
+      new_production_name: new_production_name.to_s.strip.presence, requested_by: user, **sales_defaults(organization)
+    )
+  end
+
   # The connection itself: the production is made if a new one was named,
   # and the contract's dates go into it. Nobody is notified: it is where the
   # contract lives, not news (ContractLanding uses it too).
   def self.connect!(connection)
-    return connection unless connection.requested?
+    return connection unless connection.requested? || connection.placed?
 
     ContractConnection.transaction do
       production = connection.linked_production || LinkedDates.create_production!(connection)

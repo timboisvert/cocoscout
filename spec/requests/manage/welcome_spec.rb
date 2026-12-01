@@ -85,4 +85,27 @@ RSpec.describe "The first visit to an organization made for a contractor", type:
     get manage_welcome_path
     expect(response).to redirect_to(manage_path)
   end
+
+it "opens for a contract that is only out for signature, which is read and signed from the organization's Contracts" do
+  contract.connections.destroy_all
+  Organization.where(owner: user).destroy_all
+  unsigned = create(:contract, organization: venue, production: production, contractor: contractor, contractor_name: contractor.name,
+                               contractor_email: contractor.email, signing_mode: :esign, signing_state: :awaiting_send)
+  contract.destroy!
+  unsigned.update!(signing_state: :out_for_signature, signing_token: SecureRandom.urlsafe_base64(24), sent_for_signature_at: Time.current)
+
+  sign_in
+  expect(response).to redirect_to(manage_welcome_path)
+  follow_redirect!
+  expect(response.body).to include("is ready to sign").and include("Read it and sign it here")
+
+  get manage_contracts_with_you_path
+  expect(response).to have_http_status(:ok)
+  expect(response.body).to include("Review &amp; sign").and include(sign_contract_path(token: unsigned.signing_token))
+  expect(response.body).not_to include("Connected to")
+
+  # Money has nothing from it until it is live.
+  get manage_money_index_path
+  expect(response).to be_an_open_section_page(:money)
+end
 end

@@ -21,6 +21,6 @@ end
 # whose contract is still unconnected.
 RSpec.configure do |config|
   config.before(:each, landing: false) do
-    allow(ContractLanding).to receive(:arrive!).and_return(nil)
+    allow(ContractLanding).to receive_messages(arrive!: nil, place!: nil)
   end
 end

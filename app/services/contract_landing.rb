@@ -12,6 +12,10 @@
 #   they run some      they choose, on the connect pages; it connects at
 #                      once (ContractConnections.request!)
 #
+# A contract sent for the contractor's signature gets its place first
+# (place!), so it is read and signed in the organization; its dates arrive
+# when it goes live.
+#
 # Called when a contract goes live, and by the pass that moves the
 # contractors who were there before this (contractors:move_to_organizations).
 class ContractLanding
@@ -19,6 +23,8 @@ class ContractLanding
   # contractor signs in, runs no organization, and the contract is live and
   # not connected. Returns the connection, or nil when it didn't land.
   def self.arrive!(contract)
+    placed = contract.connections.placed.first
+    return ContractConnections.connect!(placed) if placed && contract.status_active?
     return nil unless lands_by_itself?(contract)
 
     user = ContractConnections.contractor_user(contract)
@@ -26,6 +32,26 @@ class ContractLanding
       organization = made_organization_for(user, contract) || make_organization!(contract, user)
       ContractConnections.request!(contract: contract, user: user, organization: organization,
                                    new_production_name: contract.production&.name || contract.production_name)
+    end
+  end
+
+  # The contract is out for the contractor's signature and isn't live yet:
+  # when there is nothing to choose, it gets its place now, in the
+  # organization made for them (made here if this is their first), with no
+  # notice, so the card that says "Review & sign" is in the organization.
+  # Its dates stay where they are until it goes live (arrive!). Someone who
+  # runs an organization of their own chooses once it is live, as before.
+  def self.place!(contract)
+    user = ContractConnections.contractor_user(contract)
+    return nil unless user.present? && contract.signing_out_for_signature? && !contract.status_active? && contract.connections.live.none?
+
+    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
+    return nil unless theirs.empty? || made_organization_for(user, contract).present?
+
+    ContractConnection.transaction do
+      organization = made_organization_for(user, contract) || make_organization!(contract, user)
+      ContractConnections.place!(contract: contract, user: user, organization: organization,
+                                 new_production_name: contract.production&.name || contract.production_name)
     end
   end
 
