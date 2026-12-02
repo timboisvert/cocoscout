@@ -23,10 +23,12 @@ RSpec.describe "Edit-show screen", type: :request do
 
     expect(response).to have_http_status(:ok)
     [ "Basic Information", "Schedule", "Location", "Visual Assets" ].each { |t| expect(response.body).to include(t) }
-    expect(response.body).to include("Casting &amp; Visibility")
+    # Casting and Public Listing are sections of their own, as on a production.
+    expect(response.body).to include("Public Listing")
+    expect(response.body).not_to include("Casting &amp; Visibility")
     expect(response.body).not_to include("Images, Links", "show_links")
     expect(response.body).to include("Danger Zone")
-    # Event type is now a radio-card grid, not a <select>.
+    # Event type is a row of radio pills (shared/radio_pills), not a <select>.
     expect(response.body).to include('name="show[event_type]"')
     expect(response.body).to include("Save Changes")
   end

@@ -5,7 +5,8 @@
     attribute. Switched off, the field is disabled and sends nothing, which
     is how Save puts the date back on the production's words.
     Locals: item (ShowAssets::Item), assets (ShowAssets), production, kind,
-    name, input_class. %>
+    name, input_class. The Show description and the Tagline are the show's
+    own, the same words its Basic Information edits. %>
 <%
   spec = item.spec
   form_id = "show-asset-text-#{spec.id}"
@@ -14,52 +15,29 @@
   intro = spec.used_for.present? ? "For #{spec.used_for.sub(/\A./, &:downcase)}." : nil
   production_tab = edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets))
 %>
-<% if item.overridable? %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-show-asset="<%= spec.id %>">
-    <%= render "manage/ticketing/own_switch", title: spec.name, what: item.noun, follows: production.name, settings_path: production_tab,
-          intro: intro, only: "this date", name: nil, id: "show_asset_own_#{spec.id}", checked: item.own? %>
-    <fieldset <%= "disabled" unless item.own? %> data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50 disabled:pointer-events-none">
-      <label for="<%= field_id %>" class="sr-only">This date's own <%= item.noun %></label>
-      <% if spec.builtin == "description" %>
-        <div data-controller="no-attachments">
-          <%= rich_text_area_tag :text, item.html, form: form_id, id: field_id, placeholder: inherited.to_s.truncate(200), class: "w-full min-h-[150px]" %>
-        </div>
-      <% elsif spec.max_length && spec.max_length <= 160 %>
-        <%= text_field_tag :text, item.text, form: form_id, id: field_id, maxlength: spec.max_length, placeholder: inherited, class: input_class %>
-      <% else %>
-        <%= text_area_tag :text, item.text, form: form_id, id: field_id, rows: spec.max_length && spec.max_length <= 300 ? 2 : 5,
-              maxlength: spec.max_length, placeholder: inherited.to_s.truncate(300), class: input_class %>
-      <% end %>
-      <p class="text-xs text-gray-500 mt-2">
-        <%# The date's own description is the ticket page's rich text, which has no length to keep to. %>
-        <%= spec.description_line unless spec.builtin == "description" %>
-        <%= "#{item.record.uploaded_words}." if item.own? && item.record&.changed_at %>
-        <%= "Leave it empty to use #{name}." if inherited.present? %>
-      </p>
-    </fieldset>
-    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit, form_id: form_id %>
-    </div>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-show-asset="<%= spec.id %>">
+  <%= render "manage/ticketing/own_switch", title: spec.name, what: item.noun, follows: production.name, settings_path: production_tab,
+        intro: intro, only: "this date", name: nil, id: "show_asset_own_#{spec.id}", checked: item.own? %>
+  <fieldset <%= "disabled" unless item.own? %> data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50 disabled:pointer-events-none">
+    <label for="<%= field_id %>" class="sr-only">This date's own <%= item.noun %></label>
+    <% if spec.builtin == "description" %>
+      <div data-controller="no-attachments">
+        <%= rich_text_area_tag :text, item.html, form: form_id, id: field_id, placeholder: inherited.to_s.truncate(200), class: "w-full min-h-[150px]" %>
+      </div>
+    <% elsif spec.max_length && spec.max_length <= 160 %>
+      <%= text_field_tag :text, item.text, form: form_id, id: field_id, maxlength: spec.max_length, placeholder: inherited, class: input_class %>
+    <% else %>
+      <%= text_area_tag :text, item.text, form: form_id, id: field_id, rows: spec.max_length && spec.max_length <= 300 ? 2 : 5,
+            maxlength: spec.max_length, placeholder: inherited.to_s.truncate(300), class: input_class %>
+    <% end %>
+    <p class="text-xs text-gray-500 mt-2">
+      <%# The date's own description is the ticket page's rich text, which has no length to keep to. %>
+      <%= spec.description_line unless spec.builtin == "description" %>
+      <%= "#{item.record.uploaded_words}." if item.own? && item.record&.changed_at %>
+      <%= "Leave it empty to use #{name}." if inherited.present? %>
+    </p>
+  </fieldset>
+  <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+    <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit, form_id: form_id %>
   </div>
-<% else %>
-  <%# A date's own description and tagline are its ticket listing's, so a
-      date that isn't on the box office has none: the box shows the
-      production's, and says why only where the organization has a box
-      office. %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-show-asset="<%= spec.id %>">
-    <%= render "shared/section_heading", title: spec.name, intro: intro %>
-    <div class="px-6 py-5 text-sm">
-      <% if inherited.present? %>
-        <p class="text-gray-900 whitespace-pre-line"><%= inherited.truncate(600) %></p>
-      <% else %>
-        <p class="text-gray-500"><%= production.name %> has no <%= item.noun %> yet.</p>
-      <% end %>
-      <p class="text-gray-500 mt-2">
-        This <%= kind %> uses <%= link_to "#{name} #{item.noun}", production_tab, class: "text-pink-600 hover:text-pink-700 underline" %>.
-        <% if production.organization.ticketing_enabled? %>
-          A date can have its own <%= item.noun %> once it is on your box office, and this date isn't.
-        <% end %>
-      </p>
-    </div>
-  </div>
-<% end %>
+</div>

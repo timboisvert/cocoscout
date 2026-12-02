@@ -204,8 +204,8 @@ RSpec.describe "Public API writes", type: :request do
       changed = -> { endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") } }
       listing
 
-      TicketListing.find(listing.id).update!(tagline: "  Sing along,  loudly ")
-      TicketListing.find(listing.id).update!(description: "<div>Snow and songs.</div>")
+      Show.find(show.id).update!(tagline: "  Sing along,  loudly ")
+      Show.find(show.id).update!(description: "<div>Snow and songs.</div>")
       TicketListing.find(listing.id).update!(title: "White Christmas", door_note: "Doors at 7")
       expect(changed.call).to eq([ [ "tagline" ], [ "description" ], [ "title" ] ])
       expect(endpoint.webhook_deliveries.last.event).to eq("show.changed")
@@ -213,8 +213,14 @@ RSpec.describe "Public API writes", type: :request do
       expect { TicketListing.find(listing.id).update!(door_note: "Doors at 6:30", max_per_order: 4) }.not_to change { endpoint.webhook_deliveries.count }
 
       api_get "/v1/shows/#{show.id}", token: token
-      expect(json).to include("tagline" => "Sing along, loudly", "description" => "Snow and songs.", "poster_url" => nil)
-      expect(TicketListing.new(show: show, tagline: "x" * 151)).not_to be_valid
+      expect(json).to include("tagline" => "Sing along, loudly", "description" => "Snow and songs.", "poster_url" => nil, "own" => %w[tagline description])
+      expect(Show.find(show.id).tap { |date| date.tagline = "x" * 151 }).not_to be_valid
+
+      # Without its own, a show says its production's: whichever is set deepest.
+      production.update!(tagline: "A holiday sing-along", description: "Every carol you know.")
+      Show.find(show.id).update!(tagline: nil, description: nil)
+      api_get "/v1/shows/#{show.id}", token: token
+      expect(json).to include("tagline" => "A holiday sing-along", "description" => "Every carol you know.", "own" => [])
     end
 
     it "queues order.paid for the organization's endpoints" do

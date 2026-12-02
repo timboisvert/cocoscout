@@ -76,7 +76,7 @@ export default class extends Controller {
     }
 
     // Called when event type changes to update the link text. Works for both a
-    // <select> (options text) and a radio card (data-radio-label).
+    // <select> (options text) and a radio pill (data-radio-label).
     updateEventType(event) {
         const target = event.target
         const label = target.dataset.radioLabel ||

@@ -15,13 +15,17 @@
 class LinkedArt
   # The contractor's production whose art stands in for this production's
   # on its ticket pages, or nil.
+  # Remembered on the production it was asked about, so a list of that
+  # production's dates asks once.
   def self.source_for(production)
     return nil unless production
+    return production.instance_variable_get(:@linked_art_source) if production.instance_variable_defined?(:@linked_art_source)
 
-    ContractConnection.connected.where(use_own_images: false, organization_id: production.organization_id)
-                      .where(contract_id: Contract.where(production_id: production.id).select(:id))
-                      .where.not(linked_production_id: nil)
-                      .includes(:linked_production).order(:answered_at).first&.linked_production
+    source = ContractConnection.connected.where(use_own_images: false, organization_id: production.organization_id)
+                               .where(contract_id: Contract.where(production_id: production.id).select(:id))
+                               .where.not(linked_production_id: nil)
+                               .includes(:linked_production).order(:answered_at).first&.linked_production
+    production.instance_variable_set(:@linked_art_source, source)
   end
 
   # The same, for one date: the contract that booked it, when that one is

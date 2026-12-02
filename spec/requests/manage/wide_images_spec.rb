@@ -75,7 +75,7 @@ RSpec.describe "Wide images", type: :request do
     show.update!(wide_image: picture)
     get edit_manage_production_path(production, tab: 1)
     expect(response.body).to include("1 show or event uses an image of its own", "See which ones",
-                                     manage_edit_show_path(production, show, tab: 4), "Own wide image")
+                                     manage_edit_show_path(production, show, tab: 3), "Own wide image")
   end
 
   it "lets one show use its own wide image, and drop it again" do

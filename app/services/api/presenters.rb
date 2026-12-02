@@ -55,16 +55,23 @@ module Api
 
     # A show (one date), with what's on sale for it when it's ticketed.
     # write: hidden and unlisted ticket types are shown too.
+    #
+    # Its tagline, description and poster are the ones it goes by: its own
+    # where it has them, else its production's (Tim, 2026-12-01: "the API
+    # always brings back for a given show whichever one is set at the deepest
+    # level"). own names the ones that are the date's own.
     def show(show, write: false, embed_view: nil)
       listing = show.ticket_listing
       inventory = listing&.inventory
       types = listing ? ticket_types(listing, inventory, write: write) : []
+      own = [ ("tagline" if show.tagline.present?), ("description" if show.description.present?), ("poster" if show.poster.attached?) ].compact
       {
         id: show.id,
         production: { id: show.production_id, name: show.production&.name },
         name: show.secondary_name.presence,
-        tagline: listing&.tagline,
-        description: listing&.description&.to_plain_text.presence,
+        tagline: show.effective_tagline,
+        description: show.effective_description&.to_plain_text.presence,
+        own: own,
         event_type: show.event_type,
         starts_at: show.date_and_time&.iso8601,
         ends_at: show.ends_at&.iso8601,
@@ -77,7 +84,7 @@ module Api
         url: listing_url(listing),
         embed_html: listing && listing.status != "draft" ? embed_html(listing, view: embed_view) : nil,
         embed_key: show.date_and_time ? ShortLink.date_suffix(show) : nil,
-        poster_url: attachment_url(show.safe_poster_variant(:large)),
+        poster_url: attachment_url(show.safe_poster_variant(:large) || show.production&.safe_poster_variant(:large)),
         course_id: show.course_offering_id,
         updated_at: [ show.updated_at, listing&.updated_at ].compact.max&.iso8601
       }

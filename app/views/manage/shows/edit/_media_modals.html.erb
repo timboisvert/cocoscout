@@ -13,7 +13,7 @@
   series_to = series.last.date_and_time
   series_words = "#{series_from.strftime(series_from.year == series_to.year ? '%B %-d' : '%B %-d, %Y')} to #{series_to.strftime('%B %-d, %Y')}"
 %>
-<% assets.text_items.select(&:overridable?).each do |item| %>
+<% assets.text_items.each do |item| %>
   <%= form_with url: manage_show_asset_path(@production, @show, item.spec.id), method: :patch, id: "show-asset-text-#{item.spec.id}" do %><% end %>
 <% end %>
 <% assets.image_items.select(&:own?).each do |item| %>

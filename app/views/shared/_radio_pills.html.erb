@@ -1,0 +1,35 @@
+<%#
+  One row of radio "pills": every choice on a line, the chosen one pink, and
+  one line under the row saying what the chosen one is (Tim, 2026-12-01, on
+  the six big boxes for an event's type: "it doesn't really look right").
+  Each pill is a real radio, so the keyboard and a form work as usual.
+
+  Locals:
+    name     - radio group name (required, unique on the page)
+    options  - array of { value:, label:, description? } (required)
+    selected - currently selected value (optional)
+    required   - mark the radios required (optional, default false)
+    action     - Stimulus action(s) to fire on change (optional)
+    input_data - extra data attributes merged onto every radio input (optional)
+%>
+<%
+  required   = local_assigns[:required] || false
+  input_data = (local_assigns[:input_data] || {}).dup
+  input_data[:action] = [ "change->radio-pills#say", local_assigns[:action].presence ].compact.join(" ")
+  chosen = options.find { |option| option[:value].to_s == selected.to_s }
+%>
+<div data-controller="radio-pills">
+  <div class="flex flex-wrap gap-2">
+    <% options.each do |option| %>
+      <label class="inline-flex items-center px-3.5 py-1.5 rounded-full border border-gray-300 bg-white text-sm font-medium text-gray-700 cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-700 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500/40">
+        <input type="radio" name="<%= name %>" value="<%= option[:value] %>"
+               class="sr-only" data-radio-label="<%= option[:label] %>" data-description="<%= option[:description] %>"
+               <%= "checked" if option[:value].to_s == selected.to_s %>
+               <%= "required" if required %>
+               <%= tag.attributes(data: input_data).html_safe %>>
+        <%= option[:label] %>
+      </label>
+    <% end %>
+  </div>
+  <p class="text-xs text-gray-500 mt-2 min-h-4" data-radio-pills-target="hint"><%= chosen && chosen[:description] %></p>
+</div>

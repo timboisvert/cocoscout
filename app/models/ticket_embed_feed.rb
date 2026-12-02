@@ -50,11 +50,11 @@ class TicketEmbedFeed
   end
 
   # The dates a website shows: announced, not canceled, today's and later,
-  # soonest first, with what #own_date reads already loaded.
+  # soonest first, with what #date_entry reads already loaded.
   def self.upcoming(listings)
     listings.where.not(status: %w[draft canceled]).joins(:show).where(shows: { canceled: false })
             .where("shows.date_and_time >= ?", Time.current.beginning_of_day)
-            .includes(:rich_text_description, show: { poster_attachment: :blob }).order("shows.date_and_time").to_a
+            .includes(show: [ :rich_text_description, { poster_attachment: :blob } ]).order("shows.date_and_time").to_a
   end
 
   attr_reader :profile, :production, :chosen
@@ -95,8 +95,8 @@ class TicketEmbedFeed
   end
 
   # /tickets/embed/:org/:event/about.json: how the production reads on its
-  # ticket page (its name, tagline, description and poster), and what each
-  # coming date has of its own (dates), for the organization's own website
+  # ticket page (its name, tagline, description and poster), and how each
+  # coming date reads (dates), for the organization's own website
   # to show the same (Tim, 2026-11-30). Nil until
   # the production has had a date on its box office: a show nobody has
   # announced isn't described to whoever guesses its address.
@@ -113,27 +113,34 @@ class TicketEmbedFeed
         description_html: production.description&.body&.to_html.presence,
         poster_url: Api::Presenters.attachment_url(production.safe_poster_variant(:large)),
         updated_at: production.updated_at.iso8601,
-        dates: listings.first(MAX_DATES).map { |listing| own_date(listing) }
+        dates: listings.first(MAX_DATES).map { |listing| date_entry(listing) }
       }
     end
   end
 
-  # One date in #about: when it is, and what it has of its own (a title, a
-  # tagline, a description, a poster). Null where it wears the production's,
-  # so a website keeps what it already shows there.
-  def own_date(listing)
+  # One date in #about: when it is, and the title, tagline, description and
+  # poster it goes by: its own where it has them, else the production's, so
+  # a website shows one night's art and words without working out the
+  # fallback itself (Tim, 2026-12-01). own names the ones that are the
+  # date's own.
+  def date_entry(listing)
     listing.association(:production).target = production
     show = listing.show
+    show.association(:production).target = production
     starts = show.date_and_time.in_time_zone
+    description = show.effective_description
+    own = [ ("title" if listing.own_title), ("tagline" if show.tagline.present?), ("description" if show.description.present?),
+            ("poster" if show.poster.attached?) ].compact
     {
       key: starts.strftime("%b-%-d").downcase, # ShortLink.date_suffix
       slug: listing.slug,
       starts_at: starts.iso8601,
-      title: listing.own_title,
-      tagline: listing.tagline,
-      description: listing.description&.to_plain_text.presence,
-      description_html: listing.description&.body&.to_html.presence,
-      poster_url: Api::Presenters.attachment_url(show.safe_poster_variant(:large)),
+      title: listing.display_title,
+      tagline: show.effective_tagline,
+      description: description&.to_plain_text.presence,
+      description_html: description&.body&.to_html.presence,
+      poster_url: Api::Presenters.attachment_url(show.safe_poster_variant(:large) || production.safe_poster_variant(:large)),
+      own: own,
       updated_at: [ listing.updated_at, show.updated_at ].max.iso8601
     }
   end

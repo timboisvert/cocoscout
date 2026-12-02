@@ -11,18 +11,16 @@
 # by AssetCheck, as the production's is.
 #
 # The built-ins write through to where the app already reads a date's own:
-# the Poster is the show's poster and the Wide image its wide_image, and the
-# Show description and the Tagline are its ticket listing's (the listing's
-# Page settings edits the same words), so its ticket page, the public files,
-# and show.changed all follow. A date that isn't on the box office has no
-# listing, so there it can't have its own of those two. A ShowAsset row
-# holds the file or words of every other item, and remembers who added a
-# picture and when; the listing's words can change on its Page settings too,
-# so nothing is remembered about those.
+# the Poster is the show's poster, the Wide image its wide_image, the Show
+# description its description, and the Tagline its tagline (its Settings →
+# Basic Information edits the same words), so its ticket page, the public
+# files, the API, and show.changed all follow. A ShowAsset row holds the
+# file or words of every other item, and remembers who added a picture and
+# when; the show's own words can change on Basic Information too, so
+# nothing is remembered about those.
 class ShowAssets
-  Item = Data.define(:spec, :record, :own, :attachment, :preview, :text, :html, :inherited, :overridable) do
+  Item = Data.define(:spec, :record, :own, :attachment, :preview, :text, :html, :inherited) do
     def own? = own
-    def overridable? = overridable
     def image? = spec.image?
 
     # "poster", "wide image", "description", "tagline"; an organization's own
@@ -64,7 +62,6 @@ class ShowAssets
   end
 
   def production = show.production
-  def listing = show.ticket_listing
 
   def specs
     @specs ||= AssetSpec.for(production.organization).to_a
@@ -88,17 +85,16 @@ class ShowAssets
     if spec.image?
       attachment = own_attachment(spec, record)
       Item.new(spec: spec, record: record, own: attachment.present?, attachment: attachment, preview: attachment && own_preview(spec, record),
-               text: nil, html: nil, inherited: inherited, overridable: true)
+               text: nil, html: nil, inherited: inherited)
     else
       text, html = own_words(spec, record)
-      Item.new(spec: spec, record: record, own: text.present?, attachment: nil, preview: nil, text: text, html: html,
-               inherited: inherited, overridable: !listing_item?(spec) || listing.present?)
+      Item.new(spec: spec, record: record, own: text.present?, attachment: nil, preview: nil, text: text, html: html, inherited: inherited)
     end
   end
 
   # The words this date would say without its own: the production's, or for
   # the description what its ticket page would say in their place, in the
-  # order TicketListing#effective_description takes them.
+  # order Show#effective_description takes them.
   def inherited_text(spec)
     if spec.builtin == "description"
       above = production.production_ticketing&.description.presence || LinkedArt.source_for_show(show)&.description.presence
@@ -134,8 +130,8 @@ class ShowAssets
     return remove!(spec) if ActionController::Base.helpers.strip_tags(words).strip.blank?
 
     case spec.builtin
-    when "description" then listing.update!(description: words)
-    when "tagline" then listing.update!(tagline: words.first(spec.max_length || AssetSpec::TAGLINE_MAX_LENGTH))
+    when "description" then show.update!(description: words)
+    when "tagline" then show.update!(tagline: words.first(spec.max_length || AssetSpec::TAGLINE_MAX_LENGTH))
     else
       record = show.show_assets.find_or_initialize_by(asset_spec_id: spec.id)
       was_own = record.text_value.present?
@@ -160,8 +156,8 @@ class ShowAssets
           show.publish_poster_change
         end
       when "wide" then show.wide_image.purge if show.wide_image.attached?
-      when "description" then listing&.update!(description: nil)
-      when "tagline" then listing&.update!(tagline: nil)
+      when "description" then show.update!(description: nil)
+      when "tagline" then show.update!(tagline: nil)
       else record.file.purge_later if record&.file&.attached?
       end
       record&.destroy!
@@ -219,9 +215,6 @@ class ShowAssets
     @records ||= show.show_assets.includes(:uploaded_by_user, file_attachment: :blob).index_by(&:asset_spec_id)
   end
 
-  # The two written items a date says on its ticket page.
-  def listing_item?(spec) = spec.builtin.in?(%w[description tagline])
-
   def own_attachment(spec, record)
     file = case spec.builtin
     when "poster" then show.poster
@@ -243,9 +236,9 @@ class ShowAssets
   def own_words(spec, record)
     case spec.builtin
     when "description"
-      body = listing&.description
+      body = show.description
       body.present? ? [ body.to_plain_text.strip, body.body.to_html ] : [ nil, nil ]
-    when "tagline" then [ listing&.tagline.presence, nil ]
+    when "tagline" then [ show.tagline.presence, nil ]
     else [ record&.text_value.to_s.strip.presence, nil ]
     end
   end

@@ -91,6 +91,14 @@ class Show < ApplicationRecord
   has_one :ticket_listing, dependent: :destroy
   # Its own items from the organization's list of visual assets (ShowAssets).
   has_many :show_assets, dependent: :destroy
+  # This date's own words, where they differ from its production's (Tim,
+  # 2026-12-01: "Yes, on the show"): the one line under its name, and how it
+  # is described. Set on its Settings → Basic Information, the way a
+  # production's are; #effective_tagline and #effective_description are what
+  # the date goes by.
+  has_rich_text :description
+  validates :tagline, length: { maximum: 150 }
+  before_validation { self.tagline = tagline.to_s.squish.presence }
   # A date picked by hand for its production's ticketing (every contracted
   # night selling on CocoScout is one): the pick goes with the show.
   has_many :production_ticketing_shows, dependent: :delete_all
@@ -213,11 +221,14 @@ class Show < ApplicationRecord
 
   # The organization's servers hear when a date moves or is canceled
   # (Webhooks, the API).
-  API_CHANGE_FIELDS = %w[date_and_time duration_minutes location_id location_space_id secondary_name is_online].freeze
+  API_CHANGE_FIELDS = %w[date_and_time duration_minutes location_id location_space_id secondary_name is_online tagline].freeze
   # The date's own poster put on or replaced counts as a change: the
   # organization's website shows it (Tim, 2026-11-30: "changing a show image
   # should fire a webhook"). Taken off: #publish_poster_change.
   before_save { @poster_changed = attachment_changes.key?("poster") }
+  # The description is its own record, saved after this one, so whether this
+  # save changes it is asked here, while it still knows (as Production does).
+  before_save { @description_changed = association(:rich_text_description).loaded? && rich_text_description&.changed? || false }
   after_commit :publish_api_change, on: :update
   after_commit :sync_sign_up_form_instances_on_date_change, on: :update, if: :saved_change_to_date_and_time?
   before_destroy :cleanup_sign_up_form_instances
@@ -533,6 +544,20 @@ class Show < ApplicationRecord
     return safe_wide_image_variant(:small) if wide_image.attached?
 
     production&.wide_image&.attached? ? production.safe_wide_image_variant(:small) : nil
+  end
+
+  # The words this date goes by: its own where it has them, else the ones
+  # above it. For the tagline that is the production's. For the description
+  # it is the production's ticketing description, then the contractor's own
+  # production's when the date is theirs and sold here under a connected
+  # contract (LinkedArt), then the production's.
+  def effective_tagline
+    tagline.presence || production&.tagline.presence
+  end
+
+  def effective_description
+    description.presence || production&.production_ticketing&.description.presence ||
+      LinkedArt.source_for_show(self)&.description.presence || production&.description.presence
   end
 
   # show.changed for a poster that was taken off. Purging one saves nothing on
@@ -1399,11 +1424,13 @@ class Show < ApplicationRecord
 
   def publish_api_change
     poster_changed = @poster_changed
-    @poster_changed = false
+    description_changed = @description_changed
+    @poster_changed = @description_changed = false
     changed = saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled])
+    changed << "description" if description_changed
     changed << "poster" if poster_changed
     event = if saved_change_to_canceled? && canceled then "show.canceled"
-    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? || poster_changed then "show.changed"
+    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? || poster_changed || description_changed then "show.changed"
     end
     return unless event
 

@@ -313,8 +313,8 @@ RSpec.describe "Public ticketing", type: :request do
 
     it "says a date's own description and notes on its page (Tim, 2026-10-08)" do
       later = create(:show, production: production, date_and_time: 12.days.from_now.change(hour: 19, min: 30))
-      later_listing = TicketListing.create!(show: later, status: "on_sale", description: "Our Halloween special, in costume.",
-                                            door_note: "Doors at 7")
+      later.update!(description: "Our Halloween special, in costume.")
+      later_listing = TicketListing.create!(show: later, status: "on_sale", door_note: "Doors at 7")
       later_listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 10)
 
       get tickets_event_path(org: "starsandgarters", event: production.public_key, date: later_listing.slug)
@@ -353,7 +353,7 @@ RSpec.describe "Public ticketing", type: :request do
     # Search Console, 2026-10-27: Events missing a description, and offers
     # missing validFrom.
     it "gives search engines a description and when each ticket went on sale, even with none written" do
-      [ listing, listing.production_ticketing, production ].compact.each { |r| r.update!(description: "") }
+      [ listing.show, listing.production_ticketing, production ].compact.each { |r| r.update!(description: "") }
       get event_path
       data = JSON.parse(response.body[%r{<script type="application/ld\+json">(.*?)</script>}m, 1])
       expect(data["description"]).to start_with(data["name"])

@@ -47,7 +47,7 @@ RSpec.describe "A production's description is rich text", type: :request do
     production.create_production_ticketing!(organization: org, description: "<div>The <em>Halloween</em> run.</div>")
     expect(TicketListing.find(listing.id).effective_description.to_plain_text).to eq("The Halloween run.")
 
-    listing.update!(description: "<div>Tonight: <em>costumes</em> welcome.</div>")
+    listing.show.update!(description: "<div>Tonight: <em>costumes</em> welcome.</div>")
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
     expect(response.body).to include("<em>costumes</em>")
     expect(response.body).not_to include("Halloween", "<strong>animal</strong>")
@@ -56,7 +56,7 @@ RSpec.describe "A production's description is rich text", type: :request do
   describe "where it's written" do
     before { sign_in(owner) }
 
-    it "is the editor on the production's settings, the ticketing setup and a date's page" do
+    it "is the editor on the production's settings, the ticketing setup and a date's Settings" do
       get edit_manage_production_path(production)
       expect(response.body).to include('<trix-editor', 'name="production[description]"')
 
@@ -66,8 +66,9 @@ RSpec.describe "A production's description is rich text", type: :request do
       # The production's words, faint in the box, are plain.
       expect(response.body).to include('placeholder="Every scene turns into an animal. Bring a friend."')
 
-      get manage_edit_ticket_listing_path(listing, section: "page")
-      expect(response.body).to include('<trix-editor', 'name="ticket_listing[description]"')
+      # A date's own description is the show's, set on its Settings (2026-12-01).
+      get manage_edit_show_path(production, listing.show)
+      expect(response.body).to include('<trix-editor', 'name="show[description]"')
     end
 
     it "is the editor in a contract's Change the basic info, and the words saved keep their formatting" do

@@ -63,16 +63,20 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     expect(tabs.css("[data-tabs-target='panel']").size).to eq(lines.size)
   end
 
-  it "gives a show's settings the same list, with Linked Events under Details" do
+  # A show's Settings use the production's groups in the production's order
+  # (ShowSettingsHelper; Tim, 2026-12-01: "The left navs are so different").
+  it "gives a show's settings the same list, in the production's groups and order" do
     show = create(:show, production: production)
     get manage_edit_show_path(production, show)
     list = doc.at_css("nav[data-section-list]")
+    expect(headings(list)).to eq(%w[Details People Business Public] & headings(list))
     expect(headings(list).first).to eq("Details")
     names = list.css("button").map { |b| b.text.squish.delete_suffix(" Pro") }
-    expect(names.first(4)).to eq([ "Basic Information", "Schedule", "Location", "Linked Events" ])
+    expect(names.first(5)).to eq([ "Basic Information", "Schedule", "Location", "Visual Assets", "Linked Events" ])
+    expect(names).to include("Casting", "Public Listing")
+    expect(names).not_to include("Casting & Visibility")
     expect(names.last).to eq("Danger Zone")
-    linked = list.css("button").find { |b| b.text.squish == "Linked Events" }
-    expect(linked["data-index"].to_i).to eq(names.size - 2)
+    expect(list.css("button").map { |b| b["data-index"].to_i }).to eq((0...names.size).to_a)
   end
 
   # In the app the Section row opens the phone's own menu
