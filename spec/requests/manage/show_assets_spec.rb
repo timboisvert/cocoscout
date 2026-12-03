@@ -55,6 +55,19 @@ RSpec.describe "A show's own visual assets", type: :request do
     end
   end
 
+  # The note an organization writes for whoever makes an item was only ever
+  # shown to contractors (Tim, 2026-12-03: "just put the guidance note there").
+  it "shows the organization's note for an item on the show's and the production's Visual Assets" do
+    eventbrite.update!(guidance: "Keep the title out of the left third.")
+    blurb.update!(used_for: "Our newsletter", guidance: "One sentence, no dates.")
+
+    get manage_edit_show_path(production, show)
+    expect(response.body).to include("For selling tickets on EventBrite. Keep the title out of the left third.", "For our newsletter. One sentence, no dates.")
+
+    get edit_manage_production_path(production, tab: 1)
+    expect(response.body).to include("Keep the title out of the left third.", "For our newsletter. One sentence, no dates.")
+  end
+
   describe "a picture" do
     it "keeps a poster of the right shape and size, and says how big it is and who added it" do
       manager.person.update!(name: "Mia Manager")

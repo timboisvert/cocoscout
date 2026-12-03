@@ -80,6 +80,7 @@
                   Not here yet. <%= spec.description_line %>
                 <% end %>
                 <% if spec.used_for.present? %><span class="block">For <%= spec.used_for.sub(/\A./, &:downcase) %>.</span><% end %>
+                <% if spec.guidance.present? %><span class="block" data-asset-guidance><%= spec.guidance %></span><% end %>
               </p>
               <p class="hidden text-sm font-medium text-red-700 mt-1" role="alert" data-asset-upload-target="error"></p>
             </div>
@@ -162,6 +163,7 @@
                 <% else %>
                   <p class="text-sm text-gray-500">Not written yet. <%= spec.description_line %></p>
                 <% end %>
+                <% if spec.purpose_line %><p class="text-xs text-gray-500 mt-1" data-asset-guidance><%= spec.purpose_line %></p><% end %>
               </div>
               <% if can_manage %>
                 <div class="flex flex-wrap gap-2">

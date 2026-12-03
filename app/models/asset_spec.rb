@@ -145,6 +145,13 @@ class AssetSpec < ApplicationRecord
     end
   end
 
+  # What it's for, then the organization's note for whoever makes it: the
+  # line contractors read on the request's page, shown to managers too on a
+  # production's and a show's Visual Assets (Tim, 2026-12-03).
+  def purpose_line
+    [ ("For #{used_for.sub(/\A./, &:downcase)}." if used_for.present?), guidance.presence ].compact.join(" ").presence
+  end
+
   def max_bytes = max_megabytes.megabytes
 
   # Removing one keeps what productions already have: their files become

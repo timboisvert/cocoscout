@@ -12,7 +12,7 @@
   form_id = "show-asset-text-#{spec.id}"
   field_id = "show_asset_text_#{spec.id}"
   inherited = assets.inherited_text(spec)
-  intro = spec.used_for.present? ? "For #{spec.used_for.sub(/\A./, &:downcase)}." : nil
+  intro = spec.purpose_line
   production_tab = edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets))
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-show-asset="<%= spec.id %>">

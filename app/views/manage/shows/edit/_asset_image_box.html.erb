@@ -18,7 +18,7 @@
      data-asset-upload-ratio-value="<%= spec.ratio_label %>" data-asset-upload-shape-value="<%= spec.square? ? 'square' : (spec.width > spec.height ? 'wide' : 'tall') %>">
   <%= render "manage/ticketing/own_switch", title: spec.name, what: item.noun, follows: production.name,
         settings_path: edit_manage_production_path(production, tab: production_edit_tab(production, :visual_assets)),
-        intro: (spec.used_for.present? ? "For #{spec.used_for.sub(/\A./, &:downcase)}." : nil),
+        intro: spec.purpose_line,
         only: "this date", name: nil, id: "show_asset_own_#{spec.id}", checked: item.own?,
         data: { own_asset_target: "switch", action: "change->own-asset#toggle" } %>
   <div class="px-6 py-5">
