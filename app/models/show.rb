@@ -1240,6 +1240,9 @@ class Show < ApplicationRecord
     # space rental, so a production carrying several contracts still settles
     # each show on the one that booked it.
     ContractPaymentSyncService.new(self).call
+    # A date canceled (or brought back) on a deal paid in a few payments
+    # changes what those payments still come to (ContractPaymentPlan).
+    space_rental&.contract&.settle_payment_plan! if !destroyed? && saved_change_to_canceled?
   end
 
   def poster_content_type

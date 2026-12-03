@@ -193,7 +193,21 @@ class ContractPayment < ApplicationRecord
   def combinable?
     status_pending? && settlement_method == "direct" && !amount_tbd? &&
       !auto_shortfall? && !revenue_share? && !in_payout_run? &&
-      stripe_checkout_session_id.blank?
+      stripe_checkout_session_id.blank? && !plan_part?
+  end
+
+  # --- A deal paid in a few payments --------------------------------------
+  # One of the dated payments a per-event deal is split into
+  # (ContractPaymentPlan): a share of every date's fee, not one date's. Marked
+  # by a { "kind" => "plan", "part" => 2 } component, which carries no money
+  # of its own. Contract#settle_payment_plan! keeps its amount true, so it
+  # never folds a service in and is never combined by hand.
+  def plan_part
+    Array(components).find { |c| c["kind"] == "plan" }&.dig("part")
+  end
+
+  def plan_part?
+    plan_part.present?
   end
 
   # Fold other pending payments into this one. Their folded services move over

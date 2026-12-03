@@ -43,6 +43,8 @@ class ContractDateChanges
       # else — the overlap check still counts it — and reads as confirmed on
       # the contract page, which is how this looked like nothing happened.
       rental.destroy!
+      # A deal paid in a few payments no longer charges for this date.
+      contract.settle_payment_plan!
 
       { label: label, settled: settled, dropped: dropped }
     end
@@ -92,6 +94,8 @@ class ContractDateChanges
       # 2026-11-08).
       day_shift = (rental.effective_event_starts_at.to_date - was_show_start.to_date).to_i
       payments.each { |payment| redate_payment!(payment, payment.due_date + day_shift, also_from: was_show_start.to_date) }
+      # A rehearsal charged by the hour and paid ahead costs its new length.
+      contract.settle_payment_plan!
 
       starts_at.strftime("%b %-d")
     end
@@ -333,9 +337,11 @@ class ContractDateChanges
       ).pluck(:id).to_set
 
       scope = contract.contract_payments.status_pending.where(show_id: shows.map(&:id))
+      # A payment of a plan (ContractPaymentPlan) is never one date's, even
+      # when it falls due on it.
       by_date = contract.contract_payments.status_pending
                         .where(due_date: rental.starts_at.to_date)
-                        .reject { |p| other_dates_show_ids.include?(p.show_id) }
+                        .reject { |p| other_dates_show_ids.include?(p.show_id) || p.plan_part? }
 
       (scope.to_a + by_date).uniq
     end

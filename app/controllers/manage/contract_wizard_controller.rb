@@ -366,6 +366,8 @@ module Manage
       payment_config["accepted_payment_methods"] = [ "online" ] + offline
       # Non-ticketed events with their own rate (a rehearsal fee).
       payment_config["event_rates"] = Contract.normalize_event_rates(params[:event_rates] || {})
+      # Paid in a few payments: a date each, percents adding up to all of it.
+      payment_config["per_event_installments"] = Contract.normalize_plan_parts(payment_config["per_event_installments"])
       # Dates with terms of their own (Review the dates) keep them.
       payment_config["date_terms"] = @contract.draft_date_terms if @contract.draft_date_terms.any?
 

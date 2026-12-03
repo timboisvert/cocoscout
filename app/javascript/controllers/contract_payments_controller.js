@@ -17,6 +17,8 @@ export default class extends Controller {
         "perEventUpfrontConfig", "perEventUpfrontDue", "perEventTotal", "perEventCountDisplay", "perEventAmountDisplay",
         "perEventTermsConfig", "perEventDiscount", "perEventDiscountConfig", "perEventDiscountPercent", "perEventTerms",
         "perEventTermsDaysConfig", "perEventTermsDays", "perEventTermsDaysLabel",
+        // Per event, paid in a few payments (ContractPaymentPlan)
+        "perEventPlanConfig", "perEventPlanRows", "perEventPlanError", "perEventPlanTotal",
         // Structure buttons
         "flatFeeBtn", "perEventBtn", "revenueShareBtn", "minusFeeBtn",
         // Tickets minus our fee is a flat fee underneath: its own card, with
@@ -36,8 +38,9 @@ export default class extends Controller {
         existingConfig: { type: Object, default: {} },
         bookings: { type: Array, default: [] },
         bookingsCount: Number,
-        // [[starts_at, event_type], ...] — so event types with their own rate
-        // can leave the deal (see onEventRatesChange).
+        // [[starts_at, event_type, hours, own price], ...] — so event types
+        // with their own rate can leave the deal (see onEventRatesChange), and
+        // a deal paid in a few payments can add up what they split.
         bookingTypes: { type: Array, default: [] }
     }
 
@@ -49,6 +52,8 @@ export default class extends Controller {
         if (this.currentStructure === "custom") this.currentStructure = "flat_fee"
         this.eventCount = this.bookingsCountValue || 0
         this.bookingDates = this.bookingsValue || []
+        // The payments of a deal paid in a few: [{ percent, due_date }].
+        this.planRows = this.restoredPlanRows(this.existingConfigValue || {})
         // Leave out any kind of event that already carries its own rate.
         this.applyEventRates()
 
@@ -64,6 +69,10 @@ export default class extends Controller {
         if (this.hasFlatFeeFinalDueTarget && !this.flatFeeFinalDueTarget.value && this.bookingDates.length > 0) {
             this.flatFeeFinalDueTarget.value = this.bookingDates[this.bookingDates.length - 1].split("T")[0]
         }
+
+        this.syncPerEventTimingPanels()
+        if (this.planOn && this.planRows.length === 0) this.planRows = this.defaultPlanRows()
+        this.renderPlanRows()
 
         // Initialize UI with saved structure
         this.updateStructureButtons()
@@ -92,6 +101,7 @@ export default class extends Controller {
         this.applyEventRates()
         this.refreshFlatFeeUi()
         this.updatePerEventTotal()
+        this.updatePlanAmounts()
         this.updateSummary()
     }
 
@@ -103,6 +113,17 @@ export default class extends Controller {
             row.querySelector("[data-event-rate-fields]")?.classList.toggle("hidden", !own)
             const direction = row.querySelector("[data-event-rate-direction]")?.value
             row.querySelector("[data-event-rate-settlement]")?.classList.toggle("hidden", direction === "outgoing")
+            // Paying it ahead needs payments to pay it in.
+            const prepaid = row.querySelector("[data-event-rate-prepaid]")
+            if (prepaid) {
+                const offered = this.planOn && this.perEventDirectionValue === "incoming"
+                prepaid.classList.toggle("hidden", !offered)
+                const radio = prepaid.querySelector("input[type=radio]")
+                if (!offered && radio?.checked) {
+                    const direct = row.querySelector("input[type=radio][value=direct][name$='[settlement]']")
+                    if (direct) direct.checked = true
+                }
+            }
         })
         const pairs = this.bookingTypesValue || []
         if (pairs.length === 0) return
@@ -294,19 +315,6 @@ export default class extends Controller {
         }
         if (this.hasPerEventTimingTarget && config.per_event_timing) {
             this.perEventTimingTarget.value = config.per_event_timing
-            // Show/hide timing-related panels
-            const isUpfront = config.per_event_timing === "upfront"
-            if (this.hasPerEventUpfrontConfigTarget) {
-                this.perEventUpfrontConfigTarget.classList.toggle("hidden", !isUpfront)
-            }
-            if (this.hasPerEventTermsConfigTarget) {
-                this.perEventTermsConfigTarget.classList.toggle("hidden", isUpfront)
-            }
-            if (this.hasPerEventTermsDaysConfigTarget) {
-                // Show days config only if per_event and terms is before/after
-                const showDays = !isUpfront && (config.per_event_terms === "before" || config.per_event_terms === "after")
-                this.perEventTermsDaysConfigTarget.classList.toggle("hidden", !showDays)
-            }
         }
         if (this.hasPerEventTermsTarget && config.per_event_terms) {
             this.perEventTermsTarget.value = config.per_event_terms
@@ -363,6 +371,9 @@ export default class extends Controller {
             this.revenueSettlementTarget.value = config.revenue_settlement
         }
 
+        // The timing's panels follow the restored timing and terms.
+        this.syncPerEventTimingPanels()
+
         // Update per-event total display
         this.updatePerEventTotal()
     }
@@ -387,6 +398,7 @@ export default class extends Controller {
             per_event_terms: this.hasPerEventTermsTarget ? this.perEventTermsTarget.value : "same_day",
             per_event_terms_days: this.hasPerEventTermsDaysTarget ? this.perEventTermsDaysTarget.value : "7",
             per_event_upfront_due: this.hasPerEventUpfrontDueTarget ? this.perEventUpfrontDueTarget.value : "",
+            per_event_installments: this.planParts().map(({ percent, due_date }) => ({ percent, due_date })),
             per_event_has_discount: this.volumeDiscountOn,
             per_event_discount_percent: this.hasPerEventDiscountPercentTarget ? this.perEventDiscountPercentTarget.value : "",
 
@@ -420,6 +432,7 @@ export default class extends Controller {
         this.updateStructureButtons()
         this.showConfigPanel(this.currentStructure)
         this.refreshFlatFeeUi()
+        this.applyEventRates()
         this.updateSummary()
     }
 
@@ -655,30 +668,240 @@ export default class extends Controller {
         return this.hasRevenueGuaranteeTarget && this.revenueGuaranteeTarget.value === "yes"
     }
 
-    toggleUpfrontPayment(event) {
-        const isUpfront = event.target.value === "upfront"
+    toggleUpfrontPayment() {
+        this.syncPerEventTimingPanels()
+        if (this.planOn && this.planRows.length === 0) {
+            this.planRows = this.defaultPlanRows()
+            this.renderPlanRows()
+        }
+        // Paying the rehearsals ahead is offered only with a few payments.
+        this.applyEventRates()
+        this.updatePerEventTotal()
+        this.updatePlanAmounts()
+        this.updateSummary()
+    }
+
+    // Which of the timing's own panels shows: the upfront due date, the
+    // payments of a deal paid in a few, or when each event's is due.
+    syncPerEventTimingPanels() {
+        const timing = this.hasPerEventTimingTarget ? this.perEventTimingTarget.value : "per_event"
+        const byEvent = timing !== "upfront" && timing !== "installments"
 
         if (this.hasPerEventUpfrontConfigTarget) {
-            this.perEventUpfrontConfigTarget.classList.toggle("hidden", !isUpfront)
+            this.perEventUpfrontConfigTarget.classList.toggle("hidden", timing !== "upfront")
+        }
+        if (this.hasPerEventPlanConfigTarget) {
+            this.perEventPlanConfigTarget.classList.toggle("hidden", timing !== "installments")
         }
         if (this.hasPerEventTermsConfigTarget) {
-            this.perEventTermsConfigTarget.classList.toggle("hidden", isUpfront)
+            this.perEventTermsConfigTarget.classList.toggle("hidden", !byEvent)
         }
         if (this.hasPerEventTermsDaysConfigTarget) {
-            // The "days before/after event" field belongs to the terms dropdown, not
-            // the timing toggle — only show it for event-by-event AND before/after
-            // terms. (Toggling to upfront and back must not resurrect it on same_day.)
+            // The "days before/after event" field belongs to the terms choice, not
+            // the timing one: only for event by event AND before/after terms.
             const terms = this.hasPerEventTermsTarget ? this.perEventTermsTarget.value : ""
-            const showDays = !isUpfront && (terms === "before" || terms === "after")
+            const showDays = byEvent && (terms === "before" || terms === "after")
             this.perEventTermsDaysConfigTarget.classList.toggle("hidden", !showDays)
 
             if (showDays && this.hasPerEventTermsDaysLabelTarget) {
                 this.perEventTermsDaysLabelTarget.textContent = terms === "before" ? "Days before event" : "Days after event"
             }
         }
+    }
 
-        // Update the per-event total display
-        this.updatePerEventTotal()
+    // --- Paid in a few payments -------------------------------------------
+    // Each payment is a percent of everything the dates come to, due on its
+    // own date. The last takes whatever is left, so they always add up to
+    // all of it (ContractPaymentPlan works the real amounts out again when
+    // the deal is saved, with each date's own price).
+
+    get planOn() {
+        return this.currentStructure === "per_event" && this.hasPerEventTimingTarget && this.perEventTimingTarget.value === "installments"
+    }
+
+    get perEventDirectionValue() {
+        return this.hasPerEventDirectionTarget ? this.perEventDirectionTarget.value : "incoming"
+    }
+
+    restoredPlanRows(config) {
+        return (Array.isArray(config.per_event_installments) ? config.per_event_installments : [])
+            .filter((row) => row && row.due_date)
+            .map((row) => ({ percent: parseFloat(row.percent) || 0, due_date: row.due_date }))
+    }
+
+    // Half now, half a week before the first date.
+    defaultPlanRows() {
+        const today = this.formatDateForInput(new Date())
+        const rows = [ { percent: 50, due_date: today } ]
+        const dates = (this.bookingTypesValue || []).map(([ date ]) => date).concat(this.bookingDates).sort()
+        if (dates.length > 0) {
+            const before = this.bookingCalendarDate(dates[0])
+            before.setDate(before.getDate() - 7)
+            const second = this.formatDateForInput(before)
+            rows.push({ percent: 50, due_date: second > today ? second : today })
+        } else {
+            rows.push({ percent: 50, due_date: today })
+        }
+        return rows
+    }
+
+    // The rows as they'll be saved: the last one's percent is what the
+    // others leave.
+    planParts() {
+        let left = 100
+        return this.planRows.map((row, index) => {
+            const last = index === this.planRows.length - 1
+            const percent = last ? left : Math.min(Math.max(parseFloat(row.percent) || 0, 0), left)
+            left = Math.round((left - percent) * 100) / 100
+            return { percent: Math.round(percent * 100) / 100, due_date: row.due_date }
+        })
+    }
+
+    // The other kinds of event as the form has them now.
+    eventRateRows() {
+        return Array.from(this.element.querySelectorAll("[data-event-rate-row]")).map((row) => ({
+            type: row.dataset.eventType,
+            own: !!row.querySelector("input[type=radio][value=own]")?.checked,
+            direction: row.querySelector("[data-event-rate-direction]")?.value || "incoming",
+            amount: parseFloat((row.querySelector("[data-event-rate-amount]")?.value || "").replace(/[$,]/g, "")) || 0,
+            unit: row.querySelector("[data-event-rate-unit]")?.value || "per_event",
+            settlement: row.querySelector("input[type=radio][name$='[settlement]']:checked")?.value || "direct"
+        }))
+    }
+
+    // Everything the payments split: each event at its fee, and every date
+    // of a kind that's paid ahead.
+    planTotal() {
+        const amount = parseFloat(this.hasPerEventAmountTarget ? this.perEventAmountTarget.value : 0) || 0
+        const discount = this.volumeDiscountOn ? (parseFloat(this.hasPerEventDiscountPercentTarget ? this.perEventDiscountPercentTarget.value : 0) || 0) : 0
+        const fee = amount * (discount > 0 && discount <= 100 ? 1 - discount / 100 : 1)
+        const pairs = this.bookingTypesValue || []
+        if (pairs.length === 0) return fee * (this.eventCount || 0)
+
+        const rates = this.eventRateRows().filter((rate) => rate.own && rate.amount > 0)
+        const incoming = this.perEventDirectionValue === "incoming"
+        let total = 0
+        pairs.forEach(([ , type, hours, own ]) => {
+            const terms = own || {}
+            const rate = rates.find((r) => r.type === type)
+            if (!rate) {
+                total += terms.amount ?? fee
+            } else if (rate.settlement === "prepaid" && rate.direction === "incoming" && incoming) {
+                total += rate.unit === "hourly"
+                    ? (terms.total ?? (terms.amount ?? rate.amount) * (hours || 1))
+                    : (terms.amount ?? rate.amount)
+            }
+        })
+        return Math.round(total * 100) / 100
+    }
+
+    // The payments in date order, each with its amount.
+    planPayments() {
+        const total = this.planTotal()
+        const parts = this.planParts()
+            .map((part, index) => ({ ...part, index }))
+            .filter((part) => part.due_date && part.percent > 0)
+            .sort((a, b) => (a.due_date === b.due_date ? a.index - b.index : (a.due_date < b.due_date ? -1 : 1)))
+        let left = total
+        return parts.map((part, position) => {
+            const last = position === parts.length - 1
+            const amount = last ? left : Math.round(total * part.percent) / 100
+            left = Math.round((left - amount) * 100) / 100
+            return { ...part, amount: Math.round(amount * 100) / 100, number: position + 1, of: parts.length }
+        })
+    }
+
+    renderPlanRows() {
+        if (!this.hasPerEventPlanRowsTarget) return
+
+        const input = "px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+        const parts = this.planParts()
+        this.perEventPlanRowsTarget.innerHTML = this.planRows.map((row, index) => {
+            const last = index === this.planRows.length - 1
+            const remove = this.planRows.length > 1 ? `
+              <button type="button" data-action="click->contract-payments#removePlanRow" data-index="${index}" class="w-11 h-11 sm:w-8 sm:h-8 inline-flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer" aria-label="Remove this payment">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>` : ""
+            return `
+            <div class="flex flex-wrap items-center gap-2" data-plan-row data-index="${index}">
+              <div class="relative w-24">
+                <input type="number" step="1" min="0" max="100" value="${parts[index].percent}" ${last ? "readonly tabindex=\"-1\"" : ""}
+                       data-plan-percent data-action="input->contract-payments#onPlanInput" aria-label="Percent of the total"
+                       class="w-full pl-3 pr-8 ${input} ${last ? "bg-gray-100 text-gray-600" : "bg-white"}">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">%</span>
+              </div>
+              <span class="text-sm text-gray-500">due</span>
+              <input type="date" value="${row.due_date || ""}" data-plan-due data-action="input->contract-payments#onPlanInput" aria-label="Due date"
+                     class="bg-white ${input}">
+              <span class="text-sm font-semibold text-gray-900" data-plan-amount></span>
+              ${last && this.planRows.length > 1 ? `<span class="text-xs text-gray-500">The rest</span>` : ""}
+              <div class="ml-auto">${remove}</div>
+            </div>`
+        }).join("")
+        this.updatePlanAmounts()
+    }
+
+    // What's typed, into planRows; then the figures that follow from it.
+    onPlanInput() {
+        this.perEventPlanRowsTarget.querySelectorAll("[data-plan-row]").forEach((el) => {
+            const row = this.planRows[parseInt(el.dataset.index)]
+            if (!row) return
+            const last = parseInt(el.dataset.index) === this.planRows.length - 1
+            if (!last) row.percent = parseFloat(el.querySelector("[data-plan-percent]").value) || 0
+            row.due_date = el.querySelector("[data-plan-due]").value
+        })
+        this.hidePlanError()
+        this.updatePlanAmounts()
+        this.updateSummary()
+    }
+
+    // Each row's amount, the last row's percent, and the total they split.
+    updatePlanAmounts() {
+        if (!this.hasPerEventPlanRowsTarget) return
+
+        const total = this.planTotal()
+        const parts = this.planParts()
+        let left = total
+        this.perEventPlanRowsTarget.querySelectorAll("[data-plan-row]").forEach((el) => {
+            const index = parseInt(el.dataset.index)
+            const part = parts[index]
+            if (!part) return
+            const last = index === parts.length - 1
+            if (last) el.querySelector("[data-plan-percent]").value = part.percent
+            const amount = last ? left : Math.round(total * part.percent) / 100
+            left = Math.round((left - amount) * 100) / 100
+            el.querySelector("[data-plan-amount]").textContent = this.money(amount)
+        })
+        if (this.hasPerEventPlanTotalTarget) this.perEventPlanTotalTarget.textContent = this.money(total)
+    }
+
+    // A new payment takes an even share with the others, due the day of the
+    // first date until another is picked.
+    addPlanRow() {
+        const dates = (this.bookingTypesValue || []).map(([ date ]) => date).concat(this.bookingDates).sort()
+        const due = dates.length > 0 ? this.formatDateForInput(this.bookingCalendarDate(dates[0])) : this.formatDateForInput(new Date())
+        this.planRows.push({ percent: 0, due_date: due })
+        const even = Math.floor(100 / this.planRows.length)
+        this.planRows.forEach((row) => { row.percent = even })
+        this.renderPlanRows()
+        this.updateSummary()
+    }
+
+    removePlanRow(event) {
+        this.planRows.splice(parseInt(event.currentTarget.dataset.index), 1)
+        this.renderPlanRows()
+        this.updateSummary()
+    }
+
+    showPlanError(message) {
+        if (!this.hasPerEventPlanErrorTarget) return
+        this.perEventPlanErrorTarget.textContent = message
+        this.perEventPlanErrorTarget.classList.remove("hidden")
+        this.perEventPlanConfigTarget.scrollIntoView({ block: "center", behavior: "smooth" })
+    }
+
+    hidePlanError() {
+        if (this.hasPerEventPlanErrorTarget) this.perEventPlanErrorTarget.classList.add("hidden")
     }
 
     togglePaymentTermsDays(event) {
@@ -806,6 +1029,9 @@ export default class extends Controller {
                         perEventTotal = perEventTotal - discountAmount
                     }
                 }
+
+                // Paid in a few payments: what they split, rehearsals paid ahead included.
+                if (this.planOn) perEventTotal = this.planTotal()
 
                 if (perEventDirection === "incoming") {
                     incoming = perEventTotal
@@ -1109,7 +1335,20 @@ export default class extends Controller {
 
                 const perEventFinalAmount = perEventAmount2 * discountMultiplier
 
-                if (perEventFinalAmount > 0) {
+                if (perEventTiming === "installments") {
+                    // A few payments on chosen dates, each its share of the total.
+                    this.planPayments().forEach((part) => {
+                        if (part.amount <= 0) return
+                        payments.push({
+                            description: part.of === 1 ? "Payment" : `Payment ${part.number} of ${part.of}`,
+                            source: "Per event",
+                            amount: part.amount,
+                            direction: perEventDirection2,
+                            due_date: part.due_date,
+                            plan_part: part.number
+                        })
+                    })
+                } else if (perEventFinalAmount > 0) {
                     if (perEventTiming === "upfront") {
                         // Pay all upfront as single payment
                         const upfrontDue = this.hasPerEventUpfrontDueTarget ? this.perEventUpfrontDueTarget.value : ""
@@ -1358,7 +1597,13 @@ export default class extends Controller {
         })
     }
 
-    preparePaymentsForSubmit() {
+    preparePaymentsForSubmit(event) {
+        // Paid in a few payments: each needs its date.
+        if (this.planOn && (this.planRows.length === 0 || this.planRows.some((row) => !row.due_date))) {
+            event?.preventDefault()
+            this.showPlanError("Pick the date each payment is due.")
+            return
+        }
         // The deal's payments, then anything added by hand.
         this.payments = this.buildGeneratedPayments().concat(this.extraPayments)
         this.updateHiddenField()

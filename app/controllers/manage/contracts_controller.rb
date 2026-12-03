@@ -973,6 +973,8 @@ module Manage
       payment_config["accepted_payment_methods"] = [ "online" ] + offline
       # Non-ticketed events with their own rate (a rehearsal fee).
       payment_config["event_rates"] = Contract.normalize_event_rates(params[:event_rates] || {})
+      # Paid in a few payments: a date each, percents adding up to all of it.
+      payment_config["per_event_installments"] = Contract.normalize_plan_parts(payment_config["per_event_installments"])
 
       # Stamp every payment with the derived direction so the four cases can't
       # produce a wrong-way payment.
