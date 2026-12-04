@@ -3,6 +3,7 @@
 class Contract < ApplicationRecord
   # Each date's own terms: Review the dates (see the concern).
   include ContractDateTerms
+  include ContractPaymentPlan
   include ContractRevenueGuarantee
 
   # An amendment tried to remove a night people hold tickets for.
@@ -632,7 +633,8 @@ class Contract < ApplicationRecord
       next unless amount.positive?
 
       direction = row["direction"] == "outgoing" ? "outgoing" : "incoming"
-      settlement = direction == "incoming" && row["settlement"] == "payout_deduction" ? "payout_deduction" : "direct"
+      # "prepaid": paid ahead in the deal's payments (ContractPaymentPlan).
+      settlement = direction == "incoming" && row["settlement"].in?(%w[payout_deduction prepaid]) ? row["settlement"] : "direct"
       { "event_type" => type, "unit" => (EVENT_RATE_UNITS.include?(row["unit"]) ? row["unit"] : "per_event"),
         "amount" => amount, "direction" => direction, "settlement" => settlement }
     end.uniq { |r| r["event_type"] }
@@ -653,9 +655,14 @@ class Contract < ApplicationRecord
   # Each rate as a per-event service line over this contract's live shows of
   # that type (so activation and amendments bill from what's actually booked):
   # "Rehearsal — Oct 16, 2026", folded or deducted like any service.
-  def event_rate_service_lines
+  #
+  # A rate paid ahead in the deal's payments (ContractPaymentPlan) bills no
+  # charge of its own; prepaid: true gives those lines instead, for the plan
+  # to add up.
+  def event_rate_service_lines(prepaid: false)
     draft_event_rates.filter_map do |rate|
       next unless rate["amount"].to_f.positive?
+      next unless rate_prepaid?(rate) == prepaid
 
       shows = contract_shows.where(event_type: rate["event_type"], canceled: false).order(:date_and_time).to_a
       next if shows.empty?
@@ -880,8 +887,9 @@ class Contract < ApplicationRecord
     return nil unless settlement == "direct"
 
     candidates = contract_payments.status_pending.by_due_date.to_a.select do |p|
+      # Never a payment of the plan: each is a set share of the dates' fees.
       p.direction == direction && p.settlement_method == "direct" && !p.amount_tbd? &&
-        !p.auto_shortfall? && !p.in_payout_run? && !service_charge?(p)
+        !p.auto_shortfall? && !p.in_payout_run? && !service_charge?(p) && !p.plan_part?
     end
     return candidates.last if date.nil?
 
@@ -937,7 +945,10 @@ class Contract < ApplicationRecord
   # concerned, however the deal has re-worded or re-priced them. Slots that
   # already carry settled money are closed — nothing is ever created for them.
   def reconcile_amended_payments!(staged_payments)
-    staged = Array(staged_payments).filter_map { |row| staged_payment_attributes(row) }
+    # The plan's payments (ContractPaymentPlan) are kept true by
+    # settle_payment_plan!, from the dates themselves: never staged, never
+    # this reconcile's to re-price or drop.
+    staged = Array(staged_payments).reject { |row| row["plan_part"] }.filter_map { |row| staged_payment_attributes(row) }
     # Judge "settled" from the database: a stale load would see a charge a
     # payout run just paid as still pending, and destroy it below.
     contract_payments.reset
@@ -945,7 +956,7 @@ class Contract < ApplicationRecord
     # by the Financials editor — so to this reconcile they all look like rows
     # the deal no longer produces. Leave them out entirely, or an amendment
     # that adds a service destroys its own charges moments after billing them.
-    existing = contract_payments.to_a.reject { |p| service_charge?(p) }
+    existing = contract_payments.to_a.reject { |p| service_charge?(p) || p.plan_part? }
 
     settled_slots = existing.select { |p| p.status_paid? || p.in_payout_run? }
                             .map { |p| payment_slot(p) }.to_set
@@ -1286,6 +1297,8 @@ class Contract < ApplicationRecord
     if previous_rated_types.any? || separately_rated_event_types.any?
       reconcile_event_rate_payments!(previous_rated_types)
     end
+    # A deal paid in a few payments splits what the dates now come to.
+    settle_payment_plan!
 
     # The term is exactly what's booked now — dropping the last night of a run
     # shortens it, not just adding one lengthens it.
@@ -2438,7 +2451,10 @@ class Contract < ApplicationRecord
   # pay them their share (outgoing); they sell, so they pay us ours (incoming).
   # Ticket-revenue-minus-fee is always us selling and handing back the remainder.
   # A flat fee is independent of ticketing — a rental where we still sell the
-  # tickets is money coming IN — so it uses its own stated direction.
+  # tickets is money coming IN — so it uses its own stated direction. So does
+  # a per-event fee, which has its own answer: it used to take the flat
+  # fee's, which the form sends with every deal, so "We pay them" per event
+  # made payments they owed us (found 2026-12-03).
   def settlement_direction
     case settlement_basis
     when "revenue_share"
@@ -2446,6 +2462,8 @@ class Contract < ApplicationRecord
     when "revenue_minus_fee"
       "outgoing"
     else
+      return per_event_direction if per_event_deal?
+
       dir = draft_payment_config["flat_fee_direction"]
       dir.in?(%w[incoming outgoing]) ? dir : "incoming"
     end
@@ -2510,7 +2528,11 @@ class Contract < ApplicationRecord
       end
     when "per_event"
       direction = cfg["per_event_direction"] == "outgoing" ? "they pay you" : "you pay them"
-      timing = cfg["per_event_timing"] == "upfront" ? "paid upfront" : "paid event by event"
+      timing = case cfg["per_event_timing"]
+      when "upfront" then "paid upfront"
+      when ContractPaymentPlan::PLAN_TIMING then "paid #{payment_plan_words&.sub(/\AIn/, 'in') || 'in a few payments'}"
+      else "paid event by event"
+      end
       "#{deal_money(cfg['per_event_amount'])} per event — #{direction}, #{timing}"
     when "revenue_share"
       our = cfg["revenue_our_share"].presence || 50
@@ -2707,7 +2729,10 @@ class Contract < ApplicationRecord
         label = (EventTypes.labels[r["event_type"]] || r["event_type"].to_s.titleize).pluralize
         per = r["unit"] == "hourly" ? "an hour" : "each"
         who = r["direction"] == "outgoing" ? "we pay #{esc.(counterparty_name)}" : "#{esc.(counterparty_name)} pays us"
-        how = r["settlement"] == "payout_deduction" ? ", taken out of their ticket share" : ""
+        how = if rate_prepaid?(r) then ", paid ahead in the payments for the events"
+        elsif r["settlement"] == "payout_deduction" then ", taken out of their ticket share"
+        else ""
+        end
         out << %(<li><strong>#{esc.(label)}:</strong> #{who} #{deal_money(r["amount"])} #{per}#{how}. Not part of the ticket settlement.</li>)
       end
       out << "</ul>"
@@ -2774,7 +2799,7 @@ class Contract < ApplicationRecord
     # The minimum guarantee, per show or for the run, in words under the grid.
     out << %(<p><strong>Minimum guarantee.</strong> #{esc.(guarantee_sentences)}</p>) if guarantee_sentences
     # How the rated dates' charges in the Rent column are paid (Tim, 2026-11-23).
-    draft_event_rate_sentences.each { |sentence| out << %(<p>#{esc.(sentence)}</p>) }
+    (draft_event_rate_sentences + draft_prepaid_sentences).each { |sentence| out << %(<p>#{esc.(sentence)}</p>) }
     out << license_payment_schedule_html
     out
   end
@@ -3064,7 +3089,11 @@ class Contract < ApplicationRecord
     direction = cfg["per_event_direction"] == "outgoing" ? "we pay them" : "they pay us"
     lines << { label: "How the money works", value: "#{deal_money(cfg['per_event_amount'])} per event — #{direction}" }
 
-    timing = cfg["per_event_timing"] == "upfront" ? "All upfront" : "Event by event"
+    timing = case cfg["per_event_timing"]
+    when "upfront" then "All upfront"
+    when ContractPaymentPlan::PLAN_TIMING then payment_plan_words || "In a few payments"
+    else "Event by event"
+    end
     lines << { label: "Paid", value: timing }
 
     if cfg["per_event_has_discount"].to_s == "true" && cfg["per_event_discount_percent"].to_f.positive?
@@ -3150,6 +3179,9 @@ class Contract < ApplicationRecord
     # Create payments from draft payments, each date at its own fee.
     created_payments = []
     billed_draft_payments.each do |payment|
+      # The plan's payments are made from the shows, below.
+      next if payment["plan_part"]
+
       created_payments << contract_payments.create!(
         description: payment["description"],
         amount: payment["amount"],
@@ -3209,6 +3241,8 @@ class Contract < ApplicationRecord
     # their show's id and land on the event's date. Rates for non-ticketed
     # events (a rehearsal fee) bill the same way, one per night of that type.
     bill_services!(draft_services + event_rate_service_lines)
+    # A deal paid in a few payments: each its share of the dates' fees.
+    settle_payment_plan!
 
     # Link per-event payments to their corresponding shows
     link_payments_to_shows(created_payments, created_shows)

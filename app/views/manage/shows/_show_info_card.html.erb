@@ -10,7 +10,7 @@
 <%# Cache key includes production posters' max updated_at so uploading a
     production-wide poster busts the show card's cache even though show.updated_at
     doesn't change. %>
-<% cache ["show_info_card_v9", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
+<% cache ["show_info_card_v10", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
 <%
   poster_url = safe_poster_url(show)
   has_poster = poster_url && !show.canceled
@@ -36,7 +36,7 @@
           <% else %>
             <%# No poster here or on the production: its Visual Assets is
                 where one is added, held to the organization's size. %>
-            <%= link_to manage_edit_show_path(production, show, tab: ProductionsHelper::SHOW_VISUAL_ASSETS_TAB),
+            <%= link_to manage_edit_show_path(production, show, tab: show_edit_tab(show, :visual_assets)),
                   class: "#{poster_box_classes} aspect-[3/4] rounded bg-gray-200 hover:bg-pink-50 hover:border-pink-400 flex flex-col items-center justify-center gap-1 border border-gray-300 transition-colors cursor-pointer group" do %>
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-gray-400 group-hover:text-pink-500">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />

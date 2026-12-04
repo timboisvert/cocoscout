@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_004700) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3851,6 +3851,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_004700) do
     t.jsonb "contract_terms", default: {}, null: false
     t.bigint "linked_show_id"
     t.bigint "released_connection_id"
+    t.string "tagline"
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"

@@ -35,7 +35,8 @@ module ApiReference
                     { id: 913, name: "Front row", price_cents: 3000, all_in_cents: 3450, seats_left: 0, admits: 1, sold_where: "everywhere", hidden: false, on_sale: true } ],
     url: "https://cocoscout.com/tickets/the-basement/late-night-sketch-dec-5-8pm",
     embed_html: "<div data-cocoscout-tickets=\"the-basement\" data-event=\"late-night-sketch-dec-5-8pm\"></div>…",
-    embed_key: "dec-5", poster_url: nil, tagline: nil, description: nil,
+    embed_key: "dec-5", poster_url: "https://cocoscout.com/rails/active_storage/…/poster.jpg", tagline: "New sketches every week",
+    description: "Twelve sketches, one rule: nothing older than a week.", own: [],
     course_id: nil, updated_at: "2026-12-01T14:02:11-06:00"
   }.freeze
 
@@ -98,8 +99,9 @@ module ApiReference
                   f("url", "string or null", "The show's page on your box office."),
                   f("embed_html", "string or null", "A single show card for this date, ready to paste into a web page: its date, time, and a Buy tickets button. embed_view picks another widget. Add data-button-color, data-background-color, data-heading-color, or data-text-color to it for colors of its own; it starts in your ticket page colors."),
                   f("embed_key", "string or null", "The date as embed.js's data-date and short links write it, like dec-5."),
-                  f("poster_url", "string or null", "This date's own poster, large. Null when it has none and wears the production's."),
-                  f("tagline, description", "string or null", "This date's own tagline and description. Null where it uses the production's.") ],
+                  f("poster_url", "string or null", "The poster this date goes by, large: its own, or its production's when it has none."),
+                  f("tagline, description", "string or null", "The tagline and description this date goes by: its own, or its production's when it has none."),
+                  f("own", "array", "Which of tagline, description, and poster are this date's own. Empty when it uses its production's for all three.") ],
         example: SHOW_EXAMPLE,
         endpoints: [
           ep("GET", "/shows", "List shows", "Your performances, soonest first: shows and anything with tickets. With no filters, every show from today on.",

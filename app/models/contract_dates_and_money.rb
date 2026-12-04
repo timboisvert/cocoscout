@@ -176,7 +176,11 @@ class ContractDatesAndMoney
         what = ticket_deal? ? "Ticket sales settle" : "Settles"
         lines << Line.new(text: "#{what} with #{settlement.display_name}, #{day(settlement.due_date)}.", amount: nil, note: nil, tone: :neutral)
       end
-      lines << Line.new(text: "Nothing is due on this date.", amount: nil, note: nil, tone: :neutral) if lines.empty?
+      if lines.empty?
+        # A deal paid in a few payments charges for the date in those.
+        in_plan = night[:show] && !night[:show].canceled && contract.plan_covers_date?(night[:show].event_type.to_s, night[:show].contract_terms)
+        lines << Line.new(text: in_plan ? ContractPaymentPlan::PLAN_DATE_WORDS : "Nothing is due on this date.", amount: nil, note: nil, tone: :neutral)
+      end
 
       expanded = own.select { |p| groups.key?(p.id) && !owed_box?(p) }
       working = charges.select { |c| c.pieces.any? { |p| deducted_or_deducting?(p) } }

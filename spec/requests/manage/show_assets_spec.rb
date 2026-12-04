@@ -44,22 +44,28 @@ RSpec.describe "A show's own visual assets", type: :request do
 
       body = response.body
       expect(body).to include("Every picture and written item on", "Poster", "Wide image", "EventBrite", "Tagline", "Show description", "Short blurb")
-      expect(body.scan("data-override-line").size).to eq(4) # the three pictures and the blurb; the tagline and description need a ticket page
+      # A box each: three pictures and three written items. The tagline and description are on Basic Information too.
+      expect(Nokogiri::HTML(body).css("[data-show-assets] [data-override-line]").size).to eq(6)
+      expect(Nokogiri::HTML(body).css("[data-show-words] [data-override-line]").size).to eq(2)
       expect(body).to include("Laugh-Along&#39;s poster</a>", "Laugh-Along&#39;s EventBrite</a>", "for this date")
       expect(body).to include("This show uses Laugh-Along&#39;s poster.", "Laugh-Along has no EventBrite yet, and neither does this show.",
                               "3:4, at least 1080 × 1440. JPG or PNG. Up to 10 MB.", "2:1, at least 2160 × 1080. JPG or PNG.")
       expect(body).to include("Sing along, laugh along", asset_path(builtin("poster")), asset_path(eventbrite))
       expect(body).not_to include('name="show[poster]"', 'name="show[wide_image]"', "event-image")
     end
+  end
 
-    it "says why a date has no tagline of its own only where there is a box office" do
-      get manage_edit_show_path(production, show)
-      expect(response.body).not_to include("once it is on your box office", "A date can have its own")
+  # The note an organization writes for whoever makes an item was only ever
+  # shown to contractors (Tim, 2026-12-03: "just put the guidance note there").
+  it "shows the organization's note for an item on the show's and the production's Visual Assets" do
+    eventbrite.update!(guidance: "Keep the title out of the left third.")
+    blurb.update!(used_for: "Our newsletter", guidance: "One sentence, no dates.")
 
-      TicketingProfile.for(org).update!(enabled: true, slug: "laughalong")
-      get manage_edit_show_path(production, show)
-      expect(response.body).to include("A date can have its own tagline once it is on your box office, and this date isn't.")
-    end
+    get manage_edit_show_path(production, show)
+    expect(response.body).to include("For selling tickets on EventBrite. Keep the title out of the left third.", "For our newsletter. One sentence, no dates.")
+
+    get edit_manage_production_path(production, tab: 1)
+    expect(response.body).to include("Keep the title out of the left third.", "For our newsletter. One sentence, no dates.")
   end
 
   describe "a picture" do
@@ -145,7 +151,7 @@ RSpec.describe "A show's own visual assets", type: :request do
       expect(response.body).to include("Use Laugh-Along&#39;s poster?", "This show will use Laugh-Along&#39;s poster instead of its own.")
 
       delete asset_path(builtin("poster"))
-      expect(response).to redirect_to(manage_edit_show_path(production, show, tab: 4))
+      expect(response).to redirect_to(manage_edit_show_path(production, show, tab: 3))
       expect(flash[:notice]).to eq("This show now uses Laugh-Along's poster.")
       expect(show.reload.poster).not_to be_attached
       expect(show.show_assets).to be_empty
@@ -193,40 +199,29 @@ RSpec.describe "A show's own visual assets", type: :request do
       expect(show.show_assets.reload).to be_empty
     end
 
-    context "on a date with a ticket page" do
-      let!(:listing) do
-        TicketingProfile.for(org).update!(enabled: true, slug: "laughalong")
-        TicketListing.create!(show: show, status: "on_sale").tap { |l| l.ticket_tiers.create!(name: "General", price_cents: 2_000) }
-      end
+    # The Tagline and the Show description are the show's own, on the box
+    # office or not (Tim, 2026-12-01: "Yes, on the show").
+    it "writes the tagline and the description to the show, and tells the organization's servers" do
+      production.update!(tagline: "Sing along, laugh along")
+      endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
 
-      it "writes the tagline and the description to the ticket page, and tells the organization's servers" do
-        production.update!(tagline: "Sing along, laugh along")
-        endpoint = org.webhook_endpoints.create!(url: "https://example.com/hooks", events: [ "show.changed" ])
+      get manage_edit_show_path(production, show)
+      expect(response.body).to include("Laugh-Along&#39;s tagline</a>", 'placeholder="Sing along, laugh along"')
 
-        get manage_edit_show_path(production, show)
-        expect(response.body.scan("data-override-line").size).to eq(6)
-        expect(response.body).to include("Laugh-Along&#39;s tagline</a>", 'placeholder="Sing along, laugh along"')
-
-        patch asset_path(builtin("tagline")), params: { text: "With special guest Dana Whitfield" }
-        expect(listing.reload.tagline).to eq("With special guest Dana Whitfield")
-        patch asset_path(builtin("description")), params: { text: "<div>One night only, with <strong>Dana</strong>.</div>" }
-        expect(listing.reload.description.to_plain_text).to eq("One night only, with Dana.")
-        expect(endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") }).to eq([ [ "tagline" ], [ "description" ] ])
-
-        # The same words the date's ticketing Page settings shows, and back again.
-        get manage_edit_show_path(production, show)
-        expect(response.body).to include("With special guest Dana Whitfield", "One night only, with")
-        patch asset_path(builtin("tagline"))
-        expect(listing.reload.tagline).to be_nil
-        patch asset_path(builtin("description"), show), params: { text: "<div><br></div>" }
-        expect(listing.reload.description).to be_blank
-      end
-    end
-
-    it "has nowhere to say a date's own tagline without a ticket page" do
       patch asset_path(builtin("tagline")), params: { text: "With special guest Dana Whitfield" }
-      expect(flash[:alert]).to eq("This show can't have its own tagline.")
+      expect(show.reload.tagline).to eq("With special guest Dana Whitfield")
+      patch asset_path(builtin("description")), params: { text: "<div>One night only, with <strong>Dana</strong>.</div>" }
+      expect(show.reload.description.to_plain_text).to eq("One night only, with Dana.")
+      expect(endpoint.webhook_deliveries.order(:id).map { |d| d.payload.dig("data", "changed") }).to eq([ [ "tagline" ], [ "description" ] ])
       expect(show.show_assets).to be_empty
+
+      # The same words Basic Information shows, and back again.
+      get manage_edit_show_path(production, show)
+      expect(response.body).to include("With special guest Dana Whitfield", "One night only, with")
+      patch asset_path(builtin("tagline"))
+      expect(show.reload.tagline).to be_nil
+      patch asset_path(builtin("description")), params: { text: "<div><br></div>" }
+      expect(show.reload.description).to be_blank
     end
   end
 
@@ -302,7 +297,7 @@ RSpec.describe "A show's own visual assets", type: :request do
     it "points the show page's Add poster at Visual Assets" do
       get manage_show_path(production, show)
 
-      expect(response.body).to include("Add poster", manage_edit_show_path(production, show, tab: 4))
+      expect(response.body).to include("Add poster", manage_edit_show_path(production, show, tab: 3))
       expect(response.body).not_to include("poster-upload", "upload_poster")
     end
 

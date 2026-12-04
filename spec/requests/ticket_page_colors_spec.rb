@@ -94,18 +94,18 @@ RSpec.describe "Ticket page colors", type: :request do
     expect(body_tag["style"]).to include("--page-bg: #0f172a")
   end
 
-  # A date's own tagline sits with its title and description (Tim, 2026-11-30).
-  it "saves a date's own tagline with its other words, and clears it when the date follows its production again" do
-    get manage_edit_ticket_listing_path(listing, section: "page")
-    expect(response.body).to include('name="ticket_listing[tagline]"')
+  # A date's own tagline and description are the show's, set on its Settings
+  # (Tim, 2026-12-01: "Yes, on the show"): the ticket page's words point there,
+  # and following the production's ticket page again leaves them alone.
+  it "points to the show's Settings for a date's own tagline and description" do
+    listing.show.update!(tagline: "Sing along, loudly")
 
-    patch manage_ticket_listing_path(listing), params: { section: "page", ticket_listing: { own_page: "1", tagline: "  Sing along,   loudly " } }
-    expect(listing.reload.tagline).to eq("Sing along, loudly")
     get manage_edit_ticket_listing_path(listing, section: "page")
-    expect(Nokogiri::HTML(response.body).at("#ticket_listing_tagline")["value"]).to eq("Sing along, loudly")
+    expect(response.body).to include("its Settings, under Basic Information", manage_edit_show_path(production, listing.show, tab: 0))
+    expect(response.body).not_to include('name="ticket_listing[tagline]"', 'name="ticket_listing[description]"')
 
     patch manage_ticket_listing_path(listing), params: { section: "page", ticket_listing: { own_page: "0" } }
-    expect(listing.reload.tagline).to be_nil
+    expect(listing.show.reload.tagline).to eq("Sing along, loudly")
   end
 
   it "lets a date override what it follows, naming its production when the production has its own" do

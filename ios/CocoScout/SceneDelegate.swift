@@ -87,6 +87,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Hotwire.config.backButtonDisplayMode = .minimal
         Hotwire.config.showDoneButtonOnModals = true
         Hotwire.config.defaultViewController = { url in WebViewController(url: url) }
+        // A page that can't load: Coco and plain words, in place of Hotwire's
+        // "Error loading page" (Offline/PageFailureScreen).
+        Connectivity.shared.start()
+        Hotwire.config.makeCustomErrorView = { error, handler in PageFailureScreen(error: error, handler: handler) }
         #if DEBUG
         Hotwire.config.debugLoggingEnabled = true
         #endif

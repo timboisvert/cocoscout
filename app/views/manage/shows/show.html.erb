@@ -196,6 +196,26 @@
               <%= render "shared/button", text: "Edit #{sanitize(@show.event_type.titleize)}", path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
             </div>
           </div>
+        <% elsif has_contract && current_user_can_manage?(@production) %>
+          <%# A date under a contract (Tim, 2026-12-01: "it seems odd that I
+              can't even get to edit a contract based show"): its Settings,
+              which say what is the contract's, and the one way to cancel or
+              move it. It isn't duplicated or moved to another production:
+              its dates come from the contract. %>
+          <% event_label = sanitize(@show.event_type.titleize) %>
+          <div class="border border-gray-200 rounded-lg overflow-hidden bg-white" data-contract-date-manage>
+            <%= render "shared/section_heading", padding: "px-4 py-3", title: "Manage #{event_label}" %>
+            <div class="p-4 flex flex-wrap gap-2 items-center">
+              <% if is_canceled %>
+                <%= render "shared/button", text: "Bring this date back", path: manage_new_date_restore_path(@production, @show), variant: "primary", size: "small" %>
+              <% else %>
+                <%= render "shared/button", text: "Edit #{event_label}", path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
+                <% unless is_past %>
+                  <%= render "shared/button", text: "Cancel or move this date", path: manage_new_date_change_path(@production, @show), variant: "primary", size: "small" %>
+                <% end %>
+              <% end %>
+            </div>
+          </div>
         <% elsif !has_contract && current_user_can_manage?(@production) %>
           <%# Standard manage show box — only for productions NOT governed by a
               contract, and only for its managers (viewers look). %>

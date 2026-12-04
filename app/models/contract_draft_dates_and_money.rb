@@ -70,7 +70,12 @@ class ContractDraftDatesAndMoney
   def night_rows
     bookings.map do |b|
       lines = payments_by_night.fetch(b, []).map { |p| line_for(p) }
-      lines << Line.new(text: "Nothing is due on this date.", amount: nil, note: nil) if lines.empty?
+      if lines.empty?
+        # A deal paid in a few payments charges for the date in those.
+        in_plan = contract.plan_covers_date?(b[:booking]["event_type"].presence || contract.default_event_type,
+                                             contract.date_terms_for_booking(b[:booking]["starts_at"]))
+        lines << Line.new(text: in_plan ? ContractPaymentPlan::PLAN_DATE_WORDS : "Nothing is due on this date.", amount: nil, note: nil)
+      end
       Row.new(kind: :night, date: b[:date], starts_at: b[:starts_at], ends_at: b[:ends_at],
               event_type: b[:booking]["event_type"].presence || contract.default_event_type,
               place: place(b[:booking]), show_time: contract.booking_show_time_words(b[:booking]),

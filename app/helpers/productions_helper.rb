@@ -46,12 +46,4 @@ module ProductionsHelper
   def production_casting_tab(production)
     production_edit_tab(production, :casting)
   end
-
-  # A show's Settings page: its Services tab sits after Tickets (see the
-  # edit_tabs list in manage/shows/edit).
-  SHOW_VISUAL_ASSETS_TAB = 4
-  SHOW_SERVICES_TAB = 6
-  def show_services_tab
-    SHOW_SERVICES_TAB
-  end
 end

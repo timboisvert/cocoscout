@@ -41,6 +41,9 @@
             path: (@show.space_rental_id ? manage_move_contract_date_path(@show.space_rental.contract_id, @show) : manage_new_date_change_path(@production, @show, kind: "move")) %>
     <% end %>
   </div>
+  <% if @show.space_rental_id && (contract = show_contract(@show)) %>
+    <p class="text-sm text-gray-600" data-show-contract-time>This date is under the contract with <%= contract.contractor_name %>, so moving it changes the booking too.</p>
+  <% end %>
 <% end %>
 
 <%= render layout: "manage/shows/edit/card", locals: { title: "For the cast" } do %>

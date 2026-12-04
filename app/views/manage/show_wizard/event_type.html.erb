@@ -3,11 +3,10 @@
   <p class="text-gray-600 mb-6">Choose the type of event you're scheduling.</p>
 
   <%= form_with url: manage_shows_wizard_save_event_type_path(@production), method: :post, local: true do |form| %>
-    <%= render "shared/radio_card_grid",
+    <%= render "shared/radio_pills",
           name: "event_type",
           options: EventTypes.for_cards,
           selected: @wizard_state[:event_type],
-          columns: 2,
           required: true %>
 
     <div class="mt-8 flex justify-end">

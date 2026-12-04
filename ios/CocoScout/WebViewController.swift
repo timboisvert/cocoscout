@@ -1,4 +1,5 @@
 import HotwireNative
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -171,10 +172,32 @@ final class WebViewController: HotwireWebViewController {
         SectionButton.clear(from: webView.scrollView, keeping: self)
     }
 
+    // MARK: When the page can't load (PageFailureScreen)
+
+    /// Hotwire adds its failure screen as a child of the page that failed,
+    /// and only takes it away from its own Try again. A page can fail a
+    /// second time without that (it's visited again when it comes back in
+    /// front), so the one before goes first: never two, one over the other.
+    override func addChild(_ child: UIViewController) {
+        if child is UIHostingController<AnyView> { removeFailureScreens() }
+        super.addChild(child)
+    }
+
+    /// And a page that has rendered has nothing to say sorry for: one that
+    /// loaded on coming back in front would otherwise stay covered.
+    private func removeFailureScreens() {
+        var count: Int
+        repeat {
+            count = children.count
+            removeErrorViewController()
+        } while children.count < count
+    }
+
     /// Hotwire puts the page's <title> in navigationItem.title once it renders;
     /// show it in the left-hand label instead.
     override func visitableDidRender() {
         super.visitableDidRender()
+        removeFailureScreens()
         // A page can turn out to be sign-in after a redirect (/my, signed out).
         if navigationController?.topViewController === self {
             navigationController?.setNavigationBarHidden(hidesBar, animated: false)

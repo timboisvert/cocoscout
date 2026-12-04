@@ -194,7 +194,7 @@ module ContractDateTerms
   # back) with each date's own fee on a per-event deal. A $0 date has no
   # payment; one upfront payment for every date adds the dates up.
   def billed_draft_payments
-    apply_date_terms_to_draft_payments(draft_payments)
+    apply_payment_plan_to_draft_payments(apply_date_terms_to_draft_payments(draft_payments))
   end
 
   # What the dates with their own rate will be charged (Tim, 2026-11-23: the
@@ -204,8 +204,18 @@ module ContractDateTerms
   # never had them. Shaped like draft payments, one per date, with the
   # date's own price from Review the dates; a $0 date bills nothing, as at
   # signing. "settlement" is "payout_deduction" when it comes out of what we
-  # pay them.
+  # pay them. The dates paid ahead in the deal's payments (ContractPaymentPlan)
+  # aren't charged on their own: #draft_prepaid_charges.
   def draft_event_rate_charges
+    all_draft_event_rate_charges.reject { |c| c["settlement"] == ContractPaymentPlan::PREPAID }
+  end
+
+  # The rated dates' charges that are paid ahead, inside the plan's payments.
+  def draft_prepaid_charges
+    all_draft_event_rate_charges.select { |c| c["settlement"] == ContractPaymentPlan::PREPAID }
+  end
+
+  def all_draft_event_rate_charges
     draft_bookings.filter_map do |booking|
       event_type = booking["event_type"].presence || default_event_type
       rate = event_rate_for_type(event_type)
@@ -225,9 +235,13 @@ module ContractDateTerms
 
       direction = rate["direction"].presence || "incoming"
       deducted = direction == "incoming" && rate["settlement"] == "payout_deduction" && can_net_services_from_payout?
+      settlement = if rate_prepaid?(rate) then ContractPaymentPlan::PREPAID
+      elsif deducted then "payout_deduction"
+      else "direct"
+      end
       { "description" => "#{EventTypes.labels[event_type] || event_type.to_s.titleize} — #{starts_at.strftime('%b %-d, %Y')}",
         "amount" => amount, "due_date" => starts_at.to_date.iso8601, "direction" => direction,
-        "settlement" => deducted ? "payout_deduction" : "direct", "event_rate" => true }
+        "settlement" => settlement, "event_rate" => true }
     end.sort_by { |c| c["due_date"] }
   end
 
@@ -274,7 +288,8 @@ module ContractDateTerms
     count ||= draft_bookings.size
     upfront = draft_payment_config["per_event_timing"] == "upfront"
     Array(payments).filter_map do |payment|
-      next payment if payment["extra"]
+      # A payment of the plan is a share of every date, never one date's fee.
+      next payment if payment["extra"] || payment["plan_part"]
 
       if upfront
         next payment unless payment["source"] == "Per event" && count.positive?

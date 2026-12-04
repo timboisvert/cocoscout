@@ -378,7 +378,7 @@ module Manage
 
     def listing_params
       permitted = params.require(:ticket_listing).permit(
-        :title, :tagline, :description, :on_sale_at, :off_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
+        :title, :on_sale_at, :off_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
         :door_note, :age_note, :accessibility_note, :sell_products,
         ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at _destroy]
       )
@@ -394,7 +394,7 @@ module Manage
       raw = params[:ticket_listing]
       permitted.merge!(fee_mode: nil, cash_tax: nil, price_display: nil) if raw[:own_fees] == "0"
       permitted.merge!(max_per_order: nil, low_stock_threshold: nil) if raw[:own_orders] == "0"
-      permitted.merge!(title: nil, tagline: nil, description: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
+      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
       if raw[:own_colors] == "0"
         permitted.merge!(HasPageColors.attributes_from(nil))
       elsif raw[:page_colors]

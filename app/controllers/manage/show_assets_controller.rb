@@ -29,8 +29,6 @@ module Manage
     # the date goes back to the production's.
     def save_text
       return redirect_to(tab_path, alert: "#{@spec.name} is an image.", status: :see_other) unless @spec.text?
-      return redirect_to(tab_path, alert: "This #{event_word} can't have its own #{@item.noun}.", status: :see_other) unless @item.overridable?
-
       assets.store_text!(@spec, params[:text], user: Current.user)
       if assets.item(@spec).own?
         redirect_to tab_path, notice: "This #{event_word} has its own #{@item.noun}.", status: :see_other
@@ -77,7 +75,7 @@ module Manage
       end
     end
 
-    def tab_path = manage_edit_show_path(@production, @show, tab: ProductionsHelper::SHOW_VISUAL_ASSETS_TAB)
+    def tab_path = manage_edit_show_path(@production, @show, tab: helpers.show_edit_tab(@show, :visual_assets))
 
     def set_production
       unless Current.organization

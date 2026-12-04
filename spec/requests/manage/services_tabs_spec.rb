@@ -38,7 +38,7 @@ RSpec.describe "Production and show Services tabs", type: :request do
       show = create(:show, production: production, date_and_time: 10.days.from_now.change(hour: 20))
       ShowServices.change!(show, security, needed: false)
       get edit_manage_production_path(production)
-      expect(response.body).to include("No Security", manage_edit_show_path(production, show, tab: 6))
+      expect(response.body).to include("No Security", manage_edit_show_path(production, show, tab: 7))
 
       patch update_services_manage_production_path(production), params: { needs: { security.id.to_s => { needed: "0", people: "1" } } }
       expect(production.production_service_needs.reload.map { |n| n.house_service.name }).to eq([ "Booth Tech" ])

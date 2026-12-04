@@ -1682,7 +1682,14 @@ module Manage
                                                :event_frequency, :recurrence_pattern, :recurrence_end_date, :recurrence_end_type, :recurrence_start_datetime, :recurrence_custom_end_date,
                                                :recurrence_edit_scope, :recurrence_group_id, :casting_enabled, :casting_source, :casting_mode, :is_online, :online_location_info,
                                                :public_profile_visible, :use_custom_roles, :call_time, :call_time_enabled, :attendance_enabled, :notes,
+                                               :tagline, :description,
                                                :tickets_override, :tickets_mode, :tickets_url)
+
+      # Basic Information's own tagline and description: a switch that is
+      # off sends its "0" and no words, and the date goes back to the
+      # production's.
+      permitted[:tagline] = nil if params[:show][:own_tagline] == "0"
+      permitted[:description] = nil if params[:show][:own_description] == "0"
 
       # The Tickets tab is Ticketing (Pro), the organization's managers': a
       # producer's save leaves where this date's tickets are alone.

@@ -211,13 +211,17 @@ RSpec.describe "Ticketing embed", type: :request do
 
     # A date's own art and words on the organization's website (Tim,
     # 2026-11-30: Andie changed one date's poster and the site never heard).
-    it "gives each coming date what it has of its own, and nulls where it wears the production's" do
+    # Each date reads the way it goes by: its own words and art where it has
+    # them, else the production's, with own naming which are its own (Tim,
+    # 2026-12-01: "whichever one is set at the deepest level").
+    it "gives each coming date the words and art it goes by, and says which are its own" do
       travel_to(Time.zone.local(2026, 12, 1, 12)) do
         org.update!(time_zone: "Central Time (US & Canada)")
         production.update!(tagline: "Kids who turn into animals", description: "Five teens.")
         special = create(:show, production: production, date_and_time: Time.find_zone("Central Time (US & Canada)").local(2026, 12, 20, 14), secondary_name: "White Christmas")
         special.poster.attach(fixture_file_upload("test_image.png", "image/png"))
-        own = TicketListing.create!(show: special, status: "on_sale", tagline: "  Sing along,   loudly ", description: "<div>Snow.</div><div>Songs.</div>")
+        special.update!(tagline: "  Sing along,   loudly ", description: "<div>Snow.</div><div>Songs.</div>")
+        own = TicketListing.create!(show: special, status: "on_sale")
         TicketListing.create!(show: create(:show, production: production, date_and_time: 30.days.from_now), status: "draft")
         TicketListing.create!(show: create(:show, production: production, date_and_time: 3.days.ago), status: "on_sale")
         TicketListing.create!(show: create(:show, production: production, date_and_time: 40.days.from_now, canceled: true), status: "on_sale")
@@ -225,9 +229,9 @@ RSpec.describe "Ticketing embed", type: :request do
         get tickets_embed_about_all_path(org: "starsandgarters")
         dates = response.parsed_body["shows"].sole["dates"]
         expect(dates.pluck("slug")).to eq([ listing.slug, own.slug ])
-        expect(dates.first).to include("title" => nil, "tagline" => nil, "description" => nil, "description_html" => nil, "poster_url" => nil)
+        expect(dates.first).to include("tagline" => "Kids who turn into animals", "description" => "Five teens.", "poster_url" => nil, "own" => [])
         expect(dates.last).to include("key" => "dec-20", "starts_at" => "2026-12-20T14:00:00-06:00", "title" => "White Christmas",
-                                      "tagline" => "Sing along, loudly")
+                                      "tagline" => "Sing along, loudly", "own" => %w[title tagline description poster])
         expect(dates.last["description"]).to include("Snow.", "Songs.")
         expect(dates.last["description_html"]).to include("<div>Snow.</div>")
         expect(dates.last["poster_url"]).to include("/rails/active_storage/representations/")

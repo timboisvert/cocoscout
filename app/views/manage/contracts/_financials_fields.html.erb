@@ -21,7 +21,14 @@
 <% booking_dates = bookings.map { |b| b["starts_at"] }.compact.sort %>
 <%# Each booking's date and event type, so the deal can leave out the kinds of
     event that carry their own rate (see "Other events on this contract"). %>
-<% booking_types = bookings.filter_map { |b| [ b["starts_at"], b["event_type"].presence || "show" ] if b["starts_at"] }.sort_by(&:first) %>
+<%# With each one's hours and, on a draft, the date's own price (Review the
+    dates), so a deal paid in a few payments can add up what they split. %>
+<% booking_types = bookings.filter_map do |b|
+     next unless b["starts_at"]
+     hours = (contract.event_rate_hours(b) rescue nil)
+     own = contract.status_draft? ? contract.date_terms_for_booking(b["starts_at"]).slice("amount", "total") : {}
+     [ b["starts_at"], b["event_type"].presence || "show", hours, own ]
+   end.sort_by(&:first) %>
 <div id="payments-app" data-controller="contract-payments"
      data-contract-payments-existing-value="<%= existing_payments.to_json %>"
      data-contract-payments-existing-structure-value="<%= existing_payment_structure %>"
@@ -253,13 +260,29 @@
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1.5">When is it paid?</label>
         <%= render "manage/contract_wizard/choice_cards",
-              name: "per_event_timing_choice", target: "perEventTiming", columns: 2,
+              name: "per_event_timing_choice", target: "perEventTiming", columns: 3,
               selected: existing_payment_config["per_event_timing"].presence || "per_event",
               action: "change->contract-payments#toggleUpfrontPayment",
               options: [
                 { value: "per_event", title: "Event by event", help: "One payment for each date." },
-                { value: "upfront", title: "All of it upfront", help: "A single payment covering the whole run." }
+                { value: "upfront", title: "All of it upfront", help: "A single payment covering the whole run." },
+                { value: "installments", title: "In a few payments", help: "On the dates you choose, each a share of the total." }
               ] %>
+      </div>
+
+      <%# In a few payments: a percent and a due date each (ContractPaymentPlan).
+          The rows are drawn by the controller; the last takes whatever is left. %>
+      <div data-contract-payments-target="perEventPlanConfig" class="hidden pl-6 border-l-2 border-pink-200 space-y-3">
+        <div data-contract-payments-target="perEventPlanRows" class="space-y-2"></div>
+        <p data-contract-payments-target="perEventPlanError" class="hidden text-sm text-red-600"></p>
+        <%= render "shared/button", text: "Add a payment", variant: "secondary", size: "small",
+              icon: "plus", type: :button,
+              data: { action: "click->contract-payments#addPlanRow" } %>
+        <p class="text-xs text-gray-500">
+          Each payment is its share of everything the dates come to:
+          <span data-contract-payments-target="perEventPlanTotal" class="font-semibold text-pink-600">$0.00</span>.
+          The last payment takes whatever is left, so they always add up. A date added or removed later changes the payments still to be made.
+        </p>
       </div>
 
       <%# Upfront payment details %>
@@ -437,7 +460,7 @@
   <%# Non-ticketed events on the same contract (rehearsals, meetings): part of
       the deal above, or their own rate — "they pay us $50 each rehearsal",
       taken out of their ticket share. Contract#normalize_event_rates saves it. %>
-  <% other_types = booking_types.map(&:last).uniq & EventTypes.non_revenue_event_types %>
+  <% other_types = booking_types.map { |_, type| type }.uniq & EventTypes.non_revenue_event_types %>
   <% if other_types.any? %>
     <% rates_by_type = Array(existing_payment_config["event_rates"]).index_by { |r| r["event_type"] } %>
     <% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
@@ -473,20 +496,26 @@
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-gray-700 mb-1">Amount</label>
-                  <input type="text" inputmode="decimal" name="event_rates[<%= type %>][amount]" value="<%= rate && format("%.2f", rate["amount"].to_f) %>" placeholder="50.00" class="<%= input_class %>">
+                  <input type="text" inputmode="decimal" name="event_rates[<%= type %>][amount]" value="<%= rate && format("%.2f", rate["amount"].to_f) %>" placeholder="50.00" class="<%= input_class %>"
+                         data-event-rate-amount data-action="input->contract-payments#onEventRatesChange">
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-gray-700 mb-1">Per</label>
-                  <select name="event_rates[<%= type %>][unit]" class="<%= input_class %>">
+                  <select name="event_rates[<%= type %>][unit]" class="<%= input_class %>" data-event-rate-unit data-action="change->contract-payments#onEventRatesChange">
                     <option value="per_event" <%= "selected" unless rate&.dig("unit") == "hourly" %>><%= label.downcase %></option>
                     <option value="hourly" <%= "selected" if rate&.dig("unit") == "hourly" %>>hour</option>
                   </select>
                 </div>
               </div>
               <div data-event-rate-settlement class="<%= "hidden" if rate&.dig("direction") == "outgoing" %> grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <% [ [ "payout_deduction", "Take it out of their ticket share", "Netted from what we pay them — no separate bill." ], [ "direct", "Bill it directly", "Its own payment on each #{label.downcase}'s date." ] ].each do |value, title, help| %>
-                  <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
-                    <input type="radio" name="event_rates[<%= type %>][settlement]" value="<%= value %>" <%= "checked" if (rate&.dig("settlement") || "payout_deduction") == value %> class="mt-0.5 accent-pink-500">
+                <%# "prepaid" is offered while the deal above is per event, paid
+                    in a few payments (the controller shows and hides it). %>
+                <% [ [ "payout_deduction", "Take it out of their ticket share", "Netted from what we pay them — no separate bill." ],
+                     [ "direct", "Bill it directly", "Its own payment on each #{label.downcase}'s date." ],
+                     [ "prepaid", "Pay it ahead with the events", "Added to the payments set above — nothing is billed on each #{label.downcase}'s date." ] ].each do |value, title, help| %>
+                  <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors" <%= "data-event-rate-prepaid" if value == "prepaid" %>>
+                    <input type="radio" name="event_rates[<%= type %>][settlement]" value="<%= value %>" <%= "checked" if (rate&.dig("settlement") || "payout_deduction") == value %> class="mt-0.5 accent-pink-500"
+                           data-action="change->contract-payments#onEventRatesChange">
                     <span><span class="block text-sm font-medium text-gray-900"><%= title %></span><span class="block text-xs text-gray-500"><%= help %></span></span>
                   </label>
                 <% end %>

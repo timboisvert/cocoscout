@@ -1,0 +1,25 @@
+<%# Casting: whether this event is cast and how. A section of its own, under
+    People, as a production's Casting is (it shared a page with the public
+    listing until 2026-12-01). Locals: form, input_class. %>
+<% kind = @show.event_type.titleize.downcase %>
+<%= render layout: "manage/shows/edit/card", locals: { title: "Casting" } do %>
+  <div class="flex items-start justify-between gap-4">
+    <div>
+      <div class="text-sm font-medium text-gray-900">Cast this <%= kind %></div>
+      <div class="text-xs text-gray-600 mt-0.5">On, you can assign people to its roles. <%= @production.castable? ? (@production.casts_people? ? @production.casting_dates_words : "We don't cast people in #{@production.name}, so its dates start with casting off.") : "Shows, classes, and workshops start on; rehearsals and meetings start off." %></div>
+    </div>
+    <%= render "shared/toggle_switch", form: form, field: :casting_enabled %>
+  </div>
+
+  <div class="pt-4 border-t border-gray-100">
+    <%= form.label :casting_mode, "Casting style", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+    <%= form.select :casting_mode,
+          options_for_select([
+            [ "Same as the production (#{@production.act_based? ? 'acts' : 'roles'})", "" ],
+            [ "Roles", "role_based" ],
+            [ "Acts", "act_based" ]
+          ], @show.casting_mode.to_s),
+          {}, { class: input_class } %>
+    <p class="text-xs text-gray-500 mt-1"><%= @production.name %> casts by <%= @production.act_based? ? "acts" : "roles" %>. A different style here changes how this <%= kind %>'s casting looks and how per-act pay counts acts; assignments are kept.</p>
+  </div>
+<% end %>

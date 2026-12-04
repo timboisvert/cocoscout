@@ -1,14 +1,14 @@
-<%# Basic Information: what kind of event it is, its name, and notes for
-    the people in it. The type mirrors the wizard's Type step.
+<%# Basic Information: what kind of event it is, its name, its own tagline
+    and description, and notes for the people in it. The type mirrors the
+    wizard's Type step.
     Locals: form, input_class. %>
 <%= render layout: "manage/shows/edit/card", locals: { title: "Event details" } do %>
   <div>
     <p class="block text-sm font-medium text-gray-700 mb-2">Type</p>
-    <%= render "shared/radio_card_grid",
+    <%= render "shared/radio_pills",
           name: "show[event_type]",
           options: EventTypes.for_cards,
           selected: @show.event_type,
-          columns: 3,
           action: "change->location-modal#updateEventType" %>
   </div>
 
@@ -19,6 +19,51 @@
     <%= form.text_field :secondary_name, value: @show.display_name,
           class: "#{input_class} #{'!border-pink-500' if @show.errors[:secondary_name].any?}" %>
     <p class="text-xs text-gray-500 mt-1">We suggest one from the production and the type. Change it to anything, like "Opening Night" or "Special Guest Performance".</p>
+  </div>
+<% end %>
+
+<%# This date's own tagline and description (Show#tagline, Show#description),
+    under its name as a production's are, each with the one override control
+    (manage/ticketing/own_switch). Off, the field is disabled and sends
+    nothing, and the switch's "0" puts the date back on the production's
+    words when the page is saved. Visual Assets edits the same two. %>
+<%
+  production_basics = edit_manage_production_path(@production, tab: production_edit_tab(@production, :basic))
+  inherited_description = ShowAssets.new(@show).then { |assets| (spec = assets.builtin("description")) ? assets.inherited_text(spec) : nil }
+  contract = show_contract(@show)
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-show-words="tagline">
+  <%= render "manage/ticketing/own_switch", title: "Tagline", what: "tagline", follows: @production.name, settings_path: production_basics,
+        intro: "The one line under the name.", only: "this date", name: "show[own_tagline]", id: "show_own_tagline", checked: @show.tagline.present? %>
+  <fieldset <%= "disabled" unless @show.tagline.present? %> data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50">
+    <%= form.label :tagline, "This date's own tagline", class: "sr-only" %>
+    <%= form.text_field :tagline, maxlength: 150, placeholder: @production.tagline.presence, class: input_class %>
+  </fieldset>
+</div>
+
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-show-words="description">
+  <%= render "manage/ticketing/own_switch", title: "Description", what: "description", follows: @production.name, settings_path: production_basics,
+        intro: "What people read about this date: on its ticket page, and wherever your own website shows it.", only: "this date",
+        name: "show[own_description]", id: "show_own_description", checked: @show.description.present? %>
+  <fieldset <%= "disabled" unless @show.description.present? %> data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50 disabled:pointer-events-none">
+    <%= form.label :description, "This date's own description", class: "sr-only" %>
+    <div data-controller="no-attachments">
+      <%= form.rich_text_area :description, placeholder: inherited_description.to_s.truncate(200), class: "w-full min-h-[150px]" %>
+    </div>
+  </fieldset>
+</div>
+
+<% if contract %>
+  <%# A date under a contract: the production's own name and words are the
+      contract's, as its Basic Information says. This date's own are set here. %>
+  <div class="rounded-lg border border-gray-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-show-contract-note>
+    <p class="text-sm text-gray-600">
+      <%= possessive(@production.name) %> own name, tagline, and description change through the contract with <%= contract.contractor_name %>.
+      What you set here is for this date only.
+    </p>
+    <% if can_amend_production_basics?(@production) && (basics = production_basics_contract(@production)) %>
+      <%= render "shared/button", text: "Change in the contract", variant: "secondary", size: "small", icon: "pencil", path: amend_basics_manage_contract_path(basics) %>
+    <% end %>
   </div>
 <% end %>
 

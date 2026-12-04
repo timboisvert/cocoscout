@@ -3,6 +3,7 @@ package com.cocoscout.app.signin
 import android.content.Context
 import android.webkit.CookieManager
 import com.cocoscout.app.AppConfig
+import com.cocoscout.app.offline.Connectivity
 import dev.hotwire.core.config.Hotwire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,7 +65,12 @@ object SignInClient {
     private suspend fun send(context: Context, step: String, body: String?): SignInReply {
         val text = request(context, "/app/sign_in/$step", body)
         return text?.let { runCatching { json.decodeFromString(SignInReply.serializer(), it) }.getOrNull() }
-            ?: SignInReply(status = "error", error = "network", message = "CocoScout couldn't be reached. Check your connection and try again.")
+            // With no connection at all, say so (as offline/PageFailureScreen does for a page).
+            ?: SignInReply(status = "error", error = "network", message = if (Connectivity.online.value) {
+                "CocoScout couldn't be reached. Check your connection and try again."
+            } else {
+                "Your phone is offline. Connect to the internet and try again."
+            })
     }
 
     private suspend fun request(context: Context, path: String, body: String?): String? = withContext(Dispatchers.IO) {

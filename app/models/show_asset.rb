@@ -7,7 +7,7 @@
 # show's own attachments), and their row only remembers who added them and
 # when, as a ProductionAsset does for a production. For every other item it
 # holds the file or the words itself. The Show description and the Tagline
-# are the date's ticket listing's, and have no row.
+# are the show's own description and tagline, and have no row.
 class ShowAsset < ApplicationRecord
   include HierarchicalStorageKey
 
