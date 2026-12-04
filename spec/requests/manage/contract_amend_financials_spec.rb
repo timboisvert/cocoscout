@@ -47,6 +47,18 @@ RSpec.describe "Manage::Contracts amend financials & conflicts", type: :request 
       expect(amend["payments"].first["direction"]).to eq("incoming") # they sell → they owe us
     end
 
+    # A per-event fee goes the way its own question says, not the flat fee's
+    # (Tim, 2026-12-03).
+    it "stages a per-event deal we pay them for as payments going out" do
+      post save_amend_payments_manage_contract_path(contract), params: {
+        payment_structure: "per_event",
+        payment_config: { "per_event_amount" => "100", "per_event_direction" => "outgoing", "flat_fee_direction" => "incoming" }.to_json,
+        payments: [ { "description" => "Nov 5 event", "amount" => 100, "direction" => "incoming", "due_date" => "2026-11-05" } ].to_json
+      }
+
+      expect(contract.reload.amend_data["payments"].map { |p| p["direction"] }).to eq([ "outgoing" ])
+    end
+
     it "reconciles payments on apply, preserving paid ones and replacing pending" do
       paid = create(:contract_payment, :paid, contract: contract, description: "Deposit", amount: 200, direction: "incoming")
       create(:contract_payment, contract: contract, description: "Old pending", amount: 500, direction: "incoming", status: "pending")

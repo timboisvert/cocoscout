@@ -1595,6 +1595,9 @@ module Manage
       when "revenue_minus_fee"
         "outgoing"
       else
+        # A per-event fee has its own answer, not the flat fee's.
+        return config["per_event_direction"] == "outgoing" ? "outgoing" : "incoming" if structure == "per_event"
+
         dir = config["flat_fee_direction"]
         %w[incoming outgoing].include?(dir) ? dir : "incoming"
       end

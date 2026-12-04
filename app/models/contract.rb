@@ -2450,7 +2450,10 @@ class Contract < ApplicationRecord
   # pay them their share (outgoing); they sell, so they pay us ours (incoming).
   # Ticket-revenue-minus-fee is always us selling and handing back the remainder.
   # A flat fee is independent of ticketing — a rental where we still sell the
-  # tickets is money coming IN — so it uses its own stated direction.
+  # tickets is money coming IN — so it uses its own stated direction. So does
+  # a per-event fee, which has its own answer: it used to take the flat
+  # fee's, which the form sends with every deal, so "We pay them" per event
+  # made payments they owed us (found 2026-12-03).
   def settlement_direction
     case settlement_basis
     when "revenue_share"
@@ -2458,6 +2461,8 @@ class Contract < ApplicationRecord
     when "revenue_minus_fee"
       "outgoing"
     else
+      return per_event_direction if per_event_deal?
+
       dir = draft_payment_config["flat_fee_direction"]
       dir.in?(%w[incoming outgoing]) ? dir : "incoming"
     end

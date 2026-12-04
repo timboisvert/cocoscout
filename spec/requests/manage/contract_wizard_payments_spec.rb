@@ -87,6 +87,27 @@ RSpec.describe "Manage::ContractWizard payments (v2 direction)", type: :request 
     expect(contract.draft_payments.map { |p| p["direction"] }).to all(eq("incoming"))
   end
 
+  # A per-event deal has its own "Which way does the money go?". Its
+  # payments used to take the flat fee's answer instead, which the form
+  # sends along with every deal (Tim, 2026-12-03).
+  it "Per event, we pay them → outgoing, whatever the flat fee's answer says" do
+    save_payments(structure: "per_event",
+                  config: { "per_event_amount" => "100", "per_event_direction" => "outgoing", "flat_fee_direction" => "incoming" },
+                  payments: [ { "amount" => 100, "direction" => "incoming" } ])
+    expect(contract.draft_payment_config["settlement_basis"]).to eq("flat")
+    expect(contract.settlement_direction).to eq("outgoing")
+    expect(contract.draft_payments.map { |p| p["direction"] }).to all(eq("outgoing"))
+  end
+
+  it "Per event, they pay us → incoming, even when the flat fee's answer was we pay them or tickets minus our fee" do
+    %w[outgoing ticket_revenue_minus_fee].each do |flat|
+      save_payments(structure: "per_event",
+                    config: { "per_event_amount" => "100", "per_event_direction" => "incoming", "flat_fee_direction" => flat },
+                    payments: [ { "amount" => 100, "direction" => "outgoing" } ])
+      expect(contract.draft_payments.map { |p| p["direction"] }).to all(eq("incoming"))
+    end
+  end
+
   # Per event, paid in a few payments, the rehearsals paid ahead in them
   # (ContractPaymentPlan; Tim, 2026-12-03).
   describe "per event, in a few payments" do
