@@ -9,6 +9,7 @@ import com.cocoscout.app.bridge.PushComponent
 import com.cocoscout.app.bridge.SectionsComponent
 import com.cocoscout.app.bridge.TapToPayComponent
 import com.cocoscout.app.door.TapToPaySetup
+import com.cocoscout.app.offline.Connectivity
 import com.cocoscout.app.push.Notifications
 import com.cocoscout.app.routing.OpenAsDocumentRouteDecisionHandler
 import com.cocoscout.app.routing.OpenInBrowserRouteDecisionHandler
@@ -78,6 +79,9 @@ class CocoScoutApplication : Application() {
                 remoteFileUrl = AppConfig.pathConfigurationUrl
             )
         )
+
+        // Whether the phone is online, for a page that can't load (offline/PageFailureScreen).
+        Connectivity.start(this)
 
         AppShell.start(this)
     }

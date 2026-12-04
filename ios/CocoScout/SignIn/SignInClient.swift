@@ -82,9 +82,13 @@ enum SignInClient {
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             return try decoder.decode(SignInReply.self, from: data)
         } catch {
+            // With no connection at all, say so (as PageFailureScreen does for a page).
+            let message = Connectivity.shared.isOnline
+                ? "CocoScout couldn't be reached. Check your connection and try again."
+                : "Your iPhone is offline. Connect to the internet and try again."
             return SignInReply(status: "error", step: nil, email: nil, notice: nil, codeLifetime: nil, provider: nil,
                                firstName: nil, lastName: nil, superadmin: nil, landing: nil, error: "network",
-                               message: "CocoScout couldn't be reached. Check your connection and try again.", nonce: nil)
+                               message: message, nonce: nil)
         }
     }
 }
