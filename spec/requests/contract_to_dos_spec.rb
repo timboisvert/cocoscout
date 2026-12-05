@@ -91,6 +91,22 @@ RSpec.describe "Contract to-dos", type: :request do
     expect(response.body).to include(%(data-to-do="assets"), my_contract_assets_path(contract))
   end
 
+  it "asks for ticket sales only once a date they sell tickets for has happened" do
+    contract.update!(draft_data: { "payment_structure" => "revenue_share",
+                                   "payment_config" => { "who_sells_tickets" => "contractor", "revenue_our_share" => "50", "revenue_their_share" => "50" } })
+    expect(contract.reload.pending_sales_report?).to be(true)
+    # The only date is a month away: nothing to report yet.
+    expect(to_dos).to be_empty
+
+    show.update_columns(date_and_time: 2.days.ago)
+    item = to_dos.sole
+    expect(item).to have_attributes(kind: :report_sales, words: "Report ticket sales for It Left The Group Chat")
+    expect(item.detail).to include("Not reported yet: #{2.days.ago.strftime('%b %-d')}.")
+
+    show.create_show_financials!(revenue_type: "ticket_sales", ticket_count: 10, ticket_revenue: 200, data_confirmed: true)
+    expect(to_dos).to be_empty
+  end
+
   it "names an amendment that is out for their signature" do
     contract.update!(signing_mode: :esign, signing_state: :out_for_signature, signing_token: SecureRandom.urlsafe_base64(24))
     expect(to_dos.sole).to have_attributes(kind: :sign, words: "Review and sign It Left The Group Chat", button: "Review and sign")

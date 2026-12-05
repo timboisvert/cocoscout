@@ -56,6 +56,17 @@ class ContractToDos
   def name_of(contract) = ContractsPage.title_for(contract)
   def money(value) = ActiveSupport::NumberHelper.number_to_currency(value)
 
+  # The dates a contractor who sells their own tickets has played and not
+  # reported sales for (Contract#pending_sales_report? counts the ones
+  # still to come too).
+  def unreported_dates(contract)
+    return [] unless contract.contractor_reports_sales?
+
+    contract.contract_shows.includes(:show_financials).order(:date_and_time).select do |show|
+      show.date_and_time && show.date_and_time < Time.current && !show.canceled && !show.show_financials&.data_confirmed?
+    end
+  end
+
   # "Rehearsal balance", without the date the line goes on to say.
   def payment_name(payment)
     name = payment.description.presence || "Payment"
@@ -86,9 +97,14 @@ class ContractToDos
                          button: "Review and sign", path: sign_contract_path(token: contract.signing_token), variant: "primary",
                          topic: "Contracts", tone: :pink)
       end
-      if contract.pending_sales_report?
+      # Only for dates that have happened: a night still to come has no
+      # sales to report yet.
+      unreported = unreported_dates(contract)
+      if unreported.any?
+        days = unreported.first(3).map { |show| show.date_and_time.strftime("%b %-d") }
+        days << "#{unreported.size - 3} more" if unreported.size > 3
         rows << Item.new(kind: :report_sales, contract: contract, words: "Report ticket sales for #{name}",
-                         detail: "You sell the tickets, and #{organization} settles up from what you report.",
+                         detail: "You sell the tickets, and #{organization} settles up from what you report. Not reported yet: #{days.to_sentence(two_words_connector: ' and ', last_word_connector: ', and ')}.",
                          button: "Report sales", path: my_report_contract_sales_path(contract), variant: "primary",
                          topic: "Contracts", tone: :pink)
       end
