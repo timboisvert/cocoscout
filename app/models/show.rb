@@ -296,6 +296,21 @@ class Show < ApplicationRecord
   # Scope to find upcoming shows (today or future)
   scope :upcoming, -> { where("date_and_time >= ?", Time.current.beginning_of_day) }
 
+  # Dates whose money is this organization's to enter. A date that follows
+  # another organization's contract (linked_show) is sold and settled by that
+  # organization, so it is left out, unless this organization sells its own
+  # tickets for the date or has entered numbers for it. Settle up and "Needs
+  # financials" read through this (Tim, 2026-12-04: The Holly Problem was
+  # told "1 day to settle up" for a date Stars & Garters sells).
+  scope :with_money_of_its_own, -> {
+    where("shows.linked_show_id IS NULL " \
+          "OR EXISTS (SELECT 1 FROM ticket_listings own_listings WHERE own_listings.show_id = shows.id) " \
+          "OR EXISTS (SELECT 1 FROM show_financials own_financials WHERE own_financials.show_id = shows.id)")
+  }
+
+  # The same question of one loaded show.
+  def money_of_its_own? = !follows_contract? || ticket_listing.present? || show_financials.present?
+
   # Check if this show is part of a recurring series
   def recurring?
     recurrence_group_id.present?

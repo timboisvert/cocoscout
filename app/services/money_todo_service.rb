@@ -61,6 +61,7 @@ class MoneyTodoService
         .where(canceled: false)
         .where("date_and_time <= ?", as_of)
         .where.not(production_id: Production.where(no_revenue: true).select(:id))
+        .with_money_of_its_own
         .left_joins(:show_financials)
         .where("show_financials.id IS NULL OR show_financials.data_confirmed = FALSE OR show_financials.data_confirmed IS NULL")
   end
@@ -136,6 +137,7 @@ class MoneyTodoService
     return false if show.production&.type_course?
     return false if show.canceled?
     return false if show.date_and_time > as_of
+    return false unless show.money_of_its_own?
 
     !show.show_financials&.data_confirmed?
   end
