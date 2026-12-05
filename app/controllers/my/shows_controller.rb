@@ -132,9 +132,14 @@ module My
       # Step 1d: the dates under a live contract one of the selected people is
       # on, as the contractor's person or a contract person
       # (docs/contract_people_plan.md): theirs by contract, not by casting.
+      # A contract that lives in an organization they can open has its
+      # dates there, in production mode, not here (Tim, 2026-11-30:
+      # "Nothing of the contract stays on My"), wherever production mode is
+      # (an app from before it keeps them here).
       @contract_show_ids = Set.new
+      off_my = NativeAppVersion.production_mode?(request.user_agent) ? ContractLanding.contract_ids_off_my(Current.user) : []
       if selected_person_ids.any?
-        Contract.for_people(selected_person_ids).where.not(status: %w[draft cancelled]).find_each do |contract|
+        Contract.for_people(selected_person_ids).where.not(status: %w[draft cancelled]).where.not(id: off_my).find_each do |contract|
           @contract_show_ids.merge(contract.contract_shows.merge(range).pluck(:id))
         end
         all_talent_pool_show_ids.merge(@contract_show_ids)

@@ -73,6 +73,7 @@ RSpec.describe ContractorMove, landing: false do
     production = Organization.find_by!(owner: solo[0]).productions.sole
 
     expect(result.viewers_added).to eq(1)
+    expect(described_class.run!.viewers_added).to eq(0)
     expect(ProductionPermission.find_by!(user: added_user, production: production).role).to eq("viewer")
     expect(production.organization.manageable_by?(added_user)).to be(false)
   end

@@ -148,6 +148,8 @@ class ContractConnections
     end
     # A list shared through this contract now belongs in their organization.
     SharedFollowersSyncJob.perform_later(organization_id: connection.linked_organization_id)
+    # The people on the contract read it, and see its dates, there.
+    ContractLanding.add_viewers!(connection.contract)
     connection
   end
 

@@ -9,19 +9,23 @@ module Manage
   # add what the other organization requires, and the thread. It is what
   # Contracts opens as on the Producer plan when a contract is connected
   # (Manage::PaidFeatureGate), so it sits outside the Pro module on
-  # purpose. For owners and managers.
+  # purpose. For owners and managers, and for a person on one of those
+  # contracts, who reads the ones they are on (Tim, 2026-12-04: a viewer
+  # reads the contract).
   class ContractsWithYouController < Manage::ManageController
     include ContractsPage
 
-    before_action :ensure_org_owner_or_manager
-
     def index
+      @manager = Current.user&.superadmin? || Current.organization&.manageable_by?(Current.user)
       scope = OpenSections.contracts_with(Current.organization)
-                          .where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
-                          .includes(:contractor, :production, :organization, :contract_payments,
-                                    { contract_documents: { file_attachment: :blob } },
-                                    space_rentals: [ :location, :location_space ])
-                          .order(created_at: :desc)
+      scope = scope.where(id: Contract.visible_to(Current.user).select(:id)) unless @manager
+      return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless @manager || scope.exists?
+
+      scope = scope.where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
+                   .includes(:contractor, :production, :organization, :contract_payments,
+                             { contract_documents: { file_attachment: :blob } },
+                             space_rentals: [ :location, :location_space ])
+                   .order(created_at: :desc)
       return redirect_to(manage_path) unless scope.exists?
 
       # The pages a card opens come back here (ContractsHome).

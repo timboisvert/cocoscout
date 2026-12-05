@@ -26,7 +26,7 @@
         <% end %>
       </div>
     </div>
-    <% if !local_assigns[:moved] && controller_path.start_with?("manage/") && Current.organization&.id == connection.linked_organization_id %>
+    <% if !local_assigns[:moved] && controller_path.start_with?("manage/") && Current.organization&.id == connection.linked_organization_id && Current.organization.manageable_by?(Current.user) %>
       <%# In the organization the contract lives in: its settings (Manage::ConnectionsController#show). %>
       <%= render "shared/button", text: "Dates, ticket sales, and payments", variant: "outline-pink", size: "small",
             classes: "flex-shrink-0", path: manage_connection_path(connection) %>

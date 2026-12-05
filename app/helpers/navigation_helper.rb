@@ -135,6 +135,11 @@ module NavigationHelper
         active: %w[directory people groups questionnaires].include?(controller_name) }
     ]
     free_items.select! { |item| item[:module].nil? || can_see.call(item[:module]) }
+    # A person on a contract that lives in this organization reads it here
+    # (Tim, 2026-12-04), though the Contracts section is the managers'.
+    if !pro_access && OpenSections.contracts_with(Current.organization).where(id: Contract.visible_to(Current.user).select(:id)).exists?
+      free_items << { label: "Contracts", path: manage_contracts_with_you_path, icon: "documents", active: controller_name == "contracts_with_you" }
+    end
 
     # The sections an organization starts things in on Pro. Each opens on
     # every plan (Manage::PaidFeatureGate); where each sits is decided below.

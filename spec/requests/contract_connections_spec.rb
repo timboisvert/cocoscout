@@ -495,10 +495,10 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       create(:contract_payment, contract: contract, show: contract_show, direction: "outgoing", amount: 250, description: "Their share")
       colleague = create(:user, password: password)
       colleague_person = create(:person, user: colleague, name: "Robin On The Contract")
+      # Added to the contract, they are in The Holly Problem as a viewer of
+      # its production (ContractLanding.add_viewers!), whose own level is the numbers.
       ContractPerson.create!(contract: contract, person: colleague_person)
-      # In The Holly Problem only as a production team viewer, whose own level is the numbers.
-      create(:organization_role, user: colleague, organization: theirs, company_role: "member")
-      ProductionPermission.create!(user: colleague, production: their_production, role: "viewer")
+      expect(ProductionPermission.find_by!(user: colleague, production: their_production).role).to eq("viewer")
       expect(LinkedTicketSales.level_for(colleague, followed)).to eq(:full)
 
       sign_in(colleague)
@@ -508,7 +508,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).to include("What the contract pays").and include("$250.00")
     end
 
-    it "moves the ticket numbers off My for someone who runs the organization, and leaves them for someone who doesn't" do
+    it "moves the ticket numbers off My for someone who runs the organization, and for a person on the contract" do
       listing = on_sale!
       sign_in(user)
       # Their only contract lives in The Holly Problem: My Contracts opens its Contracts.
@@ -528,16 +528,18 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       get my_contracts_path
       expect(response.body).to include("dates, ticket sales, and followers are in The Holly Problem now").and include("Open The Holly Problem")
 
-      # Someone on the contract who doesn't run The Holly Problem keeps the My views:
-      # the date's chip on My Contracts, and its Tickets page under the show.
+      # Someone on the contract who doesn't run The Holly Problem reads it
+      # there too, as a viewer (Tim, 2026-12-04): the date's chip opens the
+      # organization's sales page.
       colleague = create(:user, password: password)
       ContractPerson.create!(contract: contract, person: create(:person, user: colleague))
       get signout_path
       sign_in(colleague)
       get my_contracts_path
-      expect(response.body).to include(my_show_tickets_path(contract_show))
-      get my_show_tickets_path(contract_show)
-      expect(response).to have_http_status(:ok)
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
+      expect(response.body).not_to include(my_show_tickets_path(contract_show))
+      expect(response.body).to include(manage_production_sale_path(their_production, listing))
     end
 
     it "lets the contractor send the other organization's payments into the balance, and tells both sides where they go" do

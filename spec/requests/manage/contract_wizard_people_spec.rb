@@ -141,8 +141,10 @@ RSpec.describe "Contract wizard: People step", type: :request do
     expect(response).to redirect_to(my_contracts_path)
     sam = User.find_by(email_address: "sam@brightlights.org")
     expect(contract.contract_people.joins(:person).where(people: { user_id: sam.id })).to exist
-    expect(OrganizationRole.where(user: sam)).to be_empty
-    expect(ProductionPermission.where(user: sam)).to be_empty
+    # Never on the team of the organization that wrote the contract. In the
+    # contractor's own organization they are a viewer (ContractLanding.add_viewers!).
+    expect(OrganizationRole.where(user: sam, organization: contract.organization)).to be_empty
+    expect(ProductionPermission.where(user: sam, production: contract.organization.productions)).to be_empty
     expect(invitation.reload.accepted_at).to be_present
   end
 end

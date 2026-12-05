@@ -272,7 +272,9 @@ module Manage
       return if Current.user&.superadmin?
       return if Current.organization&.manageable_by?(Current.user)
 
-      redirect_to manage_path, notice: "You do not have permission to access that page."
+      # The same words the Pro sections use (Manage::PaidFeatureGate): a
+      # viewer was told two different things for the same reason.
+      redirect_to manage_path, notice: "That part of CocoScout is for your organization's managers."
     end
 
     # A link (an email, a push, a bookmark) brought someone from My into

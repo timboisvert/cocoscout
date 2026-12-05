@@ -63,13 +63,17 @@ class ContractorMove
     result.rows.each do |row|
       next if @hold_back.include?(row.contract.contractor_id)
 
+      # Connecting adds the contract's people as viewers itself
+      # (ContractConnections.connect!), so they are counted across the row.
+      viewers_before = ProductionPermission.where(role: "viewer").count
       if row.outcome.in?(%i[makes joins])
         before = Organization.count
         connection = ContractLanding.arrive!(row.contract.reload)
         result.organizations_made += Organization.count - before
         result.contracts_connected += 1 if connection&.connected?
       end
-      result.viewers_added += add_viewers!(row.contract)
+      ContractLanding.add_viewers!(row.contract)
+      result.viewers_added += ProductionPermission.where(role: "viewer").count - viewers_before
     rescue StandardError => e
       result.failures << "contract #{row.contract.id} (#{row.contractor_name}): #{e.class}: #{e.message}"
     end
@@ -83,26 +87,5 @@ class ContractorMove
   def contracts
     Contract.where(status: "active").where.not(contractor_id: nil)
             .includes(:organization, :production, contractor: { person: :user }).order(:created_at)
-  end
-
-  # The people the contractor added to the contract become viewers of the
-  # production its dates are in (Tim, 2026-11-30: "Viewers in the
-  # contractor's organization"). Someone with no sign-in can't be one yet.
-  def add_viewers!(contract)
-    connection = contract.connections.connected.includes(:linked_production).first
-    production = connection&.linked_production
-    return 0 unless production
-
-    added = 0
-    ContractPerson.where(contract_id: contract.id).includes(person: :user).find_each do |contract_person|
-      user = contract_person.person&.user
-      next if user.nil? || production.organization.manageable_by?(user)
-      next if ProductionPermission.exists?(user: user, production: production)
-
-      OrganizationRole.find_or_create_by!(user: user, organization: production.organization) { |role| role.company_role = "member" }
-      ProductionPermission.create!(user: user, production: production, role: "viewer")
-      added += 1
-    end
-    added
   end
 end

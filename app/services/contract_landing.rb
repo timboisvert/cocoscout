@@ -150,20 +150,65 @@ class ContractLanding
             .order(:created_at).detect { |contract| ContractConnections.can_request?(user, contract) }
   end
 
+  # The people the contractor added to the contract become viewers of the
+  # production its dates are in (Tim, 2026-11-30: "Viewers in the
+  # contractor's organization"), so they read the contract and see its
+  # dates there, not on My. Someone with no sign-in can't be one yet. Run
+  # when a contract connects, when a person is added to one, and by the
+  # pass that moved the existing contractors. Only adds. Returns how many.
+  def self.add_viewers!(contract)
+    connection = contract.connections.connected.includes(:linked_production).first
+    production = connection&.linked_production
+    return 0 unless production
+
+    added = 0
+    ContractPerson.where(contract_id: contract.id).includes(person: :user).find_each do |contract_person|
+      user = contract_person.person&.user
+      next if user.nil? || production.organization.manageable_by?(user)
+      next if ProductionPermission.exists?(user: user, production: production)
+
+      OrganizationRole.find_or_create_by!(user: user, organization: production.organization) { |role| role.company_role = "member" }
+      ProductionPermission.create!(user: user, production: production, role: "viewer")
+      added += 1
+    end
+    added
+  end
+
+  # The organizations where this person can read a contract that lives
+  # there: the ones they run, and the ones they were made a viewer in as a
+  # person on a contract (add_viewers!).
+  def self.readable_organization_ids(user)
+    return [] unless user
+
+    ContractConnections.managed_organization_ids(user) | OrganizationRole.where(user_id: user.id).pluck(:organization_id)
+  end
+
+  # The contracts of theirs that live in an organization they can open:
+  # nothing of these stays on My (their card, their dates).
+  def self.contract_ids_off_my(user)
+    return [] unless user
+
+    readable = readable_organization_ids(user)
+    return [] if readable.empty?
+
+    ContractConnection.where(contract_id: Contract.visible_to(user).select(:id), linked_organization_id: readable, status: %w[connected placed])
+                      .pluck(:contract_id).uniq
+  end
+
   # The organization to open in place of My Contracts: every contract this
-  # person would see there lives in an organization they run (Tim,
-  # 2026-11-30: "Nothing of the contract stays on My"). Returns the one
-  # holding the contract that arrived last, or nil while any contract of
-  # theirs lives nowhere, or in an organization they don't run (a person
-  # added to someone else's contract).
+  # person would see there lives in an organization they can open (Tim,
+  # 2026-11-30: "Nothing of the contract stays on My"): one they run, or
+  # one they are a viewer in as a person on the contract (Tim, 2026-12-04:
+  # a viewer reads the contract). Returns the one holding the contract that
+  # arrived last, or nil while any contract of theirs lives nowhere.
   def self.home_for(user)
     return nil unless user
 
     contract_ids = Contract.visible_to(user).where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'").pluck(:id)
-    managed = ContractConnections.managed_organization_ids(user)
-    return nil if contract_ids.empty? || managed.empty?
+    readable = readable_organization_ids(user)
+    return nil if contract_ids.empty? || readable.empty?
 
-    living = ContractConnection.where(contract_id: contract_ids, linked_organization_id: managed, status: %w[connected placed])
+    living = ContractConnection.where(contract_id: contract_ids, linked_organization_id: readable, status: %w[connected placed])
                                .order(created_at: :desc).pluck(:contract_id, :linked_organization_id)
     return nil unless living.map(&:first).uniq.size == contract_ids.size
 
