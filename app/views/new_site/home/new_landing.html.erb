@@ -1,0 +1,13 @@
+<% content_for :title, "CocoScout: the platform for live entertainment production" %>
+
+<%# The home page. Its headline rolls through every audience CocoScout is
+    for; the page under it stays the same whichever one is up. %>
+<div class="min-h-screen bg-[#f9f9f7]">
+  <%= render "shared/marketing/header" %>
+
+  <main class="flex flex-col min-w-full">
+    <%= render "home/platform_page", view: MarketingAudiences::GENERAL, rolling: true %>
+  </main>
+
+  <%= render "shared/marketing/footer" %>
+</div>

@@ -1,0 +1,49 @@
+<%# Improv troupes: a five-person troupe that runs itself. The poll for
+    who can do a date, and what is coming up. Made-up troupe. %>
+<%
+  answers = [ [ "Nadia", true ], [ "Owen", true ], [ "Priya", true ], [ "Theo", false ], [ "Wes", true ] ]
+  coming = [
+    [ "Fri, Mar 14", "Our night at The Annex", "Our own show", "4 of 5 in" ],
+    [ "Sat, Mar 22", "Guest set, Second Story Theater", "They booked the troupe", "5 of 5 in" ],
+    [ "Apr 4 to 6", "Lakeside Improv Festival", "Applied", "Waiting to hear" ]
+  ]
+%>
+<div class="grid gap-4 lg:grid-cols-2">
+  <figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>A poll in the troupe's messages</span><span>4 of 5 in</span></figcaption>
+    <div class="p-6">
+      <p class="coustard-regular text-2xl text-slate-900 leading-tight">Who can do Friday the 14th at The Annex?</p>
+      <ul class="mt-4 divide-y divide-slate-100">
+        <% answers.each do |name, can| %>
+          <li class="py-3 flex items-center justify-between gap-4">
+            <span class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold" aria-hidden="true"><%= name[0] %></span>
+              <span class="font-bold text-slate-900"><%= name %></span>
+            </span>
+            <span class="rounded-full px-2.5 py-1 text-xs font-semibold <%= can ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600" %>"><%= can ? "I'm in" : "Can't make it" %></span>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  </figure>
+
+  <figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col">
+    <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Coming up</span><span>3 dates</span></figcaption>
+    <ul class="divide-y divide-slate-100">
+      <% coming.each do |date, what, kind, who| %>
+        <li class="px-6 py-4 flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-pink-600"><%= date %></p>
+            <p class="font-bold text-slate-900"><%= what %></p>
+            <p class="text-[15px] text-slate-600"><%= kind %></p>
+          </div>
+          <p class="text-sm font-semibold text-slate-700 whitespace-nowrap"><%= who %></p>
+        </li>
+      <% end %>
+    </ul>
+    <div class="mt-auto border-t border-slate-200 bg-slate-900 text-white grid grid-cols-2 divide-x divide-white/15">
+      <div class="px-5 py-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-300">Last show's ticket sales</p><p class="coustard-regular text-2xl">$340</p></div>
+      <div class="px-5 py-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-300">Split five ways</p><p class="coustard-regular text-2xl">$68 each</p></div>
+    </div>
+  </figure>
+</div>

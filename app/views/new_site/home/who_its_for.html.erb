@@ -1,0 +1,80 @@
+<% content_for :title, "Who CocoScout is for" %>
+
+<%# /who-its-for: every audience on one page, in two groups, each linking to
+    the page written for it (MarketingAudiences::GROUPS). The people in the
+    show have the block under the groups. %>
+<%
+  wrap = "max-w-7xl mx-auto px-4 sm:px-6"
+  eyebrow = "text-pink-600 font-bold text-sm uppercase tracking-wide mb-3"
+  h2 = "max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight"
+  more = "inline-flex py-2 font-semibold text-pink-600 underline hover:text-pink-700"
+%>
+<div class="min-h-screen bg-[#f9f9f7]">
+  <%= render "shared/marketing/header" %>
+
+  <main class="flex flex-col min-w-full">
+
+    <section class="w-full bg-white overflow-hidden border-b border-slate-200">
+      <div class="<%= wrap %> pt-14 sm:pt-20 lg:pt-24 flex flex-wrap items-end gap-x-12">
+        <div class="flex-[999_1_32rem] min-w-0 self-start pb-10 sm:pb-16">
+          <h1 class="coustard-regular text-slate-900 text-[clamp(2.125rem,5.5vw,5rem)] leading-[1.12] tracking-[-0.01em]">
+            If you run productions, CocoScout is for you.
+          </h1>
+          <p class="mt-5 sm:mt-8 max-w-3xl text-[clamp(1.1875rem,1.9vw,1.6875rem)] leading-[1.45] text-slate-600">
+            See how theaters, venues, touring companies, troupes, and independent producers use it.
+          </p>
+        </div>
+        <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
+              class: "block w-60 sm:w-72 max-w-[70%] h-auto mt-4" %>
+      </div>
+    </section>
+
+    <% MarketingAudiences::GROUPS.each_with_index do |group, index| %>
+      <section class="w-full border-b border-slate-200 <%= "bg-white" if index.odd? %>">
+        <div class="<%= wrap %> py-14 sm:py-20">
+          <p class="<%= eyebrow %>"><%= group[:eyebrow] %></p>
+          <h2 class="<%= h2 %>"><%= group[:heading] %></h2>
+
+          <div class="mt-10 grid gap-4 md:grid-cols-2">
+            <% group[:audiences].each do |slug, audience| %>
+              <article class="rounded-2xl border border-slate-200 <%= index.odd? ? "bg-[#f9f9f7]" : "bg-white" %> p-7 flex flex-col gap-2.5">
+                <h3 class="coustard-regular text-2xl sm:text-3xl text-slate-900 leading-tight"><%= audience[:name] %></h3>
+                <p class="text-slate-600 leading-relaxed"><%= audience[:line] %></p>
+                <ul class="mt-1.5 flex flex-wrap gap-2">
+                  <% audience[:leads].each do |lead| %>
+                    <li class="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900"><%= lead %></li>
+                  <% end %>
+                </ul>
+                <p class="mt-auto pt-1.5"><%= link_to "CocoScout for #{audience[:phrase]}", audience_page_path(slug), class: more %></p>
+              </article>
+            <% end %>
+          </div>
+        </div>
+      </section>
+    <% end %>
+
+    <section class="w-full border-b border-slate-200">
+      <div class="<%= wrap %> py-14 sm:py-20 grid gap-10 lg:grid-cols-2 lg:gap-16">
+        <div>
+          <p class="<%= eyebrow %>">Fit more than one, or none?</p>
+          <h2 class="<%= h2 %>">You get the whole platform either way.</h2>
+          <p class="mt-4 text-lg text-slate-600 leading-relaxed">Every account has every feature, whatever kind of production you run.</p>
+          <p class="mt-3"><%= link_to "See the whole platform", root_path(anchor: "platform"), class: more %></p>
+        </div>
+        <div>
+          <p class="<%= eyebrow %>">In the show, not running it?</p>
+          <h2 class="<%= h2 %>">Free forever for entertainers and staff.</h2>
+          <p class="mt-4 text-lg text-slate-600 leading-relaxed"><%= MarketingAudiences.page("entertainers")[:line] %></p>
+          <p class="mt-3"><%= link_to "CocoScout for entertainers", performers_path, class: more %></p>
+        </div>
+      </div>
+    </section>
+
+    <%= render "home/closing_band", heading: "Start running your production today.",
+          body: "Free to start. No credit card. Set up your first show in minutes.",
+          second: [ "See pricing", pricing_path ] %>
+
+  </main>
+
+  <%= render "shared/marketing/footer" %>
+</div>

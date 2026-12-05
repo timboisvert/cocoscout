@@ -1,0 +1,68 @@
+<%# For Producers: built to work with everything else you use (plan:
+    ~/.claude/plans/cocoscout-api.md). Before the tiers. %>
+    <section id="developers" class="w-full py-14 sm:py-20 border-t border-slate-200 bg-white">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="grid lg:grid-cols-2 gap-10 items-end mb-10">
+          <div>
+            <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Connect your tools</p>
+            <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-4">Built to work with everything else you use.</h2>
+            <p class="text-lg text-slate-600 leading-relaxed">Sell from a checkout card on your own website, build on an open API, and use CocoScout from tools like Claude and ChatGPT. Every ticket sold through any of them is a real CocoScout ticket: it scans at check-in and your financials count it.</p>
+          </div>
+          <div class="lg:text-right">
+            <p class="text-sm text-slate-500 mb-3">The API reference is open to everyone. Read it before you sign up.</p>
+            <div class="flex flex-col sm:flex-row lg:justify-end gap-3">
+              <%= render "shared/button", text: "CocoScout for Developers", path: developers_path, variant: "primary", size: "large" %>
+              <%= render "shared/button", text: "API reference", path: developers_reference_path, variant: "outline", size: "large" %>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid gap-5 lg:grid-cols-3">
+          <div class="rounded-2xl border border-slate-200 bg-[#f9f9f7] p-6 flex flex-col">
+            <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1.5">Claude and ChatGPT</div>
+            <div class="font-bold text-slate-900 text-lg mb-1">Check on things in plain English.</div>
+            <p class="text-sm text-slate-600 leading-relaxed mb-5">Connect CocoScout to Claude, ChatGPT, or any tool that supports MCP. No code.</p>
+            <div class="mt-auto rounded-xl bg-white border border-slate-200 p-4 space-y-3 text-sm">
+              <div class="flex justify-end"><div class="rounded-2xl rounded-br-md bg-slate-900 text-white px-3 py-2">Which classes still have room?</div></div>
+              <div class="rounded-2xl rounded-bl-md bg-slate-100 px-3 py-2.5 leading-relaxed"><b>Sketch 101</b> (Jan 6) has 4 spots left. <b>Improv for Actors</b> (Jan 13) has 9. Musical Improv is full.</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 bg-[#f9f9f7] p-6 flex flex-col">
+            <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1.5">Your website</div>
+            <div class="font-bold text-slate-900 text-lg mb-1">Sell without sending anyone away.</div>
+            <p class="text-sm text-slate-600 leading-relaxed mb-5">Paste one line to put a ticket card on your page. Checkout opens right on top of your site.</p>
+            <div class="mt-auto rounded-xl bg-white border border-slate-200 p-4 text-sm space-y-2.5 shadow-sm">
+              <div><div class="font-bold text-slate-900">Fri, Dec 5 · 8:00 PM</div><div class="text-xs text-slate-500">Late Night Sketch · The Basement</div></div>
+              <div class="flex items-center justify-between border-t border-slate-100 pt-2.5"><div>General<div class="text-xs text-slate-500">$23.50 all in · 10 left</div></div><div class="flex items-center gap-2 font-bold"><span class="w-6 h-6 rounded-md border border-slate-200 flex items-center justify-center text-pink-600">−</span>2<span class="w-6 h-6 rounded-md border border-slate-200 flex items-center justify-center text-pink-600">+</span></div></div>
+              <div class="rounded-lg bg-pink-500 text-white text-center font-bold py-2">Continue · $47.00</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 bg-[#f9f9f7] p-6 flex flex-col">
+            <div class="text-xs font-semibold uppercase tracking-wide text-pink-500 mb-1.5">The API</div>
+            <div class="font-bold text-slate-900 text-lg mb-1">Build anything else.</div>
+            <p class="text-sm text-slate-600 leading-relaxed mb-5">Shows, tickets, courses, and followers, read and write, with webhooks when something sells.</p>
+            <pre class="mt-auto rounded-xl bg-slate-900 text-slate-100 p-4 text-[12px] leading-relaxed overflow-x-auto"><span class="text-slate-400">GET</span> /v1/shows/4812/sales
+
+{
+  <span class="text-pink-300">"sold"</span>: <span class="text-amber-200">42</span>,
+  <span class="text-pink-300">"capacity"</span>: <span class="text-amber-200">60</span>,
+  <span class="text-pink-300">"comps"</span>: <span class="text-amber-200">6</span>,
+  <span class="text-pink-300">"checked_in"</span>: <span class="text-amber-200">0</span>,
+  <span class="text-pink-300">"gross_cents"</span>: <span class="text-amber-200">98700</span>
+}</pre>
+          </div>
+        </div>
+
+        <div class="mt-8 flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">MCP server</span>
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">REST API</span>
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">Webhooks</span>
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">Checkout card</span>
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">Test keys</span>
+          <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5 text-sm font-medium">OpenAPI file</span>
+          <span class="ml-auto text-sm text-slate-500">Included with Pro, at no extra charge.</span>
+        </div>
+      </div>
+    </section>

@@ -1,0 +1,23 @@
+<%# The last thing on an audience page, under the sign-up band: the page
+    before this one and the page after, in the order the home page headline
+    rolls through them (Tim, 2026-12-04).
+    Locals: slug (the page that is open). %>
+<%
+  slugs = MarketingAudiences.slugs
+  at = slugs.index(slug)
+  before, after = slugs[at - 1], slugs[(at + 1) % slugs.size]
+  label = "text-sm font-semibold text-slate-500"
+  name = "coustard-regular text-2xl sm:text-3xl leading-tight"
+%>
+<nav aria-label="More pages like this one" class="w-full bg-white border-t border-slate-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+    <%= link_to audience_page_path(before), class: "group py-8 sm:py-10 sm:pr-8 flex flex-col gap-1.5" do %>
+      <span class="<%= label %>">&larr; Before this</span>
+      <span class="<%= name %> text-slate-900 group-hover:text-pink-600">The platform for <%= MarketingAudiences.page(before)[:phrase] %></span>
+    <% end %>
+    <%= link_to audience_page_path(after), class: "group py-8 sm:py-10 sm:pl-8 flex flex-col gap-1.5 sm:items-end sm:text-right" do %>
+      <span class="<%= label %>">Up next &rarr;</span>
+      <span class="<%= name %> text-slate-900 group-hover:text-pink-600">The platform for <span class="text-pink-500"><%= MarketingAudiences.page(after)[:phrase] %></span></span>
+    <% end %>
+  </div>
+</nav>

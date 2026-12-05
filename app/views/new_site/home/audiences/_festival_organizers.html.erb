@@ -1,0 +1,48 @@
+<%# Festival organizers: one night of the festival, by room and time, and
+    the passes that cover it. Made-up acts. The app books shows into rooms
+    and catches double bookings; it has no by-room screen like this one. %>
+<%
+  rooms = [ "Main Stage", "Studio", "Cabaret Room" ]
+  slots = [
+    [ "7:00",  [ [ "Opening Night Showcase", "Six acts" ], [ "The Understudies", "Improv" ], [ "Moonlight Trio", "Jazz" ] ] ],
+    [ "8:30",  [ [ "Paper Lanterns", "Dance" ], [ "Two Truths", "Sketch" ], [ "Miss Vera Vale", "Burlesque" ] ] ],
+    [ "10:00", [ [ "Headliner: Sam Ortiz", "Stand-up" ], nil, [ "Late Night Variety", "Variety" ] ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Friday</span><span>8 shows · 3 rooms</span></figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[42rem] table-fixed text-[15px] text-slate-900 border-separate border-spacing-2 p-3">
+      <thead>
+        <tr class="text-left text-sm text-slate-500">
+          <th class="w-16 px-2 py-1 font-semibold"></th>
+          <% rooms.each do |room| %><th class="px-2 py-1 font-bold text-slate-900"><%= room %></th><% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% slots.each do |time, acts| %>
+          <tr>
+            <th class="px-2 py-3 align-top text-left coustard-regular text-lg text-pink-500 font-normal"><%= time %></th>
+            <% acts.each do |act| %>
+              <% if act %>
+                <td class="rounded-xl bg-[#f9f9f7] border border-slate-200 px-4 py-3 align-top">
+                  <span class="block font-bold"><%= act[0] %></span><span class="block text-sm text-slate-600"><%= act[1] %></span>
+                </td>
+              <% else %>
+                <td class="rounded-xl border border-dashed border-slate-300 px-4 py-3 align-top text-sm text-slate-500">Open</td>
+              <% end %>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <div class="border-t border-slate-200 grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+    <% [ [ "Weekend pass", "Every show, all three days", "212 sold" ], [ "Friday pass", "All 8 shows tonight", "64 sold" ] ].each do |pass, covers, sold| %>
+      <div class="px-5 py-4 flex items-center justify-between gap-4">
+        <div><p class="font-bold text-slate-900"><%= pass %></p><p class="text-sm text-slate-600"><%= covers %></p></div>
+        <p class="coustard-regular text-xl text-slate-900 whitespace-nowrap"><%= sold %></p>
+      </div>
+    <% end %>
+  </div>
+</figure>

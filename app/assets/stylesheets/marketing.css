@@ -1,0 +1,71 @@
+/* The home page headline's second line (headline_wheel_controller.js): one
+   line tall, two on a phone, with the phrase that is leaving and the one
+   arriving stacked in it while their letters roll. */
+.headline-wheel {
+    --wheel-height: 1.24em;
+    display: block;
+    position: relative;
+    height: var(--wheel-height);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 93%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 7%, #000 93%, transparent 100%);
+}
+
+.headline-wheel-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: var(--wheel-height);
+    line-height: 1.12;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    align-content: flex-start;
+    white-space: nowrap;
+}
+
+/* The phrase that is leaving stays in view until its last letter has rolled. */
+.headline-wheel-leaving {
+    animation: headline-wheel-hold 1000ms both;
+}
+
+.headline-wheel-word {
+    display: inline-flex;
+    white-space: nowrap;
+    margin-right: 0.28em;
+}
+
+.headline-wheel-letter {
+    display: inline-block;
+    transform-origin: 50% 50% -0.5em;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    animation-duration: 560ms;
+    animation-timing-function: cubic-bezier(0.3, 1.3, 0.5, 1);
+    animation-fill-mode: both;
+}
+
+.headline-wheel-letter-in { animation-name: headline-wheel-in; }
+.headline-wheel-letter-out { animation-name: headline-wheel-out; }
+
+@keyframes headline-wheel-in {
+    from { transform: perspective(900px) rotateX(-92deg); opacity: 0; }
+    to { transform: perspective(900px) rotateX(0deg); opacity: 1; }
+}
+
+@keyframes headline-wheel-out {
+    from { transform: perspective(900px) rotateX(0deg); opacity: 1; }
+    to { transform: perspective(900px) rotateX(92deg); opacity: 0; }
+}
+
+@keyframes headline-wheel-hold {
+    from { opacity: 1; }
+    99% { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (max-width: 700px) {
+    .headline-wheel { --wheel-height: 2.3em; }
+    .headline-wheel-layer { flex-wrap: wrap; align-items: flex-start; white-space: normal; }
+}
