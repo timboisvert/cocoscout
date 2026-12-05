@@ -75,10 +75,11 @@ RSpec.describe "Manage::Contracts settlement amount before ticket sales", type: 
     contract.update!(contractor: create(:contractor, organization: org, person: person, email: person.email))
     post handle_signin_path, params: { email_address: contractor_user.email_address, password: password }
 
-    get my_contracts_path
+    get my_contract_path(contract)
 
+    # The line says the fee, and the amount waits on ticket sales (ContractorPaymentLines).
     body = response.body
-    expect(body).to include("TBD after the $300.00 fee")
+    expect(body).to include("minus the $300 fee").and include("To be worked out")
     expect(body).not_to include("$TBD")
   end
 

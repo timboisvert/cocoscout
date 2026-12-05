@@ -1,0 +1,7 @@
+<%# One of someone's contracts, on My (My::ContractsController#show). %>
+<% content_for :title, ContractsPage.title_for(@contract) %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "My Contracts", my_contracts_path ] ], text: ContractsPage.title_for(@contract), links: [] } %>
+  <%= render "my/contracts/contract", contract: @contract %>
+</div>

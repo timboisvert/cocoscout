@@ -32,12 +32,21 @@ RSpec.describe "Where a contract's pages go back to", type: :request do
     post my_ask_contract_date_path(contract), params: { show_id: show.id, kind: "question", note: "Is load-in at 6?" }
   end
 
-  it "goes back to the organization's Contracts after a request made from there" do
+  it "goes back to the contract's page in the organization's Contracts after a request made from there" do
     get manage_contracts_with_you_path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include(manage_contract_with_you_path(contract))
+
+    get manage_contract_with_you_path(contract)
     expect(response).to have_http_status(:ok)
 
     expect { request_a_question }.to change(contract.date_requests, :count).by(1)
-    expect(response).to redirect_to(manage_contracts_with_you_path)
+    expect(response).to redirect_to(manage_contract_with_you_path(contract))
+  end
+
+  it "opens a contract's own page in the organization from its My address" do
+    get my_contract_path(contract)
+    expect(response).to redirect_to(manage_contract_with_you_path(contract))
   end
 
   it "opens the organization's Contracts in place of My Contracts, since their only contract lives there" do
@@ -55,10 +64,10 @@ RSpec.describe "Where a contract's pages go back to", type: :request do
     get my_contracts_path
     expect(response).to redirect_to(manage_contracts_with_you_path)
     follow_redirect!
-    expect(response.body).to include("2 contracts")
+    expect(response.body.scan("data-contract-row=").size).to eq(2)
 
     request_a_question
-    expect(response).to redirect_to(manage_contracts_with_you_path)
+    expect(response).to redirect_to(manage_contract_with_you_path(contract))
   end
 
   it "draws a card's own page under the organization, and keeps them in production mode" do
@@ -80,6 +89,6 @@ RSpec.describe "Where a contract's pages go back to", type: :request do
     contract.connections.update_all(status: "unlinked")
 
     request_a_question
-    expect(response).to redirect_to(manage_contracts_with_you_path)
+    expect(response).to redirect_to(manage_contract_with_you_path(contract))
   end
 end

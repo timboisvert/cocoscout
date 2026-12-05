@@ -104,14 +104,14 @@ RSpec.describe "Ticket sales viewers", type: :request, landing: false do
     expect(TicketSalesAccess.can_see?(producer, listing)).to be(true)
 
     sign_in(producer)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("2 of 60 sold", my_show_tickets_path(listing.show))
 
     # Tickets sold on other sites count too (Tim, 2026-10-10: the chips said
     # 0 of 60 while another site had sold).
     tailor = org.ticket_sources.create!(name: "Ticket Tailor")
     TicketOutsideSales.record!(listing, { tailor.id.to_s => { listing.ticket_tiers.first.id.to_s => { "tickets" => "5", "amount" => "$100" } } })
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("7 of 60 sold")
     get my_show_tickets_path(listing.show)
     expect(response.body).to include("7 of 60")

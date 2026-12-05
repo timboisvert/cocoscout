@@ -5,10 +5,8 @@
 <% content_for :title, "Money" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Money", manage_money_index_path ] ] : []), text: (@started ? "From your contracts" : "Money"), links: [] } %>
-  <p class="text-sm text-gray-600 mb-5 max-w-3xl">
-    What your contracts with other organizations pay, payment by payment, and where each one stands.
-  </p>
+  <%= render "shared/section_front_header", section: "Money", section_path: manage_money_index_path, title: "From your contracts", started: @started,
+        description: "What your contracts with other organizations pay, payment by payment, and where each one stands." %>
 
   <% if @needs_bank %>
     <%= render "shared/alert_panel",
@@ -23,15 +21,15 @@
       <% payee = @payee_contract_ids.include?(contract.id) %>
       <% target = @pay_targets[contract.id] %>
       <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-contract-income="<%= contract.id %>">
-        <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="font-semibold text-gray-900 truncate"><%= contract.production&.name || contract.production_name %></div>
             <div class="text-sm text-gray-600">Paid by <%= contract.organization.name %></div>
           </div>
-          <%= link_to "View the contract", manage_contracts_with_you_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+          <%= link_to "View the contract", manage_contract_with_you_path(contract), class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
         </div>
-        <%= render "my/contracts/payments", contract: contract, payee: payee %>
-        <div class="border-t border-gray-100 px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <%= render "my/contracts/payments", contract: contract, payee: payee, embedded: true %>
+        <div class="border-t border-gray-100 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span class="text-gray-600">
             <% if target %>
               <%= possessive(contract.organization.name) %> payments go into <%= possessive(target.name) %> CocoScout balance.

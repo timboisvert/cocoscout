@@ -705,6 +705,9 @@ Rails.application.routes.draw do
     delete "/contracts/:id/connect",                     to: "contract_connections#withdraw"
     patch  "/contracts/:id/connect/dismiss",             to: "contract_connections#dismiss",    as: "dismiss_contract_connection"
     patch  "/contracts/:id/connect/not_now",             to: "contract_connections#not_now",    as: "contract_connection_not_now"
+    # One contract, on a page of its own (Tim, 2026-12-05). After every
+    # other /contracts/... address, "place" among them.
+    get    "/contracts/:id",                             to: "contracts#show",                  as: "contract", constraints: { id: /\d+/ }
 
     get    "/productions",                  to: "productions#index",        as: "productions"
     get    "/productions/:id",              to: "productions#show",         as: "production"
@@ -2093,6 +2096,8 @@ Rails.application.routes.draw do
     # The contracts other organizations have written with this one, in its
     # own Contracts section (Tim, 2026-11-30): free, like the two above.
     get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
+    # One of them, on a page of its own (Tim, 2026-12-05).
+    get    "/contracts-with-you/:id",                         to: "contracts_with_you#show",        as: "contract_with_you"
     get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
     # The first visit to an organization made for a contractor (ContractLanding).
     get    "/welcome",                                        to: "welcome#show",                   as: "welcome"

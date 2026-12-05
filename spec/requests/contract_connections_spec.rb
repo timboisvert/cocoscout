@@ -143,7 +143,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       patch my_contract_connection_not_now_path(contract)
       expect(contract.reload.connect_offer_dismissed_at).to be_present
 
-      get my_contracts_path
+      get my_contract_path(contract)
       follow_redirect!
       expect(response.body).to include("Connect to your organization")
       expect(response.body).not_to include("Connect your organization", "data-place-contracts")
@@ -181,7 +181,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).not_to include("Continue")
 
       get my_connect_contract_production_path(contract)
-      expect(response).to redirect_to(my_contracts_path)
+      expect(response).to redirect_to(my_contract_path(contract))
     end
 
     it "is only the contractor's: a stranger with an organization is turned away" do
@@ -289,7 +289,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
     it "opens a contract's settings from its card in Contracts, and comes back to them" do
       sign_in(user)
       post set_organization_path(id: theirs.id)
-      get manage_contracts_with_you_path
+      get manage_contract_with_you_path(contract)
       expect(response.body).to include("Dates, ticket sales, and payments").and include(manage_connection_path(connection))
 
       get manage_connection_path(connection)
@@ -523,6 +523,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
       expect(response).to have_http_status(:ok)
+      get manage_contract_with_you_path(contract)
       # The date's numbers open the organization's own sales page, not a My page.
       expect(response.body).not_to include(my_show_tickets_path(contract_show))
       expect(response.body).to include(manage_production_sale_path(their_production, listing))
@@ -536,7 +537,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       get my_contracts_path
       expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
-      expect(response.body).to include("2 contracts")
+      expect(response.body.scan("data-contract-row=").size).to eq(2)
 
       # Someone on the contract who doesn't run The Holly Problem reads it
       # there too, as a viewer (Tim, 2026-12-04): the date's chip opens the
@@ -548,6 +549,8 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       get my_contracts_path
       expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
+      get manage_contract_with_you_path(contract)
+      expect(response).to have_http_status(:ok)
       expect(response.body).not_to include(my_show_tickets_path(contract_show))
       expect(response.body).to include(manage_production_sale_path(their_production, listing))
     end

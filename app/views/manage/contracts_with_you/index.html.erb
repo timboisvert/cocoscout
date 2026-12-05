@@ -6,10 +6,8 @@
 <% content_for :title, "Contracts" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started && @manager ? [ [ "Contracts", manage_contracts_path ] ] : []), text: (@started && @manager ? "Contracts with you" : "Contracts"), links: [] } %>
-  <p class="text-sm text-gray-600 mb-5 max-w-3xl">
-    The contracts other organizations have written with <%= Current.organization.name %>. Read them, sign them, and keep up with what each one requires.
-  </p>
+  <%= render "shared/section_front_header", section: "Contracts", section_path: manage_contracts_path, title: "Contracts with you", started: (@started && @manager),
+        description: "The contracts other organizations have written with #{Current.organization.name}. Read them, sign them, and keep up with what each one requires." %>
   <%= render "manage/contracts_with_you/to_place", placements: @placements if @placements.any? %>
   <%= render "my/contracts/list", empty_words: "No organization has a contract with #{Current.organization.name} right now." %>
   <% if @manager && !@started %>

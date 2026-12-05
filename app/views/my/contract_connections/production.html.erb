@@ -84,7 +84,7 @@
     </fieldset>
 
     <div class="mt-8 flex items-center justify-between">
-      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: (@moving ? contracts_home_path : my_connect_contract_path(@contract)) %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: (@moving ? contract_home : my_connect_contract_path(@contract)) %>
       <%= render "shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit %>
     </div>
   <% end %>

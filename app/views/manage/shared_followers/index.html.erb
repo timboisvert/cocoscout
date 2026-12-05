@@ -6,13 +6,8 @@
 <% content_for :title, "Followers" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Mailing lists", manage_mailing_lists_path ] ] : []), text: (@started ? "Shared with you" : "Mailing lists"), links: [] } %>
-
-  <p class="text-sm text-gray-600 mb-5 max-w-3xl">
-    <%= @lists.map { |list| list.organization.name }.uniq.to_sentence %> <%= @lists.map(&:organization_id).uniq.one? ? "shares" : "share" %> the people who signed up to hear about your shows.
-    To email them from your own email, export a list.
-    <% if @started %>They are also on your own mailing lists, where you can email them.<% end %>
-  </p>
+  <%= render "shared/section_front_header", section: "Mailing lists", section_path: manage_mailing_lists_path, title: "Shared with you", started: @started,
+        description: "#{@lists.map { |list| list.organization.name }.uniq.to_sentence} #{@lists.map(&:organization_id).uniq.one? ? 'shares' : 'share'} the people who signed up to hear about your shows. To email them from your own email, export a list.#{' They are also on your own mailing lists, where you can email them.' if @started}" %>
 
   <div class="space-y-6">
     <% @lists.each do |list| %>

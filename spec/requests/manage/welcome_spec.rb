@@ -101,7 +101,7 @@ it "opens for a contract that is only out for signature, which is read and signe
 
   get manage_contracts_with_you_path
   expect(response).to have_http_status(:ok)
-  expect(response.body).to include("Review &amp; sign").and include(sign_contract_path(token: unsigned.signing_token))
+  expect(response.body).to include("Review and sign").and include(sign_contract_path(token: unsigned.signing_token))
   expect(response.body).not_to include("Connected to")
 
   # Money has nothing from it until it is live.

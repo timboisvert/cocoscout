@@ -10,6 +10,12 @@
 module ContractsPage
   extend ActiveSupport::Concern
 
+  # What a contract is called on these pages: its show, or the organization
+  # it is with when it names none.
+  def self.title_for(contract)
+    contract.production_name.presence || contract.production&.name || "Contract with #{contract.organization.name}"
+  end
+
   private
 
   def load_contracts_page(scope)
@@ -58,6 +64,11 @@ module ContractsPage
     production_ids = @contracts.filter_map(&:production_id)
     @asset_requests = AssetRequest.live.where(production_id: production_ids).includes(:production).order(:created_at)
                                   .index_by(&:production_id).select { |_id, request| request.open? }
+    # Every payment in the reader's words (ContractorPaymentLines).
+    @payment_lines = @contracts.to_h do |contract|
+      who = @payee_contract_ids.include?(contract.id) ? "you" : (contract.contractor_name.presence || "the contractor")
+      [ contract.id, ContractorPaymentLines.new(contract, who: who) ]
+    end
     @connectable_contract_ids = @contracts.select do |contract|
       @payee_contract_ids.include?(contract.id) && contract.status_active? && !@connections[contract.id]&.live? &&
         (managed - [ contract.organization_id ]).any?

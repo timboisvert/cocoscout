@@ -13,7 +13,7 @@ module ContractsHome
   include OrganizationContext
 
   included do
-    helper_method :contracts_home_path, :contracts_home_name
+    helper_method :contracts_home_path, :contracts_home_name, :contract_home, :contract_home_crumbs
     # My's own tracker would put someone working in their organization back
     # in My mode for opening one of these pages from it.
     skip_before_action :track_my_dashboard, raise: false
@@ -50,6 +50,22 @@ module ContractsHome
 
   def contracts_home_path
     contracts_home_organization? ? manage_contracts_with_you_path : my_contracts_path
+  end
+
+  # The page of the contract someone was working on, in the list they came
+  # from: where its sub-pages (a date request, images and details, ticket
+  # sales to report) go back to. The list when there is no contract.
+  def contract_home(contract = @contract)
+    return contracts_home_path unless contract&.persisted?
+
+    contracts_home_organization? ? manage_contract_with_you_path(contract) : my_contract_path(contract)
+  end
+
+  # Breadcrumbs for a page under one contract: the list, then the contract.
+  def contract_home_crumbs(contract = @contract)
+    crumbs = [ [ contracts_home_name, contracts_home_path ] ]
+    crumbs << [ ContractsPage.title_for(contract), contract_home(contract) ] if contract&.persisted?
+    crumbs
   end
 
   def contracts_home_name

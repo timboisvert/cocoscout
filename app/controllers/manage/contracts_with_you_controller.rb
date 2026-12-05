@@ -16,6 +16,30 @@ module Manage
     include ContractsPage
 
     def index
+      scope = contracts_here or return
+      load_contracts_page(scope)
+      on_the_organizations_page
+      # The ones that can be placed here, until they say "Not now".
+      @placements = ContractLanding.unplaced_contracts_for(Current.user)
+                                   .select { |contract| @homeless.include?(contract.id) && contract.connect_offer_dismissed_at.nil? }
+                                   .map { |contract| ContractLanding.placement(contract, Current.organization) }
+    end
+
+    # One of them on a page of its own (Tim, 2026-12-05): its terms, what
+    # there is to do, every payment, its dates, and its messages.
+    def show
+      scope = contracts_here or return
+      load_contracts_page(scope.where(id: params[:id]))
+      @contract = @contracts.first
+      return redirect_to(manage_contracts_with_you_path, alert: "That contract isn't available.") if @contract.nil?
+
+      on_the_organizations_page
+    end
+
+    private
+
+    # The contracts this visitor reads here, or nil after sending them away.
+    def contracts_here
       @manager = Current.user&.superadmin? || Current.organization&.manageable_by?(Current.user)
       scope = OpenSections.contracts_with(Current.organization)
       scope = scope.where(id: Contract.visible_to(Current.user).select(:id)) unless @manager
@@ -23,30 +47,34 @@ module Manage
       # (ContractLanding.homes_for): the ones still to place, with one
       # button at the top of the page, and the ones that finished before
       # contracts had homes. Nothing of a contract is on My.
-      homeless = ContractLanding.homeless_contract_ids_in(Current.user, Current.organization)
-      scope = Contract.where(id: scope.select(:id)).or(Contract.where(id: homeless)) if homeless.any?
-      return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless @manager || scope.exists?
+      @homeless = ContractLanding.homeless_contract_ids_in(Current.user, Current.organization)
+      scope = Contract.where(id: scope.select(:id)).or(Contract.where(id: @homeless)) if @homeless.any?
+      unless @manager || scope.exists?
+        redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.")
+        return nil
+      end
 
       scope = scope.where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
                    .includes(:contractor, :production, :organization, :contract_payments,
                              { contract_documents: { file_attachment: :blob } },
                              space_rentals: [ :location, :location_space ])
                    .order(created_at: :desc)
-      return redirect_to(manage_path) unless scope.exists?
+      unless scope.exists?
+        redirect_to(manage_path)
+        return nil
+      end
+      scope
+    end
 
-      # The pages a card opens come back here (ContractsHome).
+    def on_the_organizations_page
+      # The pages a contract opens come back here (ContractsHome).
       session[:contracts_home] = "organization"
-      load_contracts_page(scope)
-      # Here the contract is where it lives: its ticket numbers show on its
-      # card, not a pointer to somewhere else.
+      # Here the contract is where it lives: its ticket numbers show with
+      # it, not a pointer to somewhere else.
       @moved_contract_ids = Set.new
       @ticket_sales = ticket_sales_by_contract
       # Inside the full section, or the section's own page until it is started.
       @started = OpenSections.started?(Current.organization, :contracts)
-      # The ones that can be placed here, until they say "Not now".
-      @placements = ContractLanding.unplaced_contracts_for(Current.user)
-                                   .select { |contract| homeless.include?(contract.id) && contract.connect_offer_dismissed_at.nil? }
-                                   .map { |contract| ContractLanding.placement(contract, Current.organization) }
     end
   end
 end

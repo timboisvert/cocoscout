@@ -1,0 +1,16 @@
+<%# The top of a page that shows what other organizations have with this
+    one (contracts, ticket sales, contract income, shared followers;
+    OpenSections). Until the organization starts the section, the page IS
+    the section's landing page, so it wears the landing page's header
+    (shared/module_header; Tim, 2026-12-05: "in line with our design
+    standards"). Once the section is started it is a page under it, with
+    the breadcrumbs every sub-page has.
+    Locals: section (the side list's name, "Contracts"), section_path,
+    title (the page's name under the started section), description
+    (one plain sentence or two), started. %>
+<% if started %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ section, section_path ] ], text: title, links: [] } %>
+  <p class="text-sm text-gray-600 mb-5 max-w-3xl"><%= description %></p>
+<% else %>
+  <%= render "shared/module_header", title: section, description: content_tag(:p, description) %>
+<% end %>

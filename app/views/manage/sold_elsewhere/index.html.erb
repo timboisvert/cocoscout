@@ -5,10 +5,8 @@
 <% content_for :title, "Ticketing" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Ticketing", manage_ticketing_path ] ] : []), text: (@started ? "Tickets others sell for you" : "Ticketing"), links: [] } %>
-  <p class="text-sm text-gray-600 mb-5 max-w-3xl">
-    The tickets for these dates are sold by the organization presenting them, under your contract. You can see how each date is selling here.
-  </p>
+  <%= render "shared/section_front_header", section: "Ticketing", section_path: manage_ticketing_path, title: "Tickets others sell for you", started: @started,
+        description: "The tickets for these dates are sold by the organization presenting them, under your contract. You can see how each date is selling here." %>
   <% @productions.each do |production| %>
     <%= render "manage/production_sales/sold_elsewhere_card", production: production, named: @productions.many? %>
   <% end %>

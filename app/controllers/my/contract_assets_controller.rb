@@ -38,7 +38,7 @@ module My
       if request.format.json? || request.xhr? || !request.get?
         render json: { ok: false, message: message }, status: :gone
       else
-        redirect_to contracts_home_path, alert: message
+        redirect_to contract_home, alert: message
       end
     end
 

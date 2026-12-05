@@ -69,7 +69,7 @@ RSpec.describe "My::Contracts report sales", type: :request, landing: false do
       financials: { show.id.to_s => { ticket_count: "42", ticket_revenue: "840.00" } }
     }
 
-    expect(response).to redirect_to(my_contracts_path)
+    expect(response).to redirect_to(my_contract_path(contract))
 
     financials = show.reload.show_financials
     expect(financials.ticket_count).to eq(42)

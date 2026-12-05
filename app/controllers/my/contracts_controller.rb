@@ -30,6 +30,22 @@ module My
       load_contracts_page(my_contracts)
     end
 
+    # One contract on a page of its own (Tim, 2026-12-05): its terms, what
+    # there is to do, every payment, its dates, and its messages. In their
+    # organization's Contracts when the contract has a home there.
+    def show
+      if (home = ContractLanding.home_for(Current.user))
+        switch_organization!(home.id)
+        flash.keep
+        return redirect_to(manage_contract_with_you_path(params[:id]))
+      end
+
+      remember_contracts_home("my")
+      load_contracts_page(my_contracts.where(id: params[:id]))
+      @contract = @contracts.first
+      redirect_to(my_contracts_path, alert: "That contract isn't available.") if @contract.nil?
+    end
+
     # Case 2: the contractor enters ticket sales for each show themselves. We
     # trust the numbers — no manager approval.
     def report_sales
@@ -70,7 +86,7 @@ module My
         end
       end
 
-      redirect_to contracts_home_path,
+      redirect_to contract_home,
                   notice: "Thanks — your ticket sales are in. #{@contract.organization.name} will bill you your share."
     end
 

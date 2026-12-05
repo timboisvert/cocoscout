@@ -363,7 +363,10 @@ RSpec.describe "Visual asset requests", type: :request do
       expect(response.body).not_to include("Add images and details")
 
       production.asset_requests.create!(created_by: manager)
+      # The list says there is something to add; the contract's page says what.
       get my_contracts_path
+      expect(response.body).to include("Add images and details for")
+      get my_contract_path(contract)
       expect(response.body).to include("Images and details for The Lantern Room", "0 of 6 have been added.", "Add images and details")
 
       get my_contract_assets_path(contract)

@@ -16,12 +16,24 @@ RSpec.describe "My::Contracts", type: :request do
   it "lists the contracts the signed-in person holds as a contractor" do
     get my_contracts_path
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("My Contracts").and include("First payment")
+    # One row per contract, opening a page of its own (Tim, 2026-12-05).
+    expect(response.body).to include("My Contracts").and include(%(data-contract-row="#{contract.id}")).and include(my_contract_path(contract))
+    expect(response.body).not_to include("First payment")
+
+    get my_contract_path(contract)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("First payment").and include("What this contract pays you")
   end
 
-  it "renders a full-summary modal for each contract" do
-    get my_contracts_path
-    # The contract card header is the clickable trigger that opens the modal.
+  it "sends them back to the list for a contract that isn't theirs" do
+    other = create(:contract, :active, organization: org, contractor: create(:contractor, organization: org, person: create(:person), email: "elsewhere@example.com"))
+    get my_contract_path(other)
+    expect(response).to redirect_to(my_contracts_path)
+  end
+
+  it "renders a full-summary modal on the contract's page" do
+    get my_contract_path(contract)
+    # "Read the contract" is the trigger that opens the modal.
     expect(response.body).to include("contract-modal-#{contract.id}")
     expect(response.body).to include(%(data-modal-id="contract-modal-#{contract.id}"))
     # Modal frames the payment from the contractor's point of view — "we" is the
@@ -42,7 +54,7 @@ RSpec.describe "My::Contracts", type: :request do
     expect(response.body).not_to include("Connect a bank account for your contract payments")
   end
 
-  it "groups multiple contracts on one production together" do
+  it "gives each contract on one production a row of its own" do
     production = create(:production, organization: org, name: "Spring Revue")
     create(:contract, :active, organization: org, contractor: contractor, production: production)
     create(:contract, :active, organization: org, contractor: contractor, production: production)
@@ -51,8 +63,8 @@ RSpec.describe "My::Contracts", type: :request do
     # These two land in an organization made for the contractor, whose
     # Contracts page is the same list.
     follow_redirect! if response.redirect?
-    # The two-per-production group shows the count label; header renders once.
-    expect(response.body).to include("2 contracts")
+    expect(response.body).to include("Spring Revue")
+    expect(response.body.scan("data-contract-row=").size).to eq(3)
   end
 
   describe "money they owe" do
@@ -81,11 +93,15 @@ RSpec.describe "My::Contracts", type: :request do
       get my_contracts_path
 
       body = response.body
-      # The headline figure is the money due now, not the whole schedule.
-      expect(body).to include("Due now")
-      expect(body).to include("$50.00")
+      # The list says what is due now: a box, a badge on the row, and a row
+      # under To do with the way to pay it.
+      expect(body).to include("$50.00 is due now").and include("Payment due").and include("Pay $50.00 for")
       expect(body).not_to include("You owe $150")
-      # The rest is reachable but secondary.
+
+      # The rest of the schedule is on the contract's page, folded away.
+      get my_contract_path(rental_contract)
+      body = response.body
+      expect(body).to include("Pay $50.00")
       expect(body).to include("2 upcoming payments")
       expect(body).to include("$100.00 scheduled")
       expect(body).to include("Next week event")
@@ -94,7 +110,7 @@ RSpec.describe "My::Contracts", type: :request do
     it "says what the contract IS, not just its dates" do
       get my_contracts_path
 
-      expect(response.body).to include("$50.00 per event — you pay them, paid event by event")
+      expect(response.body).to include("You pay #{ERB::Util.html_escape(org.name)} $50 per event, paid event by event")
     end
 
     it "names what a rental contract books" do
@@ -103,7 +119,7 @@ RSpec.describe "My::Contracts", type: :request do
       create(:space_rental, contract: rental_contract, location: location, location_space: space,
                             starts_at: 1.week.from_now.change(hour: 19))
 
-      get my_contracts_path
+      get my_contract_path(rental_contract)
       expect(response.body).to include("The Parlor at #{ERB::Util.html_escape(location.name)} · 1 booking")
     end
   end

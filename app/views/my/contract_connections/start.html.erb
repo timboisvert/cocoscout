@@ -74,7 +74,7 @@
         <%= render "shared/button", text: "Not now", variant: "secondary", size: "medium", type: :submit %>
       <% end %>
     <% else %>
-      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: contracts_home_path %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: contract_home %>
     <% end %>
     <% if none_yet %>
       <%= render "shared/button", text: "Create your organization", variant: "primary", size: "medium", path: new_manage_organization_path %>

@@ -57,7 +57,7 @@ RSpec.describe "Contract people", type: :request, landing: false do
 
   it "shows a contract person the contract on My Contracts, with the money going to the contractor" do
     sign_in(priya)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response).to have_http_status(:ok)
     html = response.body.gsub(/\s+/, " ")
     # Every payment with where it stands, in the contractor's name (Tim, 2026-11-22).
@@ -65,7 +65,7 @@ RSpec.describe "Contract people", type: :request, landing: false do
     expect(html).not_to include("Connect your bank", "Report sales", "What this contract pays you", "See these in My Payments")
 
     sign_in(dan)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("What this contract pays you", "See these in My Payments", "Paid to you", "Still to come")
     expect(response.body).not_to include("Payments go to Carded LLC")
   end

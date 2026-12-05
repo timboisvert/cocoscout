@@ -4,9 +4,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      [ contracts_home_name, contracts_home_path ]
-    ],
+    breadcrumbs: contract_home_crumbs,
     text: "Report Ticket Sales",
     links: []
   } %>
