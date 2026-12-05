@@ -66,8 +66,13 @@ RSpec.describe "Manage paid-feature gate", type: :request do
       production = create(:production, organization: organization, production_type: "third_party")
       contract = create(:contract, :active, organization: organization, production: production)
 
+      # It has a contract of its own, so it was on Pro once: Contracts is
+      # read-only for it (OpenSections.left_pro?), and the change is sent
+      # back with the reason.
       post manage_contract_contract_appendixes_path(contract), params: { contract_appendix: { heading: "Extra", body: "x" } }
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to have_http_status(:found)
+      expect(flash[:notice]).to include("Contracts is read-only")
+      expect(contract.contract_appendixes.count).to eq(0)
 
       get manage_money_financials_production_expenses_path(production)
       expect(response).to be_an_open_section_page

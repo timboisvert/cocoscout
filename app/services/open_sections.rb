@@ -17,9 +17,8 @@
 # page uses. Manage::PaidFeatureGate asks it where to send someone, and the
 # side list (NavigationHelper) asks it which sections go in the main list.
 #
-# Not built yet: an organization that left Pro keeps its own past things
-# read-only, with "Start Pro again" (Tim, 2026-12-04). Today they are out
-# of sight until it is on Pro again.
+#   - an organization that left Pro keeps its own past things, read-only,
+#     with "Start Pro again" (left_pro?).
 class OpenSections
   # The words on a section's page while it has nothing in it, and on its
   # callout once it does. `title` and `body` are the callout's: one question
@@ -114,10 +113,28 @@ class OpenSections
   #   :from_others  only what other organizations have with it shows;
   #   :nothing      neither: the section sits under "More tools" and its
   #                 page says what it is.
+  #   :read_only    it used the section on Pro and isn't on Pro now: its
+  #                 own things are there to read, and nothing can be
+  #                 changed or added.
   def self.state(organization, feature)
     return :full if started?(organization, feature)
+    return :read_only if left_pro?(organization, feature)
 
     from_others?(organization, feature) ? :from_others : :nothing
+  end
+
+  # The organization isn't on Pro and has its own things in the section
+  # from when it was (Tim, 2026-12-04: they stay, read-only). Asked on every
+  # page of a Producer organization, for the side list, so the answer is
+  # kept for an hour: off Pro nothing new can be made there, so a no stays
+  # a no until the plan changes, and the plan is asked first, uncached.
+  def self.left_pro?(organization, feature)
+    return false unless organization
+
+    feature = feature.to_sym
+    return false unless SECTIONS.include?(feature) && !organization.feature_available?(feature)
+
+    Rails.cache.fetch([ "open_sections/left_pro", organization.id, feature ], expires_in: 1.hour) { own_things?(organization, feature) }
   end
 
   # Has the organization started using this section? On Pro: it pressed the
@@ -131,6 +148,8 @@ class OpenSections
     return false unless organization.feature_available?(feature)
     return true unless SECTIONS.include?(feature)
     return true if organization.started_sections.include?(feature.to_s)
+    # Reports is about Money and Ticketing: it opens with either.
+    return true if feature == :reports && (started?(organization, :money) || started?(organization, :ticketing))
     return false unless own_things?(organization, feature)
 
     remember!(organization, feature)
@@ -177,7 +196,7 @@ class OpenSections
         SettlementDay.where(organization_id: organization.id).exists? ||
         ShowFinancials.joins(show: :production).where(productions: { organization_id: organization.id }).exists?
     when :reports
-      started?(organization, :money) || started?(organization, :ticketing)
+      own_things?(organization, :money) || own_things?(organization, :ticketing)
     else false
     end
   end

@@ -112,6 +112,52 @@ RSpec.describe "Sections by use", type: :request do
     end
   end
 
+  # Tim, 2026-12-04: an organization that stops paying for Pro keeps its
+  # own past things, read-only, with "Start Pro again".
+  context "after leaving Pro, with its own contracts from before" do
+    let!(:organization) { create(:organization, owner: owner) }
+    let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: organization) }
+    let!(:contractor) { create(:contractor, organization: organization, name: "Dana Whitfield") }
+
+    before { sign_in(owner) }
+
+    it "opens the section to read, under a line that says so, and keeps it in the main list" do
+      get manage_contracts_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(%(data-read-only-section="contracts"), "Contracts is read-only.", "Start Pro again")
+      expect(response.body).not_to include("data-open-section=")
+      main, more = side_list_groups
+      expect(main).to include("Contracts")
+      expect(more).to include("Staffing")
+
+      get manage_contractor_path(contractor)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Dana Whitfield", %(data-read-only-section="contracts"))
+    end
+
+    it "sends a change, and a new thing, back with the reason" do
+      post manage_contract_templates_path, params: { contract_template: { name: "x" } }
+      expect(response).to redirect_to(manage_contracts_path)
+      expect(flash[:notice]).to eq("Contracts is read-only until #{organization.name} is on Pro again.")
+      expect(organization.contract_templates.count).to eq(0)
+
+      get new_manage_contractor_path
+      expect(response).to redirect_to(manage_contracts_path)
+    end
+
+    it "leaves a section it never used as it was: what it is, and what Pro adds" do
+      get manage_staffing_index_path
+      expect(response).to be_an_open_section_page("staffing")
+      expect(response.body).not_to include("data-read-only-section=")
+    end
+
+    it "is the whole section again, with nothing above it, once it is on Pro" do
+      organization.update!(comped_indefinitely: true)
+      get manage_contracts_path
+      expect(response.body).not_to include("data-read-only-section=", "data-open-section=")
+    end
+  end
+
   context "with a contract another organization wrote" do
     let!(:venue) { create(:organization, :pro, name: "Stars and Garters") }
     let!(:person) { create(:person, user: owner).tap { |p| owner.update!(default_person: p) } }

@@ -279,6 +279,20 @@ module Manage
         return render(template: "manage/open_sections/nothing_yet")
       end
 
+      # It used this section on Pro and isn't on Pro now: its own things
+      # are there to read (Tim, 2026-12-04). Reading goes through, under a
+      # line that says so; a change, a new thing, or a set-up wizard is
+      # sent back with the reason.
+      if theirs && !request.format.json? && OpenSections.left_pro?(organization, feature)
+        if reading_request?
+          @read_only_section = feature
+          return
+        end
+
+        return redirect_back(fallback_location: OpenSections.front_path(feature),
+                             notice: "#{OpenSections.copy_for(feature)[:name]} is read-only until #{organization.name} is on Pro again.")
+      end
+
       respond_to do |format|
         format.json do
           render json: { error: "upgrade_required", feature: feature }, status: :payment_required
@@ -306,6 +320,11 @@ module Manage
       ticketing: "manage/ticketing#index", mailing_lists: "manage/mailing_lists#index", staffing: "manage/staffing#index",
       money: "manage/money#index", contracts: "manage/contracts#index", reports: "manage/reports#index"
     }.freeze
+
+    # Looking at something, not making or changing it.
+    def reading_request?
+      (request.get? || request.head?) && !action_name.in?(%w[new edit]) && !controller_path.end_with?("_wizard")
+    end
 
     def section_front?(feature)
       request.get? && request.format.html? && SECTION_FRONTS[feature] == "#{controller_path}##{action_name}"

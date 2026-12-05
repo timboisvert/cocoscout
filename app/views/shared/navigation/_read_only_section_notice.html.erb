@@ -1,0 +1,18 @@
+<%#
+  Above every page of a section an organization used on Pro and can only
+  read now (Manage::PaidFeatureGate sets @read_only_section; Tim,
+  2026-12-04: an organization that stops paying for Pro keeps its own past
+  things read-only, with "Start Pro again"). Inside the page frame, so it
+  comes and goes with the page.
+%>
+<% if @read_only_section && Current.organization %>
+  <div class="mb-4 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center gap-3" data-read-only-section="<%= @read_only_section %>">
+    <p class="min-w-0 flex-1 text-sm text-gray-800">
+      <strong class="text-gray-900"><%= OpenSections.copy_for(@read_only_section)[:name] %> is read-only.</strong>
+      What <%= Current.organization.name %> did here on Pro is all still here to read. To change it or add to it, start Pro again.
+    </p>
+    <%= link_to section_manage_organization_path(Current.organization, section: "billing"), data: { turbo_frame: "_top" } do %>
+      <%= render "shared/button", text: "Start Pro again", variant: "primary", size: "small" %>
+    <% end %>
+  </div>
+<% end %>
