@@ -11,11 +11,11 @@
 %>
 <nav aria-label="More pages like this one" class="w-full bg-white border-t border-slate-200">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-    <%= link_to audience_page_path(before), class: "group py-8 sm:py-10 sm:pr-8 flex flex-col gap-1.5" do %>
+    <%= link_to audience_link(before), class: "group py-8 sm:py-10 sm:pr-8 flex flex-col gap-1.5" do %>
       <span class="<%= label %>">&larr; Before this</span>
       <span class="<%= name %> text-slate-900 group-hover:text-pink-600">The platform for <%= MarketingAudiences.page(before)[:phrase] %></span>
     <% end %>
-    <%= link_to audience_page_path(after), class: "group py-8 sm:py-10 sm:pl-8 flex flex-col gap-1.5 sm:items-end sm:text-right" do %>
+    <%= link_to audience_link(after), class: "group py-8 sm:py-10 sm:pl-8 flex flex-col gap-1.5 sm:items-end sm:text-right" do %>
       <span class="<%= label %>">Up next &rarr;</span>
       <span class="<%= name %> text-slate-900 group-hover:text-pink-600">The platform for <span class="text-pink-500"><%= MarketingAudiences.page(after)[:phrase] %></span></span>
     <% end %>

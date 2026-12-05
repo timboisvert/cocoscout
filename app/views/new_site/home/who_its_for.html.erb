@@ -45,7 +45,7 @@
                     <li class="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900"><%= lead %></li>
                   <% end %>
                 </ul>
-                <p class="mt-auto pt-1.5"><%= link_to "CocoScout for #{audience[:phrase]}", audience_page_path(slug), class: more %></p>
+                <p class="mt-auto pt-1.5"><%= link_to "CocoScout for #{audience[:phrase]}", audience_link(slug), class: more %></p>
               </article>
             <% end %>
           </div>

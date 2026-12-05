@@ -34,7 +34,7 @@
             <% MarketingAudiences::PAGES.each do |other, page| %>
               <% current = other == picker %>
               <li>
-                <%= link_to audience_page_path(other), aria: { current: (current ? "page" : nil) },
+                <%= link_to audience_link(other), aria: { current: (current ? "page" : nil) },
                       class: "flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-lg " +
                              (current ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-900 hover:bg-pink-50 hover:text-pink-600") do %>
                   <span><%= page[:name] %></span>
