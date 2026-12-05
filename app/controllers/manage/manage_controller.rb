@@ -119,7 +119,10 @@ module Manage
         # that hasn't happened, isn't anything to do (Tim, 2026-11-02).
         payable = todo.payouts.amounts[:to_pay].to_f
         @home_attention = { days: todo.settle_days.count.to_i, oldest_day: todo.settle_dates.first&.iso8601, payouts: payable > 0.004 ? 1 : 0, payouts_amount: payable,
-                            hours: Current.organization.staff_time_entries.pending.distinct.count(:person_id) }
+                            hours: Current.organization.staff_time_entries.pending.distinct.count(:person_id),
+                            # Past due, both ways: the same figures as the panels on Money.
+                            bills_overdue: todo.bills.overdue_count.to_i, bills_overdue_amount: todo.bills.overdue_amount,
+                            incoming_overdue: todo.incoming.overdue_count.to_i, incoming_overdue_amount: todo.incoming.overdue_amount }
       end
       @home_status = home_status_items(pro_manager)
 
@@ -197,6 +200,21 @@ module Manage
         a = @home_attention
         items << { key: "settle", topic: "Money", tone: :gray, text: "#{a[:days]} #{'day'.pluralize(a[:days])} to settle up", action: { path: (a[:oldest_day] ? manage_money_settle_up_day_path(a[:oldest_day]) : manage_money_settle_up_path) } } if a[:days].positive?
         items << { key: "pay", topic: "Money", tone: :pink, text: "#{helpers.number_to_currency(a[:payouts_amount])} to pay", action: { path: manage_money_payouts_path } } if a[:payouts].positive?
+        # Past due, both ways, and sales tax returns to file: Money showed
+        # these and Home didn't (Tim, 2026-12-05).
+        if a[:bills_overdue].positive?
+          items << { key: "bills", topic: "Money", tone: :amber, text: "#{helpers.number_to_currency(a[:bills_overdue_amount])} in bills past due",
+                     detail: "#{helpers.pluralize(a[:bills_overdue], 'bill')} due before today.", action: { path: manage_money_bills_path } }
+        end
+        if a[:incoming_overdue].positive?
+          items << { key: "incoming", topic: "Money", tone: :amber, text: "#{helpers.number_to_currency(a[:incoming_overdue_amount])} overdue to you",
+                     detail: "#{helpers.pluralize(a[:incoming_overdue], 'payment')} past due.", action: { path: manage_money_incoming_path(window: "1m") } }
+        end
+        if (tax = sales_tax_to_file)
+          items << { key: "sales-tax", topic: "Money", tone: :amber, text: "#{helpers.pluralize(tax[:count], 'sales tax return')} to file",
+                     detail: tax[:detail], action: { path: manage_ticket_taxes_path } }
+        end
+        items.concat(contracts_written_items)
       end
       if pro_manager && Current.organization.feature_available?(:contracts)
         c = Current.organization.contracts.where(signing_state: "out_for_signature").count
@@ -231,6 +249,86 @@ module Manage
       end
       items.concat(home_status_examples(items.map { |i| i[:key] })) if params[:all_actions].present? && (Rails.env.development? || Current.user.superadmin?)
       items.sort_by { |i| [ TOPIC_ORDER.index(i[:topic]) || 99, TONE_ORDER[i[:tone]] || 9 ] }
+    end
+
+    # The sales tax returns whose period has ended and that aren't marked
+    # paid (SalesTaxReturns#to_file), or nil. Working them out reads every
+    # sale of the period, so the answer is kept for an hour, and for no
+    # longer than the next return marked paid.
+    def sales_tax_to_file
+      organization = Current.organization
+      stamp = organization.sales_tax_remittances.pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(updated_at)"))
+      Rails.cache.fetch([ "home-sales-tax", organization.id, stamp, Date.current ], expires_in: 1.hour) do
+        returns = SalesTaxReturns.new(organization)
+        to_file = returns.taxes.any? ? returns.to_file : []
+        first = to_file.first
+        if first
+          due = first.due_on ? ", #{first.late? ? 'was due' : 'due'} #{first.due_on.strftime('%B %-d')}" : ""
+          more = to_file.size > 1 ? ", and #{to_file.size - 1} more" : ""
+          { count: to_file.size, detail: "#{first.period_label}, #{helpers.number_to_currency(first.to_pay_cents / 100.0)}#{due}#{more}." }
+        else
+          { count: 0 }
+        end
+      end.then { |found| found if found[:count].positive? }
+    end
+
+    # What the contracts this organization WROTE are waiting on it for (Tim,
+    # 2026-12-05): one signed and ready to send, or whose signature request
+    # ran out; a contractor's date request or request to connect nobody has
+    # answered; a request for more comps. They were on Contracts and on a
+    # date's ticket page, not on Home.
+    def contracts_written_items
+      organization = Current.organization
+      items = []
+      if organization.feature_available?(:contracts)
+        to_send = organization.contracts.where(signing_state: "awaiting_send").where.not(status: %w[cancelled completed])
+                              .includes(:contractor, :production).order(:updated_at).to_a
+        if to_send.one?
+          contract = to_send.first
+          name = contract.production_name.presence || contract.production&.name || contract.contractor_name
+          ran_out = contract.current_version&.expired?
+          items << { key: "contract-send", topic: "Contracts", tone: :pink,
+                     text: ran_out ? "#{name}: the signature request ran out. Send it again" : "#{name} is signed and ready to send to #{contract.contractor_name}",
+                     action: { path: manage_contract_path(contract) } }
+        elsif to_send.any?
+          items << { key: "contract-send", topic: "Contracts", tone: :pink, text: "#{to_send.size} contracts are signed and ready to send",
+                     detail: to_send.first(3).map { |contract| contract.production_name.presence || contract.production&.name || contract.contractor_name }.to_sentence,
+                     action: { path: manage_contracts_path } }
+        end
+
+        asked = ContractDateRequest.where(organization_id: organization.id, status: "open").includes(contract: [ :contractor, :production ]).order(:created_at).to_a
+        if asked.one?
+          request = asked.first
+          items << { key: "contract-date-request", topic: "Contracts", tone: :pink,
+                     text: "#{request.contract.contractor_name} is waiting for your answer to #{request.request_phrase}",
+                     action: { path: manage_contract_path(request.contract) } }
+        elsif asked.any?
+          items << { key: "contract-date-request", topic: "Contracts", tone: :pink, text: "#{asked.size} date requests from contractors are waiting for your answer",
+                     detail: asked.map { |request| request.contract.contractor_name }.uniq.first(3).to_sentence, action: { path: manage_contracts_path } }
+        end
+
+        connecting = ContractConnection.requested.where(contract_id: organization.contracts.select(:id)).includes(contract: [ :contractor, :production ]).to_a
+        connecting.each do |connection|
+          contract = connection.contract
+          items << { key: "contract-connect-request-#{connection.id}", topic: "Contracts", tone: :pink,
+                     text: "#{contract.contractor_name} requested to connect #{contract.production_name.presence || contract.production&.name || 'a contract'} to their organization",
+                     action: { path: manage_contract_path(contract) } }
+        end
+      end
+
+      # Owners and managers decide these, on the date's page in Ticketing.
+      if organization.manageable_by?(Current.user) || Current.user.superadmin?
+        comps = CompRequest.waiting.where(organization_id: organization.id).includes(ticket_listing: :show).order(:created_at).to_a
+        if comps.any?
+          first = comps.first
+          date = first.ticket_listing.show.date_and_time.strftime("%b %-d")
+          items << { key: "comp-requests", topic: "Ticketing", tone: :pink,
+                     text: comps.one? ? "A request for #{CompRequestNotices.more_comps(first.quantity)} is waiting for your answer" : "#{comps.size} requests for more comps are waiting for your answer",
+                     detail: comps.one? ? "#{first.ticket_listing.display_title}, #{date}" : "The oldest is for #{first.ticket_listing.display_title}, #{date}",
+                     action: { path: manage_ticket_listing_path(first.ticket_listing) } }
+        end
+      end
+      items
     end
 
     # One of every kind the box can show, for looking at them all at once.

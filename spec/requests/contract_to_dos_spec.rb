@@ -115,6 +115,40 @@ RSpec.describe "Contract to-dos", type: :request do
     expect(to_dos.sole.words).to eq("Review and sign the amendment to It Left The Group Chat")
   end
 
+  it "says the day a signature request stops working" do
+    contract.update!(signing_mode: :esign, signing_state: :awaiting_send)
+    contract.cut_version!(requires_signature: true)
+    contract.send_for_signature!
+    due = contract.reload.current_version.signature_due_at
+
+    expect(to_dos.sole.detail).to include("Sign by #{due.in_time_zone(venue.time_zone).strftime('%A, %B %-d')}: the link stops working after that.")
+  end
+
+  it "is one line for a contract with several payments due, going to the contract's page" do
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 50, description: "Rehearsal", due_date: Date.current - 9)
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 70, description: "Booth Tech", due_date: Date.current - 2)
+
+    item = to_dos.sole
+    expect(item).to have_attributes(kind: :pay, words: "Pay Stars and Garters $120.00 for It Left The Group Chat", button: "See what is due")
+    expect(item.detail).to eq("2 payments are due, the oldest since #{(Date.current - 9).strftime('%b %-d, %Y')}.")
+    expect(item.path).to eq(my_contract_path(contract))
+  end
+
+  it "says when their bank sent a payment back, until it goes out again" do
+    payment = create(:contract_payment, contract: contract, direction: "outgoing", amount: 90, description: "50% to them", due_date: Date.current - 5, status: "paid", paid_date: Date.current - 3)
+    person.update!(stripe_account_id: "acct_x", payouts_enabled: true)
+    batch = create(:payout_batch, organization: venue)
+    item = PayoutBatchItem.create!(payout_batch: batch, payee: person, amount_cents: 90_00, status: "returned")
+    contribution = PayoutContribution.create!(payout_batch_item: item, payout_batch: batch, payee: person, source: payment, amount_cents: 90_00,
+                                              label: "50% to them", category: PayoutLedgerEntry::CATEGORIES.first)
+
+    todo = to_dos.find { |row| row.kind == :returned }
+    expect(todo).to have_attributes(words: "A $90.00 payment from Stars and Garters was returned by your bank", path: my_payments_path)
+
+    contribution.destroy!
+    expect(to_dos.map(&:kind)).not_to include(:returned)
+  end
+
   it "is the contractor's: someone who only manages their organization has none of the money or signing to-dos" do
     create(:contract_payment, contract: contract, direction: "incoming", amount: 50, description: "Rehearsal", due_date: Date.current - 2)
     sign_in

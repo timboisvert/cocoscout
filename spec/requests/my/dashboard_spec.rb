@@ -27,9 +27,10 @@ RSpec.describe "My::Dashboard", type: :request, landing: false do
 
       get my_dashboard_path
       expect(response).to have_http_status(:ok)
+      # The same line Home and Contracts show (ContractToDos).
       expect(response.body).to include("Signature required")
-      expect(response.body).to include("Random Memory")
-      expect(response.body).to include("Stars &amp; Garters needs you to review and sign this contract.")
+      expect(response.body).to include("Review and sign Random Memory")
+      expect(response.body).to include("Stars &amp; Garters sent it for your signature.")
       expect(response.body).to include(sign_contract_path(token: contract.reload.signing_token))
     end
 
@@ -140,20 +141,20 @@ RSpec.describe "My::Dashboard", type: :request, landing: false do
 
       body = response.body
       expect(body).to include("Payment due")
-      expect(body).to include("You owe $50.00")
-      expect(body).to include("Dada Reinvents The Wheel")
+      expect(body).to include("Pay Stars &amp; Garters $50.00 for Dada Reinvents The Wheel")
+      expect(body).to include("Aug 19 event, was due")
       expect(body).to include("Pay $50.00")
       expect(body).to include("border-amber-200")
     end
 
-    it "sums several overdue payments and points at My Contracts" do
+    it "sums several overdue payments and points at the contract's page" do
       create(:contract_payment, contract: contract, direction: "incoming", amount: 50, due_date: 8.days.ago.to_date)
       create(:contract_payment, contract: contract, direction: "incoming", amount: 50, due_date: 1.day.ago.to_date)
 
       get my_dashboard_path
 
-      expect(response.body).to include("You owe $100.00")
-      expect(response.body).to include("View in My Contracts")
+      expect(response.body).to include("Pay Stars &amp; Garters $100.00 for Dada Reinvents The Wheel")
+      expect(response.body).to include("2 payments are due, the oldest since").and include("See what is due", my_contract_path(contract))
     end
 
     it "stays quiet when the money isn't due yet or is already paid" do
@@ -161,7 +162,7 @@ RSpec.describe "My::Dashboard", type: :request, landing: false do
       create(:contract_payment, :paid, contract: contract, direction: "incoming", amount: 50, due_date: 1.week.ago.to_date)
 
       get my_dashboard_path
-      expect(response.body).not_to include("You owe")
+      expect(response.body).not_to include("Payment due")
     end
   end
 

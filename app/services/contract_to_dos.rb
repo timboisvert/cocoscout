@@ -4,16 +4,17 @@
 # with them (Tim, 2026-12-05: "a to do is something that has to be done right
 # now"; and the same things belong on Home): sign a contract or an amendment,
 # report ticket sales, pay what is already due, add the images and details
-# the organization requires, connect a bank account to be paid, send a W-9.
+# the organization requires, connect a bank account to be paid, send a W-9,
+# and look at their bank account when a payment came back from it.
 # A payment that isn't due yet is a schedule, not a to-do: it is in the
 # contract's Payments.
 #
-# One list for the three places that show it: an organization's Contracts
-# page, a contract's own page, and the Actions box on Home.
+# One list for the four places that show it: an organization's Contracts
+# page, a contract's own page, the Actions box on Home, and My's dashboard.
 class ContractToDos
   include Rails.application.routes.url_helpers
 
-  # kind: :sign, :report_sales, :pay, :assets, :bank, :w9. contract is nil
+  # kind: :sign, :report_sales, :pay, :returned, :assets, :bank, :w9. contract is nil
   # for the two that are about the person, not one contract. topic and tone
   # are Home's (Manage::ManageController::TOPIC_ORDER).
   Item = Data.define(:kind, :contract, :words, :detail, :button, :path, :variant, :topic, :tone)
@@ -28,6 +29,13 @@ class ContractToDos
     homeless = ContractLanding.homeless_contract_ids_in(user, organization)
     scope = Contract.where(id: scope.select(:id)).or(Contract.where(id: homeless)) if homeless.any?
     scope.where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
+  end
+
+  # Every contract someone is on, wherever it lives: My's dashboard.
+  def self.for_person(user)
+    contracts = Contract.visible_to(user).where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
+                        .includes(:contractor, :production, :organization, :contract_payments).to_a
+    new(user: user, contracts: contracts)
   end
 
   def self.in_organization(user, organization)
@@ -67,6 +75,17 @@ class ContractToDos
     end
   end
 
+  # What the contract paid them that their bank sent back, and that hasn't
+  # gone out again: the payment still points at the returned deposit.
+  def returned_payments(contract)
+    outgoing = contract.contract_payments.select { |payment| payment.direction_outgoing? && !payment.status_cancelled? }
+    return [] if outgoing.empty?
+
+    returned_ids = PayoutContribution.where(source_type: "ContractPayment", source_id: outgoing.map(&:id))
+                                     .joins(:payout_batch_item).where(payout_batch_items: { status: "returned" }).pluck(:source_id).to_set
+    outgoing.select { |payment| returned_ids.include?(payment.id) }
+  end
+
   # "Rehearsal balance", without the date the line goes on to say.
   def payment_name(payment)
     name = payment.description.presence || "Payment"
@@ -91,9 +110,12 @@ class ContractToDos
     if payee?(contract)
       if contract.signing_out_for_signature?
         amendment = contract.amendment_pending?
+        # The link stops working after the deadline (Contract#expire_signature_request!).
+        due = contract.current_version&.signature_due_at
+        by = due ? " Sign by #{due.in_time_zone(contract.organization.time_zone.presence || Time.zone.name).strftime('%A, %B %-d')}: the link stops working after that." : ""
         rows << Item.new(kind: :sign, contract: contract,
                          words: amendment ? "Review and sign the amendment to #{name}" : "Review and sign #{name}",
-                         detail: amendment ? "#{organization} changed the contract. The change takes effect once you sign the amendment." : "#{organization} sent it for your signature.",
+                         detail: (amendment ? "#{organization} changed the contract. The change takes effect once you sign the amendment." : "#{organization} sent it for your signature.") + by,
                          button: "Review and sign", path: sign_contract_path(token: contract.signing_token), variant: "primary",
                          topic: "Contracts", tone: :pink)
       end
@@ -108,11 +130,25 @@ class ContractToDos
                          button: "Report sales", path: my_report_contract_sales_path(contract), variant: "primary",
                          topic: "Contracts", tone: :pink)
       end
-      contract.contract_payments.select(&:collectable_online?).select { |payment| payment.due_date <= Date.current }.sort_by(&:due_date).each do |payment|
+      # One line per contract however many payments are due: one is paid
+      # from here, several from the contract's page, payment by payment.
+      due = contract.contract_payments.select(&:collectable_online?).select { |payment| payment.due_date <= Date.current }.sort_by(&:due_date)
+      if due.one?
+        payment = due.first
         rows << Item.new(kind: :pay, contract: contract, words: "Pay #{organization} #{money(payment.amount)} for #{name}",
                          detail: "#{payment_name(payment)}, #{payment.overdue? ? 'was due' : 'due'} #{payment.due_date.strftime('%b %-d, %Y')}.",
                          button: "Pay #{money(payment.amount)}", path: pay_contract_path(token: payment.payment_token!), variant: "primary",
                          topic: "Money", tone: :amber)
+      elsif due.any?
+        rows << Item.new(kind: :pay, contract: contract, words: "Pay #{organization} #{money(due.sum { |payment| payment.amount.to_f })} for #{name}",
+                         detail: "#{due.size} payments are due, the oldest since #{due.first.due_date.strftime('%b %-d, %Y')}.",
+                         button: "See what is due", path: my_contract_path(contract), variant: "primary", topic: "Money", tone: :amber)
+      end
+      returned_payments(contract).each do |payment|
+        rows << Item.new(kind: :returned, contract: contract,
+                         words: "A #{money(payment.amount)} payment from #{organization} was returned by your bank",
+                         detail: "It hasn't been sent again yet. Check the bank account your payments go to.",
+                         button: "Check your bank account", path: my_payments_path, variant: "primary", topic: "Money", tone: :amber)
       end
     end
     request = contract.production_id && on_contract_ids.include?(contract.id) && asset_requests[contract.production_id]

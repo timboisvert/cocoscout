@@ -105,30 +105,18 @@
   <%= render "my/vacancy_invitation_alerts", invitations: @pending_vacancy_invitations %>
   <%= render "my/shift_vacancy_invitation_alerts", invitations: @pending_shift_invitations %>
 
-  <!-- Contracts waiting on your signature -->
-  <% @contracts_awaiting_signature.each do |contract| %>
+  <%# What their contracts need now (ContractToDos): the same list as an
+      organization's Home and Contracts. Money they owe, or that came back,
+      is amber. %>
+  <% eyebrows = { sign: "Signature required", report_sales: "Ticket sales to report", pay: "Payment due", returned: "Payment returned",
+                  assets: "Images and details", bank: "Getting paid on your contracts", w9: "Taxes" } %>
+  <% @contract_to_dos.each do |item| %>
     <%= render "shared/alert_panel",
-          eyebrow: "Signature required",
-          headline: contract.production_name.presence || contract.production&.name.presence || contract.contractor_name,
-          body: "#{contract.organization.name} needs you to review and sign this contract.",
-          actions: [ { text: "Review & sign", path: sign_contract_path(token: contract.signing_token) } ] %>
-  <% end %>
-
-  <!-- Contract money already due (rent for a night that's happened) -->
-  <% @overdue_contract_payments.each do |contract, payments| %>
-    <%
-      what = contract.production_name.presence || contract.production&.name.presence || "your contract"
-      oldest = payments.map(&:due_date).min
-    %>
-    <%= render "shared/alert_panel",
-          tone: :amber,
-          eyebrow: "Payment due",
-          headline: "You owe #{number_to_currency(payments.sum { |p| p.amount.to_f })}",
-          body: "To #{contract.organization.name} for #{what} — " +
-                (payments.size == 1 ? "was due #{oldest.strftime('%b %-d')}." : "#{payments.size} payments, the oldest due #{oldest.strftime('%b %-d')}."),
-          actions: payments.size == 1 ?
-            [ { text: "Pay #{number_to_currency(payments.first.amount)}", path: pay_contract_path(token: payments.first.payment_token!) } ] :
-            [ { text: (ContractLanding.home_for(Current.user) ? "View in Contracts" : "View in My Contracts"), path: my_contracts_path } ] %>
+          tone: (item.tone == :amber ? :amber : :pink),
+          eyebrow: eyebrows.fetch(item.kind),
+          headline: item.words,
+          body: item.detail,
+          actions: [ { text: item.button, path: item.path } ] %>
   <% end %>
 
   <!-- Pending Agreement Signatures -->
