@@ -83,13 +83,15 @@ module Authentication
 
   # Someone who runs an organization has a live contract that lives nowhere
   # yet, and has never been asked where it should go: this sign-in opens
-  # the connect pages for it, once (ContractLanding.unplaced_contract_for).
+  # one page with every such contract and one button, once
+  # (ContractLanding.unplaced_contract_for; My::ContractPlacementsController).
+  # It was the four connect steps, once per contract, sign-in after sign-in.
   def contract_to_place_path_for(user)
-    contract = ContractLanding.unplaced_contract_for(user)
-    return nil unless contract
+    return nil unless ContractLanding.unplaced_contract_for(user)
 
-    contract.update_columns(connect_offered_at: Time.current)
-    my_connect_contract_path(contract)
+    asked = ContractLanding.unplaced_contracts_for(user).select { |contract| contract.connect_offered_at.nil? }
+    Contract.where(id: asked.map(&:id)).update_all(connect_offered_at: Time.current)
+    my_place_contracts_path
   end
 
   # An organization was made for this person so their contract had one to

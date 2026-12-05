@@ -688,6 +688,12 @@ Rails.application.routes.draw do
     post   "/contracts/:id/assets/files",                to: "contract_assets#upload",    as: "contract_assets_upload"
     patch  "/contracts/:id/assets/text/:spec_id",        to: "contract_assets#save_text", as: "contract_assets_text"
     patch  "/contracts/:id/ask/:request_id/dismiss",     to: "contract_date_requests#dismiss",  as: "dismiss_contract_date_request"
+    # Every contract of theirs that lives nowhere yet, where each would go,
+    # and one button (My::ContractPlacementsController). Before the
+    # "/contracts/:id" routes, which would read "place" as an id.
+    get    "/contracts/place",                           to: "contract_placements#show",        as: "place_contracts"
+    post   "/contracts/place",                           to: "contract_placements#create"
+    patch  "/contracts/place/not_now",                   to: "contract_placements#not_now",     as: "place_contracts_not_now"
     # The contractor connects the contract to an organization of their own
     # (ContractConnections): what it does, which production, how the dates
     # line up, what the other side gets, then the request.

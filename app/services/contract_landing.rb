@@ -150,6 +150,43 @@ class ContractLanding
             .order(:created_at).detect { |contract| ContractConnections.can_request?(user, contract) }
   end
 
+  # Every live contract of theirs that lives nowhere and could go in an
+  # organization they run, oldest first: what the one-page prompt lists
+  # (My::ContractPlacementsController).
+  def self.unplaced_contracts_for(user)
+    return [] unless user
+
+    Contract.where(status: "active").joins(:contractor).where(contractors: { person_id: user.people.select(:id) })
+            .where.not(id: ContractConnection.live.select(:contract_id))
+            .includes(:organization, :production).order(:created_at)
+            .select { |contract| ContractConnections.can_request?(user, contract) }
+  end
+
+  # Where a contract would go in an organization of theirs, with nothing to
+  # choose: their production of the same name when its own dates don't meet
+  # the contract's, otherwise a new production named for the show.
+  # needs_choosing when a production of theirs has dates of its own to line
+  # up with the contract's: the one of the same name, or any other whose
+  # dates fall on the contract's (DK made "Chicago's Workshop Mic" by hand
+  # for the nights "Chicago's Workshop Open Mic" books). The connect steps
+  # line them up, so that no date is listed twice.
+  Placement = Struct.new(:contract, :production, :new_name, :needs_choosing)
+
+  def self.placement(contract, organization)
+    name = (contract.production&.name || contract.production_name).to_s.strip
+    productions = organization.productions.order(:id).to_a
+    same = productions.detect { |production| production.name.to_s.casecmp?(name) } if name.present?
+    return Placement.new(contract, same, nil, !LinkedDates.compare(contract, same).nothing_to_check?) if same
+
+    meets = productions.detect do |production|
+      comparison = LinkedDates.compare(contract, production)
+      comparison.matches.any? || comparison.questions.any?
+    end
+    return Placement.new(contract, meets, nil, true) if meets
+
+    Placement.new(contract, nil, name.presence || "#{contract.organization.name} dates", false)
+  end
+
   # The people the contractor added to the contract become viewers of the
   # production its dates are in (Tim, 2026-11-30: "Viewers in the
   # contractor's organization"), so they read the contract and see its

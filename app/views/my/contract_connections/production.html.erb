@@ -51,7 +51,7 @@
       <legend class="sr-only">The production to add the dates to</legend>
       <div class="space-y-2">
         <% @productions.each do |production| %>
-          <% shows = production.shows.where(event_type: "show", canceled: false).where("date_and_time > ?", Time.current).count %>
+          <% shows = LinkedDates.own_shows(production).where(canceled: false).where("date_and_time > ?", Time.current).count %>
           <label class="<%= choice_class %>">
             <input type="radio" name="production" value="<%= production.id %>" <%= "checked" if production == first %> class="<%= radio_class %>">
             <div class="ml-3 min-w-0">
