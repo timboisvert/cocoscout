@@ -189,7 +189,7 @@ RSpec.describe "The redesigned marketing site, under /new", type: :request do
     end
 
     it "puts mailing lists and books in Pro" do
-      expect(response.body).to include("Mailing lists, #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included")
+      expect(response.body).to include("Mailing lists, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included")
       expect(response.body).to include("Books &amp; accounting")
     end
 
@@ -216,7 +216,7 @@ RSpec.describe "The redesigned marketing site, under /new", type: :request do
       expect(response).to have_http_status(:ok)
       expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq("The platform for entertainers")
       expect(response.body).to include("One profile for every company that books you.")
-      expect(response.body).to include("Free for performers and staff. Always.")
+      expect(response.body).to include("Free forever for performers and staff.")
       expect(response.body).to include(%(href="#{mics_home_path}"))
       expect(response.body).not_to include('id="tiers"') # nothing to buy
     end
