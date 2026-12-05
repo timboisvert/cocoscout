@@ -161,7 +161,9 @@ RSpec.describe ContractConnections, landing: false do
       expect(connection.linked_production.shows.count).to eq(2)
     end
 
-    it "lets every date arrive on the free plan, past its six a month, and still counts them" do
+    # They counted until 2026-12-04: Dan Feltey's ten contract dates in
+    # January left him nothing of his own to schedule until June.
+    it "lets every date arrive on the Producer plan, past its six a month, without using up the six" do
       free = create(:organization, owner: user, name: "Free Holly")
       free_production = create(:production, organization: free)
       6.times { |i| booked!(first_night + (i + 2).days) }
@@ -169,9 +171,9 @@ RSpec.describe ContractConnections, landing: false do
       described_class.accept!(request!(organization: free, production: free_production), user: owner)
 
       expect(free_production.shows.count).to eq(8)
+      expect(free.events_in_month(first_night).count).to eq(0)
       own = free_production.shows.new(date_and_time: first_night + 12.hours, duration_minutes: 60, is_online: true)
-      expect(own).not_to be_valid
-      expect(own.errors.full_messages.to_sentence).to include("free plan limit")
+      expect(own).to be_valid
     end
   end
 

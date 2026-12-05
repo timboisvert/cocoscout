@@ -1,16 +1,17 @@
 <%# The contracts other organizations have written with this one
-    (Manage::ContractsWithYouController). What Contracts opens as on the
-    Producer plan, and a page beside the organization's own contracts on
-    Pro. From the controller: everything ContractsPage loads, and @pro. %>
+    (Manage::ContractsWithYouController). What Contracts opens as until
+    the organization writes contracts of its own (OpenSections), and a page
+    beside its own contracts once it does. From the controller: everything
+    ContractsPage loads, and @started. %>
 <% content_for :title, "Contracts" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@pro ? [ [ "Contracts", manage_contracts_path ] ] : []), text: (@pro ? "Contracts with you" : "Contracts"), links: [] } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Contracts", manage_contracts_path ] ] : []), text: (@started ? "Contracts with you" : "Contracts"), links: [] } %>
   <p class="text-sm text-gray-600 mb-5 max-w-3xl">
     The contracts other organizations have written with <%= Current.organization.name %>. Read them, sign them, and keep up with what each one requires.
   </p>
   <%= render "my/contracts/list", empty_words: "No organization has a contract with #{Current.organization.name} right now." %>
-  <% unless @pro %>
-    <div class="mt-6"><%= render "shared/pro_callout", feature: :contracts %></div>
+  <% unless @started %>
+    <div class="mt-6"><%= render "shared/section_way_in", feature: :contracts %></div>
   <% end %>
 </div>

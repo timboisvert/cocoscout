@@ -1,11 +1,11 @@
 <%# What contracts pay this organization (Manage::ContractIncomeController).
-    What Money opens as on the Producer plan. From the controller:
-    @contracts, @payee_contract_ids, @pay_targets, @needs_bank, @tax_years,
-    @pro. %>
+    What Money opens as until the organization tracks money of its own
+    (OpenSections). From the controller: @contracts, @payee_contract_ids,
+    @pay_targets, @needs_bank, @tax_years, @started. %>
 <% content_for :title, "Money" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@pro ? [ [ "Money", manage_money_index_path ] ] : []), text: (@pro ? "From your contracts" : "Money"), links: [] } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Money", manage_money_index_path ] ] : []), text: (@started ? "From your contracts" : "Money"), links: [] } %>
   <p class="text-sm text-gray-600 mb-5 max-w-3xl">
     What your contracts with other organizations pay, payment by payment, and where each one stands.
   </p>
@@ -54,7 +54,7 @@
     <div class="mt-6"><%= render "shared/my_tax_years", rows: @tax_years, title: "Taxes" %></div>
   <% end %>
 
-  <% unless @pro %>
-    <div class="mt-6"><%= render "shared/pro_callout", feature: :money %></div>
+  <% unless @started %>
+    <div class="mt-6"><%= render "shared/section_way_in", feature: :money %></div>
   <% end %>
 </div>

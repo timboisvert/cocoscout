@@ -463,10 +463,14 @@ class Organization < ApplicationRecord
   end
 
   # Non-canceled shows/events for the calendar month containing +date+.
+  # A date that follows another organization's contract isn't one of them:
+  # that organization scheduled it, and the Producer plan's allowance is for
+  # what this organization schedules itself (Dan Feltey's ten contract dates
+  # in January left him nothing of his own until June; audit, 2026-12-04).
   def events_in_month(date = Time.current)
     Show.where(production: productions)
         .where(date_and_time: date.beginning_of_month..date.end_of_month)
-        .where(canceled: false)
+        .where(canceled: false, linked_show_id: nil)
   end
 
   # True when a free org has already used its monthly event allowance for the

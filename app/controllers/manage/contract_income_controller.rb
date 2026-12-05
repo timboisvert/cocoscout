@@ -27,7 +27,8 @@ module Manage
       @needs_bank = payees.any? { |contract| @pay_targets[contract.id].nil? } && Current.user.people.select(&:can_receive_payouts?).empty?
       # Taxes with each organization whose contracts pay them (MyTaxYears).
       @tax_years = MyTaxYears.for(Current.user, organizations: payees.map(&:organization))
-      @pro = Current.organization.feature_available?(:money)
+      # Inside the full section, or the section's own page until it is started.
+      @started = OpenSections.started?(Current.organization, :money)
     end
   end
 end

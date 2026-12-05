@@ -1,15 +1,25 @@
 # frozen_string_literal: true
 
 # Every section opens on every plan (Tim, 2026-11-30: "turn off all the
-# current Pro locks"). The plan decides only whether an organization can
-# start things in a section; what other organizations have with it (the
-# tickets they sell for it, the contracts they wrote with it, what those
-# pay, the followers they share) shows on any plan.
+# current Pro locks"), and shows by use, not by plan (Tim, 2026-12-04):
 #
-# This is the one place that says what reaches an organization from others,
-# section by section, and the words each section's page uses when nothing
-# has. Manage::PaidFeatureGate asks it where to send someone, and the side
-# list (NavigationHelper) asks it which sections have something in them.
+#   - what other organizations have with this one (the tickets they sell
+#     for it, the contracts they wrote with it, what those pay, the
+#     followers they share) shows on any plan, and is all a section shows
+#     until the organization starts using the section itself;
+#   - the full section shows once it does. Only Pro can start: by pressing
+#     the section's way in, or by already having its own things there. On
+#     the Producer plan the way in names Pro and opens what Pro adds;
+#   - a section with neither sits under "More tools" and says what it is.
+#
+# This is the one place that says where each section stands for an
+# organization, what reaches it from others, and the words each section's
+# page uses. Manage::PaidFeatureGate asks it where to send someone, and the
+# side list (NavigationHelper) asks it which sections go in the main list.
+#
+# Not built yet: an organization that left Pro keeps its own past things
+# read-only, with "Start Pro again" (Tim, 2026-12-04). Today they are out
+# of sight until it is on Pro again.
 class OpenSections
   # The words on a section's page while it has nothing in it, and on its
   # callout once it does. `title` and `body` are the callout's: one question
@@ -56,6 +66,122 @@ class OpenSections
     }
   }.freeze
 
+  # The sections that show by use (Tim, 2026-12-04, after looking as The
+  # Holly Problem: "she's not doing her own staffing, well, then she
+  # shouldn't be seeing all this. She should have to say I want to start
+  # staffing"). The other Pro features (casting tables, agreements,
+  # services) are tools inside free sections and go by the plan alone.
+  SECTIONS = %i[ticketing mailing_lists staffing money contracts reports].freeze
+
+  # The way into a section's full version: the words on the button a Pro
+  # organization presses, and what using the section costs beyond Pro.
+  # On the Producer plan the same words end "with Pro" and open what Pro
+  # adds, so no button there pretends to work (Tim, 2026-12-04).
+  START = {
+    ticketing: { action: "Sell your own tickets", cost: "50¢ per paid ticket. Comps cost nothing." },
+    mailing_lists: { action: "Email your followers yourself", cost: "Included in Pro." },
+    staffing: { action: "Schedule and pay your own staff", cost: "$5 per staff member per month, only in the months they work." },
+    money: { action: "Track your own money and pay your people", cost: "$3 per performer per month, only in the months you pay them." },
+    contracts: { action: "Write your own contracts", cost: "Included in Pro." },
+    reports: { action: "Start using Reports", cost: "Included in Pro." }
+  }.freeze
+
+  # The words of a section's way in: { action:, cost: }.
+  def self.way_in(feature)
+    words = START.fetch(feature.to_sym)
+    return words unless feature.to_sym == :mailing_lists
+
+    words.merge(cost: "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails per month are included in Pro.")
+  end
+
+  # The page the side list opens for a section.
+  def self.front_path(feature)
+    routes = Rails.application.routes.url_helpers
+    case feature.to_sym
+    when :ticketing then routes.manage_ticketing_path
+    when :mailing_lists then routes.manage_mailing_lists_path
+    when :staffing then routes.manage_staffing_index_path
+    when :money then routes.manage_money_index_path
+    when :contracts then routes.manage_contracts_path
+    when :reports then routes.manage_reports_path
+    else routes.manage_path
+    end
+  end
+
+  # Where a section stands for an organization:
+  #   :full         it has started using the section (Pro), so the whole
+  #                 section shows, as it always did;
+  #   :from_others  only what other organizations have with it shows;
+  #   :nothing      neither: the section sits under "More tools" and its
+  #                 page says what it is.
+  def self.state(organization, feature)
+    return :full if started?(organization, feature)
+
+    from_others?(organization, feature) ? :from_others : :nothing
+  end
+
+  # Has the organization started using this section? On Pro: it pressed the
+  # way in, or it already has its own things there, so nobody who uses a
+  # section has to press anything. Off Pro, never. A feature that isn't a
+  # by-use section goes by the plan.
+  def self.started?(organization, feature)
+    return false unless organization
+
+    feature = feature.to_sym
+    return false unless organization.feature_available?(feature)
+    return true unless SECTIONS.include?(feature)
+    return true if organization.started_sections.include?(feature.to_s)
+    return false unless own_things?(organization, feature)
+
+    remember!(organization, feature)
+    true
+  end
+
+  # The organization pressed the way in. Only Pro can.
+  def self.start!(organization, feature)
+    feature = feature.to_sym
+    return false unless SECTIONS.include?(feature) && organization.feature_available?(feature)
+
+    remember!(organization, feature)
+    true
+  end
+
+  def self.remember!(organization, feature)
+    return if organization.started_sections.include?(feature.to_s)
+
+    organization.update_columns(started_sections: organization.started_sections + [ feature.to_s ])
+  end
+  private_class_method :remember!
+
+  # Does the organization have things of its own in the section, apart from
+  # what others have with it? Each is one EXISTS; they stop at the first
+  # that is true, and a true answer is remembered (started?).
+  def self.own_things?(organization, feature)
+    case feature.to_sym
+    when :ticketing
+      organization.ticketing_profile&.enabled? == true || organization.ticket_listings.exists?
+    when :contracts
+      organization.contracts.exists? || organization.contractors.exists?
+    when :staffing
+      organization.organization_staff_members.exists? || organization.shifts.exists? || organization.house_roles.exists?
+    when :mailing_lists
+      # Followers a shared list brought (SharedFollowers.sync!) aren't its
+      # own doing: an email, a segment, a list it made, or a follower from
+      # anywhere else is.
+      organization.follower_emails.exists? || organization.segments.exists? ||
+        organization.mailing_lists.where(kind: "group", source_list_id: nil).exists? ||
+        FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: "shared").exists?
+    when :money
+      organization.payout_batches.exists? || organization.bills.exists? || organization.invoices.exists? ||
+        organization.money_records.exists? || organization.payout_schemes.exists? ||
+        SettlementDay.where(organization_id: organization.id).exists? ||
+        ShowFinancials.joins(show: :production).where(productions: { organization_id: organization.id }).exists?
+    when :reports
+      started?(organization, :money) || started?(organization, :ticketing)
+    else false
+    end
+  end
+
   # Does anything reach this organization from another one in this section?
   # Everything arrives through a connected contract (ContractConnection).
   def self.from_others?(organization, feature)
@@ -85,12 +211,10 @@ class OpenSections
   end
 
   # Whether a section belongs in the side list's main part: the organization
-  # can start things there (Pro), or something has reached it from others.
-  # Everything else sits under "More tools" (Tim, 2026-11-30).
+  # uses it, or something has reached it from others. Everything else sits
+  # under "More tools" (Tim, 2026-11-30), on Pro as well (2026-12-04).
   def self.in_main_list?(organization, feature)
-    return false unless organization
-
-    organization.feature_available?(feature) || from_others?(organization, feature)
+    state(organization, feature) != :nothing
   end
 
   # The words for a section's page and callout. A section with no entry of

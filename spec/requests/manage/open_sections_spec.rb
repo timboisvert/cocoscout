@@ -66,8 +66,8 @@ RSpec.describe "Open sections", type: :request do
     end
   end
 
-  context "on Pro" do
-    let!(:organization) { create(:organization, owner: owner, comped_indefinitely: true) }
+  context "on Pro, using every section" do
+    let!(:organization) { create(:organization, :pro, owner: owner) }
 
     before { sign_in(owner) }
 

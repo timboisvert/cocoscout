@@ -2090,6 +2090,8 @@ Rails.application.routes.draw do
     get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
     # The first visit to an organization made for a contractor (ContractLanding).
     get    "/welcome",                                        to: "welcome#show",                   as: "welcome"
+    # The way into a section's full version, on Pro (OpenSections).
+    post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
     patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
     get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/mailing-lists",                                  to: "mailing_lists#create"

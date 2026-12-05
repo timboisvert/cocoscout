@@ -1,17 +1,20 @@
-<%# What Ticketing opens as on the free plan when another organization
-    sells this one's dates under a connected contract
-    (Manage::SoldElsewhereController). From the controller: @productions. %>
+<%# What Ticketing opens as until the organization sells its own tickets
+    (OpenSections), when another organization sells this one's dates under
+    a connected contract (Manage::SoldElsewhereController). From the
+    controller: @productions, @started. %>
 <% content_for :title, "Ticketing" %>
 <div class="w-full mb-10 max-w-4xl">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: "Ticketing", links: [] } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Ticketing", manage_ticketing_path ] ] : []), text: (@started ? "Tickets others sell for you" : "Ticketing"), links: [] } %>
   <p class="text-sm text-gray-600 mb-5 max-w-3xl">
     The tickets for these dates are sold by the organization presenting them, under your contract. You can see how each date is selling here.
   </p>
   <% @productions.each do |production| %>
     <%= render "manage/production_sales/sold_elsewhere_card", production: production %>
   <% end %>
-  <div data-own-box-office-is-pro>
-    <%= render "shared/pro_callout", feature: :ticketing %>
-  </div>
+  <% unless @started %>
+    <div class="mt-6" data-own-box-office-is-pro>
+      <%= render "shared/section_way_in", feature: :ticketing %>
+    </div>
+  <% end %>
 </div>

@@ -106,7 +106,6 @@ module NavigationHelper
       ] } ]
     end
 
-    on_paid_plan = Current.organization&.on_paid_plan?
     # Access by module: someone whose access is a grid (a bookkeeper, a box
     # office) sees only the modules their grid opens; everyone else sees
     # what their role always has.
@@ -172,13 +171,13 @@ module NavigationHelper
     end
 
     # Nothing is hidden and nothing is locked (Tim, 2026-11-30). A section
-    # sits in the main list when it has something in it for this
-    # organization: it can start things there (Pro), or another organization
-    # has something with it there (OpenSections). Every other section sits
-    # under "More tools", and opens its own page saying what it is and what
-    # Pro adds. On Pro there is no "More tools". No heading for someone
-    # with nothing under it (a producer on a team).
-    in_main, more = pro_items.partition { |item| on_paid_plan || OpenSections.from_others?(Current.organization, item[:feature]) }
+    # sits in the main list by use, not by plan (Tim, 2026-12-04): the
+    # organization has started using it, or another organization has
+    # something with it there (OpenSections). Every other section sits
+    # under "More tools", on Pro as well, and opens its own page saying
+    # what it is, with the way in. No heading for someone with nothing
+    # under it (a producer on a team).
+    in_main, more = pro_items.partition { |item| OpenSections.in_main_list?(Current.organization, item[:feature]) }
     sections = [ { label: nil, items: free_items + in_main } ]
     sections << { label: "More tools", items: more } if more.any?
     sections

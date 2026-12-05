@@ -31,7 +31,8 @@ module Manage
       # card, not a pointer to somewhere else.
       @moved_contract_ids = Set.new
       @ticket_sales = ticket_sales_by_contract
-      @pro = Current.organization.feature_available?(:contracts)
+      # Inside the full section, or the section's own page until it is started.
+      @started = OpenSections.started?(Current.organization, :contracts)
     end
   end
 end

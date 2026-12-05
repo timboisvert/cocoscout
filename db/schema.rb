@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2518,6 +2518,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
     t.boolean "contracts_require_tickets", default: true, null: false
     t.datetime "made_for_contractor_at"
     t.datetime "first_opened_at"
+    t.string "started_sections", default: [], null: false, array: true
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true

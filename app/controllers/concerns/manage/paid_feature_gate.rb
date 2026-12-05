@@ -263,9 +263,20 @@ module Manage
       # included, so what a plan doesn't have is really not there.
       # Superadmins who need a Pro feature can comp the organization.
       if organization.feature_available?(feature)
-        return if theirs
+        return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless theirs
+        # On Pro a section shows by use (Tim, 2026-12-04): until the
+        # organization starts using it, its front page opens as what others
+        # have with it, or as what the section is, with the way in. Every
+        # other page of the section, and every change, goes through: doing
+        # something there is using it.
+        return unless section_front?(feature) && !OpenSections.started?(organization, feature)
 
-        return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.")
+        return redirect_to(from_others_path(feature)) if from_others_path(feature)
+
+        @open_feature = feature
+        @open_copy = OpenSections.copy_for(feature)
+        show_manage_sidebar
+        return render(template: "manage/open_sections/nothing_yet")
       end
 
       respond_to do |format|
@@ -281,15 +292,30 @@ module Manage
 
           @open_feature = feature
           @open_copy = OpenSections.copy_for(feature)
+          # This runs before the callbacks that give a page its side list
+          # (the page came up bare on eighteen screens; audit, 2026-12-04).
+          show_manage_sidebar
           render template: "manage/open_sections/nothing_yet", status: (request.get? ? :ok : :payment_required)
         end
         format.any { redirect_to org_billing_tab_path }
       end
     end
 
-    # Where a section opens on the Producer plan when another organization
-    # has something with this one there (OpenSections.from_others?): a page
-    # of its own outside the Pro module, read-only where the thing is theirs.
+    # The page the side list opens for each by-use section.
+    SECTION_FRONTS = {
+      ticketing: "manage/ticketing#index", mailing_lists: "manage/mailing_lists#index", staffing: "manage/staffing#index",
+      money: "manage/money#index", contracts: "manage/contracts#index", reports: "manage/reports#index"
+    }.freeze
+
+    def section_front?(feature)
+      request.get? && request.format.html? && SECTION_FRONTS[feature] == "#{controller_path}##{action_name}"
+    end
+
+    # Where a section opens while the organization hasn't started using it
+    # (the Producer plan, and Pro before its way in is pressed) and another
+    # organization has something with it there (OpenSections.from_others?):
+    # a page of its own outside the Pro module, read-only where the thing is
+    # theirs.
     def from_others_path(feature)
       return nil unless OpenSections.from_others?(Current.organization, feature)
 

@@ -1,0 +1,34 @@
+<%#
+  The one way into a section's full version, at the foot of the page that
+  shows what other organizations have with this one (OpenSections; Tim,
+  2026-12-04).
+
+  On Pro: a button that opens the whole section from then on, with what
+  using it costs beside it. Nothing is paid here.
+
+  On the Producer plan: one line that names Pro and opens what Pro adds,
+  with its price. No button there pretends to work.
+
+  Locals:
+    feature (required) a by-use section: ticketing, contracts, money,
+      mailing_lists, staffing, reports
+  NOTE: keep ERB tags out of this comment.
+%>
+<% way_in = OpenSections.way_in(feature) %>
+<% if Current.organization&.feature_available?(feature) %>
+  <div class="border-t border-gray-200 pt-4 flex flex-wrap items-center gap-x-4 gap-y-2" data-section-way-in="<%= feature %>">
+    <%= form_with url: manage_start_section_path(feature: feature.to_s), method: :post do %>
+      <%= render "shared/button", text: way_in[:action], variant: "secondary", size: "small", type: :submit %>
+    <% end %>
+    <p class="text-sm text-gray-600"><%= way_in[:cost] %></p>
+  </div>
+<% else %>
+  <div class="border-t border-gray-200 pt-4" data-section-way-in="<%= feature %>" data-pro-callout="<%= feature %>">
+    <%= link_to manage_billing_upgrade_path(feature: feature.to_s),
+          class: "inline-flex items-center gap-1 text-sm font-medium text-pink-600 hover:text-pink-700",
+          data: { action: "click->upgrade-modal#open", upgrade_feature: feature.to_s } do %>
+      <span><%= way_in[:action] %> with Pro</span>
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+    <% end %>
+  </div>
+<% end %>
