@@ -55,10 +55,14 @@ RSpec.describe "Contract connections", type: :request, landing: false do
   describe "the contractor's steps" do
     before { sign_in(user) }
 
-    it "offers to connect on My Contracts, to someone who runs an organization" do
+    # It was offered on My Contracts until 2026-12-04; My Contracts now
+    # opens their organization's Contracts, where the offer is a box at the top.
+    it "offers to connect in their own organization's Contracts, to someone who runs an organization" do
       get my_contracts_path
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
 
-      expect(response.body).to include("Connect your organization").and include(my_connect_contract_path(contract))
+      expect(response.body).to include("data-place-contracts", "Connect this contract to your organization, The Holly Problem", "Connect it to your organization")
     end
 
     it "walks through what it does, the production, and what they'll see" do
@@ -129,7 +133,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(ContractConnection.last).to be_connected
       expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
-      expect(response.body).to include("is now in The Holly Problem").and include("The contracts other organizations have written with The Holly Problem")
+      expect(response.body).to include("is now connected to your organization, The Holly Problem").and include("The contracts other organizations have written with The Holly Problem")
     end
 
     it "puts the offer away with Not now, leaving a quiet link, and takes it off their organization's home" do
@@ -140,18 +144,21 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(contract.reload.connect_offer_dismissed_at).to be_present
 
       get my_contracts_path
+      follow_redirect!
       expect(response.body).to include("Connect to your organization")
-      expect(response.body).not_to include("Connect your organization")
+      expect(response.body).not_to include("Connect your organization", "data-place-contracts")
       get manage_path
       expect(response.body).not_to include("Your show is booked at Stars and Garters")
     end
 
     it "asks for a bank only when a contract has something to pay them, and says who pays" do
       get my_contracts_path
+      follow_redirect!
       expect(response.body).not_to include("Connect a bank account for your contract payments")
 
       create(:contract_payment, contract: contract, show: contract_show, direction: "outgoing", amount: 300, description: "Their share")
       get my_contracts_path
+      follow_redirect!
       expect(response.body).to include("Connect a bank account for your contract payments")
         .and include("What Stars and Garters pays you under your contract")
     end
@@ -522,11 +529,14 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       get manage_production_sale_path(their_production, listing)
       expect(response).to have_http_status(:ok)
 
-      # With another contract that lives nowhere, My Contracts stays, and points to the organization for this one.
+      # Another contract that lives nowhere (it finished before contracts had
+      # homes) has its card in the organization too: My Contracts stays gone.
       create(:contract, :completed, organization: venue, production: production, contractor: contractor,
                                     contractor_name: contractor.name, contractor_email: contractor.email)
       get my_contracts_path
-      expect(response.body).to include("dates, ticket sales, and followers are in The Holly Problem now").and include("Open The Holly Problem")
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
+      expect(response.body).to include("2 contracts")
 
       # Someone on the contract who doesn't run The Holly Problem reads it
       # there too, as a viewer (Tim, 2026-12-04): the date's chip opens the

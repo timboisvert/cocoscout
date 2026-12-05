@@ -220,8 +220,44 @@ class ContractLanding
     ContractConnections.managed_organization_ids(user) | OrganizationRole.where(user_id: user.id).pluck(:organization_id)
   end
 
+  # Where each contract this person would see has its card: an organization
+  # of theirs, in production mode (Tim, 2026-11-30: "Nothing of the contract
+  # stays on My"; 2026-12-04: "we were getting rid of My Contracts since
+  # they'll have Contracts in Production Mode now"). { contract_id =>
+  # organization_id, or nil }:
+  #
+  #   - a contract that lives in an organization they can open (they run it,
+  #     or they are a viewer there as a person on the contract): there;
+  #   - the contractor's own contract that lives nowhere (waiting to be
+  #     placed, or finished before contracts had homes): the organization
+  #     their last contract from the same sender is in, else the one made
+  #     for them, else the first they run;
+  #   - nil for a person added to a contract its contractor hasn't placed,
+  #     and for someone who runs no organization: the one case My Contracts
+  #     is still for.
+  def self.homes_for(user)
+    return {} unless user
+
+    contracts = Contract.visible_to(user).where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
+                        .order(created_at: :desc).to_a
+    return {} if contracts.empty?
+
+    managed = ContractConnections.managed_organization_ids(user)
+    living = ContractConnection.where(contract_id: contracts.map(&:id), linked_organization_id: readable_organization_ids(user),
+                                      status: %w[connected placed]).order(:created_at).pluck(:contract_id, :linked_organization_id).to_h
+    people_ids = user.people.pluck(:id)
+    contracts.to_h do |contract|
+      home = living[contract.id]
+      if home.nil? && contract.payee_among?(people_ids)
+        theirs = managed - [ contract.organization_id ]
+        home = chosen_last_time(contract, theirs)&.linked_organization_id || made_organization_for(user, contract)&.id || theirs.min
+      end
+      [ contract.id, home ]
+    end
+  end
+
   # The contracts of theirs that live in an organization they can open:
-  # nothing of these stays on My (their card, their dates).
+  # their dates are there, not on My Shows & Events.
   def self.contract_ids_off_my(user)
     return [] unless user
 
@@ -232,24 +268,25 @@ class ContractLanding
                       .pluck(:contract_id).uniq
   end
 
+  # Their own contracts that live nowhere and have their card in this
+  # organization (homes_for): the ones to place, and the finished ones.
+  def self.homeless_contract_ids_in(user, organization)
+    return [] unless user && organization
+
+    living = ContractConnection.where(status: %w[connected placed]).select(:contract_id)
+    here = homes_for(user).select { |_id, home| home == organization.id }.keys
+    here.empty? ? [] : Contract.where(id: here).where.not(id: living).pluck(:id)
+  end
+
   # The organization to open in place of My Contracts: every contract this
-  # person would see there lives in an organization they can open (Tim,
-  # 2026-11-30: "Nothing of the contract stays on My"): one they run, or
-  # one they are a viewer in as a person on the contract (Tim, 2026-12-04:
-  # a viewer reads the contract). Returns the one holding the contract that
-  # arrived last, or nil while any contract of theirs lives nowhere.
+  # person would see has its card in an organization of theirs (homes_for).
+  # Returns the one with their newest contract, or nil while any contract
+  # of theirs has no organization to be in.
   def self.home_for(user)
-    return nil unless user
+    homes = homes_for(user)
+    return nil if homes.empty? || homes.values.any?(&:nil?)
 
-    contract_ids = Contract.visible_to(user).where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'").pluck(:id)
-    readable = readable_organization_ids(user)
-    return nil if contract_ids.empty? || readable.empty?
-
-    living = ContractConnection.where(contract_id: contract_ids, linked_organization_id: readable, status: %w[connected placed])
-                               .order(created_at: :desc).pluck(:contract_id, :linked_organization_id)
-    return nil unless living.map(&:first).uniq.size == contract_ids.size
-
-    Organization.find_by(id: living.first.last)
+    Organization.find_by(id: homes.values.first)
   end
 
   # The organization made for this person that they haven't opened yet:

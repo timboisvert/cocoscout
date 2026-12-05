@@ -48,6 +48,9 @@ RSpec.describe "My::Contracts", type: :request do
     create(:contract, :active, organization: org, contractor: contractor, production: production)
 
     get my_contracts_path
+    # These two land in an organization made for the contractor, whose
+    # Contracts page is the same list.
+    follow_redirect! if response.redirect?
     # The two-per-production group shows the count label; header renders once.
     expect(response.body).to include("2 contracts")
   end

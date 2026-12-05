@@ -182,7 +182,12 @@ module NavigationHelper
     # under "More tools", on Pro as well, and opens its own page saying
     # what it is, with the way in. No heading for someone with nothing
     # under it (a producer on a team).
-    in_main, more = pro_items.partition { |item| OpenSections.in_main_list?(Current.organization, item[:feature]) }
+    # Contracts also when this person's own contracts have their card here
+    # though they live nowhere yet (ContractLanding.homes_for).
+    own_contracts_here = pro_access && ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
+    in_main, more = pro_items.partition do |item|
+      OpenSections.in_main_list?(Current.organization, item[:feature]) || (item[:feature] == :contracts && own_contracts_here)
+    end
     sections = [ { label: nil, items: free_items + in_main } ]
     sections << { label: "More tools", items: more } if more.any?
     sections

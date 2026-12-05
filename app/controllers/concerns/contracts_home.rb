@@ -37,15 +37,15 @@ module ContractsHome
     resume_session
     @contracts_home_organization = Current.user.present? && session[:contracts_home] == "organization" &&
                                    !(controller_path == "my/contracts" && action_name == "index") &&
-                                   NativeAppVersion.production_mode?(request.user_agent) && contracts_home_organization.present?
+                                   contracts_home_organization.present?
   end
 
   def contracts_home_organization
     set_current_organization
     organization = Current.organization
-    return unless organization && ContractConnections.managed_organization_ids(Current.user).include?(organization.id)
+    return unless organization && ContractLanding.readable_organization_ids(Current.user).include?(organization.id)
 
-    organization if OpenSections.contracts_with(organization).exists?
+    organization if OpenSections.contracts_with(organization).exists? || ContractLanding.homeless_contract_ids_in(Current.user, organization).any?
   end
 
   def contracts_home_path

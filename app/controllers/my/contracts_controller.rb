@@ -14,10 +14,13 @@ module My
     before_action :set_reportable_contract, only: [ :report_sales, :save_sales_report ]
 
     def index
-      # Every contract of theirs lives in an organization they run: that
-      # organization's Contracts is the page (ContractLanding.home_for), so
-      # every link that says My Contracts lands there.
-      if NativeAppVersion.production_mode?(request.user_agent) && (home = ContractLanding.home_for(Current.user))
+      # Every contract of theirs has its card in an organization of theirs:
+      # that organization's Contracts is the page (ContractLanding.home_for),
+      # so every link that says My Contracts lands there, on any app (Tim,
+      # 2026-12-04: installs from before production mode are disregarded).
+      # This page is left for a person added to a contract its contractor
+      # hasn't placed yet.
+      if (home = ContractLanding.home_for(Current.user))
         switch_organization!(home.id)
         flash.keep
         return redirect_to(manage_contracts_with_you_path)

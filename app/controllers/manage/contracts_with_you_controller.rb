@@ -19,6 +19,12 @@ module Manage
       @manager = Current.user&.superadmin? || Current.organization&.manageable_by?(Current.user)
       scope = OpenSections.contracts_with(Current.organization)
       scope = scope.where(id: Contract.visible_to(Current.user).select(:id)) unless @manager
+      # Their own contracts that live nowhere have their card here too
+      # (ContractLanding.homes_for): the ones still to place, with one
+      # button at the top of the page, and the ones that finished before
+      # contracts had homes. Nothing of a contract is on My.
+      homeless = ContractLanding.homeless_contract_ids_in(Current.user, Current.organization)
+      scope = Contract.where(id: scope.select(:id)).or(Contract.where(id: homeless)) if homeless.any?
       return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless @manager || scope.exists?
 
       scope = scope.where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
@@ -37,6 +43,10 @@ module Manage
       @ticket_sales = ticket_sales_by_contract
       # Inside the full section, or the section's own page until it is started.
       @started = OpenSections.started?(Current.organization, :contracts)
+      # The ones that can be placed here, until they say "Not now".
+      @placements = ContractLanding.unplaced_contracts_for(Current.user)
+                                   .select { |contract| homeless.include?(contract.id) && contract.connect_offer_dismissed_at.nil? }
+                                   .map { |contract| ContractLanding.placement(contract, Current.organization) }
     end
   end
 end

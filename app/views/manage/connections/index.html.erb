@@ -137,7 +137,7 @@
             <%# Not "Requested by": most contracts arrive in their
                 organization by themselves (ContractLanding), and nobody
                 requested anything. %>
-            <dt class="text-gray-600">In <%= Current.organization.name %> since</dt>
+            <dt class="text-gray-600">Connected to this organization since</dt>
             <dd class="text-gray-900 sm:text-right">
               <%= (connection.answered_at || connection.created_at).in_time_zone.strftime("%b %-d, %Y") %>
             </dd>

@@ -205,8 +205,8 @@ module Manage
       # A contract of this user's own, with another organization, that can
       # be connected to this one (ContractConnections.offer!): theirs alone
       # to see, and gone once they connect it or say "Not now".
-      # One line however many there are, to the page that places them
-      # together (My::ContractPlacementsController): DK had the same line
+      # One line however many there are, to the organization's Contracts,
+      # where they are placed together (contracts_with_you/_to_place): DK had the same line
       # twice, with nothing saying which show each was.
       offers = ContractConnections.offers_for(Current.user, Current.organization)
       if offers.any?
@@ -214,12 +214,12 @@ module Manage
         shows = offers.filter_map { |contract| (contract.production&.name || contract.production_name).presence }.uniq.to_sentence
         items << { key: "connect-#{offers.first.id}", topic: "Contracts", tone: :pink,
                    text: if offers.one?
-                           "Your show is booked at #{senders}: you can connect that contract to #{Current.organization.name}"
+                           "Your show is booked at #{senders}: you can connect that contract to your organization, #{Current.organization.name}"
                          else
-                           "You have #{offers.size} contracts with #{senders} that can go in #{Current.organization.name}"
+                           "You have #{offers.size} contracts with #{senders} to connect to your organization, #{Current.organization.name}"
                          end,
                    detail: offers.one? ? "Its dates and their ticket sales would appear here, in a production of yours." : "#{shows}. Their dates and ticket sales would appear here.",
-                   action: { path: my_place_contracts_path(organization_id: Current.organization.id) } }
+                   action: { path: manage_contracts_with_you_path } }
       end
       items.concat(home_status_examples(items.map { |i| i[:key] })) if params[:all_actions].present? && (Rails.env.development? || Current.user.superadmin?)
       items.sort_by { |i| [ TOPIC_ORDER.index(i[:topic]) || 99, TONE_ORDER[i[:tone]] || 9 ] }

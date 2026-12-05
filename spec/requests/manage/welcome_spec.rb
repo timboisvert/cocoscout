@@ -67,12 +67,12 @@ RSpec.describe "The first visit to an organization made for a contractor", type:
     Notification.where(user: runs).delete_all
 
     post handle_signin_path, params: { email_address: runs.email_address, password: password }
-    expect(response).to redirect_to(my_place_contracts_path)
+    expect(response).to redirect_to(manage_contracts_with_you_path)
     expect(unplaced.reload.connect_offered_at).to be_present
 
     get signout_path
     post handle_signin_path, params: { email_address: runs.email_address, password: password }
-    expect(response).not_to redirect_to(my_place_contracts_path)
+    expect(response).not_to redirect_to(manage_contracts_with_you_path)
   end
 
   it "has no welcome page for an organization someone started themselves" do

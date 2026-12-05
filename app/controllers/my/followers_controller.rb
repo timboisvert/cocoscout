@@ -18,7 +18,7 @@ module My
       @moved = SharedFollowers.moved_lists(Current.user)
       return redirect_to(my_dashboard_path) if @lists.empty? && @moved.empty?
       # Every list is in an organization they run now: its own Followers page.
-      if @lists.empty? && NativeAppVersion.production_mode?(request.user_agent)
+      if @lists.empty?
         switch_organization!(@moved.first.last.id)
         return redirect_to(manage_shared_followers_path)
       end

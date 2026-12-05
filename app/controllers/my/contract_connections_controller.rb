@@ -68,7 +68,7 @@ module My
       # own Contracts section.
       switch_organization!(@organization.id)
       redirect_to manage_contracts_with_you_path,
-                  notice: "Your contract with #{org} is now in #{@organization.name}. You'll find its dates in #{connection.production_name}."
+                  notice: "Your contract with #{org} is now connected to your organization, #{@organization.name}. You'll find its dates in #{connection.production_name}."
     rescue ActiveRecord::RecordInvalid => e
       redirect_to contracts_home_path, alert: e.record.errors.full_messages.to_sentence
     rescue ContractConnections::NotAllowed

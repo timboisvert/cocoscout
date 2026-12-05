@@ -336,6 +336,8 @@ module Manage
     # a page of its own outside the Pro module, read-only where the thing is
     # theirs.
     def from_others_path(feature)
+      # Their own contracts that live nowhere have their card here.
+      return manage_contracts_with_you_path if feature == :contracts && ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
       return nil unless OpenSections.from_others?(Current.organization, feature)
 
       case feature
