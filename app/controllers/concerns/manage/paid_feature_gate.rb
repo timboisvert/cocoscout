@@ -300,7 +300,9 @@ module Manage
         format.html do
           next redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless theirs
 
-          if request.get? && (path = from_others_path(feature))
+          # A HEAD is routed like a GET and reads like one.
+          reading = request.get? || request.head?
+          if reading && (path = from_others_path(feature))
             next redirect_to(path)
           end
 
@@ -309,7 +311,7 @@ module Manage
           # This runs before the callbacks that give a page its side list
           # (the page came up bare on eighteen screens; audit, 2026-12-04).
           show_manage_sidebar
-          render template: "manage/open_sections/nothing_yet", status: (request.get? ? :ok : :payment_required)
+          render template: "manage/open_sections/nothing_yet", status: (reading ? :ok : :payment_required)
         end
         format.any { redirect_to org_billing_tab_path }
       end
