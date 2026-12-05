@@ -1,0 +1,80 @@
+<%# The body of a page written for one audience (Tim, 2026-12-04: "different
+    components, different value adds, different feature lists" for each).
+    Under the headline: a drawn centerpiece only this page has
+    (home/audiences/_<slug>), the sections only this page has, and the tools
+    it replaces. Then what every page shares: ticketing, the tiers, the app.
+    Locals: slug, view (MarketingAudiences::PAGES[slug]). %>
+<%
+  wrap = "max-w-7xl mx-auto px-4 sm:px-6"
+  eyebrow = "text-pink-600 font-bold text-sm uppercase tracking-wide mb-3"
+  h2 = "max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight"
+  performer = view[:performer]
+  piece = view[:piece]
+  columns = view[:sections].size == 3 ? "md:grid-cols-3" : "sm:grid-cols-2"
+%>
+
+<%= render "home/hero", view: view, performer: performer, signup: signup_path(intent: "producer"), picker: slug %>
+
+<%# ==================== THE CENTERPIECE ==================== %>
+<section id="platform" class="w-full border-t border-slate-200">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>"><%= piece[:eyebrow] %></p>
+    <h2 class="<%= h2 %>"><%= piece[:heading] %></h2>
+    <p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed"><%= piece[:body] %></p>
+    <div class="mt-10"><%= render "home/audiences/#{slug.underscore}" %></div>
+  </div>
+</section>
+
+<%# ==================== ONLY ON THIS PAGE ==================== %>
+<section class="w-full border-t border-slate-200 bg-white">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <h2 class="<%= h2 %>">More for <%= view[:phrase] %></h2>
+    <div class="mt-10 grid gap-4 <%= columns %>">
+      <% view[:sections].each do |section| %>
+        <article class="rounded-2xl border border-slate-200 bg-[#f9f9f7] p-7 flex flex-col gap-3">
+          <h3 class="coustard-regular text-2xl text-slate-900 leading-tight"><%= section[:title] %></h3>
+          <p class="text-[17px] leading-relaxed text-slate-600"><%= section[:body] %></p>
+          <ul class="mt-1 text-[15px] text-slate-900 divide-y divide-slate-200 border-t border-slate-200">
+            <% section[:points].each do |point| %>
+              <li class="py-2.5"><%= point %></li>
+            <% end %>
+          </ul>
+        </article>
+      <% end %>
+    </div>
+  </div>
+</section>
+
+<%# ==================== THE PATCHWORK ENDS HERE ==================== %>
+<section class="w-full border-t border-slate-200">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>">The patchwork ends here</p>
+    <h2 class="<%= h2 %>"><%= view[:instead_heading] %></h2>
+    <div class="mt-10 grid gap-4 sm:grid-cols-2">
+      <% view[:instead].each do |instead, replacement| %>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6">
+          <div class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2"><%= instead %></div>
+          <div class="text-slate-900 leading-relaxed"><%= replacement %></div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</section>
+
+<% if performer %>
+  <%# The app sits at the bottom, right above the sign-up band (Tim, 2026-10-28). %>
+  <%= render "shared/marketing/get_the_app" %>
+  <%= render "home/closing_band", heading: view[:closing], body: view[:closing_body],
+        first: [ "Create your free account", signup_path ], second: [ "Find a mic", mics_home_path ] %>
+<% else %>
+  <%= render "home/ticketing_section" %>
+  <%= render "home/producers_connect" if view[:tools] %>
+  <%= render "home/tiers_section" %>
+  <%= render "shared/marketing/get_the_app", audience: :producers %>
+  <%= render "home/closing_band", heading: view[:closing],
+        body: "Free to start. No credit card. Set up your first show in minutes, and sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket." %>
+<% end %>
+
+<%# From one audience page to the next (Tim, 2026-12-04): the headline's
+    phrase is a menu of all of them, and the page ends with its neighbors. %>
+<%= render "home/audience_next", slug: slug %>

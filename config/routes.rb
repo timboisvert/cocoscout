@@ -123,9 +123,17 @@ Rails.application.routes.draw do
   get "/developers/llms.txt",            to: "developers#llms",      as: "developers_llms", format: false
 
   # Redirects from old /new paths
-  get "/new", to: redirect("/")
-  get "/new/for-performers", to: redirect("/for-performers")
-  get "/new/for-producers", to: redirect("/for-producers")
+  # The redesigned marketing site, under /new while it is being reviewed
+  # (Tim, 2026-12-05): every page of it is a child of /new, and the site at /
+  # stays as it is. Its templates are in app/views/new_site (HomeController).
+  scope "/new", as: "preview", controller: "home" do
+    get "/", action: :new_landing, as: "root"
+    get "/pricing", action: :pricing, as: "pricing"
+    get "/who-its-for", action: :who_its_for, as: "who_its_for"
+    get "/for/:audience", action: :audience, as: "audience"
+    get "/for-producers", action: :new_producers, as: "producers"
+    get "/for-performers", action: :new_performers, as: "performers"
+  end
 
   # SketchFest is over (taken down 2026-11-22); its flyers' QR codes still
   # point at /sketchfest, so they land on the home page.

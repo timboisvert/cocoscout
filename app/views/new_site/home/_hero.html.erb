@@ -1,0 +1,78 @@
+<%# The headline every marketing page opens with: "The platform for" and a
+    phrase, left-aligned, with Coco beside the words under it.
+    Locals: view (its :phrase and :sub);
+            rolling (the home page only: the phrase rolls through every
+            audience, headline_wheel_controller.js);
+            performer (the page speaks to people in the show, who never pay);
+            signup (where "Start free" goes);
+            picker (on an audience page, its slug: the phrase becomes a menu
+            of every audience page, audience_menu_controller.js). %>
+<%
+  rolling = local_assigns.fetch(:rolling, false)
+  performer = local_assigns.fetch(:performer, false)
+  signup = local_assigns.fetch(:signup, signup_path)
+  picker = local_assigns[:picker]
+  h1 = "coustard-regular text-slate-900 text-[clamp(2.125rem,5.5vw,5rem)] leading-[1.12] tracking-[-0.01em]"
+  wheel = rolling ? { controller: "headline-wheel", headline_wheel_phrases_value: MarketingAudiences::HEADLINE_PHRASES.to_json } : {}
+%>
+<section class="w-full bg-white overflow-hidden">
+  <%= tag.div class: "max-w-7xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 lg:pt-24", data: wheel do %>
+    <% if picker %>
+      <div data-controller="audience-menu">
+        <h1 class="<%= h1 %>">
+          <span class="block">The platform for</span>
+          <button type="button" aria-expanded="false" aria-controls="audience-menu"
+                  data-audience-menu-target="button" data-action="audience-menu#toggle"
+                  class="inline-flex items-center gap-[0.3em] text-left text-pink-500 hover:text-pink-600 cursor-pointer underline decoration-dotted decoration-[0.06em] underline-offset-[0.16em]">
+            <span><%= view[:phrase] %></span>
+            <svg data-audience-menu-target="chevron" class="w-[0.45em] h-[0.45em] shrink-0 transition-transform" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>
+          </button>
+        </h1>
+        <nav id="audience-menu" hidden data-audience-menu-target="menu" aria-label="Who uses it"
+             class="mt-5 max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-lg p-2 sm:p-3">
+          <ul class="grid gap-x-2 sm:grid-cols-2">
+            <% MarketingAudiences::PAGES.each do |other, page| %>
+              <% current = other == picker %>
+              <li>
+                <%= link_to audience_link(other), aria: { current: (current ? "page" : nil) },
+                      class: "flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-lg " +
+                             (current ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-900 hover:bg-pink-50 hover:text-pink-600") do %>
+                  <span><%= page[:name] %></span>
+                  <% if current %><svg class="w-5 h-5 text-pink-500 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg><% end %>
+                <% end %>
+              </li>
+            <% end %>
+          </ul>
+        </nav>
+      </div>
+    <% else %>
+      <h1 class="<%= h1 %>" aria-label="The platform for <%= view[:phrase] %>">
+        <span aria-hidden="true" class="block">The platform for</span>
+        <span aria-hidden="true" class="headline-wheel text-pink-500" data-headline-wheel-target="slot"><span class="headline-wheel-layer"><%= view[:phrase] %></span></span>
+      </h1>
+    <% end %>
+
+    <div class="flex flex-wrap items-end gap-x-12">
+      <div class="flex-[999_1_32rem] min-w-0 self-start pb-10 sm:pb-16">
+        <p class="mt-5 sm:mt-8 max-w-[54rem] text-[clamp(1.1875rem,1.9vw,1.6875rem)] leading-[1.45] text-slate-600">
+          <%= view[:sub] %>
+        </p>
+        <div class="mt-7 flex flex-col sm:flex-row gap-3">
+          <% if performer %>
+            <%= render "shared/button", text: "Create your free account", path: signup_path, variant: "primary", size: "large" %>
+            <%= render "shared/button", text: "Find a mic", path: mics_home_path, variant: "outline", size: "large" %>
+          <% else %>
+            <%= render "shared/button", text: "Start free", path: signup, variant: "primary", size: "large" %>
+            <%= render "shared/button", text: "Compare plans", path: "#tiers", variant: "outline", size: "large" %>
+          <% end %>
+        </div>
+        <p class="mt-4 text-sm text-slate-500">
+          <%= performer ? "Free for performers and staff. Always." : "Free for producers to start. Free forever for performers and staff." %>
+          <a href="#app" class="font-semibold text-pink-600 hover:text-pink-700">Now on iPhone and Android.</a>
+        </p>
+      </div>
+      <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
+            class: "block w-64 sm:w-80 max-w-[70%] h-auto mt-4" %>
+    </div>
+  <% end %>
+</section>

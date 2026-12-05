@@ -1,0 +1,13 @@
+<%# "Sell tickets for 50¢ a ticket", on the home page and each audience page. %>
+<section id="ticketing" class="w-full border-t border-slate-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <p class="text-pink-600 font-bold text-sm uppercase tracking-wide mb-3">Ticketing</p>
+    <h2 class="max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight">Sell tickets for <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ a ticket.</h2>
+    <p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed">
+      Other ticketing sites usually take a dollar or more from every ticket before card processing even starts.
+      Your box office, your check-in, and your payouts all live in one place, so the money from Saturday night is
+      already there when you pay the cast.
+    </p>
+    <div class="mt-10"><%= render "home/ticketing_fees" %></div>
+  </div>
+</section>

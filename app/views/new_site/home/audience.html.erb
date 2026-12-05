@@ -1,0 +1,13 @@
+<% content_for :title, "CocoScout: the platform for #{@view[:phrase]}" %>
+
+<%# A page written for one audience: /for/:audience, and the two that keep
+    an older address (/for-producers, /for-performers). %>
+<div class="min-h-screen bg-[#f9f9f7]">
+  <%= render "shared/marketing/header" %>
+
+  <main class="flex flex-col min-w-full">
+    <%= render "home/audience_page", slug: @slug, view: @view %>
+  </main>
+
+  <%= render "shared/marketing/footer" %>
+</div>

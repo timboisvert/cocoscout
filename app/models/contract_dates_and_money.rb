@@ -18,6 +18,7 @@
 # payment rows, with every action they have), and open themselves when one of
 # them needs doing today.
 class ContractDatesAndMoney
+  # tone :owed is money that's overdue, in either direction: the row is pink.
   Line = Data.define(:text, :amount, :note, :tone) do
     def owed? = tone == :owed
   end
@@ -295,7 +296,10 @@ class ContractDatesAndMoney
       end
     text = parts.join(" ")
     text = "#{prefix}: #{text[0].downcase}#{text[1..]}" if prefix && text.present?
-    Line.new(text: text, amount: money(charge.total), note: note, tone: owing.any? ? :owed : :neutral)
+    # Pink only once it's overdue, the same as a payment we owe (Tim,
+    # 2026-12-04: "A row should only turn pink once its payment is overdue in
+    # either direction"). A charge that isn't due yet still says what's owed.
+    Line.new(text: text, amount: money(charge.total), note: note, tone: owing.any?(&:late?) ? :owed : :neutral)
   end
 
   def deducted_or_deducting?(payment)

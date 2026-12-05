@@ -6,6 +6,9 @@
    classes the views use. */
 @import "../stylesheets/fonts.css";
 
+/* The home page headline roll (headline_wheel_controller.js). */
+@import "../stylesheets/marketing.css";
+
 /* Change default focus ring color to pink */
 input:focus,
 textarea:focus,

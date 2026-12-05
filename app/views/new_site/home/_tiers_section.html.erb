@@ -1,0 +1,12 @@
+<%# The three tiers, on the home page and each audience page. %>
+<section id="tiers" class="w-full border-t border-slate-200 bg-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <p class="text-pink-600 font-bold text-sm uppercase tracking-wide mb-3">Three tiers</p>
+    <h2 class="max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight">Start free. Scale to full payroll.</h2>
+    <div class="mt-10"><%= render "home/tier_cards" %></div>
+    <p class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-1 text-slate-600">
+      <span>Performers and staff are free, forever.</span>
+      <%= link_to "Compare every tier", pricing_path, class: "inline-flex py-2 font-semibold text-pink-600 underline hover:text-pink-700" %>
+    </p>
+  </div>
+</section>
