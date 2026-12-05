@@ -36,7 +36,6 @@ module My
       contract_name = @contract.production&.name.to_s
       @suggested = @productions.find { |production| production.name.casecmp?(contract_name) }
       @new_name = contract_name
-      @can_make_new = !@organization.at_production_limit?
     end
 
     # How the dates already in their production line up with the contract's.

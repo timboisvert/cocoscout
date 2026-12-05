@@ -7,7 +7,7 @@
     @open_copy (OpenSections.copy_for). %>
 <% content_for :title, @open_copy[:name] %>
 <% on_pro = Current.organization.feature_available?(@open_feature) %>
-<div class="w-full mb-10 max-w-4xl" data-open-section="<%= @open_feature %>">
+<div class="w-full mb-10" data-open-section="<%= @open_feature %>">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: @open_copy[:name], links: [] } %>
   <% if @open_copy[:intro].present? %>

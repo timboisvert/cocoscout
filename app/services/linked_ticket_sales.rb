@@ -81,6 +81,9 @@ class LinkedTicketSales
     theirs = connection.linked_organization
     full = User.where(id: [ theirs.owner_id ] + theirs.organization_roles.where(company_role: "manager").pluck(:user_id))
                .filter_map { |user| user.default_person&.name || user.people.first&.name }.uniq
+    # Many contractors' person records hold a username ("rkruger.booking"),
+    # not a name: then it's the organization's owners and managers, unnamed.
+    full = [] unless full.all? { |name| name.strip.include?(" ") }
     words = "#{full.presence&.to_sentence || "The owners and managers of #{theirs.name}"} can see ticket sales for these dates, just as a contractor on the contract can."
     below = [ ("its production team" unless connection.team_manager_sales == "nothing" && connection.team_viewer_sales == "nothing"),
               ("its cast" unless connection.cast_sales == "nothing") ].compact

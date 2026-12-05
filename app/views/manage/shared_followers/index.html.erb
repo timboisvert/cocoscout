@@ -4,7 +4,7 @@
     (OpenSections). From the controller: @lists, @rows (by list id),
     @started, @q. %>
 <% content_for :title, "Followers" %>
-<div class="w-full mb-10 max-w-4xl">
+<div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: (@started ? [ [ "Mailing lists", manage_mailing_lists_path ] ] : []), text: (@started ? "Shared with you" : "Mailing lists"), links: [] } %>
 

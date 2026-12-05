@@ -24,6 +24,19 @@
 
     contract.guarantee_amount_label(payment) || "To be worked out"
   end
+  # A payment's line, for the person reading it here: its description is
+  # written from the organization's side ("Dec 27 — 50% to them"), beside
+  # a date column that already says Dec 27.
+  row_words = lambda do |payment|
+    words = payment.description.to_s
+    date = payment.due_date&.strftime("%b %-d")
+    words = words.sub(/\A#{Regexp.escape(date)}\s*[—–-]\s*/, "") if date
+    words = words.sub(/\bto them\b/, "to #{who}")
+    words.presence || "Payment"
+  end
+  # No bank yet (the page's banner says so): the foot must not say the
+  # payments go to one.
+  needs_bank = payee && @needs_bank
   any_by_hand = staged.any? { |_, s| s.key == :by_hand }
   into_balance = staged.find { |_, s| s.key == :into_balance }&.last
 %>
@@ -43,9 +56,9 @@
         <% staged.each do |payment, stage| %>
           <li class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-5 py-2.5" data-contract-payment-row>
             <span class="w-14 text-xs text-gray-500 flex-shrink-0"><%= payment.due_date&.strftime("%b %-d") %></span>
-            <span class="flex-1 min-w-0 text-sm text-gray-900"><%= payment.description.presence || "Payment" %></span>
+            <span class="flex-1 min-w-0 text-sm text-gray-900"><%= row_words.call(payment) %></span>
             <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium flex-shrink-0 <%= tone_class.fetch(stage.tone) %>"><%= stage.words %></span>
-            <span class="w-28 text-right text-sm text-gray-900 tabular-nums flex-shrink-0"><%= amount_words.call(payment) %></span>
+            <span class="min-w-28 text-right text-sm text-gray-900 tabular-nums whitespace-nowrap flex-shrink-0"><%= amount_words.call(payment) %></span>
           </li>
         <% end %>
       </ul>
@@ -79,7 +92,7 @@
         <% if into_balance %>
           Payments go into <%= possessive(into_balance.words.delete_prefix("Paid into ")) %> balance on CocoScout.
         <% elsif payee %>
-          Payments sent through CocoScout go to your bank account.<%= " Pay handed to you by check or cash shows here once #{org_name} records it." if any_by_hand %>
+          <%= needs_bank ? "Payments sent through CocoScout will go to your bank account once you connect one." : "Payments sent through CocoScout go to your bank account." %><%= " Pay handed to you by check or cash shows here once #{org_name} records it." if any_by_hand %>
         <% else %>
           Payments go to <%= who %>. You're on this contract to see its dates, ticket sales, and terms.
         <% end %>

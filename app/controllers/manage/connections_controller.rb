@@ -75,9 +75,9 @@ module Manage
       ContractConnections.set_pay_to!(@connection, user: Current.user, balance: balance)
       seller = @connection.organization.name
       notice = if balance
-        "Saved. #{seller}'s payments for this contract will go into #{Current.organization.name}'s balance. #{seller} has been notified."
+        "Saved. #{helpers.possessive(seller)} payments for this contract will go into #{helpers.possessive(Current.organization.name)} balance. #{seller} has been notified."
       else
-        "Saved. #{seller}'s payments for this contract will go to your bank. #{seller} has been notified."
+        "Saved. #{helpers.possessive(seller)} payments for this contract will go to your bank. #{seller} has been notified."
       end
       redirect_to manage_connection_path(@connection), notice: notice
     rescue ContractConnections::NotAllowed

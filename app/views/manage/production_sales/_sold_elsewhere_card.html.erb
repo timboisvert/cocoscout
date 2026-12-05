@@ -3,20 +3,22 @@
     they're selling, and the way into the production's ticket sales page
     (LinkedTicketSales). Drawn on the production page and on Ticketing's
     home. Nothing when the sales aren't shared with this viewer.
-    Locals: production, margin (optional). %>
+    Locals: production, margin (optional), named (optional: true where
+    several productions are listed, so each card leads with its name). %>
 <%
   level = LinkedTicketSales.production_level(Current.user, production)
   seller = LinkedTicketSales.connections_for_production(production).select { |connection| LinkedTicketSales.sharing?(connection) }.first&.organization
 %>
 <% if level && seller %>
   <%
-    listings = LinkedTicketSales.listings_for_production(production).where("shows.date_and_time >= ?", Time.current)
-                                .includes(:show).order("shows.date_and_time").limit(4).to_a
+    coming = LinkedTicketSales.listings_for_production(production).where("shows.date_and_time >= ?", Time.current)
+    listings = coming.includes(:show).order("shows.date_and_time").limit(4).to_a
+    more = coming.count - listings.size
     stats = listings.any? ? Ticketing::ListingStats.for(listings) : {}
     zone = Time.find_zone(seller.time_zone.presence) || Time.zone
   %>
   <section class="bg-white border border-pink-200 rounded-lg overflow-hidden <%= local_assigns.fetch(:margin, 'mb-6') %>" data-sold-elsewhere="<%= production.id %>">
-    <%= render "shared/section_heading", padding: "px-4 py-3", title: "Sold by #{seller.name}",
+    <%= render "shared/section_heading", padding: "px-4 py-3", title: (local_assigns[:named] ? "#{production.name}, sold by #{seller.name}" : "Sold by #{seller.name}"),
           intro: "#{seller.name} sells the tickets for #{possessive(production.name)} dates there, under your contract. Prices, orders, refunds, and the door are theirs." do %>
       <%= render "shared/button", text: "See ticket sales", variant: "secondary", size: "small", path: manage_production_sales_path(production) %>
     <% end %>
@@ -28,6 +30,11 @@
           <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
             <span class="text-gray-900"><%= at.strftime("%a %b %-d, %-l:%M %p") %></span>
             <span class="text-gray-700 tabular-nums"><%= row.sold_words %></span>
+          </li>
+        <% end %>
+        <% if more.positive? %>
+          <li class="px-4 py-2.5 text-sm">
+            <%= link_to "And #{pluralize(more, 'more date')}", manage_production_sales_path(production), class: "font-medium text-pink-600 hover:text-pink-700" %>
           </li>
         <% end %>
       </ul>

@@ -34,11 +34,11 @@
         <div class="border-t border-gray-100 px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span class="text-gray-600">
             <% if target %>
-              <%= contract.organization.name %>'s payments go into <%= target.name %>'s CocoScout balance.
+              <%= possessive(contract.organization.name) %> payments go into <%= possessive(target.name) %> CocoScout balance.
             <% elsif payee %>
-              <%= contract.organization.name %>'s payments go to your bank account.
+              <%= possessive(contract.organization.name) %> payments <%= @needs_bank ? "will go to your bank account once you connect one" : "go to your bank account" %>.
             <% else %>
-              <%= contract.organization.name %>'s payments go to <%= contract.contractor_name.presence || "the contractor" %>.
+              <%= possessive(contract.organization.name) %> payments go to <%= contract.contractor_name.presence || "the contractor" %>.
             <% end %>
           </span>
           <% if payee %>

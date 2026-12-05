@@ -1,7 +1,7 @@
 <%# Connections: other organizations' contracts connected to this one as the
     contractor's own organization (Manage::ConnectionsController). From the
     controller: @connections, newest first. %>
-<% content_for :title, "Connections" %>
+<% content_for :title, "Contracts" %>
 <%
   groups = [
     { field: "team_manager_sales", title: "Production team managers",
@@ -45,7 +45,7 @@
     <p class="text-sm text-gray-600">No contract is connected to <%= Current.organization.name %> yet. A contract another organization writes with you appears in Contracts.</p>
   <% end %>
 
-  <div class="space-y-8 max-w-4xl">
+  <div class="space-y-8">
     <% @connections.each do |connection| %>
       <%
         seller = connection.organization
@@ -134,9 +134,12 @@
             </div>
           <% end %>
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4 px-6 py-3">
-            <dt class="text-gray-600">Requested by</dt>
+            <%# Not "Requested by": most contracts arrive in their
+                organization by themselves (ContractLanding), and nobody
+                requested anything. %>
+            <dt class="text-gray-600">In <%= Current.organization.name %> since</dt>
             <dd class="text-gray-900 sm:text-right">
-              <%= connection.requested_by.default_person&.name || connection.requested_by.people.first&.name || connection.requested_by.email_address %>, <%= connection.created_at.in_time_zone.strftime("%b %-d, %Y") %>
+              <%= (connection.answered_at || connection.created_at).in_time_zone.strftime("%b %-d, %Y") %>
             </dd>
           </div>
         </dl>

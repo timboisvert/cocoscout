@@ -70,7 +70,8 @@
           </label>
         <% end %>
 
-        <% if @can_make_new %>
+        <%# Always offered: a production made for a contract doesn't count
+            toward the Producer plan's one production (Production#from_contract). %>
           <label class="<%= choice_class %>">
             <input type="radio" name="production" value="new" <%= "checked" if first.nil? %> class="<%= radio_class %>">
             <div class="ml-3 flex-1 min-w-0">
@@ -79,11 +80,6 @@
               <input type="text" name="new_name" value="<%= @new_name %>" maxlength="120" aria-label="The new production's name" class="<%= input_class %>">
             </div>
           </label>
-        <% else %>
-          <p class="text-sm text-gray-500 px-1">
-            <%= @organization.name %> is on the free plan, which includes one production, so the dates will be added to the one you already have.
-          </p>
-        <% end %>
       </div>
     </fieldset>
 
