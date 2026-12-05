@@ -418,9 +418,12 @@ class SettleUp
   # show's ticket lines (and expense rows) could come back in any order and
   # the card named its ticket types out of order (a spec failed on it,
   # 2026-11-30).
+  # A date that follows another organization's contract is theirs to settle,
+  # not a day of ours (Show.with_money_of_its_own).
   def self.revenue_shows(organization)
     Show.joins(:production).where(productions: { organization_id: organization.id })
         .where(event_type: EventTypes.revenue_event_types, canceled: false)
+        .with_money_of_its_own
         .where.not(production_id: Production.courses.select(:id))
         .preload(:production, :ticket_listing, show_financials: %i[expense_items ticket_sales_lines])
         .order(:date_and_time)
