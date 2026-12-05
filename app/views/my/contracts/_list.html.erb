@@ -20,33 +20,9 @@
   owed_now = lines.sum(&:owed_now)
   owed = owed_now + lines.sum(&:owed_later)
 
-  # What needs them, one row each, soonest first: sign, report ticket sales,
-  # pay what's due, add what the organization requires.
-  to_do = paid_contracts.flat_map do |contract|
-    name = ContractsPage.title_for(contract)
-    rows = []
-    if contract.signing_out_for_signature?
-      rows << { words: "Review and sign #{name}", detail: "#{contract.organization.name} sent it for your signature.",
-                button: "Review and sign", path: sign_contract_path(token: contract.signing_token), variant: "primary" }
-    end
-    if contract.pending_sales_report?
-      rows << { words: "Report ticket sales for #{name}", detail: "You sell the tickets, and #{contract.organization.name} settles up from what you report.",
-                button: "Report sales", path: my_report_contract_sales_path(contract), variant: "primary" }
-    end
-    contract.contract_payments.select(&:collectable_online?).select { |payment| payment.due_date <= Date.current }.sort_by(&:due_date).each do |payment|
-      rows << { words: "Pay #{number_to_currency(payment.amount)} for #{name}",
-                detail: "#{payment.description.presence || 'Payment'}, #{payment.overdue? ? 'was due' : 'due'} #{payment.due_date.strftime('%b %-d, %Y')}.",
-                button: "Pay #{number_to_currency(payment.amount)}", path: pay_contract_path(token: payment.payment_token!), variant: "primary" }
-    end
-    request = contract.production_id && @asset_requests[contract.production_id]
-    counts = request && ProductionAssets.new(contract.production).counts
-    if counts && !counts.complete?
-      rows << { words: "Add images and details for #{name}",
-                detail: "Still required: #{counts.missing_required.to_sentence(last_word_connector: ', and ', two_words_connector: ', and ')}.",
-                button: "Add images and details", path: my_contract_assets_path(contract), variant: "secondary" }
-    end
-    rows
-  end
+  # What needs them now, one row each (ContractToDos, the list Home shows
+  # too). The bank account has the panel at the top of this page.
+  to_do = @to_dos.items.reject { |item| item.kind == :bank }
 
   # Needs-them first, then live, then newest.
   sorted = @contracts.sort_by do |contract|
@@ -94,13 +70,13 @@
     <section class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-contract-to-do>
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "To do" %>
       <ul class="divide-y divide-gray-100">
-        <% to_do.each do |row| %>
-          <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <% to_do.each do |item| %>
+          <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-to-do="<%= item.kind %>">
             <div class="min-w-0">
-              <div class="text-sm font-medium text-gray-900"><%= row[:words] %></div>
-              <div class="text-sm text-gray-600"><%= row[:detail] %></div>
+              <div class="text-sm font-medium text-gray-900"><%= item.words %></div>
+              <div class="text-sm text-gray-600"><%= item.detail %></div>
             </div>
-            <%= render "shared/button", text: row[:button], variant: row[:variant], size: "small", classes: "flex-shrink-0", path: row[:path] %>
+            <%= render "shared/button", text: item.button, variant: item.variant, size: "small", classes: "flex-shrink-0", path: item.path %>
           </li>
         <% end %>
       </ul>

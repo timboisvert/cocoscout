@@ -367,7 +367,7 @@ RSpec.describe "Visual asset requests", type: :request do
       get my_contracts_path
       expect(response.body).to include("Add images and details for")
       get my_contract_path(contract)
-      expect(response.body).to include("Images and details for The Lantern Room", "0 of 6 have been added.", "Add images and details")
+      expect(response.body).to include(%(data-to-do="assets"), "The Lantern Room still requires:", "Add images and details")
 
       get my_contract_assets_path(contract)
       expect(response).to have_http_status(:ok)

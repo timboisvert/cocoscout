@@ -52,6 +52,9 @@
       <%= render "manage/manage/show_modal", row: row %>
     <% end %>
   <% else %>
+    <%# No production yet, and still something waiting: a contract to sign,
+        a payment due (ContractToDos). %>
+    <%= render "manage/manage/actions" if @home_status.any? %>
     <!-- Empty state: new org, no productions yet -->
     <div class="max-w-2xl mx-auto mt-10">
       <div class="text-center mb-8">

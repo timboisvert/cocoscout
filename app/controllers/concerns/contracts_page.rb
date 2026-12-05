@@ -64,6 +64,8 @@ module ContractsPage
     production_ids = @contracts.filter_map(&:production_id)
     @asset_requests = AssetRequest.live.where(production_id: production_ids).includes(:production).order(:created_at)
                                   .index_by(&:production_id).select { |_id, request| request.open? }
+    # What needs them now, the same list Home shows (ContractToDos).
+    @to_dos = ContractToDos.new(user: Current.user, contracts: @contracts, tax_years: @tax_years)
     # Every payment in the reader's words (ContractorPaymentLines).
     @payment_lines = @contracts.to_h do |contract|
       who = @payee_contract_ids.include?(contract.id) ? "you" : (contract.contractor_name.presence || "the contractor")

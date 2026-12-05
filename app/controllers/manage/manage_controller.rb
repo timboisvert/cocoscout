@@ -221,6 +221,14 @@ module Manage
                    detail: offers.one? ? "Its dates and their ticket sales would appear here, in a production of yours." : "#{shows}. Their dates and ticket sales would appear here.",
                    action: { path: manage_contracts_with_you_path } }
       end
+      # What the contracts other organizations wrote with them need now:
+      # a signature, ticket sales to report, a payment that's due, images
+      # and details, a bank account, a W-9 (ContractToDos; Tim, 2026-12-05).
+      # The same lines as the To do on Contracts, each going straight to
+      # where it is done.
+      ContractToDos.in_organization(Current.user, Current.organization).items.each_with_index do |item, i|
+        items << { key: "contract-#{item.kind}-#{i}", topic: item.topic, tone: item.tone, text: item.words, detail: item.detail, action: { path: item.path } }
+      end
       items.concat(home_status_examples(items.map { |i| i[:key] })) if params[:all_actions].present? && (Rails.env.development? || Current.user.superadmin?)
       items.sort_by { |i| [ TOPIC_ORDER.index(i[:topic]) || 99, TONE_ORDER[i[:tone]] || 9 ] }
     end
@@ -243,7 +251,11 @@ module Manage
         { key: "pay", topic: "Money", tone: :pink, text: "$380.00 to pay", action: { path: manage_money_payouts_path } },
         { key: "contracts", topic: "Contracts", tone: :gray, text: "1 contract out for signature", action: { path: manage_contracts_path } },
         { key: "connect", topic: "Contracts", tone: :pink, text: "Your show is booked at Stars & Garters: you can connect that contract to #{Current.organization.name}",
-          detail: "Its dates and their ticket sales would appear here, in a production of yours.", action: { path: my_contracts_path } }
+          detail: "Its dates and their ticket sales would appear here, in a production of yours.", action: { path: my_contracts_path } },
+        { key: "contract-sign", topic: "Contracts", tone: :pink, text: "Review and sign Laugh-Along, Live!", detail: "Stars & Garters sent it for your signature.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-assets", topic: "Contracts", tone: :pink, text: "Add images and details for Laugh-Along, Live!", detail: "Stars & Garters still requires: Tagline.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-pay", topic: "Money", tone: :amber, text: "Pay Stars & Garters $50.00 for Laugh-Along, Live!", detail: "Rehearsal, due Oct 28, 2026.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-bank", topic: "Money", tone: :pink, text: "Connect a bank account for your contract payments", action: { path: my_payments_setup_path } }
       ].reject { |i| present.include?(i[:key]) }.map { |i| i.merge(example: true) }
     end
 

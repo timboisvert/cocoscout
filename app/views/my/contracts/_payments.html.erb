@@ -44,7 +44,7 @@
       <ul class="divide-y divide-gray-50">
         <% to_them.each do |line| %>
           <li class="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1 px-4 py-2.5" data-contract-payment-row>
-            <span class="w-14 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= line.payment.due_date&.strftime("%b %-d") %></span>
+            <span class="w-20 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= ContractorPaymentLines.day_words(line.payment.due_date) %></span>
             <span class="flex-1 min-w-0 text-sm text-gray-900">
               <%= line.words %>
               <% if line.note %><span class="block text-xs text-gray-500 mt-0.5"><%= line.note %></span><% end %>
@@ -61,11 +61,15 @@
       <ul class="divide-y divide-gray-50">
         <% by_them.each do |line| %>
           <li class="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1 px-4 py-2.5" data-contract-charge-row>
-            <span class="w-14 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= line.payment.due_date&.strftime("%b %-d") %></span>
+            <span class="w-20 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= ContractorPaymentLines.day_words(line.payment.due_date) %></span>
             <span class="flex-1 min-w-0 text-sm text-gray-900">
               <%= line.words %>
               <% if line.note %><span class="block text-xs text-gray-500 mt-0.5"><%= line.note %></span><% end %>
             </span>
+            <%# Any payment of theirs that can be paid here can be paid ahead of its date. %>
+            <% if payee && line.payment.collectable_online? %>
+              <%= link_to "Pay now", pay_contract_path(token: line.payment.payment_token!), class: "text-sm font-medium text-pink-600 hover:text-pink-700 flex-shrink-0" %>
+            <% end %>
             <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium flex-shrink-0 bg-gray-100 text-gray-700"><%= line.settled %></span>
             <span class="min-w-28 text-right text-sm text-gray-900 tabular-nums whitespace-nowrap flex-shrink-0"><%= line.amount_words %></span>
           </li>

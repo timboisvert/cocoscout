@@ -9,13 +9,8 @@
   # (a contract person) reads the same page without the money to-dos.
   payee = @payee_contract_ids.include?(contract.id)
   lines = @payment_lines.fetch(contract.id)
-  to_pay = payee ? contract.contract_payments.select(&:collectable_online?).sort_by(&:due_date) : []
-  # The bill that matters is what's already due. Money still ahead of its
-  # date is a schedule, not a to-do: it folds away.
-  due_now, scheduled = to_pay.partition { |payment| payment.due_date <= Date.current }
-  scheduled_total = scheduled.sum { |payment| payment.amount.to_f }
+  to_do = @to_dos.for_contract(contract)
   needs_signature = payee && contract.signing_out_for_signature?
-  reports_sales = payee && contract.pending_sales_report?
   # What they've requested about this contract's dates, and the way to
   # request (ContractDateRequests): the contractor only, on a live contract.
   date_requests = payee ? (@date_requests[contract.id] || []) : []
@@ -25,7 +20,8 @@
   connection = @connections[contract.id]
   connectable = @connectable_contract_ids.include?(contract.id)
   connection_row = connectable || (connection&.live? && !connection.placed?) || (payee && connection && connection.dismissed_at.nil? && connection.status.in?(%w[declined unlinked]))
-  # Images and details the organization requires (AssetRequest).
+  # Images and details the organization requires (AssetRequest): To do
+  # while something is still required, a quiet line once it is all in.
   asset_request = contract.production_id && @asset_requests[contract.production_id]
   asset_counts = asset_request && ProductionAssets.new(contract.production).counts
   status_class = { "active" => "bg-green-100 text-green-700", "completed" => "bg-blue-100 text-blue-700",
@@ -72,6 +68,20 @@
         <% end %>
       </div>
     <% end %>
+    <% if needs_signature && contract.amendment_pending? %>
+      <p class="border-t border-gray-100 px-4 py-3 text-sm text-gray-700" data-amendment-pending>
+        An amendment to this contract is out for your signature. Until you sign it, this page shows the contract as it stands.
+      </p>
+    <% end %>
+    <% if asset_counts&.complete? %>
+      <div class="border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-contract-assets="<%= contract.id %>">
+        <span class="min-w-0 text-sm text-gray-700">
+          <span class="font-medium text-gray-900">Images and details for <%= contract.organization.name %></span>
+          <span class="block text-xs text-gray-500">Everything <%= contract.organization.name %> requires has been added.</span>
+        </span>
+        <%= render "shared/button", text: "Open images and details", variant: "secondary", size: "small", classes: "flex-shrink-0", path: my_contract_assets_path(contract) %>
+      </div>
+    <% end %>
     <% if connection_row %>
       <div class="border-t border-gray-100">
         <%= render "my/contracts/connection", contract: contract, connection: connection, connectable: connectable, payee: payee,
@@ -80,99 +90,23 @@
     <% end %>
   </section>
 
-  <%# Everything there is to DO on this contract. %>
-  <% if needs_signature || reports_sales || to_pay.any? || asset_request %>
+  <%# What has to be done now on this contract (ContractToDos; Tim,
+      2026-12-05: "a to do is something that has to be done right now").
+      A payment that isn't due yet is in Payments below, with its date. %>
+  <% if to_do.any? %>
     <section class="<%= card %>" data-contract-to-do>
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "To do" %>
-      <div class="divide-y divide-gray-100">
-        <% if needs_signature %>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <span class="min-w-0 text-sm text-gray-700"><span class="font-medium text-gray-900"><%= contract.organization.name %></span> sent this contract for your signature.</span>
-            <%= render "shared/button", text: "Review and sign", variant: "primary", size: "small",
-                  classes: "flex-shrink-0", path: sign_contract_path(token: contract.signing_token) %>
-          </div>
-        <% end %>
-
-        <% if reports_sales %>
-          <% rs_modal = "report-sales-modal-#{contract.id}" %>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <span class="min-w-0 text-sm text-gray-700">You sell the tickets. Report your sales so that <%= contract.organization.name %> can settle up.</span>
-            <%= render "shared/button", text: "Report sales", variant: "primary", size: "small", type: :button,
-                  classes: "flex-shrink-0", data: { action: "click->modal#open", modal_id: rs_modal } %>
-          </div>
-
-          <%# Report-sales modal: the form lazy-loads into the turbo-frame. %>
-          <div id="<%= rs_modal %>" class="hidden fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-4 overflow-y-auto"
-               data-action="click->modal#closeOnBackdrop">
-            <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full my-8 overflow-hidden" data-action="click->modal#stopPropagation">
-              <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
-                <h3 class="text-lg font-semibold text-white">Report ticket sales</h3>
-                <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-              </div>
-              <div class="p-5 max-h-[75vh] overflow-y-auto">
-                <turbo-frame id="report_sales_<%= contract.id %>" src="<%= my_report_contract_sales_path(contract) %>" loading="lazy">
-                  <div class="py-10 text-center text-sm text-gray-500">Loading…</div>
-                </turbo-frame>
-              </div>
-            </div>
-          </div>
-        <% end %>
-
-        <% due_now.each do |payment| %>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <ul class="divide-y divide-gray-100">
+        <% to_do.each do |item| %>
+          <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-to-do="<%= item.kind %>">
             <div class="min-w-0">
-              <div class="text-sm font-medium text-gray-900"><%= payment.description.presence || "Payment due" %></div>
-              <div class="text-xs <%= payment.overdue? ? 'text-amber-700 font-medium' : 'text-gray-500' %>">
-                <%= payment.overdue? ? "Was due" : "Due" %> <%= payment.due_date.strftime("%b %-d, %Y") %>
-              </div>
+              <div class="text-sm font-medium text-gray-900"><%= item.words %></div>
+              <div class="text-sm text-gray-600"><%= item.detail %></div>
             </div>
-            <%= render "shared/button", text: "Pay #{number_to_currency(payment.amount)}", variant: "primary", size: "small",
-                  classes: "flex-shrink-0", path: pay_contract_path(token: payment.payment_token!) %>
-          </div>
+            <%= render "shared/button", text: item.button, variant: item.variant, size: "small", classes: "flex-shrink-0", path: item.path %>
+          </li>
         <% end %>
-
-        <%# The rest of the schedule: there when they want to pay ahead,
-            out of the way when they don't. %>
-        <% if scheduled.any? %>
-          <details class="group/schedule">
-            <summary class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 list-none [&::-webkit-details-marker]:hidden">
-              <span class="text-sm text-gray-600">
-                <%= scheduled.size == 1 ? "1 upcoming payment" : "#{scheduled.size} upcoming payments" %>
-                · <%= number_to_currency(scheduled_total) %> scheduled
-              </span>
-              <svg class="w-4 h-4 text-gray-400 transition-transform group-open/schedule:rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
-            </summary>
-            <div class="divide-y divide-gray-50 border-t border-gray-100">
-              <% scheduled.each do |payment| %>
-                <div class="flex items-center justify-between gap-3 px-4 py-2">
-                  <div class="min-w-0 text-sm text-gray-700 truncate">
-                    <%= payment.description.presence || "Payment" %>
-                    <span class="text-xs text-gray-400">· due <%= payment.due_date.strftime("%b %-d, %Y") %></span>
-                  </div>
-                  <%= render "shared/button", text: "Pay #{number_to_currency(payment.amount)}", variant: "secondary", size: "xs",
-                        classes: "flex-shrink-0", path: pay_contract_path(token: payment.payment_token!) %>
-                </div>
-              <% end %>
-            </div>
-          </details>
-        <% end %>
-
-        <% if asset_request %>
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3" data-contract-assets="<%= contract.id %>">
-            <span class="min-w-0 text-sm text-gray-700">
-              <span class="font-medium text-gray-900">Images and details for <%= contract.organization.name %></span>
-              <span class="block text-gray-500">
-                <%= asset_counts.done %> of <%= asset_counts.total %> have been added.
-                <%= asset_counts.complete? ? "Everything #{contract.organization.name} requires has been added." : "Still required: #{asset_counts.missing_required.to_sentence(last_word_connector: ', and ', two_words_connector: ', and ')}." %>
-              </span>
-            </span>
-            <%= render "shared/button", text: asset_counts.complete? ? "Open images and details" : "Add images and details", variant: asset_counts.complete? ? "secondary" : "primary", size: "small",
-                  classes: "flex-shrink-0", path: my_contract_assets_path(contract) %>
-          </div>
-        <% end %>
-      </div>
+      </ul>
     </section>
   <% end %>
 

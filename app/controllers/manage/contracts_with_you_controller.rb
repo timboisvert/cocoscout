@@ -41,24 +41,20 @@ module Manage
     # The contracts this visitor reads here, or nil after sending them away.
     def contracts_here
       @manager = Current.user&.superadmin? || Current.organization&.manageable_by?(Current.user)
-      scope = OpenSections.contracts_with(Current.organization)
-      scope = scope.where(id: Contract.visible_to(Current.user).select(:id)) unless @manager
-      # Their own contracts that live nowhere have their card here too
+      # Their own contracts that live nowhere have their row here too
       # (ContractLanding.homes_for): the ones still to place, with one
       # button at the top of the page, and the ones that finished before
       # contracts had homes. Nothing of a contract is on My.
       @homeless = ContractLanding.homeless_contract_ids_in(Current.user, Current.organization)
-      scope = Contract.where(id: scope.select(:id)).or(Contract.where(id: @homeless)) if @homeless.any?
+      scope = ContractToDos.contracts_in(Current.user, Current.organization)
       unless @manager || scope.exists?
         redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.")
         return nil
       end
 
-      scope = scope.where("contracts.status != 'draft' OR contracts.signing_state = 'out_for_signature'")
-                   .includes(:contractor, :production, :organization, :contract_payments,
+      scope = scope.includes(:contractor, :production, :organization, :contract_payments,
                              { contract_documents: { file_attachment: :blob } },
-                             space_rentals: [ :location, :location_space ])
-                   .order(created_at: :desc)
+                             space_rentals: [ :location, :location_space ]).order(created_at: :desc)
       unless scope.exists?
         redirect_to(manage_path)
         return nil

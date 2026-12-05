@@ -17,6 +17,9 @@ RSpec.describe ContractorPaymentLines do
   let(:contract) { create(:contract, :active, organization: org, contractor_name: "Dan Feltey", draft_data: share_deal) }
   let(:day) { Date.new(2027, 3, 12) }
 
+  # Dates in the year it is are said without the year.
+  around { |example| travel_to(Time.zone.local(2027, 2, 1, 12)) { example.run } }
+
   def pays_them(description, amount, due:, **attrs)
     create(:contract_payment, contract: contract, direction: "outgoing", description: description, amount: amount, due_date: due, **attrs)
   end
@@ -103,7 +106,30 @@ RSpec.describe ContractorPaymentLines do
     expect(rows.first.settled).to eq("Paid by check")
     expect(rows.last.settled).to eq("Due Feb 5")
     expect(lines.owed_later + lines.owed_now).to eq(350.0)
-    expect(lines.deal_words).to eq("You pay Stars & Garters $300 per event, paid event by event, plus Booth Tech at $25 per hour")
+    expect(lines.deal_words).to eq("You pay Stars & Garters $300 per event, plus Booth Tech at $25 per hour, paid event by event")
+  end
+
+  # Abyssal Zone Collective's amendment (2026-12-05): they sell their own
+  # tickets and pay for the dates and the rehearsals in two payments.
+  it "words a deal paid in a few payments, and says what each payment is a share of" do
+    contract.update!(draft_data: { "payment_structure" => "per_event",
+                                   "payment_config" => { "per_event_amount" => "250", "per_event_direction" => "incoming", "per_event_timing" => "installments",
+                                                         "who_sells_tickets" => "contractor",
+                                                         "per_event_installments" => [ { "percent" => 50.0, "due_date" => "2027-01-06" }, { "percent" => 50.0, "due_date" => "2028-08-06" } ],
+                                                         "event_rates" => [ { "event_type" => "rehearsal", "unit" => "hourly", "amount" => 25.0, "direction" => "incoming", "settlement" => "prepaid" } ] } })
+    [ [ 1, Date.new(2027, 1, 6) ], [ 2, Date.new(2028, 8, 6) ] ].each do |part, due|
+      create(:contract_payment, contract: contract, direction: "incoming", description: "Payment #{part} of 2", amount: 2_175, due_date: due,
+                                notes: "50% of the $4,350.00 for 13 events and 9 rehearsals.", components: [ { "kind" => "plan", "part" => part } ])
+    end
+
+    expect(lines.deal_words).to eq("You pay Stars & Garters $250 per event, plus Rehearsal at $25 per hour, in 2 payments: 50% by Jan 6, 2027 and 50% by Aug 6, 2028")
+    rows = lines.paid_by
+    expect(rows.map(&:words)).to eq([ "Payment 1 of 2", "Payment 2 of 2" ])
+    expect(rows.map(&:note)).to all(eq("50% of the $4,350.00 for 13 events and 9 rehearsals."))
+    # The first is already due; the second is in another year, and says so.
+    expect(rows.map(&:settled)).to eq([ "Due Jan 6", "Due Aug 6, 2028" ])
+    expect(lines.owed_now).to eq(2_175.0)
+    expect(lines.owed_later).to eq(2_175.0)
   end
 
   it "leaves a range of dates someone typed as they typed it" do

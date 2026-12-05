@@ -1,0 +1,113 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# What a contract another organization wrote with someone needs from them
+# NOW (ContractToDos; Tim, 2026-12-05: "a to do is something that has to be
+# done right now", and the same things belong on Home): one list, shown on
+# Home's Actions, on their organization's Contracts page, and on the
+# contract's own page. A payment that isn't due yet is not a to-do.
+RSpec.describe "Contract to-dos", type: :request do
+  let(:password) { "Password123!" }
+  let!(:owner) { create(:user) }
+  let!(:venue) { create(:organization, :pro, owner: owner, name: "Stars and Garters") }
+  let!(:user) { create(:user, password: password) }
+  let!(:person) { create(:person, user: user).tap { |p| user.update!(default_person: p) } }
+  let!(:contractor) { create(:contractor, organization: venue, person: person, name: "It Left The Group Chat") }
+  let!(:production) { create(:production, organization: venue, production_type: "third_party", name: "It Left The Group Chat") }
+  let!(:contract) do
+    create(:contract, :active, organization: venue, production: production, contractor: contractor,
+                               contractor_name: contractor.name, contractor_email: contractor.email)
+  end
+  let!(:location) { create(:location, organization: venue) }
+  let(:night) { 1.month.from_now.in_time_zone(venue.time_zone).change(hour: 20, min: 0) }
+  let!(:rental) { create(:space_rental, contract: contract, location: location, starts_at: night, ends_at: night + 2.hours) }
+  let!(:show) { production.shows.create!(date_and_time: night, duration_minutes: 120, location: location, space_rental: rental) }
+
+  def sign_in
+    post handle_signin_path, params: { email_address: user.email_address, password: password }
+    get manage_welcome_path
+  end
+
+  def to_dos = ContractToDos.new(user: user, contracts: [ contract.reload ]).items
+
+  it "has nothing to do, on Home or on the contract, while every payment is still ahead of its date" do
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 350, description: "Next month's event", due_date: Date.current + 30)
+    sign_in
+
+    expect(to_dos).to be_empty
+    get manage_path
+    expect(response.body).not_to include("Pay Stars and Garters")
+
+    get manage_contract_with_you_path(contract)
+    expect(response).to have_http_status(:ok)
+    # The payment is in Payments, with its date and a way to pay it ahead: not a to-do.
+    expect(response.body).not_to include("data-contract-to-do", "upcoming payment")
+    expect(response.body).to include("Next month&#39;s event", "Pay now")
+  end
+
+  it "puts a payment that is due on Home, on Contracts, and on the contract's page, and leaves a later one out" do
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 50, description: "Rehearsal — #{(Date.current - 2).strftime('%b %-d, %Y')}", due_date: Date.current - 2)
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 350, description: "Next month's event", due_date: Date.current + 30)
+    sign_in
+
+    item = to_dos.sole
+    expect(item).to have_attributes(kind: :pay, words: "Pay Stars and Garters $50.00 for It Left The Group Chat", topic: "Money")
+    expect(item.detail).to eq("Rehearsal, was due #{(Date.current - 2).strftime('%b %-d, %Y')}.")
+
+    get manage_path
+    expect(response.body).to include("data-home-actions", "Pay Stars and Garters $50.00 for It Left The Group Chat")
+    expect(response.body).not_to include("$350.00 for It Left The Group Chat")
+
+    get manage_contracts_with_you_path
+    expect(response.body).to include(%(data-to-do="pay"), "Pay $50.00", "Payment due")
+
+    get manage_contract_with_you_path(contract)
+    expect(response.body).to include("data-contract-to-do", %(data-to-do="pay"))
+    expect(response.body.scan(%(data-to-do=)).size).to eq(1)
+  end
+
+  it "says on Home to connect a bank account when the contract pays them and they have none" do
+    create(:contract_payment, contract: contract, direction: "outgoing", amount: 0, amount_tbd: true, description: "50% to them", due_date: Date.current + 30)
+    sign_in
+
+    expect(to_dos.map(&:kind)).to eq([ :bank ])
+    get manage_path
+    expect(response.body).to include("Connect a bank account for your contract payments")
+    # Contracts says it once, in its panel, not again under To do.
+    get manage_contracts_with_you_path
+    expect(response.body).to include("Connect a bank account for your contract payments")
+    expect(response.body).not_to include("data-contract-to-do")
+  end
+
+  it "puts the images and details an organization still requires on Home and on the contract's page" do
+    production.asset_requests.create!(created_by: owner)
+    sign_in
+
+    expect(to_dos.map(&:kind)).to eq([ :assets ])
+    get manage_path
+    expect(response.body).to include("Add images and details for It Left The Group Chat")
+    get manage_contract_with_you_path(contract)
+    expect(response.body).to include(%(data-to-do="assets"), my_contract_assets_path(contract))
+  end
+
+  it "names an amendment that is out for their signature" do
+    contract.update!(signing_mode: :esign, signing_state: :out_for_signature, signing_token: SecureRandom.urlsafe_base64(24))
+    expect(to_dos.sole).to have_attributes(kind: :sign, words: "Review and sign It Left The Group Chat", button: "Review and sign")
+
+    allow_any_instance_of(Contract).to receive(:amendment_pending?).and_return(true)
+    expect(to_dos.sole.words).to eq("Review and sign the amendment to It Left The Group Chat")
+  end
+
+  it "is the contractor's: someone who only manages their organization has none of the money or signing to-dos" do
+    create(:contract_payment, contract: contract, direction: "incoming", amount: 50, description: "Rehearsal", due_date: Date.current - 2)
+    sign_in
+    partner = create(:user)
+    create(:person, user: partner)
+    theirs = Organization.find_by!(owner: user)
+    OrganizationRole.create!(user: partner, organization: theirs, company_role: "manager")
+
+    expect(ContractToDos.in_organization(partner, theirs).items).to be_empty
+    expect(ContractToDos.in_organization(user, theirs).items.map(&:kind)).to eq([ :pay ])
+  end
+end

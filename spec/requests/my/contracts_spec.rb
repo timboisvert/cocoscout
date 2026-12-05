@@ -89,22 +89,23 @@ RSpec.describe "My::Contracts", type: :request do
                                 description: "Fortnight event", due_date: 2.weeks.from_now.to_date)
     end
 
-    it "leads with what's already due and folds the schedule away" do
+    it "leads with what's already due, and leaves what isn't due yet to Payments" do
       get my_contracts_path
 
       body = response.body
       # The list says what is due now: a box, a badge on the row, and a row
       # under To do with the way to pay it.
-      expect(body).to include("$50.00 is due now").and include("Payment due").and include("Pay $50.00 for")
+      expect(body).to include("$50.00 is due now").and include("Payment due").and include("Pay #{ERB::Util.html_escape(org.name)} $50.00 for")
       expect(body).not_to include("You owe $150")
 
-      # The rest of the schedule is on the contract's page, folded away.
+      # A payment still ahead of its date is not a to-do (Tim, 2026-12-05):
+      # it is in Payments on the contract's page, where it can be paid ahead.
       get my_contract_path(rental_contract)
       body = response.body
-      expect(body).to include("Pay $50.00")
-      expect(body).to include("2 upcoming payments")
-      expect(body).to include("$100.00 scheduled")
-      expect(body).to include("Next week event")
+      expect(body.scan("data-to-do=").size).to eq(1)
+      expect(body).not_to include("upcoming payments", "scheduled")
+      expect(body).to include("Next week event", "Fortnight event")
+      expect(body.scan(">Pay now<").size).to eq(3)
     end
 
     it "says what the contract IS, not just its dates" do

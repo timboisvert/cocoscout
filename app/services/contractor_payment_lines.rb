@@ -20,7 +20,8 @@ class ContractorPaymentLines
   # into it (paid by them). net: what moves once the charges are out, nil
   # while the amount waits on ticket sales. stage: ContractPayment::PayeeStage
   # for money paid to them; settled: where a payment of theirs stands.
-  # note: what the organization wrote about that date's own terms.
+  # note: what the organization wrote about that date's own terms, or what
+  # one of a deal's few payments is a share of.
   Line = Data.define(:payment, :words, :amount_words, :net, :stage, :settled, :charges, :note)
   Charge = Data.define(:name, :amount)
 
@@ -40,6 +41,11 @@ class ContractorPaymentLines
   def self.plain_money(value)
     amount = value.to_s.delete("$,").to_f
     ActiveSupport::NumberHelper.number_to_currency(amount, precision: (amount % 1).zero? ? 0 : 2)
+  end
+
+  # "Jan 6", or "Jan 6, 2027" for a date in another year than this one.
+  def self.day_words(date)
+    date&.strftime(date.year == Date.current.year ? "%b %-d" : "%b %-d, %Y")
   end
 
   # What the contract pays them, newest first.
@@ -81,8 +87,15 @@ class ContractorPaymentLines
     return (taken + billed).any? ? "#{list.(taken + billed)} #{(taken + billed).one? ? 'is' : 'are'} billed to #{who}" : nil unless base
 
     base += (base.include?(", minus ") ? " and " : ", minus ") + list.(taken) if taken.any?
-    base += pays_organization? ? ", plus #{list.(billed)}" : ". #{list.(billed)} #{billed.one? ? 'is' : 'are'} billed to #{who} as well" if billed.any?
-    base
+    # What they pay comes before how it is paid: a deal paid in a few
+    # payments has its rehearsals in the same payments.
+    if billed.any? && pays_organization?
+      "#{base}, plus #{list.(billed)}#{deal_timing}"
+    elsif billed.any?
+      "#{base}#{deal_timing}. #{list.(billed)} #{billed.one? ? 'is' : 'are'} billed to #{who} as well"
+    else
+      "#{base}#{deal_timing}"
+    end
   end
 
   private
@@ -138,7 +151,7 @@ class ContractorPaymentLines
 
   # Where a payment of theirs stands. One that rides a payment names it.
   def settled_words(payment, host)
-    day = ->(date) { date&.strftime("%b %-d") }
+    day = ->(date) { self.class.day_words(date) }
     of_host = host&.due_date ? "the #{day.(host.due_date)} payment" : "a payment"
     if payment.status_paid?
       next_words = payment.received_via_label
@@ -203,7 +216,11 @@ class ContractorPaymentLines
 
   # A date with terms of its own can carry the organization's note about
   # them ("Your contract includes 2 hours of free rehearsal").
+  # One of a deal's few payments says what it is a share of, as the plan
+  # wrote it: "50% of the $4,350.00 for 13 events and 9 rehearsals."
   def note_for(payment)
+    return payment.notes.presence if payment.plan_part?
+
     payment.show_id ? contract.terms_for(payment.show)["note"].presence : nil
   end
 
@@ -223,20 +240,28 @@ class ContractorPaymentLines
       else "#{subject} #{pay} #{organization_name} a flat fee of #{fee}#{per}"
       end
     when "per_event"
-      timing = case cfg["per_event_timing"]
-      when "upfront" then "paid upfront"
-      when ContractPaymentPlan::PLAN_TIMING then "paid #{contract.payment_plan_words&.sub(/\AIn/, 'in') || 'in a few payments'}"
-      else "paid event by event"
-      end
       return nil unless cfg["per_event_amount"].to_s.delete("$,").to_f.positive?
 
       amount = self.class.plain_money(cfg["per_event_amount"])
-      cfg["per_event_direction"] == "outgoing" ? "#{organization_name} pays #{who} #{amount} per event, #{timing}" : "#{subject} #{pay} #{organization_name} #{amount} per event, #{timing}"
+      cfg["per_event_direction"] == "outgoing" ? "#{organization_name} pays #{who} #{amount} per event" : "#{subject} #{pay} #{organization_name} #{amount} per event"
     when "revenue_share"
       ours = cfg["revenue_our_share"].presence || 50
       theirs = cfg["revenue_their_share"].presence || (100 - ours.to_i)
       least = contract.guarantee_short_words
       "Revenue share: #{theirs}% to #{who}#{" (#{least})" if least}, #{ours}% to #{organization_name}#{settled_by}"
+    end
+  end
+
+  # How a per-event deal is paid: event by event, all upfront, or in a few
+  # payments on set dates (ContractPaymentPlan): ", in 2 payments: 50% by
+  # Jan 6, 2027 and 50% by Aug 6, 2027".
+  def deal_timing
+    return "" unless contract.draft_payment_structure == "per_event" && deal_base
+
+    case contract.draft_payment_config["per_event_timing"]
+    when "upfront" then ", paid upfront"
+    when ContractPaymentPlan::PLAN_TIMING then ", #{contract.payment_plan_words&.sub(/\AIn/, 'in') || 'in a few payments'}"
+    else ", paid event by event"
     end
   end
 
