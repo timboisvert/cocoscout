@@ -73,7 +73,8 @@
       </ul>
     <% end %>
 
-    <% if to_them.any? %>
+    <%# Inside another card, that card's own foot says where the payments go. %>
+    <% if to_them.any? && !embedded %>
       <p class="px-4 py-3 mt-1 text-xs text-gray-600 bg-gray-50 border-t border-gray-100">
         <% if into_balance %>
           Payments go into <%= possessive(into_balance.words.delete_prefix("Paid into ")) %> balance on CocoScout.
