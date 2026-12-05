@@ -81,5 +81,33 @@ RSpec.describe ContractDatesAndMoney, type: :model do
     expect(row).to have_attributes(kind: :payment, date: Date.new(2026, 9, 1), payment: deposit, title: "Deposit",
                                    subtitle: "Nothing is booked this day", open: true)
     expect(row.lines.first).to have_attributes(text: "Due Sep 1, and overdue.", amount: "$200.00", tone: :owed)
+    expect(row.owed?).to be(true)
+  end
+
+  # Tim, 2026-12-04: a row is pink only once its payment is overdue, in either
+  # direction. A contract whose dates are all still to come was pink top to
+  # bottom.
+  it "leaves a charge that isn't due yet plain, while still saying what's owed" do
+    upcoming = booked(Date.new(2026, 12, 5), "rehearsal")
+    contract.contract_payments.create!(description: "Rehearsal — Dec 5, 2026", amount: 120, direction: "incoming", show: upcoming,
+                                       due_date: Date.new(2026, 12, 5))
+    contract.contract_payments.create!(description: "Deposit", amount: 200, direction: "incoming", due_date: Date.new(2026, 12, 1))
+
+    rows = described_class.new(contract.reload).rows.last(2)
+    expect(rows.map(&:owed?)).to eq([ false, false ])
+    expect(rows.first.lines.first).to have_attributes(text: "Due Dec 1.", amount: "$200.00", note: "$200.00 owed", tone: :neutral)
+    expect(rows.last.lines.first).to have_attributes(text: "Due Dec 5.", amount: "$120.00", note: "$120.00 owed", tone: :neutral)
+  end
+
+  it "turns a charge pink the day after it was due" do
+    upcoming = booked(Date.new(2026, 12, 5), "rehearsal")
+    contract.contract_payments.create!(description: "Rehearsal — Dec 5, 2026", amount: 120, direction: "incoming", show: upcoming,
+                                       due_date: Date.new(2026, 12, 5))
+
+    # No block: the around hook's travel_to is already open, and puts the clock back.
+    travel_to(Time.zone.local(2026, 12, 6, 12))
+    row = described_class.new(contract.reload).rows.last
+    expect(row.owed?).to be(true)
+    expect(row.lines.first).to have_attributes(text: "Due Dec 5, and overdue.", tone: :owed)
   end
 end
