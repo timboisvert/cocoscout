@@ -692,8 +692,7 @@ RSpec.describe "Payout calculation wizard", type: :request do
     it "is paywalled" do
       get manage_money_payout_calculation_wizard_start_path
 
-      expect(response).to be_an_open_section_page
-      expect(response.body).to include("Money &amp; Payments")
+      expect(response).to be_an_open_section_page("money")
       expect(response.body).to include("Want to track your own money and pay your people?")
     end
   end

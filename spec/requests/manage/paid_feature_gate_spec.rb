@@ -14,8 +14,9 @@ RSpec.describe "Manage paid-feature gate", type: :request do
 
     it "shows a feature-specific paywall for paid modules" do
       get manage_money_index_path
-      expect(response).to be_an_open_section_page
-      expect(response.body).to include("Money &amp; Payments")
+      expect(response).to be_an_open_section_page("money")
+      # The side list's name for it, not the upgrade modal's "Money & Payments".
+      expect(response.body).not_to include("Money &amp; Payments")
 
       get manage_staffing_index_path
       expect(response).to be_an_open_section_page
