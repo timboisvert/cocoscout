@@ -69,6 +69,7 @@ class LinkedTicketSales
                           .select(:linked_show_id)
     TicketListing.where(show_id: seller_show_ids).where.not(status: %w[draft canceled])
                  .joins(:show).where(shows: { canceled: false })
+                 .preload(:show, organization: :ticketing_profile)
                  .select { |listing| open?(listing) }
                  .then { |listings| TicketListing.where(id: listings.map(&:id)).joins(:show) }
   end

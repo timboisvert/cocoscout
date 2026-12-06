@@ -220,6 +220,49 @@ RSpec.describe TicketSalesAccess do
     end
   end
 
+  # /manage/ticket-sales asks these for every date it lists. They used to ask
+  # every live contract the selling organization has whether it includes the
+  # date: with ninety contracts, thousands of queries per page (Tim,
+  # 2026-12-06: "VERY slow for Dan Feltey").
+  describe "the contracts that include a date" do
+    let(:producer) { create(:user) }
+    let(:producer_person) { create(:person, user: producer).tap { |person| producer.update!(default_person: person) } }
+    let(:contractor) { create(:contractor, organization: org, person: producer_person, email: producer_person.email) }
+    let!(:contract) { create(:contract, organization: org, production: production, contractor: contractor, status: :active, shares_ticket_sales: true) }
+
+    def other_contract
+      create(:contract, organization: org, production: create(:production, organization: org), contractor: create(:contractor, organization: org),
+                        status: :active, shares_ticket_sales: true)
+    end
+
+    def ask
+      [ described_class.contracts_for(fresh_listing).map(&:id), described_class.on_contract_for?(producer, fresh_listing),
+        described_class.contract_side_user_ids(fresh_listing) ]
+    end
+
+    it "finds the contract on the date's production and the one that booked its room, and no other" do
+      booked = other_contract
+      night = show.date_and_time
+      show.update_columns(space_rental_id: create(:space_rental, contract: booked, starts_at: night, ends_at: night + 3.hours).id)
+      other_contract
+
+      expect(described_class.contracts_for(fresh_listing).map(&:id)).to contain_exactly(contract.id, booked.id)
+      expect(described_class.on_contract_for?(producer, fresh_listing)).to be(true)
+      expect(described_class.on_contract_for?(create(:user), fresh_listing)).to be(false)
+      contract.update!(shares_ticket_sales: false)
+      expect(described_class.on_contract_for?(producer, fresh_listing)).to be(false)
+    end
+
+    it "asks no more of the database when the organization has many other contracts" do
+      answer = ask
+      baseline = count_queries { ask }
+      14.times { other_contract }
+
+      expect(ask).to eq(answer)
+      expect(count_queries { ask } - baseline).to be <= 2
+    end
+  end
+
   describe "the comp rules everywhere comps are given" do
     it "refuses comps when they're off, and past the date's limit, from the Comps modal and the door alike" do
       open_every_door!

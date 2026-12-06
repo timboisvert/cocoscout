@@ -205,9 +205,23 @@ class TicketSalesAccess
 
   # The contracts whose contractor sees this show's sales automatically.
   def self.contracts_for(listing)
-    Contract.where(organization_id: listing.organization_id).where.not(status: %w[draft cancelled])
-            .includes(contractor: :person).select { |contract| contract.contract_shows.exists?(id: listing.show_id) }
+    including(Contract.where(organization_id: listing.organization_id).where.not(status: %w[draft cancelled])
+                      .includes(contractor: :person), listing.show)
   end
+
+  # The contracts among these that include a show (Contract#contract_shows).
+  # Only the ones that can are asked: the contract that booked the show's
+  # room, and the contracts on its production. Asking every live contract
+  # of an organization with ninety of them took thousands of queries per
+  # page (Tim, 2026-12-06).
+  def self.including(contracts, show)
+    return [] unless show
+
+    contracts.where("contracts.production_id = :production OR contracts.id IN (SELECT contract_id FROM space_rentals WHERE space_rentals.id = :rental)",
+                    production: show.production_id, rental: show.space_rental_id)
+             .select { |contract| contract.contract_shows.exists?(id: show.id) }
+  end
+  private_class_method :including
 
   # The contracts of a production whose contractor sees its shows' sales.
   def self.contracts_for_production(production)
@@ -245,7 +259,7 @@ class TicketSalesAccess
   def self.on_contract_for?(user, listing)
     return false unless user && listing
 
-    contract_show_ids(user).include?(listing.show_id)
+    including(sharing_contracts(user), listing.show).any?
   end
 
   # The live contracts the user is on (Contract.visible_to) that share their
