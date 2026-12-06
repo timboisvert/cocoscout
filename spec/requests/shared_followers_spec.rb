@@ -130,7 +130,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       get boxes
       doc = Nokogiri::HTML(response.body)
       expect(doc.at_css("[data-box='#{list.id}'] form[action='#{manage_production_ticketing_box_path(production, list)}']")).to be_present
-      expect(doc.at_css("[data-box='#{list.id}']").text).to include("Change the words")
+      expect(doc.at_css("[data-box='#{list.id}']").text).to include("Change text")
 
       patch manage_production_ticketing_box_path(production, list), params: { offered: "0" }
       expect(response).to redirect_to(boxes)
@@ -151,10 +151,10 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(response).to redirect_to(boxes)
       expect(list.reload).to have_attributes(checkout_words: "New dates from Thea", words_changed_by: owner, words_changed_by_organization: venue)
       follow_redirect!
-      expect(response.body).to include("The box now says").and include("last changed the words, on")
+      expect(response.body).to include("The box now says").and include("last changed the text, on")
 
       patch manage_mailing_list_words_path(list, return_to: boxes), params: { words: "See https://example.com" }
-      expect(flash[:alert]).to eq("The words can't hold a link.")
+      expect(flash[:alert]).to eq("The text can't hold a link.")
       patch manage_mailing_list_words_path(list, return_to: "https://example.com/elsewhere"), params: { usual: "1", words: "anything" }
       expect(response).to redirect_to(manage_mailing_list_path(list))
       expect(list.reload.checkout_words).to be_nil
@@ -265,7 +265,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(doc.at_css("title").text).to eq("Newsletters")
       row = doc.at_css("[data-seller-list='#{list.id}']")
       expect(row.text).to include("Stars and Garters", "for The Holly Problem", "1 follower", "Send me news from Thea Presents",
-                                  "Thea Presents and Stars and Garters can both email you.", "Change the words")
+                                  "Thea Presents and Stars and Garters can both email you.", "Change text")
       expect(row["data-box-showing"]).to eq("true")
       expect(doc.at_css("[data-shared-list='all']").text).to include("Your followers", "Dana Whitfield", "d••••@example.com")
       expect(response.body).not_to include("dana@example.com")
@@ -293,10 +293,10 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(list.reload).to have_attributes(checkout_words: "News from Thea", words_changed_by: user, words_changed_by_organization: theirs)
       expect(owner.notifications.where(kind: "mailing_list_words_changed").count).to eq(1)
       follow_redirect!
-      expect(response.body).to include("Stars and Garters is notified").and include("You last changed the words on")
+      expect(response.body).to include("Stars and Garters is notified").and include("You last changed the text on")
 
       patch manage_shared_followers_words_path(list), params: { words: "x" * 81 }
-      expect(flash[:alert]).to eq("Keep the words to 80 characters or fewer.")
+      expect(flash[:alert]).to eq("Keep the text to 80 characters or fewer.")
       expect(list.reload.checkout_words).to eq("News from Thea")
 
       patch manage_shared_followers_words_path(list), params: { usual: "1", words: "anything" }

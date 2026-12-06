@@ -38,7 +38,7 @@ module Manage
     end
 
     # The words on this organization's box at a seller's checkout. Blank, or
-    # "Use the usual words", goes back to the usual ones. The seller is
+    # "Use the usual text", goes back to the usual ones. The seller is
     # notified.
     def update_words
       words = params[:usual].present? ? "" : params[:words].to_s

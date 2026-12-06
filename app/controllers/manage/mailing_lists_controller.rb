@@ -91,7 +91,7 @@ module Manage
       end
     end
 
-    # The words on a contractor's checkout box, from the "Change the words"
+    # The words on a contractor's checkout box, from the "Change text"
     # window (a production's Checkout boxes). Blank, or "Use the usual
     # words", goes back to the usual ones.
     def update_words

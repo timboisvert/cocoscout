@@ -187,7 +187,7 @@ RSpec.describe ContractMailingLists do
       expect(list.reload).to have_attributes(checkout_words: "News and new dates from Thea", words_changed_by: owner, words_changed_by_organization: venue)
       expect(list.words_changed_at).to be_within(5.seconds).of(Time.current)
       expect(notices(user, "mailing_list_words_changed").pluck(:title))
-        .to eq([ %(Stars & Garters changed the words on Thea Example's box at Stars & Garters' checkout. It now says "News and new dates from Thea".) ])
+        .to eq([ %(Stars & Garters changed the text on Thea Example's box at Stars & Garters' checkout. It now says "News and new dates from Thea".) ])
     end
 
     it "lets the contractor's organization change them, and notifies the seller" do
@@ -210,8 +210,8 @@ RSpec.describe ContractMailingLists do
     end
 
     it "refuses more than 80 characters, and a link" do
-      expect(described_class.words_problem("x" * 81)).to eq("Keep the words to 80 characters or fewer.")
-      expect(described_class.words_problem("See www.example.com")).to eq("The words can't hold a link.")
+      expect(described_class.words_problem("x" * 81)).to eq("Keep the text to 80 characters or fewer.")
+      expect(described_class.words_problem("See www.example.com")).to eq("The text can't hold a link.")
       expect(described_class.words_problem("News from Thea")).to be_nil
       expect { described_class.change_words!(list, "Visit https://example.com", by: owner, organization: venue) }
         .to raise_error(ActiveRecord::RecordInvalid)

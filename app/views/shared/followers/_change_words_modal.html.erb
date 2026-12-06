@@ -1,4 +1,4 @@
-<%# "Change the words": the window either side opens to change what a
+<%# "Change text": the window either side opens to change what a
     contractor's checkout box says (ContractMailingLists.change_words!;
     Newsletters, step 1). One line of plain words, up to 80 characters, with
     no link. The small line under the box names both organizations and
@@ -13,7 +13,7 @@
   form_id = "#{id}-form"
   limit = ContractMailingLists::WORDS_LIMIT
 %>
-<%= render "manage/mailing_lists/modal", id: id, title: "Change the words",
+<%= render "manage/mailing_lists/modal", id: id, title: "Change text",
       body: capture {
         form_with(url: url, method: :patch, id: form_id, data: { controller: "char-counter", char_counter_max_value: limit }) do
           concat tag.button("", type: "submit", class: "hidden", tabindex: -1, "aria-hidden": true)
@@ -22,10 +22,10 @@
                                 class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition",
                                 data: { char_counter_target: "input" })
           concat(tag.div(class: "mt-1.5 flex items-center justify-between gap-3 text-xs") do
-            concat tag.button("Use the usual words", type: "submit", name: "usual", value: "1", class: "text-pink-600 hover:text-pink-700 underline cursor-pointer")
+            concat tag.button("Use the usual text", type: "submit", name: "usual", value: "1", class: "text-pink-600 hover:text-pink-700 underline cursor-pointer")
             concat tag.span("", class: "text-gray-400 tabular-nums", data: { char_counter_target: "readout" })
           end)
-          concat tag.p("One line of plain words, with no links. The usual words are \"#{list.usual_words}\".", class: "mt-3 text-xs text-gray-500")
+          concat tag.p("One line of plain text, with no links. The usual text is \"#{list.usual_words}\".", class: "mt-3 text-xs text-gray-500")
           if list.box_note
             concat tag.p("Under the box, buyers also read: \"#{list.box_note}\" That line can't be changed.", class: "mt-2 text-xs text-gray-500")
           end
@@ -34,5 +34,5 @@
       },
       footer: capture {
         concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
-        concat render("shared/button", text: "Save the words", variant: "primary", size: "medium", type: :submit, form_id: form_id)
+        concat render("shared/button", text: "Save", variant: "primary", size: "medium", type: :submit, form_id: form_id)
       } %>

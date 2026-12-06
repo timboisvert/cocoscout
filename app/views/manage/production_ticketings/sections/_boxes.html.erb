@@ -61,14 +61,14 @@
             <% if contracted && list.words_changed_at %>
               <p class="text-xs text-gray-500 mt-1" data-box-words-changed>
                 <%= [ list.words_changed_by&.default_person&.name, list.words_changed_by_organization&.name ].compact.join(" at ").presence || "Someone" %>
-                last changed the words, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
+                last changed the text, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
               </p>
             <% end %>
           </div>
           <% if contracted %>
             <div class="flex items-center gap-4 flex-shrink-0">
               <button type="button" class="text-sm text-pink-600 hover:text-pink-700 underline cursor-pointer"
-                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change the words</button>
+                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
               <% if theirs_on %>
                 <%= form_with url: manage_production_ticketing_box_path(production, list), method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
                   <%= render "shared/toggle_switch", name: "offered", checked: ours_on, hidden_false: true,
@@ -81,7 +81,7 @@
               <% end %>
             </div>
           <% else %>
-            <%= link_to "Change the words", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
+            <%= link_to "Change text", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
           <% end %>
         </li>
         <% if contracted %>

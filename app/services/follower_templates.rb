@@ -15,7 +15,7 @@ class FollowerTemplates
     { "name" => "box_words", "description" => "What the box says at checkout" },
     { "name" => "production_name", "description" => "The production, when the notice is about one" },
     { "name" => "follower_count", "description" => "e.g. 100" },
-    { "name" => "changer_name", "description" => "The organization whose person changed the words" }
+    { "name" => "changer_name", "description" => "The organization whose person changed the text" }
   ].freeze
 
   PAGE_FOLLOW_VARIABLES = [
@@ -61,7 +61,7 @@ class FollowerTemplates
     # notifications, never emails. The subject is the notification's line.
     { key: "mailing_list_offered", name: "A contractor's mailing list is offered at checkout (to the contractor's side)", channel: "message",
       subject: "{{organization_name}} now offers your mailing list when it sells your tickets.",
-      body: %(<p>Buyers can tick "{{box_words}}". You can see the box, change its words, or switch it off in Newsletters.</p>),
+      body: %(<p>Buyers can tick "{{box_words}}". You can see the box, change its text, or switch it off in Newsletters.</p>),
       variables: CONTRACT_LIST_VARIABLES },
     { key: "mailing_list_first_follower", name: "A contractor's list has its first follower (to the contractor's side)", channel: "message",
       subject: "{{contractor_name}} has a first follower through {{organization_name}}.",
@@ -71,8 +71,8 @@ class FollowerTemplates
       subject: "{{follower_count}} people follow {{contractor_name}} through {{organization_name}}.",
       body: "<p>{{follower_count}} people are on {{contractor_possessive}} mailing list at {{organization_name}}.</p>",
       variables: CONTRACT_LIST_VARIABLES },
-    { key: "mailing_list_words_changed", name: "The words on a contractor's checkout box changed (to the other side)", channel: "message",
-      subject: %({{changer_name}} changed the words on {{contractor_possessive}} box at {{organization_possessive}} checkout. It now says "{{box_words}}".),
+    { key: "mailing_list_words_changed", name: "The text on a contractor's checkout box changed (to the other side)", channel: "message",
+      subject: %({{changer_name}} changed the text on {{contractor_possessive}} box at {{organization_possessive}} checkout. It now says "{{box_words}}".),
       body: %(<p>The box for {{contractor_possessive}} mailing list at {{organization_possessive}} checkout now says "{{box_words}}".</p>),
       variables: CONTRACT_LIST_VARIABLES },
     { key: "mailing_list_contractor_off", name: "A contractor stopped offering its mailing list (to the organization selling)", channel: "message",

@@ -144,8 +144,8 @@ class ContractMailingLists
     # What a box may say: one line of plain words, with no link in it.
     def words_problem(words)
       words = words.to_s.squish
-      return "Keep the words to #{WORDS_LIMIT} characters or fewer." if words.length > WORDS_LIMIT
-      return "The words can't hold a link." if words.match?(%r{https?:|www\.|\S\.(com|org|net|co|io)\b}i)
+      return "Keep the text to #{WORDS_LIMIT} characters or fewer." if words.length > WORDS_LIMIT
+      return "The text can't hold a link." if words.match?(%r{https?:|www\.|\S\.(com|org|net|co|io)\b}i)
 
       nil
     end
