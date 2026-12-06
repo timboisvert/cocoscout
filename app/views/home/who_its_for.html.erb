@@ -23,23 +23,31 @@
           <div class="flex-1 min-w-0 pb-6 sm:pb-9">
             <p class="<%= eyebrow %>">Is CocoScout right for you?</p>
             <h1 class="max-w-[46rem] coustard-regular text-slate-900 text-[clamp(1.875rem,3.4vw,3rem)] leading-[1.15] tracking-[-0.01em]">
-              If you run productions, CocoScout is for you.
+              Built for whoever runs the show.
             </h1>
             <p class="mt-3.5 max-w-[54rem] text-[clamp(1.0625rem,1.35vw,1.25rem)] leading-normal text-slate-600">
-              See how theaters, venues, touring companies, troupes, and independent producers use it.
+              Theaters, venues, touring companies, troupes, and independent producers all run on CocoScout, and the
+              performers and staff in their shows use it free. Find the setup that fits how you work.
             </p>
           </div>
           <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
                 class: "hidden lg:block w-[168px] h-auto shrink-0 mr-6" %>
         </div>
 
-        <nav aria-label="Who uses it" class="pt-6 sm:pt-9">
-          <p class="mb-3 text-[13px] font-bold uppercase tracking-[0.06em] text-slate-500">Pick the one closest to yours</p>
-          <ul class="flex flex-wrap gap-2">
+        <%# Every audience as a link, straight under the words above, which end
+            on "Find the setup that fits how you work": no heading or sentence
+            of their own (Tim, 2026-12-05: "Why not just get rid of those two
+            lines of text entirely?"). The arrow, above phone width, says each
+            is a place to go. %>
+        <nav aria-label="Who uses it" class="pt-6 sm:pt-8">
+          <ul class="flex flex-wrap gap-2 sm:gap-2.5">
             <% MarketingAudiences::PAGES.each do |slug, audience| %>
               <li>
-                <%= link_to audience[:name], audience_link(slug),
-                      class: "inline-flex items-center rounded-full border border-slate-300 bg-white px-[15px] py-2 text-[15px] font-semibold leading-snug text-slate-900 transition hover:border-pink-500 hover:bg-pink-50 hover:text-pink-600" %>
+                <%= link_to audience_link(slug),
+                      class: "group inline-flex items-center gap-2 rounded-full border-2 border-slate-200 bg-white px-4 py-2 text-[15px] sm:pl-5 sm:pr-4 sm:py-2.5 sm:text-base font-semibold leading-snug text-slate-900 transition hover:border-pink-500 hover:bg-pink-50 hover:text-pink-600" do %>
+                  <span><%= audience[:name] %></span>
+                  <svg class="hidden sm:block w-4 h-4 shrink-0 text-pink-500 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+                <% end %>
               </li>
             <% end %>
           </ul>
@@ -52,12 +60,14 @@
         <div class="<%= wrap %> py-14 sm:py-20">
           <p class="<%= eyebrow %>"><%= group[:eyebrow] %></p>
           <h2 class="<%= h2 %>"><%= group[:heading] %></h2>
+          <p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed"><%= group[:support] %></p>
 
           <div class="mt-10 grid gap-4 md:grid-cols-2">
             <% group[:audiences].each do |slug, audience| %>
               <article class="rounded-2xl border border-slate-200 <%= index.odd? ? "bg-[#f9f9f7]" : "bg-white" %> p-7 flex flex-col gap-2.5">
                 <h3 class="coustard-regular text-2xl sm:text-3xl text-slate-900 leading-tight"><%= audience[:name] %></h3>
                 <p class="text-slate-600 leading-relaxed"><%= audience[:line] %></p>
+                <p class="text-slate-600 leading-relaxed"><%= audience[:detail] %></p>
                 <ul class="mt-1.5 flex flex-wrap gap-2">
                   <% audience[:leads].each do |lead| %>
                     <li class="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900"><%= lead %></li>
@@ -74,22 +84,22 @@
     <section class="w-full border-b border-slate-200">
       <div class="<%= wrap %> py-14 sm:py-20 grid gap-10 lg:grid-cols-2 lg:gap-16">
         <div>
-          <p class="<%= eyebrow %>">Fit more than one, or none?</p>
-          <h2 class="<%= h2 %>">You get the whole platform either way.</h2>
-          <p class="mt-4 text-lg text-slate-600 leading-relaxed">Every account has every feature, whatever kind of production you run.</p>
+          <p class="<%= eyebrow %>">More than one, or none of these?</p>
+          <h2 class="<%= h2 %>">It's the whole platform either way.</h2>
+          <p class="mt-4 text-lg text-slate-600 leading-relaxed">Every feature is in every account. Run a venue on weekdays and tour on weekends, or produce one show a year. The setup is the same.</p>
           <p class="mt-3"><%= link_to "See the whole platform", root_path(anchor: "platform"), class: more %></p>
         </div>
         <div>
           <p class="<%= eyebrow %>">In the show, not running it?</p>
-          <h2 class="<%= h2 %>">Free forever for entertainers and staff.</h2>
-          <p class="mt-4 text-lg text-slate-600 leading-relaxed"><%= MarketingAudiences.page("entertainers")[:line] %></p>
-          <p class="mt-3"><%= link_to "CocoScout for entertainers", performers_path, class: more %></p>
+          <h2 class="<%= h2 %>">Free forever for performers and staff.</h2>
+          <p class="mt-4 text-lg text-slate-600 leading-relaxed"><%= MarketingAudiences.page("entertainers").values_at(:line, :detail).join(" ") %></p>
+          <p class="mt-3"><%= link_to "CocoScout for performers and staff", performers_path, class: more %></p>
         </div>
       </div>
     </section>
 
     <%= render "home/closing_band", heading: "Start running your production today.",
-          body: "Free to start. No credit card. Set up your first show in minutes.",
+          body: "Free to start. No credit card. Set up your first show in minutes, and sell tickets for #{MarketingAudiences::FEE} a ticket.",
           second: [ "See pricing", pricing_path ] %>
 
   </main>

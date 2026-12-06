@@ -121,11 +121,28 @@ RSpec.describe "Public marketing site", type: :request do
 
     it "opens with every audience as a link to its page, in the headline's order" do
       top = Nokogiri::HTML(response.body).css("main section").first
-      expect(top.text).to include("If you run productions, CocoScout is for you.", "Pick the one closest to yours")
+      expect(top.text).to include("Built for whoever runs the show.", "Find the setup that fits how you work.")
+      expect(top.at_css("nav").css("p, h2")).to be_empty # the links follow the words above, with no label of their own
       links = top.css("nav a")
       expect(links.map { |link| link.text.squish }).to eq(MarketingAudiences::PAGES.values.map { |view| view[:name] })
       expect(links.map { |link| link["href"] }).to include(audience_path("comedy-clubs"), producers_path, performers_path)
       expect(top.at_css("img")["class"].split).to include("hidden", "lg:block") # Coco, at desktop width only
+    end
+
+    it "calls the people in the show performers and staff, and never asks for the closest one" do
+      body = Nokogiri::HTML(response.body).at_css("main")
+      body.css("section").first.css("nav a").each(&:remove) # the "Entertainers" link in the list keeps its name
+      expect(body.text).to include("Free forever for performers and staff.", "CocoScout for performers and staff")
+      expect(body.text).not_to match(/entertainers|closest to you|each one/i)
+    end
+
+    it "gives every card two lines of words and its chips" do
+      cards = Nokogiri::HTML(response.body).css("main article")
+      expect(cards.size).to eq(11)
+      MarketingAudiences::PAGES.except("entertainers").each_value do |view|
+        expect(response.body).to include(ERB::Util.html_escape(view[:line]), ERB::Util.html_escape(view[:detail]))
+        view[:leads].each { |lead| expect(response.body).to include(ERB::Util.html_escape(lead)) }
+      end
     end
 
     it "lists every audience and links each to its page" do

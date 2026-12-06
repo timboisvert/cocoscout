@@ -91,7 +91,8 @@ module MarketingAudiences
   # the same order, keyed by its address under /for/. Each has a drawn
   # centerpiece of its own (app/views/home/audiences/_<slug>.html.erb, the
   # `piece` words sit above it) and sections no other page has.
-  #   name, group, line, leads: its card on /for
+  #   name, group, line, detail, leads: its card on /for (the two lines of
+  #     words, then the chips)
   #   route: a page that keeps an older address (/for-producers, /for-performers)
   #   performer: the page speaks to the people in the show, who never pay
   #   tools: the page carries the "connect your tools" section
@@ -101,8 +102,9 @@ module MarketingAudiences
   PAGES = {
     "nonprofit-theaters" => {
       phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :venue,
-      line: "A box office, donations, season subscriptions, and books your board can read.",
-      leads: [ "Books for the board", "Donations", "Season subscriptions" ],
+      line: "A box office, donations, season subscriptions, and bookkeeping your board can follow.",
+      detail: "The board sees the whole season's money without anyone rebuilding a spreadsheet the night before the meeting.",
+      leads: [ "Books for the board", "Donations", "Season subscriptions", "Volunteers" ],
       sub: "Box office, donations, season subscriptions, payroll, and books your board and your auditor can read.",
       piece: { eyebrow: "For the board meeting", heading: "The numbers for the whole theater, and for each production.",
                body: "One statement of activities for the theater as a whole, with a column for every production beside it. Ticket sales, donations, payroll, and artist fees flow into it as they happen, so nobody rebuilds it in a spreadsheet the night before the meeting." },
@@ -129,6 +131,7 @@ module MarketingAudiences
     "entertainers" => {
       phrase: "entertainers", name: "Entertainers", group: :performer, route: :performers_path, performer: true,
       line: "Your shows, contracts, pay, and profile, across every company that books you.",
+      detail: "One availability calendar for every company you work with, and your pay history in one place.",
       leads: [ "One profile", "Contracts and pay", "Open mics" ],
       sub: "Your shows, your contracts, your pay, and your profile, across every company that books you. Free, forever.",
       piece: { eyebrow: "Your profile", heading: "One profile for every company that books you.",
@@ -155,7 +158,8 @@ module MarketingAudiences
     "touring-companies" => {
       phrase: "touring companies", name: "Touring companies", group: :show,
       line: "A contract for every stop, one cast and crew across every date, and everyone paid wherever the show lands.",
-      leads: [ "The tour sheet", "A deal for each stop", "Paid on the road" ],
+      detail: "Every payment is tracked against its contract, so you always know which dates have been paid.",
+      leads: [ "The tour sheet", "A deal for each stop", "Paid on the road", "Revenue by date" ],
       sub: "A contract for every stop, one cast and crew across every date, and everyone paid wherever the show lands.",
       piece: { eyebrow: "The tour sheet", heading: "Every stop, with its deal and where the contract stands.",
                body: "Each date carries its own contract. You can see which are signed, which are still out, and which have been paid, without opening a single email." },
@@ -180,7 +184,8 @@ module MarketingAudiences
     "festival-organizers" => {
       phrase: "festival organizers", name: "Festival organizers", group: :show,
       line: "A pass that covers every show, a schedule across every room, and every act paid.",
-      leads: [ "Festival passes", "Applications and voting", "Every act paid" ],
+      detail: "One pass covers the whole weekend, and it's scanned in any room.",
+      leads: [ "Festival passes", "Applications and voting", "Every act paid", "Scanned in any room" ],
       sub: "A pass that covers every show, a schedule across every room, applications from acts, and every one of them paid.",
       piece: { eyebrow: "The schedule", heading: "Every act, with its room and its time.",
                body: "Book each show into a room and a time, and a double booking is caught before it happens. Each act sees its own call time, and whoever is checking tickets knows which tickets and passes to let in." },
@@ -206,8 +211,9 @@ module MarketingAudiences
 
     "comedy-clubs" => {
       phrase: "comedy clubs", name: "Comedy clubs", group: :venue,
-      line: "Lineups, open mics, reserved tables, the floor staff, and paying the comics.",
-      leads: [ "Tonight's lineup", "Reserved tables", "Paying the comics" ],
+      line: "Lineups, open mics, reserved tables, floor staff, and comics paid when the night ends.",
+      detail: "Each comic's share is worked out when the last show ends, and everyone is paid straight to their bank.",
+      leads: [ "Tonight's lineup", "Reserved tables", "Comics paid", "Waitlist" ],
       sub: "Lineups, open mics, reserved tables, and the floor staff, with the comics paid when the night ends.",
       piece: { eyebrow: "Tonight", heading: "Tonight's lineup, and what each spot pays.",
                body: "Book the host, the feature, and the headliner from the comics you already know. Each spot carries its pay, so everyone's pay is worked out when the last show ends." },
@@ -233,7 +239,8 @@ module MarketingAudiences
 
     "dance-troupes" => {
       phrase: "dance troupes", name: "Dance troupes", group: :show,
-      line: "Auditions, rehearsals, casting piece by piece, classes, and the concert.",
+      line: "Auditions, rehearsals, casting, classes, and the concert.",
+      detail: "Dancers say which dates they can make before you build the week, so you know who's out before rehearsal day.",
       leads: [ "Rehearsal schedule", "Casting by piece", "Classes" ],
       sub: "Auditions, rehearsals, casting piece by piece, classes, and the concert itself.",
       piece: { eyebrow: "The rehearsal week", heading: "Every rehearsal, and who's out.",
@@ -259,7 +266,8 @@ module MarketingAudiences
     "performance-venues" => {
       phrase: "performance venues", name: "Performance venues", group: :venue,
       line: "Every room, every rental, every visiting production, and the house staff who work them.",
-      leads: [ "Rooms and rentals", "Visiting productions", "House staff" ],
+      detail: "Every booking carries its contract and what's owed on it, and a double booking is caught before it happens.",
+      leads: [ "Rooms and rentals", "Visiting productions", "House staff", "Settlements" ],
       sub: "Every room, every rental, every visiting production, and the house staff who work them.",
       piece: { eyebrow: "The building", heading: "Every room, and who is in it.",
                body: "Your own shows, visiting productions, and private rentals are each booked into a room, and a double booking is caught before it happens. Each booking carries its contract and what is owed on it." },
@@ -285,8 +293,9 @@ module MarketingAudiences
 
     "independent-show-producers" => {
       phrase: "independent show producers", name: "Independent show producers", group: :show, route: :producers_path, tools: true,
-      line: "One show or ten, without a venue office behind you. Free to start.",
-      leads: [ "Casting and auditions", "#{FEE} ticketing", "Contracts and payouts" ],
+      line: "One show or ten, without a venue office behind you.",
+      detail: "Each step passes its numbers to the next, so you never type the same thing twice.",
+      leads: [ "Casting and auditions", "#{FEE} ticketing", "Contracts and payouts", "The books" ],
       sub: "Casting, ticketing, contracts, mailing lists, and payouts, for one show or ten, without a venue office behind you.",
       piece: { eyebrow: "One show, start to finish", heading: "From the first audition to the last payout.",
                body: "You are the casting director, the box office, the bookkeeper, and the one who pays everyone. Each step passes its numbers to the next, so you never type the same thing twice." },
@@ -311,6 +320,7 @@ module MarketingAudiences
     "repertory-companies" => {
       phrase: "repertory companies", name: "Repertory companies", group: :show,
       line: "One company, several shows in rotation, season subscriptions, and everyone paid at once.",
+      detail: "One table shows who plays what in each show, so a clash shows up before the schedule goes out.",
       leads: [ "Casting across productions", "Season subscriptions", "Everyone paid at once" ],
       sub: "One company, several shows in rotation, season subscriptions, and everyone paid at once.",
       piece: { eyebrow: "The casting table", heading: "Every actor, across every production.",
@@ -338,7 +348,8 @@ module MarketingAudiences
     "community-theaters" => {
       phrase: "community theaters", name: "Community theaters", group: :venue,
       line: "Open auditions, volunteers, a box office, donations, and simple bookkeeping.",
-      leads: [ "Open auditions", "Volunteers", "Donations" ],
+      detail: "Directors review and vote together, and the cast list goes straight to everyone's phone.",
+      leads: [ "Open auditions", "Volunteers", "Donations", "Voting" ],
       sub: "Open auditions, volunteers, a box office, donations, and simple bookkeeping, for a theater run by the people in it.",
       piece: { eyebrow: "Audition night", heading: "Open auditions, with a time slot for everyone and conflicts stated up front.",
                body: "People pick a time slot and say which show dates they can do before they walk in. The directors review and vote together, and the cast list goes out to everyone's phone." },
@@ -365,7 +376,8 @@ module MarketingAudiences
     "improv-troupes" => {
       phrase: "improv troupes", name: "Improv troupes", group: :show,
       line: "Who's in for the show, the tickets, each person's share, and the troupe fund, for a troupe that runs itself.",
-      leads: [ "Who can do the show", "Your own night", "The troupe fund" ],
+      detail: "Ask once and the whole troupe answers from their phones.",
+      leads: [ "Who's in, who's out", "Your weekly show", "The troupe fund", "Guest sets" ],
       sub: "Who's in for the show, the tickets, each person's share, and the troupe fund, for five or six people who run it themselves.",
       piece: { eyebrow: "The troupe", heading: "Find out who can do the show without the group chat.",
                body: "Ask once and everyone answers from their phone. Every show lists who is in, whether it is your own night, a guest set at a theater, or a festival." },
@@ -389,8 +401,9 @@ module MarketingAudiences
 
     "cabaret-lounges" => {
       phrase: "cabaret lounges", name: "Cabaret lounges", group: :venue,
-      line: "A weekly lineup, tables and reservations, performers paid, and the bar staff on the same schedule.",
-      leads: [ "Weekly lineups", "Tables and reservations", "Performers and staff paid" ],
+      line: "A weekly lineup, tables and reservations, performers paid when the show ends, and the bar staff on the same schedule.",
+      detail: "Book the week's lineup from the performers you trust, and a gap shows up while there's still time to fill it.",
+      leads: [ "Weekly lineups", "Tables and reservations", "Performers and staff paid", "Open mic" ],
       sub: "A weekly lineup, tables and reservations, performers paid when the show ends, and the bar staff on the same schedule.",
       piece: { eyebrow: "The month", heading: "A month of weekly shows, booked from your pool of regulars.",
                body: "Keep the performers you trust in one pool and book each week's lineup from it. They confirm from their phone, and a gap shows up while there is still time to fill it." },
@@ -418,8 +431,10 @@ module MarketingAudiences
   # The cards on /for, in two groups. The people in the show (the
   # :performer group) get the block under them instead of a card.
   GROUPS = [
-    { key: :venue, eyebrow: "You run a venue", heading: "You have your own stage and a calendar of shows to keep full." },
-    { key: :show, eyebrow: "You run the show", heading: "A cast, a run of dates, and people to pay." }
+    { key: :venue, eyebrow: "You run a venue", heading: "You have your own stage and a calendar of shows to keep full.",
+      support: "Your own shows, visiting productions, and private rentals: one calendar, one box office, one set of books." },
+    { key: :show, eyebrow: "You run the show", heading: "A cast, a run of dates, and people to pay.",
+      support: "CocoScout carries the show from the first audition to the last payout." }
   ].map { |group| group.merge(audiences: PAGES.select { |_, page| page[:group] == group[:key] }) }.freeze
 
   def self.page(slug) = PAGES[slug.to_s]
