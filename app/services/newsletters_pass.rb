@@ -50,7 +50,10 @@ class NewslettersPass
         begin
           unless row.left_alone
             had = ContractMailingLists.list_for(contract.organization, contract.contractor_id)
-            list = quietly_ensure!(contract)
+            # With no organization of the contractor's to notify once, the
+            # contractor is notified the usual way, on My (ContractMailingLists).
+            list = theirs ? quietly_ensure!(contract) : ContractMailingLists.ensure!(contract)
+            mark_standing!(list) if list
             result.lists_made += 1 if list && had.nil?
             offered_by[theirs.id] |= [ contract.organization.name ] if theirs && list && box_showing?(list, contract)
             row.list = list
@@ -96,10 +99,11 @@ class NewslettersPass
 
     def box_words(list, contract, left_alone)
       return "Not on a checkout" if left_alone
-      return "Not showing: #{contract.organization.name}'s checkout shows no mailing list boxes" unless FollowCheckout.shown?(contract.organization)
+      seller = possessive(contract.organization.name)
+      return "Not showing: #{seller} checkout shows no mailing list boxes" unless FollowCheckout.shown?(contract.organization)
       return "Not showing: the contractor switched it off" if list && !list.contractor_offers
 
-      "On #{contract.organization.name}'s checkout for #{contract.production.name}, saying \"#{ContractMailingLists.box_words_for(contract)}\""
+      "On #{seller} checkout for #{contract.production.name}, saying \"#{ContractMailingLists.box_words_for(contract)}\""
     end
 
     def page_words(theirs, taken)
@@ -124,16 +128,22 @@ class NewslettersPass
              organization.mailing_lists.create!(kind: "group", contractor: contract.contractor, name: contract.contractor.name,
                                                 shared_with_contractor: true)
       list.update_columns(shared_with_contractor: true) unless list.shared_with_contractor
-      count = SharedFollowers.count(list)
-      standing = ContractMailingLists.milestone_reached(count)
-      list.update_columns(milestone_notified: standing) if standing > list.milestone_notified
       list.update_columns(box_notified_at: Time.current) if list.box_notified_at.nil? && box_showing?(list, contract)
       list
+    end
+
+    # A list that already has followers stands at the milestone it has
+    # reached, so nobody is notified of a "first follower" from long ago.
+    def mark_standing!(list)
+      standing = ContractMailingLists.milestone_reached(SharedFollowers.count(list)).to_i
+      list.update_columns(milestone_notified: standing) if standing > list.milestone_notified
     end
 
     def box_showing?(list, contract)
       list.contractor_offers && FollowCheckout.shown?(contract.organization) && ContractMailingLists.offering?(contract)
     end
+
+    def possessive(name) = name.to_s.end_with?("s") ? "#{name}'" : "#{name}'s"
 
     # One notification to the owners and managers of a contractor's
     # organization. Returns how many people were notified.

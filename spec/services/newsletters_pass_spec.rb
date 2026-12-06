@@ -39,7 +39,7 @@ RSpec.describe NewslettersPass do
 
     row = described_class.plan.sole
     expect(row).to have_attributes(list_words: "Made", left_alone: nil)
-    expect(row.box_words).to include("On Stars & Garters's checkout for The Holly Problem").or include("On Stars & Garters' checkout")
+    expect(row.box_words).to start_with("On Stars & Garters' checkout for The Holly Problem")
     expect(row.page_words).to start_with("Made: cocoscout.com/tickets/")
     expect(venue.mailing_lists.where(contractor: contractor)).to be_empty
     expect(TicketingProfile.where(organization: theirs)).to be_empty
