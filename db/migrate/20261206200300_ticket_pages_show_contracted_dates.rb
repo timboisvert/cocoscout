@@ -11,9 +11,10 @@
 #                                               per show
 #
 # The words of the Follow box's confirming email and of its two messages are
-# seeded templates.
+# seeded templates, and so is the one notification the pass sends
+# (NewslettersPass).
 class TicketPagesShowContractedDates < ActiveRecord::Migration[8.1]
-  KEYS = %w[ticket_page_follow_confirm ticket_page_follow_already ticket_page_follow_sent ticket_page_follow_done].freeze
+  KEYS = %w[ticket_page_follow_confirm ticket_page_follow_already ticket_page_follow_sent ticket_page_follow_done ticket_page_ready].freeze
 
   def up
     add_column :ticketing_profiles, :contract_dates, :boolean, default: true, null: false
