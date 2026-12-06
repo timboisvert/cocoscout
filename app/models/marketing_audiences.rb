@@ -3,7 +3,7 @@
 # The words on the public marketing pages that change by audience (Tim,
 # 2026-12-03): the phrases the home page headline rolls through ("The platform
 # for touring companies"), the page written for each of them, and the cards
-# on /who-its-for. The home page itself never changes with the phrase that is
+# on /for. The home page itself never changes with the phrase that is
 # up: the roll only says CocoScout is for all of them.
 #
 # The ticket fee is read from TicketPricing so the copy can't drift from what
@@ -91,7 +91,7 @@ module MarketingAudiences
   # the same order, keyed by its address under /for/. Each has a drawn
   # centerpiece of its own (app/views/home/audiences/_<slug>.html.erb, the
   # `piece` words sit above it) and sections no other page has.
-  #   name, group, line, leads: its card on /who-its-for
+  #   name, group, line, leads: its card on /for
   #   route: a page that keeps an older address (/for-producers, /for-performers)
   #   performer: the page speaks to the people in the show, who never pay
   #   tools: the page carries the "connect your tools" section
@@ -415,7 +415,7 @@ module MarketingAudiences
     }
   }.freeze
 
-  # The cards on /who-its-for, in two groups. The people in the show (the
+  # The cards on /for, in two groups. The people in the show (the
   # :performer group) get the block under them instead of a card.
   GROUPS = [
     { key: :venue, eyebrow: "You run a venue", heading: "You have your own stage and a calendar of shows to keep full." },

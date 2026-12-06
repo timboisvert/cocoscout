@@ -1,8 +1,11 @@
 <% content_for :title, "Who CocoScout is for" %>
 
-<%# /who-its-for: every audience on one page, in two groups, each linking to
-    the page written for it (MarketingAudiences::GROUPS). The people in the
-    show have the block under the groups. %>
+<%# /for ("Is CocoScout right for you?" on the home page goes here): every
+    audience on one page. The top lists all of them as links, so a visitor
+    can pick theirs straight away (Tim, 2026-12-05); under it they sit in two
+    groups of cards, each linking to the page written for it
+    (MarketingAudiences::GROUPS). The people in the show have the block under
+    the groups. %>
 <%
   wrap = "max-w-7xl mx-auto px-4 sm:px-6"
   eyebrow = "text-pink-600 font-bold text-sm uppercase tracking-wide mb-3"
@@ -14,18 +17,33 @@
 
   <main class="flex flex-col min-w-full">
 
-    <section class="w-full bg-white overflow-hidden border-b border-slate-200">
-      <div class="<%= wrap %> pt-14 sm:pt-20 lg:pt-24 flex flex-wrap items-end gap-x-12">
-        <div class="flex-[999_1_32rem] min-w-0 self-start pb-10 sm:pb-16">
-          <h1 class="coustard-regular text-slate-900 text-[clamp(2.125rem,5.5vw,5rem)] leading-[1.12] tracking-[-0.01em]">
-            If you run productions, CocoScout is for you.
-          </h1>
-          <p class="mt-5 sm:mt-8 max-w-3xl text-[clamp(1.1875rem,1.9vw,1.6875rem)] leading-[1.45] text-slate-600">
-            See how theaters, venues, touring companies, troupes, and independent producers use it.
-          </p>
+    <section class="w-full bg-white border-b border-slate-200">
+      <div class="<%= wrap %> pt-10 sm:pt-14 pb-10 sm:pb-12">
+        <div class="flex items-end gap-10 border-b border-slate-200">
+          <div class="flex-1 min-w-0 pb-6 sm:pb-9">
+            <p class="<%= eyebrow %>">Is CocoScout right for you?</p>
+            <h1 class="max-w-[46rem] coustard-regular text-slate-900 text-[clamp(1.875rem,3.4vw,3rem)] leading-[1.15] tracking-[-0.01em]">
+              If you run productions, CocoScout is for you.
+            </h1>
+            <p class="mt-3.5 max-w-[54rem] text-[clamp(1.0625rem,1.35vw,1.25rem)] leading-normal text-slate-600">
+              See how theaters, venues, touring companies, troupes, and independent producers use it.
+            </p>
+          </div>
+          <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
+                class: "hidden lg:block w-[168px] h-auto shrink-0 mr-6" %>
         </div>
-        <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
-              class: "block w-60 sm:w-72 max-w-[70%] h-auto mt-4" %>
+
+        <nav aria-label="Who uses it" class="pt-6 sm:pt-9">
+          <p class="mb-3 text-[13px] font-bold uppercase tracking-[0.06em] text-slate-500">Pick the one closest to yours</p>
+          <ul class="flex flex-wrap gap-2">
+            <% MarketingAudiences::PAGES.each do |slug, audience| %>
+              <li>
+                <%= link_to audience[:name], audience_link(slug),
+                      class: "inline-flex items-center rounded-full border border-slate-300 bg-white px-[15px] py-2 text-[15px] font-semibold leading-snug text-slate-900 transition hover:border-pink-500 hover:bg-pink-50 hover:text-pink-600" %>
+              </li>
+            <% end %>
+          </ul>
+        </nav>
       </div>
     </section>
 

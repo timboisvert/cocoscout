@@ -1,5 +1,7 @@
 <%# The headline every marketing page opens with: "The platform for" and a
-    phrase, left-aligned, with Coco beside the words under it.
+    phrase, left-aligned, with Coco beside the words under it. Coco shows at
+    desktop width only: on a phone she pushed the page down a whole screen
+    (Tim, 2026-12-05).
     Locals: view (its :phrase and :sub);
             rolling (the home page only: the phrase rolls through every
             audience, headline_wheel_controller.js);
@@ -64,6 +66,8 @@
           <% else %>
             <%= render "shared/button", text: "Start free", path: signup, variant: "primary", size: "large" %>
             <%= render "shared/button", text: "Compare plans", path: "#tiers", variant: "outline", size: "large" %>
+            <%# The home page only: an audience page already says who it is for. %>
+            <%= render "shared/button", text: "Is CocoScout right for you?", path: who_its_for_path, variant: "outline", size: "large" unless picker %>
           <% end %>
         </div>
         <p class="mt-4 text-sm text-slate-500">
@@ -72,7 +76,7 @@
         </p>
       </div>
       <%= image_tag "/cocoscout-small.png", alt: "Coco, a black cat in a pink scout uniform and beret", width: 512, height: 545,
-            class: "block w-64 sm:w-80 max-w-[70%] h-auto mt-4" %>
+            class: "hidden lg:block w-80 h-auto mt-4" %>
     </div>
   <% end %>
 </section>

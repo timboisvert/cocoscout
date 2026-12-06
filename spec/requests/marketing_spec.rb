@@ -3,14 +3,14 @@
 require "rails_helper"
 
 # The public marketing site: the home page, the page written for each
-# audience (MarketingAudiences), /who-its-for and /pricing. It was reviewed
+# audience (MarketingAudiences), /for and /pricing. It was reviewed
 # under /new before it replaced the old pages (Tim, 2026-12-05).
 RSpec.describe "Public marketing site", type: :request do
   describe "the addresses it was reviewed at" do
     it "sends /new and everything under it to the real pages" do
       get "/new"
       expect(response).to redirect_to("/")
-      { "/new/pricing" => "/pricing", "/new/who-its-for" => "/who-its-for", "/new/for-performers" => "/for-performers",
+      { "/new/pricing" => "/pricing", "/new/who-its-for" => "/for", "/new/for-performers" => "/for-performers",
         "/new/for/comedy-clubs" => "/for/comedy-clubs" }.each do |from, to|
         get from
         expect(response).to redirect_to(to), from
@@ -55,8 +55,19 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).not_to include("See it for")
     end
 
-    it "links to the audience index and pricing from the header" do
-      expect(response.body).to include(%(href="#{who_its_for_path}"), %(href="#{pricing_path}"))
+    it "asks \"Is CocoScout right for you?\" beside the other two buttons, and keeps that page out of the header" do
+      buttons = Nokogiri::HTML(response.body).css("main section").first.css("a").to_h { |link| [ link.text.squish, link["href"] ] }
+      expect(buttons).to include("Start free" => signup_path, "Compare plans" => "#tiers", "Is CocoScout right for you?" => "/for")
+      header = Nokogiri::HTML(response.body).at_css("header")
+      expect(header.text).not_to include("Who uses it")
+      links = header.css("a").map { |link| link["href"] }
+      expect(links).to include(pricing_path)
+      expect(links).not_to include(who_its_for_path)
+    end
+
+    it "shows Coco in the headline at desktop width only" do
+      coco = Nokogiri::HTML(response.body).at_css(%(main img[alt^="Coco, a black cat"]))
+      expect(coco["class"].split).to include("hidden", "lg:block")
     end
 
     it "links to Find a Mic and includes the mobile nav drawer" do
@@ -98,12 +109,26 @@ RSpec.describe "Public marketing site", type: :request do
     end
   end
 
-  describe "GET /who-its-for" do
+  describe "GET /for (every audience on one page)" do
     before { get who_its_for_path }
 
-    it "lists every audience and links each to its page" do
+    it "lives at /for, and the address it had goes there" do
+      expect(who_its_for_path).to eq("/for")
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("If you run productions, CocoScout is for you.")
+      get "/who-its-for"
+      expect(response).to redirect_to("/for")
+    end
+
+    it "opens with every audience as a link to its page, in the headline's order" do
+      top = Nokogiri::HTML(response.body).css("main section").first
+      expect(top.text).to include("If you run productions, CocoScout is for you.", "Pick the one closest to yours")
+      links = top.css("nav a")
+      expect(links.map { |link| link.text.squish }).to eq(MarketingAudiences::PAGES.values.map { |view| view[:name] })
+      expect(links.map { |link| link["href"] }).to include(audience_path("comedy-clubs"), producers_path, performers_path)
+      expect(top.at_css("img")["class"].split).to include("hidden", "lg:block") # Coco, at desktop width only
+    end
+
+    it "lists every audience and links each to its page" do
       MarketingAudiences::PAGES.each_value { |view| expect(response.body).to include(view[:name]).or include(view[:phrase]) }
       expect(response.body).to include(%(href="#{audience_path("comedy-clubs")}"), %(href="#{producers_path}"), %(href="#{performers_path}"))
     end

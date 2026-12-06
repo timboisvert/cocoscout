@@ -104,7 +104,8 @@ Rails.application.routes.draw do
   get "/pricing", to: "home#pricing", as: "pricing"
   # Every audience on one page, and a page written for each of them
   # (MarketingAudiences::PAGES). Two of them keep the older addresses above.
-  get "/who-its-for", to: "home#who_its_for", as: "who_its_for"
+  get "/for", to: "home#who_its_for", as: "who_its_for"
+  get "/who-its-for", to: redirect("/for")
   get "/for/:audience", to: "home#audience", as: "audience"
 
   # Signing Claude, ChatGPT, and other MCP tools in (OauthController).
@@ -129,6 +130,7 @@ Rails.application.routes.draw do
   # The marketing site was reviewed under /new before it launched (Tim,
   # 2026-12-05). Those addresses land on the real ones.
   get "/new", to: redirect("/")
+  get "/new/who-its-for", to: redirect("/for")
   get "/new/*rest", to: redirect("/%{rest}")
 
   # SketchFest is over (taken down 2026-11-22); its flyers' QR codes still
