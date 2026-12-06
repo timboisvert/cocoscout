@@ -30,6 +30,9 @@ module Manage
       # The link buyers use: this production's own, or the seller's page for
       # the production these dates belong to.
       @link_url = short_link_url(code: ShortLink.canonical_for!(@sold_elsewhere ? (@listings.first&.production || @production) : @production).code)
+      # What the seller's checkout box brought (Newsletters, step 1): a small
+      # line, and nothing until somebody has ticked the box.
+      @follow_words = ContractMailingLists.follow_words(@sharing_contracts) if @sold_elsewhere
     end
 
     def show
@@ -116,7 +119,9 @@ module Manage
       # Dates that follow another organization's contract: that organization
       # sells the tickets, and this page is the window onto them, for this
       # organization's managers too (they have no Ticketing for these dates).
-      @seller = LinkedTicketSales.connections_for_production(@production).select { |connection| LinkedTicketSales.sharing?(connection) }.first&.organization
+      sharing = LinkedTicketSales.connections_for_production(@production).select { |connection| LinkedTicketSales.sharing?(connection) }
+      @sharing_contracts = sharing.map(&:contract)
+      @seller = sharing.first&.organization
       if @seller
         @sold_elsewhere = true
         @level = LinkedTicketSales.production_level(Current.user, @production)

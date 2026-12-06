@@ -211,6 +211,53 @@ class ContractMailingLists
       nil
     end
 
+    # ---- What the box brought, on the contractor's Ticket sales -----------
+
+    # "38 of the 96 people who bought online chose to follow The Holly
+    # Problem." For the contracts behind one of the contractor's productions:
+    # the people who bought online from the seller since the contractor's box
+    # was first on its checkout, and how many of them ticked it. People are
+    # counted by email address. nil until somebody has ticked the box, so
+    # the line is never a nought.
+    def follow_words(contracts)
+      followed = bought = 0
+      name = nil
+      Array(contracts).each do |contract|
+        list = list_for(contract.organization, contract.contractor_id)
+        counts = list && checkout_follows(list, contract.production_id)
+        next unless counts
+
+        followed += counts[:followed]
+        bought += counts[:bought]
+        name ||= list.contractor_display_name
+      end
+      return nil if followed.zero?
+      return "The one person who bought online chose to follow #{name}." if bought == 1
+      return "All #{delimited(bought)} people who bought online chose to follow #{name}." if followed == bought
+
+      "#{delimited(followed)} of the #{delimited(bought)} people who bought online chose to follow #{name}."
+    end
+
+    # { followed:, bought: } for one production the seller sells, or nil.
+    # "Since the box was first on its checkout": when the contractor's side
+    # was notified of it, or the first order that ticked it if that came
+    # earlier (a list kept before contracts made them).
+    def checkout_follows(list, production_id)
+      return nil unless list&.for_contractor? && production_id
+
+      orders = TicketOrder.was_paid.where(organization_id: list.organization_id, channel: %w[online embed])
+                          .where(ticket_listing_id: TicketListing.where(production_id: production_id).select(:id))
+                          .where.not(buyer_email: nil).where.not(paid_at: nil)
+      ticked = orders.where("follow_list_ids @> ?", [ list.id ].to_json)
+      since = [ list.box_notified_at, ticked.minimum(:paid_at) ].compact.min
+      return nil unless since
+
+      bought = orders.where(paid_at: since..).distinct.count(:buyer_email)
+      return nil if bought.zero?
+
+      { followed: ticked.where(paid_at: since..).distinct.count(:buyer_email), bought: bought }
+    end
+
     # The milestone a list already stands at, for lists that had followers
     # before milestones were counted (the pass).
     def milestone_reached(count)
@@ -263,5 +310,7 @@ class ContractMailingLists
     end
 
     def possessive(name) = name.to_s.end_with?("s") ? "#{name}'" : "#{name}'s"
+
+    def delimited(number) = ActiveSupport::NumberHelper.number_to_delimited(number)
   end
 end
