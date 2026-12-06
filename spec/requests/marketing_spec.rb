@@ -2,17 +2,61 @@
 
 require "rails_helper"
 
-# Smoke + cross-link coverage for the public marketing site and the
-# CocoScout <-> Find a Mic integration. These pages had no specs before, so
-# this also catches view/render regressions.
+# The public marketing site: the home page, the page written for each
+# audience (MarketingAudiences), /who-its-for and /pricing. It was reviewed
+# under /new before it replaced the old pages (Tim, 2026-12-05).
 RSpec.describe "Public marketing site", type: :request do
-  describe "GET / (two-door homepage)" do
+  describe "the addresses it was reviewed at" do
+    it "sends /new and everything under it to the real pages" do
+      get "/new"
+      expect(response).to redirect_to("/")
+      { "/new/pricing" => "/pricing", "/new/who-its-for" => "/who-its-for", "/new/for-performers" => "/for-performers",
+        "/new/for/comedy-clubs" => "/for/comedy-clubs" }.each do |from, to|
+        get from
+        expect(response).to redirect_to(to), from
+      end
+    end
+
+    it "is open to search engines and links nowhere under /new" do
+      [ root_path, pricing_path, who_its_for_path, producers_path, performers_path, audience_path("comedy-clubs") ].each do |path|
+        get path
+        expect(response).to have_http_status(:ok), path
+        expect(response.headers["X-Robots-Tag"]).to be_nil
+        expect(response.body).not_to include(%(href="/new))
+      end
+    end
+  end
+
+
+  describe "GET / (the platform for every audience)" do
     before { get root_path }
 
-    it "renders the producer-first landing hero" do
+    it "leads with the tagline as the headline, starting on live entertainment production" do
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Run the whole production.")
-      expect(response.body).to include("In one place.")
+      expect(response.body).to include('aria-label="The platform for live entertainment production"')
+      expect(response.body).to include("built for live entertainment by people who actually do it.")
+      expect(response.body).not_to include("Run the whole production.")
+    end
+
+    it "rolls the headline through every audience, with no pause link" do
+      expect(response.body).to include('data-controller="headline-wheel"')
+      MarketingAudiences::HEADLINE_PHRASES.each { |phrase| expect(response.body).to include(phrase) }
+      expect(response.body).not_to include("Pause animation")
+    end
+
+    it "names the tools it replaces, QuickBooks and Mailchimp among them" do
+      expect(response.body).to include("You&#39;ve been running productions on tools that were never built for it.")
+      expect(response.body).to include("Instead of QuickBooks", "Instead of Mailchimp")
+      expect(response.body).to include("Mailing lists", "Books and accounting")
+    end
+
+    it "shows Coco and offers no audience picker" do
+      expect(response.body).to include("cocoscout-small.png")
+      expect(response.body).not_to include("See it for")
+    end
+
+    it "links to the audience index and pricing from the header" do
+      expect(response.body).to include(%(href="#{who_its_for_path}"), %(href="#{pricing_path}"))
     end
 
     it "links to Find a Mic and includes the mobile nav drawer" do
@@ -29,36 +73,124 @@ RSpec.describe "Public marketing site", type: :request do
       # The figure is read from TicketPricing so the pitch can't drift from checkout.
       expect(response.body).to include("Sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket.")
       expect(response.body).to include("Instead of a ticketing site")
-      expect(response.body).to include("for free tickets, comps &amp; cash at the door")
+      expect(response.body).to include("for free tickets, comps &amp; cash sales")
       expect(response.body).to include("standard card processing, nothing added")
       expect(response.body).not_to include("2.9%") # rates differ by channel; never quote one
     end
   end
 
-  describe "GET /for-producers" do
-    it "positions CocoScout as the producer operating platform" do
-      get producers_path
+  describe "GET /for-producers (the independent show producers page)" do
+    before { get producers_path }
+
+    it "keeps its address and is written for independent show producers" do
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("operating platform for")
+      expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq("The platform for independent show producers")
+      expect(response.body).not_to include('data-controller="headline-wheel"') # the headline stays put
+      expect(response.body).to include("From the first audition to the last payout.")
+      expect(response.body).to include("Did the show make money?", "Instead of Mailchimp")
+      expect(response.body).to include("/cocoscout-small.png") # Coco
       expect(response.body).to include(%(href="#{mics_home_path}")) # shared header bridge
     end
 
-    it "leads the feature areas with ticketing at 50¢ a ticket" do
-      get producers_path
+    it "sells ticketing at 50¢ a ticket" do
       expect(response.body).to include("Sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket.")
       expect(response.body).to include("Instead of a ticketing site")
-      expect(response.body).to include("with our 50¢ always returned")
+    end
+  end
+
+  describe "GET /who-its-for" do
+    before { get who_its_for_path }
+
+    it "lists every audience and links each to its page" do
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("If you run productions, CocoScout is for you.")
+      MarketingAudiences::PAGES.each_value { |view| expect(response.body).to include(view[:name]).or include(view[:phrase]) }
+      expect(response.body).to include(%(href="#{audience_path("comedy-clubs")}"), %(href="#{producers_path}"), %(href="#{performers_path}"))
+    end
+  end
+
+  describe "the audience pages" do
+    it "has one for every phrase the headline rolls through, in the same order" do
+      expect(MarketingAudiences::PAGES.values.map { |view| view[:phrase] }).to eq(MarketingAudiences::HEADLINE_PHRASES.drop(1))
+    end
+
+    it "renders each with its own headline, centerpiece and sections, and no roll" do
+      MarketingAudiences::PAGES.each do |slug, view|
+        get view[:route] ? send(view[:route]) : audience_path(slug)
+        expect(response).to have_http_status(:ok), slug
+        expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq("The platform for #{view[:phrase]}")
+        expect(response.body).to include(ERB::Util.html_escape(view[:piece][:heading]), ERB::Util.html_escape(view[:closing]))
+        view[:sections].each { |section| expect(response.body).to include(ERB::Util.html_escape(section[:title])) }
+        expect(response.body).to include("<figure") # the drawn centerpiece
+        expect(response.body).not_to include('data-controller="headline-wheel"')
+      end
+    end
+
+    it "has no em dashes in its copy" do
+      expect(MarketingAudiences::PAGES.to_s).not_to include("—")
+    end
+
+    it "links every page to all the others from its headline, and to its neighbors at the end" do
+      get audience_path("cabaret-lounges")
+      menu = Nokogiri::HTML(response.body).at_css("#audience-menu")
+      expect(menu.css("a").map { |link| link["href"] }).to eq(
+        MarketingAudiences::PAGES.map { |slug, view| view[:route] ? send(view[:route]) : audience_path(slug) }
+      )
+      expect(menu.at_css("a[aria-current='page']").text).to include("Cabaret lounges")
+      expect(response.body).to include('data-action="audience-menu#toggle"')
+
+      # The last page wraps around to the first.
+      neighbors = Nokogiri::HTML(response.body).at_css("nav[aria-label='More pages like this one']")
+      expect(neighbors.css("a").map { |link| link["href"] }).to eq([ audience_path("improv-troupes"), audience_path("nonprofit-theaters") ])
+    end
+
+    it "gives no two pages the same centerpiece or sections" do
+      pages = MarketingAudiences::PAGES.values
+      expect(pages.map { |view| view[:piece][:heading] }.uniq.size).to eq(pages.size)
+      titles = pages.flat_map { |view| view[:sections].map { |section| section[:title] } }
+      # Donations and season subscriptions are each on two pages, on purpose.
+      expect(titles.tally.select { |_, count| count > 1 }.keys).to match_array([ "Donations", "Season subscriptions" ])
+    end
+
+    it "sends the two with an older address to it" do
+      get audience_path("entertainers")
+      expect(response).to redirect_to(performers_path)
+      get audience_path("independent-show-producers")
+      expect(response).to redirect_to(producers_path)
+    end
+
+    it "is not found for an audience with no page" do
+      get "/for/theaters"
+      expect(response).to have_http_status(:not_found)
     end
   end
 
   describe "GET /pricing" do
     before { get pricing_path }
 
-    it "states the ticketing fee and that free tickets are free" do
+    it "draws Pro as a low base plus fees only for what is used, at the real figures" do
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("50¢ a ticket. Free tickets are free.")
+      expect(response.body).to include("A low base. Then only what you use.")
+      expect(response.body).to include("a month, flat")
+      expect(response.body).to include("#{TicketPricing::PLATFORM_FEE_CENTS}¢", "per paid ticket")
+      expect(response.body).to include("per performer, per month", "per staff member, per month")
+      expect(response.body).to include("When you send more than #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails in a month")
+      expect(response.body).not_to include("What a month on Pro costs")
+    end
+
+    it "answers the ticketing and card processing questions" do
       expect(response.body).to include("What does ticketing cost?")
       expect(response.body).to include("Do you take a cut of the card processing?")
+      expect(response.body).to include("What do emails cost?")
+    end
+
+    it "puts mailing lists and books in Pro" do
+      expect(response.body).to include("Mailing lists, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included")
+      expect(response.body).to include("Books &amp; accounting")
+    end
+
+    it "offers monthly or yearly billing" do
+      expect(response.body).to include('data-controller="billing-period"', "Pay monthly", "Pay yearly")
     end
 
     it "names advanced ticketing as an Enterprise direction, not a Pro feature" do
@@ -74,13 +206,15 @@ RSpec.describe "Public marketing site", type: :request do
     end
   end
 
-  describe "GET /for-performers" do
-    it "leads with discovery and cross-links Find a Mic" do
+  describe "GET /for-performers (the entertainers page)" do
+    it "keeps its address, is free, and cross-links Find a Mic" do
       get performers_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Your whole performing life, in one place.")
+      expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq("The platform for entertainers")
+      expect(response.body).to include("One profile for every company that books you.")
+      expect(response.body).to include("Free forever for performers and staff.")
       expect(response.body).to include(%(href="#{mics_home_path}"))
-      expect(response.body).not_to include("Your talent deserves")
+      expect(response.body).not_to include('id="tiers"') # nothing to buy
     end
   end
 

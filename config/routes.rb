@@ -102,6 +102,10 @@ Rails.application.routes.draw do
   get "/for-performers", to: "home#new_performers", as: "performers"
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
+  # Every audience on one page, and a page written for each of them
+  # (MarketingAudiences::PAGES). Two of them keep the older addresses above.
+  get "/who-its-for", to: "home#who_its_for", as: "who_its_for"
+  get "/for/:audience", to: "home#audience", as: "audience"
 
   # Signing Claude, ChatGPT, and other MCP tools in (OauthController).
   get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", as: "oauth_metadata", format: false
@@ -122,18 +126,10 @@ Rails.application.routes.draw do
   get "/developers/openapi.json",        to: "developers#openapi",   as: "developers_openapi", format: false
   get "/developers/llms.txt",            to: "developers#llms",      as: "developers_llms", format: false
 
-  # Redirects from old /new paths
-  # The redesigned marketing site, under /new while it is being reviewed
-  # (Tim, 2026-12-05): every page of it is a child of /new, and the site at /
-  # stays as it is. Its templates are in app/views/new_site (HomeController).
-  scope "/new", as: "preview", controller: "home" do
-    get "/", action: :new_landing, as: "root"
-    get "/pricing", action: :pricing, as: "pricing"
-    get "/who-its-for", action: :who_its_for, as: "who_its_for"
-    get "/for/:audience", action: :audience, as: "audience"
-    get "/for-producers", action: :new_producers, as: "producers"
-    get "/for-performers", action: :new_performers, as: "performers"
-  end
+  # The marketing site was reviewed under /new before it launched (Tim,
+  # 2026-12-05). Those addresses land on the real ones.
+  get "/new", to: redirect("/")
+  get "/new/*rest", to: redirect("/%{rest}")
 
   # SketchFest is over (taken down 2026-11-22); its flyers' QR codes still
   # point at /sketchfest, so they land on the home page.

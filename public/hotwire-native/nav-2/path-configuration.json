@@ -108,6 +108,8 @@
         "^/$",
         "^/for-performers",
         "^/for-producers",
+        "^/for/",
+        "^/who-its-for",
         "^/pricing",
         "^/manage/billing",
         "^/manage/organizations/[^/]+/section/billing"

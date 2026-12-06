@@ -8,24 +8,29 @@
           <span class="text-lg coustard-regular text-pink-500">CocoScout</span>
         </div>
         <p class="text-sm text-slate-500 max-w-xs">
-          The operating platform for live-entertainment producers — and where performers find their next stage.
+          The operating platform for live-entertainment producers, and where performers find their next stage.
         </p>
       </div>
 
       <div>
-        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Producers</div>
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Product</div>
         <ul class="space-y-2 text-sm text-slate-600">
-          <li><%= link_to "For Producers", producers_path, class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Features", root_path(anchor: "platform"), class: "hover:text-pink-500 transition" %></li>
           <li><%= link_to "Pricing", pricing_path, class: "hover:text-pink-500 transition" %></li>
           <li><%= link_to "Start free", signup_path, class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Find a Mic", mics_home_path, class: "hover:text-pink-500 transition" %></li>
         </ul>
       </div>
 
       <div>
-        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Performers</div>
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Who uses it</div>
         <ul class="space-y-2 text-sm text-slate-600">
-          <li><%= link_to "For Performers", performers_path, class: "hover:text-pink-500 transition" %></li>
-          <li><%= link_to "Find a Mic", mics_home_path, class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Nonprofit theaters", audience_link("nonprofit-theaters"), class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Performance venues", audience_link("performance-venues"), class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Touring companies", audience_link("touring-companies"), class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Independent show producers", audience_link("independent-show-producers"), class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "Entertainers", audience_link("entertainers"), class: "hover:text-pink-500 transition" %></li>
+          <li><%= link_to "See the full list", who_its_for_path, class: "hover:text-pink-500 transition" %></li>
         </ul>
       </div>
 
