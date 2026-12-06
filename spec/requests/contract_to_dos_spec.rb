@@ -103,6 +103,11 @@ RSpec.describe "Contract to-dos", type: :request do
     expect(item).to have_attributes(kind: :report_sales, words: "Report ticket sales for It Left The Group Chat")
     expect(item.detail).to include("Not reported yet: #{2.days.ago.strftime('%b %-d')}.")
 
+    # Not for a contract that is finished: it was settled some other way.
+    contract.update_columns(status: "completed")
+    expect(to_dos).to be_empty
+    contract.update_columns(status: "active")
+
     show.create_show_financials!(revenue_type: "ticket_sales", ticket_count: 10, ticket_revenue: 200, data_confirmed: true)
     expect(to_dos).to be_empty
   end

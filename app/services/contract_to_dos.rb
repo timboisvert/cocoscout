@@ -68,7 +68,8 @@ class ContractToDos
   # reported sales for (Contract#pending_sales_report? counts the ones
   # still to come too).
   def unreported_dates(contract)
-    return [] unless contract.contractor_reports_sales?
+    # A finished or cancelled contract has been settled some other way.
+    return [] unless contract.status_active? && contract.contractor_reports_sales?
 
     contract.contract_shows.includes(:show_financials).order(:date_and_time).select do |show|
       show.date_and_time && show.date_and_time < Time.current && !show.canceled && !show.show_financials&.data_confirmed?
