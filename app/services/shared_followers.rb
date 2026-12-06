@@ -135,7 +135,11 @@ class SharedFollowers
   end
 
   def self.production_ids(list)
-    list.contract_productions.pluck(:id) | list.mailing_list_productions.pluck(:production_id)
+    # A course run tied to one of the contractor's contracts may sit in a
+    # production of its own.
+    courses = CourseOffering.where(contract_id: Contract.where(organization_id: list.organization_id, contractor_id: list.contractor_id).select(:id))
+                            .distinct.pluck(:production_id)
+    list.contract_productions.pluck(:id) | list.mailing_list_productions.pluck(:production_id) | courses
   end
 
   def self.row(membership, list, production_ids)
@@ -184,12 +188,16 @@ class SharedFollowers
 
     zone = Time.find_zone(list.organization.time_zone.presence) || Time.zone
     day = ticket.show&.date_and_time&.in_time_zone(zone)&.strftime("%A, %B %-d")
+    # A course: the day is its first session's.
+    return [ "Registered for #{ticket.production&.name || 'a course'}", day ].compact.join(", ") if ticket.kind == "course"
+
     [ "Bought tickets to #{ticket.production&.name || 'a show'}", day ].compact.join(", ")
   end
 
-  # The newest ticket sale that put a follower on a list.
+  # The newest ticket sale, or course registration, that put a follower on
+  # a list.
   def self.ticket_source(follower, production_ids)
-    follower.follower_sources.select { |source| source.kind == "checkout" && production_ids.include?(source.production_id) }
+    follower.follower_sources.select { |source| %w[checkout course].include?(source.kind) && production_ids.include?(source.production_id) }
             .max_by(&:occurred_at)
   end
 

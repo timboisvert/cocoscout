@@ -123,6 +123,44 @@ class MailingList < ApplicationRecord
     [ main_for!(organization) ] + from_contract + chosen
   end
 
+  # The lists whose boxes a course's sign-up page shows (Newsletters, step 1,
+  # item 7): the main list first, then the contractor's when this run is
+  # tied to a live contract with both switches on, then the lists chosen
+  # for the course's production. The run's own contract decides, so two
+  # runs under two contracts each offer their own contractor's box. The
+  # contractor is the course's producer, whoever teaches it.
+  def self.for_course(offering)
+    production = offering.production
+    organization = production.organization
+    scope = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
+    contract = offering.contract
+    from_contract = if contract&.status_active? && contract.offers_mailing_list && contract.contractor_id
+      scope.where(contractor_id: contract.contractor_id, contractor_offers: true).order(:name).to_a
+    else
+      []
+    end
+    chosen = scope.where(contractor_id: nil).where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id))
+                  .order(:name).to_a
+    [ main_for!(organization) ] + from_contract + chosen
+  end
+
+  # A course run's contractor's list, offered or switched off: the row on
+  # the course's page.
+  def self.course_contract_list(offering)
+    contract = offering.contract
+    return nil unless contract&.status_active? && contract.contractor_id
+
+    offering.production.organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
+            .order(:created_at, :id).first
+  end
+
+  # Whether a contractor's box is on a course run's sign-up page.
+  def offered_on_course?(offering)
+    contract = offering.contract
+    for_contractor? && contractor_offers && !archived? && contract.present? && contract.status_active? &&
+      contract.offers_mailing_list && contract.contractor_id == contractor_id
+  end
+
   private
 
   def contractor_is_this_organizations

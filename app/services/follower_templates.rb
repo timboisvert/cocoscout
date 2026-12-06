@@ -63,6 +63,11 @@ class FollowerTemplates
       subject: "{{organization_name}} now offers your mailing list when it sells your tickets.",
       body: %(<p>Buyers can tick "{{box_words}}". You can see the box, change its text, or switch it off in Newsletters.</p>),
       variables: CONTRACT_LIST_VARIABLES },
+    # The same, when the box's first place is a course's sign-up page.
+    { key: "mailing_list_offered_course", name: "A contractor's mailing list is offered on a course's sign-up page (to the contractor's side)", channel: "message",
+      subject: "{{organization_name}} now offers your mailing list when people register for {{production_name}}.",
+      body: %(<p>People who register can tick "{{box_words}}". You can see the box, change its text, or switch it off in Newsletters.</p>),
+      variables: CONTRACT_LIST_VARIABLES },
     { key: "mailing_list_first_follower", name: "A contractor's list has its first follower (to the contractor's side)", channel: "message",
       subject: "{{contractor_name}} has a first follower through {{organization_name}}.",
       body: "<p>Someone was added to {{contractor_possessive}} mailing list at {{organization_name}}.</p>",

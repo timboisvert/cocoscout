@@ -57,18 +57,38 @@
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: "Back to the course" %>
       </div>
 
-      <%# Students keep an account, so who's registering is already known. %>
-      <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 flex items-center gap-3">
-        <% headshot = @person.safe_headshot_variant(:thumb) %>
-        <% if headshot %>
-          <%= image_tag headshot, alt: @person.name, class: "w-10 h-10 rounded-lg object-cover" %>
-        <% else %>
-          <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= @person.initials %></div>
-        <% end %>
-        <div class="min-w-0 flex-1 text-sm">
-          <div class="text-gray-600">Registering as</div>
-          <div class="font-medium text-gray-900 truncate"><%= @person.name %> · <%= Current.user.email_address %></div>
+      <%# Students keep an account, so who's registering is already known.
+          The mailing list boxes a ticket checkout shows sit here too
+          (FollowCheckout.boxes_for_course): they are for the account's
+          address, and nobody joins a list until the registration is confirmed. %>
+      <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">
+        <div class="flex items-center gap-3">
+          <% headshot = @person.safe_headshot_variant(:thumb) %>
+          <% if headshot %>
+            <%= image_tag headshot, alt: @person.name, class: "w-10 h-10 rounded-lg object-cover" %>
+          <% else %>
+            <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= @person.initials %></div>
+          <% end %>
+          <div class="min-w-0 flex-1 text-sm">
+            <div class="text-gray-600">Registering as</div>
+            <div class="font-medium text-gray-900 truncate"><%= @person.name %> · <%= Current.user.email_address %></div>
+          </div>
         </div>
+        <% boxes = Array(@follow_boxes) %>
+        <% if boxes.any? %>
+          <% chosen = registration.follow_list_ids %>
+          <div class="space-y-2.5 mt-4 pt-4 border-t border-gray-100" data-follow-boxes>
+            <%= hidden_field_tag "follow_list_ids[]", "", id: nil %>
+            <% boxes.each do |list| %>
+              <% ticked = chosen.nil? ? @follow_ticked != false : chosen.include?(list.id) %>
+              <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
+                <%= check_box_tag "follow_list_ids[]", list.id, ticked, id: "follow_list_#{list.id}", class: "mt-0.5 h-[18px] w-[18px] flex-none text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                <span><%= list.box_words %><% if (note = list.box_note) %><span class="block text-xs text-gray-500 mt-0.5"><%= note %></span><% end %></span>
+              </label>
+            <% end %>
+            <p class="text-xs text-gray-500">Unsubscribe any time with one click.</p>
+          </div>
+        <% end %>
       </div>
 
       <%= render "shared/checkout/payment" unless free %>

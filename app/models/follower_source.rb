@@ -7,12 +7,14 @@ class FollowerSource < ApplicationRecord
   # api: added by a tool through the API (POST /v1/followers).
   # page: followed from the organization's own ticket page, after confirming
   # the address by email (TicketPageFollow; Newsletters, step 2).
-  KINDS = %w[checkout manual paste contacts added_by_share shared api page].freeze
+  # course: registered for a course on its sign-up page (FollowCourseStudentJob).
+  KINDS = %w[checkout manual paste contacts added_by_share shared api page course].freeze
 
   belongs_to :follower
   belongs_to :production, optional: true
   belongs_to :show, optional: true
   belongs_to :ticket_order, optional: true
+  belongs_to :course_registration, optional: true
   belongs_to :mailing_list, optional: true
   belongs_to :added_by_person, class_name: "Person", optional: true
 
@@ -28,6 +30,8 @@ class FollowerSource < ApplicationRecord
     case kind
     when "checkout"
       [ "Tickets", production&.name, date ].compact.join(" · ")
+    when "course"
+      [ "Course", production&.name, date ].compact.join(" · ")
     when "added_by_share"
       who = added_by_person && viewer && added_by_person_id == viewer.id ? "you" : added_by_person&.name
       [ "Added by #{who || 'a producer'}", date ].join(" · ")

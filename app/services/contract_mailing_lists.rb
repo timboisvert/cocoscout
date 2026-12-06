@@ -33,8 +33,24 @@ class ContractMailingLists
     # on CocoScout, and its own switch on.
     def offering?(contract)
       contract.status_active? && contract.offers_mailing_list && contract.contractor_id.present? &&
-        contract.production_id.present? && contract.tickets_answer.cocoscout?
+        contract.production_id.present? && sold_here?(contract)
     end
+
+    # A contract has a page of the seller's for the box to be on: its
+    # tickets are sold on CocoScout, or a run of a course under it takes
+    # registrations (Newsletters, step 1, item 7). The contractor is the
+    # course's producer, whoever teaches it (Tim, 2026-12-06).
+    def sold_here?(contract)
+      contract.tickets_answer.cocoscout? || course_sign_up?(contract)
+    end
+
+    # The runs of a course under a contract that have a sign-up page: open
+    # ones, whether registration has opened yet or not.
+    def course_runs(contract)
+      CourseOffering.where(contract_id: contract.id, status: "open")
+    end
+
+    def course_sign_up?(contract) = course_runs(contract).exists?
 
     # The organization's list for a contractor: the oldest one still in use.
     def list_for(organization, contractor_id)
@@ -48,7 +64,11 @@ class ContractMailingLists
     def left_alone_because(contract)
       return "The contract isn't live." unless contract.status_active?
       return "The contract has no contractor or no production." if contract.contractor_id.nil? || contract.production_id.nil?
-      return "Tickets aren't sold on CocoScout under this contract, so there is no CocoScout checkout." unless contract.tickets_answer.cocoscout?
+      unless sold_here?(contract)
+        return "No run of the course is open for registration, so there is no sign-up page." if CourseOffering.where(contract_id: contract.id).exists?
+
+        return "Tickets aren't sold on CocoScout under this contract, so there is no CocoScout checkout."
+      end
       return "The switch is off on the contract." unless contract.offers_mailing_list
       return "#{contract.organization.name} archived its list for #{contract.contractor.name}." if archived_only?(contract)
 
@@ -77,7 +97,14 @@ class ContractMailingLists
       return unless FollowCheckout.shown?(list.organization) && on_a_checkout?(list)
 
       list.update_columns(box_notified_at: Time.current)
-      notify_contractor_side(list, "mailing_list_offered")
+      # A box whose only place is a course's sign-up page is announced in a
+      # course's words.
+      course = first_course(list) unless offering_contracts(list).any? { |contract| contract.tickets_answer.cocoscout? }
+      if course
+        notify_contractor_side(list, "mailing_list_offered_course", production_name: course.production.name)
+      else
+        notify_contractor_side(list, "mailing_list_offered")
+      end
     end
 
     # The seller switched its checkout's boxes on (Mailing list settings):
@@ -96,7 +123,7 @@ class ContractMailingLists
     # ...and one of those contracts sells its tickets on CocoScout, so there
     # is a checkout for the box to be on.
     def on_a_checkout?(list)
-      offering_contracts(list).any? { |contract| contract.tickets_answer.cocoscout? }
+      offering_contracts(list).any? { |contract| sold_here?(contract) }
     end
 
     # The productions whose checkout the box can be on: the seller's switch
@@ -106,8 +133,9 @@ class ContractMailingLists
     def checkout_productions(list)
       contracts = offering_contracts(list).includes(:production).to_a
       listed = TicketListing.where(organization_id: list.organization_id, production_id: contracts.map(&:production_id)).distinct.pluck(:production_id)
-      contracts.select { |contract| contract.tickets_answer.cocoscout? || listed.include?(contract.production_id) }
-               .map(&:production).uniq.sort_by { |production| production.name.to_s.downcase }
+      shows = contracts.select { |contract| contract.tickets_answer.cocoscout? || listed.include?(contract.production_id) }.map(&:production)
+      courses = CourseOffering.where(contract_id: contracts.map(&:id), status: "open").includes(:production).map(&:production)
+      (shows + courses).uniq.sort_by { |production| production.name.to_s.downcase }
     end
 
     def offering_contracts(list)
@@ -201,6 +229,19 @@ class ContractMailingLists
 
     # ---- Followers reached -------------------------------------------------
 
+    # The seller's switch for one course run: its own contract's. The
+    # contractor's side is notified.
+    def set_offered_for_course!(list, offering, on)
+      on = on ? true : false
+      contract = offering.contract
+      return list unless contract&.status_active? && contract.contractor_id == list.contractor_id && contract.offers_mailing_list != on
+
+      announced = list.box_notified_at.present?
+      contract.update!(offers_mailing_list: on)
+      notify_contractor_side(list, on ? "mailing_list_seller_on" : "mailing_list_seller_off", production_name: offering.production.name) if announced
+      list
+    end
+
     # Someone joined a contractor's list: the contractor's side is notified
     # at the first follower and at each milestone, once each.
     def after_join(list)
@@ -269,6 +310,31 @@ class ContractMailingLists
       { followed: ticked.where(paid_at: since..).distinct.count(:buyer_email), bought: bought }
     end
 
+    # "3 of the 8 people who registered online chose to follow Dan Feltey.",
+    # for one run of a course under a contract: the people registered on
+    # its sign-up page since the contractor's box was first there, and how
+    # many of them ticked it. nil until somebody has, so never a nought.
+    def course_follow_words(offering)
+      contract = offering.contract
+      list = contract && list_for(contract.organization, contract.contractor_id)
+      return nil unless list
+
+      registered = offering.course_registrations.where(status: "confirmed", channel: "online").where.not(paid_at: nil)
+      ticked = registered.where("follow_list_ids @> ?", [ list.id ].to_json)
+      since = [ list.box_notified_at, ticked.minimum(:paid_at) ].compact.min
+      return nil unless since
+
+      all = registered.where(paid_at: since..).count
+      followed = ticked.where(paid_at: since..).count
+      return nil if followed.zero?
+
+      name = list.contractor_display_name
+      return "The one person who registered online chose to follow #{name}." if all == 1
+      return "All #{delimited(all)} people who registered online chose to follow #{name}." if followed == all
+
+      "#{delimited(followed)} of the #{delimited(all)} people who registered online chose to follow #{name}."
+    end
+
     # The milestone a list already stands at, for lists that had followers
     # before milestones were counted (the pass).
     def milestone_reached(count)
@@ -276,6 +342,11 @@ class ContractMailingLists
     end
 
     private
+
+    # The first open course run among a list's offering contracts.
+    def first_course(list)
+      CourseOffering.where(contract_id: offering_contracts(list).select(:id), status: "open").includes(:production).order(:id).first
+    end
 
     def archived_only?(contract)
       scope = contract.organization.mailing_lists.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)

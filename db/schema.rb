@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_200300) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1274,6 +1274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200300) do
     t.string "paid_via"
     t.bigint "added_by_id"
     t.jsonb "attended_show_ids", default: [], null: false
+    t.jsonb "follow_list_ids"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
@@ -1551,7 +1552,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200300) do
     t.datetime "occurred_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "course_registration_id"
     t.index ["added_by_person_id"], name: "index_follower_sources_on_added_by_person_id"
+    t.index ["follower_id", "course_registration_id"], name: "index_follower_sources_one_per_registration", unique: true, where: "(course_registration_id IS NOT NULL)"
     t.index ["follower_id", "ticket_order_id"], name: "index_follower_sources_one_per_order", unique: true, where: "(ticket_order_id IS NOT NULL)"
     t.index ["follower_id"], name: "index_follower_sources_on_follower_id"
     t.index ["mailing_list_id"], name: "index_follower_sources_on_mailing_list_id"
