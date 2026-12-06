@@ -173,6 +173,44 @@ RSpec.describe "Cancel or move this date", type: :request do
       expect(response.body).not_to include(manage_date_change_path(change), "What was done")
     end
 
+    # Tim, 2026-12-05: a date that ran 9:00 PM to 1:00 PM by mistake, given
+    # an 11:00 PM end, was told "Nothing would move yet".
+    it "saves a new end time on its own, with no more steps and nobody told" do
+      sold(1, name: "Jordan Lee", email: "jordan@example.com")
+      day = dec4.date_and_time.to_date.iso8601
+      shift_times = booth_shifts.first.then { |shift| [ shift.starts_at, shift.ends_at ] }
+
+      post manage_create_date_change_path(production, dec4), params: { kind: "move" }
+      change = DateChange.last
+      patch manage_date_change_when_path(change), params: { scope: "this", move: { date: day, starts: "20:00", ends: "23:00" } }
+      follow_redirect!
+      expect(page.text).to include("Only the end time changes.", "Ends 10:00 PM", "Ends 11:00 PM", "is free from 8:00 to 11:00 PM")
+      expect(page.css("button[name=commit]").map { |button| button.text.squish }.uniq).to eq([ "Save the new end time" ])
+
+      clear_enqueued_jobs
+      ActionMailer::Base.deliveries.clear
+      expect do
+        perform_enqueued_jobs do
+          patch manage_date_change_when_path(change), params: { scope: "this", commit: "continue", move: { date: day, starts: "20:00", ends: "23:00" } }
+        end
+      end.to change { dec4.reload.duration_minutes }.from(120).to(180)
+      expect(response).to redirect_to(manage_show_path(production, dec4))
+      expect(flash[:notice]).to include("now ends at 11:00 PM", "nobody was notified")
+      expect(dec4.reload.date_and_time.strftime("%H:%M")).to eq("20:00")
+      expect(DateChange.exists?(change.id)).to be(false)
+      expect(ActionMailer::Base.deliveries).to be_empty
+      expect(booth_shifts.first.reload.then { |shift| [ shift.starts_at, shift.ends_at ] }).to eq(shift_times)
+    end
+
+    it "still says nothing would move when nothing is new" do
+      post manage_create_date_change_path(production, dec4), params: { kind: "move" }
+      change = DateChange.last
+      patch manage_date_change_when_path(change), params: { scope: "this", commit: "continue",
+                                                            move: { date: dec4.date_and_time.to_date.iso8601, starts: "20:00", ends: "22:00" } }
+      expect(response).to redirect_to(manage_date_change_when_path(change))
+      expect(flash[:alert]).to include("Nothing would move yet")
+    end
+
     it "moves a run of dates to another weekday, keeping a date whose room is booked where it is" do
       other = create(:production, organization: org, name: "Private")
       saturday_last = fridays.last.date_and_time.to_date + 1

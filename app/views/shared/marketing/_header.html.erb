@@ -13,7 +13,6 @@
       <%# Desktop nav %>
       <nav class="hidden md:flex items-center gap-1 lg:gap-2">
         <%= link_to "Features", root_path(anchor: "platform"), class: "px-3 py-2 text-sm text-slate-600 hover:text-pink-500 transition" %>
-        <%= link_to "Who uses it", who_its_for_path, class: "px-3 py-2 text-sm text-slate-600 hover:text-pink-500 transition" %>
         <%= link_to "Pricing", pricing_path, class: "px-3 py-2 text-sm text-slate-600 hover:text-pink-500 transition" %>
         <%= link_to "Developers", developers_path, class: "px-3 py-2 text-sm text-slate-600 hover:text-pink-500 transition" %>
         <%= link_to "Find a Mic", mics_home_path, class: "px-3 py-2 text-sm text-slate-600 hover:text-pink-500 transition" %>
@@ -35,7 +34,6 @@
   <div data-mobile-nav-target="panel" class="hidden md:hidden border-t border-pink-100 bg-white shadow-lg">
     <nav class="px-4 py-3 flex flex-col gap-1">
       <%= link_to "Features", root_path(anchor: "platform"), class: "px-3 py-3 rounded-lg text-base font-medium text-slate-700 hover:bg-pink-50 hover:text-pink-600 transition" %>
-      <%= link_to "Who uses it", who_its_for_path, class: "px-3 py-3 rounded-lg text-base font-medium text-slate-700 hover:bg-pink-50 hover:text-pink-600 transition" %>
       <%= link_to "Pricing", pricing_path, class: "px-3 py-3 rounded-lg text-base font-medium text-slate-700 hover:bg-pink-50 hover:text-pink-600 transition" %>
       <%= link_to "Developers", developers_path, class: "px-3 py-3 rounded-lg text-base font-medium text-slate-700 hover:bg-pink-50 hover:text-pink-600 transition" %>
       <%= link_to mics_home_path, class: "px-3 py-3 rounded-lg text-base font-medium text-slate-700 hover:bg-pink-50 hover:text-pink-600 transition flex items-center justify-between gap-2" do %>

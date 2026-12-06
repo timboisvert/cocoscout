@@ -18,6 +18,10 @@ class ShowChangePlan
     Destination = Data.define(:show, :was_starts, :was_ends, :now_starts, :now_ends, :location_id, :location_space_id, :choice, :linked_to) do
       def offset = now_starts && was_starts ? now_starts - was_starts : 0
       def moves? = choice == "move" && now_starts.present? && (offset != 0 || location_changed?)
+      # Only the end time is new: the date stays on its day, at its start
+      # and in its place, and runs longer or shorter. Nothing on it moves and
+      # nobody needs telling, so the "when" step saves it on the spot.
+      def ends_only? = choice == "move" && linked_to.nil? && !moves? && now_ends.present? && now_ends != was_ends
       def location_changed? = location_id.to_i != show.location_id.to_i || location_space_id.to_i != show.location_space_id.to_i
       def duration_minutes = ((now_ends - now_starts) / 60).round
     end

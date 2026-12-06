@@ -124,6 +124,9 @@ module Manage
 
       dests = ShowChangePlan::Moves.destinations(@change)
       if dests.none?(&:moves?)
+        new_end = dests.find(&:ends_only?)
+        return save_new_end(new_end) if new_end
+
         return redirect_to(manage_date_change_when_path(@change), alert: "Choose a new date, time, or place. Nothing would move yet.")
       end
 
@@ -316,6 +319,22 @@ module Manage
     # A choice changed and the page redraws in place (auto-submit sends no
     # button); Continue says commit.
     def refreshing? = params[:commit].blank?
+
+    # A new end time and nothing else (Tim, 2026-12-05: a date that ran
+    # 9:00 PM to 1:00 PM by mistake, given an 11:00 PM end, was told "Nothing
+    # would move yet"). The date hasn't moved: its tickets, cast, shifts and
+    # sign-ups are when and where they were, so there is nothing to choose
+    # and nobody to tell. Its new length is saved here and the draft dropped.
+    def save_new_end(dest)
+      show = dest.show
+      show.update!(duration_minutes: dest.duration_minutes)
+      @change.destroy!
+      ends = dest.now_ends.to_date == dest.now_starts.to_date ? dest.now_ends.strftime("%-l:%M %p") : helpers.date_change_time(dest.now_ends)
+      redirect_to manage_show_path(show.production, show),
+                  notice: "#{show.display_name.presence || show.production.name} now ends at #{ends}. It starts when and where it did, so nobody was notified."
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to manage_date_change_when_path(@change), alert: e.record.errors.full_messages.to_sentence
+    end
 
     def set_show_from_path
       @production = Current.organization.productions.find(params[:production_id]) if params[:production_id]
