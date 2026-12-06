@@ -21,6 +21,9 @@ Rails.application.routes.draw do
   get  "/followers/unsubscribe/:token",             to: "follower_unsubscribes#show",        as: "follower_unsubscribe"
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
+  # Following from an organization's ticket page: the link in the one email
+  # that confirms the address (TicketPageFollow).
+  get  "/followers/confirm/:token",                 to: "ticket_page_follows#show",          as: "follow_confirm"
 
   # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
   # use CocoScout through the API's own endpoints (Mcp::ServerController).
@@ -578,6 +581,8 @@ Rails.application.routes.draw do
     get  "my-pass/:token",             to: "ticket_pass_holdings#show",  as: "pass_holding"
     post "my-pass/:token/use",         to: "ticket_pass_holdings#use",   as: "pass_holding_use"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
+    # The Follow box on an organization's ticket page (TicketPageFollow).
+    post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # A pass: several shows sold together (TicketPass).
     get  ":org/passes/:pass",          to: "ticket_passes#show",      as: "pass"
     post ":org/passes/:pass/checkout", to: "ticket_passes#checkout",  as: "pass_checkout"

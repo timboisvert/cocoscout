@@ -16,15 +16,26 @@ class TicketsController < ApplicationController
   # An email to followers' links carry its campaign (FollowerMailer); kept a
   # week so a ticket bought from it counts on the email's page.
   CAMPAIGN_COOKIE = "cs_campaign"
+  # A date the public sees listed: on sale or about to be, paused, or closed
+  # online. Never a draft or a canceled one.
+  PUBLIC_STATUSES = %w[on_sale paused closed].freeze
 
   # The organization's page (Tim, 2026-10-18): a hero (name, welcome line,
   # the venue, a wide image), then either dates first (this weekend's shows
   # as cards, every date by day, one Show filter) or a poster wall (a tile
   # per production, soonest first), by Ticketing settings → Box office page.
+  #
+  # Dates under contract with other organizations are listed too, each
+  # saying who sells it (ContractTicketPage; Tim, 2026-12-06): among the
+  # organization's own dates when it has a box office, and as the whole page
+  # when it has none.
   def box_office
-    @productions = selling_listings.map(&:production).uniq.sort_by(&:name)
+    return contract_page if @contract_page
+
+    all = page_listings
+    @productions = all.map(&:production).uniq.sort_by(&:name)
     @production_filter = @productions.find { |p| p.public_key.present? && p.public_key == params[:production].to_s }
-    @listings = selling_listings.select { |l| @production_filter.nil? || l.production_id == @production_filter.id }
+    @listings = all.select { |l| @production_filter.nil? || l.production_id == @production_filter.id }
     @passes = @production_filter ? [] : selling_passes
     @layout = @ticketing_profile.box_office_layout
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile))
@@ -96,9 +107,44 @@ class TicketsController < ApplicationController
     end
   end
 
+  # The page with no box office (ContractTicketPage): the organization's
+  # name, welcome line, wide image, and colors, a card per show under
+  # contract, and the Follow box.
+  def contract_page
+    @cards = ContractTicketPage.cards(@ticketing_profile, url_for_listing: ->(listing) { helpers.box_office_listing_path(listing) })
+    @page_colors = with_embed_colors(PageColors.for(@ticketing_profile))
+    @storefront_no_header = true
+    @storefront_sold_line = "Tickets are sold by the organization named with each show."
+    @follow_state = follow_state
+    render :contract_page
+  end
+
+  # The Follow box after an address went in (TicketPageFollowsController):
+  # "sent", with the address when this browser kept it.
+  def follow_state
+    params[:follow] == "sent" ? { sent: true, email: flash[:follow_email].presence } : {}
+  end
+
+  # The organization's own dates and, with the switch on, its dates under
+  # contract with other organizations, soonest first.
+  def page_listings
+    @page_listings ||= (selling_listings + ContractTicketPage.listings(@ticketing_profile)).uniq.sort_by { |listing| listing.show.date_and_time }
+  end
+
+  # A buyer who arrived from an organization's ticket page for a date this
+  # one sells under contract: the way back to it ("More from ...").
+  def more_from(production)
+    return nil if embed?
+
+    from = ContractTicketPage.organization_for(params[:utm_campaign].presence || cookies[CAMPAIGN_COOKIE])
+    return nil unless from && from.id != @organization.id && ContractTicketPage.lists?(from, production)
+
+    from
+  end
+
   def remember_campaign
     campaign = params[:utm_campaign].to_s
-    return unless campaign.match?(/\Afe-\d+\z/)
+    return unless campaign.match?(/\Afe-\d+\z/) || campaign.match?(ContractTicketPage::CAMPAIGN)
 
     cookies[CAMPAIGN_COOKIE] = { value: campaign, expires: 7.days.from_now, httponly: true, same_site: :lax }
   end
@@ -126,6 +172,7 @@ class TicketsController < ApplicationController
     # by its own door.
     # The chosen date's colors, else its production's, else the box office's.
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile, @production.production_ticketing, @listing))
+    @more_from = more_from(@production)
     @door_banner_listing = door_banner_for(@listing) || (door_banner_for(door_open_listing(production)) if authenticated? && !embed?)
     if @listing
       @tiers = @listing.ticket_tiers.active.select(&:listed?).reject { |t| t.hidden? && t.unlock_code != @code }
@@ -169,7 +216,13 @@ class TicketsController < ApplicationController
       return redirect_to(request.fullpath.sub("/#{params[:org]}", "/#{@ticketing_profile.slug}"), status: :moved_permanently)
     end
 
-    @preview = !@ticketing_profile.enabled?
+    # With no box office of its own, an organization that has dates under
+    # contract with others still has its page (ContractTicketPage): that one
+    # page, public, and nothing under it.
+    @contract_page = !@ticketing_profile.enabled? && ContractTicketPage.page?(@ticketing_profile.organization)
+    raise ActiveRecord::RecordNotFound if @contract_page && action_name != "box_office"
+
+    @preview = !@ticketing_profile.enabled? && !@contract_page
     raise ActiveRecord::RecordNotFound if @preview && !preview_viewer?(@ticketing_profile.organization)
 
     @organization = @ticketing_profile.organization
@@ -180,7 +233,7 @@ class TicketsController < ApplicationController
   # sold out, closed online) — anything the public should see listed.
   def selling_listings
     @selling_listings ||= @organization.ticket_listings
-                                       .where(status: %w[on_sale paused closed])
+                                       .where(status: PUBLIC_STATUSES)
                                        .joins(:show).where(shows: { canceled: false })
                                        .where("shows.date_and_time >= ?", Time.current)
                                        .includes(:ticket_tiers, production: :production_ticketing, show: %i[location location_space])

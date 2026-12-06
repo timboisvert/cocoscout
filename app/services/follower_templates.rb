@@ -18,6 +18,14 @@ class FollowerTemplates
     { "name" => "changer_name", "description" => "The organization whose person changed the words" }
   ].freeze
 
+  PAGE_FOLLOW_VARIABLES = [
+    { "name" => "organization_name", "description" => "The organization whose ticket page it is" },
+    { "name" => "organization_possessive", "description" => "e.g. The Holly Problem's" },
+    { "name" => "email", "description" => "The address entered" },
+    { "name" => "confirm_url", "description" => "The link that confirms it (the email only)" },
+    { "name" => "page_url", "description" => "The ticket page" }
+  ].freeze
+
   TEMPLATES = [
     { key: "follower_email_footer", name: "Follower email: why they got it", channel: "email",
       subject: "Why you got this",
@@ -82,7 +90,25 @@ class FollowerTemplates
     { key: "mailing_list_seller_on", name: "An organization is offering a contractor's mailing list again (to the contractor's side)", channel: "message",
       subject: "{{organization_name}} is offering your mailing list at its checkout for {{production_name}} again.",
       body: "<p>The box for {{contractor_possessive}} mailing list is back on {{organization_possessive}} checkout for {{production_name}}.</p>",
-      variables: CONTRACT_LIST_VARIABLES }
+      variables: CONTRACT_LIST_VARIABLES },
+    # Following from a ticket page (TicketPageFollow; Newsletters, step 2):
+    # one email to confirm the address, and the two messages the page shows.
+    { key: "ticket_page_follow_confirm", name: "Ticket page: confirm that you want to follow", channel: "email",
+      subject: "Confirm that you want news from {{organization_name}}",
+      body: %(<p>Someone entered this address on {{organization_possessive}} ticket page. If that was you, confirm it here.</p><p><a href="{{confirm_url}}">Yes, follow {{organization_name}}</a></p><p>If it wasn't you, do nothing. You won't be added, and you won't hear from us again.</p>),
+      variables: PAGE_FOLLOW_VARIABLES },
+    { key: "ticket_page_follow_already", name: "Ticket page: the address already follows", channel: "email",
+      subject: "You already follow {{organization_name}}",
+      body: %(<p>Someone entered this address on {{organization_possessive}} ticket page. You already follow {{organization_name}}, so there is nothing to do.</p><p><a href="{{page_url}}">See what's on</a></p><p>Every email from {{organization_name}} has a one-click way to stop.</p>),
+      variables: PAGE_FOLLOW_VARIABLES },
+    { key: "ticket_page_follow_sent", name: "Ticket page: check your email (on the page)", channel: "email",
+      subject: "Check your email",
+      body: "<p>We sent a link to {{email}}. Click it to start following {{organization_name}}.</p>",
+      variables: PAGE_FOLLOW_VARIABLES },
+    { key: "ticket_page_follow_done", name: "Ticket page: you're following (on the page)", channel: "email",
+      subject: "You're following {{organization_name}}",
+      body: "<p>You'll hear about new dates and news. Every email has a one-click way to stop.</p>",
+      variables: PAGE_FOLLOW_VARIABLES }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)

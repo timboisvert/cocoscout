@@ -5,7 +5,9 @@
 # "where they came from" on every list, and what segments read.
 class FollowerSource < ApplicationRecord
   # api: added by a tool through the API (POST /v1/followers).
-  KINDS = %w[checkout manual paste contacts added_by_share shared api].freeze
+  # page: followed from the organization's own ticket page, after confirming
+  # the address by email (TicketPageFollow; Newsletters, step 2).
+  KINDS = %w[checkout manual paste contacts added_by_share shared api page].freeze
 
   belongs_to :follower
   belongs_to :production, optional: true
@@ -33,6 +35,8 @@ class FollowerSource < ApplicationRecord
       [ "From Contacts", date ].join(" · ")
     when "api"
       [ "Added by a connected tool", date ].join(" · ")
+    when "page"
+      [ "From your ticket page", date ].join(" · ")
     when "shared"
       # Shared through a contract by the organization that sold the tickets.
       [ "From #{mailing_list&.source_list&.organization&.name || 'another organization'}", date ].join(" · ")

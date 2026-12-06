@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_200200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_200300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5150,6 +5150,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200200) do
     t.string "page_text_color"
     t.boolean "team_comp_requests", default: false, null: false
     t.boolean "contract_comp_requests", default: false, null: false
+    t.boolean "contract_dates", default: true, null: false
+    t.jsonb "contract_dates_left_off", default: [], null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
