@@ -8,6 +8,8 @@ require "rails_helper"
 # place (Tim, 2026-12-06: "refund the one that just happened ... draft a new
 # one, correct it, send it, and charge it").
 RSpec.describe UsageRebill do
+  include ActiveJob::TestHelper
+
   let(:org) do
     create(:organization, stripe_customer_id: "cus_sg", staffing_subscription_id: "sub_usage", funding_payment_method_type: "us_bank_account",
                           pro_monthly_from: Time.zone.local(2026, 11, 1))
@@ -88,7 +90,9 @@ RSpec.describe UsageRebill do
     expect(Stripe::Invoice).to receive(:retrieve).with({ id: "in_new", expand: [ "payments" ] })
                                                  .and_return(stripe_invoice("paid", lines: new_lines, amount_due: 3_800, amount_paid: 3_800, balance: 1_000))
 
-    result = described_class.run!(org, november)
+    result = nil
+    expect { result = described_class.run!(org, november) }
+      .to have_enqueued_job(BillingRefundEmailJob).with(old_bill.id, 2_700, 1_000, a_string_including("left out people you paid in November 2026", "comes in its own email"))
 
     # Everyone paid in November is recorded, and the new bill charges them.
     expect([ StaffActivation, PerformerActivation ].map { |model| model.where(organization: org).for_month(november).count }).to eq([ 2, 3 ])

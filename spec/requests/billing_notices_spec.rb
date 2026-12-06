@@ -165,4 +165,52 @@ RSpec.describe "Billing notices", type: :request do
       end
     end
   end
+
+  # A refunded bill was only mentioned on the bill that replaced it (Tim,
+  # 2026-12-06: "Didn't get an email about a refund, though").
+  describe "a bill given back" do
+    let(:bill) do
+      BillingInvoice.create!(organization: org, stripe_invoice_id: "in_nov", kind: "usage", status: "paid", number: "SG-0006",
+                             amount_due_cents: 4_500, amount_paid_cents: 4_500, balance_applied_cents: 8_500, paid_at: now,
+                             period_start: Time.zone.local(2026, 10, 31), period_end: Time.zone.local(2026, 11, 30),
+                             lines: [ { "description" => "Pro plan, November 2026", "amount_cents" => 2_900 } ])
+    end
+
+    before { PlatformTemplates.ensure!(keys: %w[cocoscout_bill_refunded]) }
+
+    it "emails the billing contacts what is refunded, what is back as credit, and why" do
+      BillingRefundEmailJob.perform_now(bill.id, 4_500, 8_500, "The bill left out people you paid in November 2026, so a corrected bill for the month replaces it.")
+
+      mail = ActionMailer::Base.deliveries.last
+      expect(mail.to).to eq([ "owner@sg.example" ])
+      expect(mail.subject).to eq("Refund: November 2026: Pro and usage, $130.00")
+      expect(body.squish).to include("Hi Tim,",
+                                     "CocoScout gave back $130.00 of Stars &amp; Garters&#39; CocoScout bill for <strong>November 2026: Pro and usage</strong> (bill SG-0006).",
+                                     "$45.00 is refunded to the bank account or card the bill was paid from. It takes 5 to 10 business days to arrive.",
+                                     "$85.00 is back as credit with CocoScout. It comes off your next bill.",
+                                     "so a corrected bill for the month replaces it.", "/manage/organizations/#{org.id}/section/billing")
+      expect(body).not_to match(/stripe/i)
+    end
+
+    it "says only what happened: a refund alone, or credit alone" do
+      BillingRefundEmailJob.perform_now(bill.id, 4_500, 0, "November 2026 was billed twice, and this was the second bill. We're sorry for the extra charge.")
+      expect(body.squish).to include("CocoScout gave back $45.00 of", "$45.00 is refunded to the bank account or card").and include("billed twice")
+      expect(body).not_to include("back as credit")
+
+      BillingRefundEmailJob.perform_now(bill.id, 0, 2_500, "The bill charged for more than the people you paid in November 2026: it should have counted 2 staff and 3 others.")
+      expect(ActionMailer::Base.deliveries.last.subject).to end_with("$25.00")
+      expect(body.squish).to include("$25.00 is back as credit with CocoScout. It comes off your next bill.")
+      expect(body).not_to include("refunded to the bank account")
+
+      expect { BillingRefundEmailJob.perform_now(bill.id, 0, 0, "Nothing") }.not_to(change { ActionMailer::Base.deliveries.size })
+    end
+
+    it "goes out when an overcharge is given back, and when a month is billed again" do
+      row = UsageOverbilling::Row.new(invoice: bill, month: Date.new(2026, 11, 1), staff: 0, performers: 0, owed_cents: 0, charged_cents: 4_500, credited_cents: 0, duplicate: true)
+      allow(UsageOverbilling).to receive(:credited_cents).and_return(0)
+      allow(Stripe::CreditNote).to receive(:create).and_return(Stripe::CreditNote.construct_from(id: "cn_1"))
+      expect { UsageOverbilling.give_back!(row, how: "refund") }
+        .to have_enqueued_job(BillingRefundEmailJob).with(bill.id, 4_500, 0, a_string_including("November 2026 was billed twice"))
+    end
+  end
 end

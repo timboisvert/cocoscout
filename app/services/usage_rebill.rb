@@ -130,6 +130,9 @@ class UsageRebill
     params[:credit_amount] = plan.credit_cents if plan.credit_cents.positive?
     Stripe::CreditNote.create(params, { idempotency_key: "usage-rebill-give-back-#{old.stripe_invoice_id}" })
     old.increment!(:credit_notes_cents, plan.old_total_cents)
+    BillingRefundEmailJob.perform_later(old.id, plan.refund_cents, plan.credit_cents,
+                                        "The bill left out people you paid in #{plan.month.strftime('%B %Y')}, so a corrected bill for the month replaces it. " \
+                                        "The corrected bill comes in its own email.")
   end
 
   # The drafted bill, finalized (the returned credit comes off it here) and

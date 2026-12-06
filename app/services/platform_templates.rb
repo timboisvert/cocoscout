@@ -98,6 +98,18 @@ class PlatformTemplates
                    { "name" => "amount", "description" => "The amount owed, e.g. $41.00" },
                    { "name" => "next_step", "description" => "Whether and when the payment is tried again" },
                    { "name" => "billing_url", "description" => "Their Billing & Plan page" } ] },
+    # CocoScout gave a bill back, in whole or in part (BillingRefundEmailJob):
+    # what is refunded, what is back as credit, and why.
+    { key: "cocoscout_bill_refunded", name: "CocoScout bill given back (refund)", channel: "email",
+      subject: "Refund: {{bill_title}}, {{amount}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{what_happened}}</p><p>{{reason}}</p><p>Every bill is on your <a href="{{billing_url}}">Billing &amp; Plan page</a>.</p><p>Questions? Just reply to this email.</p>),
+      variables: [ { "name" => "first_name", "description" => "The billing contact's first name" },
+                   { "name" => "organization_name", "description" => "The organization" },
+                   { "name" => "bill_title", "description" => "What the bill was for, e.g. November 2026: Pro and usage" },
+                   { "name" => "amount", "description" => "The amount given back, e.g. $130.00" },
+                   { "name" => "what_happened", "description" => "How much went back, and where: the bank or card, credit, or both" },
+                   { "name" => "reason", "description" => "Why the bill was given back" },
+                   { "name" => "billing_url", "description" => "Their Billing & Plan page" } ] },
     # A yearly Pro plan renews in 30 days (ProRenewalReminder): once for each
     # renewal, with the amount Stripe will charge.
     { key: "cocoscout_pro_renewal", name: "Yearly Pro renewal reminder", channel: "email",
