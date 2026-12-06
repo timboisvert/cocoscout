@@ -49,6 +49,23 @@ RSpec.describe ContractorMove, landing: false do
     expect(ContractConnection.count).to eq(0)
   end
 
+  # Tim, 2026-12-05: "Dan Feltey Productions". The contractor record that
+  # the sender reads stays the person's name.
+  it "names an organization as told for a contractor, and leaves the contractor record alone" do
+    names = { busy[1].id => "Dan Feltey Productions" }
+    by_contract = described_class.plan(names: names).index_by(&:contract)
+    expect(by_contract[busy[2]]).to have_attributes(outcome: :makes, organization_name: "Dan Feltey Productions")
+    expect(by_contract[busy_second]).to have_attributes(outcome: :joins, organization_name: "Dan Feltey Productions")
+    expect(by_contract[solo[2]]).to have_attributes(organization_name: "Sophomoric Songs")
+
+    described_class.run!(names: names)
+    dans = Organization.find_by!(owner: busy[0])
+    expect(dans.name).to eq("Dan Feltey Productions")
+    expect(OpenSections.contracts_with(dans)).to contain_exactly(busy[2], busy_second)
+    expect(busy[1].reload.name).to eq("Dan Feltey")
+    expect(Organization.where(name: "Dan Feltey")).to be_empty
+  end
+
   it "makes one organization per contractor, connects their contracts to it, and notifies nobody" do
     result = nil
     expect { result = described_class.run! }.to change(Organization, :count).by(2).and change(Notification, :count).by(0)

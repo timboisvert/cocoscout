@@ -77,8 +77,10 @@ class ContractLanding
 
   # The contract arrives by itself when there is nothing to choose
   # (destination) and it is live and not connected. Returns the connection,
-  # or nil when it didn't land. Nobody is notified.
-  def self.arrive!(contract)
+  # or nil when it didn't land. Nobody is notified. organization_name names
+  # an organization made here differently from the contractor record (the
+  # pass that moves existing contractors: "Dan Feltey Productions").
+  def self.arrive!(contract, organization_name: nil)
     placed = contract.connections.placed.first
     return ContractConnections.connect!(placed) if placed && contract.status_active?
     return nil unless lands_by_itself?(contract)
@@ -86,7 +88,7 @@ class ContractLanding
     user = ContractConnections.contractor_user(contract)
     to = destination(contract)
     ContractConnection.transaction do
-      organization = to.organization || make_organization!(contract, user)
+      organization = to.organization || make_organization!(contract, user, name: organization_name)
       ContractConnections.request!(contract: contract, user: user, organization: organization, production: to.production,
                                    new_production_name: contract.production&.name || contract.production_name)
     end
@@ -126,8 +128,8 @@ class ContractLanding
   # The organization, on the Producer plan, owned by the contractor. Its
   # name is the contractor record's (contractors.name), which the
   # contractor can change. It is made quietly: no new-organization notice.
-  def self.make_organization!(contract, user)
-    name = contract.contractor&.name.presence || contract.contractor_name
+  def self.make_organization!(contract, user, name: nil)
+    name = name.presence || contract.contractor&.name.presence || contract.contractor_name
     organization = Organization.create!(name: name, owner: user, made_for_contractor_at: Time.current)
     OrganizationRole.create!(user: user, organization: organization, company_role: "manager")
     person = contract.contractor&.person
