@@ -99,6 +99,17 @@ class ContractMailingLists
       offering_contracts(list).any? { |contract| contract.tickets_answer.cocoscout? }
     end
 
+    # The productions whose checkout the box can be on: the seller's switch
+    # on for the contract, and tickets for the production sold on CocoScout
+    # (the contract says so, or the seller has dates of it listed). A
+    # course, or a show sold somewhere else, has no checkout to name.
+    def checkout_productions(list)
+      contracts = offering_contracts(list).includes(:production).to_a
+      listed = TicketListing.where(organization_id: list.organization_id, production_id: contracts.map(&:production_id)).distinct.pluck(:production_id)
+      contracts.select { |contract| contract.tickets_answer.cocoscout? || listed.include?(contract.production_id) }
+               .map(&:production).uniq.sort_by { |production| production.name.to_s.downcase }
+    end
+
     def offering_contracts(list)
       Contract.where(organization_id: list.organization_id, contractor_id: list.contractor_id, status: "active", offers_mailing_list: true)
               .where.not(production_id: nil)

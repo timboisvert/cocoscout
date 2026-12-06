@@ -40,7 +40,7 @@
         <% @lists.each do |list| %>
           <%
             seller = list.organization.name
-            productions = list.contract_productions.map(&:name)
+            productions = ContractMailingLists.checkout_productions(list).map(&:name)
             count = @counts[list.id]
             boxes_shown = FollowCheckout.shown?(list.organization)
             seller_offers = ContractMailingLists.offered_anywhere?(list)

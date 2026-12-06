@@ -247,8 +247,10 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
     let!(:theirs) { connected_organization! }
 
     before do
-      # The seller's checkout shows mailing list boxes: its box office is enabled.
+      # The seller's checkout shows mailing list boxes: its box office is
+      # enabled, and it sells a date of the show.
       TicketingProfile.for(venue).update!(enabled: true)
+      create(:ticket_listing, organization: venue, production: production, show: create(:show, production: production), status: "on_sale")
       follow!("dana@example.com", "Dana Whitfield")
       sign_in(user)
       post set_organization_path(id: theirs.id)
