@@ -10,41 +10,30 @@ class HomeController < ApplicationController
   # (path-configuration.json); a redirect here lands on My, or the app's welcome screen.
   before_action :keep_out_of_the_app, only: %i[new_landing new_performers new_producers who_its_for audience pricing app]
 
-  # The redesigned marketing site is live under /new while it is reviewed
-  # (Tim, 2026-12-05), and the site at / stays as it is. The redesign's
-  # templates sit in app/views/new_site under the names of the ones they
-  # will replace, and a /new request finds them first. Inside it, the
-  # marketing links stay under /new (MarketingHelper). Search engines are
-  # told to leave it alone.
-  # To launch it: move app/views/new_site over app/views, delete the /new
-  # scope in the routes and MarketingHelper's path overrides, and merge
-  # spec/requests/marketing_new_site_spec.rb into marketing_spec.rb.
-  before_action :show_the_new_site, if: :new_site?
-
   # Use the public facing layout
   layout "home"
 
-  # Producer-first repositioning preview (three tiers) — /new
+  # The home page: the platform, for anyone.
   def new_landing; end
 
-  # On the new site these two addresses are audience pages: independent
-  # show producers and entertainers (MarketingAudiences::PAGES).
+  # These two addresses are audience pages: entertainers and independent
+  # show producers (MarketingAudiences::PAGES).
   def new_performers
-    audience_page("entertainers") if new_site?
+    audience_page("entertainers")
   end
 
   def new_producers
-    audience_page("independent-show-producers") if new_site?
+    audience_page("independent-show-producers")
   end
 
-  # The new site only: every audience on one page, and a page written for
-  # each of them at /new/for/:audience.
+  # Every audience on one page, and a page written for each of them at
+  # /for/:audience. The two with an older address are sent to it.
   def who_its_for; end
 
   def audience
     @slug = params[:audience].to_s
     @view = MarketingAudiences.page(@slug) or raise ActionController::RoutingError, "Not Found"
-    redirect_to send(:"preview_#{@view[:route]}"), status: :moved_permanently if @view[:route]
+    redirect_to send(@view[:route]), status: :moved_permanently if @view[:route]
   end
 
   # Free vs. Pro plan comparison
@@ -61,13 +50,6 @@ class HomeController < ApplicationController
   end
 
   private
-
-  def new_site? = request.path.match?(%r{\A/new(/|\z)})
-
-  def show_the_new_site
-    prepend_view_path Rails.root.join("app/views/new_site")
-    response.set_header("X-Robots-Tag", "noindex")
-  end
 
   def audience_page(slug)
     @slug = slug
