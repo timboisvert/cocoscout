@@ -73,13 +73,17 @@ class ContractConnections
   end
 
   # Someone has just come to run an organization: every live contract of
-  # theirs that could now be connected is offered.
+  # theirs that could now be connected is offered. One that lands by itself
+  # lands, and nobody is notified about it (ContractLanding.arrive!): an
+  # organization made for a contractor with several contracts made them
+  # its manager, which offered the others a moment before they were
+  # connected (Dan Feltey got three such notices, 2026-12-06).
   def self.offer_all_for(user)
     return unless user
 
     Contract.where(status: "active", connect_offered_at: nil)
             .joins(:contractor).where(contractors: { person_id: user.people.select(:id) })
-            .find_each { |contract| offer!(contract) }
+            .find_each { |contract| ContractLanding.arrive!(contract) || offer!(contract) }
   end
 
   # "Not now": the offer leaves My Contracts and the organization's home,

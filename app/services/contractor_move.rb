@@ -74,10 +74,13 @@ class ContractorMove
       # (ContractConnections.connect!), so they are counted across the row.
       viewers_before = ProductionPermission.where(role: "viewer").count
       if row.outcome.in?(%i[makes joins])
+        # Counted by what changed: making someone's organization connects
+        # their other contracts in the same moment (ContractConnections.offer_all_for).
         before = Organization.count
-        connection = ContractLanding.arrive!(row.contract.reload, organization_name: (row.organization_name if row.outcome == :makes))
+        connected_before = ContractConnection.connected.count
+        ContractLanding.arrive!(row.contract.reload, organization_name: (row.organization_name if row.outcome == :makes))
         result.organizations_made += Organization.count - before
-        result.contracts_connected += 1 if connection&.connected?
+        result.contracts_connected += ContractConnection.connected.count - connected_before
       end
       ContractLanding.add_viewers!(row.contract)
       result.viewers_added += ProductionPermission.where(role: "viewer").count - viewers_before

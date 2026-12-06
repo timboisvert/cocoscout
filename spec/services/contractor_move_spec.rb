@@ -66,6 +66,26 @@ RSpec.describe ContractorMove, landing: false do
     expect(Organization.where(name: "Dan Feltey")).to be_empty
   end
 
+  # Production, 2026-12-06: Dan Feltey's contracts have dates ahead, so
+  # becoming the manager of his new organization offered him his other
+  # three contracts a moment before the pass connected them.
+  it "notifies nobody when a contractor with several contracts has dates ahead" do
+    location = create(:location, organization: venue)
+    [ busy[2], busy_second ].each_with_index do |contract, i|
+      at = (2.weeks.from_now + i.days).change(hour: 20)
+      rental = contract.space_rentals.create!(location: location, starts_at: at, ends_at: at + 2.hours, confirmed: true)
+      contract.production.shows.create!(date_and_time: at, duration_minutes: 120, location: location, space_rental: rental)
+    end
+    expect(ContractConnections.dates_ahead?(busy_second)).to be(true)
+
+    result = nil
+    expect { result = described_class.run! }.not_to change(Notification, :count)
+    expect(result).to have_attributes(failures: [], contracts_connected: 3)
+    dans = Organization.find_by!(owner: busy[0])
+    expect(OpenSections.contracts_with(dans)).to contain_exactly(busy[2], busy_second)
+    expect(busy_second.reload.connect_offered_at).to be_nil
+  end
+
   it "makes one organization per contractor, connects their contracts to it, and notifies nobody" do
     result = nil
     expect { result = described_class.run! }.to change(Organization, :count).by(2).and change(Notification, :count).by(0)
