@@ -1,0 +1,16 @@
+<%# The contracts other organizations have written with this one
+    (Manage::ContractsWithYouController). What Contracts opens as until
+    the organization writes contracts of its own (OpenSections), and a page
+    beside its own contracts once it does. From the controller: everything
+    ContractsPage loads, and @started. %>
+<% content_for :title, "Contracts" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/section_front_header", section: "Contracts", section_path: manage_contracts_path, title: "Contracts with you", started: (@started && @manager),
+        description: "The contracts other organizations have written with #{Current.organization.name}. Read them, sign them, and keep up with what each one requires." %>
+  <%= render "manage/contracts_with_you/to_place", placements: @placements if @placements.any? %>
+  <%= render "my/contracts/list", empty_words: "No organization has a contract with #{Current.organization.name} right now." %>
+  <% if @manager && !@started %>
+    <div class="mt-6"><%= render "shared/section_way_in", feature: :contracts %></div>
+  <% end %>
+</div>

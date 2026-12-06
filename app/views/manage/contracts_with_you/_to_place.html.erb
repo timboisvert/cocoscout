@@ -1,0 +1,69 @@
+<%# The contracts another organization wrote with this person that live
+    nowhere yet, at the top of their own organization's Contracts page:
+    where each would go, and one button (ContractLanding.placement;
+    My::ContractPlacementsController connects them). It says "your organization,
+    DK", not a bare "DK" (Tim, 2026-12-04: "make it a little bit more
+    clear so they know what you're talking about"). It is in production mode,
+    not on My (Tim, 2026-12-04: "we were getting rid of My Contracts since
+    they'll have Contracts in Production Mode now").
+    Local: placements (one per contract, for Current.organization). %>
+<%
+  contracts = placements.map(&:contract)
+  senders = contracts.map { |contract| contract.organization.name }.uniq
+  ready = placements.reject(&:needs_choosing)
+  theirs = Current.organization.name
+%>
+<section class="bg-white border border-pink-200 rounded-lg overflow-hidden mb-6" data-place-contracts>
+  <%= render "shared/section_heading", padding: "px-4 py-3",
+        title: (contracts.one? ? "Connect this contract to your organization, #{theirs}" : "Connect these contracts to your organization, #{theirs}"),
+        intro: "#{senders.to_sentence} #{senders.one? ? 'has' : 'have'} #{contracts.one? ? 'a contract' : "#{contracts.size} contracts"} with you that #{contracts.one? ? "isn't" : "aren't"} connected to an organization of yours yet. Once #{contracts.one? ? "it's" : "they're"} connected to #{theirs}, #{contracts.one? ? 'its' : 'their'} dates join your calendar here, you see how each date is selling, and the people who run #{theirs} with you can follow along. Nothing about #{contracts.one? ? 'the contract' : 'the contracts'} or what #{contracts.one? ? 'it pays' : 'they pay'} changes." %>
+  <ul class="divide-y divide-gray-100">
+    <% placements.each do |placement| %>
+      <%
+        contract = placement.contract
+        show_name = (contract.production&.name || contract.production_name).to_s
+        dates = LinkedDates.contract_shows(contract).reject(&:canceled).sort_by(&:date_and_time)
+        zone = Time.find_zone(contract.organization.time_zone.presence) || Time.zone
+        span = dates.any? ? [ dates.first, dates.last ].map { |show| show.date_and_time.in_time_zone(zone).strftime("%b %-d, %Y") }.uniq.join(" to ") : nil
+      %>
+      <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-placement="<%= contract.id %>">
+        <div class="min-w-0">
+          <div class="text-sm font-semibold text-gray-900"><%= show_name.presence || "Contract" %></div>
+          <div class="text-sm text-gray-600">
+            With <%= contract.organization.name %><% if span %> · <%= pluralize(dates.size, "date") %>, <%= span %><% end %>
+          </div>
+          <div class="text-sm text-gray-600 mt-0.5">
+            <% if placement.needs_choosing %>
+              Your production <%= placement.production.name %> already has dates of its own that meet this contract's. Line them up so that none is listed twice.
+            <% elsif placement.production %>
+              Its dates go in your production <%= placement.production.name %>.
+            <% else %>
+              Its dates go in a new production, <%= placement.new_name %>.
+            <% end %>
+          </div>
+        </div>
+        <% if placement.needs_choosing %>
+          <%= render "shared/button", text: "Line up the dates", variant: "secondary", size: "small",
+                path: my_connect_contract_dates_path(contract, organization_id: Current.organization.id, production: placement.production.id) %>
+        <% else %>
+          <%= link_to "Choose a different production", my_connect_contract_production_path(contract, organization_id: Current.organization.id),
+                class: "text-sm font-medium text-pink-600 hover:text-pink-700 flex-shrink-0" %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+  <div class="px-4 py-3 border-t border-gray-100 flex flex-wrap items-center gap-3">
+    <% if ready.any? %>
+      <%= form_with url: my_place_contracts_path, method: :post do %>
+        <%= hidden_field_tag :organization_id, Current.organization.id %>
+        <%= render "shared/button", text: "Connect #{ready.one? ? 'it' : 'them'} to your organization", variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+    <% end %>
+    <%= form_with url: my_place_contracts_not_now_path, method: :patch do %>
+      <%= render "shared/button", text: "Not now", variant: "secondary", size: "medium", type: :submit %>
+    <% end %>
+    <% if ready.any? && ready.size < placements.size %>
+      <p class="text-sm text-gray-600"><%= ready.one? ? "The button connects the one contract" : "The button connects the #{ready.size} contracts" %> with nothing to line up. <%= placements.size - ready.size == 1 ? "The other waits" : "The others wait" %> until you line up the dates.</p>
+    <% end %>
+  </div>
+</section>

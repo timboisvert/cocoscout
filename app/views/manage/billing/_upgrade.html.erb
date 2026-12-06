@@ -53,7 +53,7 @@
 
   <!-- Pricing + CTA -->
   <div class="mt-7">
-    <%= render "manage/billing/pricing_options" %>
+    <%= render "manage/billing/pricing_options", start_section: (feature if OpenSections::SECTIONS.include?(feature.to_s.to_sym)) %>
     <p class="mt-4 text-center text-xs text-gray-500">
       <%= link_to "Compare all plans", pricing_path, class: "text-pink-600 hover:text-pink-700 font-medium", target: "_blank", rel: "noopener" %>
       · Cancel anytime

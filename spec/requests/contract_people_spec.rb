@@ -6,7 +6,9 @@ require "rails_helper"
 # a contractor brings get the contractor's visibility on My and nothing more.
 # The Contractor stays the one party that signs and is paid. Nobody here is
 # a production team member, and nothing of the organization's is theirs.
-RSpec.describe "Contract people", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is the page this is about.
+RSpec.describe "Contract people", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }
@@ -55,7 +57,7 @@ RSpec.describe "Contract people", type: :request do
 
   it "shows a contract person the contract on My Contracts, with the money going to the contractor" do
     sign_in(priya)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response).to have_http_status(:ok)
     html = response.body.gsub(/\s+/, " ")
     # Every payment with where it stands, in the contractor's name (Tim, 2026-11-22).
@@ -63,7 +65,7 @@ RSpec.describe "Contract people", type: :request do
     expect(html).not_to include("Connect your bank", "Report sales", "What this contract pays you", "See these in My Payments")
 
     sign_in(dan)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("What this contract pays you", "See these in My Payments", "Paid to you", "Still to come")
     expect(response.body).not_to include("Payments go to Carded LLC")
   end

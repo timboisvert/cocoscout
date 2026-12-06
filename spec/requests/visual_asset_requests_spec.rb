@@ -350,7 +350,8 @@ RSpec.describe "Visual asset requests", type: :request do
     end
   end
 
-  describe "My Contracts, signed in" do
+  # landing: false keeps the contract on My, which is the page this is about.
+  describe "My Contracts, signed in", landing: false do
     let!(:dana) { create(:user, password: password) }
     let!(:dana_person) { create(:person, user: dana, name: "Dana Whitfield") }
     let!(:contractor) { create(:contractor, organization: org, person: dana_person) }
@@ -362,8 +363,11 @@ RSpec.describe "Visual asset requests", type: :request do
       expect(response.body).not_to include("Add images and details")
 
       production.asset_requests.create!(created_by: manager)
+      # The list says there is something to add; the contract's page says what.
       get my_contracts_path
-      expect(response.body).to include("Images and details for The Lantern Room", "0 of 6 have been added.", "Add images and details")
+      expect(response.body).to include("Add images and details for")
+      get my_contract_path(contract)
+      expect(response.body).to include(%(data-to-do="assets"), "The Lantern Room still requires:", "Add images and details")
 
       get my_contract_assets_path(contract)
       expect(response).to have_http_status(:ok)

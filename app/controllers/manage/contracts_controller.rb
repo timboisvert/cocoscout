@@ -283,20 +283,10 @@ module Manage
     # The contractor requested to connect the contract to their own
     # organization: yes (with how far it goes for later contracts), no (with
     # a note), and ending it later. Their dates and numbers are LinkedDates'.
-    # Nothing connects it yet: the organization lets the contractor know it
-    # can be, once (ContractConnections.tell!).
-    def tell_connection
-      if ContractConnections.tell!(@contract, user: Current.user)
-        redirect_to manage_contract_path(@contract), notice: "#{@contract.contractor_name} has been notified."
-      else
-        redirect_to manage_contract_path(@contract)
-      end
-    end
-
     def accept_connection
       connection = @contract.connections.requested.first
       if connection
-        ContractConnections.accept!(connection, user: Current.user, later_contracts: params[:later_contracts])
+        ContractConnections.accept!(connection, user: Current.user)
         redirect_to manage_contract_path(@contract),
                     notice: "Connected to #{connection.linked_organization.name}. #{@contract.contractor_name} has been notified."
       else
@@ -314,30 +304,12 @@ module Manage
       end
     end
 
-    def unlink_connection
-      connection = @contract.connections.connected.first
-      if connection
-        ContractConnections.unlink!(connection, user: Current.user)
-        redirect_to manage_contract_path(@contract),
-                    notice: "Unlinked from #{connection.linked_organization.name}. #{@contract.contractor_name} has been notified."
-      else
-        redirect_to manage_contract_path(@contract), notice: "This contract isn't connected."
-      end
-    end
-
     # Whose poster, wide image and description the ticket page for this show
     # uses while connected: the contractor's, or this organization's own (LinkedArt).
     def update_connection_images
       connection = @contract.connections.connected.first
       connection&.update!(use_own_images: params[:use_own_images] == "1")
       redirect_to manage_contract_path(@contract), notice: (connection ? "Saved." : nil)
-    end
-
-    def update_connection_later_contracts
-      connection = @contract.connections.connected.first
-      choice = params[:later_contracts].to_s.presence_in(ContractConnection::LATER_CONTRACTS)
-      ContractConnections.choose_later_contracts!(connection, choice) if connection && choice
-      redirect_to manage_contract_path(@contract), notice: (connection && choice ? "Saved." : nil)
     end
 
     # The organization's "no" to a contractor's request about a date: the date

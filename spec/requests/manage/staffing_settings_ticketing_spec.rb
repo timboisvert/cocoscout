@@ -45,6 +45,6 @@ RSpec.describe "Staffing settings: Ticketing", type: :request do
   it "stays behind the Pro gate on a free organization" do
     org.update!(comped_indefinitely: false)
     get manage_staffing_settings_section_path(section: "ticketing")
-    expect(response).to have_http_status(:payment_required)
+    expect(response).to be_an_open_section_page
   end
 end

@@ -5,8 +5,10 @@
 
   Locals: show, production
 %>
-<%# Pro, and the organization's managers' (a producer on the team doesn't see the money). %>
-<% if production.organization.on_paid_plan? && (Current.user&.superadmin? || production.organization.manageable_by?(Current.user)) %>
+<%# For an organization that uses Money (by use, not by plan: OpenSections;
+    one that hasn't started it finds the way in on Money's own page), and
+    the organization's managers' (a producer on the team doesn't see the money). %>
+<% if OpenSections.started?(production.organization, :money) && (Current.user&.superadmin? || production.organization.manageable_by?(Current.user)) %>
   <%
     fin = show.show_financials
 

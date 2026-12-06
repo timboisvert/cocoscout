@@ -7,7 +7,7 @@ require "rails_helper"
 # shared with everyone on the contract. On My when the contract isn't
 # connected to an organization of their own; in that organization once it
 # is: read-only on the free plan, its own followers on Pro.
-RSpec.describe "Followers shared through a contract", type: :request do
+RSpec.describe "Followers shared through a contract", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }
@@ -205,16 +205,15 @@ RSpec.describe "Followers shared through a contract", type: :request do
       expect(response).to redirect_to(manage_shared_followers_path)
       follow_redirect!
 
-      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Emailing them from CocoScout is part of Pro")
+      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Email your followers yourself with Pro")
       get manage_shared_followers_download_path(list)
       expect(response.body).to include("dana@example.com")
       expect(theirs.followers.count).to eq(0)
     end
 
-    it "moves the list off My, with a pointer to where it lives now" do
+    it "moves the list off My: My Followers opens the organization's own Followers page" do
       get my_followers_path
-      expect(response.body).to include("is in Thea Presents now")
-      expect(response.body).not_to include("Dana Whitfield")
+      expect(response).to redirect_to(manage_shared_followers_path)
 
       post set_organization_path(id: theirs.id), params: { return_to: manage_shared_followers_path }
       expect(response).to redirect_to(manage_shared_followers_path)
@@ -226,13 +225,38 @@ RSpec.describe "Followers shared through a contract", type: :request do
       get manage_ticketing_path
       expect(response).to redirect_to(manage_sold_elsewhere_path)
       follow_redirect!
-      expect(response.body).to include("Selling tickets yourself is part of Pro")
+      expect(response.body).to include("Sell your own tickets with Pro")
+    end
+
+    it "opens Contracts as the contracts written with it, and lists Contracts in the main part of the side list" do
+      get manage_contracts_path
+      expect(response).to redirect_to(manage_contracts_with_you_path)
+      follow_redirect!
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("The contracts other organizations have written with Thea Presents")
+      expect(response.body).to include("Stars and Garters").and include("Write your own contracts with Pro")
+      # Ticketing, Mailing lists and Contracts have something in them; the
+      # rest sit under More tools.
+      expect(response.body).to include("More tools")
+      expect(%i[ticketing mailing_lists contracts money].map { |feature| OpenSections.in_main_list?(theirs, feature) }).to all(be(true))
+      expect(%i[staffing reports].map { |feature| OpenSections.in_main_list?(theirs, feature) }).to all(be(false))
+    end
+
+    it "opens Money as what its contracts pay" do
+      get manage_money_index_path
+      expect(response).to redirect_to(manage_contract_income_path)
+      follow_redirect!
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("What your contracts with other organizations pay")
+      expect(response.body).to include("Paid by Stars and Garters").and include("Track your own money and pay your people with Pro")
     end
 
     it "still shows the paywall to a free organization with nothing shared" do
       list.update!(shared_with_contractor: false)
       get manage_mailing_lists_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
     end
   end
 

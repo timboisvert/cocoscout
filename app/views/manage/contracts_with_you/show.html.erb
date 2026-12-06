@@ -1,0 +1,10 @@
+<%# One of the contracts other organizations have written with this one
+    (Manage::ContractsWithYouController#show): the page of its row. %>
+<% content_for :title, ContractsPage.title_for(@contract) %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+        breadcrumbs: (@started && @manager ? [ [ "Contracts", manage_contracts_path ], [ "Contracts with you", manage_contracts_with_you_path ] ] : [ [ "Contracts", manage_contracts_with_you_path ] ]),
+        text: ContractsPage.title_for(@contract), links: [] } %>
+  <%= render "my/contracts/contract", contract: @contract %>
+</div>

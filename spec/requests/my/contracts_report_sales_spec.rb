@@ -6,7 +6,9 @@ require "rails_helper"
 # revenue split), the contractor self-reports ticket sales from /my/contracts.
 # We trust the numbers, write them to ShowFinancials, and let the sync generate
 # the incoming payment for our cut.
-RSpec.describe "My::Contracts report sales", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is what these pages are for.
+RSpec.describe "My::Contracts report sales", type: :request, landing: false do
   let(:password) { "Password123!" }
   let!(:user) { create(:user, password: password) }
   let!(:person) { create(:person, user: user) }
@@ -48,11 +50,16 @@ RSpec.describe "My::Contracts report sales", type: :request do
 
   before { post handle_signin_path, params: { email_address: user.email_address, password: password } }
 
-  it "shows the report-sales affordance on the contract index" do
+  it "asks for the report on the contract index once a date has happened, not before" do
     get my_contracts_path
-
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Report ticket sales")
+    # The only date is a month away (Tim, 2026-12-05: a to-do is something
+    # that has to be done right now).
+    expect(response.body).not_to include("Report ticket sales")
+
+    show.update_columns(date_and_time: 1.day.ago)
+    get my_contracts_path
+    expect(response.body).to include("Report ticket sales", my_report_contract_sales_path(contract))
   end
 
   it "renders the report form for a Case-2 contract" do
@@ -67,7 +74,7 @@ RSpec.describe "My::Contracts report sales", type: :request do
       financials: { show.id.to_s => { ticket_count: "42", ticket_revenue: "840.00" } }
     }
 
-    expect(response).to redirect_to(my_contracts_path)
+    expect(response).to redirect_to(my_contract_path(contract))
 
     financials = show.reload.show_financials
     expect(financials.ticket_count).to eq(42)

@@ -244,10 +244,10 @@ RSpec.describe "Mailing lists", type: :request do
   end
 
   describe "who can't" do
-    it "puts Producer-plan organizations behind the upgrade" do
+    it "opens the section's own page for a Producer-plan organization, with what Pro adds and no lists" do
       org.update!(comped_indefinitely: false)
       get manage_mailing_lists_path
-      expect(response).not_to have_http_status(:ok)
+      expect(response).to be_an_open_section_page("mailing_lists")
     end
 
     it "keeps a production team member out" do

@@ -8,12 +8,12 @@ module My
   # their name.
   class ContractAssetsController < ApplicationController
     include AssetUploading
+    include ContractsHome
 
     before_action :require_authentication
     before_action :set_contract
 
     def show
-      @show_my_sidebar = true
       @assets = asset_assets
       @counts = @assets.counts
     end
@@ -38,7 +38,7 @@ module My
       if request.format.json? || request.xhr? || !request.get?
         render json: { ok: false, message: message }, status: :gone
       else
-        redirect_to my_contracts_path, alert: message
+        redirect_to contract_home, alert: message
       end
     end
 

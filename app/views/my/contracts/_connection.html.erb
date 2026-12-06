@@ -1,6 +1,6 @@
-<%# My Contracts, on a contract's card: its connection to an organization of
+<%# On a contract's own page (my/contracts/_contract): its connection to an organization of
     the contractor's own (ContractConnections). The offer when they run one,
-    then where the request stands. A row of the card's to-do strip.
+    then where the request stands. A row under the contract's terms.
 
     Locals:
       contract    — the contract
@@ -10,7 +10,7 @@
       payee       — whether the viewer is the contractor %>
 <%
   org = contract.organization.name
-  row = "flex items-start justify-between gap-3 px-5 py-3"
+  row = "flex items-start justify-between gap-3 px-4 py-3"
   theirs = connection&.linked_organization&.name
 %>
 <% if connection&.connected? %>
@@ -20,12 +20,17 @@
       <div class="min-w-0">
         <div class="font-medium text-gray-900">Connected to <%= theirs %></div>
         <% if local_assigns[:moved] %>
-          <div class="text-xs text-gray-500">This contract's dates, ticket sales, and followers are in <%= theirs %> now, in <%= connection.production_name %>.</div>
+          <div class="text-xs text-gray-500">This contract's dates, ticket sales, and followers are in <%= theirs %> now<% unless connection.production_name.to_s.casecmp?(theirs.to_s) %>, in <%= connection.production_name %><% end %>.</div>
         <% else %>
-          <div class="text-xs text-gray-500"><%= possessive(org) %> dates, and how they're selling, are in <%= connection.production_name %> in <%= theirs %>.</div>
+          <div class="text-xs text-gray-500"><%= possessive(org) %> dates, and how they're selling, are in <% unless connection.production_name.to_s.casecmp?(theirs.to_s) %><%= connection.production_name %> in <% end %><%= theirs %>.</div>
         <% end %>
       </div>
     </div>
+    <% if !local_assigns[:moved] && controller_path.start_with?("manage/") && Current.organization&.id == connection.linked_organization_id && Current.organization.manageable_by?(Current.user) %>
+      <%# In the organization the contract lives in: its settings (Manage::ConnectionsController#show). %>
+      <%= render "shared/button", text: "Dates, ticket sales, and payments", variant: "outline-pink", size: "small",
+            classes: "flex-shrink-0", path: manage_connection_path(connection) %>
+    <% end %>
     <% if local_assigns[:moved] %>
       <%= form_with url: set_organization_path(id: connection.linked_organization_id), method: :post, local: true, class: "flex-shrink-0" do %>
         <%= hidden_field_tag :return_to, (connection.linked_production ? manage_production_path(connection.linked_production) : manage_connections_path) %>
@@ -76,7 +81,7 @@
     </div>
   <% elsif connectable %>
     <%# On a phone the words go above the button: side by side they ran nine lines deep. %>
-    <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-5 py-3" data-connection="offer">
+    <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-4 py-3" data-connection="offer">
       <span class="min-w-0 flex items-start sm:items-center gap-2 text-sm text-gray-700">
         <%= icon("link", class: "w-4 h-4 text-pink-500 flex-shrink-0") %>
         <span>You also run an organization on CocoScout. You can connect this contract to it, so these dates and their ticket sales appear in your own show.</span>

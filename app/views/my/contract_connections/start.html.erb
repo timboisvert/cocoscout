@@ -53,7 +53,7 @@
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "What stays the same" %>
       <ul class="p-4 space-y-4 text-sm text-gray-600">
         <li><span class="block font-medium text-gray-900">Your contract and what it pays don't change.</span>
-          Connecting adds nothing to the contract, and you can unlink whenever you like.</li>
+          Connecting adds nothing to the contract.</li>
         <li><span class="block font-medium text-gray-900">Your side of the show stays private.</span>
           Your messages with your performers and what you pay people are never shared with <%= org %>.</li>
         <li><span class="block font-medium text-gray-900"><%= org %> still runs the box office.</span>
@@ -64,10 +64,8 @@
 
   <% if none_yet %>
     <p class="text-sm text-gray-500 mt-4">You'll need an organization of your own first. Creating one is free, and when it's ready you can come back to My Contracts and connect this contract to it.</p>
-  <% elsif @standing_organization %>
-    <p class="text-sm text-gray-500 mt-4"><%= org %> has already agreed to connect your later contracts to <%= @standing_organization.name %>, so this one won't need their approval again. It will connect as soon as you finish these steps, and <%= org %> will be notified.</p>
   <% else %>
-    <p class="text-sm text-gray-500 mt-4"><%= org %> needs to accept before anything happens. Until they do, nothing changes for either of you.</p>
+    <p class="text-sm text-gray-500 mt-4">It connects as soon as you finish these steps. Nothing about the contract itself changes.</p>
   <% end %>
 
   <div class="mt-8 flex items-center justify-between">
@@ -76,7 +74,7 @@
         <%= render "shared/button", text: "Not now", variant: "secondary", size: "medium", type: :submit %>
       <% end %>
     <% else %>
-      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: my_contracts_path %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", path: contract_home %>
     <% end %>
     <% if none_yet %>
       <%= render "shared/button", text: "Create your organization", variant: "primary", size: "medium", path: new_manage_organization_path %>

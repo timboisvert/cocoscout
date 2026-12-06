@@ -15,7 +15,8 @@ module Manage
       @lists = SharedFollowers.lists_for_organization(Current.organization).to_a
       return redirect_to(manage_path) if @lists.empty?
 
-      @pro = Current.organization.feature_available?(:mailing_lists)
+      # Inside the full section, or the section's own page until it is started.
+      @started = OpenSections.started?(Current.organization, :mailing_lists)
       @q = params[:q].to_s.strip
       @rows = @lists.to_h { |list| [ list.id, SharedFollowers.rows(list, q: @q) ] }
     end

@@ -3,19 +3,23 @@
     wizards are, at the page's full width (Tim, 2026-11-18).
 
     Locals:
-      step — 1 to 4: what connecting does, choose a production, check your dates, review and send %>
+      step — 1 to 4: what connecting does, choose a production, check your dates, review and send
+
+    Moving a connected contract (@moving) has no first step: what connecting
+    does is already known. %>
 <%
   bar = [
     { name: "What connecting does", path: my_connect_contract_path(@contract) },
-    { name: "Choose a production", path: (my_connect_contract_production_path(@contract, organization_id: @organization.id) if @organization) },
+    { name: "Choose a production", path: (my_connect_contract_production_path(@contract, organization_id: @organization.id, move: (1 if @moving)) if @organization) },
     { name: "Check your dates" },
-    { name: "Review and send" }
+    { name: @moving ? "Review and move" : "Review and connect" }
   ]
+  bar.shift if @moving
 %>
 <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 <%= render partial: "shared/top_menu", locals: {
-  breadcrumbs: [ [ "My Contracts", my_contracts_path ] ],
-  text: "Connect",
+  breadcrumbs: contract_home_crumbs,
+  text: @moving ? "Move this contract" : "Connect",
   links: []
 } %>
-<%= render "shared/wizard_steps", steps: bar, current_index: step - 1 %>
+<%= render "shared/wizard_steps", steps: bar, current_index: step - (@moving ? 2 : 1) %>

@@ -7,6 +7,8 @@ module My
   # and export (a spreadsheet, or the addresses copied). Nothing is ever
   # sent from here.
   class FollowersController < ApplicationController
+    include OrganizationContext
+
     before_action :require_authentication
     before_action { @show_my_sidebar = true }
 
@@ -15,6 +17,11 @@ module My
       # The ones that now live in an organization they run: a pointer each.
       @moved = SharedFollowers.moved_lists(Current.user)
       return redirect_to(my_dashboard_path) if @lists.empty? && @moved.empty?
+      # Every list is in an organization they run now: its own Followers page.
+      if @lists.empty?
+        switch_organization!(@moved.first.last.id)
+        return redirect_to(manage_shared_followers_path)
+      end
 
       @q = params[:q].to_s.strip
       @rows = @lists.to_h { |list| [ list.id, SharedFollowers.rows(list, q: @q) ] }

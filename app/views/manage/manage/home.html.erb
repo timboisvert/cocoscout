@@ -15,6 +15,13 @@
       # Shown to anyone with a production until they dismiss it. Creating a
       # production also re-activates it (see producer setup / production wizard),
       # so a second production brings the greeting back even after a dismissal.
+      # Not for someone who runs nothing here: a viewer, or an organization
+      # whose only productions came from another organization's contracts
+      # (its own welcome page has already said what it is; the audit,
+      # 2026-12-04).
+      runs_something = Current.user.superadmin? || Current.organization.manageable_by?(Current.user) ||
+                       ProductionPermission.where(user: Current.user, role: "manager", production_id: Current.organization.productions.select(:id)).exists?
+      runs_own_production = runs_something && Current.organization.productions_counting_toward_limit.exists?
       next_steps_body = <<~HTML.html_safe
         <p>
           Everything your production needs lives here now — your calendar, your cast, your
@@ -26,7 +33,7 @@
     <%= render "shared/intro_guide",
           guide_key: "production_next_steps",
           variant: "welcome",
-          default_visible: @productions.any?,
+          default_visible: @productions.any? && runs_own_production,
           title: "Welcome to running your production on CocoScout",
           body: next_steps_body,
           cards: [
@@ -45,6 +52,9 @@
       <%= render "manage/manage/show_modal", row: row %>
     <% end %>
   <% else %>
+    <%# No production yet, and still something waiting: a contract to sign,
+        a payment due (ContractToDos). %>
+    <%= render "manage/manage/actions" if @home_status.any? %>
     <!-- Empty state: new org, no productions yet -->
     <div class="max-w-2xl mx-auto mt-10">
       <div class="text-center mb-8">

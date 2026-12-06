@@ -175,7 +175,9 @@ class ProductionPage
   # --- Money --------------------------------------------------------------
 
   def money?
-    pro_manager? && organization.feature_available?(:money) && !course? && !contract_production?
+    # By use, not by plan (OpenSections): an organization that hasn't
+    # started Money has no Money box on its productions.
+    pro_manager? && OpenSections.started?(organization, :money) && !course? && !contract_production?
   end
 
   # A first-party production's money, all time (FinancialSummaryService).

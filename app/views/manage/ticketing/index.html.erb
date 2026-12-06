@@ -32,7 +32,7 @@
       (LinkedDates): shown first, read-only, and never added to the numbers
       below. With them, a closed box office is a plain fact, not a prompt. %>
   <% d.sold_elsewhere_productions.each do |production| %>
-    <%= render "manage/production_sales/sold_elsewhere_card", production: production %>
+    <%= render "manage/production_sales/sold_elsewhere_card", production: production, named: d.sold_elsewhere_productions.many? %>
   <% end %>
   <% if d.sold_elsewhere_productions.any? && !profile.enabled? %>
     <div class="mb-6 bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-own-box-office-closed>

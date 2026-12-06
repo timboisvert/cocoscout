@@ -4,7 +4,9 @@ require "rails_helper"
 
 # My Contracts: the contractor asks the organization about one of the
 # contract's dates, sees where the request stands, and can take it back.
-RSpec.describe "My contract date requests", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is what these pages are for.
+RSpec.describe "My contract date requests", type: :request, landing: false do
   let(:password) { "Password123!" }
   let!(:user) { create(:user, password: password) }
   let!(:person) { create(:person, user: user) }
@@ -23,7 +25,7 @@ RSpec.describe "My contract date requests", type: :request do
   before { post handle_signin_path, params: { email_address: user.email_address, password: password } }
 
   it "offers Request date/time change on a live contract" do
-    get my_contracts_path
+    get my_contract_path(contract)
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("Request date/time change")
@@ -47,13 +49,13 @@ RSpec.describe "My contract date requests", type: :request do
                                                           proposed_at: asked.strftime("%Y-%m-%dT%H:%M"), note: "We agreed on 7:30." }
     end.to change(contract.date_requests, :count).by(1)
 
-    expect(response).to redirect_to(my_contracts_path)
+    expect(response).to redirect_to(my_contract_path(contract))
     expect(flash[:notice]).to include("#{org.name} has been notified")
     request = contract.date_requests.last
     expect(request).to have_attributes(kind: "move", show: show, proposed_at: asked, note: "We agreed on 7:30.", requested_by: user)
     expect(show.reload.date_and_time).to eq(night)
 
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("You requested to move").and include("Withdraw")
   end
 
@@ -66,7 +68,7 @@ RSpec.describe "My contract date requests", type: :request do
   it "says why when the request can't be asked" do
     post my_ask_contract_date_path(contract), params: { show_id: show.id, kind: "question", note: "" }
 
-    expect(response).to redirect_to(my_contracts_path)
+    expect(response).to redirect_to(my_contract_path(contract))
     expect(flash[:alert]).to include("Write your question")
     expect(contract.date_requests).to be_empty
   end
@@ -76,7 +78,7 @@ RSpec.describe "My contract date requests", type: :request do
 
     delete my_contract_date_request_path(contract, request_id: request.id)
 
-    expect(response).to redirect_to(my_contracts_path)
+    expect(response).to redirect_to(my_contract_path(contract))
     expect(request.reload.status).to eq("withdrawn")
   end
 
@@ -84,11 +86,11 @@ RSpec.describe "My contract date requests", type: :request do
     request = ContractDateRequests.ask!(contract: contract, user: user, show: show, kind: "move", proposed_at: night - 30.minutes)
     ContractDateRequests.keep!(request, user: org.owner, note: "Doors are 7:30, the show is 8.")
 
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).to include("#{org.name} kept").and include("Doors are 7:30, the show is 8.")
 
     patch my_dismiss_contract_date_request_path(contract, request_id: request.id)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).not_to include("Doors are 7:30, the show is 8.")
   end
 
@@ -98,7 +100,7 @@ RSpec.describe "My contract date requests", type: :request do
     ContractPerson.create!(contract: contract, person: other_person)
     post handle_signin_path, params: { email_address: other.email_address, password: password }
 
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response.body).not_to include("Request date/time change")
 
     expect do

@@ -214,7 +214,7 @@
           the contract is told so. %>
       <%= render "shared/contract_date_box", contract: @my_contract, show: @show, voice: :you,
             picture: (@my_contract.organization.feature_available?(:contracts) ? contract_date_picture(@my_contract, @show) : nil),
-            heading_link: link_to("My Contracts", my_contracts_path, class: "text-[13px] font-medium text-pink-600 hover:text-pink-700 flex-shrink-0"),
+            heading_link: link_to((ContractLanding.home_for(Current.user) ? "Contracts" : "My Contracts"), my_contracts_path, class: "text-[13px] font-medium text-pink-600 hover:text-pink-700 flex-shrink-0"),
             payee_note: (@my_contract.payee_among?(@people.map(&:id)) ? nil : "Payments go to #{@my_contract.contractor_name}.") %>
     <% end %>
 

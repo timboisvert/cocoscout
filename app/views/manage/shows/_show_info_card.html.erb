@@ -10,7 +10,7 @@
 <%# Cache key includes production posters' max updated_at so uploading a
     production-wide poster busts the show card's cache even though show.updated_at
     doesn't change. %>
-<% cache ["show_info_card_v10", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
+<% cache ["show_info_card_v11", show.id, show.updated_at.to_i, show.production&.posters&.maximum(:updated_at)&.to_i, compact, series_panel&.dig(:type), series_panel&.dig(:count), series_panel&.dig(:available_series)&.size, series_panel&.dig(:matching_shows)&.map(&:id)] do %>
 <%
   poster_url = safe_poster_url(show)
   has_poster = poster_url && !show.canceled
@@ -127,7 +127,9 @@
     </div>
 
     <%# Right panel: Recurring Series segment %>
-    <% if series_panel.present? && !compact %>
+    <%# A date that follows another organization's contract is theirs to
+        schedule: no series is offered on it here. %>
+    <% if series_panel.present? && !compact && !show.follows_contract? %>
       <div class="w-full lg:w-1/4 border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col justify-center px-5 py-4 bg-gray-50/50">
         <% if series_panel[:type] == :series_info %>
           <%# Scenario 1: This show IS part of a recurring series %>

@@ -301,10 +301,16 @@ class Organization < ApplicationRecord
 
   before_create :generate_invite_token
   # CocoScout's superadmins hear about every new organization (SuperadminNotices).
-  after_create_commit { SuperadminNotices.organization_created(self) }
+  # An organization made for a contractor (ContractLanding) arrives quietly:
+  # nobody chose to start it, so nobody is told it started.
+  after_create_commit { SuperadminNotices.organization_created(self) unless made_for_contractor? }
   # Someone who now runs an organization can connect the contracts they're
   # the contractor on to it: they're notified once (ContractConnections.offer!).
-  after_create_commit :offer_owner_their_contracts
+  after_create_commit :offer_owner_their_contracts, unless: :made_for_contractor?
+
+  # Made by CocoScout for a contractor who ran no organization, so their
+  # contract had one to live in (ContractLanding).
+  def made_for_contractor? = made_for_contractor_at.present?
 
   def offer_owner_their_contracts
     ContractConnections.offer_all_for(owner)
@@ -457,10 +463,14 @@ class Organization < ApplicationRecord
   end
 
   # Non-canceled shows/events for the calendar month containing +date+.
+  # A date that follows another organization's contract isn't one of them:
+  # that organization scheduled it, and the Producer plan's allowance is for
+  # what this organization schedules itself (Dan Feltey's ten contract dates
+  # in January left him nothing of his own until June; audit, 2026-12-04).
   def events_in_month(date = Time.current)
     Show.where(production: productions)
         .where(date_and_time: date.beginning_of_month..date.end_of_month)
-        .where(canceled: false)
+        .where(canceled: false, linked_show_id: nil)
   end
 
   # True when a free org has already used its monthly event allowance for the
@@ -490,8 +500,13 @@ class Organization < ApplicationRecord
 
   # Active, schedulable productions that count toward the Producer plan limit
   # (courses and archived productions are excluded).
+  # A production that came from another organization's contract doesn't
+  # count (Tim, 2026-11-30): the one production is for what the
+  # organization starts itself, as the contract's dates already arrive past
+  # the monthly limit.
   def productions_counting_toward_limit
     productions.active.schedulable
+               .where.not(id: ContractConnection.connected.where(linked_organization_id: id).select(:linked_production_id))
   end
 
   # True when a Producer-plan org has reached its production allowance. Paid

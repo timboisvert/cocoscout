@@ -1292,9 +1292,9 @@ class Show < ApplicationRecord
   def within_free_event_limit
     return if canceled?
     return if date_and_time.blank?
-    # A contract's dates always arrive (Tim, 2026-11-17). They count toward
-    # the month like any other date; the limit stops only the dates an
-    # organization adds itself.
+    # A contract's dates always arrive (Tim, 2026-11-17), and they don't
+    # count toward the month (Organization#events_in_month): the limit is
+    # for the dates an organization adds itself.
     return if follows_contract?
 
     organization = production&.organization

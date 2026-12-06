@@ -4,7 +4,9 @@ require "rails_helper"
 
 # A contractor sees their contract's payments on My Contracts and My Payments,
 # each tied to its contract and saying where it stands (Tim, 2026-11-22).
-RSpec.describe "Contract payments on My Contracts and My Payments", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is the page this is about.
+RSpec.describe "Contract payments on My Contracts and My Payments", type: :request, landing: false do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
@@ -42,7 +44,7 @@ RSpec.describe "Contract payments on My Contracts and My Payments", type: :reque
     payment("Oct 2 show", 1_600, due: Date.current - 40).pay_offline!(method: "check", paid_on: Date.current - 39)
     payment("Dropped date", 300, due: Date.current + 3, status: "cancelled")
 
-    get my_contracts_path
+    get my_contract_path(contract)
     html = response.body.gsub(/\s+/, " ")
     expect(html).to include("data-contract-payments", "What this contract pays you", "Paid by check", "Due ", "$1,600.00", "$500.00")
     expect(html).not_to include("Dropped date")

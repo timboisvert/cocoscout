@@ -1,0 +1,47 @@
+<%# A section's page while the organization hasn't started using it and
+    nothing has reached it there from another organization
+    (Manage::PaidFeatureGate, OpenSections): what the section is, what will
+    appear in it, and the one way in. On Pro that is "Start using Staffing",
+    with what using it costs; on the Producer plan it is what Pro adds. It
+    replaced the full-page paywall. From the gate: @open_feature,
+    @open_copy (OpenSections.copy_for). %>
+<% content_for :title, @open_copy[:name] %>
+<% on_pro = Current.organization.feature_available?(@open_feature) %>
+<div class="w-full mb-10" data-open-section="<%= @open_feature %>">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: @open_copy[:name], links: [] } %>
+  <% if @open_copy[:intro].present? %>
+    <p class="text-sm text-gray-600 mb-5 max-w-3xl"><%= @open_copy[:intro] %></p>
+  <% end %>
+  <% if @open_copy[:empty_title].present? %>
+    <div class="bg-white border border-dashed border-gray-300 rounded-lg px-4 py-5 mb-5">
+      <div class="text-sm font-semibold text-gray-900"><%= @open_copy[:empty_title] %></div>
+      <p class="text-sm text-gray-600 mt-1 max-w-3xl"><%= @open_copy[:empty_body] %></p>
+    </div>
+  <% end %>
+  <% if on_pro && OpenSections::SECTIONS.include?(@open_feature) %>
+    <% way_in = OpenSections.way_in(@open_feature) %>
+    <% highlights = Array(Manage::PaidFeatureGate::FEATURE_DETAILS.dig(@open_feature, :capabilities)) %>
+    <div class="bg-white border border-gray-200 rounded-lg px-4 py-4" data-start-section="<%= @open_feature %>">
+      <% unless way_in[:action].start_with?("Start using") %>
+        <div class="text-sm font-semibold text-gray-900"><%= way_in[:action] %></div>
+      <% end %>
+      <p class="text-sm text-gray-600 mt-0.5"><%= way_in[:cost] %></p>
+      <% if highlights.any? %>
+        <div class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <% highlights.each do |highlight| %>
+            <div>
+              <div class="text-sm font-semibold text-gray-900"><%= highlight[:title] %></div>
+              <p class="text-sm text-gray-600"><%= highlight[:body] %></p>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <%= form_with url: manage_start_section_path(feature: @open_feature.to_s), method: :post, class: "mt-4" do %>
+        <%= render "shared/button", text: "Start using #{@open_copy[:name]}", variant: "primary", size: "small", type: :submit %>
+      <% end %>
+    </div>
+  <% else %>
+    <%= render "shared/pro_callout", feature: @open_feature, capabilities: true %>
+  <% end %>
+</div>

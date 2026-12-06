@@ -5,7 +5,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "My Contracts", my_contracts_path ] ],
+    breadcrumbs: contract_home_crumbs,
     text: "Images and details for #{@production.name}",
     links: []
   } %>

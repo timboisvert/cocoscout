@@ -3,7 +3,7 @@
     @comparison (how their dates line up, when the production has any),
     @managers (names of who runs their organization). `carried` is every
     choice made so far, posted back as hidden fields. %>
-<% content_for :title, "Connect: what they'll see" %>
+<% content_for :title, @moving ? "Move this contract" : "Connect: what they'll see" %>
 <%
   org = @contract.organization.name
   mine = @organization.name
@@ -20,17 +20,17 @@
       (Tim, 2026-11-18: the page was confusing). What stays private is said
       as "dates that aren't on the contract": the contract's own dates can
       be rehearsals, and those are shared like any other. %>
-  <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular"><%= @standing ? "Review and connect" : "Review and send your request" %></h2>
+  <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular"><%= @moving ? "Review and move" : "Review and connect" %></h2>
   <p class="text-gray-600 mt-2">
-    <% if @standing %>
-      Check what you chose. <%= org %> has already agreed to connect your later contracts, so this one connects as soon as you press Connect, and <%= org %> will be notified.
+    <% if @moving %>
+      Check what you chose. The contract moves from <%= @from.linked_organization.name %> to <%= mine %> as soon as you press Move this contract. Nothing about the contract itself changes, and <%= org %> isn't asked.
     <% else %>
-      Check what you chose, then send the request. <%= org %> needs to accept it, and nothing changes for either of you until they do.
+      Check what you chose. The contract connects as soon as you press Connect, and nothing about the contract itself changes.
     <% end %>
   </p>
 
   <div class="bg-white border border-gray-200 rounded-lg overflow-hidden mt-6">
-    <%= render "shared/section_heading", padding: "px-4 py-3", title: "What you're connecting" %>
+    <%= render "shared/section_heading", padding: "px-4 py-3", title: (@moving ? "What you're moving" : "What you're connecting") %>
     <dl class="divide-y divide-gray-100 text-sm">
       <div class="px-4 py-3 sm:grid sm:grid-cols-4 sm:gap-4">
         <dt class="font-medium text-gray-900">The contract</dt>
@@ -42,7 +42,7 @@
           <% if @production %>
             <%= production_name %>, in <%= mine %>. The contract's dates are added to it.
           <% else %>
-            A new production called <%= production_name %>, in <%= mine %>, created <%= @standing ? "when you connect" : "when #{org} accepts" %> with the contract's dates in it.
+            A new production called <%= production_name %>, in <%= mine %>, created when you <%= @moving ? "move it" : "connect" %> with the contract's dates in it.
           <% end %>
         </dd>
       </div>
@@ -92,18 +92,14 @@
         <input type="hidden" name="<%= key %>" value="<%= value %>">
       <% end %>
     <% end %>
-    <%# A note goes with a request they have to answer; with their yes already given there's nothing to read it with. %>
-    <% unless @standing %>
-      <label class="block">
-        <span class="block text-sm font-medium text-gray-700 mb-1">Would you like to add a note for <%= org %>? <span class="font-normal text-gray-500">(optional)</span></span>
-        <textarea name="note" rows="3" maxlength="2000" class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base sm:text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"></textarea>
-      </label>
+    <% if @moving && @left_behind.any? %>
+      <%= render "my/contract_connections/left_behind", from: @from, coming: @left_behind, with_people: @left_with_people %>
     <% end %>
 
     <div class="mt-8 flex items-center justify-between">
       <%= render "shared/button", text: "Back", variant: "secondary", size: "medium",
-            path: my_connect_contract_production_path(@contract, organization_id: @organization.id) %>
-      <%= render "shared/button", text: @standing ? "Connect" : "Send the request", variant: "primary", size: "medium", type: :submit %>
+            path: my_connect_contract_production_path(@contract, organization_id: @organization.id, move: (1 if @moving)) %>
+      <%= render "shared/button", text: @moving ? "Move this contract" : "Connect", variant: "primary", size: "medium", type: :submit %>
     </div>
   <% end %>
   </div>

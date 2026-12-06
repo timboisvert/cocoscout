@@ -65,10 +65,16 @@ class LinkedDates
       Show.where(space_rental_id: contract.space_rentals.select(:id)).order(:date_and_time)
     end
 
-    # Their own shows that could be one of the contract's: shows (not
-    # rehearsals or meetings) that don't already follow something.
+    # Their own dates that could be one of the contract's: anything with an
+    # audience (not rehearsals or meetings) that doesn't already follow
+    # something. It was shows alone, so DK's thirteen open mic nights, made
+    # by hand for dates Stars & Garters had booked, were never lined up
+    # with the contract's and would each have been listed twice (the audit,
+    # 2026-12-04).
+    OWN_KINDS_LEFT_OUT = %w[rehearsal meeting].freeze
+
     def own_shows(production)
-      production.shows.where(event_type: "show", linked_show_id: nil).order(:date_and_time)
+      production.shows.where.not(event_type: OWN_KINDS_LEFT_OUT).where(linked_show_id: nil).order(:date_and_time)
     end
 
     def compare(contract, production)
@@ -151,7 +157,8 @@ class LinkedDates
 
     # The production a connection asked to have made from the contract.
     def create_production!(connection)
-      connection.linked_organization.productions.create!(name: connection.new_production_name.presence || connection.contract.production&.name)
+      connection.linked_organization.productions.create!(name: connection.new_production_name.presence || connection.contract.production&.name,
+                                                         from_contract: true)
     end
 
     # Accepted: every date on the contract goes into their production. A

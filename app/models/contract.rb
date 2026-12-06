@@ -21,6 +21,7 @@ class Contract < ApplicationRecord
   # A contract that has just gone live is offered to its contractor to
   # connect, when they run an organization of their own (ContractConnections.offer!).
   after_commit :offer_to_connect, if: -> { saved_change_to_status? && status_active? }
+  after_commit :place_with_contractor, if: -> { saved_change_to_signing_state? && signing_out_for_signature? }
   has_many :ticket_listings, dependent: :nullify
   # A contract is FOR one production (the real-world show). A production can be the
   # subject of many contracts over time — see Production#contracts.
@@ -2507,39 +2508,6 @@ class Contract < ApplicationRecord
     offline_payment_methods.any?
   end
 
-  # A plain-English summary of the deal for the review step — every term that
-  # was set on Financials, so nobody has to click back to check. Returns an
-  # array of { label:, value: } with money pre-formatted.
-  # The deal in one line, from the CONTRACTOR's side — for their My Contracts
-  # card, so a contract says what it is without opening the full summary.
-  # deal_summary above speaks as the org ("we keep 20%"); this speaks to them.
-  def talent_deal_line
-    cfg = draft_payment_config
-    case draft_payment_structure
-    when "flat_fee"
-      if cfg["flat_fee_direction"] == "ticket_revenue_minus_fee"
-        fee = deal_money(cfg["flat_fee_amount"])
-        fee = "#{fee} per show" if flat_fee_basis == "per_show"
-        "You keep the ticket revenue, less a #{fee} fee"
-      else
-        direction = cfg["flat_fee_direction"] == "outgoing" ? "they pay you" : "you pay them"
-        "Flat fee of #{deal_money(cfg['flat_fee_amount'])} — #{direction}"
-      end
-    when "per_event"
-      direction = cfg["per_event_direction"] == "outgoing" ? "they pay you" : "you pay them"
-      timing = case cfg["per_event_timing"]
-      when "upfront" then "paid upfront"
-      when ContractPaymentPlan::PLAN_TIMING then "paid #{payment_plan_words&.sub(/\AIn/, 'in') || 'in a few payments'}"
-      else "paid event by event"
-      end
-      "#{deal_money(cfg['per_event_amount'])} per event — #{direction}, #{timing}"
-    when "revenue_share"
-      our = cfg["revenue_our_share"].presence || 50
-      their = cfg["revenue_their_share"].presence || (100 - our.to_i)
-      "Revenue share — you keep #{their}%, they keep #{our}%"
-    end
-  end
-
   # What this contract books, in one line for the contractor's card:
   # "The Parlor at Stars & Garters · 7 bookings". Entire-venue rentals name
   # the venue whole. Nil when the contract books no space.
@@ -2559,6 +2527,9 @@ class Contract < ApplicationRecord
   end
   private :pluralize_bookings
 
+  # A plain-English summary of the deal for the review step — every term that
+  # was set on Financials, so nobody has to click back to check. Returns an
+  # array of { label:, value: } with money pre-formatted.
   def deal_summary
     cfg = draft_payment_config
     lines = []
@@ -2629,9 +2600,20 @@ class Contract < ApplicationRecord
     GoogleCalendarFullSyncJob.perform_later(organization_id) if GoogleCalendarSync.on_for?(organization_id)
   end
 
-  # An offer that can't be made never undoes the contract going live.
+  # The contract lands in the contractor's own organization, made for them
+  # when they run none (ContractLanding); someone who runs one is offered
+  # theirs to choose. Neither ever undoes the contract going live.
+  # Sent for the contractor's signature: it gets its place in the
+  # organization made for them, to be read and signed there
+  # (ContractLanding.place!). Never undoes the sending.
+  def place_with_contractor
+    ContractLanding.place!(self)
+  rescue StandardError => e
+    Rails.logger.error("[Contract] #{id} place with contractor: #{e.class}: #{e.message}")
+  end
+
   def offer_to_connect
-    ContractConnections.offer!(self)
+    ContractLanding.arrive!(self) || ContractConnections.offer!(self)
   rescue StandardError => e
     Rails.logger.error("[Contract] #{id} offer to connect: #{e.class}: #{e.message}")
   end

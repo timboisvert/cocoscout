@@ -1,8 +1,10 @@
 <%# Contract page: the contractor's own organization on CocoScout
     (ContractConnections). A request waits above the contract, with what
-    each side gets, how far a yes goes for later contracts, and Accept or
-    Decline. Once connected, a card says who they are, where the dates
-    went and who sees the ticket sales, with Unlink.
+    each side gets, and Accept or Decline: only for a request made before
+    contracts connected by themselves. Once connected, a card says who they are, where the dates
+    went and who sees the ticket sales. The contractor can move it to
+    another organization of theirs; it isn't disconnected from this side
+    (Tim, 2026-11-30).
 
     Locals:
       connection — the contract's live ContractConnection, or nil %>
@@ -14,13 +16,6 @@
     # and never "X is X's own organization".
     same_name = theirs.casecmp?(contractor.to_s)
     show_name = @contract.production&.name || @contract.production_name
-    choice_class = "flex items-start p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 bg-white"
-    radio_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
-    later = [
-      [ "ask", "Check with us each time", "Only this contract will connect for now. #{contractor} will need to send a new request for each contract after it." ],
-      [ "production", "Connect later contracts for #{show_name}", "When you write another contract with #{contractor} for this production, #{contractor} will be able to connect it without waiting for your approval. You'll be notified each time that happens." ],
-      [ "all", "Connect every later contract with #{contractor}", "The same goes for any production you book with #{contractor}, who chooses which production in #{theirs} each contract's dates go into." ]
-    ]
   %>
   <% if connection.requested? %>
     <% decline_modal = "decline-connection-#{connection.id}" %>
@@ -73,23 +68,7 @@
           settings card is laid out. %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-connection-decision>
         <%= form_with url: accept_connection_manage_contract_path(@contract), method: :post, local: true, data: { turbo_action: "replace" } do %>
-          <fieldset>
-            <legend class="sr-only">Later contracts with <%= contractor %></legend>
-            <div class="px-6 py-4 border-b border-gray-200">
-              <h2 class="text-lg font-semibold text-gray-900">Later contracts with <%= contractor %></h2>
-              <p class="text-sm text-gray-600 mt-1">When you write another contract with <%= contractor %> after this one, should it be connected as well?</p>
-            </div>
-            <div class="px-6 py-5 grid grid-cols-1 lg:grid-cols-3 gap-3">
-              <% later.each do |value, title, words| %>
-                <label class="<%= choice_class %>">
-                  <input type="radio" name="later_contracts" value="<%= value %>" <%= "checked" if value == "production" %> class="<%= radio_class %>">
-                  <div class="ml-3"><div class="text-sm font-semibold text-gray-900"><%= title %></div><div class="text-sm text-gray-600 mt-0.5"><%= words %></div></div>
-                </label>
-              <% end %>
-            </div>
-          </fieldset>
-          <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-gray-600 min-w-0">You can change this choice later on this page, and you can unlink the contract at any time.</p>
+          <div class="px-6 py-4 bg-gray-50 flex flex-wrap items-center justify-end gap-3">
             <div class="flex items-center gap-2 flex-shrink-0">
               <%= render "shared/button", text: "Decline", variant: "secondary", size: "medium", type: :button,
                     data: { action: "click->modal#open", modal_id: decline_modal } %>
@@ -124,16 +103,10 @@
       </div>
     </div>
   <% elsif connection.connected? %>
-    <%
-      unlink_modal = "unlink-connection-#{connection.id}"
-      viewers = LinkedTicketSales.viewer_words(connection)
-    %>
+    <% viewers = LinkedTicketSales.viewer_words(connection) %>
     <div data-connection="connected" class="mb-6 border border-pink-200 rounded-lg overflow-hidden bg-white">
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "On CocoScout as #{theirs}",
-            intro: "#{possessive(contractor)} own organization. Connected #{connection.answered_at&.in_time_zone&.strftime('%b %-d, %Y')}." do %>
-        <%= render "shared/button", text: "Unlink", variant: "secondary", size: "small", type: :button,
-              data: { action: "click->modal#open", modal_id: unlink_modal } %>
-      <% end %>
+            intro: "#{possessive(contractor)} own organization. Connected #{connection.answered_at&.in_time_zone&.strftime('%b %-d, %Y')}." %>
       <dl class="divide-y divide-gray-100 text-sm">
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Your dates are in</dt><dd class="text-gray-900 text-right">Their production, <%= connection.production_name %></dd></div>
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Who sees ticket sales</dt><dd class="text-gray-900 text-right max-w-md"><%= viewers %></dd></div>
@@ -166,46 +139,7 @@
             <% end %>
           </dd>
         </div>
-        <div class="flex items-start justify-between gap-4 px-4 py-2.5">
-          <dt class="text-gray-600 pt-1.5">Later contracts with <%= contractor %></dt>
-          <dd>
-            <%= form_with url: connection_later_contracts_manage_contract_path(@contract), method: :patch, local: true,
-                  data: { turbo_action: "replace" }, class: "flex items-center gap-2" do %>
-              <select name="later_contracts" aria-label="Later contracts with <%= contractor %>"
-                      class="px-3 py-1.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
-                <% later.each do |value, title, _words| %>
-                  <option value="<%= value %>" <%= "selected" if connection.later_contracts == value %>><%= title %></option>
-                <% end %>
-              </select>
-              <%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %>
-            <% end %>
-          </dd>
-        </div>
       </dl>
     </div>
-    <%= render "shared/confirm_modal", id: unlink_modal,
-          title: "Unlink #{theirs}?",
-          message: "The contract itself doesn't change. #{theirs} will stop seeing your ticket sales. The dates already in their production will stay there as their own, but they will no longer follow yours. #{contractor} will be notified.",
-          confirm_text: "Unlink", url: unlink_connection_manage_contract_path(@contract), method: :post %>
   <% end %>
-<% elsif ContractConnections.can_tell?(@contract) %>
-  <%# Nothing connects it yet. The organization can point the contractor at
-      connecting, once; it never learns here whether they run an organization. %>
-  <% contractor = @contract.contractor_name %>
-  <div data-connection="tell" class="mb-6 bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-    <div class="min-w-0 max-w-3xl">
-      <div class="text-sm font-semibold text-gray-900">Does <%= contractor %> run this show on CocoScout too?</div>
-      <p class="text-sm text-gray-600 mt-0.5">
-        If <%= contractor %> has an organization on CocoScout, this contract can be connected to it. Everyone who runs the show would then see these dates
-        and how they're selling without having to request it from you, and nothing about your contract would change. You can let <%= contractor %> know that it's possible.
-      </p>
-    </div>
-    <%= form_with url: tell_connection_manage_contract_path(@contract), method: :post, local: true, data: { turbo_action: "replace" }, class: "flex-shrink-0" do %>
-      <%= render "shared/button", text: "Notify #{contractor}", variant: "secondary", size: "small", type: :submit %>
-    <% end %>
-  </div>
-<% elsif @contract.connect_told_at.present? && @contract.status_active? && @contract.connections.none? %>
-  <p data-connection="told" class="mb-6 text-sm text-gray-500">
-    <%= @contract.contractor_name %> was notified on <%= @contract.connect_told_at.in_time_zone.strftime("%b %-d") %> that this contract can be connected to an organization on CocoScout.
-  </p>
 <% end %>

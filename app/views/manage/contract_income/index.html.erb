@@ -1,0 +1,58 @@
+<%# What contracts pay this organization (Manage::ContractIncomeController).
+    What Money opens as until the organization tracks money of its own
+    (OpenSections). From the controller: @contracts, @payee_contract_ids,
+    @pay_targets, @needs_bank, @tax_years, @started. %>
+<% content_for :title, "Money" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/section_front_header", section: "Money", section_path: manage_money_index_path, title: "From your contracts", started: @started,
+        description: "What your contracts with other organizations pay, payment by payment, and where each one stands." %>
+
+  <% if @needs_bank %>
+    <%= render "shared/alert_panel",
+          eyebrow: "Getting paid on your contracts",
+          headline: "Connect a bank account for your contract payments",
+          body: "What your contracts pay is sent straight to a bank account, and you haven't connected one yet.",
+          actions: [ { text: "Connect a bank account", path: my_payments_setup_path } ] %>
+  <% end %>
+
+  <div class="space-y-4">
+    <% @contracts.each do |contract| %>
+      <% payee = @payee_contract_ids.include?(contract.id) %>
+      <% target = @pay_targets[contract.id] %>
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-contract-income="<%= contract.id %>">
+        <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-gray-900 truncate"><%= contract.production&.name || contract.production_name %></div>
+            <div class="text-sm text-gray-600">Paid by <%= contract.organization.name %></div>
+          </div>
+          <%= link_to "View the contract", manage_contract_with_you_path(contract), class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+        </div>
+        <%= render "my/contracts/payments", contract: contract, payee: payee, embedded: true %>
+        <div class="border-t border-gray-100 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span class="text-gray-600">
+            <% if target %>
+              <%= possessive(contract.organization.name) %> payments go into <%= possessive(target.name) %> CocoScout balance.
+            <% elsif payee %>
+              <%= possessive(contract.organization.name) %> payments <%= @needs_bank ? "will go to your bank account once you connect one" : "go to your bank account" %>.
+            <% else %>
+              <%= possessive(contract.organization.name) %> payments go to <%= contract.contractor_name.presence || "the contractor" %>.
+            <% end %>
+          </span>
+          <% if payee %>
+            <% settings = contract.connections.connected.find_by(linked_organization_id: Current.organization.id) %>
+            <%= link_to "Change where payments go", (settings ? manage_connection_path(settings) : manage_connections_path), class: "font-medium text-pink-600 hover:text-pink-700" %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @tax_years.any? %>
+    <div class="mt-6"><%= render "shared/my_tax_years", rows: @tax_years, title: "Taxes" %></div>
+  <% end %>
+
+  <% unless @started %>
+    <div class="mt-6"><%= render "shared/section_way_in", feature: :money %></div>
+  <% end %>
+</div>

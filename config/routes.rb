@@ -694,6 +694,12 @@ Rails.application.routes.draw do
     post   "/contracts/:id/assets/files",                to: "contract_assets#upload",    as: "contract_assets_upload"
     patch  "/contracts/:id/assets/text/:spec_id",        to: "contract_assets#save_text", as: "contract_assets_text"
     patch  "/contracts/:id/ask/:request_id/dismiss",     to: "contract_date_requests#dismiss",  as: "dismiss_contract_date_request"
+    # Every contract of theirs that lives nowhere yet, where each would go,
+    # and one button (My::ContractPlacementsController). Before the
+    # "/contracts/:id" routes, which would read "place" as an id.
+    get    "/contracts/place",                           to: "contract_placements#show",        as: "place_contracts"
+    post   "/contracts/place",                           to: "contract_placements#create"
+    patch  "/contracts/place/not_now",                   to: "contract_placements#not_now",     as: "place_contracts_not_now"
     # The contractor connects the contract to an organization of their own
     # (ContractConnections): what it does, which production, how the dates
     # line up, what the other side gets, then the request.
@@ -705,6 +711,9 @@ Rails.application.routes.draw do
     delete "/contracts/:id/connect",                     to: "contract_connections#withdraw"
     patch  "/contracts/:id/connect/dismiss",             to: "contract_connections#dismiss",    as: "dismiss_contract_connection"
     patch  "/contracts/:id/connect/not_now",             to: "contract_connections#not_now",    as: "contract_connection_not_now"
+    # One contract, on a page of its own (Tim, 2026-12-05). After every
+    # other /contracts/... address, "place" among them.
+    get    "/contracts/:id",                             to: "contracts#show",                  as: "contract", constraints: { id: /\d+/ }
 
     get    "/productions",                  to: "productions#index",        as: "productions"
     get    "/productions/:id",              to: "productions#show",         as: "production"
@@ -880,9 +889,9 @@ Rails.application.routes.draw do
     # the contractor's own organization (ContractConnections). Free, for
     # owners and managers.
     get   "/connections",                 to: "connections#index",       as: "connections"
+    # One contract's settings, opened from its card in Contracts.
+    get   "/connections/:id",             to: "connections#show"
     patch "/connections/:id",             to: "connections#update",      as: "connection"
-    get   "/connections/:id/unlink",      to: "connections#unlinking",   as: "unlinking_connection"
-    post  "/connections/:id/unlink",      to: "connections#unlink",      as: "unlink_connection"
     post  "/connections/:id/remove_dates", to: "connections#remove_dates", as: "connection_remove_dates"
     patch "/connections/:id/pay_to",      to: "connections#pay_to",      as: "connection_pay_to"
     patch "/connections/:id/notify",      to: "connections#notify",      as: "connection_notify"
@@ -2090,6 +2099,16 @@ Rails.application.routes.draw do
     get    "/shared-followers",                               to: "shared_followers#index",         as: "shared_followers"
     get    "/shared-followers/:id/download",                  to: "shared_followers#download",      as: "shared_followers_download"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
+    # The contracts other organizations have written with this one, in its
+    # own Contracts section (Tim, 2026-11-30): free, like the two above.
+    get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
+    # One of them, on a page of its own (Tim, 2026-12-05).
+    get    "/contracts-with-you/:id",                         to: "contracts_with_you#show",        as: "contract_with_you"
+    get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
+    # The first visit to an organization made for a contractor (ContractLanding).
+    get    "/welcome",                                        to: "welcome#show",                   as: "welcome"
+    # The way into a section's full version, on Pro (OpenSections).
+    post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
     patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
     get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/mailing-lists",                                  to: "mailing_lists#create"
@@ -2185,12 +2204,10 @@ Rails.application.routes.draw do
         # The organization's "no" to a contractor's request about a date.
         post "date_requests/:request_id/keep", action: :keep_date_request, as: :keep_date_request
         # The contractor's request to connect the contract to their own
-        # organization: accept, decline, and later unlink (ContractConnections).
+        # organization: accept and decline, for a request made before contracts connected by
+        # themselves (ContractConnections).
         post "connection/accept", action: :accept_connection, as: :accept_connection
-        post "connection/tell", action: :tell_connection, as: :tell_connection
         post "connection/decline", action: :decline_connection, as: :decline_connection
-        post "connection/unlink", action: :unlink_connection, as: :unlink_connection
-        patch "connection/later_contracts", action: :update_connection_later_contracts, as: :connection_later_contracts
         patch "connection/images", action: :update_connection_images, as: :connection_images
         get "amend/dates", action: :amend_dates, as: :amend_dates
         get "amend/dates/review", action: :review_amend_dates, as: :review_amend_dates

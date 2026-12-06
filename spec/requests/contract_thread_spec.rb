@@ -39,7 +39,10 @@ RSpec.describe "Contract thread", type: :request do
     expect(root.subscribers).to include(owner, dan, priya)
 
     sign_in(priya)
-    get my_contracts_path
+    get my_contract_path(contract)
+    # A person on a contract that lives in the contractor's organization
+    # reads it there (ContractLanding.home_for).
+    follow_redirect! if response.redirect?
     expect(response.body).to include("Messages about this contract", "Load-in is at 5 on Friday.")
     post contract_thread_path(contract), params: { body: "Thanks, we'll be there." }
     expect(ContractThread.root(contract)).to eq(root)

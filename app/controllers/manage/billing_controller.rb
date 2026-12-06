@@ -65,6 +65,10 @@ module Manage
     # POST /manage/billing/checkout — start a subscription Checkout Session.
     def checkout
       @organization = Current.organization
+      # Upgrading from a section's page opens that one section afterward,
+      # not all six (Tim, 2026-12-04; OpenSections).
+      section = params[:start_section].to_s
+      session[:start_section_after_checkout] = section if OpenSections::SECTIONS.map(&:to_s).include?(section)
       start_checkout(params[:interval])
     end
 
@@ -77,6 +81,12 @@ module Manage
       # Producer setup routes through checkout mid-flow — send those users to
       # the manage home (where the what's-next panel is) instead of billing.
       landing = session.delete(:return_to_home_after_checkout) ? manage_path : org_billing_tab_path
+      # They upgraded from a section's page: that is the section they want.
+      # It opens in full once Pro is on; the others stay as they were.
+      if (section = session.delete(:start_section_after_checkout)).present? && @organization.reload.on_paid_plan?
+        OpenSections.start!(@organization, section)
+        landing = OpenSections.front_path(section)
+      end
 
       if @organization.reload.on_paid_plan?
         redirect_to landing, notice: "You're on CocoScout Pro — thank you!"
