@@ -20,12 +20,12 @@ RSpec.describe "Open sections", type: :request do
     before { sign_in(owner) }
 
     it "opens each section's own page, with what Pro adds there and no wall" do
-      { manage_ticketing_path => [ "ticketing", "Want to sell your own tickets?" ],
-        manage_mailing_lists_path => [ "mailing_lists", "Want to email your followers yourself?" ],
-        manage_contracts_path => [ "contracts", "Want to write your own contracts?" ],
-        manage_money_index_path => [ "money", "Want to track your own money and pay your people?" ],
+      { manage_ticketing_path => [ "ticketing", "Want to sell tickets of your own?" ],
+        manage_mailing_lists_path => [ "mailing_lists", "Want to start a mailing list of your own?" ],
+        manage_contracts_path => [ "contracts", "Want to write contracts of your own?" ],
+        manage_money_index_path => [ "money", "Want to keep books of your own and pay your people?" ],
         manage_reports_path => [ "reports", "Want reports on everything you run?" ],
-        manage_staffing_index_path => [ "staffing", "Want to schedule and pay your own staff?" ] }.each do |path, (feature, question)|
+        manage_staffing_index_path => [ "staffing", "Want to schedule and pay staff of your own?" ] }.each do |path, (feature, question)|
         get path
         expect(response).to be_an_open_section_page(feature)
         expect(response.body).to include(question)

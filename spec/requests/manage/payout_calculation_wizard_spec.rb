@@ -693,7 +693,7 @@ RSpec.describe "Payout calculation wizard", type: :request do
       get manage_money_payout_calculation_wizard_start_path
 
       expect(response).to be_an_open_section_page("money")
-      expect(response.body).to include("Want to track your own money and pay your people?")
+      expect(response.body).to include("Want to keep books of your own and pay your people?")
     end
   end
 end

@@ -149,4 +149,5 @@
     <%= render "shared/empty_state", icon: "calendar", title: "No productions yet", body: "A production is a show, a run, a festival, or a class with a cast and crew.",
           actions: (current_user_is_global_manager? ? [ { text: "Create your first production", path: manage_productions_wizard_path } ] : []) %>
 <% end %>
+<%= render "shared/own_production_way_in" %>
 </div>

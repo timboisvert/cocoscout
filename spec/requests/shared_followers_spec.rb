@@ -205,7 +205,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(response).to redirect_to(manage_shared_followers_path)
       follow_redirect!
 
-      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Email your followers yourself with Pro")
+      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Start a mailing list of your own with Pro")
       get manage_shared_followers_download_path(list)
       expect(response.body).to include("dana@example.com")
       expect(theirs.followers.count).to eq(0)
@@ -225,7 +225,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       get manage_ticketing_path
       expect(response).to redirect_to(manage_sold_elsewhere_path)
       follow_redirect!
-      expect(response.body).to include("Sell your own tickets with Pro")
+      expect(response.body).to include("Sell tickets of your own with Pro")
     end
 
     it "opens Contracts as the contracts written with it, and lists Contracts in the main part of the side list" do
@@ -235,7 +235,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("The contracts other organizations have written with Thea Presents")
-      expect(response.body).to include("Stars and Garters").and include("Write your own contracts with Pro")
+      expect(response.body).to include("Stars and Garters").and include("Write contracts of your own with Pro")
       # Ticketing, Mailing lists and Contracts have something in them; the
       # rest sit under More tools.
       expect(response.body).to include("More tools")
@@ -250,7 +250,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("What your contracts with other organizations pay")
-      expect(response.body).to include("Paid by Stars and Garters").and include("Track your own money and pay your people with Pro")
+      expect(response.body).to include("Paid by Stars and Garters").and include("Keep books of your own and pay your people with Pro")
     end
 
     it "still shows the paywall to a free organization with nothing shared" do

@@ -63,6 +63,16 @@ RSpec.describe "Courses under contract", type: :request do
     expect(main).to include("Courses")
     expect(more).to include("Ticketing", "Sign-ups")
     expect(main).not_to include("Sign-ups")
+
+    # One shape for every such line (the audit, 2026-12-06): the thing,
+    # then "of your own". A course and a production are on every plan.
+    get manage_courses_with_you_path
+    expect(response.body).to include("Add a course of your own")
+    get manage_shows_path
+    expect(response.body).to include("data-own-production-way-in", "Add a production of your own", manage_productions_wizard_path)
+    create(:production, organization: theirs, name: "Their Own Show")
+    get manage_shows_path
+    expect(response.body).not_to include("data-own-production-way-in")
   end
 
   it "shows a run's registration, sessions, and who has registered, by name only" do

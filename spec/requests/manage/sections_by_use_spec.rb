@@ -29,9 +29,9 @@ RSpec.describe "Sections by use", type: :request do
     before { sign_in(owner) }
 
     it "opens each section as what it is, with one button to start using it and nothing to pay" do
-      { manage_staffing_index_path => [ "staffing", "Start using Staffing", "$5 per staff member per month" ],
-        manage_ticketing_path => [ "ticketing", "Start using Ticketing", "50¢ per paid ticket" ],
-        manage_contracts_path => [ "contracts", "Start using Contracts", "Included in Pro." ],
+      { manage_staffing_index_path => [ "staffing", "Schedule and pay staff of your own", "$5 per staff member per month" ],
+        manage_ticketing_path => [ "ticketing", "Sell tickets of your own", "50¢ per paid ticket" ],
+        manage_contracts_path => [ "contracts", "Write contracts of your own", "Included in Pro." ],
         manage_reports_path => [ "reports", "Start using Reports", "Included in Pro." ] }.each do |path, (feature, button, cost)|
         get path
         expect(response).to have_http_status(:ok)
@@ -178,8 +178,8 @@ RSpec.describe "Sections by use", type: :request do
       get manage_contracts_path
       expect(response).to redirect_to(manage_contracts_with_you_path)
       follow_redirect!
-      expect(response.body).to include("Write your own contracts with Pro", %(data-upgrade-feature="contracts"))
-      expect(response.body).not_to include(manage_start_section_path(feature: "contracts"), "Want to write your own contracts?")
+      expect(response.body).to include("Write contracts of your own with Pro", %(data-upgrade-feature="contracts"))
+      expect(response.body).not_to include(manage_start_section_path(feature: "contracts"), "Want to write contracts of your own?")
     end
 
     context "on Pro" do
@@ -189,7 +189,7 @@ RSpec.describe "Sections by use", type: :request do
         get manage_contracts_path
         expect(response).to redirect_to(manage_contracts_with_you_path)
         follow_redirect!
-        expect(response.body).to include("Write your own contracts", manage_start_section_path(feature: "contracts"))
+        expect(response.body).to include("Write contracts of your own", manage_start_section_path(feature: "contracts"))
         expect(response.body).not_to include("with Pro", "data-pro-callout=")
         main, more = side_list_groups
         expect(main).to include("Contracts")

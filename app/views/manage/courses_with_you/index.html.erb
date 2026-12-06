@@ -13,7 +13,7 @@
   <% if !@own && Current.organization.manageable_by?(Current.user) %>
     <div class="mt-6 pt-4 border-t border-gray-200" data-own-courses-way-in>
       <%= link_to manage_course_wizard_start_path, class: "inline-flex items-center gap-1 text-sm font-medium text-pink-600 hover:text-pink-700" do %>
-        Run a course of your own <%= icon("chevron-right", class: "w-4 h-4") %>
+        Add a course of your own <%= icon("chevron-right", class: "w-4 h-4") %>
       <% end %>
     </div>
   <% end %>

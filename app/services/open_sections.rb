@@ -29,28 +29,28 @@ class OpenSections
       intro: "When another organization sells tickets for your shows under a contract, the sales appear here.",
       empty_title: "Nobody is selling tickets for your shows yet",
       empty_body: "When an organization on CocoScout sends you a contract and sells your tickets, each date and its sales will be listed here, with the comps you can issue.",
-      title: "Want to sell your own tickets?",
+      title: "Want to sell tickets of your own?",
       body: "With Pro you get your own box office: a ticket page and checkout, for 50¢ per paid ticket, and you work the door with your phone."
     },
     mailing_lists: {
       intro: "When another organization sells tickets for your shows, buyers can choose to follow you. Those followers appear here.",
       empty_title: "Nobody has shared followers with you yet",
       empty_body: "When an organization on CocoScout sells your tickets under a contract, the buyers who choose to follow you will be listed here, and you can download them.",
-      title: "Want to email your followers yourself?",
+      title: "Want to start a mailing list of your own?",
       body: "With Pro these followers join a mailing list of your own. Email them in your own look, and see the tickets each email sold."
     },
     contracts: {
       intro: "The contracts other organizations write with you appear here, to read and sign.",
       empty_title: "No organization has sent you a contract yet",
       empty_body: "When a venue or presenter on CocoScout books your show, its contract arrives here. Once you sign, its dates are added to your production.",
-      title: "Want to write your own contracts?",
+      title: "Want to write contracts of your own?",
       body: "With Pro you can book your own acts and venues in writing: the dates, how the money works, and signatures."
     },
     money: {
       intro: "What other organizations pay you under their contracts appears here, date by date.",
       empty_title: "No contract pays you yet",
       empty_body: "When an organization on CocoScout books your show, what each date pays and where each payment stands will be listed here.",
-      title: "Want to track your own money and pay your people?",
+      title: "Want to keep books of your own and pay your people?",
       body: "With Pro each show gets financials, and you pay your performers straight to their banks."
     },
     reports: {
@@ -60,7 +60,7 @@ class OpenSections
     },
     staffing: {
       intro: "Staffing is where an organization schedules and pays its own staff: box office, bar, technicians, and house managers.",
-      title: "Want to schedule and pay your own staff?",
+      title: "Want to schedule and pay staff of your own?",
       body: "With Pro you collect availability, build shifts, and pay staff straight to their banks, for $5 per staff member per month, only in the months they work."
     }
   }.freeze
@@ -79,12 +79,19 @@ class OpenSections
   # organization presses, and what using the section costs beyond Pro.
   # On the Producer plan the same words end "with Pro" and open what Pro
   # adds, so no button there pretends to work (Tim, 2026-12-04).
+  #
+  # One shape for every such line in the app (Tim, 2026-12-06, on the audit
+  # of them: "Change all of those according to your audit"): the thing, then
+  # "of your own", as in "Add a production of your own". What changes by
+  # account is the ending and what the click does: "with Pro" off Pro, the
+  # line alone as a button on Pro (the same words whether or not anything
+  # is there from others), the line alone for what is on every plan.
   START = {
-    ticketing: { action: "Sell your own tickets", cost: "50¢ per paid ticket. Comps cost nothing." },
-    mailing_lists: { action: "Email your followers yourself", cost: "Included in Pro." },
-    staffing: { action: "Schedule and pay your own staff", cost: "$5 per staff member per month, only in the months they work." },
-    money: { action: "Track your own money and pay your people", cost: "$3 per performer per month, only in the months you pay them." },
-    contracts: { action: "Write your own contracts", cost: "Included in Pro." },
+    ticketing: { action: "Sell tickets of your own", cost: "50¢ per paid ticket. Comps cost nothing." },
+    mailing_lists: { action: "Start a mailing list of your own", cost: "Included in Pro." },
+    staffing: { action: "Schedule and pay staff of your own", cost: "$5 per staff member per month, only in the months they work." },
+    money: { action: "Keep books of your own and pay your people", cost: "$3 per performer per month, only in the months you pay them." },
+    contracts: { action: "Write contracts of your own", cost: "Included in Pro." },
     reports: { action: "Start using Reports", cost: "Included in Pro." }
   }.freeze
 
