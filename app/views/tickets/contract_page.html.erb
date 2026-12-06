@@ -4,7 +4,8 @@
     organization, soonest first. Each date is in full words, in the time of
     the place it plays, with the price and note the seller's own page shows,
     and its button opens the seller's page for that date. The page sells
-    nothing itself. It never says how many dates a show has.
+    nothing itself. It never says how many dates a show has; a long run
+    shows its next dates, and the rest open under "More dates".
     From the controller: @ticketing_profile, @organization, @cards,
     @follow_state. %>
 <% content_for :title, "Tickets · #{@organization.name}" %>
@@ -45,39 +46,23 @@
             <p class="text-xs text-gray-500 mt-1.5"><%= [ (card.place && "At #{card.place}"), card.sold_line ].compact.join(" · ") %></p>
           </div>
         </div>
+        <%# A show with a long run shows its next dates; the rest open under
+            "More dates" (no script, and never a count of them). %>
+        <% first, rest = card.rows.first(ContractTicketPage::DATES_SHOWN), card.rows.drop(ContractTicketPage::DATES_SHOWN) %>
         <ul class="border-t border-gray-100 divide-y divide-gray-100">
-          <% card.rows.each do |row| %>
-            <%
-              listing = row.listing
-              note = listing && public_listing_note(listing)
-              sold_out = note == "Sold out"
-              from = listing && listing_from_price_cents(listing)
-              price = from && !sold_out ? listing_from_price_text(listing, from, word: "from") : nil
-              words = row.at.strftime("%A, %B %-d") + (row.at.year == Time.current.year ? "" : ", #{row.at.year}") + " at " + row.at.strftime("%-l:%M %p")
-            %>
-            <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row>
-              <div class="min-w-0 flex-1">
-                <div class="text-[15px] font-semibold text-gray-900"><%= words %></div>
-                <% if row.elsewhere %>
-                  <div class="text-xs text-gray-500 mt-0.5">Tickets at another site</div>
-                <% elsif note || price %>
-                  <div class="text-xs text-gray-500 mt-0.5">
-                    <% if price %><%= price %><% end %><% if note %><%= " · " if price %><span class="<%= sold_out ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= note %></span><% end %>
-                  </div>
-                <% end %>
-              </div>
-              <div class="flex-shrink-0">
-                <% if row.elsewhere %>
-                  <%= render "shared/button", text: "Get tickets", variant: "secondary", size: "small", path: row.url, target: "_blank", rel: "noopener" %>
-                <% elsif sold_out %>
-                  <%= render "shared/button", text: "See the date", variant: "secondary", size: "small", path: row.url %>
-                <% else %>
-                  <%= render "shared/button", text: "Buy tickets", variant: "primary", size: "small", path: row.url %>
-                <% end %>
-              </div>
-            </li>
-          <% end %>
+          <%= render partial: "tickets/contract_page_row", collection: first, as: :row %>
         </ul>
+        <% if rest.any? %>
+          <details class="group border-t border-gray-100" data-more-dates>
+            <summary class="flex items-center gap-1.5 px-4 sm:px-5 py-3 text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <span class="group-open:hidden">More dates</span><span class="hidden group-open:inline">Fewer dates</span>
+              <svg class="w-4 h-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <ul class="border-t border-gray-100 divide-y divide-gray-100">
+              <%= render partial: "tickets/contract_page_row", collection: rest, as: :row %>
+            </ul>
+          </details>
+        <% end %>
       </section>
     <% end %>
   </div>

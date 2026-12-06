@@ -99,6 +99,27 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       expect(doc.at_css("[data-contract-card]").text).to include("Tickets at another site")
     end
 
+    it "shows a long run's next dates, with the rest under More dates and no count of them" do
+      later = (1..5).map do |week|
+        at = night + week.weeks
+        booked = contract.space_rentals.create!(location: location, starts_at: at, ends_at: at + 2.hours, confirmed: true)
+        show = production.shows.create!(date_and_time: at, duration_minutes: 120, location: location, space_rental: booked)
+        create(:ticket_listing, organization: venue, production: production, show: show, status: "on_sale").tap do |one|
+          create(:ticket_tier, ticket_listing: one, name: "General", price_cents: 2000, quantity: 60)
+        end
+        at
+      end
+
+      get page
+      card = doc.at_css("[data-contract-card='#{contract.id}']")
+      expect(card.css("[data-date-row]").size).to eq(6)
+      more = card.at_css("details[data-more-dates]")
+      expect(more.at_css("summary").text).to include("More dates", "Fewer dates")
+      expect(more.css("[data-date-row]").size).to eq(2)
+      expect(more.text).to include(later.last.strftime("%A, %B %-d"))
+      expect(card.text).not_to match(/\b6 dates\b|\b2 more\b/)
+    end
+
     it "drops a date that is canceled or past, and a contract that ended" do
       contract_show.update!(canceled: true)
       get page

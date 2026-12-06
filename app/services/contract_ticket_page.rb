@@ -28,6 +28,10 @@ class ContractTicketPage
   # the order the way an email's is (TicketCheckout.utm_for).
   CAMPAIGN = /\Atp-(\d+)\z/
 
+  # A show's card on the page lists this many of its next dates; the rest
+  # open under "More dates".
+  DATES_SHOWN = 4
+
   Card = Struct.new(:contract, :seller, :name, :tagline, :poster, :place, :sold_line, :rows, keyword_init: true)
   # at: the date in the time of the place it plays. listing: the seller's,
   # when it sells on CocoScout. url: where the button leads.

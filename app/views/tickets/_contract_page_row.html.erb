@@ -1,0 +1,33 @@
+<%# One date on a ticket page with no box office (tickets/contract_page):
+    the date in full words, the seller's own price and note, and a button to
+    the seller's page for it, or to the link of a date sold somewhere else.
+    Locals: row (ContractTicketPage::Row). %>
+<%
+  listing = row.listing
+  note = listing && public_listing_note(listing)
+  sold_out = note == "Sold out"
+  from = listing && listing_from_price_cents(listing)
+  price = from && !sold_out ? listing_from_price_text(listing, from, word: "from") : nil
+  words = row.at.strftime("%A, %B %-d") + (row.at.year == Time.current.year ? "" : ", #{row.at.year}") + " at " + row.at.strftime("%-l:%M %p")
+%>
+<li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row>
+  <div class="min-w-0 flex-1">
+    <div class="text-[15px] font-semibold text-gray-900"><%= words %></div>
+    <% if row.elsewhere %>
+      <div class="text-xs text-gray-500 mt-0.5">Tickets at another site</div>
+    <% elsif note || price %>
+      <div class="text-xs text-gray-500 mt-0.5">
+        <% if price %><%= price %><% end %><% if note %><%= " · " if price %><span class="<%= sold_out ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= note %></span><% end %>
+      </div>
+    <% end %>
+  </div>
+  <div class="flex-shrink-0">
+    <% if row.elsewhere %>
+      <%= render "shared/button", text: "Get tickets", variant: "secondary", size: "small", path: row.url, target: "_blank", rel: "noopener" %>
+    <% elsif sold_out %>
+      <%= render "shared/button", text: "See the date", variant: "secondary", size: "small", path: row.url %>
+    <% else %>
+      <%= render "shared/button", text: "Buy tickets", variant: "primary", size: "small", path: row.url %>
+    <% end %>
+  </div>
+</li>
