@@ -161,16 +161,19 @@ RSpec.describe "Manage paid-feature gate", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "still says Pro on Pro surfaces, without a padlock" do
+    # An organization already on Pro is offered nothing by a "Pro" pill, so
+    # it sees none (Tim, 2026-12-06, on the audit of the "of your own" lines).
+    it "shows Pro surfaces with no Pro pill and no padlock" do
       production = create(:production, organization: organization)
       get edit_manage_production_path(production)
       body = response.body
-      expect(body).to include(">Pro</span>")
+      expect(body).not_to include(">Pro</span>")
       expect(body).not_to include('aria-label="Pro feature"><path') # no lock in the tab strip
       expect(body).to include("Agreement settings")
 
       get section_manage_organization_path(organization, section: "agreements")
-      expect(response.body).to match(/Agreements<\/span>\s*<span[^>]*>Pro<\/span>/m)
+      expect(response.body).to include("Agreements")
+      expect(response.body).not_to match(/Agreements<\/span>\s*<span[^>]*>Pro<\/span>/m)
       expect(response.body).to include("New Template")
     end
   end

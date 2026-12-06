@@ -160,11 +160,11 @@ RSpec.describe "Manage::Productions Pay tab", type: :request do
       expect(response.body).to include("Act Pay")
     end
 
-    it "shows the Pro pill and the current calculation's summary" do
+    it "shows the current calculation's summary, with no Pro pill on Pro" do
       act_scheme.make_production_scheme!(production)
 
       get edit_manage_production_path(production)
-      expect(response.body).to include("Pro feature")
+      expect(response.body).not_to include("Pro feature")
       expect(response.body).to include("Current calculation")
       expect(response.body).to include(act_scheme.rules_summary)
     end
