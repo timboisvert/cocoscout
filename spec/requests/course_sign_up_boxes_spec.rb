@@ -18,7 +18,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
   let!(:owner) { create(:user, password: password) }
   let!(:venue) { create(:organization, :pro, owner: owner, name: "Stars & Garters") }
   # The course's producer, under contract.
-  let!(:producer_user) { create(:user) }
+  let!(:producer_user) { create(:user, password: password) }
   let!(:producer) { create(:person, user: producer_user, name: "Dan Example").tap { |one| producer_user.update!(default_person: one) } }
   let!(:contractor) { create(:contractor, organization: venue, person: producer, name: "Dan Example") }
   let!(:production) { create(:production, organization: venue, production_type: "course", name: "Card Magic for Beginners") }
@@ -243,6 +243,46 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       row = doc.at_css("[data-contract-mailing-list-row]")
       expect(row.text.squish).to include("Mailing list at sign-up", "Offered", "Change it on the course")
       expect(row.at_css("a")["href"]).to eq(manage_course_offering_path(offering))
+    end
+  end
+
+  describe "the course producer's side" do
+    before do
+      sign_in_student
+      registration = register!(ticked: [ list ])
+      FollowCourseStudentJob.perform_now(registration.id)
+      get signout_path
+      post handle_signin_path, params: { email_address: producer_user.email_address, password: password }
+      get manage_welcome_path
+    end
+
+    it "speaks of sign-up pages and students in Newsletters, and never of a teacher" do
+      get manage_shared_followers_path
+      expect(response).to have_http_status(:ok)
+      section = doc.at_css("[data-from-ticket-sales]")
+      expect(section.text.squish).to include("From course sign-ups",
+                                             "Organizations that take registrations for your courses offer your mailing list on their sign-up pages.",
+                                             "Stars & Garters, for Card Magic for Beginners", "What students see.", "Change text")
+      expect(section.at_css("[data-seller-list]")["data-box-showing"]).to eq("true")
+      expect(response.body).to include("Registered for Card Magic for Beginners, Sunday, January 17")
+      expect(doc.text.squish).to include("People who register for Card Magic for Beginners with Stars & Garters will no longer see your box.")
+      words = doc.tap { |page| page.css("script").remove }.text
+      expect(words).not_to match(/teacher|instructor|Change the words|From ticket sales/i)
+    end
+
+    it "says the organization switched the box off, never that there is no live contract" do
+      ContractMailingLists.set_offered_for_course!(list, offering, false)
+      get manage_shared_followers_path
+      expect(doc.at_css("[data-seller-list]").text.squish).to include("Stars & Garters switched this off, so your box isn't offered. Your followers stay.")
+      expect(doc.text).not_to include("no live contract")
+    end
+
+    it "counts the people who chose to follow on the course's own page" do
+      get manage_course_with_you_path(offering)
+      expect(response).to have_http_status(:ok)
+      line = doc.at_css("[data-course-follows]")
+      expect(line.text.squish).to include("The one person who registered online chose to follow", "See your followers")
+      expect(line.at_css("a")["href"]).to eq(manage_shared_followers_path)
     end
   end
 end

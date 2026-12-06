@@ -134,8 +134,14 @@ class ContractMailingLists
       contracts = offering_contracts(list).includes(:production).to_a
       listed = TicketListing.where(organization_id: list.organization_id, production_id: contracts.map(&:production_id)).distinct.pluck(:production_id)
       shows = contracts.select { |contract| contract.tickets_answer.cocoscout? || listed.include?(contract.production_id) }.map(&:production)
-      courses = CourseOffering.where(contract_id: contracts.map(&:id), status: "open").includes(:production).map(&:production)
-      (shows + courses).uniq.sort_by { |production| production.name.to_s.downcase }
+      (shows + course_productions(list)).uniq.sort_by { |production| production.name.to_s.downcase }
+    end
+
+    # The courses among them: a run under one of those contracts is open,
+    # so the box is on its sign-up page.
+    def course_productions(list)
+      CourseOffering.where(contract_id: offering_contracts(list).select(:id), status: "open").includes(:production).map(&:production)
+                    .uniq.sort_by { |production| production.name.to_s.downcase }
     end
 
     def offering_contracts(list)
