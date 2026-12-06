@@ -40,15 +40,18 @@ RSpec.describe "Usage by the month people are paid", type: :request do
     expect(UsageRules.performers(Date.new(2026, 12, 1)).fetch(org.id).keys).to eq([ late.id ])
   end
 
-  it "doesn't bill anyone in November whom October's bill already counted" do
-    october_performer, newcomer = create_list(:person, 2)
+  # Stripe charges CocoScout for a person in every month they're paid, so
+  # being on October's bill leaves nobody off November's (Tim, 2026-12-06:
+  # "If Stripe charges us we should charge them").
+  it "bills everyone paid in November, whether or not October's bill counted them" do
+    october_performer, october_staffer, newcomer = create_list(:person, 3)
     PerformerActivation.record!(organization: org, person: october_performer, month: Date.new(2026, 10, 1))
+    StaffActivation.record!(organization: org, person: october_staffer, month: Date.new(2026, 10, 1))
     pay(october_performer, sent: Time.zone.local(2026, 11, 3))
+    pay(october_staffer, sent: Time.zone.local(2026, 11, 3), staff: true)
     pay(newcomer, sent: Time.zone.local(2026, 11, 3))
-    expect(UsageRules.performers(november).fetch(org.id).keys).to eq([ newcomer.id ])
-
-    pay(october_performer, sent: Time.zone.local(2026, 12, 3))
-    expect(UsageRules.performers(Date.new(2026, 12, 1)).fetch(org.id).keys).to eq([ october_performer.id ])
+    expect(UsageRules.performers(november).fetch(org.id).keys).to contain_exactly(october_performer.id, newcomer.id)
+    expect(UsageRules.staff(november).fetch(org.id).keys).to eq([ october_staffer.id ])
   end
 
   it "keeps October and before on the month the work happened" do

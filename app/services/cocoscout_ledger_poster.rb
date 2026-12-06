@@ -164,6 +164,17 @@ class CocoScoutLedgerPoster
     debit.nil? ? {} : { "paid_by_hand" => -debit }
   end
 
+  # A bill given back: the income it brought, taken back, under that org. A
+  # monthly bill given back whole gives back its Pro as Pro and the rest as
+  # usage, the way the bill brought them in.
+  def self.billing_refund(row)
+    bill = row.matched
+    return { "subscription" => row.amount_cents } unless bill.try(:kind) == "usage"
+
+    pro = bill.given_back_in_full? ? [ bill.pro_plan_cents, bill.amount_paid_cents.to_i, -row.amount_cents ].min : 0
+    { "subscription" => -pro, "usage" => row.amount_cents + pro }
+  end
+
   def self.stripe_line(row)
     entries = case row.category
     when "stripe_fee" then { "stripe_fee" => row.net_cents }
@@ -174,7 +185,7 @@ class CocoScoutLedgerPoster
     when "run_funding", "top_up" then { "funding_cost" => -row.fee_cents }
     when "billing" then { "processing_cost" => -row.fee_cents }
     # A bill given back: the income it brought, taken back, under that org.
-    when "billing_refund" then { (row.matched.try(:kind) == "usage" ? "usage" : "subscription") => row.amount_cents }
+    when "billing_refund" then billing_refund(row)
     else {}
     end
     return entries unless row.match_status == "explained"
@@ -227,5 +238,5 @@ class CocoScoutLedgerPoster
   end
 
   private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :ticket_refund, :course_registration, :contract_payment,
-                       :billing_invoice, :org_payout, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
+                       :billing_invoice, :org_payout, :billing_refund, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
 end

@@ -171,9 +171,11 @@ class CocoScoutInvoice
   end
 
   def notes
-    return [] if status.in?(%i[paid void])
+    replaced = @bill.replaces
+    notes = replaced ? [ "This bill replaces bill #{replaced.number.presence || "CS-#{replaced.id}"}, which was refunded in full." ] : []
+    return notes if status.in?(%i[paid void])
 
-    [ "Charged automatically to the payment method on file with CocoScout. Nothing to do." ]
+    notes + [ "Charged automatically to the payment method on file with CocoScout. Nothing to do." ]
   end
 
   # The people a usage bill counted, by name.

@@ -8,9 +8,13 @@
 # month, plus its payout fees). Staff ($5) if any of what they were paid that
 # month was staff pay; everyone else ($3): performers, contractors, guests,
 # instructors. Once per person per month, per organization. Paid another way
-# (not through Stripe) doesn't count. November, the first month, leaves out
-# anyone already billed for October under the old rule, so October's work
-# paid in November isn't billed twice.
+# (not through Stripe) doesn't count. Nobody is left out for having been on
+# an earlier bill: Stripe charges CocoScout for a person in every month they
+# are paid, so the organization is charged in every such month (Tim,
+# 2026-12-06: "If Stripe charges us we should charge them"). November's
+# first bills left out whoever October's bill had counted, which billed 26
+# of the 68 people Stars & Garters paid; those bills were given back and
+# issued again in full (UsageRebill).
 #
 # Through October 2026 (Tim, 2026-10-05): a person was billable for each
 # month in which they did work, once that work had happened, in a job that
@@ -102,20 +106,7 @@ module UsageRules
 
       out[org_id][item.payee_id] = [ out[org_id][item.payee_id], deposited_at(item) ].compact.min
     end
-    leave_out_billed_in_october!(out) if month == BY_PAYMENT_FROM
     out
-  end
-
-  # The first month by payment: October's bill already counted October's
-  # work, so whoever it billed isn't billed again for being paid in November.
-  def leave_out_billed_in_october!(out)
-    october = BY_PAYMENT_FROM.prev_month
-    out.each do |org_id, people|
-      billed = PerformerActivation.where(organization_id: org_id).for_month(october).pluck(:person_id) +
-               StaffActivation.where(organization_id: org_id).for_month(october).pluck(:person_id)
-      people.except!(*billed)
-    end
-    out.reject! { |_, people| people.empty? }
   end
 
   # Bank debits beyond the free ones in a month cost a flat fee each, on the

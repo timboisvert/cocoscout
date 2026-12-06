@@ -55,8 +55,10 @@ class UsageMonth
   def bill
     return @bill if defined?(@bill)
 
-    @bill = organization.billing_invoices.where(kind: "usage").where.not(status: "void").order(:id)
-                        .find { |invoice| invoice.covered_month == month }
+    bills = organization.billing_invoices.where(kind: "usage").where.not(status: "void").order(:id)
+                        .select { |invoice| invoice.covered_month == month }
+    # A bill given back so the month could be billed again isn't the month's bill.
+    @bill = bills.reject(&:given_back_in_full?).first || bills.first
   end
 
   # When the month is billed: the 1st of the next month.

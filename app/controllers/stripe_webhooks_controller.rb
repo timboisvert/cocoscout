@@ -271,7 +271,8 @@ class StripeWebhooksController < ApplicationController
     # A usage bill Stripe just drafted is corrected to the people CocoScout
     # paid, before Stripe finalizes and charges it. A Stripe error here
     # answers 500, and Stripe keeps the draft until it goes through.
-    UsageInvoiceCorrection.apply!(record) if event_type == "invoice.created"
+    # (A bill issued again by UsageRebill gets its lines there.)
+    UsageInvoiceCorrection.apply!(record) if event_type == "invoice.created" && BillingInvoiceSync.rebill_month(invoice).nil?
     # The owner hears about each bill when it's issued, and gets a receipt
     # when it's paid.
     return unless record
