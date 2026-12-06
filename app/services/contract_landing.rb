@@ -9,8 +9,13 @@
 #
 #   they run none      one is made, named from the contractor record, and
 #                      the contract is connected to it (arrive!)
-#   they run some      they choose, on the connect pages; it connects at
-#                      once (ContractConnections.request!)
+#   they run one,      the contract is connected to it, with no step for
+#   their own          them (Tim, 2026-12-06: "I don't want them to choose
+#                      ... There's no choice"); its dates are lined up with
+#                      the dates they already entered (lined_up)
+#   they run several,  they choose which, on the connect pages; it connects
+#   or only manage     at once (ContractConnections.request!)
+#   another's
 #   they chose before  a later contract from the same sender goes where
 #                      the last one went, and they can move it
 #
@@ -22,36 +27,93 @@
 # contractors who were there before this (contractors:move_to_organizations).
 class ContractLanding
   # Where a contract goes when there is nothing to choose: the organization
-  # (nil for "make one") and the production in it (nil for "a new one"), or
+  # (nil for "make one"), the production in it (nil for "a new one") and
+  # what is known about the dates already there (LinkedDates' answers), or
   # nil when the contractor chooses for themselves.
   #
-  #   a contract from the same sender       the organization chosen last time.
-  #   was connected before                  A contract for the same show goes
-  #                                         into the same production; any
-  #                                         other gets a production of its own
   #   they run no organization              one is made
-  #   they run only the one made for them   that one, in a production of its own
-  #   they run an organization and have     they choose (the connect pages)
-  #   never chosen for this sender
+  #   they run one organization, and own    that one, whether it was made
+  #   it                                    for them or was theirs before;
+  #                                         the production is the one whose
+  #                                         dates are the contract's (lined_up)
+  #   they run several, and a contract      the organization chosen last time.
+  #   from the same sender was connected    A contract for the same show goes
+  #   before                                into the same production; any
+  #                                         other gets a production of its own
+  #   they run several, or manage one that  they choose (the connect pages)
+  #   isn't theirs, and have never chosen
+  #   for this sender
   #
-  # A contract for the same show waits for the contractor when that
-  # production has dates of its own, so the step that keeps a date from
-  # being listed twice runs.
-  Destination = Struct.new(:organization, :production)
+  # With several organizations, a contract for the same show waits for the
+  # contractor when that production has dates of its own, so the step that
+  # keeps a date from being listed twice runs.
+  Destination = Struct.new(:organization, :production, :date_answers)
 
   def self.destination(contract)
     user = ContractConnections.contractor_user(contract)
     return nil unless user
 
     theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
-    if (earlier = chosen_last_time(contract, theirs))
-      production = same_show_production(contract, earlier)
-      return production == :choose ? nil : Destination.new(earlier.linked_organization, production)
-    end
-    return Destination.new(nil, nil) if theirs.empty?
+    return Destination.new(nil, nil, {}) if theirs.empty?
 
-    made = made_organization_for(user, contract)
-    made && Destination.new(made, nil)
+    earlier = chosen_last_time(contract, theirs)
+    # The one organization they run, when it is their own. Someone who only
+    # manages another's organization (they work there) still chooses: their
+    # contract is never put in an employer's organization for them.
+    if theirs.one? && (own = Organization.find_by(id: theirs.first, owner_id: user.id))
+      same_show = earlier.linked_production if earlier && contract.production_id.present? && earlier.contract.production_id == contract.production_id
+      return lined_up(contract, own, same_show: same_show)
+    end
+    return nil unless earlier
+
+    production = same_show_production(contract, earlier)
+    production == :choose ? nil : Destination.new(earlier.linked_organization, production, {})
+  end
+
+  # Where a contract goes in the one organization its contractor runs, with
+  # no step for them. Nothing is matched by name alone when dates say more:
+  #
+  #   a production of theirs already has    that production. Those dates are
+  #   dates at the contract's own day and   the same shows: theirs carry on,
+  #   time                                  following the contract. With
+  #                                         several such productions, the
+  #                                         one with the most; a tie waits
+  #                                         for the contractor (nil)
+  #   none does, and one is the same show   that production; the contract's
+  #   (an earlier contract's, or the same   dates are added to it
+  #   name)
+  #   otherwise                             a production of its own
+  #
+  # A date of theirs on the same night at another time is never merged for
+  # them: the contract's date arrives beside it, and the pair is kept as a
+  # question (LinkedDates.open_questions asks about the ones still to come).
+  # Carded, RPG-13, and BABS Comedy Club each had the contract's dates in a
+  # production of their own; DK had made "Chicago's Workshop Mic" by hand
+  # for the nights "Chicago's Workshop Open Mic" books.
+  def self.lined_up(contract, organization, same_show: nil)
+    name = (contract.production&.name || contract.production_name).to_s.strip
+    compared = organization.productions.order(:id).to_h { |production| [ production, LinkedDates.compare(contract, production) ] }
+    most = compared.values.map { |comparison| comparison.matches.size }.max.to_i
+    same_show = nil unless same_show && compared.key?(same_show)
+    same_show ||= compared.keys.detect { |production| production.name.to_s.casecmp?(name) } if name.present?
+
+    production = if most.positive?
+      top = compared.select { |_production, comparison| comparison.matches.size == most }.keys
+      top.one? ? top.first : top.detect { |candidate| candidate == same_show }
+    else
+      same_show
+    end
+    return nil if most.positive? && production.nil?
+
+    Destination.new(organization, production, production ? known_answers(contract, production) : {})
+  end
+
+  # What is known without asking about a production's own dates: one at a
+  # contract date's own day and time is the same show; one on the same
+  # night at another time is left as a question.
+  def self.known_answers(contract, production)
+    pairs = LinkedDates.compare(contract, production).matches.to_h { |contract_show, show| [ contract_show.id.to_s, show.id ] }
+    LinkedDates.answers_from(contract, production, pair: pairs)
   end
 
   # The connection of the last contract from the same sender, with the same
@@ -82,15 +144,22 @@ class ContractLanding
   # pass that moves existing contractors: "Dan Feltey Productions").
   def self.arrive!(contract, organization_name: nil)
     placed = contract.connections.placed.first
-    return ContractConnections.connect!(placed) if placed && contract.status_active?
-    return nil unless lands_by_itself?(contract)
+    if placed && contract.status_active?
+      # Its place was given while it was out for signature; its dates are
+      # lined up now, against what the production holds today.
+      placed.update!(date_answers: known_answers(contract, placed.linked_production)) if placed.linked_production
+      return ContractConnections.connect!(placed)
+    end
 
     user = ContractConnections.contractor_user(contract)
-    to = destination(contract)
+    return nil unless user.present? && contract.status_active? && contract.connections.live.none?
+
+    to = destination(contract) or return nil
     ContractConnection.transaction do
       organization = to.organization || make_organization!(contract, user, name: organization_name)
       ContractConnections.request!(contract: contract, user: user, organization: organization, production: to.production,
-                                   new_production_name: contract.production&.name || contract.production_name)
+                                   new_production_name: contract.production&.name || contract.production_name,
+                                   date_answers: to.date_answers || {})
     end
   end
 
@@ -109,20 +178,6 @@ class ContractLanding
       ContractConnections.place!(contract: contract, user: user, organization: organization, production: to.production,
                                  new_production_name: contract.production&.name || contract.production_name)
     end
-  end
-
-  def self.lands_by_itself?(contract)
-    user = ContractConnections.contractor_user(contract)
-    user.present? && contract.status_active? && contract.connections.live.none? && destination(contract).present?
-  end
-
-  # The organization that was made for this person, when it's the only one
-  # they run.
-  def self.made_organization_for(user, contract)
-    theirs = ContractConnections.managed_organization_ids(user) - [ contract.organization_id ]
-    return nil unless theirs.one?
-
-    Organization.where(id: theirs, owner_id: user.id).where.not(made_for_contractor_at: nil).first
   end
 
   # The organization, on the Producer plan, owned by the contractor. Its
@@ -252,7 +307,7 @@ class ContractLanding
       home = living[contract.id]
       if home.nil? && contract.payee_among?(people_ids)
         theirs = managed - [ contract.organization_id ]
-        home = chosen_last_time(contract, theirs)&.linked_organization_id || made_organization_for(user, contract)&.id || theirs.min
+        home = chosen_last_time(contract, theirs)&.linked_organization_id || theirs.min
       end
       [ contract.id, home ]
     end

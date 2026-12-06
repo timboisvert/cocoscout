@@ -2,8 +2,10 @@
 
 require "rails_helper"
 
-# Someone who runs an organization and has contracts that live nowhere yet
-# finds every one of them, and one button, at the top of their own
+# Someone who runs several organizations and has contracts that live
+# nowhere yet (with one organization there is nothing to choose, and the
+# contract lands by itself: ContractLanding; Tim, 2026-12-06) finds every
+# one of them, and one button, at the top of their own
 # organization's Contracts page, in production mode: not the four connect
 # steps once per contract (the audit, 2026-12-04: DK was walked through them
 # twice, back to back), and not on My (Tim, 2026-12-04: "we were getting rid
@@ -15,6 +17,9 @@ RSpec.describe "Placing unplaced contracts from the organization's Contracts pag
   let!(:runs_person) { create(:person, user: runs, name: "Dana Kline").tap { |p| runs.update!(default_person: p) } }
   let!(:theirs) { create(:organization, :pro, owner: runs, name: "DK", started_sections: []) }
   let!(:role) { create(:organization_role, :manager, user: runs, organization: theirs) }
+  # A second organization of theirs, made after: which one is theirs to choose.
+  let!(:touring) { create(:organization, owner: runs, name: "DK Touring", started_sections: []) }
+  let!(:touring_role) { create(:organization_role, :manager, user: runs, organization: touring) }
   let!(:contractor) { create(:contractor, organization: venue, person: runs_person, name: "DK") }
   let!(:location) { create(:location, organization: venue) }
 

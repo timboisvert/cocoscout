@@ -32,6 +32,12 @@ RSpec.describe ContractorMove, landing: false do
       create(:organization_role, :manager, user: user, organization: create(:organization, owner: user, name: "Carded"))
     end
   end
+  # Someone who runs several organizations is the only one left to choose.
+  let!(:runs_two) do
+    contractor_with_contract!("Second City Works", show: "Works in Progress").tap do |user, _, _|
+      [ "Works", "Works Touring" ].each { |name| create(:organization_role, :manager, user: user, organization: create(:organization, owner: user, name: name)) }
+    end
+  end
   let!(:no_sign_in) { contractor_with_contract!("Butterface", signs_in: false) }
 
   before { allow(ContractLanding).to receive(:arrive!).and_call_original }
@@ -44,7 +50,8 @@ RSpec.describe ContractorMove, landing: false do
     expect(by_contract[solo[2]]).to have_attributes(outcome: :makes, organization_name: "Sophomoric Songs")
     expect(by_contract[busy[2]]).to have_attributes(outcome: :makes, organization_name: "Dan Feltey")
     expect(by_contract[busy_second]).to have_attributes(outcome: :joins, organization_name: "Dan Feltey")
-    expect(by_contract[runs_one[2]]).to have_attributes(outcome: :chooses, organization_name: "Carded")
+    expect(by_contract[runs_one[2]]).to have_attributes(outcome: :lands, organization_name: "Carded", lines_up: 'a new production, "Carded"')
+    expect(by_contract[runs_two[2]]).to have_attributes(outcome: :chooses, organization_name: "Works and Works Touring")
     expect(by_contract[no_sign_in[2]]).to have_attributes(outcome: :waits)
     expect(ContractConnection.count).to eq(0)
   end
@@ -80,7 +87,7 @@ RSpec.describe ContractorMove, landing: false do
 
     result = nil
     expect { result = described_class.run! }.not_to change(Notification, :count)
-    expect(result).to have_attributes(failures: [], contracts_connected: 3)
+    expect(result).to have_attributes(failures: [], contracts_connected: 4)
     dans = Organization.find_by!(owner: busy[0])
     expect(OpenSections.contracts_with(dans)).to contain_exactly(busy[2], busy_second)
     expect(busy_second.reload.connect_offered_at).to be_nil
@@ -90,14 +97,16 @@ RSpec.describe ContractorMove, landing: false do
     result = nil
     expect { result = described_class.run! }.to change(Organization, :count).by(2).and change(Notification, :count).by(0)
 
-    expect(result).to have_attributes(organizations_made: 2, contracts_connected: 3, failures: [])
+    expect(result).to have_attributes(organizations_made: 2, contracts_connected: 4, failures: [])
     dans = Organization.find_by!(owner: busy[0])
     expect(dans).to have_attributes(name: "Dan Feltey", made_for_contractor?: true)
     expect(dans.productions.pluck(:name)).to contain_exactly("Inevitable", "The Magic Toybox")
     expect(OpenSections.contracts_with(dans)).to contain_exactly(busy[2], busy_second)
-    # Someone who runs an organization chooses for themselves; someone with
-    # no sign-in waits.
-    expect(runs_one[2].connections).to be_empty
+    # Someone who runs one organization has the contract connected to it
+    # (Tim, 2026-12-06: "There's no choice"); someone who runs several
+    # chooses which; someone with no sign-in waits.
+    expect(runs_one[2].connections.sole).to have_attributes(status: "connected", linked_organization: Organization.find_by!(name: "Carded"))
+    expect(runs_two[2].connections).to be_empty
     expect(no_sign_in[2].connections).to be_empty
   end
 
@@ -121,6 +130,6 @@ RSpec.describe ContractorMove, landing: false do
 
     expect { described_class.run! }.to change(Organization, :count).by(1)
     expect { described_class.run! }.not_to change(Organization, :count)
-    expect(described_class.plan.map(&:outcome).tally).to include(connected: 3, chooses: 1, waits: 1)
+    expect(described_class.plan.map(&:outcome).tally).to include(connected: 4, chooses: 1, waits: 1)
   end
 end

@@ -7,7 +7,9 @@ require "rails_helper"
 # 2026-11-17). The contractor chooses. The payment still rides the paying
 # organization's one payout run; when the run pays, the money moves from
 # one balance to the other, with no bank transfer.
-RSpec.describe "Contract payments into the contractor's organization's balance" do
+# landing: false, so the spec makes the connection itself, into the
+# production it names.
+RSpec.describe "Contract payments into the contractor's organization's balance", landing: false do
   include ActiveJob::TestHelper
 
   # The organization that wrote the contract and pays.

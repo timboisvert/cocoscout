@@ -54,12 +54,14 @@ RSpec.describe "The first visit to an organization made for a contractor", type:
     expect(response).to redirect_to(manage_welcome_path)
   end
 
-  it "asks someone who runs an organization where an unplaced contract should go, once, at their next sign-in" do
-    # A contractor who ran an organization before contracts landed by
-    # themselves: their contract lives nowhere, and nobody has asked.
+  it "asks someone who runs several organizations where an unplaced contract should go, once, at their next sign-in" do
+    # A contractor who runs several organizations: their contract lives
+    # nowhere until they choose which, and nobody has asked. (With one
+    # organization it lands there by itself: ContractLanding.)
     runs = create(:user, password: password)
     runs_person = create(:person, user: runs, name: "Carded Person").tap { |p| runs.update!(default_person: p) }
     create(:organization_role, :manager, user: runs, organization: create(:organization, owner: runs, name: "Carded"))
+    create(:organization_role, :manager, user: runs, organization: create(:organization, owner: runs, name: "Carded Touring"))
     carded = create(:contractor, organization: venue, person: runs_person, name: "Yas, and! Comedy")
     carded_show = create(:production, organization: venue, production_type: "third_party", name: "Carded")
     unplaced = create(:contract, :active, organization: venue, production: carded_show, contractor: carded, contractor_name: carded.name)

@@ -8,8 +8,12 @@
 #   makes     the contractor runs no organization: one is made for them and
 #             the contract connected to it (ContractLanding), with no notice
 #   joins     a later contract of someone whose organization this pass made
-#   chooses   the contractor runs an organization of their own: nothing is
-#             done for them; they choose on the connect pages
+#   lands     the contractor runs one organization of their own: the
+#             contract is connected to it, its dates lined up with the dates
+#             they already entered (ContractLanding.lined_up; Tim,
+#             2026-12-06: "I don't want them to choose")
+#   chooses   the contractor runs several organizations: nothing is done
+#             for them; they choose which on the connect pages
 #   connected already connected: nothing to do
 #   waits     the contractor has no sign-in yet
 #
@@ -23,7 +27,7 @@
 # record is a person's name become "Dan Feltey Productions" and the like,
 # while the record Stars & Garters reads stays the person's).
 class ContractorMove
-  Row = Struct.new(:contract, :contractor_name, :runs, :outcome, :organization_name, :production_name, :dates_ahead, :people, keyword_init: true)
+  Row = Struct.new(:contract, :contractor_name, :runs, :outcome, :organization_name, :production_name, :dates_ahead, :people, :lines_up, keyword_init: true)
   Result = Struct.new(:rows, :organizations_made, :contracts_connected, :viewers_added, :failures, keyword_init: true)
 
   def self.plan(names: {}) = new(names: names).plan
@@ -51,14 +55,14 @@ class ContractorMove
         first = made_for[user.id].nil?
         made_for[user.id] = name
         [ (first ? :makes : :joins), name ]
-      elsif ContractLanding.lands_by_itself?(contract)
-        [ :joins, runs.first.name ]
+      elsif (to = ContractLanding.destination(contract))
+        [ :lands, to.organization.name ]
       else
         [ :chooses, runs.map(&:name).to_sentence ]
       end
       Row.new(contract: contract, contractor_name: contract.contractor&.name || contract.contractor_name,
               runs: runs.map { |organization| "#{organization.name} (#{organization.on_paid_plan? ? 'Pro' : 'Producer'})" },
-              outcome: outcome, organization_name: organization_name,
+              outcome: outcome, organization_name: organization_name, lines_up: (lines_up_words(contract, to) if outcome == :lands),
               production_name: live&.linked_production&.name || contract.production&.name || contract.production_name,
               dates_ahead: LinkedDates.contract_shows(contract).where(canceled: false).where("shows.date_and_time > ?", Time.current).count,
               people: ContractPerson.where(contract_id: contract.id).count)
@@ -73,7 +77,7 @@ class ContractorMove
       # Connecting adds the contract's people as viewers itself
       # (ContractConnections.connect!), so they are counted across the row.
       viewers_before = ProductionPermission.where(role: "viewer").count
-      if row.outcome.in?(%i[makes joins])
+      if row.outcome.in?(%i[makes joins lands])
         # Counted by what changed: making someone's organization connects
         # their other contracts in the same moment (ContractConnections.offer_all_for).
         before = Organization.count
@@ -91,6 +95,19 @@ class ContractorMove
   end
 
   private
+
+  # Where a landing contract's dates go, for the dry run: the production,
+  # and how the contract's dates meet the ones already in it.
+  def lines_up_words(contract, to)
+    return "a new production, #{(contract.production&.name || contract.production_name).inspect}" unless to.production
+
+    answers = to.date_answers || {}
+    same = (answers["pairs"] || {}).size
+    beside = Array(answers["unsure"]).map(&:first).uniq.size
+    total = LinkedDates.contract_shows(contract).where(canceled: false).count
+    "their production #{to.production.name.inspect}: #{same} of the contract's #{total} #{'date'.pluralize(total)} #{same == 1 ? 'is' : 'are'} already there, " \
+      "#{total - same} #{total - same == 1 ? 'is' : 'are'} added#{", #{beside} of those beside a date of theirs on the same night" if beside.positive?}"
+  end
 
   # Live contracts with a contractor, oldest first, so a contractor's first
   # contract is the one that names their organization.

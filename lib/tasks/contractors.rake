@@ -9,7 +9,8 @@ namespace :contractors do
     # isn't the contractor record's.
     names = ENV["NAMES"].to_s.split(";").filter_map { |pair| pair.split("=", 2) }.select { |id, name| id.to_i.positive? && name.present? }
                         .to_h { |id, name| [ id.to_i, name.strip ] }
-    words = { makes: "Makes an organization", joins: "Joins the organization made for them", chooses: "They choose at their next sign-in",
+    words = { makes: "Makes an organization", joins: "Joins the organization made for them", lands: "Connects to the organization they run",
+              chooses: "They choose which organization at their next sign-in",
               connected: "Already connected", waits: "Waits: no sign-in yet" }
 
     puts apply ? "APPLYING. Organizations will be made and contracts connected. Nobody is notified." : "DRY RUN: nothing will be written. Re-run as contractors:move_to_organizations[apply] to do it."
@@ -23,6 +24,7 @@ namespace :contractors do
       puts "  runs today:   #{row.runs.any? ? row.runs.join(', ') : 'no organization'}"
       puts "  the pass:     #{words[row.outcome]}#{" (#{row.organization_name})" if row.organization_name}"
       puts "  production:   #{row.production_name} · #{row.dates_ahead} #{'date'.pluralize(row.dates_ahead)} ahead"
+      puts "  goes into:    #{row.lines_up}" if row.lines_up
       puts "  people added: #{row.people}" if row.people.positive?
       puts
     end
