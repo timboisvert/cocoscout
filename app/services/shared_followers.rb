@@ -10,18 +10,36 @@
 #
 # Where they see it follows one rule:
 #   - a contract that isn't connected to an organization of their own, or
-#     is connected to one they don't run: on My, in My Followers. They look,
-#     search, download and copy. Nothing is sent from there.
+#     is connected to one they don't run: on My, in My Followers. They look
+#     and search. Nothing is sent from there.
 #   - a contract connected to an organization they run: in that
-#     organization. On the free plan, a read-only page (the same four
-#     things). On Pro, the followers are added to the organization's own
-#     followers, on a list of its own (sync!), and it emails them from its
-#     own allowance.
+#     organization, on its Newsletters page. On every plan the followers
+#     are also kept as the organization's own, on a list of its own
+#     (sync!); on Pro it emails them from its own allowance.
 #
-# A window (My, a free organization) shows only people still following the
-# sharing organization's list and never bounced or complained anywhere.
+# These followers are for use on CocoScout (Tim, 2026-12-06: "No more
+# downloading the mailing list for contractors. It's only for use on
+# CocoScout"). Nothing here downloads or copies them: a row carries the
+# name, what was bought and when, and the address with all but its first
+# letter hidden, and the search goes by name only (a search by address
+# would give the hidden letters away one at a time).
+#
+# A window (My, an organization's Newsletters page) shows only people still
+# following the sharing organization's list and never bounced or complained
+# anywhere.
 class SharedFollowers
+  # email: partly hidden (hide), never the address itself.
   Row = Struct.new(:name, :email, :joined_at, :from, keyword_init: true)
+  NO_DOWNLOAD = "These followers are for use on CocoScout, so the list can't be downloaded or copied."
+
+  # An address as a contractor sees it: "j••••@example.com". Always four
+  # dots, so it doesn't say how long the name is.
+  def self.hide(email)
+    local, domain = email.to_s.split("@", 2)
+    return "" if local.blank? || domain.blank?
+
+    "#{local[0]}••••@#{domain}"
+  end
 
   # The contracts through which a user is shared anything: the ones they're
   # on, live or finished. A finished contract keeps its followers (they
@@ -85,40 +103,61 @@ class SharedFollowers
     list.followers.emailable.count
   end
 
+  # How many joined a list in the last 30 days and are still following.
+  def self.joined_lately(list)
+    list.mailing_list_memberships.where(created_at: 30.days.ago..).joins(:follower).merge(Follower.emailable).count
+  end
+
   # Everyone on a list who is still following, newest first, with when they
-  # joined and how. `q` narrows by name or email.
+  # joined and what they bought. `q` narrows by name only.
   def self.rows(list, q: nil, limit: nil)
+    memberships(list, q: q, limit: limit).map { |membership| row(membership, list, production_ids(list)) }
+  end
+
+  # The same, across every list shared with one organization: one row per
+  # person (the newest), newest first.
+  def self.rows_for(lists, q: nil)
+    seen = Set.new
+    lists.flat_map { |list| memberships(list, q: q).map { |membership| [ membership, list ] } }
+         .sort_by { |membership, _| membership.created_at }.reverse
+         .filter_map { |membership, list| row(membership, list, production_ids(list)) if seen.add?(membership.follower.email) }
+  end
+
+  def self.memberships(list, q: nil, limit: nil)
     scope = list.mailing_list_memberships.joins(:follower).merge(Follower.emailable)
-                .includes(follower: { follower_sources: :production }).order(created_at: :desc)
+                .includes(follower: { follower_sources: %i[production show] }).order(created_at: :desc)
     if q.present?
       needle = "%#{Follower.sanitize_sql_like(q.to_s.strip)}%"
-      scope = scope.where("followers.email ILIKE :q OR followers.name ILIKE :q", q: needle)
+      scope = scope.where("followers.name ILIKE :q", q: needle)
     end
-    scope = scope.limit(limit) if limit
-    productions = list.contract_productions.pluck(:id) | list.mailing_list_productions.pluck(:production_id)
-    scope.map do |membership|
-      follower = membership.follower
-      Row.new(name: follower.name, email: follower.email, joined_at: membership.created_at,
-              from: from_words(follower, list, productions))
-    end
+    limit ? scope.limit(limit) : scope
   end
 
-  # "Tickets · The Holly Problem · Dec 18", or "Added by Stars & Garters".
+  def self.production_ids(list)
+    list.contract_productions.pluck(:id) | list.mailing_list_productions.pluck(:production_id)
+  end
+
+  def self.row(membership, list, production_ids)
+    follower = membership.follower
+    Row.new(name: follower.name, email: hide(follower.email), joined_at: membership.created_at,
+            from: from_words(follower, list, production_ids))
+  end
+
+  # "Bought tickets to The Holly Problem, Friday, December 18", or "Added
+  # by Stars & Garters". The date is the show's, in the seller's time zone.
   def self.from_words(follower, list, production_ids)
-    ticket = follower.follower_sources.select { |source| source.kind == "checkout" && production_ids.include?(source.production_id) }
-                     .max_by(&:occurred_at)
-    return [ "Tickets", ticket.production&.name ].compact.join(" · ") if ticket
+    ticket = ticket_source(follower, production_ids)
+    return "Added by #{list.organization.name}" unless ticket
 
-    "Added by #{list.organization.name}"
+    zone = Time.find_zone(list.organization.time_zone.presence) || Time.zone
+    day = ticket.show&.date_and_time&.in_time_zone(zone)&.strftime("%A, %B %-d")
+    [ "Bought tickets to #{ticket.production&.name || 'a show'}", day ].compact.join(", ")
   end
 
-  # The list as a spreadsheet.
-  def self.csv(list)
-    require "csv"
-    CSV.generate do |csv|
-      csv << [ "Name", "Email", "Joined", "From" ]
-      rows(list).each { |row| csv << [ row.name, row.email, row.joined_at.strftime("%Y-%m-%d"), row.from ] }
-    end
+  # The newest ticket sale that put a follower on a list.
+  def self.ticket_source(follower, production_ids)
+    follower.follower_sources.select { |source| source.kind == "checkout" && production_ids.include?(source.production_id) }
+            .max_by(&:occurred_at)
   end
 
   # ---- A Pro organization's own copy ----------------------------------
@@ -129,20 +168,23 @@ class SharedFollowers
       organization.mailing_lists.create!(kind: "group", source_list: list, name: "From #{list.organization.name}")
   end
 
-  # Brings a Pro organization's copies up to date: everyone still following
-  # each list shared with it becomes its own follower, on its own list for
-  # that source. Someone who unsubscribed from this organization, or
-  # bounced, is never re-added; someone it already had is only put on the
-  # list. Nobody is ever taken off: once they're its followers, they stay
-  # until they say otherwise. Safe to run again. Returns how many it added.
+  # Brings an organization's copies up to date, on every plan (Tim,
+  # 2026-12-06: the followers are the contractor's, whatever it pays):
+  # everyone still following each list shared with it becomes its own
+  # follower, on its own list for that source. Someone who unsubscribed
+  # from this organization, or bounced, is never re-added; someone it
+  # already had is only put on the list. Nobody is ever taken off: once
+  # they're its followers, they stay until they say otherwise. Safe to run
+  # again. Returns how many it added.
   def self.sync!(organization)
-    return 0 unless organization&.feature_available?(:mailing_lists)
+    return 0 unless organization
 
     added = 0
     lists_for_organization(organization).each do |list|
       target = received_list!(organization, list)
       target.update!(archived_at: nil) if target.archived?
       have = target.followers.pluck(:email).to_set
+      productions = production_ids(list)
       list.mailing_list_memberships.joins(:follower).merge(Follower.emailable).includes(:follower).find_each do |membership|
         source = membership.follower
         next if have.include?(source.email)
@@ -152,7 +194,8 @@ class SharedFollowers
           next unless mine.subscribed?
 
           target.mailing_list_memberships.find_or_create_by!(follower: mine)
-          mine.follower_sources.create!(kind: "shared", mailing_list: target, occurred_at: membership.created_at)
+          mine.follower_sources.create!(kind: "shared", mailing_list: target, occurred_at: membership.created_at,
+                                        production_id: own_production_id(organization, list, ticket_source(source, productions)))
           added += 1
         end
       end
@@ -160,7 +203,17 @@ class SharedFollowers
     added
   end
 
-  # A list changed (someone joined it): bring every Pro organization it's
+  # The organization's own production for a ticket sale at the seller's:
+  # the one the contract for that show is connected to, when there is one.
+  def self.own_production_id(organization, list, ticket)
+    return nil unless ticket&.production_id
+
+    ContractConnection.connected.where(organization_id: list.organization_id, linked_organization_id: organization.id)
+                      .where(contract_id: Contract.where(contractor_id: list.contractor_id, production_id: ticket.production_id).select(:id))
+                      .where.not(linked_production_id: nil).pick(:linked_production_id)
+  end
+
+  # A list changed (someone joined it): bring every organization it's
   # shared with up to date.
   def self.sync_list!(list)
     return unless list&.shared?

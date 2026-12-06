@@ -110,6 +110,23 @@
       <dl class="divide-y divide-gray-100 text-sm">
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Your dates are in</dt><dd class="text-gray-900 text-right">Their production, <%= connection.production_name %></dd></div>
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Who sees ticket sales</dt><dd class="text-gray-900 text-right max-w-md"><%= viewers %></dd></div>
+        <%# The contractor's mailing list at checkout (ContractMailingLists): a fact here, changed in Ticketing with no amendment. %>
+        <% if @contract.status_active? && @contract.production && @contract.tickets_answer.cocoscout? %>
+          <% their_list = ContractMailingLists.list_for(@contract.organization, @contract.contractor_id) %>
+          <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-contract-mailing-list-row>
+            <dt class="text-gray-600">Mailing list at checkout</dt>
+            <dd class="text-gray-900 text-right max-w-md">
+              <% if their_list&.offered_on?(@contract.production) %>
+                Offered<% if (joined = SharedFollowers.count(their_list)).positive? %> · <%= pluralize(joined, "follower") %> so far<% end %>
+              <% elsif their_list && !their_list.contractor_offers %>
+                Switched off by <%= theirs %>
+              <% else %>
+                Not offered
+              <% end %>
+              <div><%= link_to "Change it in Ticketing", manage_edit_production_ticketing_path(@contract.production, section: "boxes"), class: "text-xs text-pink-600 hover:text-pink-700 underline" %></div>
+            </dd>
+          </div>
+        <% end %>
         <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-connection-pay-to>
           <dt class="text-gray-600">Where your payments to <%= contractor %> go</dt>
           <dd class="text-gray-900 text-right max-w-md">

@@ -15,7 +15,11 @@ class MailingListMembership < ApplicationRecord
   # contractor's side is notified (ContractMailingLists).
   after_create_commit { ContractMailingLists.after_join(mailing_list) if mailing_list&.for_contractor? }
   # The organization's servers hear about new followers (Webhooks, the API).
+  # Not the ones another organization's ticket sales brought: those are for
+  # use on CocoScout and never leave it (SharedFollowers).
   after_create_commit do
+    next if mailing_list&.received?
+
     Webhooks.safely("follower.added") do
       Webhooks.publish(follower.organization, "follower.added") { { follower: Api::Presenters.follower(follower), mailing_list_id: mailing_list_id } }
     end

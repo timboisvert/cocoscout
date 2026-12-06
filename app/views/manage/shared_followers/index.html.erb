@@ -1,23 +1,132 @@
-<%# The followers another organization shares with this one through a
-    connected contract (Manage::SharedFollowersController). What Mailing
-    lists opens as until the organization emails followers itself
-    (OpenSections). From the controller: @lists, @rows (by list id),
-    @started, @q. %>
-<% content_for :title, "Followers" %>
+<%# An organization's Newsletters page for what other organizations collect
+    for it (Manage::SharedFollowersController; Newsletters, step 1). What
+    the section opens as until the organization emails followers itself
+    (OpenSections).
+      "From ticket sales": one row for each organization that sells its
+      tickets under a contract, with the box as buyers see it, who last
+      changed the words and the way to change them, and this
+      organization's own switch.
+      "Your followers": everyone who follows through those sales, newest
+      first, with what each bought and when. No Export, and addresses are
+      partly hidden: these followers are for use on CocoScout.
+    From the controller: @lists, @followers, @total, @counts and @lately
+    (by list id), @started, @q. %>
+<% content_for :title, "Newsletters" %>
+<%
+  name = Current.organization.name
+  top_line = if @total.positive?
+    "#{pluralize(@total, 'person')} #{@total == 1 ? 'follows' : 'follow'} #{name} through the #{@lists.map(&:organization_id).uniq.one? ? 'organization that sells' : 'organizations that sell'} your tickets."
+  else
+    "Nobody follows #{name} yet. People join when they buy tickets to your shows and tick your box."
+  end
+  top_line += " They are also on your own mailing lists, where you can email them." if @started
+  check_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+%>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render "shared/section_front_header", section: "Mailing lists", section_path: manage_mailing_lists_path, title: "Shared with you", started: @started,
-        description: "#{@lists.map { |list| list.organization.name }.uniq.to_sentence} #{@lists.map(&:organization_id).uniq.one? ? 'shares' : 'share'} the people who signed up to hear about your shows. To email them from your own email, export a list.#{' They are also on your own mailing lists, where you can email them.' if @started}" %>
+  <%= render "shared/section_front_header", section: "Newsletters", section_path: manage_mailing_lists_path, title: "From ticket sales", started: @started,
+        description: top_line %>
 
   <div class="space-y-6">
-    <% @lists.each do |list| %>
-      <div>
-        <%= render "shared/followers/shared_list", list: list, rows: @rows[list.id], q: @q,
-              title: "From #{list.organization.name}",
-              intro: "#{list.name} · #{pluralize(SharedFollowers.count(list), 'follower')}",
-              download_path: manage_shared_followers_download_path(list), search_path: manage_shared_followers_path %>
-      </div>
-    <% end %>
+    <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-from-ticket-sales>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "From ticket sales",
+            intro: "Organizations that sell your tickets offer your mailing list at their checkout." %>
+      <ul class="divide-y divide-gray-100">
+        <% @lists.each do |list| %>
+          <%
+            seller = list.organization.name
+            productions = list.contract_productions.map(&:name)
+            count = @counts[list.id]
+            boxes_shown = FollowCheckout.shown?(list.organization)
+            seller_offers = ContractMailingLists.offered_anywhere?(list)
+            showing = list.contractor_offers && seller_offers && boxes_shown
+            words_id = "their-words-#{list.id}"
+            off_id = "stop-offering-#{list.id}"
+            stay = if count.zero? then "Nobody is removed"
+            elsif count == 1 then "The 1 person who follows #{name} through #{seller} stays"
+            else "The #{count} people who follow #{name} through #{seller} stay"
+            end
+            changed_by = if list.words_changed_at
+              (list.words_changed_by_organization_id == Current.organization.id ? "You" : (list.words_changed_by_organization&.name || seller))
+            end
+          %>
+          <li class="px-4 py-4" data-seller-list="<%= list.id %>" data-box-showing="<%= showing %>">
+            <div class="flex items-start justify-between gap-4">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold text-gray-900"><%= seller %><% if productions.any? %><span class="font-normal text-gray-600">, for <%= productions.to_sentence %></span><% end %></div>
+                <div class="text-sm text-gray-600 mt-0.5">
+                  <% if count.positive? %>
+                    <%= pluralize(count, "follower") %> · <%= @lately[list.id] %> joined in the last 30 days
+                  <% elsif list.box_notified_at %>
+                    Nobody has joined yet. Offered since <%= list.box_notified_at.in_time_zone.strftime("%B %-d") %>.
+                  <% else %>
+                    Nobody has joined yet.
+                  <% end %>
+                </div>
+              </div>
+              <div class="flex-shrink-0">
+                <% if list.contractor_offers %>
+                  <%# On: switching off opens a window first. The switch itself is drawn, the button around it takes the click. %>
+                  <button type="button" class="cursor-pointer" aria-label="Stop offering your mailing list at <%= possessive(seller) %> checkout"
+                          data-controller="modal" data-action="click->modal#open" data-modal-id="<%= off_id %>">
+                    <span class="pointer-events-none block"><%= render "shared/toggle_switch", checked: true, aria_label: "Your mailing list is offered at #{possessive(seller)} checkout" %></span>
+                  </button>
+                <% else %>
+                  <%= form_with url: manage_shared_followers_offer_path(list), method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+                    <%= hidden_field_tag :offered, "0", id: nil %>
+                    <%= render "shared/toggle_switch", name: "offered", checked: false, aria_label: "Offer your mailing list at #{possessive(seller)} checkout",
+                          data: { action: "change->auto-submit#submit" } %>
+                  <% end %>
+                <% end %>
+              </div>
+            </div>
+
+            <%# The box exactly as buyers see it %>
+            <div class="mt-3 max-w-xl rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 <%= 'opacity-60' unless showing %>" data-box-preview>
+              <div class="flex items-start gap-3">
+                <%= check_box_tag "preview_#{list.id}", "1", true, disabled: true, class: check_class, "aria-hidden": true %>
+                <div class="min-w-0">
+                  <div class="text-sm text-gray-900"><%= list.box_words %></div>
+                  <% if list.box_note %><div class="text-xs text-gray-500 mt-0.5"><%= list.box_note %></div><% end %>
+                </div>
+              </div>
+            </div>
+            <p class="mt-2 text-xs text-gray-500">
+              <% if !list.contractor_offers %>
+                You switched this off, so <%= possessive(seller) %> checkout doesn't show your box. Your followers stay.
+              <% elsif productions.empty? %>
+                You have no live contract with <%= seller %> at the moment, so your box isn't at its checkout. Your followers stay.
+              <% elsif !seller_offers %>
+                <%= seller %> switched this off, so its checkout doesn't show your box. Your followers stay.
+              <% elsif !boxes_shown %>
+                <%= possessive(seller) %> checkout doesn't show mailing list boxes at the moment.
+              <% else %>
+                What buyers see.
+              <% end %>
+              <% if changed_by %><%= changed_by %> last changed the words on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.<% end %>
+              <button type="button" class="text-pink-600 hover:text-pink-700 underline cursor-pointer"
+                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change the words</button>
+            </p>
+
+            <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: seller,
+                  url: manage_shared_followers_words_path(list) %>
+            <% if list.contractor_offers %>
+              <%= render "shared/confirm_modal", id: off_id, title: "Stop offering your mailing list?",
+                    message: "People who buy tickets to #{productions.any? ? productions.to_sentence : 'your shows'} from #{seller} will no longer see your box. #{stay}, and you can switch it back on at any time.",
+                    confirm_text: "Stop offering it", url: manage_shared_followers_offer_path(list), method: :patch, params: { offered: "0" } %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+
+    <div>
+      <%= render "shared/followers/shared_list", rows: @followers, q: @q, key: "all",
+            title: "Your followers",
+            intro: (@total.positive? ? "#{pluralize(@total, 'person')}, newest first." : nil),
+            search_path: manage_shared_followers_path,
+            empty: "Nobody has joined yet. People are added as they buy tickets and tick your box, or when an organization that sells your tickets adds them." %>
+    </div>
   </div>
 
   <% unless @started %>

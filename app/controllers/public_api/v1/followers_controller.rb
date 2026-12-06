@@ -3,10 +3,12 @@
 module PublicApi
   module V1
     # Followers: people who asked to hear from the organization, on its
-    # mailing lists. Never "subscribers" or "fans".
+    # mailing lists. Never "subscribers" or "fans". People who follow only
+    # through another organization's ticket sales are for use on CocoScout
+    # and aren't here (Follower.downloadable).
     class FollowersController < BaseController
       def index
-        scope = current_organization.followers.includes(:mailing_lists, :follower_sources)
+        scope = current_organization.followers.downloadable.includes(:mailing_lists, :follower_sources)
         scope = scope.joins(:mailing_list_memberships).where(mailing_list_memberships: { mailing_list_id: list_id }) if params[:mailing_list_id].present?
         scope = scope.where(status: params[:status]) if params[:status].present?
         scope = scope.where("LOWER(followers.email) = ?", params[:email].to_s.downcase.strip) if params[:email].present?
@@ -15,7 +17,7 @@ module PublicApi
       end
 
       def show
-        render_one Api::Presenters.follower(current_organization.followers.find(params[:id]))
+        render_one Api::Presenters.follower(current_organization.followers.downloadable.find(params[:id]))
       end
 
       # POST /v1/followers { email, name, mailing_list_ids }
@@ -32,14 +34,14 @@ module PublicApi
           intake.add!([ entry ], kind: "api") if status == "new"
           { mailing_list_id: list.id, result: status == "new" ? "added" : status }
         end
-        follower = current_organization.followers.find_by("LOWER(email) = ?", email.downcase)
+        follower = current_organization.followers.downloadable.find_by("LOWER(email) = ?", email.downcase)
         added = results.any? { |r| r[:result] == "added" }
         render_one({ follower: follower && Api::Presenters.follower(follower.reload), lists: results }, status: added ? :created : :ok)
       end
 
       # POST /v1/followers/:id/unsubscribe: honor an unsubscribe from another tool.
       def unsubscribe
-        follower = current_organization.followers.find(params[:id])
+        follower = current_organization.followers.downloadable.find(params[:id])
         follower.unsubscribe!
         render_one Api::Presenters.follower(follower.reload)
       end

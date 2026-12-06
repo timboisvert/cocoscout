@@ -26,6 +26,9 @@ module Manage
     def update_checkout
       profile = TicketingProfile.for(Current.organization)
       profile.update!(params.require(:ticketing_profile).permit(:follow_at_checkout, :follow_boxes_ticked, :follow_main_words))
+      # Boxes switched on: a contractor's box that was waiting is on now, and
+      # the contractor's side is notified (ContractMailingLists).
+      ContractMailingLists.announce_waiting!(Current.organization) if profile.follow_at_checkout
       redirect_to manage_mailing_list_settings_path(section: "checkout"), notice: "Saved."
     end
   end

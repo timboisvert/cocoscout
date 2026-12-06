@@ -74,7 +74,7 @@ class ContractMailingLists
     # boxes at all, or while either switch is off.
     def announce!(list)
       return unless list&.for_contractor? && list.box_notified_at.nil? && list.contractor_offers
-      return unless FollowCheckout.shown?(list.organization) && offered_anywhere?(list)
+      return unless FollowCheckout.shown?(list.organization) && on_a_checkout?(list)
 
       list.update_columns(box_notified_at: Time.current)
       notify_contractor_side(list, "mailing_list_offered")
@@ -87,10 +87,21 @@ class ContractMailingLists
                   .find_each { |list| announce!(list) }
     end
 
-    # Whether any live contract offers the list right now.
+    # Whether the seller's switch is on for any live contract: the same
+    # rule MailingList.for_checkout reads, production by production.
     def offered_anywhere?(list)
+      offering_contracts(list).exists?
+    end
+
+    # ...and one of those contracts sells its tickets on CocoScout, so there
+    # is a checkout for the box to be on.
+    def on_a_checkout?(list)
+      offering_contracts(list).any? { |contract| contract.tickets_answer.cocoscout? }
+    end
+
+    def offering_contracts(list)
       Contract.where(organization_id: list.organization_id, contractor_id: list.contractor_id, status: "active", offers_mailing_list: true)
-              .where.not(production_id: nil).any? { |contract| contract.tickets_answer.cocoscout? }
+              .where.not(production_id: nil)
     end
 
     # What the box says for a contract, before or after its list exists

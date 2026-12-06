@@ -14,7 +14,9 @@ class Follower < ApplicationRecord
   has_many :mailing_lists, through: :mailing_list_memberships
 
   # The organization's servers hear about unsubscribes (Webhooks, the API).
-  after_update_commit if: -> { saved_change_to_status? && status == "unsubscribed" } do
+  # Not for someone another organization's ticket sales brought: those
+  # followers never leave CocoScout (through_others_only).
+  after_update_commit if: -> { saved_change_to_status? && status == "unsubscribed" && !through_others_only? } do
     Webhooks.safely("follower.unsubscribed") { Webhooks.publish(organization, "follower.unsubscribed") { { follower: Api::Presenters.follower(self) } } }
   end
   has_many :follower_email_deliveries, dependent: :destroy
@@ -32,6 +34,17 @@ class Follower < ApplicationRecord
   scope :not_suppressed, -> { where.not(email: EmailSuppression.select(:email)) }
   # Who an email can go to: still following and never bounced or complained anywhere.
   scope :emailable, -> { subscribed.not_suppressed }
+  # Here only because another organization's ticket sales shared them
+  # (SharedFollowers.sync!, source kind "shared"), and never added any other
+  # way. They are for use on CocoScout (Tim, 2026-12-06): written to from
+  # here, and left out of every download, export, connected tool and
+  # webhook, with their address partly hidden on screen. Someone the
+  # organization also added itself is its own, and downloadable.
+  scope :through_others_only, lambda {
+    where(id: FollowerSource.where(kind: "shared").select(:follower_id))
+      .where.not(id: FollowerSource.where.not(kind: "shared").select(:follower_id))
+  }
+  scope :downloadable, -> { where.not(id: Follower.unscoped.through_others_only.select(:id)) }
 
   def subscribed? = status == "subscribed"
 
@@ -39,12 +52,23 @@ class Follower < ApplicationRecord
     subscribed? && !EmailSuppression.suppressed?(email)
   end
 
+  def through_others_only?
+    kinds = follower_sources.map(&:kind)
+    kinds.include?("shared") && kinds.all?("shared")
+  end
+
+  # The address as the organization's people see it: its own followers in
+  # full, the ones through another organization's ticket sales partly hidden.
+  def shown_email
+    through_others_only? ? SharedFollowers.hide(email) : email
+  end
+
   def first_name
     name.to_s.split.first
   end
 
   def display_name
-    name.presence || email
+    name.presence || shown_email
   end
 
   def unsubscribe!

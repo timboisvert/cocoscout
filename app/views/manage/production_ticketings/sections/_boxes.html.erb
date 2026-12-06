@@ -4,12 +4,21 @@
     contractor), chosen for this production, or the main list, which is on
     every production. Other lists can be added and removed here; it writes
     the same thing the list's own page does. The words belong to the list
-    and are changed on its page. Locals: setup, production. %>
+    and are changed on its page.
+    A contractor's box comes from the contract (ContractMailingLists;
+    Newsletters, step 1): its row stays while the contract is live, with
+    this organization's switch for this production (no amendment), the
+    words either side can change and who changed them last, and why the
+    box is off when the contractor switched its own side off.
+    Locals: setup, production. %>
 <%
   profile = ticketing_profile
-  boxes = MailingList.for_checkout(production)
+  shown = MailingList.for_checkout(production)
   chosen_ids = MailingListProduction.where(production_id: production.id).pluck(:mailing_list_id)
-  from_contract = boxes.select { |list| list.for_contractor? && MailingList.contract_production_ids(list.contractor_id).include?(production.id) }
+  # Every contractor's list this production has through a live contract,
+  # offered or switched off, after the main list and before the chosen ones.
+  from_contract = MailingList.contract_lists(production).includes(:contractor, :words_changed_by, :words_changed_by_organization).to_a
+  boxes = [ shown.first ] + from_contract + (shown.drop(1) - from_contract)
   choosable = Current.organization.mailing_lists.active.where(kind: "group", source_list_id: nil).order(:name).to_a - from_contract
   check_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
   ticked = profile.follow_boxes_ticked != false
@@ -24,26 +33,66 @@
     <ul class="divide-y divide-gray-100">
       <% boxes.each do |list| %>
         <%
+          contracted = from_contract.include?(list)
+          their_name = contracted ? list.contractor_display_name : nil
+          # Our switch for this production, and the contractor's own.
+          ours_on = contracted && Contract.where(organization_id: production.organization_id, production_id: production.id, contractor_id: list.contractor_id, status: "active", offers_mailing_list: true).exists?
+          theirs_on = !contracted || list.contractor_offers
           why, tone = if list.main? then [ "On every production", "bg-gray-100 text-gray-700" ]
-          elsif from_contract.include?(list) then [ "From your contract with #{list.contractor.name}", "bg-pink-50 text-pink-700" ]
+          elsif contracted && !theirs_on then [ "Switched off by #{their_name}", "bg-gray-100 text-gray-700" ]
+          elsif contracted then [ "From your contract with #{list.contractor.name}", "bg-pink-50 text-pink-700" ]
           else [ "Chosen for this production", "bg-gray-100 text-gray-700" ]
           end
+          words_id = "box-words-#{list.id}"
         %>
-        <li class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2" data-box="<%= list.id %>">
+        <li class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2" data-box="<%= list.id %>" data-box-offered="<%= contracted ? (ours_on && theirs_on) : true %>">
           <div class="min-w-0">
-            <div class="font-medium text-gray-900">"<%= list.box_words %>"</div>
+            <div class="font-medium <%= contracted && !(ours_on && theirs_on) ? 'text-gray-500' : 'text-gray-900' %>">"<%= list.box_words %>"</div>
             <div class="text-sm text-gray-600 mt-0.5">
               <%= list.main? ? "Your main list" : "The list #{list.name}" %>
               <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ml-1 <%= tone %>"><%= why %></span>
             </div>
-            <% if from_contract.include?(list) %>
+            <% if contracted && !theirs_on %>
+              <p class="text-xs text-gray-500 mt-1">Checkout doesn't show this box. <%= their_name %> can switch it back on. The people who already joined stay on the list.</p>
+            <% elsif contracted %>
               <p class="text-xs text-gray-500 mt-1">It is here because <%= list.contractor.name %> has a live contract for this production, and it leaves when that contract ends.<% if list.shared? %> The people who tick it join the list that is shared with <%= list.contractor.name %>.<% end %></p>
+              <% unless ours_on %><p class="text-xs text-gray-500 mt-1">Switched off for <%= production.name %>, so checkout doesn't show it here.</p><% end %>
+            <% end %>
+            <% if contracted && list.words_changed_at %>
+              <p class="text-xs text-gray-500 mt-1" data-box-words-changed>
+                <%= [ list.words_changed_by&.default_person&.name, list.words_changed_by_organization&.name ].compact.join(" at ").presence || "Someone" %>
+                last changed the words, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
+              </p>
             <% end %>
           </div>
-          <%= link_to "Change the words", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
+          <% if contracted %>
+            <div class="flex items-center gap-4 flex-shrink-0">
+              <button type="button" class="text-sm text-pink-600 hover:text-pink-700 underline cursor-pointer"
+                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change the words</button>
+              <% if theirs_on %>
+                <%= form_with url: manage_production_ticketing_box_path(production, list), method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+                  <%= render "shared/toggle_switch", name: "offered", checked: ours_on, hidden_false: true,
+                        aria_label: "Offer #{possessive(their_name)} mailing list on #{possessive(production.name)} checkout",
+                        data: { action: "change->auto-submit#submit" } %>
+                <% end %>
+              <% else %>
+                <%= render "shared/toggle_switch", checked: false, disabled: true,
+                      aria_label: "#{possessive(their_name)} mailing list is switched off by #{their_name}" %>
+              <% end %>
+            </div>
+          <% else %>
+            <%= link_to "Change the words", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
+          <% end %>
         </li>
+        <% if contracted %>
+          <% content_for :box_words_modals do %>
+            <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: their_name,
+                  url: manage_mailing_list_words_path(list, return_to: manage_edit_production_ticketing_path(production, section: "boxes")) %>
+          <% end %>
+        <% end %>
       <% end %>
     </ul>
+    <%= yield :box_words_modals %>
     <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">
       Every box starts <%= ticked ? "ticked" : "unticked" %>. That is set once for the whole organization, in
       <%= link_to "Mailing list settings", manage_mailing_list_settings_path(section: "checkout"), class: "text-pink-600 hover:text-pink-700 underline" %>.

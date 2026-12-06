@@ -1,38 +1,31 @@
-<%# One mailing list shared through a contract (SharedFollowers), as the
-    people it's shared with see it: everyone still following, newest first,
-    with when each joined and how, a search, and one Export button (Tim,
-    2026-11-30: "copying addresses versus downloading versus exporting,
-    those should all be from one place. That's exporting"). Export opens a
-    window with the two ways out: a spreadsheet, or the addresses copied.
-    Read-only: nothing is sent from here.
+<%# The people who follow through a contract (SharedFollowers), as the
+    people they're shared with see them: everyone still following, newest
+    first, with what each bought and when they joined, and a search by
+    name. Read-only, and for use on CocoScout (Tim, 2026-12-06: "No more
+    downloading the mailing list for contractors"): no Export, the address
+    is shown with all but its first letter hidden, and nothing is copied.
     Locals:
-      list           the sharing organization's MailingList
-      rows           SharedFollowers.rows(list, q:)
-      title          the card's heading
-      intro          one line under it
-      download_path  where the spreadsheet comes from
-      q              the search words, if any
-      search_path    where the search form posts (GET) %>
+      rows         SharedFollowers.rows(list, q:) or rows_for(lists, q:)
+      title        the card's heading
+      intro        one line under it
+      q            the search words, if any
+      search_path  where the search form posts (GET)
+      empty        what the card says when nobody is on it yet
+      key          optional: the card's data-shared-list value %>
 <%
   q = local_assigns[:q].to_s
-  addresses = rows.map(&:email).join(", ")
 %>
-<section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-shared-list="<%= list.id %>">
-  <%= render "shared/section_heading", padding: "px-4 py-3", title: title, intro: intro do %>
-    <% if rows.any? %>
-      <%= render "shared/button", text: "Export", variant: "secondary", size: "small", type: :button,
-            data: { controller: "modal", action: "click->modal#open", modal_id: "export-list-#{list.id}" } %>
-    <% end %>
-  <% end %>
+<section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-shared-list="<%= local_assigns[:key] %>">
+  <%= render "shared/section_heading", padding: "px-4 py-3", title: title, intro: intro %>
   <div class="px-4 py-3 border-b border-gray-100">
     <%= form_with url: search_path, method: :get, data: { turbo_action: "replace" } do %>
-      <%= render "shared/filters/search_input", placeholder: "Search by name or email...", value: q, name: "q", full_width: true %>
+      <%= render "shared/filters/search_input", placeholder: "Search by name...", value: q, name: "q", full_width: true %>
     <% end %>
   </div>
   <% if rows.any? %>
     <div class="divide-y divide-gray-100">
       <% rows.each do |row| %>
-        <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 px-4 py-2.5 text-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 px-4 py-2.5 text-sm" data-follower-row>
           <div class="min-w-0 sm:w-64 sm:flex-shrink-0">
             <div class="font-semibold text-gray-900 truncate"><%= row.name.presence || row.email %></div>
             <% if row.name.present? %><div class="text-xs text-gray-500 truncate"><%= row.email %></div><% end %>
@@ -43,38 +36,11 @@
       <% end %>
     </div>
   <% elsif q.present? %>
-    <p class="px-4 py-6 text-sm text-gray-600">Nobody on this list matches "<%= q %>".</p>
+    <p class="px-4 py-6 text-sm text-gray-600">Nobody's name matches "<%= q %>".</p>
   <% else %>
-    <p class="px-4 py-6 text-sm text-gray-600">Nobody has joined this list yet. People are added as they buy tickets and tick its box, or when <%= list.organization.name %> adds them.</p>
+    <p class="px-4 py-6 text-sm text-gray-600"><%= empty %></p>
   <% end %>
 </section>
 <% if rows.any? %>
-  <p class="text-xs text-gray-500 mt-1.5">Newest first. Someone who has stopped following, or whose address bounced, is no longer listed.</p>
-<% end %>
-<% if rows.any? %>
-  <%
-    tile = "w-full flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-left cursor-pointer"
-    icon_tile = "w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center flex-shrink-0"
-    copy_note = q.present? ? "The #{pluralize(rows.size, 'address')} that #{rows.size == 1 ? 'matches' : 'match'} your search, to paste into an email" : "#{pluralize(rows.size, 'address')}, to paste into an email"
-  %>
-  <%= render "manage/mailing_lists/modal", id: "export-list-#{list.id}", title: "Export #{list.name}",
-        body: capture {
-          concat(tag.div(class: "space-y-3") do
-            concat(link_to(download_path, class: tile, data: { turbo: false, action: "click->modal#close" }) do
-              concat tag.div(tag.svg(tag.path(d: "M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2"), class: "w-5 h-5 text-pink-600", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24"), class: icon_tile)
-              concat(tag.div(class: "flex-1 min-w-0") do
-                concat tag.div("Download a spreadsheet", class: "font-medium text-gray-900")
-                concat tag.div("Everyone on this list: name, email, when each joined, and how", class: "text-xs text-gray-500")
-              end)
-            end)
-            concat(tag.button(type: "button", class: tile, data: { controller: "copy-text", copy_text_text_value: addresses, action: "click->copy-text#copy" }) do
-              concat tag.div(tag.svg(tag.path(d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2"), class: "w-5 h-5 text-pink-600", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24"), class: icon_tile)
-              concat(tag.div(class: "flex-1 min-w-0") do
-                concat tag.div("Copy the email addresses", class: "font-medium text-gray-900", data: { copy_text_target: "label" })
-                concat tag.div(copy_note, class: "text-xs text-gray-500")
-              end)
-            end)
-          end)
-        },
-        footer: capture { render("shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }) } %>
+  <p class="text-xs text-gray-500 mt-1.5">Newest first. Addresses are partly hidden: these followers are for use on CocoScout. Someone who has stopped following, or whose address bounced, is no longer listed.</p>
 <% end %>
