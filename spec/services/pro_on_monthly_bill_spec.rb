@@ -69,6 +69,52 @@ RSpec.describe "Pro on the monthly bill", type: :request do
     end
   end
 
+  # Tim, 2026-12-06: an organization on the monthly bill saw nothing on
+  # Billing but a red row when its payment failed.
+  describe "a monthly bill whose payment failed" do
+    let!(:bill) do
+      BillingInvoice.create!(organization: org, stripe_invoice_id: "in_failed", kind: "usage", status: "open", number: "SG-0001",
+                             amount_due_cents: 1_740, amount_remaining_cents: 1_740, hosted_invoice_url: "https://pay.example/in_failed",
+                             period_start: Time.zone.local(2026, 11, 13), period_end: Time.zone.local(2026, 11, 30),
+                             failed_at: Time.zone.local(2026, 12, 5, 4), next_payment_attempt_at: Time.zone.local(2026, 12, 8, 4))
+    end
+
+    def billing_page
+      sign_in
+      get section_manage_organization_path(org, section: "billing")
+      response.body
+    end
+
+    it "says so at the top of Billing, with the amount, the next try, and where to pay" do
+      travel_to Time.zone.local(2026, 12, 6, 10) do
+        org.update!(pro_monthly_from: Time.zone.local(2026, 11, 13))
+        page = billing_page
+        expect(page).to include("Payment failed", "$17.40", "(bill SG-0001) didn&#39;t go through.",
+                                "It will be tried again on December 8.", "You can also pay it now.", "Pay this bill", "https://pay.example/in_failed")
+        expect(page).not_to include("to keep Pro")
+        expect(page).not_to match(/stripe/i)
+      end
+    end
+
+    it "promises no next try when none is scheduled" do
+      travel_to Time.zone.local(2026, 12, 9, 10) do
+        page = billing_page
+        expect(page).to include("didn&#39;t go through. Please pay it now.")
+        expect(page).not_to include("It will be tried again")
+      end
+    end
+
+    it "says nothing while another payment is on its way, or once the bill is paid" do
+      travel_to Time.zone.local(2026, 12, 6, 10) do
+        bill.update!(payment_status: "processing")
+        expect(billing_page).not_to include("Pay this bill")
+        bill.update!(payment_status: nil, status: "paid")
+        get section_manage_organization_path(org, section: "billing")
+        expect(response.body).not_to include("Pay this bill")
+      end
+    end
+  end
+
   it "starts monthly Pro from checkout by saving the card or bank, never a second subscription" do
     org.update!(staffing_subscription_id: nil)
     sign_in

@@ -17,7 +17,26 @@
   ]
 %>
 
-<% if organization.subscription_status == "past_due" %>
+<%# A bill whose payment failed (Tim, 2026-12-06): an organization on the one
+    monthly bill has no subscription status of its own, so the line below
+    never showed for it. One notice per unpaid bill, saying only what is true
+    of that bill: the next try when one is scheduled, and where to pay it. %>
+<% unpaid_bills = organization.billing_invoices.order(:id).select(&:to_pay_after_failure?) %>
+<% unpaid_bills.each do |bill| %>
+  <%
+    next_try = bill.status == "open" && bill.next_payment_attempt_at&.future? ? bill.next_payment_attempt_at : nil
+    pay_url = bill.hosted_invoice_url.presence
+    owed_cents = bill.amount_remaining_cents.positive? ? bill.amount_remaining_cents : bill.amount_due_cents
+    words = [ "The payment for ", tag.strong(bill.title), (bill.number.present? ? " (bill #{bill.number})" : ""), " didn't go through." ]
+    words << " It will be tried again on #{next_try.strftime('%B %-d')}." if next_try
+    words << (next_try ? " You can also pay it now." : " Please pay it now.") if pay_url
+  %>
+  <%= render "shared/alert_panel", eyebrow: "Payment failed", headline: number_to_currency(owed_cents / 100.0),
+        body: safe_join(words), tone: :amber,
+        actions: pay_url ? [ { text: "Pay this bill", path: pay_url, target: "_blank", rel: "noopener" } ] : [] %>
+<% end %>
+
+<% if unpaid_bills.empty? && organization.subscription_status == "past_due" %>
   <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
     Your last payment didn't go through. Please update your payment method to keep Pro.
   </div>

@@ -205,4 +205,12 @@ class BillingInvoice < ApplicationRecord
   def failed?
     status == "uncollectible" || (status == "open" && failed_at.present?)
   end
+
+  # A payment failed and no other one is on its way, so the organization
+  # still has this bill to pay. A bank debit tried after the failure keeps
+  # failed_at while it is processing; telling the organization to pay then
+  # would have it pay twice.
+  def to_pay_after_failure?
+    failed? && payment_status != "processing"
+  end
 end
