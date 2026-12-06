@@ -5,7 +5,9 @@
 <%
   senders = @contracts.map { |contract| contract.organization.name }.uniq
   welcome_description = if senders.any?
-    "<p>#{h senders.to_sentence} #{senders.one? ? 'has' : 'have'} a contract with you on CocoScout. This organization, #{h @organization.name}, was made for you, so the contract, its dates, its ticket sales, and what it pays are all in one place.</p>"
+    (@contracts.one? ?
+      "<p>#{h senders.to_sentence} has a contract with you on CocoScout. This organization, #{h @organization.name}, was made for you, so the contract, its dates, its ticket sales, and what it pays are all in one place.</p>" :
+      "<p>#{h senders.to_sentence} #{senders.one? ? 'has' : 'have'} #{@contracts.size} contracts with you on CocoScout. This organization, #{h @organization.name}, was made for you, so the contracts, their dates, their ticket sales, and what they pay are all in one place.</p>")
   else
     "<p>This organization, #{h @organization.name}, was made for you, so your contracts, their dates, their ticket sales, and what they pay are all in one place.</p>"
   end
