@@ -14,6 +14,13 @@ class FollowCheckout
     production ? MailingList.for_checkout(production) : [ MailingList.main_for!(organization) ]
   end
 
+  # Whether an organization's checkout shows boxes at all.
+  def self.shown?(organization)
+    return false if organization.nil? || !organization.on_paid_plan?
+
+    TicketingProfile.find_by(organization: organization)&.follow_at_checkout == true
+  end
+
   def self.ticked_by_default?(organization)
     TicketingProfile.find_by(organization: organization)&.follow_boxes_ticked != false
   end

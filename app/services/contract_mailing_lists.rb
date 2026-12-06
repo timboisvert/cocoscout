@@ -1,0 +1,256 @@
+# frozen_string_literal: true
+
+# The mailing list a contract makes (Newsletters, step 1; Tim, 2026-12-06:
+# "automatically have a mailing list", "part of the contract", "by default
+# it's on").
+#
+# An organization that sells a contractor's tickets on CocoScout keeps one
+# list for that contractor (MailingList#contractor). A live contract with
+# the switch on (contracts.offers_mailing_list) makes that list if there
+# isn't one, and its box joins the checkout of the contract's production
+# (MailingList.for_checkout). Two switches decide whether the box shows,
+# and both must be on:
+#
+#   the seller's      per contract, on the Tickets step and afterwards with
+#                     no amendment (the production's Checkout boxes)
+#   the contractor's  on the list itself (mailing_lists.contractor_offers),
+#                     for everything that organization sells for them
+#
+# Either side can change the box's words; the other is notified, and both
+# pages say who changed them and when. Switching anything off removes
+# nobody from a list.
+#
+# Notices are notifications, never emails (Tim: fewer emails, more
+# notifications), written in FollowerTemplates.
+class ContractMailingLists
+  # Followers on the list at which the contractor's side is notified, once each.
+  MILESTONES = [ 1, 25, 100, 250, 500, 1000 ].freeze
+  WORDS_LIMIT = 80
+  CATEGORY = "followers"
+
+  class << self
+    # Whether a contract puts its contractor's box on checkout: live, sold
+    # on CocoScout, and its own switch on.
+    def offering?(contract)
+      contract.status_active? && contract.offers_mailing_list && contract.contractor_id.present? &&
+        contract.production_id.present? && contract.tickets_answer.cocoscout?
+    end
+
+    # The organization's list for a contractor: the oldest one still in use.
+    def list_for(organization, contractor_id)
+      return nil if organization.nil? || contractor_id.nil?
+
+      organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contractor_id).order(:id).first
+    end
+
+    # Why a contract makes no list, or nil when it does (the pass's dry run
+    # reads this too).
+    def left_alone_because(contract)
+      return "The contract isn't live." unless contract.status_active?
+      return "The contract has no contractor or no production." if contract.contractor_id.nil? || contract.production_id.nil?
+      return "Tickets aren't sold on CocoScout under this contract, so there is no CocoScout checkout." unless contract.tickets_answer.cocoscout?
+      return "The switch is off on the contract." unless contract.offers_mailing_list
+      return "#{contract.organization.name} archived its list for #{contract.contractor.name}." if archived_only?(contract)
+
+      nil
+    end
+
+    # A contract took effect, or its switch or its tickets changed: its
+    # contractor's list exists from here on, and the contractor's side is
+    # notified the first time the box is on a checkout. Safe to call again.
+    def ensure!(contract)
+      return nil if left_alone_because(contract)
+
+      organization = contract.organization
+      list = list_for(organization, contract.contractor_id) ||
+             organization.mailing_lists.create!(kind: "group", contractor: contract.contractor, name: contract.contractor.name,
+                                                shared_with_contractor: true)
+      announce!(list)
+      list
+    end
+
+    # The first time the box is really on a checkout, the contractor's side
+    # is notified, once. Nothing is said while the seller's checkout shows no
+    # boxes at all, or while either switch is off.
+    def announce!(list)
+      return unless list&.for_contractor? && list.box_notified_at.nil? && list.contractor_offers
+      return unless FollowCheckout.shown?(list.organization) && offered_anywhere?(list)
+
+      list.update_columns(box_notified_at: Time.current)
+      notify_contractor_side(list, "mailing_list_offered")
+    end
+
+    # The seller switched its checkout's boxes on (Mailing list settings):
+    # every contractor's box that was waiting is announced.
+    def announce_waiting!(organization)
+      organization.mailing_lists.active.where(kind: "group", source_list_id: nil, box_notified_at: nil).where.not(contractor_id: nil)
+                  .find_each { |list| announce!(list) }
+    end
+
+    # Whether any live contract offers the list right now.
+    def offered_anywhere?(list)
+      Contract.where(organization_id: list.organization_id, contractor_id: list.contractor_id, status: "active", offers_mailing_list: true)
+              .where.not(production_id: nil).any? { |contract| contract.tickets_answer.cocoscout? }
+    end
+
+    # What the box says for a contract, before or after its list exists
+    # (the Tickets step shows it on a draft).
+    def box_words_for(contract)
+      list_for(contract.organization, contract.contractor_id)&.box_words ||
+        "Send me news from #{contract.contractor&.name.presence || contract.contractor_name.presence || 'the contractor'}"
+    end
+
+    # ---- Who is on the other side ---------------------------------------
+
+    # The contractor's own organizations: the ones a contract with this
+    # contractor is connected to.
+    def contractor_organizations(list)
+      return [] unless list&.for_contractor?
+
+      ContractConnection.connected.where(organization_id: list.organization_id)
+                        .where(contract_id: Contract.where(contractor_id: list.contractor_id).select(:id))
+                        .includes(:linked_organization).order(:answered_at).map(&:linked_organization).compact.uniq
+    end
+
+    # The one the box names: the most recently connected.
+    def contractor_organization(list)
+      contractor_organizations(list).last
+    end
+
+    # ---- The words --------------------------------------------------------
+
+    # What a box may say: one line of plain words, with no link in it.
+    def words_problem(words)
+      words = words.to_s.squish
+      return "Keep the words to #{WORDS_LIMIT} characters or fewer." if words.length > WORDS_LIMIT
+      return "The words can't hold a link." if words.match?(%r{https?:|www\.|\S\.(com|org|net|co|io)\b}i)
+
+      nil
+    end
+
+    # Either side changes the words on a contractor's box. Blank goes back
+    # to the usual words. The other side is notified. organization: the one
+    # the person changing them is acting for.
+    def change_words!(list, words, by:, organization:)
+      words = words.to_s.squish
+      words = "" if words == list.usual_words
+      return list if words == list.checkout_words.to_s
+
+      list.update!(checkout_words: words.presence, words_changed_at: Time.current, words_changed_by: by,
+                   words_changed_by_organization: organization)
+      extra = { changer_name: organization&.name.to_s }
+      if organization && organization.id == list.organization_id
+        notify_contractor_side(list, "mailing_list_words_changed", extra)
+      else
+        notify_seller(list, "mailing_list_words_changed", extra)
+      end
+      list
+    end
+
+    # ---- The switches -----------------------------------------------------
+
+    # The contractor's own switch, for everything this organization sells
+    # for them. The seller is notified.
+    def set_contractor_offers!(list, on)
+      on = on ? true : false
+      return list if list.contractor_offers == on
+
+      list.update!(contractor_offers: on)
+      notify_seller(list, on ? "mailing_list_contractor_on" : "mailing_list_contractor_off")
+      announce!(list) if on
+      list
+    end
+
+    # The seller's switch for one production: every live contract it has
+    # with that contractor for it. The contractor's side is notified.
+    def set_offered!(list, production, on)
+      on = on ? true : false
+      contracts = Contract.where(organization_id: list.organization_id, production_id: production.id,
+                                 contractor_id: list.contractor_id, status: "active").where.not(offers_mailing_list: on).to_a
+      return list if contracts.empty?
+
+      announced = list.box_notified_at.present?
+      contracts.each { |contract| contract.update!(offers_mailing_list: on) }
+      # A box that has never been announced is announced by the contract's
+      # own hook; one notice, not two.
+      notify_contractor_side(list, on ? "mailing_list_seller_on" : "mailing_list_seller_off", production_name: production.name) if announced
+      list
+    end
+
+    # ---- Followers reached -------------------------------------------------
+
+    # Someone joined a contractor's list: the contractor's side is notified
+    # at the first follower and at each milestone, once each.
+    def after_join(list)
+      return unless list&.for_contractor? && list.source_list_id.nil? && !list.archived?
+
+      count = list.followers.emailable.count
+      reached = MILESTONES.select { |milestone| milestone <= count }.max
+      return if reached.nil? || reached <= list.milestone_notified
+
+      list.update_columns(milestone_notified: reached)
+      if reached == 1
+        notify_contractor_side(list, "mailing_list_first_follower")
+      else
+        notify_contractor_side(list, "mailing_list_milestone", follower_count: ActiveSupport::NumberHelper.number_to_delimited(reached))
+      end
+    rescue StandardError => e
+      # A notice that can't be sent never fails someone joining a list.
+      Rails.logger.error("[ContractMailingLists] after_join #{list&.id}: #{e.class}: #{e.message}")
+      nil
+    end
+
+    # The milestone a list already stands at, for lists that had followers
+    # before milestones were counted (the pass).
+    def milestone_reached(count)
+      MILESTONES.select { |milestone| milestone <= count }.max || 0
+    end
+
+    private
+
+    def archived_only?(contract)
+      scope = contract.organization.mailing_lists.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
+      scope.where.not(archived_at: nil).exists? && !scope.active.exists?
+    end
+
+    # Owners and managers of each organization the contractor runs; with no
+    # organization connected, the contractor.
+    def notify_contractor_side(list, key, extra = {})
+      routes = Rails.application.routes.url_helpers
+      theirs = contractor_organizations(list)
+      if theirs.any?
+        theirs.each do |organization|
+          runs(organization).each { |user| deliver(user, key, list, extra, path: routes.manage_shared_followers_path, organization: organization) }
+        end
+      elsif (user = list.contractor.person&.user)
+        deliver(user, key, list, extra, path: routes.my_followers_path, organization: nil)
+      end
+    end
+
+    def notify_seller(list, key, extra = {})
+      path = Rails.application.routes.url_helpers.manage_mailing_list_path(list)
+      runs(list.organization).each { |user| deliver(user, key, list, extra, path: path, organization: list.organization) }
+    end
+
+    def runs(organization)
+      ([ organization.owner ] + User.where(id: organization.organization_roles.where(company_role: "manager").select(:user_id)).to_a).compact.uniq
+    end
+
+    def deliver(user, key, list, extra, path:, organization:)
+      Notifier.deliver(user: user, category: CATEGORY, kind: key, template_key: key, variables: variables(list).merge(extra),
+                       path: path, organization: organization, subject: list)
+    rescue StandardError => e
+      Rails.logger.error("[ContractMailingLists] #{key} to user #{user&.id}: #{e.class}: #{e.message}")
+      nil
+    end
+
+    def variables(list)
+      contractor = list.contractor_display_name.to_s
+      seller = list.organization.name
+      { organization_name: seller, organization_possessive: possessive(seller), contractor_name: contractor,
+        contractor_possessive: possessive(contractor), box_words: list.box_words, production_name: "", follower_count: "", changer_name: "" }
+    end
+
+    def possessive(name) = name.to_s.end_with?("s") ? "#{name}'" : "#{name}'s"
+  end
+end

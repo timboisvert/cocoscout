@@ -894,6 +894,8 @@ module Manage
       if answer.cocoscout?
         shares = params[:shares_ticket_sales] != "0"
         staged = shares == @contract.shares_ticket_sales ? staged.except("shares_ticket_sales") : staged.merge("shares_ticket_sales" => shares)
+        offers = params[:offers_mailing_list] != "0"
+        staged = offers == @contract.offers_mailing_list ? staged.except("offers_mailing_list") : staged.merge("offers_mailing_list" => offers)
       end
       @contract.update_amend_data(staged)
       redirect_to amend_payments_manage_contract_path(@contract)
@@ -1069,9 +1071,11 @@ module Manage
       # step), compared against the contract's current values for the summary.
       @ticketing_changed = (@amend_data.key?("ticketing") && @amend_data["ticketing"] != @contract.draft_ticketing) ||
                            (@amend_data.key?("shares_ticket_sales") && @amend_data["shares_ticket_sales"] != @contract.shares_ticket_sales) ||
+                           (@amend_data.key?("offers_mailing_list") && @amend_data["offers_mailing_list"] != @contract.offers_mailing_list) ||
                            staged_tickets_answer.answer != @contract.tickets_answer.answer
       @tickets_answer = staged_tickets_answer
       @tickets_shares = @amend_data.key?("shares_ticket_sales") ? @amend_data["shares_ticket_sales"] : @contract.shares_ticket_sales
+      @tickets_offers_list = @amend_data.key?("offers_mailing_list") ? @amend_data["offers_mailing_list"] : @contract.offers_mailing_list
       @deal_problem = @contract.deal_tickets_problem(config: staged_amend_payment_config,
                                                      structure: @amend_data["payment_structure"].presence || @contract.draft_payment_structure,
                                                      who: @tickets_answer.who_sells)
@@ -1472,6 +1476,10 @@ module Manage
       @shares_ticket_sales = if params.key?(:shares_ticket_sales) then params[:shares_ticket_sales] != "0"
       elsif staged.key?("shares_ticket_sales") then staged["shares_ticket_sales"]
       else @contract.shares_ticket_sales
+      end
+      @offers_mailing_list = if params.key?(:offers_mailing_list) then params[:offers_mailing_list] != "0"
+      elsif staged.key?("offers_mailing_list") then staged["offers_mailing_list"]
+      else @contract.offers_mailing_list
       end
       @tiers_required = Current.organization.contracts_require_tickets?
       @contract_comps_words = ContractTicketsAnswer.contract_comps_words(Current.organization)

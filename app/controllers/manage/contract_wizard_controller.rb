@@ -280,6 +280,8 @@ module Manage
       # Whether the people on the contract see how tickets are selling: only
       # a question while there are sales on CocoScout to see.
       @contract.shares_ticket_sales = params[:shares_ticket_sales] != "0" if answer.cocoscout?
+      # Whether its checkout offers the contractor's mailing list (on to start).
+      @contract.offers_mailing_list = params[:offers_mailing_list] != "0" if answer.cocoscout?
       @contract.save!
       @contract.update_column(:wizard_step, [ 4, @contract.wizard_step ].max)
       redirect_to manage_payments_contract_wizard_path(@contract)
@@ -746,6 +748,7 @@ module Manage
       @tickets = answer || @contract.tickets_answer
       @tickets = suggested_tickets_answer unless @tickets.answered? || answer
       @shares_ticket_sales = params.key?(:shares_ticket_sales) ? params[:shares_ticket_sales] != "0" : @contract.shares_ticket_sales
+      @offers_mailing_list = params.key?(:offers_mailing_list) ? params[:offers_mailing_list] != "0" : @contract.offers_mailing_list
       @tiers_required = organization.contracts_require_tickets?
       @contract_comps_words = contract_comps_words
     end

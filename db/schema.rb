@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_200100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1132,6 +1132,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
     t.datetime "connect_offer_dismissed_at"
     t.datetime "connect_told_at"
     t.bigint "connect_told_by_id"
+    t.boolean "offers_mailing_list", default: true, null: false
     t.index ["contract_template_id"], name: "index_contracts_on_contract_template_id"
     t.index ["contractor_id"], name: "index_contracts_on_contractor_id"
     t.index ["organization_id", "status"], name: "index_contracts_on_organization_id_and_status"
@@ -1929,10 +1930,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
     t.bigint "contractor_id"
     t.boolean "shared_with_contractor", default: true, null: false
     t.bigint "source_list_id"
+    t.boolean "contractor_offers", default: true, null: false
+    t.datetime "words_changed_at"
+    t.bigint "words_changed_by_id"
+    t.bigint "words_changed_by_organization_id"
+    t.datetime "box_notified_at"
+    t.integer "milestone_notified", default: 0, null: false
     t.index ["contractor_id"], name: "index_mailing_lists_on_contractor_id"
     t.index ["organization_id"], name: "index_mailing_lists_on_organization_id"
     t.index ["organization_id"], name: "index_mailing_lists_one_main_per_org", unique: true, where: "((kind)::text = 'main'::text)"
     t.index ["source_list_id"], name: "index_mailing_lists_on_source_list_id"
+    t.index ["words_changed_by_id"], name: "index_mailing_lists_on_words_changed_by_id"
+    t.index ["words_changed_by_organization_id"], name: "index_mailing_lists_on_words_changed_by_organization_id"
   end
 
   create_table "message_poll_options", force: :cascade do |t|
@@ -5623,6 +5632,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
   add_foreign_key "mailing_lists", "contractors", on_delete: :nullify
   add_foreign_key "mailing_lists", "mailing_lists", column: "source_list_id", on_delete: :nullify
   add_foreign_key "mailing_lists", "organizations"
+  add_foreign_key "mailing_lists", "organizations", column: "words_changed_by_organization_id"
+  add_foreign_key "mailing_lists", "users", column: "words_changed_by_id"
   add_foreign_key "message_poll_options", "message_polls"
   add_foreign_key "message_poll_votes", "message_poll_options"
   add_foreign_key "message_poll_votes", "users"

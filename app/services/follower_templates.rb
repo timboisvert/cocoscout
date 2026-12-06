@@ -7,6 +7,17 @@
 # emails are their own words. Seeded as ContentTemplates (the PlatformTemplates
 # pattern); variables are escaped by the caller.
 class FollowerTemplates
+  CONTRACT_LIST_VARIABLES = [
+    { "name" => "organization_name", "description" => "The organization that sells the tickets" },
+    { "name" => "organization_possessive", "description" => "e.g. Stars & Garters'" },
+    { "name" => "contractor_name", "description" => "The contractor, by its own organization's name when it has one" },
+    { "name" => "contractor_possessive", "description" => "e.g. The Holly Problem's" },
+    { "name" => "box_words", "description" => "What the box says at checkout" },
+    { "name" => "production_name", "description" => "The production, when the notice is about one" },
+    { "name" => "follower_count", "description" => "e.g. 100" },
+    { "name" => "changer_name", "description" => "The organization whose person changed the words" }
+  ].freeze
+
   TEMPLATES = [
     { key: "follower_email_footer", name: "Follower email: why they got it", channel: "email",
       subject: "Why you got this",
@@ -37,7 +48,41 @@ class FollowerTemplates
       body: "<p>Hi {{first_name}},</p><p>Here's {{what}}: {{follower_count}}, with where each came from. The spreadsheet is attached.</p>",
       variables: [ { "name" => "first_name", "description" => "Their first name" },
                    { "name" => "what", "description" => "e.g. everyone in My Followers, or Dan Feltey's shows" },
-                   { "name" => "follower_count", "description" => "e.g. 1,046 followers" } ] }
+                   { "name" => "follower_count", "description" => "e.g. 1,046 followers" } ] },
+    # A contract's mailing list (ContractMailingLists; Newsletters, step 1):
+    # notifications, never emails. The subject is the notification's line.
+    { key: "mailing_list_offered", name: "A contractor's mailing list is offered at checkout (to the contractor's side)", channel: "message",
+      subject: "{{organization_name}} now offers your mailing list when it sells your tickets.",
+      body: %(<p>Buyers can tick "{{box_words}}". You can see the box, change its words, or switch it off in Newsletters.</p>),
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_first_follower", name: "A contractor's list has its first follower (to the contractor's side)", channel: "message",
+      subject: "{{contractor_name}} has a first follower through {{organization_name}}.",
+      body: "<p>Someone was added to {{contractor_possessive}} mailing list at {{organization_name}}.</p>",
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_milestone", name: "A contractor's list reached a milestone (to the contractor's side)", channel: "message",
+      subject: "{{follower_count}} people follow {{contractor_name}} through {{organization_name}}.",
+      body: "<p>{{follower_count}} people are on {{contractor_possessive}} mailing list at {{organization_name}}.</p>",
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_words_changed", name: "The words on a contractor's checkout box changed (to the other side)", channel: "message",
+      subject: %({{changer_name}} changed the words on {{contractor_possessive}} box at {{organization_possessive}} checkout. It now says "{{box_words}}".),
+      body: %(<p>The box for {{contractor_possessive}} mailing list at {{organization_possessive}} checkout now says "{{box_words}}".</p>),
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_contractor_off", name: "A contractor stopped offering its mailing list (to the organization selling)", channel: "message",
+      subject: "{{contractor_name}} stopped offering its mailing list at your checkout. Nothing else changed.",
+      body: "<p>The box for {{contractor_possessive}} mailing list is off your checkout. The people already on the list stay on it.</p>",
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_contractor_on", name: "A contractor is offering its mailing list again (to the organization selling)", channel: "message",
+      subject: "{{contractor_name}} is offering its mailing list at your checkout again.",
+      body: "<p>The box for {{contractor_possessive}} mailing list is back on your checkout.</p>",
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_seller_off", name: "An organization stopped offering a contractor's mailing list (to the contractor's side)", channel: "message",
+      subject: "{{organization_name}} stopped offering your mailing list at its checkout for {{production_name}}. Your followers stay.",
+      body: "<p>The box for {{contractor_possessive}} mailing list is off {{organization_possessive}} checkout for {{production_name}}.</p>",
+      variables: CONTRACT_LIST_VARIABLES },
+    { key: "mailing_list_seller_on", name: "An organization is offering a contractor's mailing list again (to the contractor's side)", channel: "message",
+      subject: "{{organization_name}} is offering your mailing list at its checkout for {{production_name}} again.",
+      body: "<p>The box for {{contractor_possessive}} mailing list is back on {{organization_possessive}} checkout for {{production_name}}.</p>",
+      variables: CONTRACT_LIST_VARIABLES }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)

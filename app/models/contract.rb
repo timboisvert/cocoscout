@@ -22,6 +22,9 @@ class Contract < ApplicationRecord
   # connect, when they run an organization of their own (ContractConnections.offer!).
   after_commit :offer_to_connect, if: -> { saved_change_to_status? && status_active? }
   after_commit :place_with_contractor, if: -> { saved_change_to_signing_state? && signing_out_for_signature? }
+  # A live contract sold on CocoScout offers its contractor's mailing list at
+  # checkout: the list is made here if there isn't one (ContractMailingLists).
+  after_commit :offer_mailing_list, if: -> { status_active? && (saved_change_to_status? || saved_change_to_offers_mailing_list? || saved_change_to_draft_data?) }
   has_many :ticket_listings, dependent: :nullify
   # A contract is FOR one production (the real-world show). A production can be the
   # subject of many contracts over time — see Production#contracts.
@@ -1225,6 +1228,7 @@ class Contract < ApplicationRecord
     update_draft_step(:payment_config, amend["payment_config"]) if amend.key?("payment_config")
     update_draft_step(:ticketing, amend["ticketing"]) if amend.key?("ticketing")
     update!(shares_ticket_sales: amend["shares_ticket_sales"]) if amend.key?("shares_ticket_sales")
+    update!(offers_mailing_list: amend["offers_mailing_list"]) if amend.key?("offers_mailing_list")
     if amend.key?("services")
       # The shifts the manager agreed come off with the services they were
       # for (ContractServiceStaffImpact), read before the services change.
@@ -2616,6 +2620,12 @@ class Contract < ApplicationRecord
     ContractLanding.arrive!(self) || ContractConnections.offer!(self)
   rescue StandardError => e
     Rails.logger.error("[Contract] #{id} offer to connect: #{e.class}: #{e.message}")
+  end
+
+  def offer_mailing_list
+    ContractMailingLists.ensure!(self)
+  rescue StandardError => e
+    Rails.logger.error("[Contract] #{id} offer mailing list: #{e.class}: #{e.message}")
   end
 
   private

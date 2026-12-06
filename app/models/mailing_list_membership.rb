@@ -11,6 +11,9 @@ class MailingListMembership < ApplicationRecord
   # Someone joined a list that is shared through a contract: the Pro
   # organizations it's shared with get them too (SharedFollowers).
   after_create_commit { SharedFollowersSyncJob.perform_later(mailing_list_id) if mailing_list&.shared? }
+  # A contractor's list reached its first follower or a milestone: the
+  # contractor's side is notified (ContractMailingLists).
+  after_create_commit { ContractMailingLists.after_join(mailing_list) if mailing_list&.for_contractor? }
   # The organization's servers hear about new followers (Webhooks, the API).
   after_create_commit do
     Webhooks.safely("follower.added") do

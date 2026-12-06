@@ -202,6 +202,13 @@
           <%= who %> <%= @contract.shares_ticket_sales? ? "can see how tickets are selling." : "can't see how tickets are selling." %>
           Comps for the people on this contract: <%= @contract_comps_words %>.
         </p>
+        <p class="mt-2 text-sm text-gray-700">
+          <% if @contract.offers_mailing_list? %>
+            Mailing list: offered at checkout as "<%= ContractMailingLists.box_words_for(@contract) %>".
+          <% else %>
+            Mailing list: not offered at checkout.
+          <% end %>
+        </p>
       <% end %>
     </div>
 
