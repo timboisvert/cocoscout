@@ -131,21 +131,28 @@
         <div class="bg-white border border-gray-200 rounded-xl px-5 py-4 lg:sticky lg:top-4">
           <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Moving</p>
           <% moving = @dests.select(&:moves?).reject(&:linked_to) %>
+          <%# Only a new end time: saved by the button, with no more steps. %>
+          <% new_end = moving.empty? ? @dests.find(&:ends_only?) : nil %>
           <% if moving.one? %>
             <p class="mt-1 text-sm text-gray-500 line-through"><%= date_change_time(moving.first.was_starts) %></p>
             <p class="text-lg font-semibold text-gray-900"><%= date_change_time(moving.first.now_starts) %></p>
           <% elsif moving.any? %>
             <p class="mt-1 text-lg font-semibold text-gray-900"><%= pluralize(moving.size, "date") %></p>
+          <% elsif new_end %>
+            <p class="mt-1 text-sm text-gray-500 line-through">Ends <%= new_end.was_ends.to_date == new_end.was_starts.to_date ? new_end.was_ends.strftime("%-l:%M %p") : date_change_time(new_end.was_ends) %></p>
+            <p class="text-lg font-semibold text-gray-900">Ends <%= new_end.now_ends.to_date == new_end.now_starts.to_date ? new_end.now_ends.strftime("%-l:%M %p") : date_change_time(new_end.now_ends) %></p>
           <% else %>
             <p class="mt-1 text-sm text-gray-600">Nothing moves yet.</p>
           <% end %>
-          <% if moving.empty? && series %>
+          <% if new_end %>
+            <p class="mt-2 text-sm text-gray-600">Only the end time changes. The date starts when and where it did, so nothing on it moves and nobody is notified.</p>
+          <% elsif moving.empty? && series %>
             <p class="mt-2 text-sm text-gray-600">Each room is booked at the new time, so every date stays where it is. Choose another day or time, or another time for a date below.</p>
           <% else %>
           <p class="mt-2 text-sm text-gray-600">The same <%= moving.size > 1 ? "dates move" : "date moves" %><% if moving.size > 1 %>, each with everything on it<% elsif facts && !facts.empty? %>: <%= [ (facts.tickets.positive? ? pluralize(facts.tickets, "ticket") : nil), (facts.cast.positive? ? "#{facts.cast} cast" : nil), (facts.shifts.positive? ? pluralize(facts.shifts, "shift") : nil), (facts.signups.positive? ? pluralize(facts.signups, "sign-up") : nil) ].compact.to_sentence %> go with <%= moving.size > 1 ? "them" : "it" %><% end %>. Next, you'll choose who is notified and what happens to anything that clashes.</p>
           <% end %>
           <div class="mt-4 hidden sm:flex flex-col gap-2">
-            <%= render "shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit, name: "commit", value: "continue", data: { turbo_action: "advance" }, classes: "w-full" %>
+            <%= render "shared/button", text: (new_end ? "Save the new end time" : "Continue"), variant: "primary", size: "medium", type: :submit, name: "commit", value: "continue", data: { turbo_action: "advance" }, classes: "w-full" %>
             <%= link_to manage_new_date_change_path(@production, show, kind: "move") do %>
               <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "w-full" %>
             <% end %>
@@ -158,7 +165,7 @@
       <%= link_to manage_new_date_change_path(@production, show, kind: "move"), class: "flex-1" do %>
         <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "w-full" %>
       <% end %>
-      <%= render "shared/button", text: "Continue", variant: "primary", size: "medium", type: :submit, name: "commit", value: "continue", data: { turbo_action: "advance" }, classes: "flex-[2] w-full" %>
+      <%= render "shared/button", text: (new_end ? "Save the new end time" : "Continue"), variant: "primary", size: "medium", type: :submit, name: "commit", value: "continue", data: { turbo_action: "advance" }, classes: "flex-[2] w-full" %>
     </div>
   <% end %>
 </div>

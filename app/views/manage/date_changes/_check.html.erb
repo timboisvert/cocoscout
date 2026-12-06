@@ -3,7 +3,9 @@
   the staff. Locals: change, dests, plan
 %>
 <%
-  moving = dests.select(&:moves?).reject(&:linked_to)
+  # A date that only ends at a new time is checked too: a later end can run
+  # into the next booking in the room.
+  moving = dests.select { |d| d.moves? || d.ends_only? }.reject(&:linked_to)
 %>
 <% if moving.empty? %>
   <p class="text-sm text-gray-600">Choose a new date, time, or place, and CocoScout checks it here.</p>
