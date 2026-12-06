@@ -25,6 +25,12 @@ module Manage
         .flat_map(&:course_offerings)
         .sort_by(&:created_at)
         .reverse
+      # Courses another organization runs with this one under a contract
+      # (CoursesWithYou; Tim, 2026-12-06): the page itself until there is a
+      # course of its own, a section at the top of this one after.
+      @courses_with_you = CoursesWithYou.contracts_for(Current.user, Current.organization).includes(:organization, :production).order(created_at: :desc).to_a
+      return redirect_to(manage_courses_with_you_path) if all_offerings.empty? && @courses_with_you.any?
+
       # Archived runs are hidden from the main list (collapsed section at the bottom).
       @archived_offerings = all_offerings.select(&:archived?)
       @course_offerings = all_offerings - @archived_offerings

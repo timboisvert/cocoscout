@@ -2104,6 +2104,10 @@ Rails.application.routes.draw do
     get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
     # One of them, on a page of its own (Tim, 2026-12-05).
     get    "/contracts-with-you/:id",                         to: "contracts_with_you#show",        as: "contract_with_you"
+    # The courses another organization runs with this one under a contract
+    # (CoursesWithYou; Tim, 2026-12-06), and one run of one.
+    get    "/courses-with-you",                               to: "courses_with_you#index",         as: "courses_with_you"
+    get    "/courses-with-you/:id",                           to: "courses_with_you#show",          as: "course_with_you"
     get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
     # The first visit to an organization made for a contractor (ContractLanding).
     get    "/welcome",                                        to: "welcome#show",                   as: "welcome"

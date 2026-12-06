@@ -35,6 +35,11 @@
               { text: "Course settings", path: manage_course_settings_path } ] if Current.user&.manager?)
         ] %>
 
+  <%# Courses another organization runs with this one, under a contract. %>
+  <% Array(@courses_with_you).each do |contract| %>
+    <%= render "manage/courses_with_you/card", contract: contract, runs: CoursesWithYou.runs(contract) %>
+  <% end %>
+
   <div class="border-t border-gray-200 pt-6 mt-2">
 <% if @course_offerings.any? %>
   <%# Payouts overview %>

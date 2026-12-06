@@ -72,8 +72,20 @@ RSpec.describe "Open sections", type: :request do
     before { sign_in(owner) }
 
     it "has no More tools: every section is in the main list" do
+      # Sign-ups and Courses sit by use too (Tim, 2026-12-06): this
+      # organization has one of each.
+      production = create(:production, organization: organization)
+      create(:sign_up_form, production: production)
+      create(:course_offering, production: create(:production, organization: organization, production_type: "course"))
+
       get manage_path
       expect(response.body).not_to include("More tools")
+      expect(response.body).to include("Ticketing")
+    end
+
+    it "keeps Sign-ups and Courses under More tools until it has one of each" do
+      get manage_path
+      expect(response.body).to include("More tools")
       expect(response.body).to include("Ticketing")
     end
   end

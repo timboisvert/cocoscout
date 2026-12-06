@@ -128,7 +128,7 @@ module NavigationHelper
       { label: "Sign-ups", path: manage_signups_path, icon: "signups", module: "signups",
         active: %w[signups org_signups sign_up_forms auditions audition_cycles audition_requests audition_sessions sign_up_form_wizard audition_cycle_wizard org_auditions org_forms].include?(controller_name) },
       { label: "Courses", path: manage_course_offerings_path, icon: "courses", module: "courses",
-        active: %w[course_offerings course_offering_wizard].include?(controller_name) },
+        active: %w[course_offerings course_offering_wizard courses_with_you].include?(controller_name) },
       { label: "Documents", path: manage_org_documents_path, icon: "documents", module: "documents",
         active: %w[org_documents documents].include?(controller_name) },
       { label: "Contacts", path: manage_contacts_path, icon: "contacts", module: "contacts",
@@ -188,6 +188,13 @@ module NavigationHelper
     in_main, more = pro_items.partition do |item|
       OpenSections.in_main_list?(Current.organization, item[:feature]) || (item[:feature] == :contracts && own_contracts_here)
     end
+    # Sign-ups and Courses too (Tim, 2026-12-06, on Dan Feltey's: "Why is
+    # this showing up on the left when he's not using it?"): in the main
+    # list once the organization has some of its own, or a contract brought
+    # one; under "More tools" until then, where each still opens.
+    unused = free_items.select { |item| item[:module].in?(%w[signups courses]) && !OpenSections.tool_in_use?(Current.organization, item[:module]) }
+    free_items -= unused
+    more = unused + more
     sections = [ { label: nil, items: free_items + in_main } ]
     sections << { label: "More tools", items: more } if more.any?
     sections

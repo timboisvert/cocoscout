@@ -40,6 +40,8 @@
       left, the production team's headshots on the right the way a casting row
       carries the cast, names on hover. A team-less production says so. %>
   <% type_words = { "in_house" => "First-party", "third_party" => "Contract", "course" => "Course" } %>
+  <%# A production whose dates follow a contract another organization wrote with this one. %>
+  <% followed = ContractConnection.connected.where(linked_production_id: @productions.map(&:id)).includes(:organization).group_by(&:linked_production_id) %>
   <% role_words = { "manager" => "production team manager", "viewer" => "production team viewer" } %>
   <div class="space-y-2">
     <% @productions.each do |production| %>
@@ -49,7 +51,11 @@
         contract_people = @contract_people_by_production[production.id] || []
         next_at = @next_show_by_production[production.id]
         details = []
-        details << type_words[production.production_type] if org_wide
+        if followed[production.id]
+          details << "Follows your contract with #{followed[production.id].map { |connection| connection.organization.name }.uniq.to_sentence}"
+        elsif org_wide
+          details << type_words[production.production_type]
+        end
         details << (next_at ? "Next date #{next_at.strftime('%b %-d')}" : "No upcoming dates")
         team_path = "#{edit_manage_production_path(production)}#tab-3"
       %>

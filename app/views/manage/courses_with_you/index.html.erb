@@ -1,0 +1,20 @@
+<%# What Courses opens as until the organization has courses of its own,
+    when another organization runs one with it under a contract
+    (Manage::CoursesWithYouController). From the controller: @contracts,
+    @runs (by contract id), @own. %>
+<% content_for :title, "Courses" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/section_front_header", section: "Courses", section_path: manage_course_offerings_path, title: "Courses under contract", started: @own,
+        description: "These courses are run by the organization presenting them, under your contract. You can see when each one meets and who has registered here." %>
+  <% @contracts.each do |contract| %>
+    <%= render "manage/courses_with_you/card", contract: contract, runs: @runs.fetch(contract.id) %>
+  <% end %>
+  <% if !@own && Current.organization.manageable_by?(Current.user) %>
+    <div class="mt-6 pt-4 border-t border-gray-200" data-own-courses-way-in>
+      <%= link_to manage_course_wizard_start_path, class: "inline-flex items-center gap-1 text-sm font-medium text-pink-600 hover:text-pink-700" do %>
+        Run a course of your own <%= icon("chevron-right", class: "w-4 h-4") %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

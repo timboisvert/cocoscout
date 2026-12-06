@@ -64,11 +64,30 @@ class ProductionPage
     end
   end
 
+  # A production whose dates follow contracts another organization wrote
+  # with this one says so, and with whom: Thea Anderson's two read
+  # "First-party production", with nothing to show they were connected
+  # (Tim, 2026-12-06: "How do I know that these are linked correctly?").
   def kind_words
     if course? then "Course"
     elsif contract_production? then "Contract production"
+    elsif followed_connections.any? then "Follows your #{'contract'.pluralize(followed_connections.size)} with #{followed_connections.map { |connection| connection.organization.name }.uniq.to_sentence}"
     else "First-party production"
     end
+  end
+
+  # The connected contracts whose dates are in this production
+  # (ContractConnection), for someone who reads those contracts here.
+  def followed_connections
+    @followed_connections ||= ContractConnection.connected.where(linked_production_id: production.id)
+                                                .where(contract_id: ContractToDos.contracts_in(user, organization).select(:id))
+                                                .includes(:organization, :contract).order(:created_at).to_a
+  end
+
+  # The connection of a course another organization runs here under a
+  # contract (CoursesWithYou), which has registrations, not tickets.
+  def course_connection
+    @course_connection ||= followed_connections.find { |connection| CoursesWithYou.course_contract?(connection.contract) }
   end
 
   # --- To do (the heading never says "Needs doing") -----------------------

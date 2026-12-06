@@ -1,0 +1,88 @@
+<%# One run of a course another organization runs with this one
+    (Manage::CoursesWithYouController#show): where registration stands and
+    where people register, when it meets, who has registered, and what the
+    contract pays. Read-only. From the controller: @run, @contract,
+    @students, @payee, @own. %>
+<%
+  offering = @run.offering
+  runner = @contract.organization
+  zone = Time.find_zone(runner.time_zone.presence) || Time.zone
+  card = "bg-white border border-gray-200 rounded-lg overflow-hidden"
+  list = @own ? [ [ "Courses", manage_course_offerings_path ], [ "Courses under contract", manage_courses_with_you_path ] ] : [ [ "Courses", manage_courses_with_you_path ] ]
+  who = @payee ? "you" : (@contract.contractor_name.presence || "the contractor")
+  deal = ContractorPaymentLines.new(@contract, who: who).deal_words
+  spots = offering.spots_remaining
+  # Two runs of one course share its name: the page says which.
+  heading = @run.first_at ? "#{offering.title}, #{@run.first_at.in_time_zone(zone).strftime('%b %-d, %Y')}" : offering.title
+%>
+<% content_for :title, heading %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: list, text: heading, links: [] } %>
+  <div class="space-y-6" data-course-run="<%= offering.id %>">
+    <section class="<%= card %>" data-course-registration>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Registration",
+            intro: "#{runner.name} takes the registrations, under your contract. Prices, registrations, and refunds are theirs." do %>
+        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold <%= offering.accepting_registrations? ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' %>"><%= @run.status_words %></span>
+      <% end %>
+      <div class="grid grid-cols-2 sm:grid-cols-3 divide-x divide-gray-100 border-b border-gray-100">
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">Registered</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= @run.shared ? @run.registered : "Not shared" %></div></div>
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">Places</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= offering.capacity.to_i.positive? ? offering.capacity : "No limit" %><% if @run.shared && spots && offering.accepting_registrations? %> <span class="text-xs font-normal text-gray-500">· <%= spots %> left</span><% end %></div></div>
+        <div class="px-4 py-3 col-span-2 sm:col-span-1 border-t sm:border-t-0 border-gray-100"><div class="text-xs text-gray-500">Price</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= offering.formatted_price %> <span class="text-xs font-normal text-gray-500">per person</span></div></div>
+      </div>
+      <% if offering.accepting_registrations? %>
+        <div class="px-4 py-3">
+          <p class="text-sm text-gray-700 mb-2">People register on this page. Send it to anyone you want in the room.</p>
+          <%= render "shared/copy_url", url: course_shortlink_url(code: offering.short_code) %>
+        </div>
+      <% end %>
+    </section>
+
+    <section class="<%= card %>" data-course-sessions>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: (@run.sessions.one? ? "When it meets" : "Sessions") %>
+      <% if @run.sessions.any? %>
+        <ul class="divide-y divide-gray-100">
+          <% @run.sessions.each do |session| %>
+            <% at = session.date_and_time.in_time_zone(zone) %>
+            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+              <span class="text-gray-900"><%= at.strftime("%A, %B %-d, %Y") %> · <%= at.strftime("%-l:%M %p") %><% if session.duration_minutes.to_i.positive? %> to <%= (at + session.duration_minutes.minutes).strftime("%-l:%M %p") %><% end %><% if session.canceled %> <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-red-100 text-red-700">Canceled</span><% end %></span>
+              <span class="text-gray-600"><%= [ session.location_space&.name, session.location&.name ].compact.join(" at ").presence || "Place not set" %></span>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="px-4 py-3 text-sm text-gray-600"><%= runner.name %> hasn't set its sessions yet.</p>
+      <% end %>
+    </section>
+
+    <section class="<%= card %>" data-course-students>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: (@run.shared ? "Registered (#{@students.size})" : "Registered") %>
+      <% if !@run.shared %>
+        <p class="px-4 py-3 text-sm text-gray-600"><%= runner.name %> isn't sharing registrations for this contract.</p>
+      <% elsif @students.empty? %>
+        <p class="px-4 py-3 text-sm text-gray-600">Nobody has registered yet.</p>
+      <% else %>
+        <ul class="divide-y divide-gray-100">
+          <% @students.each do |student| %>
+            <% headshot_variant = student.safe_headshot_variant(:thumb) %>
+            <li class="flex items-center gap-3 px-4 py-2">
+              <% if headshot_variant %>
+                <%= image_tag headshot_variant, alt: student.name, class: "w-8 h-8 rounded-lg object-cover" %>
+              <% else %>
+                <div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs"><%= student.initials %></div>
+              <% end %>
+              <span class="text-sm font-medium text-gray-900 truncate"><%= student.name %></span>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </section>
+
+    <section class="<%= card %>" data-course-pay>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "What it pays" do %>
+        <%= render "shared/button", text: "View the contract", variant: "secondary", size: "small", path: manage_contract_with_you_path(@contract) %>
+      <% end %>
+      <p class="px-4 py-3 text-sm text-gray-700"><%= deal ? "#{deal}." : "The contract says what this course pays." %> Each payment and where it stands is on the contract.</p>
+    </section>
+  </div>
+</div>

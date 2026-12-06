@@ -232,6 +232,22 @@ class OpenSections
             .or(Contract.where(id: theirs.placed.select(:contract_id), signing_state: "out_for_signature"))
   end
 
+  # Sign-ups and Courses are on every plan, and sit in the side list's main
+  # part by use as well: the organization has some of its own, or (courses)
+  # another organization runs one with it under a contract (CoursesWithYou).
+  def self.tool_in_use?(organization, tool)
+    return false unless organization
+
+    case tool.to_s
+    when "courses"
+      organization.productions.courses.exists? || CoursesWithYou.any?(organization)
+    when "signups"
+      SignUpForm.joins(:production).where(productions: { organization_id: organization.id }).exists? ||
+        AuditionCycle.joins(:production).where(productions: { organization_id: organization.id }).exists?
+    else true
+    end
+  end
+
   # Whether a section belongs in the side list's main part: the organization
   # uses it, or something has reached it from others. Everything else sits
   # under "More tools" (Tim, 2026-11-30), on Pro as well (2026-12-04).

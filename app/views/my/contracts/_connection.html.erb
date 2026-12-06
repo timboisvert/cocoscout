@@ -22,7 +22,9 @@
         <% if local_assigns[:moved] %>
           <div class="text-xs text-gray-500">This contract's dates, ticket sales, and followers are in <%= theirs %> now<% unless connection.production_name.to_s.casecmp?(theirs.to_s) %>, in <%= connection.production_name %><% end %>.</div>
         <% else %>
-          <div class="text-xs text-gray-500"><%= possessive(org) %> dates, and how they're selling, are in <% unless connection.production_name.to_s.casecmp?(theirs.to_s) %><%= connection.production_name %> in <% end %><%= theirs %>.</div>
+          <%# In the organization the contract lives in, the production is a way in. %>
+          <% held = controller_path.start_with?("manage/") && Current.organization&.id == connection.linked_organization_id ? connection.linked_production : nil %>
+          <div class="text-xs text-gray-500"><%= possessive(org) %> dates on this contract are in your production <% if held %><%= link_to held.name, manage_production_path(held), class: "font-medium text-pink-600 hover:text-pink-700" %><% else %><%= connection.production_name %> in <%= theirs %><% end %>. When <%= org %> changes a date on the contract, it changes there too.</div>
         <% end %>
       </div>
     </div>

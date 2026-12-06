@@ -114,8 +114,11 @@ class TicketingDashboard
   # What needs the theater, most urgent first, at most three.
   # The productions here whose dates follow another organization's contract:
   # that organization sells their tickets (LinkedTicketSales).
+  # Not a course run under a contract: nobody sells tickets for its
+  # sessions, and it has its place in Courses (CoursesWithYou).
   def sold_elsewhere_productions
     @sold_elsewhere_productions ||= ContractConnection.connected.where(linked_organization_id: @organization.id)
+                                                      .where.not(contract_id: CourseOffering.where.not(contract_id: nil).select(:contract_id))
                                                       .includes(:linked_production).filter_map(&:linked_production).uniq
   end
 

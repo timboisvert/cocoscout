@@ -17,6 +17,9 @@
   span = if contract.contract_start_date && contract.contract_end_date
     [ contract.contract_start_date, contract.contract_end_date ].uniq.map { |date| date.strftime("%b %-d, %Y") }.join(" to ")
   end
+  # In the organization it lives in: the production that holds its dates.
+  connection = controller_path.start_with?("manage/") ? @connections[contract.id] : nil
+  held_in = connection&.connected? && connection.linked_organization_id == Current.organization&.id ? connection.linked_production : nil
   third = lines.deal_words || contract.talent_booking_line
   # The money on the right: what it has paid and what's ahead, or what they pay.
   money = if payee && lines.paid_to.any?
@@ -41,7 +44,7 @@
       <span class="text-sm font-semibold text-gray-900 truncate"><%= name %></span>
       <% if badge %><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold flex-shrink-0 <%= badge.last %>"><%= badge.first %></span><% end %>
     </div>
-    <div class="text-xs text-gray-900 truncate mt-0.5">With <%= contract.organization.name %><% if span %> · <%= span %><% end %></div>
+    <div class="text-xs text-gray-900 truncate mt-0.5">With <%= contract.organization.name %><% if span %> · <%= span %><% end %><% if held_in %> · <span data-row-production>Its dates are in your production <%= held_in.name %></span><% end %></div>
     <div class="text-xs text-gray-500 truncate mt-0.5"><%= third.presence || "No payment terms on this contract" %></div>
   </div>
   <% if money %>
