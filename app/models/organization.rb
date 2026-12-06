@@ -509,6 +509,22 @@ class Organization < ApplicationRecord
                .where.not(id: ContractConnection.connected.where(linked_organization_id: id).select(:linked_production_id))
   end
 
+  # The active productions here that came from another organization's
+  # contract, which the plan's limits leave out (Billing's From contracts
+  # box; Tim, 2026-12-06): how many hold a course's sessions
+  # (CoursesWithYou), how many are any other production, and how many
+  # organizations wrote those contracts.
+  def from_contracts_counts
+    rows = ContractConnection.connected.where(linked_organization_id: id)
+                             .where(linked_production_id: productions.active.select(:id))
+                             .pluck(:linked_production_id, :contract_id, :organization_id)
+    course_contracts = CourseOffering.where(contract_id: rows.map(&:second)).distinct.pluck(:contract_id).to_set
+    course_rows, production_rows = rows.partition { |_production_id, contract_id, _organization_id| course_contracts.include?(contract_id) }
+    production_ids = production_rows.map(&:first).uniq
+    { productions: production_ids.size, courses: (course_rows.map(&:first).uniq - production_ids).size,
+      organizations: rows.map(&:third).uniq.size }
+  end
+
   # True when a Producer-plan org has reached its production allowance. Paid
   # orgs run unlimited productions.
   def at_production_limit?
