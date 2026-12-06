@@ -56,6 +56,12 @@
       <%= f.file_field :wide_image, accept: HasWideImage::WIDE_IMAGE_TYPES.join(","), class: "mt-2 block text-sm text-gray-700" %>
       <p class="text-xs text-gray-500 mt-1">A photo of your space or your season, 16:9, JPG, PNG, or WebP up to 10 MB. Shown whole, never cropped.</p>
     </div>
+
+    <%# Dates under contract with other organizations, among this box
+        office's own (ContractTicketPage): only for an organization that has some. %>
+    <% if (contract_choices = ContractTicketPage.choices(profile)).any? %>
+      <%= render "manage/ticket_pages/contract_dates_fields", profile: profile, choices: contract_choices %>
+    <% end %>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>

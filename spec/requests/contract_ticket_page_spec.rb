@@ -227,6 +227,75 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
     end
   end
 
+  describe "the organization's own side" do
+    def sign_in(who)
+      post handle_signin_path, params: { email_address: who.email_address, password: who.password }
+    end
+
+    before do
+      sign_in(user)
+      post set_organization_path(id: theirs.id)
+    end
+
+    it "has the card on Ticketing, on the free plan, with the address and what the page sold" do
+      get manage_ticketing_path
+      follow_redirect! while response.redirect?
+      card = doc.at_css("[data-your-ticket-page]")
+      expect(card.text.squish).to include("Your ticket page", "One address with every date you have under contract.")
+      expect(card.to_html).to include("/tickets/the-holly-problem")
+      expect(card.at_css("[data-sold-from-page]")).to be_nil
+
+      order = create(:ticket_order, ticket_listing: listing, status: "paid", paid_at: 1.day.ago, utm: { "campaign" => "tp-#{theirs.id}" })
+      2.times { create(:ticket, ticket_order: order, ticket_tier: listing.ticket_tiers.first) }
+      get manage_sold_elsewhere_path
+      expect(doc.at_css("[data-sold-from-page]").text.squish).to eq("2 tickets were sold from your page in the last 30 days.")
+
+      get manage_production_sales_path(their_production)
+      expect(doc.at_css("[data-sold-from-page]").text.squish).to eq("All 2 of these tickets were sold from your page.")
+    end
+
+    it "has settings for the page: the fixed address, the welcome line, the switch with a tick per show, and the colors" do
+      get manage_ticket_page_path
+      expect(response).to have_http_status(:ok)
+      expect(doc.at_css("[data-page-address]").text.squish).to include("/tickets/the-holly-problem", "Made from your organization's name.")
+      expect(response.body).not_to include("Change the address")
+      expect(doc.at_css("[data-contract-dates]").text.squish).to include("Show dates under contract with other organizations", "The Holly Problem, sold by Stars and Garters")
+
+      patch manage_ticket_page_path, params: { ticketing_profile: { welcome_line: "  A holiday that will not end.  " },
+                                               contract_dates: "1", listed_contract_ids: [ contract.id ], shown_contract_ids: [] }
+      expect(response).to redirect_to(manage_ticket_page_path)
+      expect(profile.reload).to have_attributes(welcome_line: "A holiday that will not end.", contract_dates: true, contract_dates_left_off: [ contract.id ])
+      get manage_ticket_page_path
+      expect(doc.at_css("[data-contract-dates]").text).to include("Left off your page")
+      get page
+      expect(response.body).to include("A holiday that will not end.")
+      expect(doc.at_css("[data-contract-card]")).to be_nil
+
+      patch manage_ticket_page_path, params: { contract_dates: "0", listed_contract_ids: [ contract.id ], shown_contract_ids: [ contract.id ] }
+      expect(profile.reload).to have_attributes(contract_dates: false, contract_dates_left_off: [])
+
+      patch manage_ticket_page_colors_path, params: { page_colors: { background: "#101010" } }
+      expect(response).to redirect_to(manage_ticket_page_path)
+    end
+
+    it "lists people who followed from the page on Newsletters, with their address in full" do
+      TicketPageFollow.confirm!(theirs, "jordan@example.com")
+      get manage_shared_followers_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("1 person follows The Holly Problem.", "jordan@example.com", "Followed from your ticket page")
+      expect(OpenSections.state(theirs, :mailing_lists)).to eq(:from_others)
+    end
+
+    it "shows the organization that sells the page's address on the contract" do
+      profile
+      sign_in(owner)
+      post set_organization_path(id: venue.id)
+      get manage_contract_path(contract)
+      row = doc.at_css("[data-contract-ticket-page-row]")
+      expect(row.text.squish).to include("ticket page", "/tickets/the-holly-problem", "Lists these dates, with buttons to your pages.")
+    end
+  end
+
   describe "with a box office already" do
     let!(:own_production) { create(:production, organization: theirs, name: "Holly at Home") }
     let!(:own_location) { create(:location, organization: theirs, name: "The Parlor") }
@@ -255,6 +324,20 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       get page
       expect(response.body).to include("Holly at Home")
       expect(doc.css("[data-sold-by]")).to be_empty
+    end
+
+    it "has the switch and the tick per show in its Landing page settings, and no page of settings apart" do
+      post handle_signin_path, params: { email_address: user.email_address, password: user.password }
+      post set_organization_path(id: theirs.id)
+
+      get manage_ticket_page_path
+      expect(response).to redirect_to(manage_ticketing_settings_section_path(section: "page"))
+      follow_redirect!
+      expect(doc.at_css("[data-contract-dates]").text.squish).to include("The Holly Problem, sold by Stars and Garters")
+
+      patch manage_ticketing_settings_page_path, params: { ticketing_profile: { welcome_line: "Home for the holidays" },
+                                                           contract_dates: "1", listed_contract_ids: [ contract.id ], shown_contract_ids: [] }
+      expect(profile.reload).to have_attributes(welcome_line: "Home for the holidays", contract_dates_left_off: [ contract.id ])
     end
   end
 end

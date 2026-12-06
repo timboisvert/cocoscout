@@ -1,0 +1,85 @@
+<%# "Your ticket page" settings, for an organization with no box office of
+    its own (Manage::TicketPagesController): the address, a line of welcome,
+    the wide image, the switch for dates under contract with a tick per
+    show, the page's colors, and a code to print.
+    From the controller: @profile, @choices, @page_url. %>
+<% content_for :title, "Your ticket page" %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  wide = @profile.safe_wide_image_variant(:small)
+  address = @page_url.sub(%r{\Ahttps?://(www\.)?}, "")
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
+    text: "Your ticket page",
+    links: []
+  } %>
+  <p class="text-sm text-gray-600 mb-6">What people see at <%= link_to address, @page_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %>: every date you have under contract, each with a button to the organization that sells it.</p>
+
+  <div class="space-y-6">
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ticket-page">
+      <%= form_with model: @profile, url: manage_ticket_page_path, method: :patch do |f| %>
+        <div class="px-6 py-5 space-y-6">
+          <div data-page-address>
+            <span class="block text-sm font-medium text-gray-700 mb-1.5">Address</span>
+            <p class="text-sm text-gray-900"><%= address %></p>
+            <p class="text-xs text-gray-500 mt-1">Made from your organization's name.</p>
+          </div>
+
+          <div>
+            <%= f.label :welcome_line, "A line of welcome", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+            <%= f.text_field :welcome_line, maxlength: TicketingProfile::WELCOME_LINE_LIMIT, class: input_class %>
+            <p class="text-xs text-gray-500 mt-1">Under your name at the top of the page. Leave it blank for none.</p>
+          </div>
+
+          <div>
+            <span class="block text-sm font-medium text-gray-700 mb-1.5">Wide image</span>
+            <% if wide %>
+              <div class="flex items-center gap-4">
+                <%= image_tag wide, alt: "", class: "w-40 rounded-lg border border-gray-200" %>
+                <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                  <%= check_box_tag :remove_wide_image, "1", false, class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+                  Remove it
+                </label>
+              </div>
+            <% end %>
+            <%= f.file_field :wide_image, accept: HasWideImage::WIDE_IMAGE_TYPES.join(","), class: "mt-2 block text-sm text-gray-700" %>
+            <p class="text-xs text-gray-500 mt-1">16:9, JPG, PNG, or WebP up to 10 MB. Shown whole, never cropped.</p>
+          </div>
+
+          <%= render "manage/ticket_pages/contract_dates_fields", profile: @profile, choices: @choices %>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="page-colors">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Colors</h2>
+        <p class="text-sm text-gray-600 mt-1">The page's background and words.</p>
+      </div>
+      <%= form_with url: manage_ticket_page_colors_path, method: :patch do %>
+        <div class="px-6 py-5">
+          <%= render "manage/ticketing/page_colors_fields", param: "page_colors", colors: PageColors.for(@profile), id: "page_colors" %>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="page-code">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">A code to print</h2>
+        <p class="text-sm text-gray-600 mt-1">For a poster or a program. It opens this page.</p>
+      </div>
+      <div class="px-6 py-5">
+        <%= render "shared/copy_url", url: @page_url, show_qr: true, qr_title: "Scan for tickets" %>
+      </div>
+    </div>
+  </div>
+</div>

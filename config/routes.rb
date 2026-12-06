@@ -2106,6 +2106,12 @@ Rails.application.routes.draw do
     patch  "/shared-followers/:id/words",                     to: "shared_followers#update_words",  as: "shared_followers_words"
     patch  "/shared-followers/:id/offer",                     to: "shared_followers#offer",         as: "shared_followers_offer"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
+    # "Your ticket page": the public page for dates under contract with
+    # other organizations, for an organization with no box office of its own
+    # (ContractTicketPage). On any plan.
+    get    "/ticket-page",                                    to: "ticket_pages#show",              as: "ticket_page"
+    patch  "/ticket-page",                                    to: "ticket_pages#update"
+    patch  "/ticket-page/colors",                             to: "ticket_pages#update_colors",     as: "ticket_page_colors"
     # The contracts other organizations have written with this one, in its
     # own Contracts section (Tim, 2026-11-30): free, like the two above.
     get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"

@@ -28,8 +28,9 @@
 # following the sharing organization's list and never bounced or complained
 # anywhere.
 class SharedFollowers
-  # email: partly hidden (hide), never the address itself.
-  Row = Struct.new(:name, :email, :joined_at, :from, keyword_init: true)
+  # email: as shown (partly hidden for a seller's follower, see hide).
+  # key: the address itself, to keep one row per person; never shown.
+  Row = Struct.new(:name, :email, :joined_at, :from, :key, keyword_init: true)
   NO_DOWNLOAD = "These followers are for use on CocoScout, so the list can't be downloaded or copied."
 
   # An address as a contractor sees it: "j••••@example.com". Always four
@@ -140,7 +141,39 @@ class SharedFollowers
   def self.row(membership, list, production_ids)
     follower = membership.follower
     Row.new(name: follower.name, email: hide(follower.email), joined_at: membership.created_at,
-            from: from_words(follower, list, production_ids))
+            from: from_words(follower, list, production_ids), key: follower.email)
+  end
+
+  # ---- People who followed from the organization's own ticket page ------
+  # (TicketPageFollow; Newsletters, step 2). They are the organization's own
+  # followers, so their address shows in full, and the search reads it too.
+
+  def self.page_followers?(organization)
+    organization.present? && page_followers(organization).exists?
+  end
+
+  def self.page_followers(organization)
+    organization.followers.emailable.where(id: FollowerSource.where(kind: "page").select(:follower_id))
+  end
+
+  def self.page_rows(organization, q: nil)
+    scope = page_followers(organization).includes(:follower_sources)
+    if q.present?
+      needle = "%#{Follower.sanitize_sql_like(q.to_s.strip)}%"
+      scope = scope.where("followers.name ILIKE :q OR followers.email ILIKE :q", q: needle)
+    end
+    scope.map do |follower|
+      joined = follower.follower_sources.select { |source| source.kind == "page" }.map(&:occurred_at).min
+      Row.new(name: follower.name, email: follower.email, joined_at: joined, from: "Followed from your ticket page", key: follower.email)
+    end
+  end
+
+  # Everyone an organization's Newsletters page lists: the followers of the
+  # lists other organizations keep for it, and the people who followed from
+  # its ticket page. One row per person (the newest), newest first.
+  def self.all_rows(organization, lists, q: nil)
+    seen = Set.new
+    (rows_for(lists, q: q) + page_rows(organization, q: q)).sort_by(&:joined_at).reverse.select { |row| seen.add?(row.key) }
   end
 
   # "Bought tickets to The Holly Problem, Friday, December 18", or "Added

@@ -19,13 +19,15 @@ module Manage
 
     def index
       @lists = SharedFollowers.lists_for_organization(Current.organization).to_a
-      return redirect_to(manage_path) if @lists.empty?
+      # People who followed from its ticket page are listed here too (TicketPageFollow).
+      @from_page = SharedFollowers.page_followers?(Current.organization)
+      return redirect_to(manage_path) if @lists.empty? && !@from_page
 
       # Inside the full section, or the section's own page until it is started.
       @started = OpenSections.started?(Current.organization, :mailing_lists)
       @q = params[:q].to_s.strip
-      @followers = SharedFollowers.rows_for(@lists, q: @q)
-      @total = @q.present? ? SharedFollowers.rows_for(@lists).size : @followers.size
+      @followers = SharedFollowers.all_rows(Current.organization, @lists, q: @q)
+      @total = @q.present? ? SharedFollowers.all_rows(Current.organization, @lists).size : @followers.size
       @counts = @lists.to_h { |list| [ list.id, SharedFollowers.count(list) ] }
       @lately = @lists.to_h { |list| [ list.id, SharedFollowers.joined_lately(list) ] }
     end

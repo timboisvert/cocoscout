@@ -1,7 +1,7 @@
 <%# A production team's view of its production's sales (ProductionSalesController):
     the link to share, and every date with how it's selling. Locals from the
     controller: @production, @level, @filter, @listings, @stats, @link_url,
-    @follow_words. %>
+    @follow_words, @sold_from_page_words. %>
 <% content_for :title, "#{@production.name} · Ticket sales" %>
 
 <div class="w-full mb-10">
@@ -32,6 +32,10 @@
           <%= link_to "See your followers", manage_shared_followers_path, class: "text-pink-600 hover:text-pink-700 underline" %>
         <% end %>
       </p>
+    <% end %>
+    <% if @sold_from_page_words %>
+      <%# What the organization's own ticket page sold (Newsletters, step 2). %>
+      <p class="text-sm text-gray-600" data-sold-from-page><%= @sold_from_page_words %></p>
     <% end %>
     <% if (shared_codes = TicketDiscountCode.shared_for_production(@production)).any? %>
       <%= render "shared/ticketing/shared_codes", codes: shared_codes %>

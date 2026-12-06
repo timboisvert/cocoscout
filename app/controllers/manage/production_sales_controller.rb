@@ -33,6 +33,9 @@ module Manage
       # What the seller's checkout box brought (Newsletters, step 1): a small
       # line, and nothing until somebody has ticked the box.
       @follow_words = ContractMailingLists.follow_words(@sharing_contracts) if @sold_elsewhere
+      # ...and what its own ticket page sold (ContractTicketPage), over every
+      # date of the production, not only the ones this filter lists.
+      @sold_from_page_words = ContractTicketPage.sold_words(Current.organization, live_listings.pluck(:id)) if @sold_elsewhere
     end
 
     def show

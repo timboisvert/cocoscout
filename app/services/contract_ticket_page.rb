@@ -46,9 +46,12 @@ class ContractTicketPage
       id && Organization.find_by(id: id)
     end
 
-    # The connections that make an organization the contractor's own.
+    # The connections that make an organization the contractor's own. A
+    # contract for a course isn't one of these: a course has registrations,
+    # not tickets, and lives in Courses (CoursesWithYou).
     def connections(organization)
       ContractConnection.connected.where(linked_organization_id: organization.id)
+                        .where.not(contract_id: CourseOffering.where.not(contract_id: nil).select(:contract_id))
     end
 
     # Whether an organization has a page of this kind at all: a contract has

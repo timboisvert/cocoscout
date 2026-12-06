@@ -8,26 +8,31 @@
       organization's own switch.
       "Your followers": everyone who follows through those sales, newest
       first, with what each bought and when. No Export, and addresses are
-      partly hidden: these followers are for use on CocoScout.
+      partly hidden: these followers are for use on CocoScout. People who
+      followed from the organization's own ticket page are listed with them,
+      their address in full (they are its own).
     From the controller: @lists, @followers, @total, @counts and @lately
-    (by list id), @started, @q. %>
+    (by list id), @started, @q, @from_page. %>
 <% content_for :title, "Newsletters" %>
 <%
   name = Current.organization.name
-  top_line = if @total.positive?
-    "#{pluralize(@total, 'person')} #{@total == 1 ? 'follows' : 'follow'} #{name} through the #{@lists.map(&:organization_id).uniq.one? ? 'organization that sells' : 'organizations that sell'} your tickets."
+  top_line = if @total.zero?
+    "Nobody follows #{name} yet. People join when they buy tickets to your shows and tick your box, or follow from your ticket page."
+  elsif @from_page || @lists.empty?
+    "#{pluralize(@total, 'person')} #{@total == 1 ? 'follows' : 'follow'} #{name}."
   else
-    "Nobody follows #{name} yet. People join when they buy tickets to your shows and tick your box."
+    "#{pluralize(@total, 'person')} #{@total == 1 ? 'follows' : 'follow'} #{name} through the #{@lists.map(&:organization_id).uniq.one? ? 'organization that sells' : 'organizations that sell'} your tickets."
   end
   top_line += " They are also on your own mailing lists, where you can email them." if @started
   check_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render "shared/section_front_header", section: "Newsletters", section_path: manage_mailing_lists_path, title: "From ticket sales", started: @started,
+  <%= render "shared/section_front_header", section: "Newsletters", section_path: manage_mailing_lists_path, title: (@lists.any? ? "From ticket sales" : "Your followers"), started: @started,
         description: top_line %>
 
   <div class="space-y-6">
+    <% if @lists.any? %>
     <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-from-ticket-sales>
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "From ticket sales",
             intro: "Organizations that sell your tickets offer your mailing list at their checkout." %>
@@ -119,13 +124,14 @@
         <% end %>
       </ul>
     </section>
+    <% end %>
 
     <div>
       <%= render "shared/followers/shared_list", rows: @followers, q: @q, key: "all",
             title: "Your followers",
             intro: (@total.positive? ? "#{pluralize(@total, 'person')}, newest first." : nil),
             search_path: manage_shared_followers_path,
-            empty: "Nobody has joined yet. People are added as they buy tickets and tick your box, or when an organization that sells your tickets adds them." %>
+            empty: "Nobody has joined yet. People are added as they buy tickets and tick your box, when an organization that sells your tickets adds them, or when they follow from your ticket page." %>
     </div>
   </div>
 

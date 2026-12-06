@@ -194,12 +194,13 @@ class OpenSections
     when :staffing
       organization.organization_staff_members.exists? || organization.shifts.exists? || organization.house_roles.exists?
     when :mailing_lists
-      # Followers a shared list brought (SharedFollowers.sync!) aren't its
-      # own doing: an email, a segment, a list it made, or a follower from
-      # anywhere else is.
+      # Followers a shared list brought (SharedFollowers.sync!), or who
+      # followed from the ticket page a contract gave it (TicketPageFollow),
+      # aren't its own doing in this section: an email, a segment, a list it
+      # made, or a follower from anywhere else is.
       organization.follower_emails.exists? || organization.segments.exists? ||
         organization.mailing_lists.where(kind: "group", source_list_id: nil).exists? ||
-        FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: "shared").exists?
+        FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: %w[shared page]).exists?
     when :money
       organization.payout_batches.exists? || organization.bills.exists? || organization.invoices.exists? ||
         organization.money_records.exists? || organization.payout_schemes.exists? ||
@@ -217,8 +218,12 @@ class OpenSections
     return false unless organization
 
     case feature.to_sym
-    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any?
-    when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists?
+    # Dates another organization sells, or the ticket page a connected
+    # contract gives it (ContractTicketPage).
+    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any? || ContractTicketPage.page?(organization)
+    # A list another organization keeps for it, or people who followed from
+    # its ticket page.
+    when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists? || SharedFollowers.page_followers?(organization)
     when :contracts then contracts_with(organization).exists?
     # A contract still out for signature pays nothing yet.
     when :money then contracts_with(organization).where.not(status: "draft").exists?

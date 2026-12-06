@@ -49,6 +49,11 @@ class ContractConnection < ApplicationRecord
   validate :production_is_theirs
   validate :has_somewhere_to_put_the_dates, on: :create
 
+  # A connected contract gives the contractor's organization its ticket
+  # page (ContractTicketPage): the page's address exists from here.
+  after_commit -> { ContractTicketPage.profile!(linked_organization) },
+               if: -> { saved_change_to_status? && connected? && linked_organization && ContractTicketPage.page?(linked_organization) }
+
   scope :live, -> { where(status: LIVE) }
   scope :connected, -> { where(status: "connected") }
   scope :requested, -> { where(status: "requested") }
