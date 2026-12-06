@@ -3,9 +3,15 @@
 module My
   # The same page as a visual asset request's link, for someone on the
   # contract who has an account (Tim, 2026-11-19: "the account taking over
-  # the link"): signed in, from My Contracts, with no link to keep. It is
-  # there while the production's request is open, and what they add carries
+  # the link"): signed in, with no link to keep, and what they add carries
   # their name.
+  #
+  # It is the one set of images and details a contracted show has (Tim,
+  # 2026-12-06: "One shared set"): the contractor's own production shows
+  # these and its Visual Assets opens this page. So it is there whether or
+  # not a request is open, until the show's last date: what is missing can
+  # be added any time; replacing what is already there follows the
+  # request's setting, and with no request only what they added themselves.
   class ContractAssetsController < ApplicationController
     include AssetUploading
     include ContractsHome
@@ -32,9 +38,11 @@ module My
       @contract = Contract.visible_to(Current.user).find(params[:id])
       @production = @contract.production
       @request = @production && AssetRequest.current_for(@production)
-      return if @request&.open?
+      @request = nil unless @request&.open?
+      last = @production&.shows&.maximum(:date_and_time)
+      return if @production && (@request || last.nil? || last >= Time.current.beginning_of_day)
 
-      message = "#{@contract.organization.name} isn't requesting images or details for this show right now."
+      message = @production ? "#{@production.name} has had its last date, so its images and details are closed." : "This contract has no show to add images and details to."
       if request.format.json? || request.xhr? || !request.get?
         render json: { ok: false, message: message }, status: :gone
       else
@@ -46,8 +54,13 @@ module My
     def asset_uploader_user = Current.user
     def asset_uploader_name = Current.user.person&.name
     def asset_request_for_log = @request
-    def asset_may_replace?(item) = @request.allow_replace? || asset_added_through?(item, @request)
-    def asset_after_change = @request.note_activity!
+    def asset_may_replace?(item)
+      return @request.allow_replace? || asset_added_through?(item, @request) if @request
+
+      item.record&.uploaded_by_user_id.present? && item.record.uploaded_by_user_id == Current.user.id
+    end
+
+    def asset_after_change = @request&.note_activity!
 
     def asset_page_locals
       { organization: @production.organization, request: @request,

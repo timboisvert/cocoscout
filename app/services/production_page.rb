@@ -79,9 +79,10 @@ class ProductionPage
   # The connected contracts whose dates are in this production
   # (ContractConnection), for someone who reads those contracts here.
   def followed_connections
-    @followed_connections ||= ContractConnection.connected.where(linked_production_id: production.id)
-                                                .where(contract_id: ContractToDos.contracts_in(user, organization).select(:id))
-                                                .includes(:organization, :contract).order(:created_at).to_a
+    @followed_connections ||= begin
+      readable = ContractToDos.contracts_in(user, organization).pluck(:id).to_set
+      ContractConnections.followed_in(production).select { |connection| readable.include?(connection.contract_id) }
+    end
   end
 
   # The connection of a course another organization runs here under a

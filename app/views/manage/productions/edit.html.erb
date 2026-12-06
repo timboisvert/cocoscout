@@ -173,7 +173,15 @@
     <!-- Tab 2: Visual Assets -->
     <%# Drawn from the organization's list of visual assets (Tim, 2026-11-19). %>
     <div data-tabs-target="panel" class="hidden">
-      <%= render "manage/visual_assets/tab", production: @production, can_manage: current_user_can_manage?(@production) %>
+      <%# A production whose dates follow a contract has the show's one shared set, not a set of its own. %>
+      <% shared_with = ContractConnections.followed_in(@production) %>
+      <% if shared_with.any? %>
+        <div class="space-y-6">
+          <% shared_with.each do |connection| %><%= render "manage/shared_assets/panel", connection: connection %><% end %>
+        </div>
+      <% else %>
+        <%= render "manage/visual_assets/tab", production: @production, can_manage: current_user_can_manage?(@production) %>
+      <% end %>
     </div>
 
     <!-- Tab 3: Documents -->

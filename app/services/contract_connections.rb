@@ -56,6 +56,23 @@ class ContractConnections
     LinkedDates.contract_shows(contract).where(canceled: false).where("shows.date_and_time > ?", Time.current).exists?
   end
 
+  # The connected contracts whose dates are in this production of the
+  # contractor's, oldest first.
+  def self.followed_in(production)
+    return [] unless production
+
+    ContractConnection.connected.where(linked_production_id: production.id).includes(:organization, contract: :production).order(:created_at).to_a
+  end
+
+  # The connection whose contract booked the date this one follows.
+  def self.connection_for_date(show)
+    return nil unless show&.follows_contract?
+
+    connections = followed_in(show.production)
+    contract_id = SpaceRental.where(id: show.linked_show&.space_rental_id).pick(:contract_id)
+    connections.find { |connection| connection.contract_id == contract_id } || connections.first
+  end
+
   # The offer, made once per contract: the contractor is notified that the
   # contract can be connected, as soon as that's a fact (they run an
   # organization of their own, the contract is live with dates ahead, and

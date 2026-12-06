@@ -407,7 +407,27 @@ class Production < ApplicationRecord
   # none. Productions are pictured by their poster (3:4) and wide image
   # (16:9); there are no logos.
   def safe_poster_variant(variant_name)
-    primary_poster&.safe_image_variant(variant_name)
+    primary_poster&.safe_image_variant(variant_name) || art_lender&.primary_poster&.safe_image_variant(variant_name)
+  end
+
+  # A production whose dates follow a contract another organization wrote
+  # shows that organization's production's pictures and words where it has
+  # none of its own (Tim, 2026-12-06: "none of the posters came over";
+  # one shared set, read through, never copied). The other direction, the
+  # contractor's own pictures on the seller's ticket pages, is LinkedArt.
+  # Nil for every other production; asked once per record.
+  def art_lender
+    return @art_lender if defined?(@art_lender)
+
+    @art_lender = ContractConnection.connected.where(linked_production_id: id).order(:created_at)
+                                    .includes(contract: :production).first&.contract&.production
+  end
+
+  # The wide image to show: its own, else the lender's.
+  def shown_wide_image_variant(variant_name)
+    return safe_wide_image_variant(variant_name) if wide_image.attached?
+
+    art_lender&.wide_image&.attached? ? art_lender.safe_wide_image_variant(variant_name) : nil
   end
 
   def invalidate_caches

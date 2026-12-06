@@ -1,0 +1,9 @@
+<%# Visual Assets for a date that follows another organization's contract
+    date: the show's one shared set (manage/shared_assets/panel), not a
+    set of this date's own. Locals: form (unused), input_class (unused). %>
+<% connection = ContractConnections.connection_for_date(@show) %>
+<% if connection %>
+  <%= render "manage/shared_assets/panel", connection: connection, date: true %>
+<% else %>
+  <%= render "manage/shows/edit/tab_follows_contract" %>
+<% end %>

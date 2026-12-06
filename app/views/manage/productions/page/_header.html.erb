@@ -4,6 +4,8 @@
 <%
   production = page.production
   description = production.description
+  # A production whose dates follow a contract reads the shared description where it has none of its own.
+  description = production.art_lender&.description if description.blank?
   description = description.respond_to?(:to_plain_text) ? description.to_plain_text : strip_tags(description.to_s)
   coming = page.upcoming_count
   words = []

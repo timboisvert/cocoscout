@@ -23,7 +23,6 @@
   # Images and details the organization requires (AssetRequest): To do
   # while something is still required, a quiet line once it is all in.
   asset_request = contract.production_id && @asset_requests[contract.production_id]
-  asset_counts = asset_request && ProductionAssets.new(contract.production).counts
   status_class = { "active" => "bg-green-100 text-green-700", "completed" => "bg-blue-100 text-blue-700",
                    "cancelled" => "bg-red-100 text-red-700" }[contract.status] || "bg-gray-100 text-gray-600"
   span = if contract.contract_start_date && contract.contract_end_date
@@ -73,11 +72,15 @@
         An amendment to this contract is out for your signature. Until you sign it, this page shows the contract as it stands.
       </p>
     <% end %>
-    <% if asset_counts&.complete? %>
+    <%# The show's one set of images and details (My::ContractAssetsController): what is still required is under To do. %>
+    <% shared_source = contract.production %>
+    <% shared_counts = shared_source && ProductionAssets.new(shared_source).counts %>
+    <% shared_last = shared_source&.shows&.maximum(:date_and_time) %>
+    <% if shared_counts && (asset_request || shared_last.nil? || shared_last >= Time.current.beginning_of_day) %>
       <div class="border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-contract-assets="<%= contract.id %>">
         <span class="min-w-0 text-sm text-gray-700">
-          <span class="font-medium text-gray-900">Images and details for <%= contract.organization.name %></span>
-          <span class="block text-xs text-gray-500">Everything <%= contract.organization.name %> requires has been added.</span>
+          <span class="font-medium text-gray-900">Images and details, shared with <%= contract.organization.name %></span>
+          <span class="block text-xs text-gray-500"><%= shared_counts.done %> of <%= shared_counts.total %> have been added.<%= shared_counts.complete? ? " Everything #{contract.organization.name} requires is in." : " Still required: #{shared_counts.missing_required.to_sentence(last_word_connector: ', and ', two_words_connector: ' and ')}." if shared_counts.missing_required.any? || shared_counts.complete? %></span>
         </span>
         <%= render "shared/button", text: "Open images and details", variant: "secondary", size: "small", classes: "flex-shrink-0", path: my_contract_assets_path(contract) %>
       </div>

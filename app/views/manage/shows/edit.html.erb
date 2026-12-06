@@ -22,6 +22,11 @@
   # sections stay where they are and say so.
   if @show.follows_contract?
     edit_tabs.each do |tab|
+      # What it is called, its words, and its images come with the contract
+      # too (Tim, 2026-12-06: "Only casting and notes"): Basic Information
+      # shows them and keeps the notes; Visual Assets is the show's shared set.
+      tab.merge!(partial: "tab_details_contract") if tab[:key] == :basic
+      tab.merge!(partial: "tab_media_contract", save: false) if tab[:key] == :visual_assets
       next unless tab[:key].in?(%i[schedule location tickets danger_zone])
 
       tab.merge!(partial: "tab_follows_contract", save: false, locked: false, danger: false)

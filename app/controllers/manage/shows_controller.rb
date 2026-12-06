@@ -1691,6 +1691,11 @@ module Manage
       permitted[:tagline] = nil if params[:show][:own_tagline] == "0"
       permitted[:description] = nil if params[:show][:own_description] == "0"
 
+      # A date that follows another organization's contract date: what kind
+      # of event it is, its name, and its words come with the contract
+      # (Tim, 2026-12-06). Its notes and casting are the contractor's.
+      permitted = permitted.except(:event_type, :secondary_name, :tagline, :description) if @show&.follows_contract?
+
       # The Tickets tab is Ticketing (Pro), the organization's managers': a
       # producer's save leaves where this date's tickets are alone.
       unless Current.user&.superadmin? || Current.organization.manageable_by?(Current.user)
