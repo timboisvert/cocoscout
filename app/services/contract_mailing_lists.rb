@@ -234,8 +234,10 @@ class ContractMailingLists
     def set_offered_for_course!(list, offering, on)
       on = on ? true : false
       contract = offering.contract
-      return list unless contract&.status_active? && contract.contractor_id == list.contractor_id && contract.offers_mailing_list != on
+      return list unless list && contract&.status_active? && contract.contractor_id == list.contractor_id && contract.offers_mailing_list != on
 
+      # A box that has never been announced is announced by the contract's
+      # own hook; one notice, not two.
       announced = list.box_notified_at.present?
       contract.update!(offers_mailing_list: on)
       notify_contractor_side(list, on ? "mailing_list_seller_on" : "mailing_list_seller_off", production_name: offering.production.name) if announced

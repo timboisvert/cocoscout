@@ -2419,6 +2419,7 @@ Rails.application.routes.draw do
     delete "courses/:id",       to: "course_offerings#destroy",   as: "delete_course_offering"
     post "courses/:id/open",     to: "course_offerings#open_registration",  as: "open_course_offering"
     post "courses/:id/close",    to: "course_offerings#close_registration", as: "close_course_offering"
+    patch "courses/:id/boxes/:list_id", to: "course_offerings#offer_box", as: "course_offering_box"
     post "courses/:id/complete", to: "course_offerings#mark_completed",      as: "complete_course_offering"
     post "courses/:id/reopen",   to: "course_offerings#reopen",             as: "reopen_course_offering"
     post "courses/:id/archive",  to: "course_offerings#archive",            as: "archive_course_offering"
