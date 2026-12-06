@@ -48,7 +48,7 @@ module NotificationGroups
     # A contract's mailing list (ContractMailingLists; Newsletters, step 1):
     # the box offered, its words changed, a switch thrown, followers reached.
     # Push and the list, never an email.
-    Group.new("followers", "Mailing lists and followers", "Your mailing list offered at another organization's checkout, its words changed, and followers reached.", :yours, true, nil, false, true, [], nil),
+    Group.new("followers", "Newsletters and followers", "Your mailing list offered at another organization's checkout, its words changed, and followers reached.", :yours, true, nil, false, true, [], nil),
     Group.new("integrations", "Connected tools and the API", "A webhook that kept failing and was turned off.", :yours, true, nil, false, true, [], nil),
     Group.new("platform", "New organizations and Pro", "An organization made, and an organization starting to pay for Pro. Superadmins only.", :platform, true, nil, false, true, [], nil)
   ].freeze

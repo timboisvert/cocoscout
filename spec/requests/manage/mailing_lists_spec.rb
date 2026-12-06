@@ -34,15 +34,15 @@ RSpec.describe "Mailing lists", type: :request do
     expect(response.body).to include("1 following you in all")
   end
 
-  it "has a home with the main list, segments and emails, and Mailing lists in the Pro nav after Ticketing" do
+  it "has a home with the main list, segments and emails, and Newsletters in the Pro nav after Ticketing" do
     get manage_mailing_lists_path
     expect(response).to have_http_status(:ok)
     body = response.body
-    expect(body).to include("Mailing lists", "Stars &amp; Garters", "Main list", "No segments yet", "No emails yet")
+    expect(body).to include("Newsletters", "Stars &amp; Garters", "Main list", "No segments yet", "No emails yet")
     labels = Nokogiri::HTML(body).css("nav a, aside a").map { |a| a.text.squish }
-    expect(labels).to include("Mailing lists")
-    expect(labels.index("Ticketing")).to be < labels.index("Mailing lists")
-    expect(labels.index("Mailing lists")).to be < labels.index("Staffing")
+    expect(labels).to include("Newsletters")
+    expect(labels.index("Ticketing")).to be < labels.index("Newsletters")
+    expect(labels.index("Newsletters")).to be < labels.index("Staffing")
   end
 
   it "makes a list, adds one person, pastes many (checking first), and takes someone off" do

@@ -28,7 +28,7 @@
     <%= render "shared/section_heading", title: "Boxes on this production's checkout",
           intro: "Each box adds the buyer to one of your mailing lists. Buyers see them when they pay online, in this order. They are never shown at the door." %>
     <% unless profile.follow_at_checkout %>
-      <p class="px-6 py-3 text-sm text-amber-700 border-b border-gray-100">Checkout doesn't show the box at the moment: it is switched off for the whole organization in <%= link_to "Mailing list settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %>.</p>
+      <p class="px-6 py-3 text-sm text-amber-700 border-b border-gray-100">Checkout doesn't show the box at the moment: it is switched off for the whole organization in <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %>.</p>
     <% end %>
     <ul class="divide-y divide-gray-100">
       <% boxes.each do |list| %>
@@ -95,7 +95,7 @@
     <%= yield :box_words_modals %>
     <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">
       Every box starts <%= ticked ? "ticked" : "unticked" %>. That is set once for the whole organization, in
-      <%= link_to "Mailing list settings", manage_mailing_list_settings_path(section: "checkout"), class: "text-pink-600 hover:text-pink-700 underline" %>.
+      <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "text-pink-600 hover:text-pink-700 underline" %>.
     </p>
   </div>
 
@@ -120,7 +120,7 @@
           <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
         </div>
       <% else %>
-        <p class="px-6 py-4 text-sm text-gray-600">You have no other lists yet. You can make one in <%= link_to "Mailing lists", manage_mailing_lists_path, class: "text-pink-600 hover:text-pink-700 underline" %>, for a kind of show or for one producer's shows.</p>
+        <p class="px-6 py-4 text-sm text-gray-600">You have no other lists yet. You can make one in <%= link_to "Newsletters", manage_mailing_lists_path, class: "text-pink-600 hover:text-pink-700 underline" %>, for a kind of show or for one producer's shows.</p>
       <% end %>
     </div>
   <% end %>

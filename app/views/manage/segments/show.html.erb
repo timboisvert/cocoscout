@@ -1,7 +1,7 @@
 <% content_for :title, @segment.name %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Mailing lists", manage_mailing_lists_path ] ], text: @segment.name,
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: @segment.name,
         links: [
           { text: "Write an email to them", path: manage_follower_emails_path(segment_id: @segment.id), method: :post },
           { text: "Delete", path: "#", color: "white", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-segment" } }

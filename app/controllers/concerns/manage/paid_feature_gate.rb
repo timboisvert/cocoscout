@@ -93,7 +93,7 @@ module Manage
       "Books: all your money in one place, bills, invoices, and statements for your accountant",
       "Ticketing: your own box office, 50¢ per paid ticket",
       "Staffing and Casting Tables",
-      "Mailing lists: email your followers and see what each email sold",
+      "Newsletters: email your followers and see what each email sold",
       "Company-wide Reports",
       "Everything in Producer, with no monthly limits"
     ].freeze
@@ -209,11 +209,11 @@ module Manage
         outcome: "Cast with confidence, knowing everyone has agreed to your terms in writing."
       },
       mailing_lists: {
-        name: "Mailing Lists",
+        name: "Newsletters",
         icon: "mail",
         headline: "Fill the next show from the last one",
         subhead: "Ticket buyers join your list at checkout, and every email shows what it sold.",
-        description: "Mailing Lists keeps everyone who signed up to hear from you in one place: ticket buyers from checkout, and anyone you add. Email them in your own look, pick people by what they've bought, and share a producer's followers with them.",
+        description: "Newsletters keeps everyone who signed up to hear from you in one place: ticket buyers from checkout, and anyone you add. Email them in your own look, pick people by what they've bought, and share a producer's followers with them.",
         capabilities: [
           { title: "Lists that fill themselves", body: "A box at checkout adds buyers to your list, and to a producer's list on their shows." },
           { title: "Segments from real sales", body: "Regulars, people who haven't been back, a producer's crowd who've never seen your shows: kept current by themselves." },

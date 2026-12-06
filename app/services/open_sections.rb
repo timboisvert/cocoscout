@@ -72,7 +72,7 @@ class OpenSections
   # services) are tools inside free sections and go by the plan alone.
   SECTIONS = %i[ticketing mailing_lists staffing money contracts reports].freeze
 
-  SIDE_LIST_NAMES = { ticketing: "Ticketing", mailing_lists: "Mailing lists", staffing: "Staffing", money: "Money",
+  SIDE_LIST_NAMES = { ticketing: "Ticketing", mailing_lists: "Newsletters", staffing: "Staffing", money: "Money",
                       contracts: "Contracts", reports: "Reports" }.freeze
 
   # The way into a section's full version: the words on the button a Pro
@@ -269,8 +269,8 @@ class OpenSections
     details = Manage::PaidFeatureGate::FEATURE_DETAILS[feature.to_sym] || {}
     name = details[:name] || feature.to_s.humanize
     # The name the side list uses, so a section's own page and its
-    # read-only line say "Money" and "Mailing lists" under those links, not
-    # the upgrade modal's "Money & Payments" and "Mailing Lists".
+    # read-only line say "Money" and "Newsletters" under those links, not
+    # the upgrade modal's "Money & Payments".
     name = SIDE_LIST_NAMES.fetch(feature.to_sym, name)
     defaults = { intro: details[:subhead], title: "Want #{name}?", body: details[:outcome] }
     defaults.merge(COPY[feature.to_sym] || {}).merge(name: name)

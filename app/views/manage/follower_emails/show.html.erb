@@ -15,7 +15,7 @@
 
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Mailing lists", manage_mailing_lists_path ] ], text: @email.subject %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: @email.subject %>
   <p class="text-sm text-gray-600 -mt-1 mb-5">
     <%= @email.status == "sending" ? "Sending since" : "Sent" %> <%= @email.sent_at&.strftime("%b %-d at %-l:%M %p") %>
     <% if @email.sent_by %>by <%= @email.sent_by.person&.name || @email.sent_by.email_address %><% end %>,

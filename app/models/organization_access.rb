@@ -29,7 +29,7 @@ class OrganizationAccess
     { key: "contacts", label: "Contacts" },
     { key: "ticketing", label: "Ticketing", feature: :ticketing },
     { key: "door", label: "The door", feature: :ticketing },
-    { key: "mailing_lists", label: "Mailing lists", feature: :mailing_lists },
+    { key: "mailing_lists", label: "Newsletters", feature: :mailing_lists },
     { key: "staffing", label: "Staffing", feature: :staffing, note: "hours and schedules" },
     { key: "contracts", label: "Contracts", feature: :contracts },
     { key: "reports", label: "Reports", feature: :reports },
@@ -59,7 +59,7 @@ class OrganizationAccess
                           grants: { "productions" => "manage", "shows" => "manage", "casting" => "manage", "contacts" => "view", "contracts" => "manage", "settle_up" => "view" } },
     "education_manager" => { label: "Education manager", blurb: "Courses and their contracts, and Sign-ups. Course money to read.",
                              grants: { "productions" => "view", "courses" => "manage", "signups" => "manage", "contacts" => "view", "contracts" => "view", "settle_up" => "view" } },
-    "marketing" => { label: "Marketing", blurb: "Mailing lists, Documents, and the public pages. Shows to read.",
+    "marketing" => { label: "Marketing", blurb: "Newsletters, Documents, and the public pages. Shows to read.",
                      grants: { "productions" => "view", "shows" => "view", "documents" => "manage", "contacts" => "view", "mailing_lists" => "manage" } },
     "custom" => { label: "Custom", blurb: "Whatever the grid says." }
   }.freeze
