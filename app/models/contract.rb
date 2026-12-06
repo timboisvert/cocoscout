@@ -1227,7 +1227,6 @@ class Contract < ApplicationRecord
     update_draft_step(:payment_structure, amend["payment_structure"]) if amend.key?("payment_structure")
     update_draft_step(:payment_config, amend["payment_config"]) if amend.key?("payment_config")
     update_draft_step(:ticketing, amend["ticketing"]) if amend.key?("ticketing")
-    update!(shares_ticket_sales: amend["shares_ticket_sales"]) if amend.key?("shares_ticket_sales")
     update!(offers_mailing_list: amend["offers_mailing_list"]) if amend.key?("offers_mailing_list")
     if amend.key?("services")
       # The shifts the manager agreed come off with the services they were

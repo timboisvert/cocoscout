@@ -5,7 +5,7 @@
 
     <%= form_with url: save_amend_tickets_manage_contract_path(@contract), method: :post, local: true do %>
       <%= render "manage/contracts/tickets_fields", contract: @contract, tickets: @tickets, offered: @offered,
-            shares_ticket_sales: @shares_ticket_sales, offers_mailing_list: @offers_mailing_list, tiers_required: @tiers_required, comps_words: @contract_comps_words, problem: @tickets_problem %>
+            offers_mailing_list: @offers_mailing_list, tiers_required: @tiers_required, comps_words: @contract_comps_words, problem: @tickets_problem %>
 
       <div class="flex justify-between items-center pt-4 border-t border-gray-200">
         <%= render "shared/button", text: "Back: Review Events", variant: "secondary", size: "medium", icon: "arrow-left", path: amend_events_manage_contract_path(@contract) %>

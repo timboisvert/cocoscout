@@ -1643,6 +1643,8 @@ Rails.application.routes.draw do
     get    "ticketing/productions/:production_id", to: "production_ticketings#show",     as: "production_ticketing"
     get    "ticketing/productions/:production_id/settings(/:section)", to: "production_ticketings#edit", as: "edit_production_ticketing"
     patch  "ticketing/productions/:production_id/settings/:section", to: "production_ticketings#update", as: "update_production_ticketing"
+    # A contractor's box on a production's checkout: the seller's switch, with no amendment (ContractMailingLists).
+    patch  "ticketing/productions/:production_id/boxes/:list_id", to: "production_ticketings#offer_box", as: "production_ticketing_box"
     post   "ticketing/productions/:production_id/codes", to: "production_ticketings#create_code", as: "production_ticketing_codes"
     get    "ticketing/productions/:production_id/codes/export", to: "production_ticketings#export_codes", as: "production_ticketing_codes_export"
     post   "ticketing/productions/:production_id/codes/import", to: "production_ticketings#import_codes", as: "production_ticketing_codes_import"
@@ -1662,12 +1664,10 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#index",   as: "ticket_listing_visibility"
     post   "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#create"
     post   "ticketing/shows/:id/visibility/invite",  to: "ticket_sales_viewers#invite",  as: "ticket_listing_visibility_invite"
-    patch  "ticketing/shows/:id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "ticket_listing_visibility_contract"
     delete "ticketing/shows/:id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "ticket_listing_visibility_viewer"
     get    "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#index",  as: "production_ticketing_visibility"
     post   "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#create"
     post   "ticketing/productions/:production_id/visibility/invite", to: "ticket_sales_viewers#invite", as: "production_ticketing_visibility_invite"
-    patch  "ticketing/productions/:production_id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "production_ticketing_visibility_contract"
     delete "ticketing/productions/:production_id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "production_ticketing_visibility_viewer"
     post   "ticketing/shows/:id/comps",           to: "ticket_comps#create",             as: "ticket_listing_comps"
     post   "ticketing/shows/:id/comps/preview",   to: "ticket_comps#preview",            as: "ticket_listing_comps_preview"
@@ -2098,6 +2098,8 @@ Rails.application.routes.draw do
     # and the dates another organization sells for it: read-only, and free.
     get    "/shared-followers",                               to: "shared_followers#index",         as: "shared_followers"
     get    "/shared-followers/:id/download",                  to: "shared_followers#download",      as: "shared_followers_download"
+    patch  "/shared-followers/:id/words",                     to: "shared_followers#update_words",  as: "shared_followers_words"
+    patch  "/shared-followers/:id/offer",                     to: "shared_followers#offer",         as: "shared_followers_offer"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
     # The contracts other organizations have written with this one, in its
     # own Contracts section (Tim, 2026-11-30): free, like the two above.
@@ -2114,6 +2116,7 @@ Rails.application.routes.draw do
     # The way into a section's full version, on Pro (OpenSections).
     post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
     patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
+    patch  "/mailing-lists/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
     get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/mailing-lists",                                  to: "mailing_lists#create"
     get    "/mailing-lists/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"

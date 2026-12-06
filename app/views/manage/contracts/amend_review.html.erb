@@ -213,7 +213,7 @@
                     <%= discount["applies_to"] == "specific" ? "(#{(discount["tier_names"] || []).join(", ")})" : "(all tickets)" %>
                   </p>
                 <% end %>
-                <p class="mt-2 text-sm text-gray-700">The people on this contract <%= @tickets_shares ? "can see how tickets are selling." : "can't see how tickets are selling." %></p>
+                <p class="mt-2 text-sm text-gray-700">The people on this contract see how tickets are selling.</p>
                 <p class="mt-2 text-sm text-gray-700"><%= @tickets_offers_list ? "#{possessive(@contract.contractor_name)} mailing list is offered at checkout." : "#{possessive(@contract.contractor_name)} mailing list is not offered at checkout." %></p>
               <% end %>
             </div>

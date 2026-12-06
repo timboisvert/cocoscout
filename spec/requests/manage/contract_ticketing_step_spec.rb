@@ -40,8 +40,7 @@ RSpec.describe "Contract wizard Tickets step", type: :request do
                                        "Add a ticket tier", "Add a discount code",
                                        %(data-contract-ticketing-target="tierModal"), %(data-contract-ticketing-target="discountModal"),
                                        %(data-contract-ticketing-target="tierSeats"),
-                                       "Open sales when the contract takes effect",
-                                       "Let the people on this contract see how tickets are selling")
+                                       "Open sales when the contract takes effect")
       # The step bar: Tickets sits before Financials.
       expect(response.body.index(">Tickets</span>")).to be < response.body.index(">Financials</span>")
     end
@@ -60,11 +59,21 @@ RSpec.describe "Contract wizard Tickets step", type: :request do
       expect(contract.tickets_answer.answer).to eq("cocoscout")
     end
 
-    it "keeps sales closed when the switch is off, and keeps the contract's people from seeing sales when theirs is" do
-      save(tickets_answer: "cocoscout", open_sales: "0", shares_ticket_sales: "0", ticketing: { tiers: tiers }.to_json)
+    it "keeps sales closed when the switch is off" do
+      save(tickets_answer: "cocoscout", open_sales: "0", ticketing: { tiers: tiers }.to_json)
 
       expect(contract.cocoscout_ticketing_mode).to eq("setup_only")
-      expect(contract.shares_ticket_sales).to be(false)
+    end
+
+    # Tim, 2026-12-06: "Don't allow us to not enable that on a contract".
+    it "always shares ticket sales with the people on the contract: no switch, and nothing sent switches it off" do
+      get manage_tickets_contract_wizard_path(contract)
+      expect(response.body).not_to include('name="shares_ticket_sales"')
+      expect(response.body).to include("how tickets are selling and who's coming for these nights.")
+
+      contract.update_columns(shares_ticket_sales: false)
+      save(tickets_answer: "cocoscout", open_sales: "1", shares_ticket_sales: "0", ticketing: { tiers: tiers }.to_json)
+      expect(contract.shares_ticket_sales).to be(true)
     end
 
     it "won't continue without a tier while the organization requires tickets to be entered" do

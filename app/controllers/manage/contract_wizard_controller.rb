@@ -277,9 +277,9 @@ module Manage
       config = answer.merge_into(@contract.draft_payment_config)
       config["deal_needs_review"] = true if seller_changed && @contract.draft_data.key?("payment_structure")
       @contract.draft_data = @contract.draft_data.merge("payment_config" => config, "ticketing" => answer.ticketing)
-      # Whether the people on the contract see how tickets are selling: only
-      # a question while there are sales on CocoScout to see.
-      @contract.shares_ticket_sales = params[:shares_ticket_sales] != "0" if answer.cocoscout?
+      # The people on the contract always see how tickets are selling (Tim,
+      # 2026-12-06): nothing on this step switches it off.
+      @contract.shares_ticket_sales = true
       # Whether its checkout offers the contractor's mailing list (on to start).
       @contract.offers_mailing_list = params[:offers_mailing_list] != "0" if answer.cocoscout?
       @contract.save!
@@ -747,7 +747,6 @@ module Manage
       @offered = ContractTicketsAnswer.offered(organization)
       @tickets = answer || @contract.tickets_answer
       @tickets = suggested_tickets_answer unless @tickets.answered? || answer
-      @shares_ticket_sales = params.key?(:shares_ticket_sales) ? params[:shares_ticket_sales] != "0" : @contract.shares_ticket_sales
       @offers_mailing_list = params.key?(:offers_mailing_list) ? params[:offers_mailing_list] != "0" : @contract.offers_mailing_list
       @tiers_required = organization.contracts_require_tickets?
       @contract_comps_words = contract_comps_words

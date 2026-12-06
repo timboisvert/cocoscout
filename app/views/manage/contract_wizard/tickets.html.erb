@@ -4,7 +4,7 @@
 
   <%= form_with url: manage_tickets_contract_wizard_path(@contract), method: :post, local: true do |form| %>
     <%= render "manage/contracts/tickets_fields", contract: @contract, tickets: @tickets, offered: @offered,
-          shares_ticket_sales: @shares_ticket_sales, offers_mailing_list: @offers_mailing_list, tiers_required: @tiers_required, comps_words: @contract_comps_words, problem: @tickets_problem %>
+          offers_mailing_list: @offers_mailing_list, tiers_required: @tiers_required, comps_words: @contract_comps_words, problem: @tickets_problem %>
 
     <div class="flex justify-between">
       <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: manage_bookings_contract_wizard_path(@contract) %>

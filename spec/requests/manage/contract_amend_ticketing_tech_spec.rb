@@ -61,11 +61,13 @@ RSpec.describe "Manage::Contracts amend tickets & services", type: :request do
     # config isn't staged at all.
     expect(contract.amend_data["services"].first["name"]).to eq("Technical services")
     expect(contract.amend_data["ticketing"]["tiers"].first["name"]).to eq("VIP")
-    expect(contract.amend_data["shares_ticket_sales"]).to be(false)
+    # Ticket sales always go to the people on a contract (Tim, 2026-12-06):
+    # nothing sent to this step switches that off.
+    expect(contract.amend_data).not_to have_key("shares_ticket_sales")
     expect(contract.amend_data).not_to have_key("payment_config")
 
     post apply_amendments_manage_contract_path(contract)
-    expect(contract.reload.shares_ticket_sales).to be(false)
+    expect(contract.reload.shares_ticket_sales).to be(true)
   end
 
   it "stages nothing when the Tickets step is passed through unchanged" do

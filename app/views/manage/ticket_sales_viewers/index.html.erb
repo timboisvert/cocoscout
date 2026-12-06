@@ -3,7 +3,6 @@
   on_date = @listing.present?
   index_path = on_date ? manage_ticket_listing_visibility_path(@listing) : manage_production_ticketing_visibility_path(@production)
   invite_path = on_date ? manage_ticket_listing_visibility_invite_path(@listing) : manage_production_ticketing_visibility_invite_path(@production)
-  contract_path = ->(c) { on_date ? manage_ticket_listing_visibility_contract_path(@listing, contract_id: c.id) : manage_production_ticketing_visibility_contract_path(@production, contract_id: c.id) }
   viewer_path = ->(v) { on_date ? manage_ticket_listing_visibility_viewer_path(@listing, viewer_id: v.id) : manage_production_ticketing_visibility_viewer_path(@production, viewer_id: v.id) }
   what = on_date ? "this show" : "every date of #{@production.name}"
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
@@ -35,12 +34,12 @@
       Change that for every production in <%= link_to "Sales visibility", manage_ticketing_settings_section_path(section: "sharing"), class: "text-pink-600 hover:text-pink-700 underline" %>.
     </p>
 
-    <%# The contractor: automatic, with a switch per contract. %>
+    <%# The contractor: automatic, always (Tim, 2026-12-06: no switch). %>
     <% if @contracts.any? %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200">
           <h2 class="text-lg font-semibold text-gray-900">Automatically</h2>
-          <p class="text-sm text-gray-600 mt-1">The other side of a contract that includes <%= on_date ? "this show" : "a date" %>, and the people on that contract, see its sales, unless you say not.</p>
+          <p class="text-sm text-gray-600 mt-1">The other side of a contract that includes <%= on_date ? "this show" : "a date" %>, and the people on that contract, always see its sales.</p>
         </div>
         <ul class="divide-y divide-gray-100">
           <% @contracts.each do |contract| %>
@@ -49,11 +48,6 @@
                 <div class="text-sm font-medium text-gray-900"><%= contract.contractor&.person&.name || contract.contractor&.name || "Contractor" %></div>
                 <div class="text-xs text-gray-500"><%= link_to "Contract", manage_contract_path(contract), class: "hover:text-pink-600" %> · <%= contract.contractor&.person&.user_id ? "has a CocoScout account" : "no CocoScout account yet" %><% if (others = contract.contract_people.includes(:person).map { |cp| cp.person.name }).any? %> · with <%= others.to_sentence %><% end %></div>
               </div>
-              <%= form_with url: contract_path.call(contract), method: :patch, data: { controller: "auto-submit" } do |f| %>
-                <%= hidden_field_tag :shares_ticket_sales, "0", id: nil %>
-                <%= render "shared/toggle_switch", form: f, field: :shares_ticket_sales, checked: contract.shares_ticket_sales,
-                      data: { action: "change->auto-submit#submit" } %>
-              <% end %>
             </li>
           <% end %>
         </ul>

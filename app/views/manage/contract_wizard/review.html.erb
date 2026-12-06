@@ -199,7 +199,7 @@
         <% people = @contract.draft_people.filter_map { |member| member["name"].presence } %>
         <% who = people.any? ? people.to_sentence : "The people on this contract" %>
         <p class="mt-3 pt-3 border-t border-gray-100 text-sm text-gray-700">
-          <%= who %> <%= @contract.shares_ticket_sales? ? "can see how tickets are selling." : "can't see how tickets are selling." %>
+          <%= who %> <%= people.one? ? "sees" : "see" %> how tickets are selling.
           Comps for the people on this contract: <%= @contract_comps_words %>.
         </p>
         <p class="mt-2 text-sm text-gray-700">
