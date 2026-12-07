@@ -1585,6 +1585,7 @@ class SuperadminController < ApplicationController
     when "signup" then :signup
     when "course" then :course
     when "link" then :link
+    when "form" then :form
     else nil
     end
 

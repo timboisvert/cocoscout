@@ -17,9 +17,10 @@ Rails.application.routes.draw do
   post "/webhooks/mailgun", to: "mailgun_webhooks#create", as: "mailgun_webhook"
   post "/webhooks/square", to: "square_webhooks#create", as: "square_webhook"
 
-  # Where a form on an organization's own website posts (WebsiteForm).
-  post    "/forms/:token", to: "website_form_posts#create", as: "website_form_post"
-  match   "/forms/:token", to: "website_form_posts#preflight", via: :options
+  # Where a form on an organization's own website posts (WebsiteForm): its
+  # short key from ShortKeyService.
+  post    "/f/:code", to: "website_form_posts#create", as: "website_form_post"
+  match   "/f/:code", to: "website_form_posts#preflight", via: :options
 
   # A newsletter's own counters (FollowerEmailTracking): its one-pixel
   # picture, and each of its links on the way to where it goes.

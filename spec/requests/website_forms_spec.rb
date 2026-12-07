@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Website forms (Tim, 2026-12-07): a form on the organization's own website
-# posts any fields to /forms/:token; they are kept in order, emailed to the
+# posts any fields to /f/:code; they are kept in order, emailed to the
 # form's addresses, and listed under Organization settings → Integrations.
 RSpec.describe "Website forms", type: :request do
   include ActiveJob::TestHelper
@@ -23,7 +23,7 @@ RSpec.describe "Website forms", type: :request do
   describe "posting from a website" do
     it "keeps every field in order without the instructions, emails it, and goes to _next" do
       perform_enqueued_jobs do
-        post website_form_post_path(form.token), params: booking, headers: { "Referer" => "https://www.starsandgarterstheater.com/booking/" }
+        post website_form_post_path(form.short_code), params: booking, headers: { "Referer" => "https://www.starsandgarterstheater.com/booking/" }
       end
 
       expect(response).to redirect_to("https://starsandgarterstheater.com/booking/?thanks=1")
@@ -43,18 +43,18 @@ RSpec.describe "Website forms", type: :request do
     end
 
     it "takes a field it has never seen" do
-      post website_form_post_path(form.token), params: { "favorite_color" => "Teal" }
+      post website_form_post_path(form.short_code), params: { "favorite_color" => "Teal" }
       expect(form.submissions.sole.fields).to eq([ %w[favorite_color Teal] ])
     end
 
     it "shows a thank-you page when there is no _next" do
-      post website_form_post_path(form.token), params: booking.except("_next")
+      post website_form_post_path(form.short_code), params: booking.except("_next")
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Stars &amp; Garters has your message")
     end
 
     it "answers JSON to a fetch" do
-      post website_form_post_path(form.token), params: { "email" => "pat@example.com" }.to_json,
+      post website_form_post_path(form.short_code), params: { "email" => "pat@example.com" }.to_json,
                                                headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
       expect(response.parsed_body).to eq("ok" => true)
       expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
@@ -62,7 +62,7 @@ RSpec.describe "Website forms", type: :request do
     end
 
     it "drops a bot's post without saying so" do
-      post website_form_post_path(form.token), params: booking.merge("_honey" => "buy now")
+      post website_form_post_path(form.short_code), params: booking.merge("_honey" => "buy now")
       expect(response).to redirect_to(booking["_next"])
       expect(form.submissions).to be_empty
     end
@@ -71,9 +71,19 @@ RSpec.describe "Website forms", type: :request do
       form.update!(website: "https://www.starsandgarterstheater.com/booking")
       expect(form.website).to eq("starsandgarterstheater.com")
 
-      post website_form_post_path(form.token), params: booking, headers: { "Origin" => "https://spam.example" }
+      post website_form_post_path(form.short_code), params: booking, headers: { "Origin" => "https://spam.example" }
       expect(response).to have_http_status(:forbidden)
-      post website_form_post_path(form.token), params: booking, headers: { "Origin" => "https://www.starsandgarterstheater.com" }
+      post website_form_post_path(form.short_code), params: booking, headers: { "Origin" => "https://www.starsandgarterstheater.com" }
+      expect(form.submissions.count).to eq(1)
+    end
+
+    it "posts to cocoscout.com/f/ and a five-character key from ShortKeyService" do
+      expect(form.short_code).to match(/\A[A-Z0-9]{5}\z/)
+      expect(form.post_url).to end_with("/f/#{form.short_code}")
+      expect(ShortKeyService.find_by_key(type: :form, key: form.short_code.downcase)).to eq(form)
+
+      post "/f/#{form.short_code.downcase}", params: booking.except("_next")
+      expect(response).to have_http_status(:ok)
       expect(form.submissions.count).to eq(1)
     end
 

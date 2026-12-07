@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5494,7 +5494,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_150000) do
     t.bigint "organization_id", null: false
     t.bigint "created_by_user_id"
     t.string "name", null: false
-    t.string "token", null: false
+    t.string "short_code", null: false
     t.jsonb "recipients", default: [], null: false
     t.string "website"
     t.datetime "last_submitted_at"
@@ -5502,7 +5502,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_150000) do
     t.datetime "updated_at", null: false
     t.index ["created_by_user_id"], name: "index_website_forms_on_created_by_user_id"
     t.index ["organization_id"], name: "index_website_forms_on_organization_id"
-    t.index ["token"], name: "index_website_forms_on_token", unique: true
+    t.index ["short_code"], name: "index_website_forms_on_short_code", unique: true
   end
 
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"

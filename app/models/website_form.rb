@@ -16,10 +16,11 @@ class WebsiteForm < ApplicationRecord
   has_many :submissions, class_name: "WebsiteFormSubmission", dependent: :delete_all
 
   validates :name, presence: true, length: { maximum: 120 }
-  validates :token, presence: true, uniqueness: true
+  validates :short_code, presence: true, uniqueness: true
   validate :recipients_are_addresses
 
-  before_validation { self.token ||= SecureRandom.base58(16) }
+  # cocoscout.com/f/K7M2P: a key from ShortKeyService, like /s/ and /c/.
+  before_validation(on: :create) { self.short_code ||= ShortKeyService.generate(type: :form) }
   before_validation :normalize_website
 
   # "a@x.com, b@y.com" or an array, from the settings form.
@@ -31,7 +32,7 @@ class WebsiteForm < ApplicationRecord
   def recipients_text = recipients.join(", ")
 
   def post_url
-    Rails.application.routes.url_helpers.website_form_post_url(token, **default_url_options)
+    Rails.application.routes.url_helpers.website_form_post_url(short_code, **default_url_options)
   end
 
   # Does a post that says it came from this page (its Origin or Referer)

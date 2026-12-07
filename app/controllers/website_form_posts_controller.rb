@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# POST /forms/:token: where a form on an organization's own website sends
+# POST /f/:code: where a form on an organization's own website sends
 # its answers (WebsiteForm). Any fields at all are taken and kept as sent;
 # the form's addresses get them by email (WebsiteFormSubmissionJob). Then the
 # browser goes to the form's _next address, or to a thank-you page here.
@@ -50,7 +50,7 @@ class WebsiteFormPostsController < ApplicationController
   private
 
   def set_form
-    @form = WebsiteForm.includes(:organization).find_by(token: params[:token].to_s)
+    @form = WebsiteForm.includes(:organization).find_by(short_code: params[:code].to_s.upcase)
     return head(:not_found) unless @form
 
     @organization = @form.organization
