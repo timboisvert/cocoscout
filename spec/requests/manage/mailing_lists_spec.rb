@@ -39,7 +39,8 @@ RSpec.describe "Mailing lists", type: :request do
     get manage_mailing_lists_path
     expect(response).to have_http_status(:ok)
     body = response.body
-    expect(body).to include("Newsletters", "Stars &amp; Garters", "Main list", "No segments yet", "No emails yet")
+    # Every organization has the starter segments (SegmentStarters).
+    expect(body).to include("Newsletters", "Stars &amp; Garters", "Main list", "Came to a show", "No emails yet")
     labels = Nokogiri::HTML(body).css("nav a, aside a").map { |a| a.text.squish }
     expect(labels).to include("Newsletters")
     expect(labels.index("Ticketing")).to be < labels.index("Newsletters")
@@ -187,19 +188,20 @@ RSpec.describe "Mailing lists", type: :request do
     expect(response).to redirect_to(manage_mailing_list_settings_path(section: "emails"))
   end
 
+  # The builder and its numbers have their own spec (segments_spec.rb).
   it "makes a segment and counts it live" do
     get manage_new_segment_path
     expect(response).to have_http_status(:ok)
-    post manage_segments_path, params: { segment: { name: "Regulars" }, match: "all",
-                                         conditions: { "0" => { type: "times_at_least", count: "3" } } }
-    segment = org.segments.find_by!(name: "Regulars")
-    expect(segment.rule).to eq("match" => "all", "conditions" => [ { "type" => "times_at_least", "count" => "3" } ])
+    rule = { "match" => "all", "conditions" => [ { "type" => "times_at_least", "count" => 3, "target" => "any", "when" => "ever" } ] }
+    post manage_segments_path, params: { segment: { name: "Front row", rule: rule.to_json } }
+    segment = org.segments.find_by!(name: "Front row")
+    expect(segment.rule).to eq(rule)
     get manage_segment_path(segment)
     expect(response).to have_http_status(:ok)
 
     main.mailing_list_memberships.create!(follower: Follower.for!(org, "a@example.com"))
-    get manage_segments_count_path, params: { match: "all", conditions: { "0" => { type: "on_list", list_id: main.id } } }
-    expect(response.parsed_body["count"]).to eq(1)
+    post manage_segments_count_path, params: { rule: { "conditions" => [ { "type" => "on_list", "list_id" => main.id } ] }.to_json }, as: :json
+    expect(response.parsed_body["total"]).to eq(1)
   end
 
   describe "emails" do
