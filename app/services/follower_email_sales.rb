@@ -27,8 +27,10 @@ class FollowerEmailSales
     end
   end
 
-  # Per date, for a sent email's page: [{ show:, tickets:, cents:, seller: }].
-  # seller: the organization that sold them, when it isn't the sender.
+  # Per date, for a sent email's page:
+  # [{ show:, buyers:, tickets:, cents:, seller: }]. buyers: the different
+  # addresses that bought. seller: the organization that sold them, when it
+  # isn't the sender.
   def self.by_show(follower_email)
     organization = follower_email.organization
     orders = follower_email.ticket_orders.includes(ticket_listing: { show: { production: :organization } })
@@ -37,7 +39,8 @@ class FollowerEmailSales
       next unless show
 
       seller = show.production.organization
-      { show: show, tickets: list.sum { |order| tickets[order.id].to_i }, cents: list.sum(&:total_cents),
+      { show: show, buyers: list.map { |order| order.buyer_email.to_s.strip.downcase }.uniq.size,
+        tickets: list.sum { |order| tickets[order.id].to_i }, cents: list.sum(&:total_cents),
         seller: (seller unless seller.id == organization.id) }
     end.sort_by { |row| row[:show].date_and_time }
   end
