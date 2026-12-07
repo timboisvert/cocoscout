@@ -69,7 +69,7 @@ RSpec.describe "Contract wizard Tickets step", type: :request do
     it "always shares ticket sales with the people on the contract: no switch, and nothing sent switches it off" do
       get manage_tickets_contract_wizard_path(contract)
       expect(response.body).not_to include('name="shares_ticket_sales"')
-      expect(response.body).to include("how tickets are selling and who's coming for these nights.")
+      expect(response.body).not_to include("how tickets are selling")
 
       contract.update_columns(shares_ticket_sales: false)
       save(tickets_answer: "cocoscout", open_sales: "1", shares_ticket_sales: "0", ticketing: { tiers: tiers }.to_json)

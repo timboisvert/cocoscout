@@ -7,8 +7,9 @@
   On CocoScout: ticket tiers (add, edit, reorder), discount codes, whether
   sales open when the contract takes effect, and whether checkout offers the
   contractor's mailing list. The people on the contract always see how
-  tickets are selling, so that is a line here, not a question. Sold somewhere
-  else, or by the contractor: one link. No tickets: nothing.
+  tickets are selling; this step has no question and no line about it (Tim,
+  2026-12-07: "Get rid of this"). Sold somewhere else, or by the contractor:
+  one link. No tickets: nothing.
 
   Sends tickets_answer, elsewhere_url, contractor_url, open_sales,
   offers_mailing_list, and the hidden "ticketing" JSON
@@ -29,7 +30,6 @@
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   radio_data = { action: "change->radio-card#select" }
   existing = { tiers: tickets.tiers, discounts: tickets.discounts }
-  people = contract.status_draft? ? contract.draft_people.filter_map { |m| m["name"].presence } : contract.contract_people.includes(:person).filter_map { |cp| cp.person&.name }
 %>
 <% problem = local_assigns[:problem] %>
 <% tiers_problem = problem.present? && tickets.cocoscout? && tickets.tiers.empty? %>
@@ -80,12 +80,6 @@
                   data-without-tiers="These nights have no tickets yet, so sales open from Ticketing once they do."></span>
           </label>
         </div>
-        <%# Ticket sales always go to the people on the contract (Tim,
-            2026-12-06: "Don't allow us to not enable that on a contract"):
-            a line, not a switch. %>
-        <p class="text-sm text-gray-700" data-contract-sees-sales>
-          <%= people.any? ? "#{people.to_sentence} #{people.one? ? 'sees' : 'see'}" : "The people on this contract see" %> how tickets are selling and who's coming for these nights.
-        </p>
         <%# The contractor's mailing list at checkout (Newsletters, step 1): on
             to start. While this organization's checkout shows no boxes at
             all the switch is greyed, keeps its answer, and says why. %>
