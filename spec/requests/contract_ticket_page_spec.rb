@@ -279,7 +279,7 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
     it "has settings for the page: the fixed address, the welcome line, the switch with a tick per show, and the colors" do
       get manage_ticket_page_path
       expect(response).to have_http_status(:ok)
-      expect(doc.at_css("[data-page-address]").text.squish).to include("/tickets/the-holly-problem", "Made from your organization's name.")
+      expect(doc.at_css("[data-page-address]").text.squish).to include(ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path, "The link to share on posters, in programs, and in your profile.")
       expect(response.body).not_to include("Change the address")
       expect(doc.at_css("[data-contract-dates]").text.squish).to include("Show dates under contract with other organizations", "The Holly Problem, sold by Stars and Garters")
 
