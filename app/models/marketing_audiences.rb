@@ -46,9 +46,6 @@ module MarketingAudiences
   # (Tim, 2026-12-06). The prices are read from what the app charges.
   EMAIL_PACK = ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)
   PER_EMAIL = FollowerEmailBlock::PRODUCER_PRICE_CENTS == FollowerEmailBlock::EMAILS ? "a penny" : format("%.1f¢", FollowerEmailBlock::PRODUCER_PRICE_CENTS.to_f / FollowerEmailBlock::EMAILS)
-  # The small ticket line, on the website: it has no show of the reader's
-  # own, so it names its example price.
-  TICKET_LINE = "At $20 per ticket, one ticket sold pays for #{ActiveSupport::NumberHelper.number_to_delimited(2_000 * FollowerEmailBlock::EMAILS / FollowerEmailBlock::PRODUCER_PRICE_CENTS)} emails."
 
   MAILING_LISTS_CARD = {
     title: "Newsletters",
@@ -67,7 +64,7 @@ module MarketingAudiences
       points: [
         [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
         [ "A ticket page of your own", "Every date at every venue on one address." ],
-        [ "Newsletters at #{PER_EMAIL} per email", "With no plan to buy. #{TICKET_LINE}" ],
+        [ "Newsletters at #{PER_EMAIL} per email", "With no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails included." ],
         [ "The tickets each email sold", "Counted at the venue's box office." ]
       ]
     },
