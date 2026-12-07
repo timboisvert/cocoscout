@@ -17,22 +17,34 @@ module Manage
 
     before_action :set_email, except: %i[start create compare]
 
-    # Where a new email begins: the starting points, and the emails already
-    # sent to start from. A page, never a draft: nothing is made until one is
-    # chosen.
+    # How far ahead the new email page lists dates, and the choices its time
+    # filter offers: [days, words]. nil is everything listed.
+    START_AHEAD = 240.days
+    START_WITHIN = [ [ 14, "The next 2 weeks" ], [ 42, "The next 6 weeks" ], [ 90, "The next 3 months" ], [ nil, "Everything coming up" ] ].freeze
+    START_WITHIN_DEFAULT = 42
+
+    # Where a new email begins (the redesign's page 15): the dates coming up
+    # to tick, the templates, and the emails already sent to start from. A
+    # page, never a draft: nothing is made until one is chosen.
     def start
-      @list = Current.organization.mailing_lists.active.find_by(id: params[:list_id])
-      @segment = Current.organization.segments.find_by(id: params[:segment_id])
-      shows = Show.joins(:production).includes(:production).where(productions: { organization_id: Current.organization.id }, canceled: false)
-      @upcoming_shows = shows.where(date_and_time: Time.current..).order(:date_and_time).limit(60).to_a
+      organization = Current.organization
+      @list = organization.mailing_lists.active.find_by(id: params[:list_id])
+      @segment = organization.segments.find_by(id: params[:segment_id])
+      shows = Show.joins(:production).includes(:production, :ticket_listing, linked_show: :ticket_listing)
+                  .where(productions: { organization_id: organization.id }, canceled: false)
+      @upcoming_shows = shows.where(date_and_time: Time.current..START_AHEAD.from_now).order(:date_and_time).limit(120).to_a
       @recent_shows = shows.where(date_and_time: 45.days.ago..Time.current).order(date_and_time: :desc).limit(40).to_a
-      @sent = Current.organization.follower_emails.sent_or_sending.limit(12).to_a
+      @facts = @upcoming_shows.index_with { |show| EmailShowFacts.for(show, organization) }
+      @suggestions = NewsletterSuggestions.for(organization)
+      @templates = FollowerEmailStarts.templates(organization)
+      @sent = organization.follower_emails.sent_or_sending.limit(12).to_a
     end
 
-    # A new draft, aimed at a list or segment, laid out from a starting
-    # point or copied from one already sent. A POST, never a GET: the browser
-    # fetches links before they're clicked, and a GET here saved a draft each
-    # time the pointer rested on "New email".
+    # A new draft, aimed at a list or segment, laid out from the dates ticked
+    # on the new email page, from a template, or copied from one already
+    # sent. A POST, never a GET: the browser fetches links before they're
+    # clicked, and a GET here saved a draft each time the pointer rested on
+    # "New email".
     def create
       email = Current.organization.follower_emails.new(created_by: Current.user, status: "draft")
       list = Current.organization.mailing_lists.active.find_by(id: params[:list_id])
@@ -43,9 +55,14 @@ module Manage
       if from
         FollowerEmailStarts.copy(email, from)
       else
-        show = announce_show
-        start = params[:start].presence || (show ? "announce" : "plain")
-        FollowerEmailStarts.lay_out(email, start, show: show)
+        ticked = ticked_shows
+        if ticked.any? && params[:start].blank?
+          FollowerEmailStarts.from_shows(email, ticked)
+        else
+          show = announce_show || ticked.first
+          start = params[:start].presence || (show ? "announce" : "plain")
+          FollowerEmailStarts.lay_out(email, start, show: show)
+        end
         email.suggestion_key = params[:suggestion_key].to_s.first(80).presence
         email.save!
       end
@@ -248,6 +265,16 @@ module Manage
       return nil if params[:show_id].blank?
 
       Show.joins(:production).includes(:production).find_by(productions: { organization_id: Current.organization.id }, id: params[:show_id])
+    end
+
+    # The dates ticked on the new email page: this organization's own, still
+    # to come.
+    def ticked_shows
+      ids = Array(params[:show_ids]).map(&:to_i).select(&:positive?).first(30)
+      return [] if ids.empty?
+
+      Show.joins(:production).includes(:production)
+          .where(productions: { organization_id: Current.organization.id }, id: ids, canceled: false).order(:date_and_time).to_a
     end
 
     # Who it goes to, from the composer's To section. A second send keeps

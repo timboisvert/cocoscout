@@ -15,7 +15,31 @@ module FollowerEmailStarts
     "plain" => [ "A plain letter", "Your words, and nothing else to start.", nil ]
   }.freeze
 
+  # A template on the new email page: something a new email can start from.
+  # `params` is what its card posts to make the draft, `wants` says whether
+  # it needs a date first (:upcoming or :recent), `source` is the small word
+  # under its name, and `sketch` is the picture on its card: the kinds of
+  # block it starts with, top to bottom.
+  Template = Struct.new(:key, :name, :line, :source, :wants, :sketch, :params, keyword_init: true)
+
+  SKETCHES = {
+    "announce" => %i[text show], "this_month" => %i[text shows], "just_added" => %i[text show],
+    "last_chance" => %i[text show], "thank_you" => %i[text shows], "plain" => %i[text]
+  }.freeze
+
   module_function
+
+  # Every template the new email page offers this organization, in the
+  # order they are drawn: the starters, then a blank email. This is the one
+  # list the page reads, so an organization's own saved templates are added
+  # here (ahead of the starters, with `source: "Yours"` and the params their
+  # card posts) and nowhere else.
+  def templates(_organization)
+    starters = STARTS.map do |key, (name, line, wants)|
+      Template.new(key: key, name: name, line: line, source: "Starter", wants: wants, sketch: SKETCHES.fetch(key), params: { start: key })
+    end
+    starters + [ Template.new(key: "blank", name: "Blank", line: "An email with nothing in it yet.", source: "Nothing in it", wants: nil, sketch: [], params: { start: "blank" }) ]
+  end
 
   def key?(key) = STARTS.key?(key.to_s)
   def needs_show?(key) = STARTS.dig(key.to_s, 2).present?
@@ -24,6 +48,8 @@ module FollowerEmailStarts
   # date.
   def lay_out(email, key, show: nil)
     key = key.to_s
+    return blank(email) if key == "blank"
+
     key = "plain" unless key?(key) && (show || !needs_show?(key))
     organization = email.organization
     words = FollowerTemplates.render("follower_start_#{key}", variables_for(organization, show))
@@ -40,6 +66,27 @@ module FollowerEmailStarts
       email.targets = email.targets.merge("list_ids" => [], "segment_ids" => [], "bought_production_ids" => [ show.production_id ])
     end
     email.blocks = blocks
+    email
+  end
+
+  # "Start the email with these": the dates ticked on the new email page.
+  # One date is a single large announcement; several are a lineup, in the
+  # order they happen.
+  def from_shows(email, shows)
+    shows = shows.sort_by(&:date_and_time)
+    return lay_out(email, "announce", show: shows.first) if shows.one?
+
+    words = FollowerTemplates.render("follower_start_lineup", variables_for(email.organization, nil))
+    email.subject = CGI.unescapeHTML(words[:subject].to_s).strip.presence
+    email.blocks = [ block("text", "html" => words[:body].to_s),
+                     block("shows", "heading" => "", "mode" => "pick", "show_ids" => shows.map(&:id), "days" => 30) ]
+    email
+  end
+
+  # An email with nothing in it: no subject, no blocks.
+  def blank(email)
+    email.subject = nil
+    email.blocks = []
     email
   end
 

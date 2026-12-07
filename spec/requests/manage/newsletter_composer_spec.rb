@@ -55,12 +55,65 @@ RSpec.describe "The newsletter composer", type: :request do
 
       sent = draft(status: "sent", sent_at: 1.day.ago)
       get manage_follower_email_start_path
-      expect(response.body).to include("Start from one you sent", "November")
+      expect(response.body).to include("Or start from one you sent", "November")
       post manage_follower_emails_path, params: { from_id: sent.id }
       copy = org.follower_emails.last
       expect(copy).to have_attributes(subject: "November", status: "draft")
       expect(copy.blocks.first["html"]).to eq(sent.blocks.first["html"])
       expect(copy.blocks.first["id"]).not_to eq("a1")
+    end
+  end
+
+  describe "the new email page" do
+    it "lists the dates coming up to tick, with what is known about each, and every template" do
+      listing.ticket_tiers.create!(name: "General admission", price_cents: 2500, quantity: 40)
+      later = create(:show, production: create(:production, organization: org, name: "Rising Stars", genre: "standup"), date_and_time: 60.days.from_now)
+      production.update!(genre: "improv")
+      get manage_follower_email_start_path
+      expect(response).to have_http_status(:ok)
+      doc = Nokogiri::HTML(response.body)
+      rows = doc.css("[data-email-start-target='row']")
+      expect(rows.map { |row| [ row["data-show-id"], row["data-genre"] ] }).to eq([ [ show.id.to_s, "improv" ], [ later.id.to_s, "standup" ] ])
+      expect(rows.first.text.squish).to include("Laugh-Along, Live!", show.date_and_time.strftime("%A, %B %-d at %-l:%M %p"), "40 seats left", "On sale")
+      expect(rows.last.text.squish).not_to include("seats left", "On sale")
+      expect(doc.css("[data-email-start-target='kind']").map(&:text)).to eq([ "Everything", "Improv", "Standup" ])
+      expect(doc.css("[data-email-start-target='within']").map(&:text)).to include("The next 6 weeks", "Everything coming up")
+      expect(response.body).to include("Start from your upcoming shows", "Tick the dates this email is about.", "Or start from a template", "All templates")
+      expect(doc.css("[data-templates] [data-template]").map { |card| card["data-template"] })
+        .to eq(%w[announce this_month just_added last_chance plain blank])
+      # Nothing to suggest, so the row of suggestions isn't there at all.
+      expect(doc.at_css("[data-worth-an-email]")).to be_nil
+      # "Thank you for coming" needs a date that has happened, and there is none.
+      expect(response.body).not_to include("Thank you for coming")
+    end
+
+    it "offers a suggestion as a small button that ticks its date" do
+      on_list("maria@example.com")
+      listing.ticket_tiers.create!(name: "General admission", price_cents: 2500, quantity: 40)
+      get manage_follower_email_start_path
+      chip = Nokogiri::HTML(response.body).at_css("[data-worth-an-email] [data-suggestion]")
+      expect(chip["data-show-id"]).to eq(show.id.to_s)
+      expect(chip.text.squish).to include("Laugh-Along, Live!", "has plenty of seats left")
+    end
+
+    it "starts one ticked date as an announcement, several as a lineup, and Blank with nothing" do
+      second = create(:show, production: production, date_and_time: 9.days.from_now.change(hour: 20))
+      theirs = create(:show, production: create(:production, organization: create(:organization)))
+
+      post manage_follower_emails_path, params: { show_ids: [ show.id ], suggestion_key: "slow-#{show.id}" }
+      one = org.follower_emails.last
+      expect(one.blocks.map { |block| block["type"] }).to eq(%w[text show])
+      expect(one.blocks.last["show_id"]).to eq(show.id)
+      expect(one).to have_attributes(suggestion_key: "slow-#{show.id}", subject: "Laugh-Along, Live!: #{show.date_and_time.strftime('%A, %B %-d')}")
+
+      post manage_follower_emails_path, params: { show_ids: [ second.id, show.id, theirs.id ] }
+      lineup = org.follower_emails.last
+      expect(lineup.subject).to eq("Coming up at Stars & Garters")
+      expect(lineup.blocks.last).to include("type" => "shows", "mode" => "pick", "show_ids" => [ show.id, second.id ])
+      expect(lineup.targets).to include("list_ids" => [ main.id ])
+
+      post manage_follower_emails_path, params: { start: "blank" }
+      expect(org.follower_emails.last).to have_attributes(subject: nil, blocks: [])
     end
   end
 
