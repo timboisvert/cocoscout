@@ -2,7 +2,7 @@
 
 module Manage
   # Newsletters (V1.1; Tim 2026-10-23; on every plan from its step 3, Tim
-  # 2026-12-06): the section's home (lists, segments, emails) and one list's
+  # 2026-12-06): the section's home (how its emails are doing) and one list's
   # page (its followers, where it collects, and its actions). A list for a contractor is shared with the people on
   # that contractor's contracts (SharedFollowers; Tim, 2026-11-17).
   class MailingListsController < ManageController
@@ -10,31 +10,12 @@ module Manage
 
     PER_PAGE = 50
 
+    # The home: how the newsletters are doing (NewsletterHome). The lists
+    # are on Followers, segments and emails on pages of their own.
     def index
       @main_list = MailingList.main_for!(Current.organization)
-      @lists = Current.organization.mailing_lists.active.main_first.to_a
-      @archived_lists = Current.organization.mailing_lists.where.not(archived_at: nil).order(:name).to_a
-      @counts = MailingListMembership.joins(:follower).where(mailing_list_id: @lists.map(&:id), followers: { status: "subscribed" })
-                                     .group(:mailing_list_id).count
-      @collects = MailingListProduction.where(mailing_list_id: @lists.map(&:id)).group(:mailing_list_id).count
-      # Following means on a list. A buyer who ticked nothing at checkout
-      # still has a follower row (what they bought, for segments) and is on
-      # no list, so nothing is ever sent to them: counting those said "143
-      # following you in all" over one list of 71 (Tim, 2026-11-13).
-      @follower_total = Current.organization.followers.subscribed
-                               .where(id: MailingListMembership.where(mailing_list_id: @lists.map(&:id)).select(:follower_id)).count
-      @segments = Current.organization.segments.order(:name).to_a
-      @drafts = Current.organization.follower_emails.drafts.limit(10).to_a
-      @scheduled = Current.organization.follower_emails.scheduled.limit(20).to_a
-      @sent = Current.organization.follower_emails.sent_or_sending.limit(20).to_a
-      @sales = sales_by_email(@sent)
-      @costs = EmailCost.for_emails(Current.organization, @sent)
-      @allowance = FollowerEmailAllowance.new(Current.organization)
-      # The lists other organizations keep for this one (SharedFollowers):
-      # their boxes are on the page the card under Lists opens.
-      @shared_lists = SharedFollowers.lists_for_organization(Current.organization).to_a
-      # "Worth an email": up to three reasons to write today (step 8).
-      @suggestions = NewsletterSuggestions.for(Current.organization)
+      @home = NewsletterHome.new(Current.organization)
+      @segment_count = Current.organization.segments.count
     end
 
     def show
@@ -75,7 +56,7 @@ module Manage
       if list.persisted?
         redirect_to manage_mailing_list_path(list), notice: "#{list.name} is ready. Add people, or pick productions for it to collect from."
       else
-        redirect_to manage_mailing_lists_path, alert: "Give the list a name."
+        redirect_to manage_newsletter_followers_path, alert: "Give the list a name."
       end
     end
 
@@ -147,7 +128,7 @@ module Manage
       return redirect_to(manage_mailing_list_path(@list), alert: "Your main list can't be archived.") if @list.main?
 
       @list.update!(archived_at: Time.current)
-      redirect_to manage_mailing_lists_path, notice: "#{@list.name} is archived. It stopped collecting; its followers are kept."
+      redirect_to manage_newsletter_followers_path, notice: "#{@list.name} is archived. It stopped collecting; its followers are kept."
     end
 
     def unarchive
@@ -186,11 +167,6 @@ module Manage
 
     def set_list
       @list = Current.organization.mailing_lists.find(params[:id])
-    end
-
-    # Tickets and money each sent email brought in, by its campaign.
-    def sales_by_email(emails)
-      FollowerEmailSales.for(Current.organization, emails)
     end
   end
 end
