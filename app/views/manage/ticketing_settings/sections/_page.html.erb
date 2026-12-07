@@ -10,7 +10,7 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="landing-page">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Landing page</h2>
-    <p class="text-sm text-gray-600 mt-1">What people see at your box office link<% if profile.enabled? %>, <%= link_to tickets_box_office_url(org: profile.slug), tickets_box_office_url(org: profile.slug), class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %><% end %>. The shows on it come from your dates on sale.</p>
+    <p class="text-sm text-gray-600 mt-1">What people see at your box office link<% if profile.enabled? %>, <% short_url = short_link_url(code: ShortLink.canonical_for!(profile).code) %><%= link_to short_url.sub(%r{\Ahttps?://(www\.)?}, ""), short_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %><% end %>. The shows on it come from your dates on sale.</p>
   </div>
   <%= form_with model: profile, url: manage_ticketing_settings_page_path, method: :patch do |f| %>
     <div class="px-6 py-5 space-y-6">
