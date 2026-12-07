@@ -15,7 +15,34 @@ module Manage
     IMAGE_MAX = 8.megabytes
     TEST_ADDRESSES = 5
 
-    before_action :set_email, except: %i[start create compare]
+    PER_PAGE = 50
+
+    before_action :set_email, except: %i[index start create compare]
+
+    # Every email: sent, scheduled, and drafts, in one table, newest first
+    # by the time that matters for each (sent, set to send, last edited).
+    def index
+      emails = Current.organization.follower_emails.newsletters
+      by_status = emails.group(:status).count
+      @counts = { "sent" => by_status["sent"].to_i + by_status["sending"].to_i, "scheduled" => by_status["scheduled"].to_i, "drafts" => by_status["draft"].to_i }
+      @show = params[:show].presence_in(@counts.keys)
+      scope = case @show
+      when "sent" then emails.where(status: %w[sending sent]).order(sent_at: :desc)
+      when "scheduled" then emails.where(status: "scheduled").order(:scheduled_at)
+      when "drafts" then emails.where(status: "draft").order(updated_at: :desc)
+      else emails.order(Arel.sql("COALESCE(follower_emails.sent_at, follower_emails.scheduled_at, follower_emails.updated_at) DESC"))
+      end
+      @total = scope.count
+      @pages = (@total / PER_PAGE.to_f).ceil
+      @page = params[:page].to_i.clamp(1, [ @pages, 1 ].max)
+      @emails = scope.offset((@page - 1) * PER_PAGE).limit(PER_PAGE).to_a
+      # What each sent one did, counted as its own report counts it.
+      @rows = FollowerEmailReport.compare(Current.organization, @emails.select { |email| %w[sending sent].include?(email.status) })
+                                 .index_by { |row| row[:email].id }
+      # A scheduled one goes to whoever is on its lists when it sends: how
+      # many that is today.
+      @would_send = @emails.select(&:scheduled?).to_h { |email| [ email.id, email.audience.recipient_count ] }
+    end
 
     # Where a new email begins: the starting points, and the emails already
     # sent to start from. A page, never a draft: nothing is made until one is
@@ -199,6 +226,15 @@ module Manage
       @unsubscribed = Follower.where(id: @email.follower_email_deliveries.select(:follower_id), status: "unsubscribed")
                               .where("followers.unsubscribed_at >= ?", @email.sent_at).count
       @report = FollowerEmailReport.new(@email, query: params[:q], show: params[:show], page: params[:page])
+      # The clicks, drawn on the email itself.
+      @click_map = FollowerEmailClickMap.new(@email, report: @report)
+      # How many readers each group under "Who got it" holds.
+      @group_counts = FollowerEmailReport::SHOWS.keys.index_with { |key| FollowerEmailReport.new(@email, show: key).total }
+      # When each reader on this page last opened any of the organization's emails.
+      @last_opened = FollowerEmailDelivery.joins(:follower_email)
+                                          .where(follower_id: @report.lines.map { |line| line.follower.id },
+                                                 follower_emails: { organization_id: Current.organization.id, kind: "newsletter" })
+                                          .group(:follower_id).maximum(:opened_at)
     end
 
     # The readers' lines as a spreadsheet: the organization's own followers
