@@ -1,0 +1,18 @@
+<% content_for :title, @organization.name %>
+<%# After someone sends a website form that names no _next address
+    (WebsiteFormPostsController). %>
+<% words = ContentTemplateService.render("website_form_thanks_page", { organization_name: ERB::Util.h(@organization.name) }) %>
+<div class="mx-auto max-w-md px-5 py-12 flex flex-col items-center gap-4 text-center">
+  <% if @organization.logo.attached? && @organization.logo.variable? %>
+    <%= image_tag @organization.logo.variant(resize_to_limit: [ 192, 192 ]), alt: @organization.name, class: "w-16 h-16 rounded-lg object-cover" %>
+  <% else %>
+    <div class="w-16 h-16 rounded-lg flex items-center justify-center text-white font-extrabold text-lg" style="background-color: <%= @organization.email_accent %>"><%= @organization.initials %></div>
+  <% end %>
+  <h1 class="text-3xl coustard-regular text-gray-900"><%= words[:subject] %></h1>
+  <div class="text-gray-600 text-[15px]"><%= sanitize words[:body] %></div>
+  <% if @back_url %>
+    <%= link_to @back_url, rel: "nofollow" do %>
+      <%= render "shared/button", text: "Back to the website", variant: "secondary", size: "medium" %>
+    <% end %>
+  <% end %>
+</div>

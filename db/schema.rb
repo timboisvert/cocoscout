@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5394,6 +5394,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
     t.index ["status"], name: "index_webhook_events_on_status", where: "((status)::text <> 'processed'::text)"
   end
 
+  create_table "website_form_submissions", force: :cascade do |t|
+    t.bigint "website_form_id", null: false
+    t.bigint "organization_id", null: false
+    t.jsonb "fields", default: [], null: false
+    t.string "email"
+    t.string "subject"
+    t.string "page_url"
+    t.string "ip_address"
+    t.string "user_agent"
+    t.datetime "handled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_website_form_submissions_on_organization_id"
+    t.index ["website_form_id", "created_at"], name: "idx_on_website_form_id_created_at_90b71de97c"
+    t.index ["website_form_id"], name: "index_website_form_submissions_on_website_form_id"
+  end
+
+  create_table "website_forms", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.string "name", null: false
+    t.string "token", null: false
+    t.jsonb "recipients", default: [], null: false
+    t.string "website"
+    t.datetime "last_submitted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_website_forms_on_created_by_user_id"
+    t.index ["organization_id"], name: "index_website_forms_on_organization_id"
+    t.index ["token"], name: "index_website_forms_on_token", unique: true
+  end
+
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "advance_recoveries", "person_advances"
   add_foreign_key "advance_recoveries", "show_payout_line_items"
@@ -5982,4 +6014,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_190000) do
   add_foreign_key "webhook_deliveries", "webhook_endpoints"
   add_foreign_key "webhook_endpoints", "organizations"
   add_foreign_key "webhook_endpoints", "users", column: "created_by_user_id"
+  add_foreign_key "website_form_submissions", "organizations"
+  add_foreign_key "website_form_submissions", "website_forms"
+  add_foreign_key "website_forms", "organizations"
+  add_foreign_key "website_forms", "users", column: "created_by_user_id"
 end

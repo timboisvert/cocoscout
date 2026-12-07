@@ -17,6 +17,10 @@ Rails.application.routes.draw do
   post "/webhooks/mailgun", to: "mailgun_webhooks#create", as: "mailgun_webhook"
   post "/webhooks/square", to: "square_webhooks#create", as: "square_webhook"
 
+  # Where a form on an organization's own website posts (WebsiteForm).
+  post    "/forms/:token", to: "website_form_posts#create", as: "website_form_post"
+  match   "/forms/:token", to: "website_form_posts#preflight", via: :options
+
   # The unsubscribe link on every email to followers.
   get  "/followers/unsubscribe/:token",             to: "follower_unsubscribes#show",        as: "follower_unsubscribe"
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
@@ -1412,6 +1416,14 @@ Rails.application.routes.draw do
     delete "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#destroy"
     post   "organizations/:id/integrations/webhooks/:endpoint_id/test", to: "webhook_endpoints#test", as: "test_organization_webhook"
     delete "organizations/:id/integrations/google_calendar",         to: "google_calendar#disconnect"
+    # Website forms (Tim, 2026-12-07): forms on the organization's own website.
+    get    "organizations/:id/integrations/forms",                      to: "website_forms#index",   as: "organization_website_forms"
+    post   "organizations/:id/integrations/forms",                      to: "website_forms#create"
+    get    "organizations/:id/integrations/forms/:form_id",             to: "website_forms#show",    as: "organization_website_form"
+    patch  "organizations/:id/integrations/forms/:form_id",             to: "website_forms#update"
+    delete "organizations/:id/integrations/forms/:form_id",             to: "website_forms#destroy"
+    patch  "organizations/:id/integrations/forms/:form_id/submissions/:submission_id", to: "website_forms#handle", as: "organization_website_form_submission"
+    delete "organizations/:id/integrations/forms/:form_id/submissions/:submission_id", to: "website_forms#destroy_submission"
     get    "integrations/google_calendar/callback",                  to: "google_calendar#callback",   as: "google_calendar_callback"
 
     # The organization's services (Organization settings → Services; Pro).

@@ -74,6 +74,7 @@ class Organization < ApplicationRecord
   # The API (plan: ~/.claude/plans/cocoscout-api.md).
   has_many :api_keys, dependent: :destroy
   has_many :webhook_endpoints, dependent: :destroy
+  has_many :website_forms, dependent: :destroy
   has_many :bills, dependent: :destroy
   # The invoices it wrote to anyone. A contract payment's invoice is a row in
   # the same table (Invoice, kind "contract") that reads everything from its
