@@ -143,8 +143,8 @@ RSpec.describe "Superadmin Finances - Email", type: :request do
       email = organization.follower_emails.create!(subject: "News", body: "<p>Hello</p>", status: "draft", created_by: owner,
                                                    targets: { "list_ids" => [ list.id ], "segment_ids" => [] })
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("This email goes to 620 followers").and include("Add 1,000 for $5 and send")
-        .and include("It goes on your next bill")
+      expect(response.body).to include("You need 120 more. 1,000 email credits are $5.").and include("Add 1,000 email credits and send it")
+        .and include("The 1,000 go on your next bill; nothing is charged now.")
 
       post manage_follower_email_deliver_path(email)
       expect(email.reload.status).to eq("draft")

@@ -91,6 +91,7 @@ module Manage
       when "review"
         # The first send requests where replies go and a mailing address, once.
         @needs_details = !FollowerEmailSender.details?(Current.organization)
+        @open_times = FollowerEmailOpenTimes.for(Current.organization)
       end
     end
 
@@ -217,10 +218,17 @@ module Manage
     # A test to up to five addresses, always the draft as it is now, with a
     # note when one was written.
     def test
-      addresses = params[:addresses].to_s.split(/[\s,;]+/).map(&:strip).compact_blank.uniq
-      addresses = [ Current.user.email_address ] if addresses.empty?
+      addresses = params[:addresses].to_s.split(/[\s,;]+/).map(&:strip).compact_blank
+      # Step 3's own box: "To me" is a tick, and other addresses are added to it.
+      if params.key?(:to_me)
+        addresses.unshift(Current.user.email_address) if params[:to_me] == "1"
+      elsif addresses.empty?
+        addresses = [ Current.user.email_address ]
+      end
+      addresses = addresses.uniq { |address| address.downcase }
       bad = addresses.reject { |address| address.match?(URI::MailTo::EMAIL_REGEXP) }
       back = manage_edit_follower_email_path(@email, step: params[:step].to_s.presence_in(%w[to review]))
+      return redirect_to(back, alert: "Tick \"To me\", or add an address for the test to go to.") if addresses.empty?
       return redirect_to(back, alert: "#{bad.to_sentence} #{bad.one? ? "isn't an email address" : "aren't email addresses"}.") if bad.any?
       return redirect_to(back, alert: "A test goes to #{TEST_ADDRESSES} addresses at most.") if addresses.size > TEST_ADDRESSES
 
@@ -231,7 +239,7 @@ module Manage
     # The check before sending, drawn into the send window.
     def check
       @check = FollowerEmailCheck.new(@email)
-      render partial: "manage/follower_emails/check", locals: { check: @check }
+      render partial: "manage/follower_emails/checks", locals: { email: @email, check: @check }
     end
 
     # Send now, or at a set time (`send_at`, in the organization's time zone).
@@ -246,7 +254,32 @@ module Manage
         redirect_to manage_follower_email_path(@email), notice: "Sending to #{helpers.pluralize(helpers.number_with_delimiter(@email.recipient_count), 'person')}."
       end
     rescue FollowerEmailSender::Error => e
-      redirect_to manage_edit_follower_email_path(@email), alert: e.message
+      redirect_to manage_edit_follower_email_path(@email, step: "review"), alert: e.message
+    end
+
+    # "Take it out", from the check on step 3: a date that sold out, has
+    # passed, or was canceled leaves the email. A show's own block goes
+    # whole; a row of several shows loses that one date.
+    def take_out
+      return answer_locked(manage_follower_email_path(@email)) unless @email.draft?
+      return answer_locked(manage_edit_follower_email_path(@email), "This email is waiting for a look. Take it back to edit it.") if NewsletterGuards.waiting?(@email)
+
+      blocks = Array(@email.blocks)
+      block = blocks.find { |one| one["id"].to_s == params[:block_id].to_s }
+      back = manage_edit_follower_email_path(@email, step: "review")
+      return redirect_to(back) unless block
+
+      show_id = params[:show_id].to_i
+      kept = Array(block["show_ids"]).map(&:to_i) - [ show_id ]
+      if block["type"] == "shows" && kept.any?
+        blocks = blocks.map { |one| one.equal?(block) ? block.merge("show_ids" => kept) : one }
+      else
+        blocks -= [ block ]
+      end
+      @email.update!(blocks: blocks)
+      show = Show.joins(:production).includes(:production).find_by(id: show_id.positive? ? show_id : block["show_id"], productions: { organization_id: Current.organization.id })
+      name = show ? "#{show.secondary_name.presence || show.production.name} on #{show.date_and_time.strftime('%A, %B %-d')}" : "That block"
+      redirect_to back, notice: "#{name} is out of the email."
     end
 
     # A scheduled email comes back to drafts, any time before it starts.
@@ -404,10 +437,14 @@ module Manage
     # The time typed into the send window, read in the organization's time
     # zone. nil sends now.
     def send_at
-      return nil unless params[:when] == "later" && params[:send_at].present?
+      return nil unless params[:when] == "later"
+
+      # Step 3 posts a day and a time; the earlier send window posted both in one.
+      words = params[:send_day].present? ? "#{params[:send_day]} #{params[:send_time].presence || '09:00'}" : params[:send_at].to_s
+      return nil if words.blank?
 
       zone = ActiveSupport::TimeZone[Current.organization.time_zone.presence || "America/Chicago"]
-      zone.parse(params[:send_at].to_s) || raise(FollowerEmailSender::Error, "Enter a date and time to send it.")
+      zone.parse(words) || raise(FollowerEmailSender::Error, "Enter a date and time to send it.")
     rescue ArgumentError
       raise FollowerEmailSender::Error, "Enter a date and time to send it."
     end

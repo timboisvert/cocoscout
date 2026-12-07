@@ -355,8 +355,69 @@ RSpec.describe "The newsletter composer", type: :request do
       email = draft([ { "id" => "a1", "type" => "text", "html" => "<div>Hi</div>" }, { "id" => "a2", "type" => "show", "show_id" => past.id },
                       { "id" => "a3", "type" => "button", "label" => "Go", "url" => "" } ], subject: "TICKETS ON SALE NOW!!!")
       get manage_follower_email_check_path(email)
-      expect(response.body).to include("The subject is shouting.", "has already happened.", "A button has no link.", "The email is small enough for Gmail to show whole.")
+      expect(response.body).to include("The subject is shouting.", "has already happened.", "A button has no link.", "The email is small enough for Gmail to show whole.",
+                                       "Your mailing address is at the foot.")
       expect(response.body).to include(%(<turbo-frame id="email-check"))
+      # Each row that can be put right has the way to do it beside it.
+      doc = Nokogiri::HTML(response.body)
+      fixes = doc.css("[data-check-item=look]").map { |row| [ row.at_css("span.font-semibold").text, row.at_css("[data-check-fix]")&.text ] }
+      expect(fixes).to eq([ [ "The subject is shouting.", "Change it" ], [ "Laugh-Along, Live! on #{past.date_and_time.strftime('%A, %B %-d')} has already happened.", "Take it out" ],
+                            [ "A button has no link.", "Fix it" ] ])
+      expect(doc.at_css("a[data-check-fix=design]")["href"]).to eq(manage_edit_follower_email_path(email))
+      expect(doc.at_css("a[data-check-fix=design]")["data-turbo-frame"]).to eq("_top")
+      expect(doc.at_css("form[action='#{manage_follower_email_take_out_path(email, block_id: 'a2', show_id: past.id)}'] input[name=_method]")["value"]).to eq("delete")
+
+      delete manage_follower_email_take_out_path(email, block_id: "a2", show_id: past.id)
+      expect(response).to redirect_to(manage_edit_follower_email_path(email, step: "review"))
+      expect(flash[:notice]).to eq("Laugh-Along, Live! on #{past.date_and_time.strftime('%A, %B %-d')} is out of the email.")
+      expect(email.reload.blocks.map { |block| block["id"] }).to eq(%w[a1 a3])
+
+      good = draft
+      good.update!(preheader: "A line")
+      get manage_follower_email_check_path(good)
+      expect(Nokogiri::HTML(response.body).css("[data-check-item]").map { |row| "#{row['data-check-item']}: #{row.text.squish}" })
+        .to eq([ "ok: It has a subject and a preview line.", "ok: The email is small enough for Gmail to show whole.", "ok: Your mailing address is at the foot." ])
+    end
+
+    it "catches a date that sold out since it was added, and takes it out of the email" do
+      other = create(:show, production: production, date_and_time: 9.days.from_now.change(hour: 20))
+      TicketListing.create!(show: other, status: "on_sale").ticket_tiers.create!(name: "General admission", price_cents: 2000, quantity: 20)
+      tier = listing.ticket_tiers.create!(name: "General admission", price_cents: 2000, quantity: 20)
+      email = draft([ { "id" => "a1", "type" => "text", "html" => "<div>Hi</div>" }, { "id" => "a2", "type" => "show", "show_id" => show.id },
+                      { "id" => "a3", "type" => "shows", "mode" => "pick", "show_ids" => [ show.id, other.id ] } ])
+      day = show.date_and_time.strftime("%A, %B %-d")
+      expect(FollowerEmailCheck.new(email, probe_links: false).looks).to be_empty
+
+      tier.update!(availability: "sold_out")
+      look = FollowerEmailCheck.new(email.reload, probe_links: false).looks.sole
+      expect(look.title).to eq("Laugh-Along, Live! on #{day} sold out since you added it.")
+      expect(look.detail).to eq('Its button now reads "Sold out".')
+      expect(look.fix.to_a).to eq([ "Take it out", :take_out, "a2", show.id ])
+
+      # A date that was already sold out when it was put in is only said to be sold out.
+      known = draft([ { "id" => "b1", "type" => "show", "show_id" => show.id } ])
+      expect(known.blocks.sole["sold_out_when_added"]).to be(true)
+      patch manage_follower_email_path(known, format: :json), params: { block_order: "b1", blocks: { "b1" => { type: "show", show_id: show.id, words: "Last chance" } } }
+      expect(known.reload.blocks.sole).to include("words" => "Last chance", "sold_out_when_added" => true)
+      look = FollowerEmailCheck.new(known, probe_links: false).looks.sole
+      expect([ look.title, look.detail ]).to eq([ "Laugh-Along, Live! on #{day} is sold out.", 'Its button reads "Sold out".' ])
+      # Changing the block to a date still on sale starts it afresh.
+      patch manage_follower_email_path(known, format: :json), params: { block_order: "b1", blocks: { "b1" => { type: "show", show_id: other.id } } }
+      expect(known.reload.blocks.sole).not_to have_key("sold_out_when_added")
+
+      # Taking it out removes its own block first, then the date from the row of several.
+      delete manage_follower_email_take_out_path(email, block_id: "a2", show_id: show.id)
+      expect(email.reload.blocks.map { |block| block["id"] }).to eq(%w[a1 a3])
+      look = FollowerEmailCheck.new(email, probe_links: false).looks.sole
+      expect(look.title).to eq("Laugh-Along, Live! on #{day} is sold out.")
+      expect(look.fix.block_id).to eq("a3")
+      delete manage_follower_email_take_out_path(email, block_id: "a3", show_id: show.id)
+      expect(email.reload.blocks.last).to include("id" => "a3", "show_ids" => [ other.id ])
+      expect(FollowerEmailCheck.new(email, probe_links: false).looks).to be_empty
+      # A sent email is never changed.
+      email.update!(status: "sent", sent_at: Time.current)
+      delete manage_follower_email_take_out_path(email, block_id: "a3", show_id: other.id)
+      expect(email.reload.blocks.size).to eq(2)
     end
   end
 
@@ -377,9 +438,9 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(audience.recipients.pluck(:email)).to eq([ "ben@example.com" ])
 
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("Send this email?", "Left out: already has tickets to a show in this email", "Send to 1 person", "See the names", "Ben Ito",
-                                       "At a set time", "The check")
-      expect(response.body).not_to include("Zed Unsubscribed")
+      expect(response.body).to include("Before it goes", "Send a test", "When", "Later", "Going out", "Send it to 1 person")
+      expect(audience.arithmetic.map { |line| [ line.words, line.count ] })
+        .to eq([ [ "Everyone", 3 ], [ "VIPs list", 1 ], [ "In both, counted once", -1 ], [ "Already has tickets to a show in this email", -1 ], [ "Unsubscribed or bounced", -1 ], [ "Will get it", 1 ] ])
 
       came = draft(targets: { "ready" => [ "came" ] })
       expect(came.audience.recipients.pluck(:email)).to eq([ "maria@example.com" ])
@@ -493,6 +554,112 @@ RSpec.describe "The newsletter composer", type: :request do
       get manage_edit_follower_email_path(again, step: "to")
       expect(Nokogiri::HTML(response.body).at_css("[data-editor-step]")["data-editor-step"]).to eq("review")
       expect(Nokogiri::HTML(response.body).css("[data-wizard-steps] nav li").map { |step| step.text.squish }).to eq([ "Design", "2 Review and send" ])
+    end
+
+    it "reviews it on step 3: what is going out, a test, when, and the one button that sends it" do
+      on_list("maria@example.com", "Maria Okafor")
+      on_list("ben@example.com", "Ben Ito")
+      email = draft
+      email.update!(subject: "Back this spring, {{first_name}}", preheader: "Four nights")
+      get manage_edit_follower_email_path(email, step: "review")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.css("section h2").map { |title| title.text.strip }).to eq([ "Before it goes", "Send a test", "When", "Going out" ])
+      expect(doc.at_css("[data-before-it-goes] turbo-frame#email-check")["src"]).to eq(manage_follower_email_check_path(email))
+
+      # A test: to me by default, and to other addresses.
+      test = doc.at_css("[data-send-a-test]")
+      expect(test.text.squish).to include("A test never uses email credits.", "To me", "Send the test")
+      expect(test.at_css("input[type=checkbox][name=to_me]")["checked"]).to be_present
+      expect(test.at_css("input[type=checkbox][name=to_me]")["class"]).to include("accent-pink-500")
+      expect(test.at_css("input[name=addresses]")["placeholder"]).to eq("And to other addresses")
+
+      # When: now, or later on a day at a time. No line about opens until there are emails to go by.
+      at = doc.at_css("[data-when]")
+      expect(at.css("input[type=radio][name=when]").map { |radio| [ radio["value"], radio["form"], radio["class"].include?("accent-pink-500") ] })
+        .to eq([ [ "now", "deliver-form", true ], [ "later", "deliver-form", true ] ])
+      zone = ActiveSupport::TimeZone[org.time_zone.presence || "Central Time (US & Canada)"]
+      expect(at.at_css("select[name=send_day] option[selected]").text).to eq((zone.now.to_date + 1).strftime("%A, %B %-d"))
+      expect(at.at_css("select[name=send_day] option").text).to eq(zone.now.to_date.strftime("%A, %B %-d"))
+      expect(at.at_css("select[name=send_time] option[selected]").text).to eq("9:00 AM")
+      expect(at.css("select[name=send_time] option").size).to eq(96)
+      expect(doc.at_css("[data-opened-most]")).to be_nil
+
+      # Going out.
+      out = doc.at_css("[data-going-out]")
+      expect(out.css("dl > div").map { |row| row.css("dt, dd").map { |part| part.text.squish }.join(" ") })
+        .to eq([ "From Stars & Garters via CocoScout", "Replies to box@starsandgarters.example", "To 2 people Change", "Uses 2 of your 500 email credits" ])
+      expect(out.at_css("[data-going-to] a")["href"]).to eq(manage_edit_follower_email_path(email, step: "to"))
+      expect(out.at_css("[data-inbox-subject]").text).to eq("Back this spring, Tim")
+      expect(out.at_css("[data-modal-id='preview-modal']").text).to eq("Open the preview")
+      form = out.at_css("form#deliver-form")
+      expect(form["action"]).to eq(manage_follower_email_deliver_path(email))
+      expect(form.text.squish).to eq("Send it to 2 people")
+      expect(doc.at_css("[data-review]")["data-email-send-now-label-value"]).to eq("Send it to 2 people")
+      expect(out.at_css("[data-email-send-target=line]").text).to include("Once an email is sending, it can't be called back.")
+
+      # A day and a time schedule it, in the organization's time zone.
+      day = zone.now.to_date + 3
+      post manage_follower_email_deliver_path(email), params: { when: "later", send_day: day.iso8601, send_time: "10:15" }
+      expect(email.reload).to have_attributes(status: "scheduled", scheduled_at: zone.parse("#{day.iso8601} 10:15"))
+      expect(flash[:notice]).to eq("Scheduled for #{day.strftime('%A, %B %-d')} at 10:15 AM.")
+      post manage_follower_email_unschedule_path(email)
+      post manage_follower_email_deliver_path(email), params: { when: "later", send_day: (zone.now.to_date - 1).iso8601, send_time: "10:15" }
+      expect(response).to redirect_to(manage_edit_follower_email_path(email, step: "review"))
+      expect(flash[:alert]).to eq("Pick a time that hasn't passed yet.")
+
+      # The test box: to me and others, or only others, or nobody.
+      expect { post manage_follower_email_test_path(email), params: { step: "review", to_me: "1", addresses: "a@example.com" } }
+        .to have_enqueued_mail(FollowerMailer, :test_email).exactly(2).times
+      expect(response).to redirect_to(manage_edit_follower_email_path(email, step: "review"))
+      expect(flash[:notice]).to eq("A test is on its way to #{owner.email_address} and a@example.com.")
+      expect { post manage_follower_email_test_path(email), params: { step: "review", to_me: "0", addresses: "a@example.com" } }
+        .to have_enqueued_mail(FollowerMailer, :test_email).exactly(1).times
+      post manage_follower_email_test_path(email), params: { step: "review", to_me: "0", addresses: "" }
+      expect(flash[:alert]).to eq("Tick \"To me\", or add an address for the test to go to.")
+    end
+
+    it "says on step 3 why an email can't go yet, in place of the button" do
+      email = draft([], subject: "")
+      get manage_edit_follower_email_path(email, step: "review")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-send-state=unwritten]").text.squish).to eq("This email has no subject yet. Go to Design")
+      expect(doc.at_css("#deliver-form")).to be_nil
+      email.update!(subject: "Something", blocks: [ { "id" => "a1", "type" => "text", "html" => "<div>Hi</div>" } ])
+      get manage_edit_follower_email_path(email, step: "review")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-send-state=nobody]").text.squish).to eq("Nobody this email is sent to can be emailed. Choose who gets it")
+      expect(doc.at_css("[data-uses]")).to be_nil
+      expect(doc.at_css("#deliver-form")).to be_nil
+    end
+
+    it "says when the organization's own emails were opened most, once there are a few to go by" do
+      expect(FollowerEmailOpenTimes.for(org)).to be_nil
+      readers = (1..8).map { |n| on_list("reader#{n}@example.com", "Reader #{n}") }
+      zone = ActiveSupport::TimeZone[org.time_zone.presence || "Central Time (US & Canada)"]
+      thursday = zone.now.beginning_of_week(:thursday).change(hour: 9, min: 30) - 7.days
+      sent = (0..2).map do |week|
+        draft(status: "sent", sent_at: thursday - week.weeks - 1.hour, subject: "Week #{week}").tap do |one|
+          readers.each_with_index do |reader, index|
+            opened = index < 6 ? thursday - week.weeks + index.minutes : thursday - week.weeks + 2.days + 9.hours
+            one.follower_email_deliveries.create!(follower: reader, email: reader.email, status: "sent", opened_at: opened)
+          end
+        end
+      end
+      found = FollowerEmailOpenTimes.for(org)
+      expect(found.words).to eq("Your last 3 emails were opened most on Thursday mornings.")
+      expect(found.next_day(Date.new(2026, 12, 7)).to_s).to eq("2026-12-10")
+      expect(found.next_day(Date.new(2026, 12, 10)).to_s).to eq("2026-12-17")
+
+      get manage_edit_follower_email_path(draft, step: "review")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-opened-most]").text).to eq("Your last 3 emails were opened most on Thursday mornings.")
+      # Later starts on the next such morning.
+      expect(doc.at_css("select[name=send_day] option[selected]").text).to start_with("Thursday, ")
+      expect(doc.at_css("select[name=send_time] option[selected]").text).to eq("10:00 AM")
+
+      # Too few opens to go by: nothing is said.
+      FollowerEmailDelivery.where(follower_email_id: sent.map(&:id)).where.not(follower_id: readers.first(2).map(&:id)).update_all(opened_at: nil)
+      expect(FollowerEmailOpenTimes.for(org)).to be_nil
     end
 
     it "schedules it, lists it, cancels it, and sends it when its time comes" do

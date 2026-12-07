@@ -1,0 +1,40 @@
+<%#
+  "Before it goes" on step 3 of writing an email: the check before sending
+  (FollowerEmailCheck), one row each, with the way to put a row right beside
+  it. It is drawn into the page once the links have been tried.
+  Locals: email, check.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%= turbo_frame_tag "email-check" do %>
+  <%
+    items = check.items.sort_by.with_index { |item, index| [ item.state == :fix ? 0 : 1, index ] }
+    marks = {
+      fix: [ "bg-amber-100 text-amber-800", "M12 9v3m0 4h.01M10.3 3.9L2.6 17.3A2 2 0 004.3 20h15.4a2 2 0 001.7-2.7L13.7 3.9a2 2 0 00-3.4 0z" ],
+      look: [ "bg-amber-100 text-amber-800", "M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" ],
+      ok: [ "bg-green-50 text-green-700", "M5 13l4 4L19 7" ]
+    }
+    link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline whitespace-nowrap cursor-pointer"
+  %>
+  <div class="divide-y divide-gray-100 text-sm" data-check="<%= check.fixes.any? ? 'fix' : (check.looks.any? ? 'look' : 'clear') %>">
+    <% items.each do |item| %>
+      <% tone, path = marks.fetch(item.state) %>
+      <div class="flex items-start gap-3 px-6 py-3 <%= 'bg-amber-50' unless item.state == :ok %>" data-check-item="<%= item.state %>">
+        <span class="mt-0.5 inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full <%= tone %>">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="<%= path %>"/></svg>
+        </span>
+        <span class="min-w-0 flex-1 text-gray-900">
+          <span class="<%= 'font-semibold' unless item.state == :ok %>"><%= item.title %></span>
+          <% if item.detail.present? %><span class="break-words <%= 'text-gray-700' unless item.state == :ok %>"> <%= item.detail %></span><% end %>
+        </span>
+        <% if (fix = item.fix) %>
+          <% if fix.to == :take_out %>
+            <%= button_to fix.words, manage_follower_email_take_out_path(email, block_id: fix.block_id, show_id: fix.show_id), method: :delete,
+                  class: link, form: { data: { turbo: false }, class: "flex-shrink-0" }, data: { check_fix: "take_out" } %>
+          <% else %>
+            <%= link_to fix.words, manage_edit_follower_email_path(email), class: "#{link} flex-shrink-0", data: { turbo_frame: "_top", check_fix: "design" } %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
