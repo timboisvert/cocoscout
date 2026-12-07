@@ -2207,6 +2207,12 @@ Rails.application.routes.draw do
     post   "/newsletters/welcome/images",                   to: "welcome_emails#image",           as: "welcome_email_images"
     post   "/newsletters/welcome/test",                     to: "welcome_emails#test",            as: "welcome_email_test"
     post   "/newsletters/suggestions/dismiss",              to: "newsletter_suggestions#dismiss", as: "newsletter_suggestion_dismiss"
+    # The redesign (Tim, 2026-12-07, "Build them all"): the section's own
+    # pages. Home is /newsletters; these are its sub-pages.
+    get    "/newsletters/followers",                        to: "followers#index",                as: "newsletter_followers"
+    get    "/newsletters/credits",                          to: "email_packs#index",              as: "email_credits"
+    get    "/newsletters/templates",                        to: "newsletter_templates#index",     as: "newsletter_templates"
+    get    "/newsletters/templates/look",                   to: "newsletter_templates#look",      as: "newsletter_look"
     # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
     # the Producer plan.
     post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
@@ -2215,14 +2221,16 @@ Rails.application.routes.draw do
     delete "/newsletters/buy/card",                           to: "email_packs#remove_card",        as: "email_pack_card"
     get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
     get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
-    post   "/newsletters/segments",                         to: "segments#create",                as: "segments"
+    get    "/newsletters/segments",                         to: "segments#index",                 as: "segments"
+    post   "/newsletters/segments",                         to: "segments#create"
     get    "/newsletters/segments/:id",                     to: "segments#show",                  as: "segment"
     patch  "/newsletters/segments/:id",                     to: "segments#update"
     delete "/newsletters/segments/:id",                     to: "segments#destroy"
     # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
     # link ahead of a click, so a GET that saved one left "Untitled" drafts
     # nobody had started. The old address goes back to Newsletters.
-    post   "/newsletters/emails",                           to: "follower_emails#create",         as: "follower_emails"
+    get    "/newsletters/emails",                           to: "follower_emails#index",          as: "follower_emails"
+    post   "/newsletters/emails",                           to: "follower_emails#create"
     get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters/emails/start")
     get    "/newsletters/emails/start",                     to: "follower_emails#start",          as: "follower_email_start"
     get    "/newsletters/emails/compare",                   to: "follower_emails#compare",        as: "follower_emails_compare"
