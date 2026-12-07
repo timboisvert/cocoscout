@@ -243,6 +243,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       row = doc.at_css("[data-contract-mailing-list-row]")
       expect(row.text.squish).to include("Mailing list at sign-up", "Offered", "Change it on the course")
       expect(row.at_css("a")["href"]).to eq(manage_course_offering_path(offering))
+      expect(doc.at_css("[data-contract-ticket-page-row]").text.squish).to include("ticket page", "Lists this course, with a button to your sign-up page.")
     end
   end
 

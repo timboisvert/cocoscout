@@ -79,6 +79,11 @@ class CourseOffering < ApplicationRecord
     format_cents(price_cents)
   end
 
+  # What someone registering now pays.
+  def formatted_current_price
+    format_cents(current_price_cents)
+  end
+
   def formatted_early_bird_price
     return nil unless early_bird_price_cents.present?
     format_cents(early_bird_price_cents)

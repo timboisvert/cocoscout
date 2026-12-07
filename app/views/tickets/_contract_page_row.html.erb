@@ -1,8 +1,9 @@
 <%# One date on a ticket page with no box office (tickets/contract_page):
     the date in full words, the seller's own price and note, and a button to
     the seller's page for it, or to the link of a date sold somewhere else.
-    A course's row is one run: the date of its first session, its price per
-    person, and Register, which opens the seller's sign-up page. A run that
+    A course's row is one run: the date of its first session, what someone
+    registering now pays (the early price while it lasts, with the day it
+    ends and the price after), and Register, which opens the seller's sign-up page. A run that
     is full, or whose registration isn't open, keeps its row and says so,
     with a plain button to the course.
     Locals: row (ContractTicketPage::Row). %>
@@ -17,12 +18,16 @@
     end
     spots = offering.spots_remaining
     few = open_now && spots && spots.between?(1, 3) ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
+    price = "#{offering.formatted_current_price} per person"
+    if offering.early_bird_active?
+      price += " until #{offering.early_bird_deadline.in_time_zone(row.at.time_zone).strftime('%A, %B %-d')}, then #{offering.formatted_price}"
+    end
   %>
   <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row data-course-run="<%= offering.id %>">
     <div class="min-w-0 flex-1">
       <div class="text-[15px] font-semibold text-gray-900"><%= several ? "Starts #{day}" : day %></div>
       <div class="text-xs text-gray-500 mt-0.5">
-        <%= offering.formatted_price %> per person<% if state || few %> · <span class="<%= state ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= state || few %></span><% end %>
+        <%= price %><% if state || few %> · <span class="<%= state ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= state || few %></span><% end %>
       </div>
     </div>
     <div class="flex-shrink-0">

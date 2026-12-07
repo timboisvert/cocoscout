@@ -149,13 +149,15 @@
         <%# Their ticket page (ContractTicketPage): its address, and nothing to
             set. Shown while the page lists this contract's dates. %>
         <% their_page = connection.linked_organization.ticketing_profile %>
-        <% if their_page && @contract.production && ContractTicketPage.lists?(connection.linked_organization, @contract.production) %>
+        <%# A course is on that page while a run of it is open for registration. %>
+        <% for_course = CourseOffering.where(contract_id: @contract.id).exists? %>
+        <% if their_page && @contract.production && ContractTicketPage.lists?(connection.linked_organization, @contract.production) && (!for_course || course_run) %>
           <% their_page_url = tickets_box_office_url(org: their_page.slug) %>
           <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-contract-ticket-page-row>
             <dt class="text-gray-600"><%= possessive(theirs) %> ticket page</dt>
             <dd class="text-gray-900 text-right max-w-md">
               <%= link_to their_page_url.sub(%r{\Ahttps?://(www\.)?}, ""), their_page_url, class: "text-pink-600 hover:text-pink-700 underline", target: "_blank", rel: "noopener" %>
-              <div class="text-xs text-gray-500">Lists these dates, with buttons to your pages.</div>
+              <div class="text-xs text-gray-500"><%= for_course ? "Lists this course, with a button to your sign-up page." : "Lists these dates, with buttons to your pages." %></div>
             </dd>
           </div>
         <% end %>
