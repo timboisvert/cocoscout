@@ -151,19 +151,19 @@ class NewsletterSuggestions
     @reach ||= MailingList.main_for!(@organization).followers.emailable.count
   end
 
-  # "It would go to 412 people and use 412 of your included emails."
+  # "It would go to 412 people and use 412 of your included email credits."
   def cost_line
     @cost_line ||= begin
       allowance = FollowerEmailAllowance.new(@organization)
       people = "#{delimited(reach)} #{reach == 1 ? 'person' : 'people'}"
       if !allowance.allows?(reach)
         packs = allowance.blocks_needed(reach)
-        "It would go to #{people}. You have #{delimited(allowance.left)} #{allowance.left == 1 ? 'email' : 'emails'} left, so sending it would take " \
-          "#{packs == 1 ? '1 more pack' : "#{packs} more packs"} of #{delimited(FollowerEmailBlock::EMAILS)} emails, #{dollars(packs * allowance.price_cents)}."
+        "It would go to #{people}. You have #{delimited(allowance.left)} #{allowance.left == 1 ? 'email credit' : 'email credits'}, so sending it would take " \
+          "#{delimited(packs * FollowerEmailBlock::EMAILS)} more, #{dollars(packs * allowance.price_cents)}."
       elsif allowance.paid_part(reach).zero?
-        "It would go to #{people} and use #{delimited(reach)} of your included emails."
+        "It would go to #{people} and use #{delimited(reach)} of your included email credits."
       else
-        "It would go to #{people} and cost #{dollars(allowance.cost_cents(reach))}, from the emails you have paid for."
+        "It would go to #{people} and cost #{dollars(allowance.cost_cents(reach))}, from the email credits you bought."
       end
     end
   end

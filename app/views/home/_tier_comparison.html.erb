@@ -8,8 +8,8 @@
   # Newsletters is on every plan, and the plan changes only the price: both
   # prices are read from what the app charges.
   pack = number_with_delimiter(FollowerEmailBlock::EMAILS)
-  producer_emails = "First #{FollowerEmailAllowance::INCLUDED_TO_START} emails included, then $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} per #{pack}"
-  pro_emails = "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails per month included, then $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{pack}"
+  producer_emails = "First #{FollowerEmailAllowance::INCLUDED_TO_START} email credits included, then #{pack} for $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100}"
+  pro_emails = "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} email credits per month included, then #{pack} for $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100}"
 
   comparison = [
     ["Productions &amp; events", [

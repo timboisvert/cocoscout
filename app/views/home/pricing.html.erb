@@ -23,7 +23,7 @@
     [ "When you sell a ticket", "Free tickets, comps, and cash sales cost nothing.", "#{ticket_fee}¢", "per paid ticket" ],
     [ "When you pay performers", "Only for performers you pay that month.", "$#{performer_fee}", "per performer, per month" ],
     [ "When staff work paid shifts", "Only for people who work a paid shift that month. Volunteers never count.", "$#{staff_fee}", "per staff member, per month" ],
-    [ "When you send newsletters", "On Producer, your first #{emails_to_start} emails are included, then $#{producer_email_price} per #{email_block}, bought when you need them. On Pro, the first #{emails_free} each month are included.", "$#{email_price}", "per #{email_block} more emails on Pro" ]
+    [ "When you send newsletters", "One email credit sends one email to one person. On Producer, your first #{emails_to_start} email credits are included, and after that #{email_block} email credits are $#{producer_email_price}, bought when you need them. On Pro, #{emails_free} email credits are included each month.", "$#{email_price}", "per #{email_block} more email credits on Pro" ]
   ]
 
   questions = [
@@ -32,8 +32,8 @@
     [ "What does ticketing cost?", "#{ticket_fee}¢ per paid ticket, and nothing on free tickets, comps, or cash sales. There's no monthly ticketing fee and no percentage of the sale. Card processing passes through at cost, and you choose whether the buyer pays it or you absorb it." ],
     [ "Do you take a cut of the card processing?", "No. It passes through at exactly what the processor charges, with nothing added on top, and once per order rather than once per ticket." ],
     [ "How do the usage fees work?", "You only pay for the staff and performers you actually pay through CocoScout. Don't pay anyone in a month, and there's nothing extra that month." ],
-    [ "What do emails cost?", "On Producer, your first #{emails_to_start} emails are included, and after that #{email_block} emails are $#{producer_email_price}, paid by card when you buy them. Pro includes #{emails_free} emails each month, and #{email_block} more are $#{email_price} on your monthly bill. Emails you buy never expire." ],
-    [ "Do I need a plan to send a newsletter?", "No. Your first #{emails_to_start} emails are included. After that, buy #{email_block} emails for $#{producer_email_price} when you have news to send. There is nothing to pay per month." ],
+    [ "What do emails cost?", "One email credit sends one email to one person. On Producer, your first #{emails_to_start} email credits are included, and after that #{email_block} email credits are $#{producer_email_price}, paid by card when you buy them. Pro includes #{emails_free} email credits each month, and #{email_block} more are $#{email_price} on your monthly bill. Email credits you buy never expire." ],
+    [ "Do I need a plan to send a newsletter?", "No. Your first #{emails_to_start} email credits are included. After that, buy #{email_block} email credits for $#{producer_email_price} when you have news to send. There is nothing to pay per month." ],
     [ "What's Enterprise for?", "Large-scale staffing and full W-2 payroll for major production companies, theaters, and venues. Talk to us and we'll tailor it to your operation." ],
     [ "Is it free for performers and staff?", "Always. Performers and staff members never pay to use CocoScout." ]
   ]
@@ -52,7 +52,7 @@
           Start free.<br>Pay as you grow.
         </h1>
         <p class="mt-5 sm:mt-8 max-w-[54rem] text-[clamp(1.1875rem,1.9vw,1.6875rem)] leading-[1.45] text-slate-600">
-          Run your whole production for free, with your first <%= emails_to_start %> newsletter emails included. Add ticketing, contracts, payroll, and bookkeeping
+          Run your whole production for free, with your first <%= emails_to_start %> email credits for newsletters included. Add ticketing, contracts, payroll, and bookkeeping
           with Pro: $<%= pro_monthly %> a month, plus fees only for what you use.
         </p>
       </div>

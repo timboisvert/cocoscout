@@ -5,7 +5,7 @@ module Manage
   # what checkout offers, and the emails the organization can still send.
   class MailingListSettingsController < ManageController
     SECTIONS = %w[look checkout emails].freeze
-    SECTION_LABELS = { "look" => "Email look and replies", "checkout" => "Checkout", "emails" => "Emails" }.freeze
+    SECTION_LABELS = { "look" => "Email look and replies", "checkout" => "Checkout", "emails" => "Email credits" }.freeze
     LOOK_IMAGE_TYPES = %w[image/png image/jpeg image/webp].freeze
     LOOK_IMAGE_MAX = 8.megabytes
 

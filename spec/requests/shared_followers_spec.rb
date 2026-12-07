@@ -259,6 +259,8 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
     it "opens the whole section, with a card to each seller's box, the followers with hidden addresses, and no download" do
       get manage_mailing_lists_path
       expect(response).to have_http_status(:ok)
+      get manage_newsletter_followers_path
+      expect(response).to have_http_status(:ok)
       card = Nokogiri::HTML(response.body).at_css("[data-from-others]")
       expect(card.text.squish).to include("From ticket sales", "Stars and Garters offers your mailing list at its checkout.")
       expect(card.at_css("a[href='#{manage_shared_followers_path}']").text).to eq("See your box")
@@ -287,6 +289,20 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
       expect(theirs.followers.pluck(:email)).to contain_exactly("dana@example.com", "marcus@example.com")
       expect(theirs.followers.through_others_only.count).to eq(2)
+      # On Followers their addresses stay partly hidden, and can't be searched for.
+      # The place they joined is the contractor's lists' to draw, so it is not
+      # among "Where people join your list".
+      get manage_newsletter_followers_path
+      followers = Nokogiri::HTML(response.body)
+      expect(followers.css("[data-followers] tbody tr").map { |row| row.css("td").map { |cell| cell.text.squish }.values_at(0, 1, 3) })
+        .to contain_exactly([ "Dana Whitfield", "d••••@example.com", "Stars and Garters' ticket sales" ],
+                            [ "Marcus Oyelaran", "m••••@example.com", "Stars and Garters' ticket sales" ])
+      expect(response.body).not_to include("dana@example.com", "marcus@example.com")
+      expect(followers.at_css("[data-where-people-join] [data-place]")).to be_nil
+      get manage_newsletter_followers_path(q: "dana@")
+      expect(response.body).not_to include("Dana Whitfield")
+      get manage_newsletter_followers_path(q: "dana")
+      expect(response.body).to include("Dana Whitfield")
       # Followers a shared list brought aren't its own doing in the section,
       # and they put Newsletters in the side list's main part.
       expect(OpenSections.own_things?(theirs, :mailing_lists)).to be(false)

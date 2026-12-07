@@ -50,8 +50,12 @@ RSpec.describe "How a list is growing", type: :request do
     expect(doc.at_css("[data-legend]").text.squish).to eq("Bought tickets Signed up themselves Added by you")
     expect(doc.css("[data-growth] svg path title").map(&:text)).to include(a_string_matching(/Bought tickets: 1 of 2/))
     expect(doc.css("[data-growth-table] tbody tr").size).to eq(12)
+    # Linked from Followers, and from the home's small chart of new followers.
+    get manage_newsletter_followers_path
+    actions = Nokogiri::HTML(response.body).at_css("[data-follower-actions]")
+    expect(actions.at_css("a[href='#{manage_follower_growth_path}']").text.squish).to include("How it's growing")
     get manage_mailing_lists_path
-    expect(response.body).to include("How your list is growing")
+    expect(Nokogiri::HTML(response.body).at_css("[data-home-new-followers] a[href='#{manage_follower_growth_path}']").text).to eq("How it's growing")
   end
 
   it "lists who hasn't opened in six months, only from emails whose opens were counted, and leaves them out when asked" do

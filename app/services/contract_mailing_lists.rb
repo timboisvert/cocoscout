@@ -386,9 +386,9 @@ class ContractMailingLists
       allowance = FollowerEmailAllowance.new(organization)
       cents = allowance.cost_cents(count)
       if cents.positive?
-        " Telling them about your next date costs #{ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)}."
+        " An email to them about your next date costs #{ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)}."
       else
-        " Telling them about your next date uses #{delimited(count)} of the emails you have."
+        " An email to them about your next date uses #{delimited(count)} of your email credits."
       end
     end
 

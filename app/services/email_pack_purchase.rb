@@ -34,7 +34,7 @@ class EmailPackPurchase
   # On Pro: onto the next monthly bill.
   def self.add_to_bill!(organization, packs:, by:, follower_email: nil)
     packs = checked(packs)
-    raise Error, "Emails are paid by card for #{organization.name}." if FollowerEmailBlock.by_card?(organization)
+    raise Error, "Email credits are paid by card for #{organization.name}." if FollowerEmailBlock.by_card?(organization)
 
     organization.follower_email_blocks.create!(emails: packs * FollowerEmailBlock::EMAILS, price_cents: amount_cents(organization, packs),
                                                paid_by: "bill", bought_by: by, follower_email: follower_email)
@@ -44,7 +44,7 @@ class EmailPackPurchase
   # added until it is in (settle!).
   def self.start!(organization, packs:, by:, follower_email: nil)
     packs = checked(packs)
-    raise Error, "Emails go on #{organization.name}'s monthly bill." unless FollowerEmailBlock.by_card?(organization)
+    raise Error, "Email credits go on #{organization.name}'s monthly bill." unless FollowerEmailBlock.by_card?(organization)
 
     ensure_customer!(organization, by)
     Stripe::PaymentIntent.create(
@@ -61,7 +61,7 @@ class EmailPackPurchase
   # window's own, so pressing twice charges once.
   def self.charge!(organization, packs:, by:, token:, follower_email: nil)
     packs = checked(packs)
-    raise Error, "Emails go on #{organization.name}'s monthly bill." unless FollowerEmailBlock.by_card?(organization)
+    raise Error, "Email credits go on #{organization.name}'s monthly bill." unless FollowerEmailBlock.by_card?(organization)
     raise Error, "Add a card first." if organization.email_card_payment_method_id.blank? || organization.stripe_customer_id.blank?
 
     intent = Stripe::PaymentIntent.create(
@@ -76,10 +76,10 @@ class EmailPackPurchase
     settle!(intent)
   rescue Stripe::CardError => e
     Rails.logger.info("[EmailPackPurchase] card declined for org #{organization.id}: #{e.message}")
-    raise Error, "The card was declined. Nothing was charged, and no emails were added."
+    raise Error, "The card was declined. Nothing was charged, and no email credits were added."
   rescue Stripe::StripeError => e
     Rails.logger.error("[EmailPackPurchase] charge for org #{organization.id}: #{e.message}")
-    raise Error, "The payment didn't go through. Nothing was charged, and no emails were added."
+    raise Error, "The payment didn't go through. Nothing was charged, and no email credits were added."
   end
 
   # The payment is in: the pack, once. The page's return and the payment
@@ -133,8 +133,8 @@ class EmailPackPurchase
   # A pack bought by mistake, given back while none of it is used: the money
   # goes back to the card, or the pack leaves the bill, and its emails leave.
   def self.give_back!(block, by:)
-    raise Error, "This pack was already given back." if block.refunded?
-    raise Error, "Some of this pack is used, so it can't be given back." unless block.untouched?
+    raise Error, "This purchase was already given back." if block.refunded?
+    raise Error, "Some of these email credits are used, so the purchase can't be given back." unless block.untouched?
 
     refund_id = nil
     if block.card? && block.stripe_payment_intent_id.present?
@@ -148,13 +148,13 @@ class EmailPackPurchase
 
   def self.checked(packs)
     packs = packs.to_i
-    raise Error, "Choose how many emails to buy." unless packs.between?(1, MOST_PACKS)
+    raise Error, "Choose how many email credits to buy." unless packs.between?(1, MOST_PACKS)
 
     packs
   end
 
   def self.description(packs)
-    "#{ActiveSupport::NumberHelper.number_to_delimited(packs * FollowerEmailBlock::EMAILS)} emails for Newsletters"
+    "#{ActiveSupport::NumberHelper.number_to_delimited(packs * FollowerEmailBlock::EMAILS)} email credits for Newsletters"
   end
 
   def self.metadata(organization, packs, by, follower_email)
