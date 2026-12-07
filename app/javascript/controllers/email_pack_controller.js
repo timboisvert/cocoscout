@@ -1,13 +1,18 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The Buy emails window (manage/email_packs/_window). Keeps the button and
-// the picture of what is left in step with the size chosen: the bar's dark
-// part is what the organization has now, its light part what the pack adds,
-// and, opened from a send, a mark shows where that email ends. When the
-// window takes a card (the first pack, or "Use another card"), it pays with
-// it in the page: the server starts the payment, the card form confirms it,
-// and the page goes on to the address that adds the pack. With a kept card,
-// or on the monthly bill, the form posts as it is.
+// The Buy email credits window (manage/email_packs/_window). Keeps the
+// button and the picture of what is left in step with the size chosen: the
+// bar's dark part is what the organization has now, its light part what the
+// purchase adds, and, opened from a send, a mark shows where that email
+// ends. When the window takes a card (the first purchase, or "Use another
+// card"), it pays with it in the page: the server starts the payment, the
+// card form confirms it, and the page goes on to the address that adds the
+// email credits. With a kept card, or on the monthly bill, the form posts
+// as it is.
+//
+// A button elsewhere on the page that opens the window can set it up first
+// (the Email credits page): data-email-pack-choose="2" chooses that size,
+// and data-email-pack-another-card starts it on "Use another card".
 export default class extends Controller {
     static targets = ["form", "size", "pay", "card", "kept", "fresh", "error",
         "meter", "haveBar", "addBar", "mark", "afterNumber", "addNumber", "afterSend"]
@@ -16,6 +21,24 @@ export default class extends Controller {
     connect() {
         this.sizeChanged()
         if (this.modeValue === "new") this.mountCard()
+        this.opened = (event) => this.openedFrom(event.target.closest?.("[data-email-pack-choose], [data-email-pack-another-card]"))
+        document.addEventListener("click", this.opened)
+    }
+
+    disconnect() {
+        document.removeEventListener("click", this.opened)
+    }
+
+    // A button outside the window that opens it with a size chosen, or
+    // ready for another card.
+    openedFrom(trigger) {
+        if (!trigger) return
+        const size = this.sizeTargets.find((input) => input.value === trigger.dataset.emailPackChoose)
+        if (size) {
+            size.checked = true
+            this.sizeChanged()
+        }
+        if (trigger.hasAttribute("data-email-pack-another-card") && this.modeValue === "kept") this.useAnother()
     }
 
     get chosen() {
@@ -26,7 +49,7 @@ export default class extends Controller {
         const size = this.chosen
         if (!size) return
         const emails = Number(size.dataset.emails)
-        const label = this.modeValue === "bill" ? `Add ${emails.toLocaleString("en-US")} emails` : `Pay ${size.dataset.price}`
+        const label = this.modeValue === "bill" ? `Add ${emails.toLocaleString("en-US")} email credits` : `Pay ${size.dataset.price}`
         if (this.hasPayTarget) (this.payTarget.querySelector("span") || this.payTarget).textContent = label
         this.drawMeter(emails)
     }
@@ -48,8 +71,8 @@ export default class extends Controller {
         if (this.hasAfterSendTarget) {
             const after = left + emails - sending
             this.afterSendTarget.textContent = after >= 0
-                ? `After this email sends, you will have ${count(after)} left.`
-                : `This email needs ${count(-after)} more than this pack adds.`
+                ? `After this email sends, you will have ${count(after)} email ${after === 1 ? "credit" : "credits"} left.`
+                : `This email needs ${count(-after)} more email ${after === -1 ? "credit" : "credits"} than this adds.`
         }
     }
 
