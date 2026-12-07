@@ -54,8 +54,13 @@ class FollowerEmail < ApplicationRecord
   def list_ids = Array(targets["list_ids"]).map(&:to_i).uniq
   def segment_ids = Array(targets["segment_ids"]).map(&:to_i).uniq
 
+  # The lists it names. An email still to go can only name the
+  # organization's own lists; one that already went keeps the name of a
+  # contractor's box it was sent to, from before those became the
+  # contractor's own (Tim, 2026-12-07).
   def lists
-    organization.mailing_lists.where(id: list_ids)
+    scope = MailingList.where(organization_id: organization_id, id: list_ids)
+    %w[sending sent].include?(status) ? scope : scope.own
   end
 
   def segments

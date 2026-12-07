@@ -97,7 +97,12 @@ class Organization < ApplicationRecord
   # Mailing lists (V1.1): followers, their lists and segments, and emails to them.
   has_many :follower_emails, dependent: :destroy
   has_many :segments, dependent: :destroy
-  has_many :mailing_lists, dependent: :destroy
+  # Its own lists. A contractor's box at its checkout (MailingList#contractor)
+  # is not one of them (Tim, 2026-12-07: "It's not really our list, it's
+  # their list"): the people who tick it follow the contractor.
+  has_many :mailing_lists, -> { where(contractor_id: nil) }, dependent: :destroy
+  # The boxes its checkout offers for the contractors whose tickets it sells.
+  has_many :contractor_boxes, -> { where.not(contractor_id: nil) }, class_name: "MailingList", dependent: :destroy
   has_many :followers, dependent: :destroy
   has_many :balance_withdrawals, dependent: :delete_all
   has_many :balance_top_ups, dependent: :delete_all

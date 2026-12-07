@@ -58,9 +58,9 @@ class FollowerWelcome
     # they were on none of the organization's lists before and are on one
     # now. Only the places where someone joins by themselves call this.
     def joining(follower)
-      new_here = follower && follower.welcome_sent_at.nil? && !follower.mailing_list_memberships.exists?
+      new_here = follower && follower.welcome_sent_at.nil? && !follower.following?
       result = yield
-      deliver_later(follower) if new_here && follower.mailing_list_memberships.exists?
+      deliver_later(follower) if new_here && follower.following?
       result
     end
 
@@ -82,7 +82,7 @@ class FollowerWelcome
       outcome = email.with_lock do
         follower.reload
         next :sent_before if follower.welcome_sent_at
-        next :not_following unless follower.emailable? && follower.mailing_list_memberships.exists?
+        next :not_following unless follower.emailable? && follower.following?
 
         allowance = FollowerEmailAllowance.new(organization)
         next :none_left unless allowance.left.positive? && FollowerEmailAllowance.platform_allows?(1)

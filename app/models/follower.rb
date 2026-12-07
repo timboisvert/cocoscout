@@ -34,6 +34,11 @@ class Follower < ApplicationRecord
   scope :not_suppressed, -> { where.not(email: EmailSuppression.select(:email)) }
   # Who an email can go to: still following and never bounced or complained anywhere.
   scope :emailable, -> { subscribed.not_suppressed }
+  # On one of their organization's own lists (never only a contractor's box).
+  scope :following, lambda {
+    where(id: MailingListMembership.joins(:mailing_list).merge(MailingList.own).where("mailing_lists.organization_id = followers.organization_id")
+                                   .select(:follower_id))
+  }
   # Here only because another organization's ticket sales shared them
   # (SharedFollowers.sync!, source kind "shared"), and never added any other
   # way. They are for use on CocoScout (Tim, 2026-12-06): written to from
@@ -47,6 +52,15 @@ class Follower < ApplicationRecord
   scope :downloadable, -> { where.not(id: Follower.unscoped.through_others_only.select(:id)) }
 
   def subscribed? = status == "subscribed"
+
+  # On one of the organization's own lists: that is what following it means.
+  # A tick on a contractor's box at its checkout is not (the person follows
+  # the contractor), so those memberships never count here.
+  def own_memberships
+    mailing_list_memberships.where(mailing_list_id: MailingList.own.where(organization_id: organization_id).select(:id))
+  end
+
+  def following? = own_memberships.exists?
 
   def emailable?
     subscribed? && !EmailSuppression.suppressed?(email)

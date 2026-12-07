@@ -53,7 +53,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
     registration.reload
   end
 
-  def list = venue.mailing_lists.find_by(contractor: contractor)
+  def list = venue.contractor_boxes.find_by(contractor: contractor)
   def main = MailingList.main_for!(venue)
   def theirs = ContractConnection.connected.find_by!(contract: contract).linked_organization
   def doc = Nokogiri::HTML(response.body)
@@ -76,7 +76,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       quiet.update!(status: :active, activated_at: Time.current)
       create(:course_offering, production: quiet.production, contract: quiet, status: :draft)
 
-      expect(venue.mailing_lists.find_by(contractor: other)).to be_nil
+      expect(venue.contractor_boxes.find_by(contractor: other)).to be_nil
       expect(ContractMailingLists.left_alone_because(quiet)).to eq("No run of the course is open for registration, so there is no sign-up page.")
     end
   end
@@ -89,7 +89,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       get my_course_checkout_show_path(code: offering.short_code, token: registration.token)
       boxes = doc.css("[data-follow-boxes] label")
       expect(boxes.map { |box| box.text.squish }).to eq([ "Send me news from Stars & Garters",
-                                                          "Send me news about upcoming Dan Example showsDan Example and Stars & Garters can both email you." ])
+                                                          "Send me news about upcoming Dan Example shows" ])
       expect(boxes.map { |box| box.at_css("input")["checked"] }).to all(be_present)
       expect(boxes.map { |box| box.at_css("input")["class"] }).to all(include("accent-pink-500"))
       expect(doc.at_css("[data-follow-boxes]").text).to include("Unsubscribe any time with one click.")

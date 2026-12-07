@@ -2186,7 +2186,6 @@ Rails.application.routes.draw do
     # Newsletters (Tim, 2026-12-06: "Call the section Newsletters, not
     # Mailing Lists"): the section's addresses are under /newsletters from
     # its step 3. The route names keep "mailing_list", as the tables do.
-    patch  "/newsletters/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
     patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
     get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/newsletters",                                  to: "mailing_lists#create"
@@ -2194,6 +2193,7 @@ Rails.application.routes.draw do
     get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
     patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
     patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    patch  "/newsletters/settings/contractors/:id",         to: "mailing_list_settings#update_contractor_box", as: "mailing_list_settings_contractor"
     patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
     post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
     # Growing the list (newsletters plan, step 8): the sign-up page, the

@@ -38,6 +38,21 @@ class FollowCheckout
     TicketingProfile.find_by(organization: organization)&.follow_boxes_ticked != false
   end
 
+  # Puts a buyer on what they ticked: the organization's own lists, and the
+  # boxes its checkout offers for contractors. Someone who unsubscribed,
+  # bounced, or complained is never put back on anything. Someone new to
+  # the organization's own lists gets its welcome email (FollowerWelcome);
+  # a tick on a contractor's box alone does not, since that person follows
+  # the contractor, not this organization.
+  def self.join!(follower, list_ids)
+    return unless follower.subscribed?
+
+    lists = MailingList.active.where(organization_id: follower.organization_id, id: Array(list_ids).map(&:to_i)).to_a
+    own, boxes = lists.partition { |list| list.contractor_id.nil? }
+    FollowerWelcome.joining(follower) { own.each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) } } if own.any?
+    boxes.each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) }
+  end
+
   # The ticked ones among the boxes shown.
   def self.chosen_ids(params, boxes)
     Array(params[:follow_list_ids]).map(&:to_i) & boxes.map(&:id)

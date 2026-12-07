@@ -1,0 +1,113 @@
+<%# Contractors' mailing lists (Tim, 2026-12-07: "it's their list... I don't
+    need to have like access to all 40 lists"): every contractor whose
+    mailing list this organization's checkout offers (ContractorBoxes). It
+    is a page of boxes, never a list of people: the contractor, what the box
+    says, the checkouts it is on, how many people have ticked it, and this
+    organization's own switch. The words can be changed by either side.
+    Reads @boxes, @box_counts, @q, @show, @profile. %>
+<%
+  here = ->(extra = {}) { manage_mailing_list_settings_path({ section: "contractors", q: @q.presence, show: @show }.merge(extra).compact) }
+%>
+<div class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-contractor-boxes>
+  <%= render "shared/section_heading", title: "Contractors' mailing lists",
+        intro: "When you sell tickets to a contractor's show, your checkout can offer that contractor's mailing list. The people who tick the box follow the contractor, not you." %>
+
+  <% if @box_counts[:all].zero? %>
+    <p class="px-6 py-5 text-sm text-gray-600">Your checkout doesn't offer a contractor's mailing list. One is listed here when a contract for tickets sold on CocoScout takes effect.</p>
+  <% else %>
+    <% unless @profile.follow_at_checkout %>
+      <p class="px-6 py-3 text-sm text-amber-700 border-b border-gray-100">Your checkout doesn't show any boxes at the moment. They are switched off for the whole organization in <%= link_to "Checkout", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %>.</p>
+    <% end %>
+    <div class="px-6 pt-4 space-y-3">
+      <%= form_with url: manage_mailing_list_settings_path(section: "contractors"), method: :get, data: { turbo_action: "advance" } do %>
+        <%= render "shared/filters/search_input", placeholder: "Find a contractor...", value: @q, name: "q", full_width: true %>
+        <%= hidden_field_tag :show, @show if @show %>
+      <% end %>
+      <%= render "shared/filters/filter_bar",
+            toggle_label: "Filters", bare: true,
+            filter_groups: [
+              { label: "Show", filters: [
+                { text: "All (#{@box_counts[:all]})", path: here.call(show: nil), active: @show.nil? },
+                { text: "On (#{@box_counts[:on]})", path: here.call(show: "on"), active: @show == "on" },
+                { text: "Off (#{@box_counts[:off]})", path: here.call(show: "off"), active: @show == "off" }
+              ] }
+            ] %>
+    </div>
+
+    <% if @boxes.any? %>
+      <div class="hidden lg:grid grid-cols-12 gap-4 px-6 pt-4 pb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 border-b border-gray-100">
+        <div class="col-span-3">Contractor</div>
+        <div class="col-span-4">The box at your checkout says</div>
+        <div class="col-span-2">On the checkout for</div>
+        <div class="col-span-1 text-right">Joined</div>
+        <div class="col-span-2 text-right">On</div>
+      </div>
+      <ul class="divide-y divide-gray-100">
+        <% @boxes.each do |row| %>
+          <% list = row.list %>
+          <% words_id = "contractor-box-words-#{list.id}" %>
+          <li class="px-6 py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-x-4 gap-y-1.5 lg:items-start" data-contractor-box="<%= list.id %>" data-contractor-box-on="<%= row.on? %>">
+            <div class="lg:col-span-3 min-w-0">
+              <div class="font-semibold text-gray-900 <%= 'text-gray-500' unless row.on? %>"><%= row.name %></div>
+              <% unless row.connected %>
+                <p class="text-xs text-gray-500 mt-0.5">No organization connected yet. The people who tick the box are kept for <%= row.name %>.</p>
+              <% end %>
+            </div>
+            <div class="lg:col-span-4 min-w-0 text-sm text-gray-700">
+              <div>"<%= row.words %>"</div>
+              <% if list.words_changed_at %>
+                <p class="text-xs text-gray-500 mt-0.5" data-box-words-changed>
+                  <%= [ list.words_changed_by&.default_person&.name, list.words_changed_by_organization&.name ].compact.join(" at ").presence || "Someone" %>
+                  last changed the text, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
+                </p>
+              <% end %>
+              <button type="button" class="mt-1 text-xs text-pink-600 hover:text-pink-700 underline cursor-pointer"
+                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
+            </div>
+            <div class="lg:col-span-2 min-w-0 text-sm text-gray-700">
+              <% if row.productions.any? %>
+                <span class="lg:hidden text-xs text-gray-500">On the checkout for </span><span title="<%= row.productions.map(&:name).to_sentence %>"><%= row.productions.first.name %><% if row.productions.size > 1 %> and <%= row.productions.size - 1 %> more<% end %></span>
+              <% else %>
+                <span class="text-gray-500">No live contract</span>
+              <% end %>
+            </div>
+            <div class="lg:col-span-1 text-sm lg:text-right tabular-nums text-gray-900">
+              <span class="font-semibold"><%= number_with_delimiter(row.joined) %></span><span class="lg:hidden text-xs font-normal text-gray-500"> joined</span>
+            </div>
+            <div class="lg:col-span-2 flex lg:justify-end items-center gap-2">
+              <% if !row.live %>
+                <span class="text-xs text-gray-500">Not on a checkout now</span>
+              <% elsif !row.theirs_on %>
+                <span class="text-xs text-gray-500">Switched off by <%= row.name %></span>
+                <%= render "shared/toggle_switch", checked: false, disabled: true,
+                      aria_label: "#{possessive(row.name)} mailing list is switched off by #{row.name}" %>
+              <% else %>
+                <span class="lg:hidden text-xs text-gray-500 order-last">Offered at your checkout</span>
+                <%= form_with url: manage_mailing_list_settings_contractor_path(list, q: @q.presence, show: @show), method: :patch,
+                              data: { controller: "auto-submit", turbo_action: "replace" } do %>
+                  <%= render "shared/toggle_switch", name: "offered", checked: row.ours_on, hidden_false: true,
+                        aria_label: "Offer #{possessive(row.name)} mailing list at your checkout",
+                        data: { action: "change->auto-submit#submit" } %>
+                <% end %>
+              <% end %>
+            </div>
+          </li>
+          <% content_for :contractor_box_modals do %>
+            <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: row.name,
+                  url: manage_mailing_list_words_path(list, return_to: here.call) %>
+          <% end %>
+        <% end %>
+      </ul>
+    <% else %>
+      <div class="px-6 py-6">
+        <%= render "shared/empty_state", icon: "search", title: "No contractors here", body: "No contractor matches what you entered." %>
+      </div>
+    <% end %>
+
+    <div class="px-6 py-4 border-t border-gray-100 space-y-1 text-xs text-gray-500">
+      <p>Joined is how many people have ticked that contractor's box at your checkout. Those people follow the contractor, so their names and addresses are not listed here.</p>
+      <p>A box shows at checkout only while your switch and the contractor's own switch are both on. Switching one off removes nobody.</p>
+    </div>
+  <% end %>
+</div>
+<%= yield :contractor_box_modals %>

@@ -26,9 +26,6 @@
             concat tag.span("", class: "text-gray-400 tabular-nums", data: { char_counter_target: "readout" })
           end)
           concat tag.p("One line of plain text, with no links. The usual text is \"#{list.usual_words}\".", class: "mt-3 text-xs text-gray-500")
-          if list.box_note
-            concat tag.p("Under the box, buyers also read: \"#{list.box_note}\" That line can't be changed.", class: "mt-2 text-xs text-gray-500")
-          end
           concat tag.p("#{other_side} is notified of the change.", class: "mt-3 text-sm text-gray-700")
         end
       },

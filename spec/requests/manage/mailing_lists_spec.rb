@@ -125,7 +125,9 @@ RSpec.describe "Mailing lists", type: :request do
     expect(doc.at_css("[data-who-can-see]")).to be_nil # lists aren't shared outside the organization
     expect(response.body).not_to include("Change who can see it", "My Followers")
     expect(doc.at_css("[data-checkout-box]").text).to include("The box at checkout says", "Send me news about Dan Feltey's shows")
-    expect(response.body).to include("Choose a contractor", "Choose productions", "Rename", "Ticketing checkout page", "Edit the text displayed on the checkout page", "Export", "Archive this list")
+    # A contractor's mailing list is a box in Newsletters settings, never one of these lists.
+    expect(response.body).not_to include("Choose a contractor")
+    expect(response.body).to include("Choose productions", "Rename", "Ticketing checkout page", "Edit the text displayed on the checkout page", "Export", "Archive this list")
     # Renaming and the checkout page's text are two windows, each with its one field.
     expect(doc.css("#rename-modal input[type=text]").map { |i| i["name"] }).to eq([ "mailing_list[name]" ])
     expect(doc.css("#words-modal input[type=text]").map { |i| i["name"] }).to eq([ "mailing_list[checkout_words]" ])

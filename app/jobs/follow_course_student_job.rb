@@ -28,12 +28,7 @@ class FollowCourseStudentJob < ApplicationJob
       follower.follower_sources.create!(kind: "course", production_id: offering.production_id, show_id: offering.sessions.first&.id,
                                         course_registration_id: registration.id, occurred_at: registration.paid_at || Time.current)
     end
-    return unless follower.subscribed?
-
-    # Someone new who ticked a box gets the organization's welcome email (FollowerWelcome).
-    FollowerWelcome.joining(follower) do
-      organization.mailing_lists.active.where(id: list_ids).each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) }
-    end
+    FollowCheckout.join!(follower, list_ids)
   rescue ActiveRecord::RecordNotUnique
     nil
   end

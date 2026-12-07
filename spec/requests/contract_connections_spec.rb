@@ -408,7 +408,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
     # in the moment, about what the other organization's checkout box brought.
     it "says on its sales page how many online buyers chose to follow, and nothing until somebody has" do
       listing = on_sale!
-      list = venue.mailing_lists.create!(kind: "group", contractor: contractor, name: contractor.name, shared_with_contractor: true,
+      list = MailingList.create!(organization: venue, kind: "group", contractor: contractor, name: contractor.name, shared_with_contractor: true,
                                          box_notified_at: 3.days.ago)
       buy = lambda do |email, ticked: false, channel: "online", at: 1.day.ago|
         create(:ticket_order, ticket_listing: listing, status: "paid", channel: channel, buyer_email: email, paid_at: at,

@@ -158,7 +158,7 @@ class FollowerTemplates
     { key: "mailing_list_milestone", name: "A contractor's list reached a milestone (to the contractor's side)", channel: "message",
       subject: "{{follower_count}} people follow {{contractor_name}} through {{organization_name}}.{{cost_line}}",
       body: "<p>{{follower_count}} people are on {{contractor_possessive}} mailing list at {{organization_name}}.{{cost_line}}</p>",
-      variables: CONTRACT_LIST_VARIABLES + [ { "name" => "cost_line", "description" => "For a contractor with an organization: what an email to all of them costs, e.g. \" Telling them about your next date costs $1.00.\" Empty otherwise." } ] },
+      variables: CONTRACT_LIST_VARIABLES + [ { "name" => "cost_line", "description" => "For a contractor with an organization: what an email to all of them costs, e.g. \" An email to them about your next date costs $1.00.\" Empty otherwise." } ] },
     { key: "mailing_list_words_changed", name: "The text on a contractor's checkout box changed (to the other side)", channel: "message",
       subject: %({{changer_name}} changed the text on {{contractor_possessive}} box at {{organization_possessive}} checkout. It now says "{{box_words}}".),
       body: %(<p>The box for {{contractor_possessive}} mailing list at {{organization_possessive}} checkout now says "{{box_words}}".</p>),

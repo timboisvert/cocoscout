@@ -3,10 +3,10 @@
 module Manage
   # Newsletters (V1.1; Tim 2026-10-23; on every plan from its step 3, Tim
   # 2026-12-06): the section's home (lists, segments, emails) and one list's
-  # page (its followers, where it collects, and its actions). A list for a contractor is shared with the people on
-  # that contractor's contracts (SharedFollowers; Tim, 2026-11-17).
+  # page (its followers, where it collects, and its actions). A contractor's box at
+  # checkout is not a list of the organization's (Newsletters settings lists those).
   class MailingListsController < ManageController
-    before_action :set_list, only: %i[show update update_words update_productions update_contractor archive unarchive export]
+    before_action :set_list, only: %i[show update update_words update_productions archive unarchive export]
 
     PER_PAGE = 50
 
@@ -63,11 +63,7 @@ module Manage
       @status_counts = @list.followers.group(:status).count
       @productions = @list.productions.order(:name).to_a
       @all_productions = Current.organization.productions.active.where.not(production_type: "course").order(:name).to_a
-      # A list for a contractor: who it can be for, and what that brings.
-      unless @list.main? || @list.received?
-        @contractors = Current.organization.contractors.order(:name).to_a
-      end
-      @contract_productions = @list.contract_productions.to_a
+      @contract_productions = []
     end
 
     def create
@@ -82,15 +78,6 @@ module Manage
     def update
       attrs = params.require(:mailing_list).permit(:name, :checkout_words)
       attrs.delete(:name) if @list.main? # the main list keeps the organization's name
-      # A contractor's box: its words are either side's to change, so the
-      # change is recorded and the contractor's side notified.
-      if @list.for_contractor? && attrs.key?(:checkout_words)
-        words = attrs.delete(:checkout_words)
-        problem = ContractMailingLists.words_problem(words)
-        return redirect_to(manage_mailing_list_path(@list), alert: problem) if problem
-
-        ContractMailingLists.change_words!(@list, words, by: Current.user, organization: Current.organization)
-      end
       if @list.update(attrs)
         redirect_to manage_mailing_list_path(@list), notice: "Saved."
       else
@@ -102,7 +89,8 @@ module Manage
     # window (a production's Checkout boxes). Blank, or "Use the usual
     # words", goes back to the usual ones.
     def update_words
-      back = url_from(params[:return_to].to_s.start_with?("/") ? "#{request.base_url}#{params[:return_to]}" : nil) || manage_mailing_list_path(@list)
+      back = url_from(params[:return_to].to_s.start_with?("/") ? "#{request.base_url}#{params[:return_to]}" : nil) ||
+             manage_mailing_list_settings_path(section: "contractors")
       return redirect_to(back, alert: "Only a contractor's box is changed here.") unless @list.for_contractor?
 
       words = params[:usual].present? ? "" : params[:words].to_s
@@ -125,22 +113,6 @@ module Manage
         (ids - @list.mailing_list_productions.pluck(:production_id)).each { |id| @list.mailing_list_productions.create!(production_id: id) }
       end
       redirect_to manage_mailing_list_path(@list), notice: ids.any? ? "Checkout for those productions now offers this list." : "This list doesn't collect at checkout now."
-    end
-
-    # Who the list is for: a contractor (it then collects from every
-    # production under a live contract with them, and can be shared with
-    # the people on those contracts), or nobody in particular.
-    def update_contractor
-      return redirect_to(manage_mailing_list_path(@list), alert: "Your main list is everyone's.") if @list.main? || @list.received?
-
-      contractor = Current.organization.contractors.find_by(id: params[:contractor_id])
-      @list.update!(contractor: contractor, shared_with_contractor: contractor ? params[:shared_with_contractor] != "0" : true)
-      SharedFollowersSyncJob.perform_later(@list.id) if @list.shared?
-      notice = if contractor.nil? then "This list has no contractor now."
-      elsif @list.shared? then "This list is #{contractor.name}'s, and shared with the people on #{contractor.name}'s contracts."
-      else "This list is #{contractor.name}'s. It isn't shared."
-      end
-      redirect_to manage_mailing_list_path(@list), notice: notice
     end
 
     def archive
@@ -184,8 +156,15 @@ module Manage
 
     private
 
+    # One of the organization's own lists. A contractor's box at its checkout
+    # is not one (the people who tick it follow the contractor): only its
+    # words are changed through here, and every other address for it goes to
+    # the page that lists the boxes.
     def set_list
-      @list = Current.organization.mailing_lists.find(params[:id])
+      @list = MailingList.where(organization_id: Current.organization.id).find(params[:id])
+      return if @list.contractor_id.nil? || action_name == "update_words"
+
+      redirect_to manage_mailing_list_settings_path(section: "contractors")
     end
 
     # Tickets and money each sent email brought in, by its campaign.

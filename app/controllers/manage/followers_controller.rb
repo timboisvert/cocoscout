@@ -16,7 +16,7 @@ module Manage
 
     def show
       @follower = Current.organization.followers.includes(follower_sources: %i[production added_by_person mailing_list]).find(params[:id])
-      @lists = @follower.mailing_lists.where(organization_id: Current.organization.id).order(:name).to_a
+      @lists = @follower.mailing_lists.own.where(organization_id: Current.organization.id).order(:name).to_a
       @sources = @follower.follower_sources.sort_by(&:occurred_at).reverse
       @deliveries = @follower.follower_email_deliveries.joins(:follower_email).includes(:follower_email)
                              .where(follower_emails: { organization_id: Current.organization.id, kind: "newsletter" })

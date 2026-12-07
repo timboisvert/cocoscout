@@ -98,7 +98,7 @@
             <span class="block text-sm font-medium text-gray-900">Offer <%= possessive(contractor) %> mailing list at checkout</span>
             <% if boxes_shown %>
               <span class="block text-xs text-gray-600 mt-0.5">
-                Buyers can tick "<%= ContractMailingLists.box_words_for(contract) %>". You and <%= contractor %> can both email the people who tick it.
+                Buyers can tick "<%= ContractMailingLists.box_words_for(contract) %>". The people who tick it follow <%= contractor %>.
               </span>
             <% else %>
               <span class="block text-xs text-amber-700 mt-0.5">

@@ -4,8 +4,9 @@ module Manage
   # Newsletters settings (a leaf): how emails look and where replies go,
   # what checkout offers, and the emails the organization can still send.
   class MailingListSettingsController < ManageController
-    SECTIONS = %w[look checkout emails].freeze
-    SECTION_LABELS = { "look" => "Email look and replies", "checkout" => "Checkout", "emails" => "Emails" }.freeze
+    SECTIONS = %w[look checkout contractors emails].freeze
+    SECTION_LABELS = { "look" => "Email look and replies", "checkout" => "Checkout", "contractors" => "Contractors' mailing lists",
+                       "emails" => "Emails" }.freeze
     LOOK_IMAGE_TYPES = %w[image/png image/jpeg image/webp].freeze
     LOOK_IMAGE_MAX = 8.megabytes
 
@@ -18,6 +19,21 @@ module Manage
       @profile = TicketingProfile.for(@organization)
       @allowance = FollowerEmailAllowance.new(@organization)
       @collecting_lists = @organization.mailing_lists.active.where(kind: "group").includes(:productions).order(:name).to_a
+      load_contractor_boxes if @section == "contractors"
+    end
+
+    # This organization's own switch for one contractor, on every checkout
+    # it sells that contractor's tickets from. Off removes nobody: the
+    # people who already ticked the box still follow the contractor.
+    def update_contractor_box
+      list = ContractorBoxes.lists(Current.organization).find(params[:id])
+      on = params[:offered] == "1"
+      ContractMailingLists.set_offered_everywhere!(list, on)
+      name = list.contractor_display_name
+      back = manage_mailing_list_settings_path(section: "contractors", q: params[:q].presence, show: params[:show].presence)
+      redirect_to back, status: :see_other,
+                  notice: on ? "Your checkout offers #{helpers.possessive(name)} mailing list again." :
+                               "Your checkout no longer offers #{helpers.possessive(name)} mailing list. The people who already joined still follow #{name}."
     end
 
     def update_look
@@ -71,6 +87,20 @@ module Manage
       organization.update!(newsletter_reply_to: reply_to, email_mailing_address: address)
       redirect_to back
     end
+
+    # The page of boxes: every contractor whose mailing list this
+    # organization's checkout offers, found by name and narrowed to the
+    # ones on or off.
+    def load_contractor_boxes
+      @q = params[:q].to_s.strip
+      @show = params[:show].presence_in(%w[on off])
+      rows = ContractorBoxes.rows(@organization)
+      @box_counts = { all: rows.size, on: rows.count(&:on?), off: rows.count { |row| !row.on? } }
+      rows = rows.select { |row| row.name.to_s.downcase.include?(@q.downcase) } if @q.present?
+      rows = rows.select { |row| @show == "on" ? row.on? : !row.on? } if @show
+      @boxes = rows
+    end
+    private :load_contractor_boxes
 
     def update_checkout
       profile = TicketingProfile.for(Current.organization)

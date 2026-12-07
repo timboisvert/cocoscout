@@ -28,7 +28,7 @@ RSpec.describe NewslettersPass do
     answer_tickets(contract, answer, tiers: answer == "cocoscout" ? tiers : [])
     contract.update!(status: :active, activated_at: Time.current)
     theirs = ContractConnection.connected.find_by!(contract: contract).linked_organization
-    venue.mailing_lists.where(contractor: contractor).destroy_all
+    venue.contractor_boxes.where(contractor: contractor).destroy_all
     TicketingProfile.where(organization: theirs).destroy_all
     Notification.where(user: user).delete_all
     [ contract, theirs.reload ]
@@ -41,12 +41,12 @@ RSpec.describe NewslettersPass do
     expect(row).to have_attributes(list_words: "Made", left_alone: nil)
     expect(row.box_words).to start_with("On Stars & Garters' checkout for The Holly Problem")
     expect(row.page_words).to start_with("Made: cocoscout.com/tickets/")
-    expect(venue.mailing_lists.where(contractor: contractor)).to be_empty
+    expect(venue.contractor_boxes.where(contractor: contractor)).to be_empty
     expect(TicketingProfile.where(organization: theirs)).to be_empty
 
     result = described_class.run!
     expect(result).to have_attributes(lists_made: 1, pages_made: 1, failures: [])
-    list = venue.mailing_lists.find_by!(contractor: contractor)
+    list = venue.contractor_boxes.find_by!(contractor: contractor)
     expect(MailingList.for_checkout(production)).to include(list)
     expect(list.box_notified_at).to be_present
     profile = TicketingProfile.find_by!(organization: theirs)
@@ -64,7 +64,7 @@ RSpec.describe NewslettersPass do
 
   it "keeps a list that exists, marks the milestone it stands at, and adds no past buyers" do
     _contract, theirs = old_contract!
-    kept = venue.mailing_lists.create!(kind: "group", name: "Thea's shows", contractor: contractor, shared_with_contractor: true)
+    kept = MailingList.create!(organization: venue, kind: "group", name: "Thea's shows", contractor: contractor, shared_with_contractor: true)
     3.times { |n| kept.mailing_list_memberships.create!(follower: Follower.for!(venue, "fan#{n}@example.com")) }
     kept.update_columns(milestone_notified: 0)
     Notification.where(user: user).delete_all
@@ -74,7 +74,7 @@ RSpec.describe NewslettersPass do
     expect(described_class.plan.sole.list_words).to eq('Kept: "Thea\'s shows", 3 followers')
     result = described_class.run!
 
-    expect(venue.mailing_lists.where(contractor: contractor).to_a).to eq([ kept ])
+    expect(venue.contractor_boxes.where(contractor: contractor).to_a).to eq([ kept ])
     expect(kept.reload.milestone_notified).to eq(1)
     expect(kept.followers.count).to eq(3)
     expect(result.followers_kept).to eq(3)
@@ -90,7 +90,7 @@ RSpec.describe NewslettersPass do
     expect(row).to have_attributes(list_words: "None", box_words: "Not on a checkout")
 
     described_class.run!
-    expect(venue.mailing_lists.where(contractor: contractor)).to be_empty
+    expect(venue.contractor_boxes.where(contractor: contractor)).to be_empty
     expect(TicketingProfile.find_by(organization: theirs)).to be_present
     title = user.notifications.where(kind: "ticket_page_ready").sole.title
     expect(title).to end_with("with every date you have under contract.")
@@ -106,7 +106,7 @@ RSpec.describe NewslettersPass do
     contract.update!(status: :active, activated_at: Time.current)
     offering = create(:course_offering, production: course, contract: contract, title: "Card Magic for Beginners", price_cents: 4_500)
     theirs = ContractConnection.connected.find_by!(contract: contract).linked_organization
-    venue.mailing_lists.where(contractor: contractor).destroy_all
+    venue.contractor_boxes.where(contractor: contractor).destroy_all
     TicketingProfile.where(organization: theirs).destroy_all
     Notification.where(user: user).delete_all
 
@@ -117,7 +117,7 @@ RSpec.describe NewslettersPass do
 
     result = described_class.run!
     expect(result).to have_attributes(lists_made: 1, pages_made: 1, failures: [])
-    expect(MailingList.for_course(offering)).to include(venue.mailing_lists.find_by!(contractor: contractor))
+    expect(MailingList.for_course(offering)).to include(venue.contractor_boxes.find_by!(contractor: contractor))
     profile = TicketingProfile.find_by!(organization: theirs)
     notice = user.notifications.where(category: "followers").sole
     expect(notice.title).to eq("#{theirs.name} now has a ticket page, cocoscout.com/tickets/#{profile.slug}, with every course you have under contract. " \
@@ -125,7 +125,7 @@ RSpec.describe NewslettersPass do
 
     # No run open for registration: left alone, and the pass says why.
     offering.update!(status: :completed)
-    venue.mailing_lists.where(contractor: contractor).destroy_all
+    venue.contractor_boxes.where(contractor: contractor).destroy_all
     expect(described_class.plan.sole.left_alone).to eq("No run of the course is open for registration, so there is no sign-up page.")
   end
 end

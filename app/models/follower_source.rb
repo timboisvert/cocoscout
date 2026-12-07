@@ -27,6 +27,14 @@ class FollowerSource < ApplicationRecord
 
   scope :tickets, -> { where(kind: "checkout") }
 
+  # For someone another organization's ticket sales brought (kind "shared"):
+  # the organization whose checkout they ticked the box at.
+  def from_organization
+    return nil unless kind == "shared" && mailing_list
+
+    (mailing_list.source_list || mailing_list).organization
+  end
+
   # "Tickets · Laugh-Along, Live! · Oct 17", "Added by Dan Feltey · Sep 30".
   # viewer: the Person reading it, so their own additions say "Added by you".
   def label(viewer: nil)
@@ -52,7 +60,8 @@ class FollowerSource < ApplicationRecord
       [ "From a spreadsheet#{" #{who} uploaded" if who}", date ].join(" · ")
     when "shared"
       # Shared through a contract by the organization that sold the tickets.
-      [ "From #{mailing_list&.source_list&.organization&.name || 'another organization'}", date ].join(" · ")
+      # The seller's box (or, before the lists moved, the copy of it).
+      [ "From #{from_organization&.name || 'another organization'}", date ].join(" · ")
     else
       who = added_by_person && viewer && added_by_person_id == viewer.id ? "you" : added_by_person&.name
       [ who ? "Added by #{who}" : "Added by hand", date ].join(" · ")
