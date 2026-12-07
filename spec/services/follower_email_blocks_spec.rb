@@ -243,21 +243,4 @@ RSpec.describe "Emails for Newsletters" do
       expect(FollowerEmailBlock.keeps_buying?(organization)).to be(true)
     end
   end
-
-  describe "the ticket line" do
-    let!(:organization) { create(:organization, owner: owner, name: "Dan Feltey") }
-
-    it "is the organization's own lowest ticket price on sale now, and isn't there with nothing on sale" do
-      expect(TicketLine.words(organization)).to be_nil
-
-      production = create(:production, organization: organization, name: "The Magic Toybox")
-      show = create(:show, production: production, date_and_time: 5.days.from_now)
-      listing = TicketListing.create!(show: show, status: "on_sale")
-      listing.ticket_tiers.create!(name: "Front row", price_cents: 3_500)
-      listing.ticket_tiers.create!(name: "General", price_cents: 2_000)
-      listing.ticket_tiers.create!(name: "Guest", price_cents: 0)
-
-      expect(TicketLine.words(organization.reload)).to eq("One ticket to The Magic Toybox is $20, the price of 2,000 emails.")
-    end
-  end
 end

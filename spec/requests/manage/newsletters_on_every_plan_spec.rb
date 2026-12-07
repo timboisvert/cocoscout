@@ -68,12 +68,42 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(window.at_css("[data-email-pack-target=card]")).to be_present
       expect(window.at_css("[data-pack-terms]").text.squish)
         .to eq("Emails you buy never expire. A receipt is emailed to you. A pack can't be refunded once any of its emails are used.")
-      expect(window.text.squish).to include("Kept for the next pack. You can remove it in Billing.", "Pay $10",
-                                            "You have 250 emails left. With this pack you will have 1,250.")
-      # Nothing about Pro, and no ticket line with no show on sale.
+      expect(window.text.squish).to include("Kept for the next pack. You can remove it in Billing.", "Pay $10")
+      # Nothing about Pro, and nothing about what a ticket costs (Tim, 2026-12-07: "Get rid of that line").
       expect(window.at_css("[data-keeps-buying]")).to be_nil
-      expect(window.at_css("[data-ticket-line]")).to be_nil
       expect(window.text).not_to include("Pro")
+      expect(response.body).not_to include("One ticket to")
+    end
+
+    # Tim, 2026-12-07: "make sure they understand like how many they have
+    # left. Not just in text, but like show it."
+    it "shows what is left as a bar: what the organization has now, and what the pack adds" do
+      get manage_mailing_lists_path
+      meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
+      expect(meter.at_css("[data-emails-now]").text).to eq("250")
+      expect(meter.at_css("[data-emails-after]").text).to eq("1,250")
+      expect(meter.at_css("[data-email-pack-target=haveBar]")["style"]).to include("width: 20.0%")
+      expect(meter.at_css("[data-email-pack-target=addBar]")["style"]).to include("width: 80.0%")
+      expect(meter.text.squish).to include("You have now 250 emails", "With this pack 1,250 emails", "250 you have now", "1,000 this pack adds",
+                                           "Your first 250 emails are included.")
+      expect(meter.at_css("[data-email-pack-target=mark]")).to be_nil
+
+      # With the first 250 used and part of a pack left, it says what they are made of.
+      org.follower_email_blocks.create!(bought_by: owner, paid_by: "card", emails: 1_000, price_cents: 1_000)
+      draft!(subject: "Earlier").update!(status: "sent", sent_at: 2.days.ago, recipient_count: 650, paid_emails_used: 400)
+      get manage_mailing_lists_path
+      meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
+      expect(meter.at_css("[data-emails-now]").text).to eq("600")
+      expect(meter.at_css("[data-emails-made-of]").text).to eq("Your first 250 are used. These are emails you bought.")
+    end
+
+    it "opened from a send, marks where that email ends and says what is left after it" do
+      followers!(400)
+      get manage_edit_follower_email_path(draft!, review: 1)
+      meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
+      expect(meter["data-sending"]).to eq("400")
+      expect(meter.at_css("[data-email-pack-target=mark]")["style"]).to include("left: 32.0%")
+      expect(meter.text.squish).to include("400 this email uses", "After this email sends, you will have 850 left.")
     end
 
     it "mentions Pro in the window only once the organization keeps buying" do
@@ -182,6 +212,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(window.css("input[name=packs]").map { |input| input["data-price"] }).to eq(%w[$5 $10 $25])
       expect(window.text.squish).to include("It goes on your next bill; nothing is charged now.", "Add 1,000 emails",
                                             "Emails you buy never expire. A pack can't be refunded once any of its emails are used.")
+      expect(window.at_css("[data-emails-meter]").text.squish).to include("You have now 500 emails", "With this pack 1,500 emails", "This month's 500 emails are included.")
       expect(window.at_css("[data-email-pack-target=card]")).to be_nil
 
       expect(Stripe::PaymentIntent).not_to receive(:create)

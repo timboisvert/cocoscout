@@ -1,13 +1,16 @@
 import { Controller } from "@hotwired/stimulus"
 
 // The Buy emails window (manage/email_packs/_window). Keeps the button and
-// the "you will have" line in step with the size chosen, and, when the
-// window takes a card (the first pack, or "Use another card"), pays with it
-// in the page: the server starts the payment, the card form confirms it,
+// the picture of what is left in step with the size chosen: the bar's dark
+// part is what the organization has now, its light part what the pack adds,
+// and, opened from a send, a mark shows where that email ends. When the
+// window takes a card (the first pack, or "Use another card"), it pays with
+// it in the page: the server starts the payment, the card form confirms it,
 // and the page goes on to the address that adds the pack. With a kept card,
 // or on the monthly bill, the form posts as it is.
 export default class extends Controller {
-    static targets = ["form", "size", "pay", "card", "kept", "fresh", "error", "after"]
+    static targets = ["form", "size", "pay", "card", "kept", "fresh", "error",
+        "meter", "haveBar", "addBar", "mark", "afterNumber", "addNumber", "afterSend"]
     static values = { mode: String, publishableKey: String, intentUrl: String, doneUrl: String }
 
     connect() {
@@ -25,10 +28,28 @@ export default class extends Controller {
         const emails = Number(size.dataset.emails)
         const label = this.modeValue === "bill" ? `Add ${emails.toLocaleString("en-US")} emails` : `Pay ${size.dataset.price}`
         if (this.hasPayTarget) (this.payTarget.querySelector("span") || this.payTarget).textContent = label
-        if (this.hasAfterTarget) {
-            const left = Number(this.afterTarget.dataset.left)
-            const words = this.afterTarget.textContent.trim().replace(/With this pack you will have [\d,]+\./, "").trim()
-            this.afterTarget.textContent = `${words} With this pack you will have ${(left + emails).toLocaleString("en-US")}.`
+        this.drawMeter(emails)
+    }
+
+    // The same sums the page drew with, for the size now chosen.
+    drawMeter(emails) {
+        if (!this.hasMeterTarget) return
+        const count = (number) => number.toLocaleString("en-US")
+        const left = Number(this.meterTarget.dataset.left)
+        const sending = Number(this.meterTarget.dataset.sending)
+        const scale = Math.max(left + emails, sending, 1)
+        const share = (part) => (part === 0 ? 0 : Math.max((part * 100) / scale, 1.5))
+
+        if (this.hasHaveBarTarget) this.haveBarTarget.style.width = `${share(left)}%`
+        if (this.hasAddBarTarget) this.addBarTarget.style.width = `${share(emails)}%`
+        if (this.hasMarkTarget) this.markTarget.style.left = `${Math.min(Math.max((sending * 100) / scale, 0.5), 99.5)}%`
+        if (this.hasAfterNumberTarget) this.afterNumberTarget.textContent = count(left + emails)
+        if (this.hasAddNumberTarget) this.addNumberTarget.textContent = count(emails)
+        if (this.hasAfterSendTarget) {
+            const after = left + emails - sending
+            this.afterSendTarget.textContent = after >= 0
+                ? `After this email sends, you will have ${count(after)} left.`
+                : `This email needs ${count(-after)} more than this pack adds.`
         }
     }
 

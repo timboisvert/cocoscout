@@ -28,7 +28,6 @@
   card = by_card ? EmailPackPurchase.card(organization) : nil
   waits = !paused && count.positive? && NewsletterGuards.waits?(email, audience.recipients)
   can_send = count.positive? && !paused && room
-  ticket_words = needed.positive? ? TicketLine.words(organization) : nil
   panel = "mt-2 rounded-lg border px-3.5 py-2.5 text-sm"
 
   body = capture do %>
@@ -95,7 +94,6 @@
     <div class="<%= panel %> border-pink-200 bg-pink-50 text-gray-800" data-send-state="needs-more" data-buy-blocks="<%= needed %>">
       <p class="font-medium text-gray-900">This email goes to <%= pluralize(n.(count), "follower") %>, and you have <%= allowance.left_words %>.</p>
       <p class="mt-1"><%= how %><%= " The #{n.(over)} this email doesn't use stay yours until you use them." if over.positive? %></p>
-      <% if ticket_words %><p class="mt-1 text-xs text-gray-600" data-ticket-line><%= ticket_words %></p><% end %>
       <p class="mt-1 text-xs text-gray-600" data-pack-terms>Emails you buy never expire. This email uses some of what you add, so it can't be refunded once the email sends.</p>
     </div>
   <% end %>
@@ -140,5 +138,5 @@
 <% end %>
 <%= render "manage/mailing_lists/modal", id: "send-modal", title: "Send this email?", wide: true, open: true, body: body, footer: footer %>
 <% if can_send && needed.positive? && by_card && card.nil? %>
-  <%= render "manage/email_packs/window", allowance: allowance, email: email, packs: needed %>
+  <%= render "manage/email_packs/window", allowance: allowance, email: email, packs: needed, sending: count %>
 <% end %>
