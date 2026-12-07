@@ -37,7 +37,10 @@
   by_card = allowance.by_card?
   card = by_card && needed.positive? ? EmailPackPurchase.card(organization) : nil
   waits = !paused && count.positive? && NewsletterGuards.waits?(email, audience.recipients)
-  unwritten = email.subject.blank? || !email.written?
+  # Started from a template with a spot for words written each time, and
+  # the spot is still empty: it can't be sent yet (FollowerEmailSender).
+  empty_spot = NewsletterTemplateFill.empty_spot?(email)
+  unwritten = email.subject.blank? || !email.written? || empty_spot
   can_send = count.positive? && !paused && room && !unwritten && !@needs_details
   buys_first = can_send && needed.positive? && by_card && card.nil?
   pack = needed * FollowerEmailBlock::EMAILS
@@ -199,7 +202,10 @@
         </div>
       <% elsif unwritten %>
         <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="unwritten">
-          <%= email.subject.blank? ? "This email has no subject yet." : "This email has nothing written in it yet." %>
+          <%= if email.subject.blank? then "This email has no subject yet."
+              elsif !email.written? then "This email has nothing written in it yet."
+              else "This email has a marked spot with nothing written in it yet."
+              end %>
           <%= link_to "Go to Design", manage_edit_follower_email_path(email), class: "font-medium underline" %>
         </div>
       <% elsif count.zero? %>

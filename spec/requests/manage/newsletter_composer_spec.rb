@@ -108,6 +108,20 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(email.blocks.second).to include("spot" => true, "html" => "")
       get manage_follower_email_check_path(email)
       expect(response.body).to include("Write your words in the marked spot.", "Go to Design")
+      # It can't be sent until the spot is written in.
+      on_list("maria@example.com")
+      get manage_edit_follower_email_path(email, review: 1)
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-send-state='unwritten']").text.squish).to include("This email has a marked spot with nothing written in it yet.", "Go to Design")
+      expect(doc.at_css("#deliver-form")).to be_nil
+      expect { FollowerEmailSender.send!(email, owner) }.to raise_error(FollowerEmailSender::Error, "Write your words in the marked spot first.")
+      written = email.blocks.map { |block| block["spot"] ? block.merge("html" => "<div>Here is the month.</div>") : block }
+      patch manage_follower_email_path(email), as: :json,
+            params: { blocks: written.to_h { |block| [ block["id"], block.except("id") ] }, block_order: written.map { |block| block["id"] } }
+      expect(email.reload.blocks.second).to include("spot" => true, "html" => "<div>Here is the month.</div>")
+      expect(NewsletterTemplateFill.empty_spot?(email)).to be(false)
+      get manage_edit_follower_email_path(email, review: 1)
+      expect(Nokogiri::HTML(response.body).at_css("[data-send-state='unwritten']")).to be_nil
       expect(lineup.reload.uses_count).to eq(1)
     end
 

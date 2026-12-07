@@ -44,6 +44,8 @@ class FollowerEmailSender
     raise Error, "This email was already sent." unless follower_email.draft? || (scheduled && follower_email.scheduled?)
     raise Error, "Add a subject first." if follower_email.subject.blank?
     raise Error, "Write something first." unless follower_email.written?
+    # Started from a template with a spot for words written each time.
+    raise Error, "Write your words in the marked spot first." if NewsletterTemplateFill.empty_spot?(follower_email)
     raise Error, "Pick a time that hasn't passed yet." if at && at <= Time.current
     raise Error, "Pick a time within the next 90 days." if at && at > SCHEDULE_AHEAD.from_now
 
