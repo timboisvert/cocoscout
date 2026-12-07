@@ -15,8 +15,8 @@
   back = index.positive? ? keys[index - 1] : nil
   ahead = keys[index + 1]
 %>
-<div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 bg-white border-b border-gray-200 pb-2.5 mb-4 xl:mb-0 xl:px-5 xl:py-2.5" data-editor-bar>
-  <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 xl:basis-0 coustard-regular">
+<div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 border-b border-gray-200 pb-2.5 mb-4 <%= 'bg-white xl:mb-0 xl:px-5 xl:py-2.5' if step == 'design' %>" data-editor-bar>
+  <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 coustard-regular">
     <%= link_to "Newsletters", manage_mailing_lists_path, class: "text-xl text-pink-600 underline hover:text-pink-700" %>
     <span class="text-xl text-gray-400">/</span>
     <span class="text-xl text-gray-900 truncate" data-email-editor-target="name" data-editor-name><%= email.subject.presence || "New email" %></span>
@@ -24,7 +24,7 @@
   <div class="shrink-0">
     <%= render "shared/wizard_steps", compact: true, current_index: index, steps: keys.map { |key, name| { name: name, path: path_to.(key) } } %>
   </div>
-  <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:flex-1 xl:basis-0 xl:justify-end">
+  <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:shrink-0 xl:justify-end">
     <% if step == "design" %>
       <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
     <% elsif step == "to" %>

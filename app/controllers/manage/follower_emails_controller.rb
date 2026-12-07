@@ -94,6 +94,40 @@ module Manage
       end
     end
 
+    # Step 2 saves who gets it as it is chosen, and answers with the chips
+    # and the arithmetic drawn again from what was kept.
+    def audience
+      return answer_locked(manage_follower_email_path(@email)) unless @email.draft?
+      return answer_locked(manage_edit_follower_email_path(@email), "This email is waiting for a look. Take it back to edit it.") if NewsletterGuards.waiting?(@email)
+
+      @email.targets = targets_from_params
+      @email.save!
+      load_audience_choices
+      locals = { email: @email, audience: @email.audience, allowance: FollowerEmailAllowance.new(Current.organization) }
+      render json: { saved: true,
+                     chips: %w[to people out].index_with { |part| render_to_string(partial: "manage/follower_emails/audience_chips", formats: [ :html ], locals: locals.merge(part: part)) },
+                     summary: render_to_string(partial: "manage/follower_emails/audience_summary", formats: [ :html ], locals: locals) }
+    end
+
+    # A follower to add by name or to leave out: found by name, or by the
+    # start of an address the organization can see. A follower who is here
+    # only through another organization's ticket sales is found by name
+    # alone, so a search can never spell out an address that is kept hidden.
+    def people
+      render json: { people: followers_matching(params[:q]).map { |follower|
+        { id: follower.id, name: follower.display_name, email: (follower.shown_email if follower.name.present?), note: (follower.subscribed? ? nil : "Unsubscribed") }
+      } }
+    end
+
+    # "Is someone getting it?": each follower the words find, and why that
+    # follower is in or out (FollowerEmailWhy, from the audience itself).
+    def why
+      audience = @email.audience
+      render json: { people: followers_matching(params[:q], limit: 4).map { |follower|
+        { id: follower.id, line: FollowerEmailWhy.audience(@email, follower, audience: audience), gets: audience.reason_for(follower).first }
+      } }
+    end
+
     # The email to write on (the editor's frame): the real layout and the
     # real block templates, drawn by the mailer.
     def canvas
@@ -276,10 +310,24 @@ module Manage
       value.is_a?(String) && value.match?(/\A[=+\-@\t\r]/) ? "'#{value}" : value
     end
 
+    def followers_matching(words, limit: 8)
+      words = words.to_s.squish.first(80)
+      return [] if words.length < 2
+
+      like = "%#{Follower.sanitize_sql_like(words)}%"
+      followers = Current.organization.followers
+      own = followers.downloadable.where("followers.email ILIKE ?", "#{Follower.sanitize_sql_like(words)}%")
+      followers.where("followers.name ILIKE ?", like).or(followers.where(id: own.select(:id)))
+               .includes(:follower_sources).order(Arel.sql("LOWER(COALESCE(NULLIF(followers.name, ''), followers.email))")).limit(limit).to_a
+    end
+
     def canvas_html
       message = FollowerMailer.canvas(@email).message
       message.html_part ? message.html_part.body.decoded : message.body.decoded
     end
+
+    # How many single people an email may add, or leave out, by name.
+    PEOPLE_BY_NAME = 200
 
     TARGET_PARAMS = %i[audience list_ids segment_ids ready bought_production_ids follower_ids exclude_list_ids exclude_segment_ids
                        exclude_follower_ids exclude_has_tickets exclude_quiet exclude_emailed_days].freeze
@@ -321,6 +369,9 @@ module Manage
         "segment_ids" => organization.segments.where(id: Array(params[:segment_ids])).pluck(:id),
         "ready" => Array(params[:ready]).map(&:to_s) & FollowerAudience::READY.keys,
         "bought_production_ids" => organization.productions.where(id: Array(params[:bought_production_ids])).pluck(:id),
+        # Single people added by name, and single people left out.
+        "follower_ids" => organization.followers.where(id: Array(params[:follower_ids]).first(PEOPLE_BY_NAME)).pluck(:id),
+        "exclude_follower_ids" => organization.followers.where(id: Array(params[:exclude_follower_ids]).first(PEOPLE_BY_NAME)).pluck(:id),
         "exclude_list_ids" => lists.where(id: Array(params[:exclude_list_ids])).pluck(:id),
         "exclude_segment_ids" => organization.segments.where(id: Array(params[:exclude_segment_ids])).pluck(:id),
         "exclude_has_tickets" => params[:exclude_has_tickets].present?,
@@ -345,11 +396,15 @@ module Manage
     def load_audience_choices
       organization = Current.organization
       @lists = organization.mailing_lists.active.main_first.to_a
-      @list_counts = MailingListMembership.joins(:follower).where(mailing_list_id: @lists.map(&:id), followers: { status: "subscribed" })
-                                          .group(:mailing_list_id).count
+      # Everyone on each, the same number the arithmetic beside them starts
+      # from; whoever can't be emailed is taken off there, in plain sight.
+      @list_counts = MailingListMembership.where(mailing_list_id: @lists.map(&:id)).group(:mailing_list_id).count
       @segments = organization.segments.order(:name).to_a
+      @segment_counts = @segments.to_h { |segment| [ segment.id, segment.followers.count ] }
       @productions = organization.productions.where(id: FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }, kind: "checkout").select(:production_id))
                                  .order(:name).limit(200).to_a
+      targets = @email.targets || {}
+      @people = organization.followers.where(id: Array(targets["follower_ids"]) + Array(targets["exclude_follower_ids"])).includes(:follower_sources).index_by(&:id)
     end
 
     # What the Design step's pickers offer.

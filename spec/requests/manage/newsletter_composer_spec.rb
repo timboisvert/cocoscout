@@ -351,6 +351,113 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(rested.audience.recipients.pluck(:email)).to eq([ "maria@example.com" ])
     end
 
+    it "chooses who gets it on step 2, with the sum beside it, single people, and what is left out" do
+      maria = on_list("maria@example.com", "Maria Okafor")
+      ben = on_list("ben@example.com", "Ben Ito")
+      cara = on_list("cara@example.com", "Cara Diaz")
+      zed = on_list("zed@example.com", "Zed Unsubscribed").tap(&:unsubscribe!)
+      vips = org.mailing_lists.create!(name: "VIPs")
+      on_list("ben@example.com", list: vips)
+      on_list("dee@example.com", "Dee Vip", list: vips)
+      buyers = org.segments.create!(name: "Ticket buyers", rule: { "match" => "all", "conditions" => [ { "type" => "bought", "target" => "any" } ] })
+      maria.follower_sources.create!(kind: "checkout", production: production, show: show, occurred_at: 1.day.ago)
+      email = draft(targets: { "list_ids" => [ main.id ], "ready" => [ "came" ] })
+
+      get manage_edit_follower_email_path(email, step: "to")
+      expect(response).to have_http_status(:ok)
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-controller='email-audience']")).to be_present
+      expect(doc.at_css("[data-send-to] form")["action"]).to eq(manage_follower_email_audience_path(email))
+      # Segments and lists in one list to tick, each with everyone in it, and what is chosen as labels.
+      rows = doc.css("[data-to-groups] [data-row]").map { |row| row.css("span:not(:has(span))").map { |part| part.text.squish }.join(" | ") }
+      expect(rows).to include("Ticket buyers | Bought tickets to anything | 1", "Stars & Garters | Main list | 4", "VIPs | 2")
+      expect(doc.css("[data-to-groups] input[type=checkbox]").map { |box| box["class"] }).to all(include("accent-pink-500"))
+      expect(doc.css("[data-email-audience-target='toChips'] [data-chip]").map { |chip| chip.text.squish }).to eq([ "Came to a show · 1", "Stars & Garters list · 4" ])
+      expect(doc.at_css("a[href='#{manage_new_segment_path}']").text).to eq("New segment")
+      expect(response.body).to include("Someone in more than one is sent it once.", "Also send to these people", "Leave out",
+                                       "Anyone who unsubscribed, or whose address bounced, is always left out.", "Is someone getting it?")
+      # Today's audience has no cast, crew, and staff to leave out, so that choice is not offered.
+      expect(response.body).not_to include("cast, crew, and staff")
+      # The sum is the audience's own.
+      lines = doc.css("[data-sum-line]").map { |line| line.text.squish }
+      expect(lines).to eq([ "Came to a show 1", "Stars & Garters list 4", "In both, counted once −1", "Unsubscribed or bounced −1", "Will get it 3" ])
+      expect(doc.at_css("[data-audience-count]").text).to eq("3")
+      expect(doc.at_css("[data-audience-credits]").text.squish).to include("This uses 3 of your 500 email credits.", "One credit sends one email to one person.")
+
+      # Every choice saves by itself and answers with the labels and the sum drawn again.
+      theirs = Follower.for!(create(:organization), "else@example.com", name: "Someone Else")
+      patch manage_follower_email_audience_path(email), params: {
+        audience: "1", segment_ids: [ buyers.id ], list_ids: [ vips.id ], follower_ids: [ cara.id, zed.id, theirs.id ],
+        exclude_follower_ids: [ ben.id, theirs.id ], exclude_emailed_days: "7"
+      }
+      answer = response.parsed_body
+      expect(answer["saved"]).to be(true)
+      expect(email.reload.targets).to eq("list_ids" => [ vips.id ], "segment_ids" => [ buyers.id ], "follower_ids" => [ cara.id, zed.id ],
+                                         "exclude_follower_ids" => [ ben.id ], "exclude_emailed_days" => 7)
+      sum = Nokogiri::HTML.fragment(answer["summary"])
+      expect(sum.css("[data-sum-line]").map { |line| line.text.squish })
+        .to eq([ "VIPs list 2", "Ticket buyers 1", "Added by name 2", "Got an email in the last 7 days 0", "Left out by name −1", "Unsubscribed or bounced −1", "Will get it 3" ])
+      expect(Nokogiri::HTML.fragment(answer["chips"]["people"]).css("input[name='follower_ids[]']").map { |input| input["value"] }).to eq([ cara.id.to_s, zed.id.to_s ])
+      expect(Nokogiri::HTML.fragment(answer["chips"]["out"]).css("input").map { |input| [ input["name"], input["value"] ] })
+        .to eq([ [ "exclude_emailed_days", "7" ], [ "exclude_follower_ids[]", ben.id.to_s ] ])
+      # The real send goes to exactly the people the sum counts: leaving out wins, and nobody twice.
+      expect(email.audience.recipients.pluck(:email).sort).to eq(%w[cara@example.com dee@example.com maria@example.com])
+      expect(email.audience.recipient_count).to eq(3)
+
+      # Why one person is in or out, by name.
+      get manage_follower_email_why_path(email), params: { q: "ben" }
+      expect(response.parsed_body["people"].sole).to include("line" => "Ben Ito is left out, because Ben was left out by name.", "gets" => false)
+      get manage_follower_email_why_path(email), params: { q: "zed" }
+      expect(response.parsed_body["people"].sole["line"]).to eq("Zed Unsubscribed is left out, because Zed unsubscribed.")
+      get manage_follower_email_why_path(email), params: { q: "Dee" }
+      expect(response.parsed_body["people"].sole).to include("line" => "Dee Vip will get it, because Dee is on the VIPs list.", "gets" => true)
+      get manage_follower_email_why_path(email), params: { q: "cara" }
+      expect(response.parsed_body["people"].sole["line"]).to eq("Cara Diaz will get it, because Cara was added by name.")
+    end
+
+    it "finds a follower to add by name or by an address the organization can see, and never by a hidden one" do
+      on_list("maria@example.com", "Maria Okafor")
+      hidden = on_list("secret.person@example.com", "Sam Shared")
+      hidden.follower_sources.create!(kind: "shared", occurred_at: 1.day.ago)
+      email = draft
+      get manage_follower_email_people_path(email), params: { q: "mar" }
+      expect(response.parsed_body["people"]).to eq([ { "id" => Follower.find_by(email: "maria@example.com").id, "name" => "Maria Okafor", "email" => "maria@example.com", "note" => nil } ])
+      # Found by name, with the address partly hidden; never found by typing the address.
+      get manage_follower_email_people_path(email), params: { q: "Sam Sh" }
+      found = response.parsed_body["people"].sole
+      expect(found["name"]).to eq("Sam Shared")
+      expect(found["email"]).not_to eq("secret.person@example.com")
+      get manage_follower_email_people_path(email), params: { q: "secret.per" }
+      expect(response.parsed_body["people"]).to eq([])
+      get manage_follower_email_people_path(email), params: { q: "m" }
+      expect(response.parsed_body["people"]).to eq([])
+    end
+
+    it "keeps an email saved with the earlier choices going to the same people, and a second send skips the step" do
+      maria = on_list("maria@example.com", "Maria Okafor")
+      on_list("ben@example.com", "Ben Ito")
+      maria.follower_sources.create!(kind: "checkout", production: production, show: show, occurred_at: 1.day.ago)
+      email = draft(targets: { "ready" => %w[came new], "bought_production_ids" => [ production.id ], "exclude_quiet" => true })
+      expect(email.audience.recipients.pluck(:email).sort).to eq(%w[ben@example.com maria@example.com])
+      get manage_edit_follower_email_path(email, step: "to")
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.css("[data-email-audience-target='toChips'] [data-chip]").map { |chip| chip.text.squish })
+        .to eq([ "Came to a show · 1", "New since your last email · 2", "Bought tickets to Laugh-Along, Live! · 1" ])
+      expect(doc.css("[data-email-audience-target='outChips'] [data-chip]").map { |chip| chip.text.squish }).to eq([ "Anyone who hasn't opened an email in six months" ])
+      # Posting the page back as it stands changes nothing.
+      form = doc.at_css("[data-send-to] form")
+      fields = form.css("input[type=checkbox][checked], input[type=hidden]").reject { |input| %w[_method authenticity_token].include?(input["name"]) }
+      params = fields.each_with_object({}) { |input, all| input["name"].end_with?("[]") ? (all[input["name"].delete_suffix("[]")] ||= []) << input["value"] : all[input["name"]] = input["value"] }
+      patch manage_follower_email_audience_path(email), params: params
+      expect(email.reload.targets).to eq("ready" => %w[came new], "bought_production_ids" => [ production.id ], "exclude_quiet" => true)
+
+      sent = draft(status: "sent", sent_at: 1.day.ago)
+      again = draft(resend_of: sent, targets: {})
+      get manage_edit_follower_email_path(again, step: "to")
+      expect(Nokogiri::HTML(response.body).at_css("[data-editor-step]")["data-editor-step"]).to eq("review")
+      expect(Nokogiri::HTML(response.body).css("[data-wizard-steps] nav li").map { |step| step.text.squish }).to eq([ "Design", "2 Review and send" ])
+    end
+
     it "schedules it, lists it, cancels it, and sends it when its time comes" do
       on_list("maria@example.com", "Maria Okafor")
       email = draft

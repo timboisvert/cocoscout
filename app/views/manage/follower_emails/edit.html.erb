@@ -37,7 +37,8 @@
     <%= render "manage/follower_emails/design", email: @email, choices: { shows: @show_choices, courses: @courses, lists: @lists, images: @images } %>
   </div>
 <% else %>
-  <div class="w-full pb-10" data-editor-step="<%= @step %>">
+  <div class="w-full pb-10" data-editor-step="<%= @step %>"
+       <% if @step == "to" %>data-controller="email-audience" data-email-audience-people-url-value="<%= manage_follower_email_people_path(@email) %>" data-email-audience-why-url-value="<%= manage_follower_email_why_path(@email) %>"<% end %>>
     <%= render "manage/follower_emails/bar", email: @email, step: @step %>
     <%= render "manage/follower_emails/step_#{@step}", email: @email, audience: @audience, allowance: @allowance %>
   </div>

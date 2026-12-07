@@ -12,6 +12,17 @@ class FollowerEmailWhy
     sources.find { |source| CHOSE.include?(source.kind) } || sources.first
   end
 
+  # Whether one follower gets one email, in a sentence for the manager who
+  # is choosing who it goes to: "Jen Okafor is left out, because Jen
+  # unsubscribed." The follower by name both times, never a pronoun; the
+  # reason is FollowerAudience's own, so it is the one the send goes by.
+  def self.audience(email, follower, audience: email.audience)
+    gets, because = audience.reason_for(follower)
+    name = follower.display_name
+    again = follower.first_name.presence || name
+    "#{name} #{gets ? 'will get it' : 'is left out'}, because #{again} #{because}."
+  end
+
   # [template key, extra variables]
   def self.template(source)
     case source&.kind
