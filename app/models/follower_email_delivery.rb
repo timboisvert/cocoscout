@@ -9,6 +9,8 @@ class FollowerEmailDelivery < ApplicationRecord
   belongs_to :follower_email
   belongs_to :follower, optional: true
   belongs_to :user, optional: true
+  # The Scouting Report: the organization this person's copy was written for.
+  belongs_to :organization, optional: true
   has_many :follower_email_clicks, dependent: :delete_all
 
   validates :status, inclusion: { in: STATUSES }

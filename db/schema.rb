@@ -1535,11 +1535,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_130100) do
     t.datetime "clicked_at"
     t.integer "clicks_count", default: 0, null: false
     t.bigint "user_id"
+    t.bigint "organization_id"
     t.index ["follower_email_id", "follower_id"], name: "index_follower_email_deliveries_unique", unique: true
     t.index ["follower_email_id", "user_id"], name: "index_follower_email_deliveries_one_per_user", unique: true, where: "(user_id IS NOT NULL)"
     t.index ["follower_email_id"], name: "index_follower_email_deliveries_on_follower_email_id"
     t.index ["follower_id"], name: "index_follower_email_deliveries_on_follower_id"
     t.index ["mailgun_message_id"], name: "index_follower_email_deliveries_on_mailgun_message_id"
+    t.index ["organization_id"], name: "index_follower_email_deliveries_on_organization_id"
     t.index ["sent_at"], name: "index_follower_email_deliveries_on_sent_at"
   end
 
