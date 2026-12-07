@@ -101,7 +101,7 @@
               <button type="button" class="<%= tile %>" title="<%= template.line %>" data-template="<%= template.key %>"
                       data-controller="modal" data-action="click->email-start#pickDate click->modal#open" data-modal-id="template-<%= template.key %>-modal"><%= card %></button>
             <% else %>
-              <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false, template: template.key } do %>
+              <%= form_with url: template.url, method: :post, data: { turbo: false, template: template.key } do %>
                 <% template.params.merge(aim).each do |field, value| %><%= hidden_field_tag field, value, id: nil %><% end %>
                 <button type="submit" class="<%= tile %>" title="<%= template.line %>"><%= card %></button>
               <% end %>
@@ -137,7 +137,7 @@
   <% form_id = "template-#{template.key}-form" %>
   <%= render "manage/mailing_lists/modal", id: "template-#{template.key}-modal", title: template.name,
         body: capture {
-          form_with(url: manage_follower_emails_path, method: :post, id: form_id, data: { turbo: false, template: template.key }) do
+          form_with(url: template.url, method: :post, id: form_id, data: { turbo: false, template: template.key }) do
             template.params.merge(aim).each { |field, value| concat hidden_field_tag(field, value, id: nil) }
             concat tag.p(template.line, class: "text-sm text-gray-600 mb-4")
             concat tag.label("Which date is it about?", for: "#{form_id}-show", class: "block text-sm font-medium text-gray-700 mb-1.5")

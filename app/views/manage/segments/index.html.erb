@@ -15,6 +15,7 @@
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Segments",
         links: [ { text: "New segment", path: manage_new_segment_path } ] %>
+  <%= render "manage/mailing_lists/sections", active: "segments" %>
 
   <%= form_with url: manage_segments_path, method: :get, class: "mb-3", data: { turbo_action: "replace" } do %>
     <% unless @shown == "all" %><%= hidden_field_tag :show, @shown %><% end %>

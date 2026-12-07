@@ -13,6 +13,7 @@
         links: [
           { text: "New template", path: "#", data: { controller: "modal", action: "click->modal#open", modal_id: "new-template-modal" } }
         ] %>
+  <%= render "manage/mailing_lists/sections", active: "templates" %>
 
   <%# The look every email wears, with a small true picture of it. %>
   <section class="bg-white rounded-lg border border-gray-200 p-5 flex flex-col sm:flex-row sm:items-center gap-5 mb-6" data-your-look>

@@ -16,29 +16,56 @@ module FollowerEmailStarts
   }.freeze
 
   # A template on the new email page: something a new email can start from.
-  # `params` is what its card posts to make the draft, `wants` says whether
-  # it needs a date first (:upcoming or :recent), `source` is the small word
-  # under its name, and `sketch` is the picture on its card: the kinds of
-  # block it starts with, top to bottom.
-  Template = Struct.new(:key, :name, :line, :source, :wants, :sketch, :params, keyword_init: true)
+  # `url` is where its card posts to make the draft and `params` what it
+  # posts, `wants` says whether it needs a date first (:upcoming or
+  # :recent), `source` is the small word under its name, and `sketch` is the
+  # picture on its card: the kinds of block it starts with, top to bottom.
+  Template = Struct.new(:key, :name, :line, :source, :wants, :sketch, :url, :params, keyword_init: true)
 
-  SKETCHES = {
-    "announce" => %i[text show], "this_month" => %i[text shows], "just_added" => %i[text show],
-    "last_chance" => %i[text show], "thank_you" => %i[text shows], "plain" => %i[text]
-  }.freeze
+  # How a block is drawn on a card's small picture.
+  SKETCH = { "heading" => :text, "text" => :text, "quote" => :text, "show" => :show, "course" => :show, "image" => :show,
+             "shows" => :shows, "button" => :button, "discount" => :button, "follow" => :button }.freeze
+  # How many of an organization's own templates the page draws. The rest
+  # are on Templates, which the page links to.
+  OWN_SHOWN = 6
 
   module_function
 
   # Every template the new email page offers this organization, in the
-  # order they are drawn: the starters, then a blank email. This is the one
-  # list the page reads, so an organization's own saved templates are added
-  # here (ahead of the starters, with `source: "Yours"` and the params their
-  # card posts) and nowhere else.
-  def templates(_organization)
-    starters = STARTS.map do |key, (name, line, wants)|
-      Template.new(key: key, name: name, line: line, source: "Starter", wants: wants, sketch: SKETCHES.fetch(key), params: { start: key })
+  # order they are drawn: its own (the ones used most lately first), the
+  # starters it hasn't made its own, then a blank email. The same templates
+  # as the Templates page, started the same way (NewsletterTemplateFill), so
+  # a lineup that fills itself and a marked spot work from here too.
+  def templates(organization)
+    NewsletterTemplate.made_for!(organization)
+    routes = Rails.application.routes.url_helpers
+    own = organization.newsletter_templates.listed.to_a
+    held = own.filter_map(&:starter_key)
+    cards = own.first(OWN_SHOWN).map do |template|
+      Template.new(key: "template-#{template.id}", name: template.name, line: own_line(template), source: "Yours", wants: template.wants&.to_sym,
+                   sketch: sketch(template), url: routes.manage_use_newsletter_template_path(template), params: {})
     end
-    starters + [ Template.new(key: "blank", name: "Blank", line: "An email with nothing in it yet.", source: "Nothing in it", wants: nil, sketch: [], params: { start: "blank" }) ]
+    NewsletterStarters.all(organization).each do |starter|
+      next if held.include?(starter.key)
+
+      cards << Template.new(key: starter.key, name: starter.name, line: starter.line, source: "Starter", wants: starter.wants&.to_sym,
+                            sketch: sketch(starter), url: routes.manage_use_newsletter_starter_path(starter.key), params: {})
+    end
+    cards + [ Template.new(key: "blank", name: "Blank", line: "An email with nothing in it yet.", source: "Nothing in it", wants: nil, sketch: [],
+                           url: routes.manage_follower_emails_path, params: { start: "blank" }) ]
+  end
+
+  # The line under one of the organization's own templates.
+  def own_line(template)
+    if template.fills_itself? then "One of your templates. Its lineup is written in when you start the email."
+    elsif template.wants then "One of your templates, about one date that you choose."
+    else "One of your templates."
+    end
+  end
+
+  # The kinds of block a template starts with, for its card's picture.
+  def sketch(template)
+    template.template_blocks.filter_map { |block| SKETCH[block["type"]] }.chunk_while { |a, b| a == b && a == :text }.map(&:first).first(4)
   end
 
   def key?(key) = STARTS.key?(key.to_s)

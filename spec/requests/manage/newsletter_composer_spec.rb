@@ -79,12 +79,36 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(doc.css("[data-email-start-target='kind']").map(&:text)).to eq([ "Everything", "Improv", "Standup" ])
       expect(doc.css("[data-email-start-target='within']").map(&:text)).to include("The next 6 weeks", "Everything coming up")
       expect(response.body).to include("Start from your upcoming shows", "Tick the dates this email is about.", "Or start from a template", "All templates")
+      # The organization's own templates first, then the starters it hasn't made its own, then Blank.
+      lineup = org.newsletter_templates.sole
+      expect(lineup).to have_attributes(name: "Monthly lineup", starter_key: "monthly_lineup")
       expect(doc.css("[data-templates] [data-template]").map { |card| card["data-template"] })
-        .to eq(%w[announce this_month just_added last_chance plain blank])
+        .to eq([ "template-#{lineup.id}" ] + %w[one_show last_chance just_added plain_letter blank])
+      own = doc.at_css("[data-templates] form[data-template='template-#{lineup.id}']")
+      expect(own["action"]).to eq(manage_use_newsletter_template_path(lineup))
+      expect(own.text.squish).to include("Monthly lineup", "Yours")
+      expect(doc.at_css("#template-one_show-form")["action"]).to eq(manage_use_newsletter_starter_path("one_show"))
+      expect(doc.at_css("[data-templates] form[data-template='blank']")["action"]).to eq(manage_follower_emails_path)
       # Nothing to suggest, so the row of suggestions isn't there at all.
       expect(doc.at_css("[data-worth-an-email]")).to be_nil
       # "Thank you for coming" needs a date that has happened, and there is none.
       expect(response.body).not_to include("Thank you for coming")
+    end
+
+    it "starts an email from one of the organization's own templates, filled in on that day" do
+      get manage_follower_email_start_path
+      lineup = org.newsletter_templates.sole
+      post manage_use_newsletter_template_path(lineup)
+      email = org.follower_emails.last
+      expect(response).to redirect_to(manage_edit_follower_email_path(email))
+      expect(email.subject).to eq("#{Time.current.strftime('%B')} at Stars & Garters")
+      expect(email.blocks.map { |block| block["type"] }).to start_with("heading", "text", "shows")
+      expect(email.blocks.third).to include("mode" => "pick", "show_ids" => [ show.id ], "layout" => "three")
+      # Its marked spot is empty, and the check before sending names it.
+      expect(email.blocks.second).to include("spot" => true, "html" => "")
+      get manage_follower_email_check_path(email)
+      expect(response.body).to include("Write your words in the marked spot.", "Go to Design")
+      expect(lineup.reload.uses_count).to eq(1)
     end
 
     it "offers a suggestion as a small button that ticks its date" do
@@ -783,7 +807,9 @@ RSpec.describe "The newsletter composer", type: :request do
       # Nothing sits beside the title; the two other things to do are quiet links at the foot.
       foot = doc.at_css("[data-more-with-this-email]")
       expect(foot.css("a").map { |a| [ a.text, a["href"], a["data-turbo-method"] ] })
-        .to eq([ [ "Start a new email from this one", manage_follower_emails_path(from_id: email.id), "post" ], [ "Compare it with another email", manage_follower_emails_compare_path, nil ] ])
+        .to eq([ [ "Start a new email from this one", manage_follower_emails_path(from_id: email.id), "post" ],
+                  [ "Save it as a template", manage_follower_email_template_path(email), "post" ],
+                  [ "Compare it with another email", manage_follower_emails_compare_path, nil ] ])
 
       # A group can be saved as a segment: the builder is opened with the email and what they did.
       get manage_follower_email_path(email, show: "clicked")

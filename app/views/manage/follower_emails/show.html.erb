@@ -235,11 +235,12 @@
     </section>
   </div>
 
-  <%# Nothing sits beside the title (Tim, 2026-12-07): the two other things
-      to do with a sent email are quiet links at the foot. %>
+  <%# Nothing sits beside the title (Tim, 2026-12-07): the other things to
+      do with a sent email are quiet links at the foot. %>
   <div class="mt-6 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 text-sm" data-more-with-this-email>
     <span class="text-gray-500">More with this email</span>
     <%= link_to "Start a new email from this one", manage_follower_emails_path(from_id: @email.id), data: { turbo_method: :post }, class: quiet_link %>
+    <%= link_to "Save it as a template", manage_follower_email_template_path(@email), data: { turbo_method: :post }, class: quiet_link %>
     <%= link_to "Compare it with another email", manage_follower_emails_compare_path, class: quiet_link %>
   </div>
 </div>
