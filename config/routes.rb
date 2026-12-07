@@ -2213,6 +2213,22 @@ Rails.application.routes.draw do
     get    "/newsletters/credits",                          to: "email_packs#index",              as: "email_credits"
     get    "/newsletters/templates",                        to: "newsletter_templates#index",     as: "newsletter_templates"
     get    "/newsletters/templates/look",                   to: "newsletter_templates#look",      as: "newsletter_look"
+    # Templates and Your look (the redesign's pages 22 to 24). The look saves
+    # by itself; a starter is named by its key, an organization's own
+    # template by its number. Above /newsletters/templates/:id.
+    patch  "/newsletters/templates/look",                   to: "newsletter_templates#update_look"
+    get    "/newsletters/templates/look/preview",           to: "newsletter_templates#look_preview", as: "newsletter_look_preview"
+    post   "/newsletters/templates",                        to: "newsletter_templates#create"
+    post   "/newsletters/templates/starters/:key/use",      to: "newsletter_templates#use_starter",  as: "use_newsletter_starter"
+    post   "/newsletters/templates/starters/:key/copy",     to: "newsletter_templates#copy_starter", as: "copy_newsletter_starter"
+    get    "/newsletters/templates/:id",                    to: "newsletter_templates#show",      as: "newsletter_template", constraints: { id: /\d+/ }
+    patch  "/newsletters/templates/:id",                    to: "newsletter_templates#update",    constraints: { id: /\d+/ }
+    delete "/newsletters/templates/:id",                    to: "newsletter_templates#destroy",   constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/preview",            to: "newsletter_templates#preview",   as: "newsletter_template_preview", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/use",                to: "newsletter_templates#use",       as: "use_newsletter_template", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/copy",               to: "newsletter_templates#copy",      as: "copy_newsletter_template", constraints: { id: /\d+/ }
+    # "Save as a template", for any of the organization's emails.
+    post   "/newsletters/emails/:id/template",              to: "newsletter_templates#save_email", as: "follower_email_template"
     # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
     # the Producer plan.
     post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"

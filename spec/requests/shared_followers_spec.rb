@@ -151,7 +151,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(response).to have_http_status(:not_found)
 
       list.update!(archived_at: Time.current)
-      get manage_mailing_list_settings_path(section: "look")
+      get manage_mailing_list_settings_path(section: "replies")
       expect(Nokogiri::HTML(response.body).css("a[href='#{page}']")).to be_empty
       get page
       expect(response.body).to include("Your checkout doesn't offer a contractor's mailing list.")

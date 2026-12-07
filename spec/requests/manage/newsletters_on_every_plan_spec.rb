@@ -121,7 +121,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(card["data-emails-left"]).to eq("1250")
       expect(card.text.squish).to include("Emails", "What you can still send", "1,250 emails left", "1,000 emails are $10. They never expire.",
                                           "1,000 emails · bought by Dan Feltey", "$10.00", "250 emails to start", "Included")
-      expect(doc.css("nav a, aside a").map { |a| a.text.squish }).to include("Email look and replies", "Emails")
+      expect(doc.css("nav a, aside a").map { |a| a.text.squish }).to include("Replies and mailing address", "Emails")
     end
   end
 
