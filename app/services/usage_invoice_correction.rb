@@ -94,7 +94,7 @@ class UsageInvoiceCorrection
     emails = blocks.sum(:emails)
     Stripe::InvoiceItem.create(
       { customer: organization.stripe_customer_id, invoice: record.stripe_invoice_id, currency: "usd", amount: cents,
-        description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} extra emails to followers, bought in #{month.strftime('%B %Y')}",
+        description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} emails for Newsletters, bought in #{month.strftime('%B %Y')}",
         metadata: { kind: "follower_email_blocks", organization_id: organization.id, month: month.iso8601, emails: emails } },
       { idempotency_key: "follower-email-blocks-#{record.stripe_invoice_id}-#{cents}" }
     )

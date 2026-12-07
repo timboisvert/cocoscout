@@ -1,0 +1,3 @@
+<div style="padding:10px 28px;text-align:center;font-size:14px">
+  <%= safe_join(block[:links].map { |label, url| link_to(label, url, style: "color:#{@accent};font-weight:600") }, raw(" &nbsp;·&nbsp; ")) %>
+</div>

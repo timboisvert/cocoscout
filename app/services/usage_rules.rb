@@ -166,10 +166,12 @@ module UsageRules
       follower_email_blocks_cents(organization, month)
   end
 
-  # Blocks of extra emails to followers bought in a month (FollowerEmailBlock;
-  # Tim, 2026-11-17): $3 for each 1,000, on that month's bill.
+  # Packs of emails for Newsletters bought in a month and put on that
+  # month's bill (FollowerEmailBlock; Tim, 2026-11-17, $5 for each 1,000
+  # from 2026-12-06). One paid by card when it was bought is never billed,
+  # and one given back unused leaves the bill.
   def follower_email_blocks(organization, month)
-    organization.follower_email_blocks.bought_in(month)
+    organization.follower_email_blocks.on_the_bill.kept.bought_in(month)
   end
 
   def follower_email_blocks_cents(organization, month)

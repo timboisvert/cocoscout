@@ -1,0 +1,31 @@
+<%#
+  "Before your first email": where replies go and the mailing address the
+  law requires, requested once by the send window. Both are kept in
+  Newsletters settings, under "Email look and replies". Saving returns to
+  the send window. Locals: email.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  organization = Current.organization
+  form_id = "first-email-form"
+  body = capture do %>
+  <%= form_with url: manage_mailing_list_settings_replies_path, method: :patch, id: form_id, data: { turbo: false }, class: "space-y-4" do %>
+    <%= hidden_field_tag :email_id, email.id %>
+    <div>
+      <%= label_tag :newsletter_reply_to, "Replies go to", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+      <%= email_field_tag :newsletter_reply_to, organization.newsletter_reply_address.presence || Current.user.email_address, class: follower_input_class, required: true, autocomplete: "email" %>
+      <p class="text-xs text-gray-500 mt-1.5">When a follower answers your email, it goes here. Followers never see this address unless they reply.</p>
+    </div>
+    <div>
+      <%= label_tag :email_mailing_address, "Mailing address", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+      <%= text_field_tag :email_mailing_address, organization.email_postal_address, class: follower_input_class, required: true, placeholder: "Street, city, state, ZIP" %>
+      <p class="text-xs text-gray-500 mt-1.5">The law requires one in every marketing email. It is printed at the foot of each email. A post office box is fine.</p>
+    </div>
+  <% end %>
+<% end %>
+<%
+  footer = capture do %>
+  <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+  <%= render "shared/button", text: "Save and go on", variant: "primary", size: "medium", type: :submit, form_id: form_id %>
+<% end %>
+<%= render "manage/mailing_lists/modal", id: "first-email-modal", title: "Before your first email", open: true, body: body, footer: footer %>

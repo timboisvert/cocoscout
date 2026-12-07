@@ -234,10 +234,11 @@ class TicketCheckout
 
   # Where the buyer came from: a short link's code, and the email to
   # followers whose link they followed ("campaign" => "fe-<id>",
-  # FollowerEmailSales).
+  # FollowerEmailSales) or the ticket page of the organization under
+  # contract ("tp-<id>", ContractTicketPage).
   def self.utm_for(short_link, campaign)
     utm = short_link ? { "via" => short_link.code } : {}
-    utm["campaign"] = campaign if campaign.to_s.match?(/\Afe-\d+\z/)
+    utm["campaign"] = campaign if campaign.to_s.match?(/\Afe-\d+\z/) || campaign.to_s.match?(ContractTicketPage::CAMPAIGN)
     utm
   end
 

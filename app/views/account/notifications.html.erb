@@ -112,6 +112,20 @@
       </div>
     <% end %>
 
+    <% if @gets_scouting_report %>
+      <%# CocoScout's own newsletter to the people who run organizations. Its
+          Email switch is the same one the link at the foot of each issue throws. %>
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-scouting-report-switch>
+        <%= render "shared/section_heading", padding: "px-4 py-3 sm:px-6 sm:py-4", title: "From CocoScout" %>
+        <p class="px-4 sm:px-6 pt-3 text-sm text-gray-600">You get this because you run an organization on CocoScout. Every issue is also kept at <%= link_to "cocoscout.com/scouting-report", scouting_report_path, class: "text-pink-600 hover:text-pink-700 font-medium" %>.</p>
+        <%= render "account/notification_switch_header" %>
+        <%= render "account/notification_switch_row", label: "The Scouting Report",
+              description: "News from CocoScout about new features.",
+              push_name: "push[scouting_report]", push_on: Current.user.notification_push?("scouting_report"),
+              email_name: "scouting_report", email_on: Current.user.scouting_report_stopped_at.nil? %>
+      </div>
+    <% end %>
+
     <div class="mb-6">
       <%= render "shared/button", text: "Save", type: :submit, variant: "primary" %>
     </div>

@@ -19,9 +19,20 @@ RSpec.describe "Open sections", type: :request do
 
     before { sign_in(owner) }
 
+    # Newsletters is on every plan (its step 3; Tim, 2026-12-06): the whole
+    # section, with nothing about Pro on it.
+    it "opens Newsletters in full" do
+      get manage_mailing_lists_path
+      expect(response).to have_http_status(:ok)
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-lists]")).to be_present
+      expect(doc.text).to include("New email", "Add people", "New list")
+      expect(response.body).not_to include("with Pro")
+      expect(response.body).not_to include(%(data-upgrade-feature="mailing_lists"))
+    end
+
     it "opens each section's own page, with what Pro adds there and no wall" do
       { manage_ticketing_path => [ "ticketing", "Want to sell tickets of your own?" ],
-        manage_mailing_lists_path => [ "mailing_lists", "Want to start a mailing list of your own?" ],
         manage_contracts_path => [ "contracts", "Want to write contracts of your own?" ],
         manage_money_index_path => [ "money", "Want to keep books of your own and pay your people?" ],
         manage_reports_path => [ "reports", "Want reports on everything you run?" ],

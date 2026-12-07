@@ -22,6 +22,11 @@ module EmailButton
   # data-button-color, which `standardize` keeps.
   COLOR = /\A#\h{3,8}\z/
   OWN_COLOR = /\bdata-button-color\s*=\s*["'](#\h{3,8})["']/i
+  # ...and the organization's own corners (Newsletters settings, Email
+  # look): the same button, rounded as it is everywhere, as a pill, or
+  # square. The link says so with data-button-shape.
+  SHAPES = { "rounded" => "4px", "pill" => "999px", "square" => "0" }.freeze
+  OWN_SHAPE = /\bdata-button-shape\s*=\s*["'](rounded|pill|square)["']/i
 
   STYLE_ATTRIBUTE = /\s*\bstyle\s*=\s*(?:"[^"]*"|'[^']*')/i
 
@@ -29,8 +34,9 @@ module EmailButton
 
   # The standard button on another background (see COLOR); pink for anything
   # that isn't a colour.
-  def style(background: PINK)
-    background.to_s.match?(COLOR) ? STYLE.sub(PINK, background.to_s) : STYLE
+  def style(background: PINK, shape: nil)
+    styled = background.to_s.match?(COLOR) ? STYLE.sub(PINK, background.to_s) : STYLE
+    SHAPES.key?(shape.to_s) ? styled.sub("border-radius:4px;", "border-radius:#{SHAPES[shape.to_s]};") : styled
   end
 
   def html(text, url)
@@ -55,6 +61,6 @@ module EmailButton
   end
 
   def restyle(tag)
-    tag.sub(STYLE_ATTRIBUTE, "").sub(/\s*>\z/, %( style="#{style(background: tag[OWN_COLOR, 1] || PINK)}">))
+    tag.sub(STYLE_ATTRIBUTE, "").sub(/\s*>\z/, %( style="#{style(background: tag[OWN_COLOR, 1] || PINK, shape: tag[OWN_SHAPE, 1])}">))
   end
 end

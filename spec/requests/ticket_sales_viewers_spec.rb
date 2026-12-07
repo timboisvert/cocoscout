@@ -119,10 +119,10 @@ RSpec.describe "Ticket sales viewers", type: :request, landing: false do
     sign_in(superadmin)
     get manage_path
     get manage_ticket_listing_visibility_path(listing)
-    expect(response.body).to include("Automatically", "Pat Producer")
-    patch manage_ticket_listing_visibility_contract_path(listing, contract_id: contract.id), params: { shares_ticket_sales: "0" }
-    expect(contract.reload.shares_ticket_sales).to be(false)
-    expect(TicketSalesAccess.can_see?(producer, listing)).to be(false)
+    expect(response.body).to include("Automatically", "Pat Producer", "always see its sales.")
+    # No switch: a contract can't stop sharing its sales (Tim, 2026-12-06).
+    expect(response.body).not_to include('name="shares_ticket_sales"')
+    expect(TicketSalesAccess.can_see?(producer, listing)).to be(true)
   end
 
   it "invites someone by email when the search finds nobody, and they accept by making an account" do

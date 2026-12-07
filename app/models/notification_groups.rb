@@ -45,7 +45,17 @@ module NotificationGroups
     Group.new("account", "Your account", "Apple or Google connected as a way to sign in.", :yours, true, nil, false, true, [], nil),
     # The API (plan: ~/.claude/plans/cocoscout-api.md): a webhook that kept
     # failing and was turned off, to whoever made it.
+    # A contract's mailing list (ContractMailingLists; Newsletters, step 1):
+    # the box offered, its words changed, a switch thrown, followers reached.
+    # Push and the list, never an email.
+    Group.new("followers", "Newsletters and followers", "Your mailing list offered at another organization's checkout, its words changed, and followers reached.", :yours, true, nil, false, true, [], nil),
     Group.new("integrations", "Connected tools and the API", "A webhook that kept failing and was turned off.", :yours, true, nil, false, true, [], nil),
+    # The Scouting Report (newsletters plan, step 5): "a new issue is out",
+    # to the people who run organizations. Its switches are a card of their
+    # own in Account settings ("From CocoScout"), where its email is stopped
+    # and started too (users.scouting_report_stopped_at), so it is in no
+    # section the general list draws.
+    Group.new("scouting_report", "The Scouting Report", "News from CocoScout about new features.", :cocoscout, true, nil, false, true, [], nil),
     Group.new("platform", "New organizations and Pro", "An organization made, and an organization starting to pay for Pro. Superadmins only.", :platform, true, nil, false, true, [], nil)
   ].freeze
 

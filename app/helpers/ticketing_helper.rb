@@ -44,6 +44,37 @@ module TicketingHelper
     [ image, page_image ]
   end
 
+  # A date on an organization's own ticket page: its own open its own page;
+  # one another organization sells under contract opens that organization's
+  # page for the date, carrying where the buyer came from (ContractTicketPage).
+  def box_office_listing_path(listing)
+    return tickets_event_path(org: @ticketing_profile.slug, event: listing.slug, **embed_params) if listing.organization_id == @ticketing_profile.organization_id
+
+    tickets_event_path(org: seller_page_slug(listing.organization), event: listing.slug,
+                       utm_campaign: ContractTicketPage.campaign_key(@ticketing_profile.organization), **embed_params)
+  end
+
+  # A production's tile on the poster wall, the same way.
+  def box_office_production_path(production)
+    return tickets_event_path(org: @ticketing_profile.slug, event: production.ticket_page_key, **embed_params) if production.organization_id == @ticketing_profile.organization_id
+
+    tickets_event_path(org: seller_page_slug(production.organization), event: production.ticket_page_key,
+                       utm_campaign: ContractTicketPage.campaign_key(@ticketing_profile.organization), **embed_params)
+  end
+
+  # "Tickets from Stars & Garters" for a date another organization sells
+  # under contract; nil for the organization's own.
+  def sold_by_line(listing)
+    return nil if listing.organization_id == @ticketing_profile.organization_id
+
+    "Tickets from #{listing.organization.name}"
+  end
+
+  def seller_page_slug(organization)
+    @seller_page_slugs ||= {}
+    @seller_page_slugs[organization.id] ||= TicketingProfile.for(organization).slug
+  end
+
   # Which image that is, in words a manager reads.
   def ticket_page_image_source(page_image)
     return "No image yet" unless page_image

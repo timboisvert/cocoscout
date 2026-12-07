@@ -1,0 +1,39 @@
+<%# A list's public sign-up page (FollowerSignupsController#show): the
+    organization, whose news it is, a first name if they like, and the email
+    address. After the address goes in it says to check the email, the same
+    way whatever the address was. %>
+<%
+  list_name = FollowerSignup.name_for(@list)
+  variables = { organization_name: @organization.name, list_name: list_name, email: @email.presence || "the address you entered" }
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+%>
+<% content_for :title, "News from #{list_name}" %>
+<div class="mx-auto max-w-md px-5 py-12 flex flex-col items-center gap-4 text-center" data-follower-signup="<%= @sent ? 'sent' : 'form' %>">
+  <% if @organization.logo.attached? && @organization.logo.variable? %>
+    <%= image_tag @organization.logo.variant(resize_to_limit: [ 192, 192 ]), alt: @organization.name, class: "w-16 h-16 rounded-lg object-cover" %>
+  <% end %>
+  <% if @sent %>
+    <% words = FollowerTemplates.render("follower_signup_sent", variables) %>
+    <h1 class="text-3xl coustard-regular text-gray-900"><%= words[:subject] %></h1>
+    <div class="text-gray-600 text-[15px]"><%= sanitize words[:body] %></div>
+  <% else %>
+    <h1 class="text-3xl coustard-regular text-gray-900">Get news from <%= list_name %></h1>
+    <p class="text-gray-600 text-[15px]">
+      <% unless @list.main? %><%= @organization.name %> sends it. <% end %>We send one email to confirm it's you, and you can stop with one click.
+    </p>
+    <%= form_with url: follow_signup_path(key: @list.signup_key), method: :post, data: { turbo: false }, class: "w-full flex flex-col gap-3 text-left mt-2" do %>
+      <%= render "tickets/bot_trap", id: "signup_website" %>
+      <div>
+        <%= label_tag :signup_name, "First name (optional)", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= text_field_tag :name, nil, id: "signup_name", autocomplete: "given-name", maxlength: 80, class: input_class %>
+      </div>
+      <div>
+        <%= label_tag :signup_email, "Email address", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= email_field_tag :email, nil, id: "signup_email", required: true, placeholder: "you@example.com", autocomplete: "email", class: input_class %>
+      </div>
+      <div class="flex justify-center mt-1">
+        <%= render "shared/button", text: "Sign up", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

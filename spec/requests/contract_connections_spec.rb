@@ -404,6 +404,32 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).to include("Sold by Stars and Garters")
     end
 
+    # Newsletters, step 1 (Tim, 2026-12-06): a small line for the producer,
+    # in the moment, about what the other organization's checkout box brought.
+    it "says on its sales page how many online buyers chose to follow, and nothing until somebody has" do
+      listing = on_sale!
+      list = venue.mailing_lists.create!(kind: "group", contractor: contractor, name: contractor.name, shared_with_contractor: true,
+                                         box_notified_at: 3.days.ago)
+      buy = lambda do |email, ticked: false, channel: "online", at: 1.day.ago|
+        create(:ticket_order, ticket_listing: listing, status: "paid", channel: channel, buyer_email: email, paid_at: at,
+                              follow_list_ids: ticked ? [ list.id ] : [])
+      end
+      sign_in(user)
+
+      buy.call("one@example.com")
+      get manage_production_sales_path(their_production)
+      expect(response.body).not_to include("data-follow-line")
+
+      buy.call("two@example.com", ticked: true)
+      buy.call("two@example.com", ticked: true)             # the same person again
+      buy.call("three@example.com", ticked: true, channel: "embed")
+      buy.call("door@example.com", channel: "door_card")    # never shown the box
+      buy.call("early@example.com", at: 10.days.ago)        # before the box was offered
+      get manage_production_sales_path(their_production)
+      line = Nokogiri::HTML(response.body).at_css("[data-follow-line]").text.squish
+      expect(line).to eq("2 of the 3 people who bought online chose to follow The Holly Problem. See your followers")
+    end
+
     it "shows the people who manage it what the contract pays for a date, and never the production team" do
       on_sale!
       create(:contract_payment, contract: contract, show: contract_show, direction: "outgoing", amount: 412.50,

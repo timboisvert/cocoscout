@@ -12,6 +12,7 @@ RSpec.describe "Mailing lists", type: :request do
   let(:owner) { create(:user, password: password) }
   let!(:owner_person) { create(:person, user: owner, name: "Tim Owner").tap { |p| owner.update!(default_person: p) } }
   let!(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
+  let(:details) { { newsletter_reply_to: "box@starsandgarters.example", email_mailing_address: "1 Main St, Chicago, IL 60601" } }
   let!(:role) { create(:organization_role, :manager, user: owner, organization: org) }
   let(:main) { MailingList.main_for!(org) }
 
@@ -34,15 +35,15 @@ RSpec.describe "Mailing lists", type: :request do
     expect(response.body).to include("1 following you in all")
   end
 
-  it "has a home with the main list, segments and emails, and Mailing lists in the Pro nav after Ticketing" do
+  it "has a home with the main list, segments and emails, and Newsletters in the Pro nav after Ticketing" do
     get manage_mailing_lists_path
     expect(response).to have_http_status(:ok)
     body = response.body
-    expect(body).to include("Mailing lists", "Stars &amp; Garters", "Main list", "No segments yet", "No emails yet")
+    expect(body).to include("Newsletters", "Stars &amp; Garters", "Main list", "No segments yet", "No emails yet")
     labels = Nokogiri::HTML(body).css("nav a, aside a").map { |a| a.text.squish }
-    expect(labels).to include("Mailing lists")
-    expect(labels.index("Ticketing")).to be < labels.index("Mailing lists")
-    expect(labels.index("Mailing lists")).to be < labels.index("Staffing")
+    expect(labels).to include("Newsletters")
+    expect(labels.index("Ticketing")).to be < labels.index("Newsletters")
+    expect(labels.index("Newsletters")).to be < labels.index("Staffing")
   end
 
   it "makes a list, adds one person, pastes many (checking first), and takes someone off" do
@@ -50,8 +51,13 @@ RSpec.describe "Mailing lists", type: :request do
     list = org.mailing_lists.find_by!(name: "Dan Feltey's shows")
     expect(response).to redirect_to(manage_mailing_list_path(list))
 
+    # One person added by hand needs the same statement a paste does.
     post manage_mailing_list_followers_path(list), params: { name: "Rosa Delgado", email: "Rosa@Example.com" }
+    expect(org.followers.find_by(email: "rosa@example.com")).to be_nil
+    expect(flash[:alert]).to eq("Confirm this person signed up to hear from you before adding them.")
+    post manage_mailing_list_followers_path(list), params: { name: "Rosa Delgado", email: "Rosa@Example.com", permission: "1" }
     rosa = org.followers.find_by!(email: "rosa@example.com")
+    expect(rosa.follower_sources.last.added_by_person).to eq(owner_person)
     expect(list.followers).to include(rosa)
     expect(rosa.follower_sources.last.kind).to eq("manual")
 
@@ -133,6 +139,8 @@ RSpec.describe "Mailing lists", type: :request do
     get manage_contacts_person_path(person)
     expect(response.body).to include("Add to a mailing list")
     post manage_mailing_lists_add_person_path, params: { person_id: person.id, mailing_list_id: main.id }
+    expect(org.followers.find_by(email: "priya@example.com")).to be_nil
+    post manage_mailing_lists_add_person_path, params: { person_id: person.id, mailing_list_id: main.id, permission: "1" }
     follower = org.followers.find_by!(email: "priya@example.com")
     expect(main.followers).to include(follower)
     expect(follower.person).to eq(person)
@@ -165,10 +173,18 @@ RSpec.describe "Mailing lists", type: :request do
     expect(profile.follow_boxes_ticked).to be(false)
     expect(main.box_words).to eq("Keep me posted")
 
-    %w[look checkout allowance].each do |section|
+    patch manage_mailing_list_settings_look_path, params: { organization: { newsletter_reply_to: "not an address" } }
+    expect(flash[:alert]).to eq("Enter a working email address for replies.")
+    patch manage_mailing_list_settings_look_path, params: { organization: { newsletter_reply_to: "news@starsandgarters.example" } }
+    expect(org.reload.newsletter_reply_address).to eq("news@starsandgarters.example")
+
+    %w[look checkout emails].each do |section|
       get manage_mailing_list_settings_path(section: section)
       expect(response).to have_http_status(:ok)
     end
+    # The section's old name still opens it.
+    get manage_mailing_list_settings_path(section: "allowance")
+    expect(response).to redirect_to(manage_mailing_list_settings_path(section: "emails"))
   end
 
   it "makes a segment and counts it live" do
@@ -199,8 +215,20 @@ RSpec.describe "Mailing lists", type: :request do
       patch manage_follower_email_path(email), params: { follower_email: { subject: "November at Stars & Garters", body: "<p>Hi {{first_name}}, come see us.</p>" },
                                                          list_ids: [ main.id ], review: "1" }
       expect(response).to redirect_to(manage_edit_follower_email_path(email, review: 1))
+      # The first send requests where replies go and a mailing address, once.
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("Send this email?", "Stars &amp; Garters list", "Left out: unsubscribed or bounced", "Send to 1 person")
+      expect(response.body).to include("Before your first email", "Replies go to", "Mailing address", "Save and go on")
+      expect(response.body).not_to include("Send this email?")
+      patch manage_mailing_list_settings_replies_path, params: { email_id: email.id, newsletter_reply_to: "nope", email_mailing_address: "1 Main St" }
+      expect(flash[:alert]).to eq("Enter a working email address for replies.")
+      patch manage_mailing_list_settings_replies_path, params: details.merge(email_id: email.id)
+      expect(response).to redirect_to(manage_edit_follower_email_path(email, review: 1))
+      expect(org.reload.newsletter_reply_address).to eq("box@starsandgarters.example")
+
+      get manage_edit_follower_email_path(email, review: 1)
+      expect(response.body).to include("Send this email?", "Stars &amp; Garters list", "Left out: unsubscribed or bounced", "Send to 1 person",
+                                       "Uses 1 of the 500 emails included this month.", "Replies go to", "box@starsandgarters.example")
+      expect(response.body).not_to include("Before your first email")
 
       get manage_follower_email_preview_path(email)
       expect(response.body).to include("Hi Tim, come see us.", "Unsubscribe")
@@ -214,6 +242,10 @@ RSpec.describe "Mailing lists", type: :request do
       get manage_follower_email_path(email)
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Sales from this email", "Who it reached")
+      # It came out of the month's included emails and sold nothing: no cost line.
+      expect(Nokogiri::HTML(response.body).at_css("[data-cost-line]")).to be_nil
+      get manage_mailing_lists_path
+      expect(response.body).to include("1 sent · included", "1 of 500 sent this month")
     end
 
     it "announces a show with a starter draft and the show's block" do
@@ -221,20 +253,26 @@ RSpec.describe "Mailing lists", type: :request do
       post manage_follower_emails_path(show_id: show.id)
       email = org.follower_emails.last
       expect(email.subject).to start_with("Laugh-Along, Live!:")
-      expect(email.body.to_s).to include("{{first_name}}")
-      expect(email.show_ids).to eq([ show.id ])
+      # Its words, then the show, as blocks.
+      expect(email.blocks.map { |block| block["type"] }).to eq(%w[text show])
+      expect(email.blocks.first["html"]).to include("{{first_name}}")
+      expect(email.shows).to eq([ show ])
     end
 
     it "never makes a draft from a GET, which the browser fetches before a click" do
-      expect { get "/manage/mailing-lists/emails/new" }.not_to change(FollowerEmail, :count)
-      expect(response).to redirect_to(manage_mailing_lists_path)
+      expect { get "/manage/newsletters/emails/new" }.not_to change(FollowerEmail, :count)
+      # A new email begins on the page of starting points, which makes nothing.
+      expect(response).to redirect_to(manage_follower_email_start_path)
+      expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
+      expect(response.body).to include("Announce a show", "This month", "Just added", "Last chance", "Thank you for coming", "A plain letter")
 
       get manage_mailing_lists_path
       get manage_mailing_list_path(main)
       expect(FollowerEmail.count).to eq(0)
       doc = Nokogiri::HTML(response.body)
-      expect(doc.at_css("form[action='#{manage_follower_emails_path(list_id: main.id)}'][method=post]")).to be_present
-      expect(doc.css("a[href*='/mailing-lists/emails']")).to be_empty
+      # "Write an email" opens the starting points, aimed at this list.
+      expect(doc.at_css("a[href='#{manage_follower_email_start_path(list_id: main.id)}']")).to be_present
+      expect(doc.css("a[href*='/newsletters/emails/new']")).to be_empty
     end
 
     it "sends a test to the manager" do
@@ -244,12 +282,6 @@ RSpec.describe "Mailing lists", type: :request do
   end
 
   describe "who can't" do
-    it "opens the section's own page for a Producer-plan organization, with what Pro adds and no lists" do
-      org.update!(comped_indefinitely: false)
-      get manage_mailing_lists_path
-      expect(response).to be_an_open_section_page("mailing_lists")
-    end
-
     it "keeps a production team member out" do
       member = create(:user, password: password)
       create(:organization_role, user: member, organization: org, company_role: "member")

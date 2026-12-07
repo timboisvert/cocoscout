@@ -1,21 +1,23 @@
 <%# My Followers (My::FollowersController): the mailing lists organizations
     share with the people on a contract. From the controller: @lists (the
     ones shown here), @rows (by list id), @moved ([[list, organization]]:
-    the ones that now live in an organization of their own), @q. %>
+    the ones that now live in an organization of their own), @q.
+    Nothing is downloaded from here (SharedFollowers). %>
 <% content_for :title, "My Followers" %>
-<div class="w-full mb-10 max-w-4xl">
+<div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render "shared/module_header", title: "My Followers" %>
 
   <% if @lists.any? %>
-    <p class="text-sm text-gray-600 mb-5 max-w-3xl">These people signed up to hear about your shows. To email them, export a list and send from your own email.</p>
+    <p class="text-sm text-gray-600 mb-5 max-w-3xl">These people signed up to hear about your shows when they bought tickets.</p>
     <div class="space-y-6">
       <% @lists.each do |list| %>
         <div>
-          <%= render "shared/followers/shared_list", list: list, rows: @rows[list.id], q: @q,
-                title: list.name,
+          <%= render "shared/followers/shared_list", rows: @rows[list.id], q: @q, key: list.id,
+                title: list.contractor_display_name,
                 intro: "From #{list.organization.name} · #{pluralize(SharedFollowers.count(list), 'follower')}",
-                download_path: my_followers_download_path(list), search_path: my_followers_path %>
+                search_path: my_followers_path,
+                empty: "Nobody has joined yet. People are added as they buy tickets from #{list.organization.name} and tick the box, or when #{list.organization.name} adds them." %>
         </div>
       <% end %>
     </div>

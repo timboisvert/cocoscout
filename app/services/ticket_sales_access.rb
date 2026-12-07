@@ -3,8 +3,8 @@
 # Who may see a show's ticket sales, and how much of them:
 #   - the theater's managers (they have the whole module);
 #   - the contractor of a contract that includes the show, and the people
-#     on that contract (ContractPerson), unless the contract says not
-#     (shares_ticket_sales);
+#     on that contract (ContractPerson): always, since 2026-12-06
+#     (shares_ticket_sales is true on every contract, with nothing to switch it off);
 #   - anyone the theater shared the show, or its whole production, with
 #     (TicketSalesViewer);
 #   - and, by the box office's Who sees sales settings (TicketingProfile),

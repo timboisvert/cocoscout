@@ -29,7 +29,7 @@ class OrganizationAccess
     { key: "contacts", label: "Contacts" },
     { key: "ticketing", label: "Ticketing", feature: :ticketing },
     { key: "door", label: "The door", feature: :ticketing },
-    { key: "mailing_lists", label: "Mailing lists", feature: :mailing_lists },
+    { key: "mailing_lists", label: "Newsletters", feature: :mailing_lists },
     { key: "staffing", label: "Staffing", feature: :staffing, note: "hours and schedules" },
     { key: "contracts", label: "Contracts", feature: :contracts },
     { key: "reports", label: "Reports", feature: :reports },
@@ -59,7 +59,7 @@ class OrganizationAccess
                           grants: { "productions" => "manage", "shows" => "manage", "casting" => "manage", "contacts" => "view", "contracts" => "manage", "settle_up" => "view" } },
     "education_manager" => { label: "Education manager", blurb: "Courses and their contracts, and Sign-ups. Course money to read.",
                              grants: { "productions" => "view", "courses" => "manage", "signups" => "manage", "contacts" => "view", "contracts" => "view", "settle_up" => "view" } },
-    "marketing" => { label: "Marketing", blurb: "Mailing lists, Documents, and the public pages. Shows to read.",
+    "marketing" => { label: "Marketing", blurb: "Newsletters, Documents, and the public pages. Shows to read.",
                      grants: { "productions" => "view", "shows" => "view", "documents" => "manage", "contacts" => "view", "mailing_lists" => "manage" } },
     "custom" => { label: "Custom", blurb: "Whatever the grid says." }
   }.freeze
@@ -159,7 +159,9 @@ class OrganizationAccess
     "manage/ticket_offers" => "ticketing", "manage/ticket_offer_wizard" => "ticketing", "manage/ticket_passes" => "ticketing", "manage/ticket_products" => "ticketing",
     "manage/ticket_sales_viewers" => "ticketing", "manage/short_links" => "ticketing", "manage/ticket_gift_certificates" => "ticketing",
     "manage/mailing_lists" => "mailing_lists", "manage/mailing_list_settings" => "mailing_lists", "manage/list_followers" => "mailing_lists",
-    "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists",
+    "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists", "manage/email_packs" => "mailing_lists",
+    "manage/followers" => "mailing_lists", "manage/signup_pages" => "mailing_lists", "manage/follower_uploads" => "mailing_lists",
+    "manage/welcome_emails" => "mailing_lists", "manage/newsletter_suggestions" => "mailing_lists",
     "manage/contracts" => "contracts", "manage/contract_settings" => "contracts", "manage/contract_templates" => "contracts", "manage/contract_signatures" => "contracts",
     "manage/contract_payments" => "contracts", "manage/contract_wizard" => "contracts", "manage/contract_documents" => "contracts",
     "manage/contract_appendixes" => "contracts", "manage/contractors" => "contracts",

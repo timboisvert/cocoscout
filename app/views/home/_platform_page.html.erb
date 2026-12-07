@@ -32,6 +32,8 @@
         </article>
       <% end %>
     </div>
+    <%# For the ones who get booked: their followers and ticket page come with the contract (Newsletters). %>
+    <% if view[:booked_line] %><p class="mt-6 text-[17px] text-slate-600" data-booked-line><%= view[:booked_line] %></p><% end %>
   </div>
 </section>
 

@@ -5,6 +5,12 @@
   dash = -> { content_tag(:span, "—", class: "text-slate-300") }
   txt  = ->(s) { content_tag(:span, s, class: "text-sm text-slate-700") }
 
+  # Newsletters is on every plan, and the plan changes only the price: both
+  # prices are read from what the app charges.
+  pack = number_with_delimiter(FollowerEmailBlock::EMAILS)
+  producer_emails = "First #{FollowerEmailAllowance::INCLUDED_TO_START} emails included, then $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} per #{pack}"
+  pro_emails = "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails per month included, then $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{pack}"
+
   comparison = [
     ["Productions &amp; events", [
       ["Productions", txt.("1"), txt.("Unlimited"), txt.("Unlimited")],
@@ -25,12 +31,16 @@
     ]],
     ["Money &amp; contracts", [
       ["Ticketing &amp; box office (50¢ a ticket)", dash.(), chk.(), chk.()],
-      ["Mailing lists", dash.(), chk.(), chk.()],
       ["Payouts &amp; splits", dash.(), chk.(), chk.()],
       ["Books &amp; accounting", dash.(), chk.(), chk.()],
       ["Financials &amp; reports", dash.(), chk.(), chk.()],
       ["Contracts + e-sign", dash.(), chk.(), chk.()],
       ["Performer agreements", dash.(), chk.(), chk.()]
+    ]],
+    ["Newsletters", [
+      ["Newsletters to your followers", txt.(producer_emails), txt.(pro_emails), txt.(pro_emails)],
+      ["A mailing list from every contract", chk.(), chk.(), chk.()],
+      ["A ticket page for your contracted dates", chk.(), chk.(), chk.()]
     ]],
     ["Staffing &amp; payroll", [
       ["Scheduling &amp; shifts", dash.(), chk.(), chk.()],

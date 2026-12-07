@@ -1,0 +1,33 @@
+<%# "Your ticket page", at the top of Ticketing for an organization with no
+    box office of its own and a contract connected to it (ContractTicketPage):
+    the page's address, the ways to it, and, once there is one to count,
+    how many tickets were sold from it. A small line for the producer.
+    An organization whose contracts are for courses has the same card at
+    the top of Courses, in a course's words.
+    Locals: organization. %>
+<%
+  profile = ContractTicketPage.profile!(organization)
+  page_url = tickets_box_office_url(org: profile.slug)
+  sold = ContractTicketPage.tickets_sold_from(organization, since: 30.days.ago)
+  can_edit = Current.user.superadmin? || organization.manageable_by?(Current.user)
+  shows = ContractTicketPage.tickets?(organization)
+  courses = ContractTicketPage.courses?(organization)
+  holds = if courses && shows then "every date and course"
+  elsif courses then "every course"
+  else "every date"
+  end
+%>
+<section class="bg-white border border-pink-200 rounded-lg overflow-hidden mb-6" data-your-ticket-page>
+  <%= render "shared/section_heading", padding: "px-4 py-3", title: "Your ticket page",
+        intro: "One address with #{holds} you have under contract. Put it in your profile and on your posters." do %>
+    <% if can_edit %>
+      <%= render "shared/button", text: "Edit", variant: "secondary", size: "small", path: manage_ticket_page_path %>
+    <% end %>
+  <% end %>
+  <div class="px-4 py-4">
+    <%= render "shared/copy_url", url: page_url, show_qr: true, qr_title: (courses && !shows ? "Scan to register" : "Scan for tickets") %>
+    <% if sold.positive? %>
+      <p class="mt-3 text-sm text-gray-600" data-sold-from-page><%= sold == 1 ? "1 ticket was" : "#{number_with_delimiter(sold)} tickets were" %> sold from your page in the last 30 days.</p>
+    <% end %>
+  </div>
+</section>

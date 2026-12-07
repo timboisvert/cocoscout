@@ -21,12 +21,17 @@ class MailingList < ApplicationRecord
   has_many :mailing_list_productions, dependent: :destroy
   has_many :productions, through: :mailing_list_productions
   has_many :follower_sources, dependent: :nullify
+  # Who last changed a contractor's box's words (either side can), and for
+  # which organization (ContractMailingLists.change_words!).
+  belongs_to :words_changed_by, class_name: "User", optional: true
+  belongs_to :words_changed_by_organization, class_name: "Organization", optional: true
 
   normalizes :name, with: ->(name) { name.to_s.squish }
 
   validates :name, presence: true
   validates :kind, inclusion: { in: KINDS }
   validate :contractor_is_this_organizations
+  validate :contractors_words_fit
 
   scope :active, -> { where(archived_at: nil) }
   scope :main_first, -> { order(Arel.sql("CASE WHEN mailing_lists.kind = 'main' THEN 0 ELSE 1 END"), :name) }
@@ -38,6 +43,17 @@ class MailingList < ApplicationRecord
   def shared? = for_contractor? && shared_with_contractor && !archived?
   def received? = source_list_id.present?
 
+  # The key in this list's sign-up page address (FollowerSignup), made the
+  # first time it is asked for and kept from then on.
+  def signup_key!
+    return signup_key if signup_key.present?
+
+    update_column(:signup_key, SecureRandom.alphanumeric(10).downcase)
+    signup_key
+  rescue ActiveRecord::RecordNotUnique
+    retry
+  end
+
   # The organization's main list, made the first time it's needed.
   def self.main_for!(organization)
     organization.mailing_lists.find_by(kind: "main") || organization.mailing_lists.create!(kind: "main", name: organization.name)
@@ -48,15 +64,46 @@ class MailingList < ApplicationRecord
   # The words on its box at checkout.
   def box_words
     return checkout_words if checkout_words.present?
+    usual_words
+  end
+
+  # What its box says until someone writes other words. A contractor's box
+  # names the contractor (Tim, 2026-12-06).
+  def usual_words
     return organization.ticketing_profile&.follow_main_words.presence || "Send me news from #{organization.name}" if main?
+    return "Send me news from #{contractor_display_name}" if for_contractor? && contractor
 
     "Send me news about #{name}"
   end
 
+  # Who a contractor's box names: the contractor's own organization once a
+  # contract is connected to one, else the contractor.
+  def contractor_display_name
+    return nil unless contractor
+
+    @contractor_display_name ||= ContractMailingLists.contractor_organization(self)&.name || contractor.name
+  end
+
   # The small line under its box, when ticking it shares the buyer's address
-  # with someone outside the organization: it names who.
+  # with someone outside the organization: it names who. Nobody can edit it.
   def box_note
-    "#{contractor.name} and #{organization.name} can both email you about them." if shared? && contractor
+    "#{contractor_display_name} and #{organization.name} can both email you." if shared? && contractor
+  end
+
+  # A production's contractors' lists, through its live contracts, whether
+  # their boxes are offered or switched off (the seller's Checkout boxes).
+  def self.contract_lists(production)
+    contractors = Contract.where(organization_id: production.organization_id, production_id: production.id, status: "active").select(:contractor_id)
+    production.organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contractors).order(:name)
+  end
+
+  # Whether a contractor's box is on a production's checkout: a live
+  # contract for it with the seller's switch on, and the contractor's own
+  # switch on.
+  def offered_on?(production)
+    for_contractor? && contractor_offers && !archived? &&
+      Contract.where(organization_id: organization_id, production_id: production.id, contractor_id: contractor_id,
+                     status: "active", offers_mailing_list: true).exists?
   end
 
   # The productions a contractor's list collects from by itself: every one
@@ -74,14 +121,55 @@ class MailingList < ApplicationRecord
   # The lists whose boxes a production's checkout shows: the main list
   # first, then the production's own (Tim, 2026-11-17): a contractor's list
   # (it comes from the contract), then the lists chosen for this production.
+  # A contractor's box needs both switches on: the contract's and the
+  # contractor's own (ContractMailingLists).
   def self.for_checkout(production)
     organization = production.organization
-    contractors = Contract.where(organization_id: organization.id, production_id: production.id, status: "active").select(:contractor_id)
+    contractors = Contract.where(organization_id: organization.id, production_id: production.id, status: "active", offers_mailing_list: true)
+                          .select(:contractor_id)
     scope = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
-    from_contract = scope.where(contractor_id: contractors).order(:name).to_a
+    from_contract = scope.where(contractor_id: contractors, contractor_offers: true).order(:name).to_a
     chosen = scope.where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id))
                   .where.not(id: from_contract.map(&:id)).order(:name).to_a
     [ main_for!(organization) ] + from_contract + chosen
+  end
+
+  # The lists whose boxes a course's sign-up page shows (Newsletters, step 1,
+  # item 7): the main list first, then the contractor's when this run is
+  # tied to a live contract with both switches on, then the lists chosen
+  # for the course's production. The run's own contract decides, so two
+  # runs under two contracts each offer their own contractor's box. The
+  # contractor is the course's producer, whoever teaches it.
+  def self.for_course(offering)
+    production = offering.production
+    organization = production.organization
+    scope = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
+    contract = offering.contract
+    from_contract = if contract&.status_active? && contract.offers_mailing_list && contract.contractor_id
+      scope.where(contractor_id: contract.contractor_id, contractor_offers: true).order(:name).to_a
+    else
+      []
+    end
+    chosen = scope.where(contractor_id: nil).where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id))
+                  .order(:name).to_a
+    [ main_for!(organization) ] + from_contract + chosen
+  end
+
+  # A course run's contractor's list, offered or switched off: the row on
+  # the course's page.
+  def self.course_contract_list(offering)
+    contract = offering.contract
+    return nil unless contract&.status_active? && contract.contractor_id
+
+    offering.production.organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
+            .order(:created_at, :id).first
+  end
+
+  # Whether a contractor's box is on a course run's sign-up page.
+  def offered_on_course?(offering)
+    contract = offering.contract
+    for_contractor? && contractor_offers && !archived? && contract.present? && contract.status_active? &&
+      contract.offers_mailing_list && contract.contractor_id == contractor_id
   end
 
   private
@@ -90,5 +178,13 @@ class MailingList < ApplicationRecord
     return if contractor.nil? || organization.nil?
 
     errors.add(:contractor, "isn't one of this organization's") unless contractor.organization_id == organization_id
+  end
+
+  # A contractor's box holds one line of plain words, with no link.
+  def contractors_words_fit
+    return unless for_contractor? && will_save_change_to_checkout_words? && checkout_words.present?
+
+    problem = ContractMailingLists.words_problem(checkout_words)
+    errors.add(:checkout_words, problem) if problem
   end
 end

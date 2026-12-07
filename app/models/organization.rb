@@ -119,6 +119,9 @@ class Organization < ApplicationRecord
   has_and_belongs_to_many :groups
 
   has_one_attached :logo
+  # A wide picture across the top of every newsletter, in place of the logo
+  # (Newsletters settings, Email look).
+  has_one_attached :email_banner
 
   # Talent pool mode determines how talent pools are organized
   # per_production: Each production has its own talent pool (can share between specific productions)
@@ -140,7 +143,10 @@ class Organization < ApplicationRecord
   # Modules that require the Pro tier. Everything else (Shows,
   # Casting, Auditions, Availability, basic Sign-ups, Messages, Contacts,
   # Documents, and Courses) is included on the Producer plan.
-  PAID_FEATURES = %i[money contracts staffing casting_table reports agreements ticketing services mailing_lists].freeze
+  # Newsletters (:mailing_lists) left this list with its step 3 (Tim,
+  # 2026-12-06): the section is on every plan, and the plan changes only
+  # what an email costs (FollowerEmailAllowance).
+  PAID_FEATURES = %i[money contracts staffing casting_table reports agreements ticketing services].freeze
 
   # Producer plan may schedule at most this many (non-canceled) shows/events per
   # calendar month, counting every event type including rehearsals.
@@ -365,6 +371,32 @@ class Organization < ApplicationRecord
   # Buttons and the line under the logo in emails to followers.
   def email_accent
     email_accent_color.presence_in(EMAIL_ACCENTS.values) || EMAIL_ACCENTS["pink"]
+  end
+
+  # The rest of the look of its newsletters. Fonts are ones every mail app
+  # has, since an email can't bring its own.
+  EMAIL_HEADER_STYLES = %w[logo banner].freeze
+  EMAIL_FONTS = {
+    "clean" => [ "Clean", "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" ],
+    "classic" => [ "Classic", "Georgia, 'Times New Roman', Times, serif" ],
+    "friendly" => [ "Friendly", "'Trebuchet MS', 'Lucida Grande', Verdana, sans-serif" ],
+    "typewriter" => [ "Typewriter", "'Courier New', Courier, monospace" ]
+  }.freeze
+  EMAIL_BUTTON_SHAPES = { "rounded" => "Rounded", "pill" => "Pill", "square" => "Square" }.freeze
+
+  # A banner only when one is there to show.
+  def email_header
+    email_header_style == "banner" && email_banner.attached? && email_banner.variable? ? "banner" : "logo"
+  end
+
+  def email_font_key = email_font.presence_in(EMAIL_FONTS.keys) || "clean"
+  def email_font_stack = EMAIL_FONTS[email_font_key].last
+  def email_button_shape_key = email_button_shape.presence_in(EMAIL_BUTTON_SHAPES.keys) || "rounded"
+
+  # Where a follower's reply to a newsletter goes: the address set for
+  # Newsletters, else the box office's own.
+  def newsletter_reply_address
+    newsletter_reply_to.presence || TicketingProfile.find_by(organization: self)&.support_email.presence
   end
 
   # The postal address every marketing email carries (CAN-SPAM): the one

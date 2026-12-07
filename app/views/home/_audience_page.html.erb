@@ -45,6 +45,25 @@
   </div>
 </section>
 
+<%# ==================== NEWSLETTERS, BY WHO IS READING ==================== %>
+<% if (news = MarketingAudiences::NEWSLETTERS[view[:newsletters]]) %>
+  <section class="w-full border-t border-slate-200" data-newsletters-band="<%= view[:newsletters] %>">
+    <div class="<%= wrap %> py-14 sm:py-20">
+      <p class="<%= eyebrow %>">Newsletters</p>
+      <h2 class="<%= h2 %>"><%= news[:heading] %></h2>
+      <% if news[:body] %><p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed"><%= news[:body] %></p><% end %>
+      <div class="mt-10 grid gap-4 sm:grid-cols-2 <%= news[:points].size == 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4' %>">
+        <% news[:points].each do |title, words| %>
+          <div class="rounded-2xl border border-slate-200 bg-white p-6">
+            <div class="font-bold text-slate-900 leading-snug"><%= title %></div>
+            <div class="mt-2 text-[15px] text-slate-600 leading-relaxed"><%= words %></div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </section>
+<% end %>
+
 <%# ==================== THE PATCHWORK ENDS HERE ==================== %>
 <section class="w-full border-t border-slate-200">
   <div class="<%= wrap %> py-14 sm:py-20">

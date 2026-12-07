@@ -64,6 +64,11 @@ namespace :routes do
           # picks the real route a Needs doing line goes to (a vacancy, the
           # auditions, a show change).
           next if helper_name == "production_page_needs_path"
+          # An organization's ticket page: TicketingHelper#box_office_listing_path
+          # / #box_office_production_path open the organization's own page for
+          # a date, or the selling organization's for one under contract (they
+          # call the real tickets_event_path).
+          next if %w[box_office_listing_path box_office_production_path].include?(helper_name)
 
           unless valid_helpers.include?(helper_name)
             relative_path = Pathname.new(file).relative_path_from(Rails.root)

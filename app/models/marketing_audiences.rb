@@ -42,10 +42,60 @@ module MarketingAudiences
     "cabaret lounges"
   ].freeze
 
+  # Newsletters is on every plan, and the plan changes only the price
+  # (Tim, 2026-12-06). The prices are read from what the app charges.
+  EMAIL_PACK = ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)
+  PER_EMAIL = FollowerEmailBlock::PRODUCER_PRICE_CENTS == FollowerEmailBlock::EMAILS ? "a penny" : format("%.1f¢", FollowerEmailBlock::PRODUCER_PRICE_CENTS.to_f / FollowerEmailBlock::EMAILS)
+
   MAILING_LISTS_CARD = {
-    title: "Mailing lists",
-    body: "Everyone who signed up to hear from you, organized into lists. Ticket buyers join at checkout.",
-    points: [ "Write and send to a list or a segment", "Pick people by how often they come: regulars, or people who haven't been back in a while", "See how many tickets each email sold" ]
+    title: "Newsletters",
+    body: "Write to everyone who follows you. Ticket buyers join at checkout, and every email shows the tickets it sold.",
+    points: [ "Write and send to a list or a segment", "Pick people by how often they come: regulars, or people who haven't been back in a while",
+              "#{PER_EMAIL.upcase_first} per email, with nothing to pay per month" ]
+  }.freeze
+
+  # One band on every use case page, by who is reading (Tim, 2026-12-06:
+  # "adds it to the relevant use cases"): the ones who get booked, the ones
+  # who book, and the ones with a season. Each page names its kind with
+  # `newsletters:`.
+  NEWSLETTERS = {
+    booked: {
+      heading: "The venue sells the tickets. The followers are yours.",
+      points: [
+        [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
+        [ "A ticket page of your own", "Every date at every venue on one address." ],
+        [ "Newsletters at #{PER_EMAIL} per email", "With no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails included." ],
+        [ "The tickets each email sold", "Counted at the venue's box office." ]
+      ]
+    },
+    books: {
+      heading: "Every act you book brings its own crowd.",
+      points: [
+        [ "Each act's mailing list at your checkout", "Offered beside your own, on every contract." ],
+        [ "The act writes to its followers", "And the tickets sell through your box office." ],
+        [ "Your own newsletter", "Write to a list or a segment, and see how many tickets each email sold." ],
+        [ "Instead of Mailchimp", "In the place the tickets are sold." ]
+      ]
+    },
+    season: {
+      heading: "Tell the people who came last time.",
+      points: [
+        [ "Everyone who buys a ticket can join", "One box at checkout." ],
+        [ "Write to the people who came to the last production", "Or to the ones who haven't been back." ],
+        [ "See how many tickets each email sold", "Beside what the email cost." ],
+        [ "#{PER_EMAIL.upcase_first} per email", "Your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included, with nothing to pay per month." ]
+      ]
+    },
+    # The people in the show, who never pay to be cast.
+    performer: {
+      heading: "The venue sells the tickets. The followers are yours.",
+      body: "Your followers are yours, and following costs nothing. A newsletter is #{PER_EMAIL} per email, only when you send one.",
+      points: [
+        [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
+        [ "A ticket page of your own", "Every date at every venue on one address." ],
+        [ "The tickets each email sold", "Counted at the venue's box office." ]
+      ]
+    }
   }.freeze
 
   BOOKS_CARD = {
@@ -55,12 +105,13 @@ module MarketingAudiences
   }.freeze
 
   QUICKBOOKS = [ "Instead of QuickBooks", "Books that track money in and out by show and production, with bills, invoices, and tax summaries. Your accountant gets their own view of the books, plus an export." ].freeze
-  MAILCHIMP = [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to a list or a segment, and see how many tickets each email sold." ].freeze
+  MAILCHIMP = [ "Instead of Mailchimp", "Newsletters that ticket buyers join at checkout, at #{PER_EMAIL} per email. Every email shows the tickets it sold." ].freeze
 
   # What the home page says: the platform, for anyone.
   GENERAL = {
     phrase: "live entertainment production",
-    sub: "Ticketing, casting, scheduling, contracts, mailing lists, and payroll, built for live entertainment by people who actually do it.",
+    sub: "Ticketing, casting, scheduling, contracts, newsletters, and payroll, built for live entertainment by people who actually do it.",
+    booked_line: "Booked by a venue? Your followers and your ticket page come with the contract.",
     eyebrow: "One platform",
     heading: "Everything it takes to run the show.",
     cards: [
@@ -102,6 +153,7 @@ module MarketingAudiences
   PAGES = {
     "nonprofit-theaters" => {
       phrase: "nonprofit theaters", name: "Nonprofit theaters", group: :venue,
+      newsletters: :season,
       line: "A box office, donations, season subscriptions, and bookkeeping your board can follow.",
       detail: "The board sees the whole season's money without anyone rebuilding a spreadsheet the night before the meeting.",
       leads: [ "Books for the board", "Donations", "Season subscriptions", "Volunteers" ],
@@ -130,6 +182,7 @@ module MarketingAudiences
 
     "entertainers" => {
       phrase: "entertainers", name: "Entertainers", group: :performer, route: :performers_path, performer: true,
+      newsletters: :performer,
       line: "Your shows, contracts, pay, and profile, across every company that books you.",
       detail: "One availability calendar for every company you work with, and your pay history in one place.",
       leads: [ "One profile", "Contracts and pay", "Open mics" ],
@@ -157,6 +210,7 @@ module MarketingAudiences
 
     "touring-companies" => {
       phrase: "touring companies", name: "Touring companies", group: :show,
+      newsletters: :booked,
       line: "A contract for every stop, one cast and crew across every date, and everyone paid wherever the show lands.",
       detail: "Every payment is tracked against its contract, so you always know which dates have been paid.",
       leads: [ "The tour sheet", "A deal for each stop", "Paid on the road", "Revenue by date" ],
@@ -183,6 +237,7 @@ module MarketingAudiences
 
     "festival-organizers" => {
       phrase: "festival organizers", name: "Festival organizers", group: :show,
+      newsletters: :books,
       line: "A pass that covers every show, a schedule across every room, and every act paid.",
       detail: "One pass covers the whole weekend, and it's scanned in any room.",
       leads: [ "Festival passes", "Applications and voting", "Every act paid", "Scanned in any room" ],
@@ -211,6 +266,7 @@ module MarketingAudiences
 
     "comedy-clubs" => {
       phrase: "comedy clubs", name: "Comedy clubs", group: :venue,
+      newsletters: :books,
       line: "Lineups, open mics, reserved tables, floor staff, and comics paid when the night ends.",
       detail: "Each comic's share is worked out when the last show ends, and everyone is paid straight to their bank.",
       leads: [ "Tonight's lineup", "Reserved tables", "Comics paid", "Waitlist" ],
@@ -239,6 +295,7 @@ module MarketingAudiences
 
     "dance-troupes" => {
       phrase: "dance troupes", name: "Dance troupes", group: :show,
+      newsletters: :booked,
       line: "Auditions, rehearsals, casting, classes, and the concert.",
       detail: "Dancers say which dates they can make before you build the week, so you know who's out before rehearsal day.",
       leads: [ "Rehearsal schedule", "Casting by piece", "Classes" ],
@@ -265,6 +322,7 @@ module MarketingAudiences
 
     "performance-venues" => {
       phrase: "performance venues", name: "Performance venues", group: :venue,
+      newsletters: :books,
       line: "Every room, every rental, every visiting production, and the house staff who work them.",
       detail: "Every booking carries its contract and what's owed on it, and a double booking is caught before it happens.",
       leads: [ "Rooms and rentals", "Visiting productions", "House staff", "Settlements" ],
@@ -293,10 +351,11 @@ module MarketingAudiences
 
     "independent-show-producers" => {
       phrase: "independent show producers", name: "Independent show producers", group: :show, route: :producers_path, tools: true,
+      newsletters: :booked,
       line: "One show or ten, without a venue office behind you.",
       detail: "Each step passes its numbers to the next, so you never type the same thing twice.",
       leads: [ "Casting and auditions", "#{FEE} ticketing", "Contracts and payouts", "The books" ],
-      sub: "Casting, ticketing, contracts, mailing lists, and payouts, for one show or ten, without a venue office behind you.",
+      sub: "Casting, ticketing, contracts, newsletters, and payouts, for one show or ten, without a venue office behind you.",
       piece: { eyebrow: "One show, start to finish", heading: "From the first audition to the last payout.",
                body: "You are the casting director, the box office, the bookkeeper, and the one who pays everyone. Each step passes its numbers to the next, so you never type the same thing twice." },
       sections: [
@@ -319,6 +378,7 @@ module MarketingAudiences
 
     "repertory-companies" => {
       phrase: "repertory companies", name: "Repertory companies", group: :show,
+      newsletters: :season,
       line: "One company, several shows in rotation, season subscriptions, and everyone paid at once.",
       detail: "One table shows who plays what in each show, so a clash shows up before the schedule goes out.",
       leads: [ "Casting across productions", "Season subscriptions", "Everyone paid at once" ],
@@ -347,6 +407,7 @@ module MarketingAudiences
 
     "community-theaters" => {
       phrase: "community theaters", name: "Community theaters", group: :venue,
+      newsletters: :season,
       line: "Open auditions, volunteers, a box office, donations, and simple bookkeeping.",
       detail: "Directors review and vote together, and the cast list goes straight to everyone's phone.",
       leads: [ "Open auditions", "Volunteers", "Donations", "Voting" ],
@@ -375,6 +436,7 @@ module MarketingAudiences
 
     "improv-troupes" => {
       phrase: "improv troupes", name: "Improv troupes", group: :show,
+      newsletters: :booked,
       line: "Who's in for the show, the tickets, each person's share, and the troupe fund, for a troupe that runs itself.",
       detail: "Ask once and the whole troupe answers from their phones.",
       leads: [ "Who's in, who's out", "Your weekly show", "The troupe fund", "Guest sets" ],
@@ -401,6 +463,7 @@ module MarketingAudiences
 
     "cabaret-lounges" => {
       phrase: "cabaret lounges", name: "Cabaret lounges", group: :venue,
+      newsletters: :books,
       line: "A weekly lineup, tables and reservations, performers paid when the show ends, and the bar staff on the same schedule.",
       detail: "Book the week's lineup from the performers you trust, and a gap shows up while there's still time to fill it.",
       leads: [ "Weekly lineups", "Tables and reservations", "Performers and staff paid", "Open mic" ],

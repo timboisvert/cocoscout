@@ -1,0 +1,96 @@
+<%#
+  The send window for an issue of The Scouting Report: who gets it, the
+  names, the check, now or at a set time, and the exact email. Send posts
+  deliver. Nothing here uses or costs any organization's emails.
+
+  An issue can't go until a test of it as it is now has been sent and
+  CocoScout's mailing address is set; `blocker` says which is missing, and
+  the Send button is left out until neither is.
+
+  Locals: email, audience, blocker.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  readers = audience.readers
+  count = audience.count
+  left_out = audience.left_out
+  n = ->(number) { number_with_delimiter(number) }
+  zone = ActiveSupport::TimeZone[Superadmin::ScoutingReportsController::ZONE]
+  soonest = (Time.current + 15.minutes).in_time_zone(zone)
+  suggested = (Time.current.in_time_zone(zone) + 1.day).change(hour: 9, min: 0)
+  can_send = count.positive? && blocker.nil?
+  panel = "mt-2 rounded-lg border px-3.5 py-2.5 text-sm"
+  sender = ENV["FOLLOWERS_MAIL_DOMAIN"].present? ? "news@#{ENV['FOLLOWERS_MAIL_DOMAIN']}" : "info@cocoscout.com"
+
+  body = capture do %>
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2">Who gets it</div>
+  <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm">
+    <div class="flex items-center px-3.5 py-2.5"><span class="flex-1">Organizations that match</span><span class="tabular-nums"><%= n.(audience.organization_count) %></span></div>
+    <% left_out.each do |words, people| %>
+      <div class="flex items-center px-3.5 py-2.5 text-gray-500" data-left-out-row><span class="flex-1">Left out: <%= words.sub(/\A[A-Z]/) { |letter| letter.downcase } %></span><span class="tabular-nums">−<%= n.(people) %></span></div>
+    <% end %>
+    <div class="flex items-center px-3.5 py-2.5 bg-gray-50 font-semibold"><span class="flex-1">Sends to</span><span class="tabular-nums"><%= audience.count_words %></span></div>
+    <% if readers.any? %>
+      <details data-names>
+        <summary class="px-3.5 py-2.5 text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer">See the names</summary>
+        <div class="max-h-56 overflow-y-auto border-t border-gray-100 px-3.5 py-2.5 text-[13px] text-gray-700 sm:columns-2 gap-x-6">
+          <% readers.first(400).each do |reader| %>
+            <div class="truncate break-inside-avoid py-0.5"><%= reader.name %> <span class="text-gray-500">· <%= reader.organization.name %> (<%= ScoutingReport.plan_label(reader.organization) %>)</span></div>
+          <% end %>
+        </div>
+        <% if count > 400 %><p class="px-3.5 py-2 text-xs text-gray-500 border-t border-gray-100">The first 400, by name, of <%= n.(count) %>.</p><% end %>
+      </details>
+    <% end %>
+  </div>
+
+  <% if count.zero? %>
+    <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="nobody">Nobody matches those choices. Change who it goes to.</div>
+  <% elsif blocker %>
+    <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="blocked"><%= blocker %></div>
+  <% else %>
+    <p class="text-xs text-gray-500 mt-2" data-send-state="ready">One copy each, written for the organization beside their name. An issue uses none of any organization's emails.</p>
+  <% end %>
+
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">The check</div>
+  <%= turbo_frame_tag "email-check", src: superadmin_scouting_report_check_path(email) do %>
+    <div class="rounded-lg border border-gray-200 px-3.5 py-3 text-sm text-gray-500">Checking the links and the pictures…</div>
+  <% end %>
+
+  <% if can_send %>
+    <%# Now, or at a set time. The fields belong to the Send form below. %>
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">When</div>
+    <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm" data-controller="send-when">
+      <label class="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer">
+        <%= radio_button_tag :when, "now", true, form: "deliver-form", class: "h-4 w-4 accent-pink-500", data: { action: "change->send-when#pick", send_when_target: "now" } %>
+        <span class="text-gray-900">Now</span>
+      </label>
+      <label class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5 cursor-pointer">
+        <%= radio_button_tag :when, "later", false, form: "deliver-form", class: "h-4 w-4 accent-pink-500", data: { action: "change->send-when#pick", send_when_target: "later" } %>
+        <span class="text-gray-900">At a set time</span>
+        <%= datetime_local_field_tag :send_at, suggested.strftime("%Y-%m-%dT%H:%M"), form: "deliver-form", min: soonest.strftime("%Y-%m-%dT%H:%M"), step: 300, disabled: true, "aria-label": "Date and time to send",
+              class: "ml-auto rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-pink-500", data: { send_when_target: "at", action: "focus->send-when#later" } %>
+      </label>
+      <p class="hidden px-3.5 py-2.5 text-xs text-gray-600" data-send-when-target="words">The time is in <%= zone.name %>. It goes to whoever these choices match at that time, and you can take it back to drafts any time before then.</p>
+    </div>
+  <% end %>
+
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">The email</div>
+  <div class="rounded-lg border border-gray-200 text-sm">
+    <div class="px-3.5 py-2.5 border-b border-gray-100 space-y-0.5 text-[13px]">
+      <div><span class="text-gray-500">From </span><%= ScoutingReport::FROM_NAME %> (<%= sender %>)</div>
+      <div><span class="text-gray-500">Replies go to </span><%= ScoutingReport::REPLY_TO %></div>
+      <div><span class="text-gray-500">Subject </span><strong class="font-semibold"><%= email.subject %></strong></div>
+    </div>
+    <%= tag.iframe(src: superadmin_scouting_report_preview_path(email), title: "The email", class: "w-full h-80 bg-white") %>
+  </div>
+<% end %>
+<%
+  footer = capture do %>
+  <%= render "shared/button", text: "Back to editing", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+  <% if can_send %>
+    <%= form_with url: superadmin_scouting_report_deliver_path(email), method: :post, id: "deliver-form", data: { turbo: false }, class: "inline" do %>
+      <%= render "shared/button", text: "Send to #{audience.count_words}", variant: "primary", size: "medium", type: :submit, data: { send_button: true } %>
+    <% end %>
+  <% end %>
+<% end %>
+<%= render "manage/mailing_lists/modal", id: "send-modal", title: "Send this issue?", wide: true, open: true, body: body, footer: footer %>

@@ -15,11 +15,14 @@ module Manage
 
     def create
       intake = FollowerIntake.new(@list)
-      if params[:text].present?
-        unless params[:permission] == "1"
-          return redirect_to(manage_mailing_list_path(@list), alert: "Confirm these people signed up to hear from you before adding them.")
-        end
+      # Anyone added by hand, one person or a paste: the person adding them
+      # states that they requested the emails, and who added them is kept.
+      unless params[:permission] == "1"
+        words = params[:text].present? ? "these people signed up" : "this person signed up"
+        return redirect_to(manage_mailing_list_path(@list, add: 1), alert: "Confirm #{words} to hear from you before adding them.")
+      end
 
+      if params[:text].present?
         entries = FollowerIntake.parse(params[:text])
         kind = "paste"
       else

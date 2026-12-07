@@ -1,0 +1,197 @@
+<%#
+  The Buy emails window (Newsletters, step 3; Tim, 2026-12-06: "Let them
+  buy email packs"). One window, three ways to pay, by the organization:
+
+    on the bill   Pro: the pack goes on the next monthly bill, and nothing
+                  is charged now.
+    a kept card   the Producer plan after its first pack (and Pro while a
+                  monthly bill is unpaid): the card it kept is charged.
+    a new card    the first time, or "Use another card": the window takes
+                  the card, and keeps it for next time.
+
+  Opened by a trigger with data-controller="modal" data-action="click->modal#open"
+  data-modal-id="buy-emails-modal".
+
+  Locals:
+    allowance  (required) FollowerEmailAllowance for the organization
+    email      a draft the purchase is for; buying returns to its send window
+    return_to  "settings" or "billing"; Newsletters when left out
+    packs      how many thousands start chosen (what a send needs); 1 when left out
+    sending    how many people the draft goes to, when the window is opened
+               from a send: the picture marks it, and says what is left after
+    id, open   the window's id ("buy-emails-modal") and whether it starts open
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  organization = Current.organization
+  id = local_assigns[:id] || "buy-emails-modal"
+  email = local_assigns[:email]
+  price_cents = allowance.price_cents
+  by_card = allowance.by_card?
+  card = by_card ? EmailPackPurchase.card(organization) : nil
+  mode = by_card ? (card ? "kept" : "new") : "bill"
+  chosen = local_assigns[:packs].to_i.clamp(1, EmailPackPurchase::MOST_PACKS)
+  sizes = (FollowerEmailBlock::SIZES + [ chosen ]).uniq.sort
+  dollars = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+  form_id = "#{id}-form"
+  n = ->(number) { number_with_delimiter(number) }
+
+  # The picture of what is left (Tim, 2026-12-07: "make sure they understand
+  # like how many they have left. Not just in text, but like show it"): one
+  # bar, the dark part what the organization has now, the light part what
+  # this pack adds, and, opened from a send, a mark where that email ends.
+  left = allowance.left
+  adds = chosen * FollowerEmailBlock::EMAILS
+  sending = local_assigns[:sending].to_i
+  scale = [ left + adds, sending, 1 ].max
+  share = ->(part) { part.zero? ? 0 : [ (part * 100.0 / scale).round(2), 1.5 ].max }
+  included = n.(allowance.included)
+  free = allowance.free_left
+  bought = allowance.paid_left
+  made_of =
+    if allowance.monthly?
+      if free.zero? && bought.zero?
+        "This month's #{included} are used. They come back on #{allowance.resets_on.strftime('%B %-d')}."
+      elsif free.zero?
+        "This month's #{included} are used. These are emails you bought."
+      elsif bought.positive?
+        "#{n.(free)} left of this month's #{included}, and #{n.(bought)} you bought."
+      elsif free == allowance.included
+        "This month's #{included} emails are included."
+      else
+        "#{n.(free)} left of this month's #{included} included emails."
+      end
+    elsif free.zero? && bought.zero?
+      "Your first #{included} are used."
+    elsif free.zero?
+      "Your first #{included} are used. These are emails you bought."
+    elsif bought.positive?
+      "#{n.(free)} left of your first #{included}, and #{n.(bought)} you bought."
+    elsif free == allowance.included
+      "Your first #{included} emails are included."
+    else
+      "#{n.(free)} left of your first #{included} included emails."
+    end
+  after_send = left + adds - sending
+%>
+<%
+  body = capture do %>
+  <%= form_with url: manage_email_packs_path, method: :post, id: form_id,
+        data: { turbo: false, email_pack_target: "form", action: "submit->email-pack#submit" } do %>
+    <%= hidden_field_tag :purchase_token, SecureRandom.hex(12) %>
+    <%= hidden_field_tag :email_id, email.id if email %>
+    <%= hidden_field_tag :return_to, local_assigns[:return_to] if local_assigns[:return_to].present? %>
+    <div class="space-y-5">
+      <div class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-4" data-emails-meter
+           data-email-pack-target="meter" data-left="<%= left %>" data-sending="<%= sending %>">
+        <div class="flex items-end justify-between gap-4">
+          <div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">You have now</div>
+            <div class="mt-0.5 flex items-baseline gap-1.5">
+              <span class="text-3xl font-bold tabular-nums leading-none <%= left.zero? ? 'text-gray-400' : 'text-gray-900' %>" data-emails-now><%= n.(left) %></span>
+              <span class="text-sm text-gray-600"><%= left == 1 ? "email" : "emails" %></span>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-pink-600">With this pack</div>
+            <div class="mt-0.5 flex items-baseline justify-end gap-1.5">
+              <span class="text-3xl font-bold tabular-nums leading-none text-pink-600" data-emails-after data-email-pack-target="afterNumber"><%= n.(left + adds) %></span>
+              <span class="text-sm text-gray-600">emails</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative mt-3.5" aria-hidden="true">
+          <div class="flex h-3.5 overflow-hidden rounded-full bg-gray-200">
+            <div class="h-full bg-pink-600" data-email-pack-target="haveBar" style="width: <%= share.(left) %>%"></div>
+            <div class="h-full bg-pink-300" data-email-pack-target="addBar"
+                 style="width: <%= share.(adds) %>%; background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.45) 0 4px, transparent 4px 8px);"></div>
+          </div>
+          <% if sending.positive? %>
+            <div class="absolute -top-1 -bottom-1 w-0.5 rounded-full bg-gray-900" data-email-pack-target="mark"
+                 style="left: <%= [ [ (sending * 100.0 / scale).round(2), 0.5 ].max, 99.5 ].min %>%"></div>
+          <% end %>
+        </div>
+
+        <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-pink-600"></span><%= n.(left) %> you have now</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-pink-300"></span><span><span data-email-pack-target="addNumber"><%= n.(adds) %></span> this pack adds</span></span>
+          <% if sending.positive? %>
+            <span class="inline-flex items-center gap-1.5"><span class="h-3 w-0.5 rounded-full bg-gray-900"></span><%= n.(sending) %> this email uses</span>
+          <% end %>
+        </div>
+
+        <p class="mt-2.5 text-xs text-gray-500" data-emails-made-of><%= made_of %></p>
+        <% if sending.positive? %>
+          <p class="mt-1 text-sm font-medium text-gray-900" data-email-pack-target="afterSend" data-emails-after-send>
+            <% if after_send >= 0 %>
+              After this email sends, you will have <%= n.(after_send) %> left.
+            <% else %>
+              This email needs <%= n.(-after_send) %> more than this pack adds.
+            <% end %>
+          </p>
+        <% end %>
+      </div>
+
+      <div>
+        <div class="text-sm font-medium text-gray-700 mb-1.5">How many to add</div>
+        <div class="grid <%= sizes.size > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3' %> gap-2">
+          <% sizes.each do |size| %>
+            <label class="cursor-pointer">
+              <%= radio_button_tag :packs, size, size == chosen, class: "sr-only peer", id: "#{id}-packs-#{size}",
+                    data: { email_pack_target: "size", action: "change->email-pack#sizeChanged", emails: size * FollowerEmailBlock::EMAILS, price: dollars.(size * price_cents) } %>
+              <span class="block rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-center peer-checked:border-pink-500 peer-checked:bg-pink-50 peer-checked:ring-1 peer-checked:ring-pink-500 peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500">
+                <span class="block text-base font-semibold tabular-nums text-gray-900"><%= n.(size * FollowerEmailBlock::EMAILS) %></span>
+                <span class="block text-xs text-gray-600">emails for <%= dollars.(size * price_cents) %></span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+
+      <% if mode == "bill" %>
+        <div class="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900" data-on-the-bill>It goes on your next bill; nothing is charged now.</div>
+      <% else %>
+        <% if card %>
+          <div class="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm flex items-center justify-between gap-3" data-email-pack-target="kept" data-kept-card>
+            <span class="text-gray-900"><%= card[:brand] %> ending <%= card[:last4] %></span>
+            <button type="button" class="text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-action="click->email-pack#useAnother">Use another card</button>
+          </div>
+        <% end %>
+        <div class="<%= 'hidden' if card %>" data-email-pack-target="fresh">
+          <div class="text-sm font-medium text-gray-700 mb-1.5">Card</div>
+          <div class="rounded-lg border border-gray-300 bg-white px-3 py-3" data-email-pack-target="card"></div>
+          <p class="text-xs text-gray-500 mt-1.5">Kept for the next pack. You can remove it in Billing.</p>
+        </div>
+        <p class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800" data-email-pack-target="error" role="alert"></p>
+      <% end %>
+
+      <%# Tim, 2026-12-06: only for an organization that keeps buying, and only here. %>
+      <% if FollowerEmailBlock.keeps_buying?(organization) %>
+        <p class="text-xs text-gray-600" data-keeps-buying>
+          You buy emails often. On Pro, <%= number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH) %> emails per month are included, and <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> more are <%= dollars.(FollowerEmailBlock::PRO_PRICE_CENTS) %>.
+          <%= link_to "See Pro", section_manage_organization_path(organization, section: "billing"), class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
+        </p>
+      <% end %>
+
+      <p class="text-xs text-gray-500" data-pack-terms>
+        Emails you buy never expire.<%= " A receipt is emailed to you." if by_card %>
+        A pack can't be refunded once any of its emails are used.
+      </p>
+    </div>
+  <% end %>
+<% end %>
+<%
+  footer = capture do %>
+  <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+  <%= render "shared/button", text: (mode == "bill" ? "Add #{number_with_delimiter(chosen * FollowerEmailBlock::EMAILS)} emails" : "Pay #{dollars.(chosen * price_cents)}"),
+        variant: "primary", size: "medium", type: :submit, form_id: form_id, data: { email_pack_target: "pay" } %>
+<% end %>
+<div data-controller="email-pack"
+     data-email-pack-mode-value="<%= mode %>"
+     data-email-pack-publishable-key-value="<%= stripe_publishable_key.to_s if by_card %>"
+     data-email-pack-intent-url-value="<%= manage_email_pack_intent_path %>"
+     data-email-pack-done-url-value="<%= manage_email_pack_done_path %>"
+     data-buy-emails="<%= mode %>">
+  <%= render "manage/mailing_lists/modal", id: id, title: "Buy emails", open: local_assigns[:open], body: body, footer: footer %>
+</div>

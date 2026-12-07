@@ -11,6 +11,7 @@
 #     the section's way in, or by already having its own things there. On
 #     the Producer plan the way in names Pro and opens what Pro adds;
 #   - a section with neither sits under "More tools" and says what it is.
+#   - Newsletters has no way in: it is open in full on every plan (OPEN_TO_ALL).
 #
 # This is the one place that says where each section stands for an
 # organization, what reaches it from others, and the words each section's
@@ -31,13 +32,6 @@ class OpenSections
       empty_body: "When an organization on CocoScout sends you a contract and sells your tickets, each date and its sales will be listed here, with the comps you can issue.",
       title: "Want to sell tickets of your own?",
       body: "With Pro you get your own box office: a ticket page and checkout, for 50¢ per paid ticket, and you work the door with your phone."
-    },
-    mailing_lists: {
-      intro: "When another organization sells tickets for your shows, buyers can choose to follow you. Those followers appear here.",
-      empty_title: "Nobody has shared followers with you yet",
-      empty_body: "When an organization on CocoScout sells your tickets under a contract, the buyers who choose to follow you will be listed here, and you can download them.",
-      title: "Want to start a mailing list of your own?",
-      body: "With Pro these followers join a mailing list of your own. Email them in your own look, and see the tickets each email sold."
     },
     contracts: {
       intro: "The contracts other organizations write with you appear here, to read and sign.",
@@ -72,7 +66,7 @@ class OpenSections
   # services) are tools inside free sections and go by the plan alone.
   SECTIONS = %i[ticketing mailing_lists staffing money contracts reports].freeze
 
-  SIDE_LIST_NAMES = { ticketing: "Ticketing", mailing_lists: "Mailing lists", staffing: "Staffing", money: "Money",
+  SIDE_LIST_NAMES = { ticketing: "Ticketing", mailing_lists: "Newsletters", staffing: "Staffing", money: "Money",
                       contracts: "Contracts", reports: "Reports" }.freeze
 
   # The way into a section's full version: the words on the button a Pro
@@ -88,7 +82,6 @@ class OpenSections
   # is there from others), the line alone for what is on every plan.
   START = {
     ticketing: { action: "Sell tickets of your own", cost: "50¢ per paid ticket. Comps cost nothing." },
-    mailing_lists: { action: "Start a mailing list of your own", cost: "Included in Pro." },
     staffing: { action: "Schedule and pay staff of your own", cost: "$5 per staff member per month, only in the months they work." },
     money: { action: "Keep books of your own and pay your people", cost: "$3 per performer per month, only in the months you pay them." },
     contracts: { action: "Write contracts of your own", cost: "Included in Pro." },
@@ -96,12 +89,13 @@ class OpenSections
   }.freeze
 
   # The words of a section's way in: { action:, cost: }.
-  def self.way_in(feature)
-    words = START.fetch(feature.to_sym)
-    return words unless feature.to_sym == :mailing_lists
+  def self.way_in(feature) = START.fetch(feature.to_sym)
 
-    words.merge(cost: "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails per month are included in Pro.")
-  end
+  # Sections with no way in: the whole section is open to every
+  # organization, on every plan, from the first visit. Newsletters is one
+  # (its step 3; Tim, 2026-12-06: the plan changes only the price of an
+  # email). It still sits in the side list's main part by use (in_main_list?).
+  OPEN_TO_ALL = %i[mailing_lists].freeze
 
   # The page the side list opens for a section.
   def self.front_path(feature)
@@ -157,6 +151,7 @@ class OpenSections
     feature = feature.to_sym
     return false unless organization.feature_available?(feature)
     return true unless SECTIONS.include?(feature)
+    return true if OPEN_TO_ALL.include?(feature)
     return true if organization.started_sections.include?(feature.to_s)
     # Reports is about Money and Ticketing: it opens with either.
     return true if feature == :reports && (started?(organization, :money) || started?(organization, :ticketing))
@@ -194,12 +189,13 @@ class OpenSections
     when :staffing
       organization.organization_staff_members.exists? || organization.shifts.exists? || organization.house_roles.exists?
     when :mailing_lists
-      # Followers a shared list brought (SharedFollowers.sync!) aren't its
-      # own doing: an email, a segment, a list it made, or a follower from
-      # anywhere else is.
+      # Followers a shared list brought (SharedFollowers.sync!), or who
+      # followed from the ticket page a contract gave it (TicketPageFollow),
+      # aren't its own doing in this section: an email, a segment, a list it
+      # made, or a follower from anywhere else is.
       organization.follower_emails.exists? || organization.segments.exists? ||
         organization.mailing_lists.where(kind: "group", source_list_id: nil).exists? ||
-        FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: "shared").exists?
+        FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: %w[shared page]).exists?
     when :money
       organization.payout_batches.exists? || organization.bills.exists? || organization.invoices.exists? ||
         organization.money_records.exists? || organization.payout_schemes.exists? ||
@@ -217,8 +213,12 @@ class OpenSections
     return false unless organization
 
     case feature.to_sym
-    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any?
-    when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists?
+    # Dates another organization sells, or the ticket page a connected
+    # contract gives it (ContractTicketPage).
+    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any? || ContractTicketPage.tickets?(organization)
+    # A list another organization keeps for it, or people who followed from
+    # its ticket page.
+    when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists? || SharedFollowers.page_followers?(organization)
     when :contracts then contracts_with(organization).exists?
     # A contract still out for signature pays nothing yet.
     when :money then contracts_with(organization).where.not(status: "draft").exists?
@@ -259,7 +259,22 @@ class OpenSections
   # uses it, or something has reached it from others. Everything else sits
   # under "More tools" (Tim, 2026-11-30), on Pro as well (2026-12-04).
   def self.in_main_list?(organization, feature)
+    return in_use?(organization, feature) if OPEN_TO_ALL.include?(feature.to_sym)
+
     state(organization, feature) != :nothing
+  end
+
+  # A section that is open to all: does this organization use it yet? Its
+  # own things there (remembered once true), or what reached it from others.
+  def self.in_use?(organization, feature)
+    return false unless organization
+    return true if organization.started_sections.include?(feature.to_s)
+
+    if own_things?(organization, feature)
+      remember!(organization, feature.to_sym)
+      return true
+    end
+    from_others?(organization, feature)
   end
 
   # The words for a section's page and callout. A section with no entry of
@@ -269,8 +284,8 @@ class OpenSections
     details = Manage::PaidFeatureGate::FEATURE_DETAILS[feature.to_sym] || {}
     name = details[:name] || feature.to_s.humanize
     # The name the side list uses, so a section's own page and its
-    # read-only line say "Money" and "Mailing lists" under those links, not
-    # the upgrade modal's "Money & Payments" and "Mailing Lists".
+    # read-only line say "Money" and "Newsletters" under those links, not
+    # the upgrade modal's "Money & Payments".
     name = SIDE_LIST_NAMES.fetch(feature.to_sym, name)
     defaults = { intro: details[:subhead], title: "Want #{name}?", body: details[:outcome] }
     defaults.merge(COPY[feature.to_sym] || {}).merge(name: name)

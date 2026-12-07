@@ -1,0 +1,65 @@
+<% content_for :title, "Welcome email" %>
+<%# Newsletters → Welcome email (Manage::WelcomeEmailsController): the
+    switch, who is sent it and what it uses, and the email itself in the
+    composer. It saves as it is typed; there is no audience and no Send. %>
+<%
+  organization = Current.organization
+  on = organization.welcome_email_on?
+  state_line = case @state
+  when :off then "It is off, so no new follower is sent it."
+  when :unwritten then "It is on, and nothing is sent until the email below has a subject and something in it."
+  when :details then "It is on, and nothing is sent until you have set where replies go and your mailing address."
+  when :paused then "Your emails to followers are paused, so nothing is sent."
+  when :none_left then "You have no emails left, so new followers aren't being sent it."
+  else "It is on. Each new follower is sent it once, a moment after joining."
+  end
+  actions = capture do %>
+  <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+  <%= render "shared/button", text: "Send a test", variant: "secondary", size: "medium", type: :button,
+        data: { controller: "modal", action: "click->email-composer#saveNow click->modal#open", modal_id: "welcome-test-modal" } %>
+<% end %>
+
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Welcome email" %>
+
+  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-welcome-switch="<%= on ? 'on' : 'off' %>" data-welcome-state="<%= @state %>">
+    <%= render "shared/section_heading", title: "Send it to each new follower", intro: state_line do %>
+      <%= form_with url: manage_welcome_email_switch_path, method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+        <%= render "shared/toggle_switch", name: "on", id: "welcome_email_on", checked: on, hidden_false: true,
+              aria_label: "Send it to each new follower", data: { action: "change->auto-submit#submit" } %>
+      <% end %>
+    <% end %>
+    <div class="px-6 py-4 text-sm text-gray-600 space-y-2">
+      <p>It goes to people who join by themselves, through <%= @ways.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>. People you add by hand, paste, upload, or bring in from Contacts aren't sent it, and neither are people another organization shares with you.</p>
+      <p>Each one uses one of your emails (<%= @allowance.left_words %>). It never buys more by itself: when you have none left, new followers aren't sent it.</p>
+      <% if @state == :details %>
+        <p><%= link_to "Set where replies go and your mailing address", manage_mailing_list_settings_path(section: "look"), class: "text-pink-600 hover:text-pink-700 underline" %></p>
+      <% end %>
+      <% if @sent_count.positive? %>
+        <p data-welcome-sent>Sent to <%= pluralize(number_with_delimiter(@sent_count), "new follower") %> so far<%= ", and #{number_with_delimiter(@opened_count)} opened it" if @opened_count.positive? %>.</p>
+      <% end %>
+    </div>
+  </section>
+
+  <%= render "manage/follower_emails/composer", email: @email,
+        save_url: manage_welcome_email_path, preview_url: manage_welcome_email_preview_path, image_url: manage_welcome_email_images_path,
+        choices: { shows: @show_choices, courses: @courses, lists: @lists, images: @images },
+        to: nil, actions: actions,
+        followers: @preview_followers.map { |follower| [ follower.display_name, follower.id, follower.first_name.to_s ] },
+        from_name: "#{organization.name} via CocoScout" %>
+</div>
+
+<%# A test: up to five addresses, always the email as it is now. %>
+<%= render "manage/mailing_lists/modal", id: "welcome-test-modal", title: "Send a test",
+      body: capture {
+        form_with(url: manage_welcome_email_test_path, method: :post, id: "welcome-test-form", data: { turbo: false }) do
+          concat tag.label("Send it to", for: "welcome_test_addresses", class: "block text-sm font-medium text-gray-700 mb-1.5")
+          concat text_area_tag(:addresses, Current.user.email_address, id: "welcome_test_addresses", rows: 2, class: follower_input_class)
+          concat tag.p("Up to #{Manage::FollowerEmailsController::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the email as it is now, with a line saying it's a test. A test uses none of your emails.", class: "text-xs text-gray-500 mt-1.5")
+        end
+      },
+      footer: capture {
+        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Send the test", variant: "primary", size: "medium", type: :submit, form_id: "welcome-test-form")
+      } %>

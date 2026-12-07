@@ -1,0 +1,22 @@
+<%# Clicks, link by link (FollowerEmailReport). Local: report. NOTE: keep ERB tags out of this comment. %>
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-links>
+  <%= render "shared/section_heading", title: "Clicks by link", intro: "How many readers followed each link in it" %>
+  <% if report.links.any? %>
+    <% most = [ report.links.map(&:last).max.to_i, 1 ].max %>
+    <div class="divide-y divide-gray-100">
+      <% report.links.each do |link, readers| %>
+        <div class="px-6 py-3 text-sm">
+          <div class="flex items-center gap-3">
+            <span class="min-w-0 flex-1 truncate text-gray-900" title="<%= link.url %>"><%= link.url.sub(%r{\Ahttps?://(www\.)?}, "").sub(/[?&]utm_[^#]*/, "") %></span>
+            <span class="tabular-nums font-semibold text-gray-900"><%= pluralize(number_with_delimiter(readers), "reader") %></span>
+          </div>
+          <div class="mt-1.5 h-1.5 rounded-full bg-gray-100" aria-hidden="true"><div class="h-1.5 rounded-full bg-pink-500" style="width: <%= (readers * 100.0 / most).round %>%"></div></div>
+          <% if link.clicks_count > readers %><div class="text-xs text-gray-500 mt-1"><%= pluralize(number_with_delimiter(link.clicks_count), "click") %> in all</div><% end %>
+        </div>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "No links counted",
+          body: "Links are counted in emails sent from December 2026 on. One sent before then shows its sales only." %></div>
+  <% end %>
+</section>

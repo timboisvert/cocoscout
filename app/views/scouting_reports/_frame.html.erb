@@ -1,0 +1,14 @@
+<%# Every page of The Scouting Report on the website: the marketing header
+    and footer around the page. In the app a page sits in the app's own
+    frame instead, with neither (the app doesn't carry the marketing site). %>
+<% if turbo_native_app? %>
+  <%= yield %>
+<% else %>
+  <div class="min-h-screen bg-[#f9f9f7]">
+    <%= render "shared/marketing/header" %>
+    <main class="flex flex-col min-w-full">
+      <%= yield %>
+    </main>
+    <%= render "shared/marketing/footer" %>
+  </div>
+<% end %>

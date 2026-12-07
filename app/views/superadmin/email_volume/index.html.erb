@@ -14,6 +14,14 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ], [ "Finances", finances_path ] ], text: "Email", links: [] } %>
   <%= render "superadmin/finances/tabs", current: :email %>
+  <% waiting = FollowerEmail.waiting_for_a_look.count %>
+  <% paused = Organization.where.not(newsletters_paused_at: nil).count %>
+  <% if waiting.positive? || paused.positive? %>
+    <p class="mt-4 text-sm text-gray-800" data-newsletters-link>
+      <%= [ (pluralize(waiting, "newsletter") + " #{waiting == 1 ? 'is' : 'are'} waiting for a look" if waiting.positive?), ("sending is paused for #{pluralize(paused, 'organization')}" if paused.positive?) ].compact.to_sentence.upcase_first %>.
+      <%= link_to "Open Newsletters", newsletters_waiting_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
+    </p>
+  <% end %>
 
   <p class="mt-4 text-sm text-gray-600 max-w-3xl">
     Every email CocoScout sends is counted as it goes out: sign-in, tickets, contracts, and email to followers. This page sets that against
@@ -52,18 +60,18 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4" data-mail-paid>
       <div class="text-xs text-gray-500 uppercase tracking-wider">Paid for, not sent yet</div>
       <div class="text-xl font-semibold text-gray-900 mt-1 tabular-nums"><%= number.call(v.paid_unused) %></div>
-      <div class="text-xs text-gray-600 mt-0.5">Extra follower emails organizations bought and still hold. They can send them in any month.</div>
+      <div class="text-xs text-gray-600 mt-0.5">Emails for Newsletters organizations bought and still hold. They can send them in any month.</div>
     </div>
   </div>
 
   <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
     <div class="lg:col-span-2 bg-white border border-gray-200 rounded-lg overflow-hidden" data-blocks>
-      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Extra follower emails bought",
-            intro: "#{pluralize(@blocks_this_month.count, 'block')} this month, #{number_to_currency(@blocks_this_month.sum(:price_cents) / 100.0)}. Each is 1,000 emails for $3, on the organization's next bill." %>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Emails for Newsletters bought",
+            intro: "#{pluralize(@blocks_this_month.count, 'pack')} this month, #{number_to_currency(@blocks_this_month.sum(:price_cents) / 100.0)}. 1,000 emails are $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} on Pro, on the next bill, and $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} on Producer, by card. A pack can be given back while none of it is used." %>
       <% if @blocks.any? %>
         <table class="min-w-full text-sm">
           <thead class="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-            <tr><th class="px-4 py-2">Organization</th><th class="px-4 py-2">Bought</th><th class="px-4 py-2">By</th><th class="px-4 py-2 text-right">Emails</th><th class="px-4 py-2 text-right">Price</th></tr>
+            <tr><th class="px-4 py-2">Organization</th><th class="px-4 py-2">Bought</th><th class="px-4 py-2">By</th><th class="px-4 py-2 text-right">Emails</th><th class="px-4 py-2 text-right">Price</th><th class="px-4 py-2">Paid</th><th class="px-4 py-2"></th></tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             <% @blocks.each do |block| %>
@@ -73,12 +81,27 @@
                 <td class="px-4 py-2 text-gray-700"><%= block.bought_by&.person&.name || block.bought_by&.email_address || "Someone no longer here" %></td>
                 <td class="px-4 py-2 text-right tabular-nums text-gray-700"><%= number.call(block.emails) %></td>
                 <td class="px-4 py-2 text-right tabular-nums text-gray-700"><%= number_to_currency(block.price_cents / 100.0) %></td>
+                <td class="px-4 py-2 text-gray-700"><%= block.card? ? "By card" : "On the bill" %></td>
+                <td class="px-4 py-2 text-right">
+                  <% if block.refunded? %>
+                    <span class="text-xs text-gray-500">Given back <%= block.refunded_at.strftime("%b %-d") %></span>
+                  <% elsif block.untouched? %>
+                    <%= render "shared/button", text: "Give back", variant: "secondary", size: "small", type: :button,
+                          data: { controller: "modal", action: "click->modal#open", modal_id: "give-back-#{block.id}" } %>
+                  <% end %>
+                </td>
               </tr>
             <% end %>
           </tbody>
         </table>
       <% else %>
-        <p class="px-4 py-6 text-sm text-gray-600">Nobody has bought extra emails yet.</p>
+        <p class="px-4 py-6 text-sm text-gray-600">Nobody has bought emails yet.</p>
+      <% end %>
+      <% @blocks.each do |block| %>
+        <% next if block.refunded? || !block.untouched? %>
+        <%= render "shared/confirm_modal", id: "give-back-#{block.id}", title: "Give this pack back?",
+              message: "#{ERB::Util.html_escape(block.organization.name)} loses these #{number.call(block.emails)} emails. #{block.card? ? "#{number_to_currency(block.price_cents / 100.0)} goes back to the card that paid." : "The #{number_to_currency(block.price_cents / 100.0)} leaves its next bill."}",
+              confirm_text: "Give it back", url: finances_email_pack_give_back_path(block), method: :post %>
       <% end %>
     </div>
 

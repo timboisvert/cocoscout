@@ -1,0 +1,43 @@
+<%# "Show dates under contract with other organizations": the switch, and a
+    tick for each show so one can be left off without hiding the rest
+    (ContractTicketPage). A course under contract is one of them, and the
+    words then name courses too. Inside the form of "Your ticket page" and of a box
+    office's Landing page settings; read by
+    Manage::TicketPagesController.contract_dates_attributes.
+    Locals: profile, choices (ContractTicketPage.choices). %>
+<%
+  check_class = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  courses, shows = choices.partition(&:course)
+  what = if courses.any? && shows.any? then "dates and courses"
+  elsif courses.any? then "courses"
+  else "dates"
+  end
+  explains = if courses.any? && shows.any? then "Each one says who sells it or takes its registrations, and its button opens that organization's page for it."
+  elsif courses.any? then "Each one says who takes its registrations, and its button opens that organization's sign-up page."
+  else "Each one says who sells it, and its button opens that organization's page for the date."
+  end
+%>
+<fieldset data-contract-dates>
+  <div class="flex items-start gap-3">
+    <%= render "shared/toggle_switch", name: "contract_dates", checked: profile.contract_dates, hidden_false: true, id: "contract_dates",
+          aria_label: "Show #{what} under contract with other organizations" %>
+    <label for="contract_dates" class="min-w-0 cursor-pointer">
+      <span class="block text-sm font-medium text-gray-900">Show <%= what %> under contract with other organizations</span>
+      <span class="block text-xs text-gray-600 mt-0.5"><%= explains %></span>
+    </label>
+  </div>
+  <% if choices.any? %>
+    <ul class="mt-3 ml-14 space-y-2">
+      <% choices.each do |choice| %>
+        <li>
+          <%= hidden_field_tag "listed_contract_ids[]", choice.contract.id, id: nil %>
+          <label class="flex items-center gap-3 cursor-pointer">
+            <%= check_box_tag "shown_contract_ids[]", choice.contract.id, choice.shown, id: "shown_contract_#{choice.contract.id}", class: check_class %>
+            <span class="text-sm text-gray-900"><%= choice.name %>, <%= choice.course ? "registration with" : "sold by" %> <%= choice.seller.name %></span>
+            <% unless choice.shown %><span class="text-xs text-gray-500">Left off your page</span><% end %>
+          </label>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</fieldset>

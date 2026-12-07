@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 module Manage
-  # Mailing lists (Pro, V1.1; Tim 2026-10-23): the module's home (lists,
-  # segments, emails) and one list's page (its followers, where it collects,
-  # and its actions). A list for a contractor is shared with the people on
+  # Newsletters (V1.1; Tim 2026-10-23; on every plan from its step 3, Tim
+  # 2026-12-06): the section's home (lists, segments, emails) and one list's
+  # page (its followers, where it collects, and its actions). A list for a contractor is shared with the people on
   # that contractor's contracts (SharedFollowers; Tim, 2026-11-17).
   class MailingListsController < ManageController
-    before_action :set_list, only: %i[show update update_productions update_contractor archive unarchive export]
+    before_action :set_list, only: %i[show update update_words update_productions update_contractor archive unarchive export]
 
     PER_PAGE = 50
 
@@ -25,9 +25,16 @@ module Manage
                                .where(id: MailingListMembership.where(mailing_list_id: @lists.map(&:id)).select(:follower_id)).count
       @segments = Current.organization.segments.order(:name).to_a
       @drafts = Current.organization.follower_emails.drafts.limit(10).to_a
+      @scheduled = Current.organization.follower_emails.scheduled.limit(20).to_a
       @sent = Current.organization.follower_emails.sent_or_sending.limit(20).to_a
       @sales = sales_by_email(@sent)
+      @costs = EmailCost.for_emails(Current.organization, @sent)
       @allowance = FollowerEmailAllowance.new(Current.organization)
+      # The lists other organizations keep for this one (SharedFollowers):
+      # their boxes are on the page the card under Lists opens.
+      @shared_lists = SharedFollowers.lists_for_organization(Current.organization).to_a
+      # "Worth an email": up to three reasons to write today (step 8).
+      @suggestions = NewsletterSuggestions.for(Current.organization)
     end
 
     def show
@@ -41,7 +48,13 @@ module Manage
       else scope.where(status: "subscribed")
       end
       scope = scope.where(id: FollowerSource.where(kind: @source).select(:follower_id)) if @source
-      scope = scope.where("followers.email ILIKE :q OR followers.name ILIKE :q", q: "%#{Follower.sanitize_sql_like(@q)}%") if @q.present?
+      # By name, or by address for the organization's own followers: an
+      # address that is partly hidden can't be searched for.
+      if @q.present?
+        scope = scope.where("followers.name ILIKE :q OR (followers.email ILIKE :q AND followers.id NOT IN (:hidden))",
+                            q: "%#{Follower.sanitize_sql_like(@q)}%", hidden: Follower.through_others_only.select(:id))
+      end
+      @left_out = @list.followers.through_others_only.count
       @order = params[:order] == "oldest" ? "oldest" : "newest"
       scope = scope.order(mailing_list_memberships: { created_at: @order == "oldest" ? :asc : :desc })
       @page = [ params[:page].to_i, 1 ].max
@@ -69,11 +82,37 @@ module Manage
     def update
       attrs = params.require(:mailing_list).permit(:name, :checkout_words)
       attrs.delete(:name) if @list.main? # the main list keeps the organization's name
+      # A contractor's box: its words are either side's to change, so the
+      # change is recorded and the contractor's side notified.
+      if @list.for_contractor? && attrs.key?(:checkout_words)
+        words = attrs.delete(:checkout_words)
+        problem = ContractMailingLists.words_problem(words)
+        return redirect_to(manage_mailing_list_path(@list), alert: problem) if problem
+
+        ContractMailingLists.change_words!(@list, words, by: Current.user, organization: Current.organization)
+      end
       if @list.update(attrs)
         redirect_to manage_mailing_list_path(@list), notice: "Saved."
       else
         redirect_to manage_mailing_list_path(@list), alert: @list.errors.full_messages.to_sentence
       end
+    end
+
+    # The words on a contractor's checkout box, from the "Change text"
+    # window (a production's Checkout boxes). Blank, or "Use the usual
+    # words", goes back to the usual ones.
+    def update_words
+      back = url_from(params[:return_to].to_s.start_with?("/") ? "#{request.base_url}#{params[:return_to]}" : nil) || manage_mailing_list_path(@list)
+      return redirect_to(back, alert: "Only a contractor's box is changed here.") unless @list.for_contractor?
+
+      words = params[:usual].present? ? "" : params[:words].to_s
+      problem = ContractMailingLists.words_problem(words)
+      return redirect_to(back, alert: problem) if problem
+
+      before = @list.box_words
+      ContractMailingLists.change_words!(@list, words, by: Current.user, organization: Current.organization)
+      after = @list.reload.box_words
+      redirect_to back, notice: after == before ? "The box still says \"#{after}\"." : "The box now says \"#{after}\". #{@list.contractor_display_name} is notified."
     end
 
     # Which productions' checkout offers this list's box.
@@ -129,6 +168,10 @@ module Manage
     def add_person
       person = Current.organization.people.find(params[:person_id])
       list = Current.organization.mailing_lists.active.find(params[:mailing_list_id])
+      unless params[:permission] == "1"
+        return redirect_back(fallback_location: manage_mailing_list_path(list), alert: "Confirm #{person.name} signed up to hear from you before adding them.")
+      end
+
       follower = Follower.for!(Current.organization, person.email, name: person.name)
       if follower.subscribed? || follower.status == "unsubscribed"
         list.mailing_list_memberships.find_or_create_by!(follower: follower)

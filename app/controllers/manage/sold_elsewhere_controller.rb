@@ -11,7 +11,11 @@ module Manage
   class SoldElsewhereController < Manage::ManageController
     def index
       @productions = TicketingDashboard.new(Current.organization).sold_elsewhere_productions
-      return redirect_to(manage_path) if @productions.empty?
+      # Its ticket page for dates under contract (ContractTicketPage), which
+      # it has even when those dates are sold somewhere other than CocoScout.
+      # A course under contract is on that page too, and brings nobody here.
+      @ticket_page = ContractTicketPage.tickets?(Current.organization) && !ContractTicketPage.profile!(Current.organization).enabled?
+      return redirect_to(manage_path) if @productions.empty? && !@ticket_page
 
       # Inside the full section, or the section's own page until it is started.
       @started = OpenSections.started?(Current.organization, :ticketing)

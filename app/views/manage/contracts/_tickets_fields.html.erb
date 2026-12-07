@@ -5,18 +5,21 @@
   supplies the surrounding <form> and its buttons.
 
   On CocoScout: ticket tiers (add, edit, reorder), discount codes, whether
-  sales open when the contract takes effect, and whether the people on the
-  contract see how tickets are selling. Sold somewhere else, or by the
-  contractor: one link. No tickets: nothing.
+  sales open when the contract takes effect, and whether checkout offers the
+  contractor's mailing list. The people on the contract always see how
+  tickets are selling, so that is a line here, not a question. Sold somewhere
+  else, or by the contractor: one link. No tickets: nothing.
 
   Sends tickets_answer, elsewhere_url, contractor_url, open_sales,
-  shares_ticket_sales, and the hidden "ticketing" JSON (tiers and discounts).
+  offers_mailing_list, and the hidden "ticketing" JSON
+  (tiers and discounts).
 
   Locals:
     contract            - the Contract
     tickets             - a ContractTicketsAnswer (stored, suggested, or just sent)
     offered             - the answers this organization can give
-    shares_ticket_sales - whether the contract's people see sales
+    offers_mailing_list - whether checkout offers the contractor's mailing list
+                          (ContractMailingLists; on to start)
     tiers_required      - the organization requires tickets to be entered
     comps_words         - the box office's comp rule for people on a contract
     problem             - optional: why the step couldn't continue
@@ -77,14 +80,38 @@
                   data-without-tiers="These nights have no tickets yet, so sales open from Ticketing once they do."></span>
           </label>
         </div>
-        <div class="flex items-start gap-3">
-          <%= render "shared/toggle_switch", name: "shares_ticket_sales", checked: shares_ticket_sales, hidden_false: true, id: "tickets_shares_sales",
-                aria_label: "Let the people on this contract see how tickets are selling" %>
-          <label for="tickets_shares_sales" class="min-w-0 cursor-pointer">
-            <span class="block text-sm font-medium text-gray-900">Let the people on this contract see how tickets are selling</span>
-            <span class="block text-xs text-gray-600 mt-0.5">
-              <%= people.any? ? "#{people.to_sentence} #{people.one? ? 'sees' : 'see'}" : "The people on the contract see" %> ticket sales and who's coming for these nights, on My Contracts.
-            </span>
+        <%# Ticket sales always go to the people on the contract (Tim,
+            2026-12-06: "Don't allow us to not enable that on a contract"):
+            a line, not a switch. %>
+        <p class="text-sm text-gray-700" data-contract-sees-sales>
+          <%= people.any? ? "#{people.to_sentence} #{people.one? ? 'sees' : 'see'}" : "The people on this contract see" %> how tickets are selling and who's coming for these nights.
+        </p>
+        <%# The contractor's mailing list at checkout (Newsletters, step 1): on
+            to start. While this organization's checkout shows no boxes at
+            all the switch is greyed, keeps its answer, and says why. %>
+        <% offers_list = local_assigns.fetch(:offers_mailing_list, contract.offers_mailing_list) %>
+        <% boxes_shown = FollowCheckout.shown?(contract.organization) %>
+        <div class="flex items-start gap-3" data-contract-mailing-list>
+          <% if boxes_shown %>
+            <%= render "shared/toggle_switch", name: "offers_mailing_list", checked: offers_list, hidden_false: true, id: "tickets_offers_mailing_list",
+                  aria_label: "Offer #{possessive(contractor)} mailing list at checkout" %>
+          <% else %>
+            <%= hidden_field_tag "offers_mailing_list", offers_list ? "1" : "0", id: nil %>
+            <%= render "shared/toggle_switch", checked: false, disabled: true, id: "tickets_offers_mailing_list",
+                  aria_label: "Offer #{possessive(contractor)} mailing list at checkout" %>
+          <% end %>
+          <label for="tickets_offers_mailing_list" class="min-w-0 <%= boxes_shown ? 'cursor-pointer' : '' %>">
+            <span class="block text-sm font-medium text-gray-900">Offer <%= possessive(contractor) %> mailing list at checkout</span>
+            <% if boxes_shown %>
+              <span class="block text-xs text-gray-600 mt-0.5">
+                Buyers can tick "<%= ContractMailingLists.box_words_for(contract) %>". You and <%= contractor %> can both email the people who tick it.
+              </span>
+            <% else %>
+              <span class="block text-xs text-amber-700 mt-0.5">
+                Your checkout doesn't show mailing list boxes at the moment.
+                <%= link_to "Switch them on in Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %> to offer this one.
+              </span>
+            <% end %>
           </label>
         </div>
         <p class="text-xs text-gray-600">

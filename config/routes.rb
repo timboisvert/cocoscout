@@ -21,10 +21,35 @@ Rails.application.routes.draw do
   post    "/forms/:token", to: "website_form_posts#create", as: "website_form_post"
   match   "/forms/:token", to: "website_form_posts#preflight", via: :options
 
+  # A newsletter's own counters (FollowerEmailTracking): its one-pixel
+  # picture, and each of its links on the way to where it goes.
+  get  "/e/o/:token",       to: "email_tracking#open",  as: "email_open"
+  get  "/e/c/:token/:link", to: "email_tracking#click", as: "email_click"
+
   # The unsubscribe link on every email to followers.
   get  "/followers/unsubscribe/:token",             to: "follower_unsubscribes#show",        as: "follower_unsubscribe"
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
+  # Following from an organization's ticket page: the link in the one email
+  # that confirms the address (TicketPageFollow).
+  get  "/followers/confirm/:token",                 to: "ticket_page_follows#show",          as: "follow_confirm"
+  # A list's own sign-up page (FollowerSignup): the address behind an
+  # organization's QR code, the link for its profile, and the form on its
+  # own website. An address goes in, and the link in one email confirms it.
+  get  "/follow/:key",                              to: "follower_signups#show",             as: "follow_signup"
+  post "/follow/:key",                              to: "follower_signups#create"
+  get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
+
+  # The Scouting Report, CocoScout's own newsletter (newsletters plan, step
+  # 5), on the website: every sent issue, the link at an issue's foot that
+  # stops it (mail apps' one-click unsubscribe posts there), and the link
+  # that opens a feature inside the reader's own organization.
+  get  "/scouting-report",                     to: "scouting_reports#index",   as: "scouting_report"
+  get  "/scouting-report/stop/:token",         to: "scouting_reports#stop",    as: "scouting_report_stop", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token",         to: "scouting_reports#stopped", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token/back-on", to: "scouting_reports#back_on", as: "scouting_report_back_on", constraints: { token: %r{[^/]+} }
+  get  "/scouting-report/open/:feature",       to: "scouting_reports#open",    as: "scouting_report_open"
+  get  "/scouting-report/:issue",              to: "scouting_reports#show",    as: "scouting_report_issue"
 
   # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
   # use CocoScout through the API's own endpoints (Mcp::ServerController).
@@ -479,6 +504,28 @@ Rails.application.routes.draw do
     # extra follower emails organizations have bought (MailVolume).
     get    "/finances/email",          to: "superadmin/email_volume#index", as: "finances_email"
     patch  "/finances/email",          to: "superadmin/email_volume#update"
+    post   "/finances/email/packs/:id/give-back", to: "superadmin/email_volume#give_back", as: "finances_email_pack_give_back"
+    # Newsletters: emails waiting for a look, and organizations whose
+    # sending paused itself (NewsletterGuards).
+    get    "/newsletters",                 to: "superadmin/newsletters#index",     as: "newsletters_waiting"
+    post   "/newsletters/:id/let-send",    to: "superadmin/newsletters#let_send",  as: "newsletter_let_send"
+    post   "/newsletters/:id/send-back",   to: "superadmin/newsletters#send_back", as: "newsletter_send_back"
+    post   "/newsletters/resume/:organization_id", to: "superadmin/newsletters#resume", as: "newsletter_resume"
+    # The Scouting Report: CocoScout's own newsletter to the people who run
+    # organizations (newsletters plan, step 5). Written with the composer.
+    get    "/scouting-report",                 to: "superadmin/scouting_reports#index",      as: "superadmin_scouting_reports"
+    post   "/scouting-report",                 to: "superadmin/scouting_reports#create"
+    patch  "/scouting-report/address",         to: "superadmin/scouting_reports#address",    as: "superadmin_scouting_report_address"
+    get    "/scouting-report/:id",             to: "superadmin/scouting_reports#show",       as: "superadmin_scouting_report",            constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/edit",        to: "superadmin/scouting_reports#edit",       as: "edit_superadmin_scouting_report",       constraints: { id: /\d+/ }
+    patch  "/scouting-report/:id",             to: "superadmin/scouting_reports#update",     constraints: { id: /\d+/ }
+    delete "/scouting-report/:id",             to: "superadmin/scouting_reports#destroy",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/images",      to: "superadmin/scouting_reports#image",      as: "superadmin_scouting_report_images",     constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/preview",     to: "superadmin/scouting_reports#preview",    as: "superadmin_scouting_report_preview",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/test",        to: "superadmin/scouting_reports#test",       as: "superadmin_scouting_report_test",       constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -582,6 +629,8 @@ Rails.application.routes.draw do
     get  "my-pass/:token",             to: "ticket_pass_holdings#show",  as: "pass_holding"
     post "my-pass/:token/use",         to: "ticket_pass_holdings#use",   as: "pass_holding_use"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
+    # The Follow box on an organization's ticket page (TicketPageFollow).
+    post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # A pass: several shows sold together (TicketPass).
     get  ":org/passes/:pass",          to: "ticket_passes#show",      as: "pass"
     post ":org/passes/:pass/checkout", to: "ticket_passes#checkout",  as: "pass_checkout"
@@ -1655,6 +1704,8 @@ Rails.application.routes.draw do
     get    "ticketing/productions/:production_id", to: "production_ticketings#show",     as: "production_ticketing"
     get    "ticketing/productions/:production_id/settings(/:section)", to: "production_ticketings#edit", as: "edit_production_ticketing"
     patch  "ticketing/productions/:production_id/settings/:section", to: "production_ticketings#update", as: "update_production_ticketing"
+    # A contractor's box on a production's checkout: the seller's switch, with no amendment (ContractMailingLists).
+    patch  "ticketing/productions/:production_id/boxes/:list_id", to: "production_ticketings#offer_box", as: "production_ticketing_box"
     post   "ticketing/productions/:production_id/codes", to: "production_ticketings#create_code", as: "production_ticketing_codes"
     get    "ticketing/productions/:production_id/codes/export", to: "production_ticketings#export_codes", as: "production_ticketing_codes_export"
     post   "ticketing/productions/:production_id/codes/import", to: "production_ticketings#import_codes", as: "production_ticketing_codes_import"
@@ -1674,12 +1725,10 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#index",   as: "ticket_listing_visibility"
     post   "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#create"
     post   "ticketing/shows/:id/visibility/invite",  to: "ticket_sales_viewers#invite",  as: "ticket_listing_visibility_invite"
-    patch  "ticketing/shows/:id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "ticket_listing_visibility_contract"
     delete "ticketing/shows/:id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "ticket_listing_visibility_viewer"
     get    "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#index",  as: "production_ticketing_visibility"
     post   "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#create"
     post   "ticketing/productions/:production_id/visibility/invite", to: "ticket_sales_viewers#invite", as: "production_ticketing_visibility_invite"
-    patch  "ticketing/productions/:production_id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "production_ticketing_visibility_contract"
     delete "ticketing/productions/:production_id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "production_ticketing_visibility_viewer"
     post   "ticketing/shows/:id/comps",           to: "ticket_comps#create",             as: "ticket_listing_comps"
     post   "ticketing/shows/:id/comps/preview",   to: "ticket_comps#preview",            as: "ticket_listing_comps_preview"
@@ -2110,7 +2159,15 @@ Rails.application.routes.draw do
     # and the dates another organization sells for it: read-only, and free.
     get    "/shared-followers",                               to: "shared_followers#index",         as: "shared_followers"
     get    "/shared-followers/:id/download",                  to: "shared_followers#download",      as: "shared_followers_download"
+    patch  "/shared-followers/:id/words",                     to: "shared_followers#update_words",  as: "shared_followers_words"
+    patch  "/shared-followers/:id/offer",                     to: "shared_followers#offer",         as: "shared_followers_offer"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
+    # "Your ticket page": the public page for dates under contract with
+    # other organizations, for an organization with no box office of its own
+    # (ContractTicketPage). On any plan.
+    get    "/ticket-page",                                    to: "ticket_pages#show",              as: "ticket_page"
+    patch  "/ticket-page",                                    to: "ticket_pages#update"
+    patch  "/ticket-page/colors",                             to: "ticket_pages#update_colors",     as: "ticket_page_colors"
     # The contracts other organizations have written with this one, in its
     # own Contracts section (Tim, 2026-11-30): free, like the two above.
     get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
@@ -2125,40 +2182,84 @@ Rails.application.routes.draw do
     get    "/welcome",                                        to: "welcome#show",                   as: "welcome"
     # The way into a section's full version, on Pro (OpenSections).
     post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
-    patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
-    get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
-    post   "/mailing-lists",                                  to: "mailing_lists#create"
-    get    "/mailing-lists/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
-    patch  "/mailing-lists/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
-    patch  "/mailing-lists/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
-    post   "/mailing-lists/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
-    get    "/mailing-lists/segments/new",                     to: "segments#new",                   as: "new_segment"
-    get    "/mailing-lists/segments/count",                   to: "segments#count",                 as: "segments_count"
-    post   "/mailing-lists/segments",                         to: "segments#create",                as: "segments"
-    get    "/mailing-lists/segments/:id",                     to: "segments#show",                  as: "segment"
-    patch  "/mailing-lists/segments/:id",                     to: "segments#update"
-    delete "/mailing-lists/segments/:id",                     to: "segments#destroy"
+    # Newsletters (Tim, 2026-12-06: "Call the section Newsletters, not
+    # Mailing Lists"): the section's addresses are under /newsletters from
+    # its step 3. The route names keep "mailing_list", as the tables do.
+    patch  "/newsletters/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
+    patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
+    get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
+    post   "/newsletters",                                  to: "mailing_lists#create"
+    get    "/newsletters/settings/look/preview",            to: "mailing_list_settings#look_preview", as: "mailing_list_settings_look_preview"
+    get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
+    patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
+    patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
+    post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
+    # Growing the list (newsletters plan, step 8): the sign-up page, the
+    # welcome email, and "Worth an email". Before /newsletters/:id.
+    get    "/newsletters/sign-up",                          to: "signup_pages#show",              as: "signup_page"
+    get    "/newsletters/sign-up/print",                    to: "signup_pages#print",             as: "signup_page_print"
+    get    "/newsletters/welcome",                          to: "welcome_emails#show",            as: "welcome_email"
+    patch  "/newsletters/welcome",                          to: "welcome_emails#update"
+    patch  "/newsletters/welcome/switch",                   to: "welcome_emails#switch",          as: "welcome_email_switch"
+    get    "/newsletters/welcome/preview",                  to: "welcome_emails#preview",         as: "welcome_email_preview"
+    post   "/newsletters/welcome/images",                   to: "welcome_emails#image",           as: "welcome_email_images"
+    post   "/newsletters/welcome/test",                     to: "welcome_emails#test",            as: "welcome_email_test"
+    post   "/newsletters/suggestions/dismiss",              to: "newsletter_suggestions#dismiss", as: "newsletter_suggestion_dismiss"
+    # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
+    # the Producer plan.
+    post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
+    post   "/newsletters/buy/intent",                         to: "email_packs#intent",             as: "email_pack_intent"
+    get    "/newsletters/buy/done",                           to: "email_packs#done",               as: "email_pack_done"
+    delete "/newsletters/buy/card",                           to: "email_packs#remove_card",        as: "email_pack_card"
+    get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
+    get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
+    post   "/newsletters/segments",                         to: "segments#create",                as: "segments"
+    get    "/newsletters/segments/:id",                     to: "segments#show",                  as: "segment"
+    patch  "/newsletters/segments/:id",                     to: "segments#update"
+    delete "/newsletters/segments/:id",                     to: "segments#destroy"
     # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
     # link ahead of a click, so a GET that saved one left "Untitled" drafts
-    # nobody had started. The old address goes back to Mailing lists.
-    post   "/mailing-lists/emails",                           to: "follower_emails#create",         as: "follower_emails"
-    get    "/mailing-lists/emails/new",                       to: redirect("/manage/mailing-lists")
-    get    "/mailing-lists/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
-    get    "/mailing-lists/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
-    patch  "/mailing-lists/emails/:id",                       to: "follower_emails#update"
-    delete "/mailing-lists/emails/:id",                       to: "follower_emails#destroy"
-    get    "/mailing-lists/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
-    post   "/mailing-lists/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
-    post   "/mailing-lists/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
-    get    "/mailing-lists/:id",                              to: "mailing_lists#show",             as: "mailing_list"
-    patch  "/mailing-lists/:id",                              to: "mailing_lists#update"
-    patch  "/mailing-lists/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
-    post   "/mailing-lists/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
-    post   "/mailing-lists/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
-    post   "/mailing-lists/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
-    post   "/mailing-lists/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
-    post   "/mailing-lists/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
-    delete "/mailing-lists/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # nobody had started. The old address goes back to Newsletters.
+    post   "/newsletters/emails",                           to: "follower_emails#create",         as: "follower_emails"
+    get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters/emails/start")
+    get    "/newsletters/emails/start",                     to: "follower_emails#start",          as: "follower_email_start"
+    get    "/newsletters/emails/compare",                   to: "follower_emails#compare",        as: "follower_emails_compare"
+    get    "/newsletters/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
+    get    "/newsletters/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
+    patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
+    delete "/newsletters/emails/:id",                       to: "follower_emails#destroy"
+    get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
+    post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
+    post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
+    post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"
+    post   "/newsletters/emails/:id/images",                to: "follower_emails#image",          as: "follower_email_images"
+    get    "/newsletters/emails/:id/check",                 to: "follower_emails#check",          as: "follower_email_check"
+    post   "/newsletters/emails/:id/unschedule",            to: "follower_emails#unschedule",     as: "follower_email_unschedule"
+    post   "/newsletters/emails/:id/resend",                to: "follower_emails#resend",         as: "follower_email_resend"
+    get    "/newsletters/emails/:id/recipients",            to: "follower_emails#recipients",     as: "follower_email_recipients"
+    # One follower's own page: every email they got, and what they did.
+    get    "/newsletters/growth",                           to: "followers#growth",               as: "follower_growth"
+    get    "/newsletters/followers/:id",                    to: "followers#show",                 as: "follower"
+    get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
+    patch  "/newsletters/:id",                              to: "mailing_lists#update"
+    patch  "/newsletters/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
+    post   "/newsletters/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
+    post   "/newsletters/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
+    post   "/newsletters/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
+    post   "/newsletters/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
+    post   "/newsletters/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
+    delete "/newsletters/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # A spreadsheet of followers (FollowerUpload): the file, then its columns and the check (both on the GET), and the adding.
+    get    "/newsletters/:id/upload",                       to: "follower_uploads#new",           as: "mailing_list_upload"
+    post   "/newsletters/:id/upload",                       to: "follower_uploads#create"
+    post   "/newsletters/:id/upload/add",                   to: "follower_uploads#add",           as: "mailing_list_upload_add"
+    # The section's addresses before step 3: a saved link or an old
+    # notification still opens the same page.
+    get    "/mailing-lists(/*rest)",                          to: redirect { |params, request|
+      path = "/manage/newsletters#{"/#{params[:rest]}" if params[:rest].present?}"
+      request.query_string.present? ? "#{path}?#{request.query_string}" : path
+    }
 
     resources :contractors, path: "money/contractors" do
       member do
@@ -2417,6 +2518,7 @@ Rails.application.routes.draw do
     delete "courses/:id",       to: "course_offerings#destroy",   as: "delete_course_offering"
     post "courses/:id/open",     to: "course_offerings#open_registration",  as: "open_course_offering"
     post "courses/:id/close",    to: "course_offerings#close_registration", as: "close_course_offering"
+    patch "courses/:id/boxes/:list_id", to: "course_offerings#offer_box", as: "course_offering_box"
     post "courses/:id/complete", to: "course_offerings#mark_completed",      as: "complete_course_offering"
     post "courses/:id/reopen",   to: "course_offerings#reopen",             as: "reopen_course_offering"
     post "courses/:id/archive",  to: "course_offerings#archive",            as: "archive_course_offering"

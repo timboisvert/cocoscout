@@ -83,6 +83,21 @@ module Manage
       redirect_to section_path(@section), alert: e.record.errors.full_messages.to_sentence
     end
 
+    # A contractor's box on this production's checkout: this organization's
+    # switch, changed with no amendment. The contractor's side is notified
+    # (ContractMailingLists).
+    def offer_box
+      list = MailingList.contract_lists(@production).find_by(id: params[:list_id])
+      back = manage_edit_production_ticketing_path(@production, section: "boxes")
+      return redirect_to(back, alert: "That list isn't on #{@production.name}'s checkout.") unless list
+
+      on = params[:offered] == "1"
+      ContractMailingLists.set_offered!(list, @production, on)
+      who = list.contractor_display_name
+      redirect_to back, notice: on ? "#{@production.name}'s checkout offers #{helpers.possessive(who)} mailing list again. #{who} is notified." :
+                                     "#{@production.name}'s checkout no longer offers #{helpers.possessive(who)} mailing list. Nobody was taken off the list, and #{who} is notified."
+    end
+
     def create_code
       code = Current.organization.ticket_discount_codes.new(
         production: @production, **code_attributes

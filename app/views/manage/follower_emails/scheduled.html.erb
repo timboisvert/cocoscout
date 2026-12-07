@@ -1,0 +1,34 @@
+<% content_for :title, @email.subject %>
+<% audience = @email.audience %>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: @email.subject %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+    <section class="lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden" data-scheduled>
+      <div class="px-6 py-4 border-b border-gray-200">
+        <span class="inline-flex items-center rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-medium text-pink-700">Scheduled</span>
+        <h2 class="text-lg font-semibold text-gray-900 mt-2">Sends <%= newsletter_time(@email.scheduled_at) %></h2>
+        <p class="text-sm text-gray-600 mt-1">Set<%= " by #{@email.scheduled_by.person&.name || @email.scheduled_by.email_address}" if @email.scheduled_by %>. The time is in <%= Current.organization.time_zone %>.</p>
+      </div>
+      <dl class="text-sm divide-y divide-gray-100">
+        <% audience.breakdown.each do |name, people| %>
+          <div class="flex px-6 py-2.5"><dt class="flex-1 text-gray-600"><%= name %></dt><dd class="tabular-nums"><%= number_with_delimiter(people) %></dd></div>
+        <% end %>
+        <div class="flex px-6 py-2.5 bg-gray-50 font-semibold"><dt class="flex-1">Would send to today</dt><dd class="tabular-nums"><%= pluralize(number_with_delimiter(audience.recipient_count), "person") %></dd></div>
+      </dl>
+      <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">It goes to whoever is on these lists when it sends, so the number can change before then. To change the email, cancel it: it comes back to your drafts, and nothing is sent.</p>
+      <div class="px-6 py-4 border-t border-gray-200">
+        <%= render "shared/button", text: "Cancel and edit", variant: "primary", size: "medium", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "unschedule-modal" } %>
+      </div>
+    </section>
+    <section class="lg:col-span-3 bg-white rounded-lg border border-gray-200 p-5">
+      <h3 class="font-semibold text-gray-900 mb-3">The email</h3>
+      <iframe src="<%= manage_follower_email_preview_path(@email) %>" title="The email" class="w-full h-[640px] bg-white rounded-lg border border-gray-200" loading="lazy"></iframe>
+    </section>
+  </div>
+</div>
+<%= render "shared/confirm_modal", id: "unschedule-modal", title: "Cancel this scheduled email?",
+      message: "It comes back to your drafts, and nothing is sent. You can schedule it again.", confirm_text: "Cancel and edit",
+      url: manage_follower_email_unschedule_path(@email), method: :post %>

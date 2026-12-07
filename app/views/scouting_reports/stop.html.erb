@@ -1,0 +1,33 @@
+<%# The link at the foot of every copy of The Scouting Report
+    (ScoutingReportsController#stop): one button that stops it, and, once
+    stopped, one that turns it back on. The words are seeded templates
+    (ScoutingReportTemplates). From the controller: @reader (the user the
+    link belongs to). %>
+<% content_for :title, ScoutingReport::NAME %>
+<%
+  on = @reader.scouting_report_stopped_at.nil?
+  key = if on then params[:back].present? ? "scouting_report_back_on_page" : "scouting_report_stop_page"
+  else "scouting_report_stopped_page"
+  end
+  words = ScoutingReportTemplates.render(key)
+%>
+<%= render layout: "scouting_reports/frame" do %>
+  <section class="w-full px-6 py-14 sm:py-16 bg-white">
+    <div class="mx-auto max-w-md flex flex-col items-center gap-4 text-center" data-stop-state="<%= on ? (params[:back].present? ? 'back-on' : 'ask') : 'stopped' %>">
+      <p class="text-pink-500 font-bold text-sm uppercase tracking-wide"><%= ScoutingReport::NAME %></p>
+      <h1 class="text-3xl coustard-regular text-slate-900 leading-tight"><%= words[:subject] %></h1>
+      <div class="text-slate-600 text-[15px]"><%= sanitize words[:body] %></div>
+      <% if on && params[:back].blank? %>
+        <%= form_with url: scouting_report_stop_path(token: params[:token]), method: :post, data: { turbo: false }, class: "w-full" do %>
+          <%= render "shared/button", text: "Stop getting The Scouting Report", variant: "primary", size: "medium", type: :submit, classes: "w-full" %>
+        <% end %>
+      <% elsif !on %>
+        <%= form_with url: scouting_report_back_on_path(token: params[:token]), method: :post, data: { turbo: false }, class: "w-full" do %>
+          <%= render "shared/button", text: "Turn it back on", variant: "secondary", size: "medium", type: :submit, classes: "w-full" %>
+        <% end %>
+      <% end %>
+      <p class="text-xs text-slate-500"><%= @reader.email_address %></p>
+      <%= link_to "Read past issues", scouting_report_path, class: "text-sm text-pink-600 hover:text-pink-700 font-medium" %>
+    </div>
+  </section>
+<% end %>

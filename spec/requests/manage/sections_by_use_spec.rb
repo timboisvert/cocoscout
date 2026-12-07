@@ -45,7 +45,7 @@ RSpec.describe "Sections by use", type: :request do
       get manage_staffing_index_path
       main, more = side_list_groups
       expect(main).to include("Shows & Events")
-      expect(more).to include("Staffing", "Ticketing", "Money", "Contracts", "Reports", "Mailing lists")
+      expect(more).to include("Staffing", "Ticketing", "Money", "Contracts", "Reports", "Newsletters")
     end
 
     it "opens the whole section once the button is pressed, and only that section" do

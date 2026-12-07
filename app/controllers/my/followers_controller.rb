@@ -3,9 +3,8 @@
 module My
   # My Followers (Tim, 2026-11-17): the mailing lists an organization shares
   # with the people on a contract (SharedFollowers), for a contract that
-  # hasn't moved into an organization of their own. They look, search,
-  # and export (a spreadsheet, or the addresses copied). Nothing is ever
-  # sent from here.
+  # hasn't moved into an organization of their own. They look and search.
+  # Nothing is sent or downloaded from here (SharedFollowers).
   class FollowersController < ApplicationController
     include OrganizationContext
 
@@ -27,13 +26,9 @@ module My
       @rows = @lists.to_h { |list| [ list.id, SharedFollowers.rows(list, q: @q) ] }
     end
 
-    # One list as a spreadsheet, straight to the browser.
+    # The old spreadsheet address: it no longer answers with one.
     def download
-      list = SharedFollowers.my_lists(Current.user).find { |one| one.id == params[:id].to_i }
-      return redirect_to(my_followers_path, alert: "That list isn't shared with you.") unless list
-
-      send_data SharedFollowers.csv(list), type: "text/csv",
-                filename: "#{list.name.parameterize}-followers-#{Date.current.iso8601}.csv"
+      redirect_to my_followers_path, alert: SharedFollowers::NO_DOWNLOAD
     end
   end
 end

@@ -31,6 +31,15 @@ module MailingListsHelper
     collects.to_i.positive? ? "Collects from #{pluralize(collects, 'production')}" : "Doesn't collect at checkout"
   end
 
+  # A newsletter's time, in the organization's own time zone: "Tuesday,
+  # December 8 at 9:00 AM".
+  def newsletter_time(time, organization = Current.organization)
+    return "" unless time
+
+    zone = organization&.time_zone.presence || "Central Time (US & Canada)"
+    time.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p")
+  end
+
   def follower_status_chip(follower)
     case follower.status
     when "unsubscribed" then [ "Unsubscribed", "bg-amber-50 text-amber-700" ]

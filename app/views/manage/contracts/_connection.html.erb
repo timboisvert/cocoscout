@@ -110,6 +110,57 @@
       <dl class="divide-y divide-gray-100 text-sm">
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Your dates are in</dt><dd class="text-gray-900 text-right">Their production, <%= connection.production_name %></dd></div>
         <div class="flex items-start justify-between gap-4 px-4 py-2.5"><dt class="text-gray-600">Who sees ticket sales</dt><dd class="text-gray-900 text-right max-w-md"><%= viewers %></dd></div>
+        <%# The contractor's mailing list at checkout (ContractMailingLists): a fact here, changed in Ticketing with no amendment. %>
+        <% if @contract.status_active? && @contract.production && @contract.tickets_answer.cocoscout? %>
+          <% their_list = ContractMailingLists.list_for(@contract.organization, @contract.contractor_id) %>
+          <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-contract-mailing-list-row>
+            <dt class="text-gray-600">Mailing list at checkout</dt>
+            <dd class="text-gray-900 text-right max-w-md">
+              <% if their_list&.offered_on?(@contract.production) %>
+                Offered<% if (joined = SharedFollowers.count(their_list)).positive? %> · <%= pluralize(joined, "follower") %> so far<% end %>
+              <% elsif their_list && !their_list.contractor_offers %>
+                Switched off by <%= theirs %>
+              <% else %>
+                Not offered
+              <% end %>
+              <div><%= link_to "Change it in Ticketing", manage_edit_production_ticketing_path(@contract.production, section: "boxes"), class: "text-xs text-pink-600 hover:text-pink-700 underline" %></div>
+            </dd>
+          </div>
+        <% end %>
+        <%# The same fact for a course under the contract: the box is on the
+            sign-up page of its open run, and is changed on the course. %>
+        <% course_run = @contract.status_active? && !@contract.tickets_answer.cocoscout? ? ContractMailingLists.course_runs(@contract).order(:id).first : nil %>
+        <% if course_run %>
+          <% their_list = ContractMailingLists.list_for(@contract.organization, @contract.contractor_id) %>
+          <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-contract-mailing-list-row>
+            <dt class="text-gray-600">Mailing list at sign-up</dt>
+            <dd class="text-gray-900 text-right max-w-md">
+              <% if their_list&.offered_on_course?(course_run) %>
+                Offered<% if (joined = SharedFollowers.count(their_list)).positive? %> · <%= pluralize(joined, "follower") %> so far<% end %>
+              <% elsif their_list && !their_list.contractor_offers %>
+                Switched off by <%= theirs %>
+              <% else %>
+                Not offered
+              <% end %>
+              <div><%= link_to "Change it on the course", manage_course_offering_path(course_run), class: "text-xs text-pink-600 hover:text-pink-700 underline" %></div>
+            </dd>
+          </div>
+        <% end %>
+        <%# Their ticket page (ContractTicketPage): its address, and nothing to
+            set. Shown while the page lists this contract's dates. %>
+        <% their_page = connection.linked_organization.ticketing_profile %>
+        <%# A course is on that page while a run of it is open for registration. %>
+        <% for_course = CourseOffering.where(contract_id: @contract.id).exists? %>
+        <% if their_page && @contract.production && ContractTicketPage.lists?(connection.linked_organization, @contract.production) && (!for_course || course_run) %>
+          <% their_page_url = tickets_box_office_url(org: their_page.slug) %>
+          <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-contract-ticket-page-row>
+            <dt class="text-gray-600"><%= possessive(theirs) %> ticket page</dt>
+            <dd class="text-gray-900 text-right max-w-md">
+              <%= link_to their_page_url.sub(%r{\Ahttps?://(www\.)?}, ""), their_page_url, class: "text-pink-600 hover:text-pink-700 underline", target: "_blank", rel: "noopener" %>
+              <div class="text-xs text-gray-500"><%= for_course ? "Lists this course, with a button to your sign-up page." : "Lists these dates, with buttons to your pages." %></div>
+            </dd>
+          </div>
+        <% end %>
         <div class="flex items-start justify-between gap-4 px-4 py-2.5" data-connection-pay-to>
           <dt class="text-gray-600">Where your payments to <%= contractor %> go</dt>
           <dd class="text-gray-900 text-right max-w-md">

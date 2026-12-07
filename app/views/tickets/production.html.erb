@@ -94,6 +94,13 @@
 <%# Layout A, for a production with many dates: the production, pick a date,
     then that date's tickets, all on one page. %>
 <div class="mx-auto max-w-xl space-y-5">
+  <%# Someone who arrived from the ticket page of the organization this show
+      is sold for under contract: the way back to it (ContractTicketPage). %>
+  <% if @more_from %>
+    <p class="text-sm" data-more-from>
+      <%= link_to "← More from #{@more_from.name}", tickets_box_office_path(org: seller_page_slug(@more_from)), class: "page-text text-pink-600 hover:text-pink-700" %>
+    </p>
+  <% end %>
   <% if image_url %>
     <%= image_tag image_url, alt: (wide ? "" : "#{@production.name} poster"),
           class: wide ? "w-full h-auto rounded-2xl" : "mx-auto max-h-[28rem] w-auto h-auto rounded-2xl" %>

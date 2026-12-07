@@ -55,8 +55,9 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
       # The main list comes first, then the production's own (Tim, 2026-11-17).
       expect(boxes.map(&:name)).to eq([ "Stars and Garters", "Thea's shows" ])
-      expect(boxes.last.box_words).to eq("Send me news about Thea's shows")
-      expect(boxes.last.box_note).to eq("Thea Example and Stars and Garters can both email you about them.")
+      # A contractor's box names the contractor (Tim, 2026-12-06).
+      expect(boxes.last.box_words).to eq("Send me news from Thea Example")
+      expect(boxes.last.box_note).to eq("Thea Example and Stars and Garters can both email you.")
       expect(boxes.first.box_note).to be_nil
     end
 
@@ -121,27 +122,78 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       patch manage_update_production_ticketing_path(production, section: "boxes"), params: { mailing_list_ids: [ "" ] }
       expect(MailingList.for_checkout(production).map(&:name)).to eq([ "Stars and Garters", "Thea's shows" ])
     end
+
+    # Newsletters, step 1 (Tim, 2026-12-06): the contractor's box has this
+    # organization's switch for the production, changed with no amendment.
+    it "switches the contractor's box off and on for this production, and keeps its row" do
+      boxes = manage_edit_production_ticketing_path(production, section: "boxes")
+      get boxes
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-box='#{list.id}'] form[action='#{manage_production_ticketing_box_path(production, list)}']")).to be_present
+      expect(doc.at_css("[data-box='#{list.id}']").text).to include("Change text")
+
+      patch manage_production_ticketing_box_path(production, list), params: { offered: "0" }
+      expect(response).to redirect_to(boxes)
+      expect(contract.reload.offers_mailing_list).to be(false)
+      expect(MailingList.for_checkout(production)).not_to include(list)
+      follow_redirect!
+      expect(response.body).to include("no longer offers").and include("Switched off for The Holly Problem")
+      expect(Nokogiri::HTML(response.body).at_css("[data-box='#{list.id}']")["data-box-offered"]).to eq("false")
+
+      patch manage_production_ticketing_box_path(production, list), params: { offered: "1" }
+      expect(contract.reload.offers_mailing_list).to be(true)
+      expect(MailingList.for_checkout(production)).to include(list)
+    end
+
+    it "changes the box's words from the window, says who changed them, and shows when the contractor switched its side off" do
+      boxes = manage_edit_production_ticketing_path(production, section: "boxes")
+      patch manage_mailing_list_words_path(list, return_to: boxes), params: { words: "New dates from Thea" }
+      expect(response).to redirect_to(boxes)
+      expect(list.reload).to have_attributes(checkout_words: "New dates from Thea", words_changed_by: owner, words_changed_by_organization: venue)
+      follow_redirect!
+      expect(response.body).to include("The box now says").and include("last changed the text, on")
+
+      patch manage_mailing_list_words_path(list, return_to: boxes), params: { words: "See https://example.com" }
+      expect(flash[:alert]).to eq("The text can't hold a link.")
+      patch manage_mailing_list_words_path(list, return_to: "https://example.com/elsewhere"), params: { usual: "1", words: "anything" }
+      expect(response).to redirect_to(manage_mailing_list_path(list))
+      expect(list.reload.checkout_words).to be_nil
+
+      list.update!(contractor_offers: false)
+      get boxes
+      row = Nokogiri::HTML(response.body).at_css("[data-box='#{list.id}']")
+      expect(row.text).to include("Switched off by Thea Example", "can switch it back on")
+      expect(row.at_css("form")).to be_nil
+    end
   end
 
   describe "My Followers" do
     before { follow!("dana@example.com", "Dana Whitfield") }
 
-    it "shows the contractor everyone on the list, hand-added people included, with a download" do
+    # Tim, 2026-12-06: "No more downloading the mailing list for contractors. It's only for use on CocoScout."
+    it "shows the contractor everyone on the list with the address partly hidden, and nothing to export or download" do
       sign_in(user)
       get my_followers_path
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("My Followers").and include("Dana Whitfield").and include("dana@example.com")
-        .and include("Added by Stars and Garters").and include("export a list and send from your own email")
-      # Exporting is one button, whose window holds the spreadsheet and the copied addresses (Tim, 2026-11-30).
+      expect(response.body).to include("My Followers").and include("Dana Whitfield").and include("d••••@example.com")
+        .and include("Added by Stars and Garters")
+      expect(response.body).not_to include("dana@example.com")
       doc = Nokogiri::HTML(response.body)
-      expect(doc.css("[data-shared-list] button").map { |b| b.text.strip }.reject(&:blank?)).to eq([ "Export" ])
-      expect(doc.at_css("#export-list-#{list.id}").text).to include("Download a spreadsheet", "Copy the email addresses", "1 address, to paste into an email")
-      expect(doc.at_css("#export-list-#{list.id} a[href='#{my_followers_download_path(list)}']")).to be_present
+      expect(doc.css("[data-shared-list] button").map { |button| button.text.strip }.reject(&:blank?)).to be_empty
+      expect(doc.at_css("[data-shared-list]").text).not_to include("Export")
+      expect(response.body).not_to include("export a list")
 
+      # The old spreadsheet address no longer answers with one.
       get my_followers_download_path(list)
-      expect(response.media_type).to eq("text/csv")
-      expect(response.body).to include("Dana Whitfield,dana@example.com")
+      expect(response).to redirect_to(my_followers_path)
+      expect(flash[:alert]).to eq(SharedFollowers::NO_DOWNLOAD)
+
+      # The search goes by name only: an address can't be found a letter at a time.
+      get my_followers_path, params: { q: "dana@" }
+      expect(response.body).not_to include("Dana Whitfield")
+      get my_followers_path, params: { q: "whit" }
+      expect(response.body).to include("Dana Whitfield")
     end
 
     it "is for everyone on the contract, not only the contractor" do
@@ -195,20 +247,93 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
     let!(:theirs) { connected_organization! }
 
     before do
+      # The seller's checkout shows mailing list boxes: its box office is
+      # enabled, and it sells a date of the show.
+      TicketingProfile.for(venue).update!(enabled: true)
+      create(:ticket_listing, organization: venue, production: production, show: create(:show, production: production), status: "on_sale")
       follow!("dana@example.com", "Dana Whitfield")
       sign_in(user)
       post set_organization_path(id: theirs.id)
     end
 
-    it "opens Mailing lists as a read-only page of the shared followers, with a download and no sending" do
+    it "opens the whole section, with a card to each seller's box, the followers with hidden addresses, and no download" do
       get manage_mailing_lists_path
-      expect(response).to redirect_to(manage_shared_followers_path)
-      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      card = Nokogiri::HTML(response.body).at_css("[data-from-others]")
+      expect(card.text.squish).to include("From ticket sales", "Stars and Garters offers your mailing list at its checkout.")
+      expect(card.at_css("a[href='#{manage_shared_followers_path}']").text).to eq("See your box")
 
-      expect(response.body).to include("From Stars and Garters").and include("Dana Whitfield").and include("Start a mailing list of your own with Pro")
+      get manage_shared_followers_path
+
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("title").text).to eq("Newsletters")
+      row = doc.at_css("[data-seller-list='#{list.id}']")
+      expect(row.text).to include("Stars and Garters", "for The Holly Problem", "1 follower", "Send me news from Thea Presents",
+                                  "Thea Presents and Stars and Garters can both email you.", "Change text")
+      expect(row["data-box-showing"]).to eq("true")
+      expect(doc.at_css("[data-shared-list='all']").text).to include("Your followers", "Dana Whitfield", "d••••@example.com")
+      expect(response.body).not_to include("dana@example.com")
+      expect(doc.at_css("[data-shared-list='all']").text).not_to include("Export")
+      expect(response.body).not_to include("with Pro")
+
       get manage_shared_followers_download_path(list)
-      expect(response.body).to include("dana@example.com")
+      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(flash[:alert]).to eq(SharedFollowers::NO_DOWNLOAD)
+    end
+
+    it "keeps the followers as the organization's own on every plan" do
       expect(theirs.followers.count).to eq(0)
+      perform_enqueued_jobs { follow!("marcus@example.com", "Marcus Oyelaran") }
+
+      expect(theirs.followers.pluck(:email)).to contain_exactly("dana@example.com", "marcus@example.com")
+      expect(theirs.followers.through_others_only.count).to eq(2)
+      # Followers a shared list brought aren't its own doing in the section,
+      # and they put Newsletters in the side list's main part.
+      expect(OpenSections.own_things?(theirs, :mailing_lists)).to be(false)
+      expect(OpenSections.in_main_list?(theirs, :mailing_lists)).to be(true)
+    end
+
+    it "changes the words on its box, and the seller is notified" do
+      patch manage_shared_followers_words_path(list), params: { words: "News from Thea" }
+      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(list.reload).to have_attributes(checkout_words: "News from Thea", words_changed_by: user, words_changed_by_organization: theirs)
+      expect(owner.notifications.where(kind: "mailing_list_words_changed").count).to eq(1)
+      follow_redirect!
+      expect(response.body).to include("Stars and Garters is notified").and include("You last changed the text on")
+
+      patch manage_shared_followers_words_path(list), params: { words: "x" * 81 }
+      expect(flash[:alert]).to eq("Keep the text to 80 characters or fewer.")
+      expect(list.reload.checkout_words).to eq("News from Thea")
+
+      patch manage_shared_followers_words_path(list), params: { usual: "1", words: "anything" }
+      expect(list.reload.checkout_words).to be_nil
+    end
+
+    it "switches its side off and on, which takes the box off the seller's checkout and removes nobody" do
+      patch manage_shared_followers_offer_path(list), params: { offered: "0" }
+      expect(list.reload.contractor_offers).to be(false)
+      expect(MailingList.for_checkout(production)).not_to include(list)
+      expect(list.followers.count).to eq(1)
+      expect(owner.notifications.where(kind: "mailing_list_contractor_off").count).to eq(1)
+      follow_redirect!
+      row = Nokogiri::HTML(response.body).at_css("[data-seller-list='#{list.id}']")
+      expect(row.text).to include("You switched this off")
+      expect(row["data-box-showing"]).to eq("false")
+
+      patch manage_shared_followers_offer_path(list), params: { offered: "1" }
+      expect(list.reload.contractor_offers).to be(true)
+      expect(MailingList.for_checkout(production)).to include(list)
+    end
+
+    it "can't touch a list that isn't shared with it" do
+      elsewhere = create(:organization, :pro, name: "Another Venue")
+      theirs_not = elsewhere.mailing_lists.create!(kind: "group", name: "Someone else", contractor: create(:contractor, organization: elsewhere))
+
+      patch manage_shared_followers_offer_path(theirs_not), params: { offered: "0" }
+      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(theirs_not.reload.contractor_offers).to be(true)
+      patch manage_shared_followers_words_path(theirs_not), params: { words: "Mine now" }
+      expect(theirs_not.reload.checkout_words).to be_nil
     end
 
     it "moves the list off My: My Followers opens the organization's own Followers page" do
@@ -253,10 +378,13 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(response.body).to include("Paid by Stars and Garters").and include("Keep books of your own and pay your people with Pro")
     end
 
-    it "still shows the paywall to a free organization with nothing shared" do
+    it "opens the whole section for a Producer organization with nothing shared, under More tools until it is used" do
       list.update!(shared_with_contractor: false)
       get manage_mailing_lists_path
-      expect(response).to be_an_open_section_page
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("New email").and include("Add people")
+      expect(response.body).not_to include("with Pro")
+      expect(Nokogiri::HTML(response.body).at_css("[data-from-others]")).to be_nil
     end
   end
 
@@ -278,6 +406,36 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       post set_organization_path(id: theirs.id)
       get manage_mailing_list_path(received)
       expect(response.body).to include("Shared through your contract").and include("Dana Whitfield")
+    end
+
+    # These followers are for use on CocoScout (Tim, 2026-12-06), on Pro too.
+    it "hides their addresses, searches them by name only, and leaves them out of the export and connected tools" do
+      follow!("dana@example.com", "Dana Whitfield")
+      theirs = nil
+      perform_enqueued_jobs { theirs = connected_organization!(comped_indefinitely: true) }
+      received = theirs.mailing_lists.find_by!(source_list: list)
+      own = Follower.for!(theirs, "own@example.com", name: "Own Person")
+      received.mailing_list_memberships.create!(follower: own)
+      own.follower_sources.create!(kind: "manual", mailing_list: received, occurred_at: Time.current)
+
+      expect(theirs.followers.through_others_only.pluck(:email)).to eq([ "dana@example.com" ])
+      expect(theirs.followers.downloadable.pluck(:email)).to eq([ "own@example.com" ])
+
+      sign_in(user)
+      post set_organization_path(id: theirs.id)
+      get manage_mailing_list_path(received)
+      expect(response.body).to include("Dana Whitfield").and include("d••••@example.com").and include("own@example.com")
+      expect(response.body).not_to include("dana@example.com")
+      expect(response.body).to include("is left out: those followers are for use on CocoScout")
+      get manage_mailing_list_path(received), params: { q: "dana@" }
+      expect(response.body).not_to include("Dana Whitfield")
+      get manage_mailing_list_path(received), params: { q: "own@" }
+      expect(response.body).to include("Own Person")
+
+      csv, count = FollowersExportJob.new.send(:list_csv, received)
+      expect(count).to eq(1)
+      expect(csv).to include("own@example.com")
+      expect(csv).not_to include("dana@example.com")
     end
 
     it "never re-adds someone who unsubscribed from the organization, and never takes anyone away" do

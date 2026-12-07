@@ -36,6 +36,15 @@
           <%= render "shared/copy_url", url: course_shortlink_url(code: offering.short_code) %>
         </div>
       <% end %>
+      <%# How many of the people who registered online ticked this
+          organization's mailing list box (ContractMailingLists; Newsletters,
+          step 1, item 7): a small line, and nothing until somebody has. %>
+      <% if @run.shared && (follow_line = ContractMailingLists.course_follow_words(offering)) %>
+        <p class="px-4 py-3 text-sm text-gray-700 border-t border-gray-100" data-course-follows>
+          <%= follow_line %>
+          <% if Current.user.superadmin? || Current.organization.manageable_by?(Current.user) %><%= link_to "See your followers", manage_shared_followers_path, class: "text-pink-600 hover:text-pink-700 underline" %><% end %>
+        </p>
+      <% end %>
     </section>
 
     <section class="<%= card %>" data-course-sessions>
