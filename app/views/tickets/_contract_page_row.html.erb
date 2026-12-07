@@ -1,7 +1,39 @@
 <%# One date on a ticket page with no box office (tickets/contract_page):
     the date in full words, the seller's own price and note, and a button to
     the seller's page for it, or to the link of a date sold somewhere else.
+    A course's row is one run: the date of its first session, its price per
+    person, and Register, which opens the seller's sign-up page. A run that
+    is full, or whose registration isn't open, keeps its row and says so,
+    with a plain button to the course.
     Locals: row (ContractTicketPage::Row). %>
+<% if (offering = row.course) %>
+  <%
+    day = row.at.strftime("%A, %B %-d") + (row.at.year == Time.current.year ? "" : ", #{row.at.year}") + " at " + row.at.strftime("%-l:%M %p")
+    several = offering.sessions.where(canceled: false).many?
+    open_now = offering.accepting_registrations?
+    state = if offering.full? then "Full"
+    elsif offering.opens_at && Time.current < offering.opens_at then "Registration opens #{offering.opens_at.in_time_zone(row.at.time_zone).strftime('%A, %B %-d')}"
+    elsif !open_now then "Registration is closed"
+    end
+    spots = offering.spots_remaining
+    few = open_now && spots && spots.between?(1, 3) ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
+  %>
+  <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row data-course-run="<%= offering.id %>">
+    <div class="min-w-0 flex-1">
+      <div class="text-[15px] font-semibold text-gray-900"><%= several ? "Starts #{day}" : day %></div>
+      <div class="text-xs text-gray-500 mt-0.5">
+        <%= offering.formatted_price %> per person<% if state || few %> · <span class="<%= state ? 'text-gray-500' : 'text-amber-700' %> font-medium"><%= state || few %></span><% end %>
+      </div>
+    </div>
+    <div class="flex-shrink-0">
+      <% if open_now %>
+        <%= render "shared/button", text: "Register", variant: "primary", size: "small", path: row.url %>
+      <% else %>
+        <%= render "shared/button", text: "See the course", variant: "secondary", size: "small", path: row.url %>
+      <% end %>
+    </div>
+  </li>
+<% else %>
 <%
   listing = row.listing
   note = listing && public_listing_note(listing)
@@ -31,3 +63,4 @@
     <% end %>
   </div>
 </li>
+<% end %>

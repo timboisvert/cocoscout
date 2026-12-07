@@ -2,21 +2,29 @@
     its own (Manage::TicketPagesController): the address, a line of welcome,
     the wide image, the switch for dates under contract with a tick per
     show, the page's colors, and a code to print.
+    A course under contract is on the page too, and an organization whose
+    contracts are all for courses comes here from Courses.
     From the controller: @profile, @choices, @page_url. %>
 <% content_for :title, "Your ticket page" %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   wide = @profile.safe_wide_image_variant(:small)
   address = @page_url.sub(%r{\Ahttps?://(www\.)?}, "")
+  courses, shows = @choices.partition(&:course)
+  courses_only = courses.any? && shows.empty? && !ContractTicketPage.tickets?(Current.organization)
+  holds = if courses_only then "every course you have under contract, each with a button to the organization that takes its registrations"
+  elsif courses.any? then "every date and course you have under contract, each with a button to the organization that sells it or takes its registrations"
+  else "every date you have under contract, each with a button to the organization that sells it"
+  end
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
+    breadcrumbs: [ courses_only ? [ "Courses", manage_courses_with_you_path ] : [ "Ticketing", manage_ticketing_path ] ],
     text: "Your ticket page",
     links: []
   } %>
-  <p class="text-sm text-gray-600 mb-6">What people see at <%= link_to address, @page_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %>: every date you have under contract, each with a button to the organization that sells it.</p>
+  <p class="text-sm text-gray-600 mb-6">What people see at <%= link_to address, @page_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %>: <%= holds %>.</p>
 
   <div class="space-y-6">
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ticket-page">
@@ -78,7 +86,7 @@
         <p class="text-sm text-gray-600 mt-1">For a poster or a program. It opens this page.</p>
       </div>
       <div class="px-6 py-5">
-        <%= render "shared/copy_url", url: @page_url, show_qr: true, qr_title: "Scan for tickets" %>
+        <%= render "shared/copy_url", url: @page_url, show_qr: true, qr_title: (courses_only ? "Scan to register" : "Scan for tickets") %>
       </div>
     </div>
   </div>

@@ -95,4 +95,37 @@ RSpec.describe NewslettersPass do
     title = user.notifications.where(kind: "ticket_page_ready").sole.title
     expect(title).to end_with("with every date you have under contract.")
   end
+
+  # A course under contract (Tim, 2026-12-06: "Both... It's the course
+  # producer it should show"; "Add a card with Register").
+  it "makes the list and the page for a course under contract, in a course's words" do
+    course = create(:production, organization: venue, production_type: "course", name: "Card Magic for Beginners")
+    contract = create(:contract, :draft, organization: venue, production: course, contractor: contractor,
+                                         contractor_name: contractor.name, contractor_email: contractor.email)
+    answer_tickets(contract, "none")
+    contract.update!(status: :active, activated_at: Time.current)
+    offering = create(:course_offering, production: course, contract: contract, title: "Card Magic for Beginners", price_cents: 4_500)
+    theirs = ContractConnection.connected.find_by!(contract: contract).linked_organization
+    venue.mailing_lists.where(contractor: contractor).destroy_all
+    TicketingProfile.where(organization: theirs).destroy_all
+    Notification.where(user: user).delete_all
+
+    row = described_class.plan.sole
+    expect(row).to have_attributes(list_words: "Made", left_alone: nil)
+    expect(row.box_words).to start_with("On Stars & Garters' sign-up page for Card Magic for Beginners")
+    expect(row.page_words).to start_with("Made: cocoscout.com/tickets/")
+
+    result = described_class.run!
+    expect(result).to have_attributes(lists_made: 1, pages_made: 1, failures: [])
+    expect(MailingList.for_course(offering)).to include(venue.mailing_lists.find_by!(contractor: contractor))
+    profile = TicketingProfile.find_by!(organization: theirs)
+    notice = user.notifications.where(category: "followers").sole
+    expect(notice.title).to eq("#{theirs.name} now has a ticket page, cocoscout.com/tickets/#{profile.slug}, with every course you have under contract. " \
+                               "Stars & Garters offers your mailing list when people register for your courses.")
+
+    # No run open for registration: left alone, and the pass says why.
+    offering.update!(status: :completed)
+    venue.mailing_lists.where(contractor: contractor).destroy_all
+    expect(described_class.plan.sole.left_alone).to eq("No run of the course is open for registration, so there is no sign-up page.")
+  end
 end

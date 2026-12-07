@@ -1,12 +1,17 @@
 <%# What Courses opens as until the organization has courses of its own,
     when another organization runs one with it under a contract
-    (Manage::CoursesWithYouController). From the controller: @contracts,
-    @runs (by contract id), @own. %>
+    (Manage::CoursesWithYouController). An organization with no box office
+    of its own has its ticket page's card at the top: the page lists these
+    courses, each with Register (ContractTicketPage). From the controller:
+    @contracts, @runs (by contract id), @own. %>
 <% content_for :title, "Courses" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render "shared/section_front_header", section: "Courses", section_path: manage_course_offerings_path, title: "Courses under contract", started: @own,
         description: "These courses are run by the organization presenting them, under your contract. You can see when each one meets and who has registered here." %>
+  <% if ContractTicketPage.courses?(Current.organization) && !Current.organization.ticketing_profile&.enabled? %>
+    <%= render "manage/ticket_pages/card", organization: Current.organization %>
+  <% end %>
   <% @contracts.each do |contract| %>
     <%= render "manage/courses_with_you/card", contract: contract, runs: @runs.fetch(contract.id) %>
   <% end %>

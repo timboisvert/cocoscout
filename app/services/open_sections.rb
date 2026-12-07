@@ -220,7 +220,7 @@ class OpenSections
     case feature.to_sym
     # Dates another organization sells, or the ticket page a connected
     # contract gives it (ContractTicketPage).
-    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any? || ContractTicketPage.page?(organization)
+    when :ticketing then TicketingDashboard.new(organization).sold_elsewhere_productions.any? || ContractTicketPage.tickets?(organization)
     # A list another organization keeps for it, or people who followed from
     # its ticket page.
     when :mailing_lists then SharedFollowers.lists_for_organization(organization).exists? || SharedFollowers.page_followers?(organization)

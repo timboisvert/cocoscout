@@ -1,11 +1,8 @@
 <%# An organization's ticket page when it has no box office of its own
     (ContractTicketPage; Newsletters, step 2): its name, welcome line, wide
-    image, and colors, then a card for each show under contract with another
-    organization, soonest first. Each date is in full words, in the time of
-    the place it plays, with the price and note the seller's own page shows,
-    and its button opens the seller's page for that date. The page sells
-    nothing itself. It never says how many dates a show has; a long run
-    shows its next dates, and the rest open under "More dates".
+    image, and colors, then a card for each show or course under contract
+    with another organization, soonest first (tickets/contract_page_card).
+    The page sells nothing itself.
     From the controller: @ticketing_profile, @organization, @cards,
     @follow_state. %>
 <% content_for :title, "Tickets · #{@organization.name}" %>
@@ -35,35 +32,7 @@
 <% else %>
   <div class="mt-8 space-y-5">
     <% @cards.each do |card| %>
-      <section class="rounded-2xl border border-gray-200 bg-white overflow-hidden" data-contract-card="<%= card.contract.id %>">
-        <div class="flex items-start gap-4 px-4 sm:px-5 py-4">
-          <% if card.poster %>
-            <%= image_tag card.poster, alt: "#{card.name} poster", class: "w-16 sm:w-20 flex-shrink-0 rounded-lg border border-gray-200" %>
-          <% end %>
-          <div class="min-w-0">
-            <h2 class="text-xl sm:text-2xl coustard-regular text-gray-900 leading-snug"><%= card.name %></h2>
-            <% if card.tagline %><p class="text-sm text-gray-600 mt-1"><%= card.tagline %></p><% end %>
-            <p class="text-xs text-gray-500 mt-1.5"><%= [ (card.place && "At #{card.place}"), card.sold_line ].compact.join(" · ") %></p>
-          </div>
-        </div>
-        <%# A show with a long run shows its next dates; the rest open under
-            "More dates" (no script, and never a count of them). %>
-        <% first, rest = card.rows.first(ContractTicketPage::DATES_SHOWN), card.rows.drop(ContractTicketPage::DATES_SHOWN) %>
-        <ul class="border-t border-gray-100 divide-y divide-gray-100">
-          <%= render partial: "tickets/contract_page_row", collection: first, as: :row %>
-        </ul>
-        <% if rest.any? %>
-          <details class="group border-t border-gray-100" data-more-dates>
-            <summary class="flex items-center gap-1.5 px-4 sm:px-5 py-3 text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span class="group-open:hidden">More dates</span><span class="hidden group-open:inline">Fewer dates</span>
-              <svg class="w-4 h-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-            </summary>
-            <ul class="border-t border-gray-100 divide-y divide-gray-100">
-              <%= render partial: "tickets/contract_page_row", collection: rest, as: :row %>
-            </ul>
-          </details>
-        <% end %>
-      </section>
+      <%= render "tickets/contract_page_card", card: card %>
     <% end %>
   </div>
 <% end %>

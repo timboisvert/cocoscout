@@ -41,6 +41,7 @@ class NewslettersPass
     def run!
       result = Result.new(rows: [], lists_made: 0, pages_made: 0, followers_kept: 0, notified: 0, failures: [])
       offered_by = Hash.new { |hash, key| hash[key] = [] } # contractor's organization id => sellers whose checkout shows its box
+      signed_up_by = Hash.new { |hash, key| hash[key] = [] } # ...and those whose course sign-up page does
       paged = {}
       taken = {}
 
@@ -55,7 +56,9 @@ class NewslettersPass
             list = theirs ? quietly_ensure!(contract) : ContractMailingLists.ensure!(contract)
             mark_standing!(list) if list
             result.lists_made += 1 if list && had.nil?
-            offered_by[theirs.id] |= [ contract.organization.name ] if theirs && list && box_showing?(list, contract)
+            if theirs && list && box_showing?(list, contract)
+              (course_only?(contract) ? signed_up_by : offered_by)[theirs.id] |= [ contract.organization.name ]
+            end
             row.list = list
           end
           if theirs && ContractTicketPage.page?(theirs)
@@ -71,7 +74,7 @@ class NewslettersPass
       paged.each_value do |profile|
         organization = profile.organization
         result.followers_kept += SharedFollowers.sync!(organization)
-        result.notified += notify!(organization, profile, offered_by[organization.id])
+        result.notified += notify!(organization, profile, offered_by[organization.id], signed_up_by[organization.id])
       rescue StandardError => e
         result.failures << "#{organization.name}: #{e.class}: #{e.message}"
       end
@@ -103,12 +106,14 @@ class NewslettersPass
       return "Not showing: #{seller} checkout shows no mailing list boxes" unless FollowCheckout.shown?(contract.organization)
       return "Not showing: the contractor switched it off" if list && !list.contractor_offers
 
-      "On #{seller} checkout for #{contract.production.name}, saying \"#{ContractMailingLists.box_words_for(contract)}\""
+      # A course under contract has a sign-up page, not a checkout.
+      place = course_only?(contract) ? "sign-up page" : "checkout"
+      "On #{seller} #{place} for #{contract.production.name}, saying \"#{ContractMailingLists.box_words_for(contract)}\""
     end
 
     def page_words(theirs, taken)
       return "None: the contract isn't connected to an organization of the contractor's" unless theirs
-      return "None: a course has no ticket page" unless ContractTicketPage.page?(theirs)
+      return "None: no contract is connected to it" unless ContractTicketPage.page?(theirs)
 
       profile = TicketingProfile.find_by(organization_id: theirs.id)
       return "Kept: cocoscout.com/tickets/#{profile.slug}#{' (its box office)' if profile.enabled?}" if profile
@@ -143,21 +148,37 @@ class NewslettersPass
       list.contractor_offers && FollowCheckout.shown?(contract.organization) && ContractMailingLists.offering?(contract)
     end
 
+    # A contract whose box is on a course's sign-up page and on no checkout.
+    def course_only?(contract)
+      !contract.tickets_answer.cocoscout? && ContractMailingLists.course_sign_up?(contract)
+    end
+
     def possessive(name) = name.to_s.end_with?("s") ? "#{name}'" : "#{name}'s"
 
     # One notification to the owners and managers of a contractor's
     # organization. Returns how many people were notified.
-    def notify!(organization, profile, sellers)
-      also = if sellers.any?
-        " #{sellers.to_sentence} #{sellers.one? ? 'offers' : 'offer'} your mailing list at checkout when #{sellers.one? ? 'it sells' : 'they sell'} your tickets."
-      else
-        ""
+    # sellers: whose checkout shows its box. runners: whose course sign-up
+    # page does.
+    def notify!(organization, profile, sellers, runners = [])
+      also = +""
+      if sellers.any?
+        also << " #{sellers.to_sentence} #{sellers.one? ? 'offers' : 'offer'} your mailing list at checkout when #{sellers.one? ? 'it sells' : 'they sell'} your tickets."
       end
+      if runners.any?
+        also << " #{runners.to_sentence} #{runners.one? ? 'offers' : 'offer'} your mailing list when people register for your courses."
+      end
+      shows = ContractTicketPage.tickets?(organization)
+      courses = ContractTicketPage.courses?(organization)
+      what = if courses && shows then "every date and course"
+      elsif courses then "every course"
+      else "every date"
+      end
+      routes = Rails.application.routes.url_helpers
       people = ([ organization.owner ] + User.where(id: organization.organization_roles.where(company_role: "manager").select(:user_id)).to_a).compact.uniq
       people.count do |user|
         Notifier.deliver(user: user, category: ContractMailingLists::CATEGORY, kind: "ticket_page_ready", template_key: "ticket_page_ready",
-                         variables: { organization_name: organization.name, page_address: "cocoscout.com/tickets/#{profile.slug}", also: also },
-                         path: Rails.application.routes.url_helpers.manage_ticketing_path, organization: organization, subject: profile)
+                         variables: { organization_name: organization.name, page_address: "cocoscout.com/tickets/#{profile.slug}", what: what, also: also },
+                         path: (courses && !shows ? routes.manage_courses_with_you_path : routes.manage_ticketing_path), organization: organization, subject: profile)
         true
       rescue StandardError => e
         Rails.logger.error("[NewslettersPass] notify #{user.id}: #{e.class}: #{e.message}")

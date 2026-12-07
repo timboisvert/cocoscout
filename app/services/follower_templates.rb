@@ -117,11 +117,12 @@ class FollowerTemplates
     # The pass for contracts that were already live (NewslettersPass): one
     # notification to each contractor's organization.
     { key: "ticket_page_ready", name: "An organization has a ticket page for its dates under contract (the pass)", channel: "message",
-      subject: "{{organization_name}} now has a ticket page, {{page_address}}, with every date you have under contract.{{also}}",
-      body: "<p>Put the address in your profile and on your posters. Each date's button opens the page of the organization that sells it.</p>",
+      subject: "{{organization_name}} now has a ticket page, {{page_address}}, with {{what}} you have under contract.{{also}}",
+      body: "<p>Put the address in your profile and on your posters. Each button opens the page of the organization that sells the tickets or takes the registrations.</p>",
       variables: [ { "name" => "organization_name", "description" => "The contractor's own organization" },
                    { "name" => "page_address", "description" => "e.g. cocoscout.com/tickets/the-holly-problem" },
-                   { "name" => "also", "description" => "A sentence about its mailing list at checkout, or nothing" } ] }
+                   { "name" => "what", "description" => "every date, every course, or every date and course" },
+                   { "name" => "also", "description" => "A sentence about its mailing list at checkout or at sign-up, or nothing" } ] }
   ].freeze
 
   def self.ensure!(keys: nil, overwrite: false)

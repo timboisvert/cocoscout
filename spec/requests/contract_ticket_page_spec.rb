@@ -361,4 +361,103 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       expect(profile.reload).to have_attributes(welcome_line: "Home for the holidays", contract_dates_left_off: [ contract.id ])
     end
   end
+
+  # A course under contract is on the page too (Tim, 2026-12-06: "Add a card
+  # with Register"): its open run, with the first session's date, the
+  # price, and a button to the seller's sign-up page.
+  describe "a course under contract" do
+    let!(:course) { create(:production, organization: venue, production_type: "course", name: "Card Magic for Beginners") }
+    let!(:course_contract) do
+      create(:contract, :active, organization: venue, production: course, contractor: contractor,
+                                 contractor_name: contractor.name, contractor_email: contractor.email)
+    end
+    let!(:offering) { create(:course_offering, production: course, contract: course_contract, title: "Card Magic for Beginners", price_cents: 4_500, capacity: 12) }
+    let(:class_time) { 5.weeks.from_now.in_time_zone(venue.time_zone).change(hour: 13, min: 0) }
+    let!(:class_session) { course.shows.create!(date_and_time: class_time, duration_minutes: 120, location: location, event_type: "class", course_offering: offering) }
+
+    before { ContractConnections.request!(contract: course_contract, user: user, organization: theirs, new_production_name: "Card Magic for Beginners") }
+
+    def sign_in(who)
+      post handle_signin_path, params: { email_address: who.email_address, password: who.password }
+      post set_organization_path(id: theirs.id)
+    end
+
+    it "has a card with Register that opens the seller's sign-up page, beside the shows" do
+      get page
+      expect(doc.css("[data-contract-card]").size).to eq(2)
+      card = doc.at_css("[data-course-card]")
+      expect(card.text.squish).to include("Card Magic for Beginners", "At Main room · Registration with Stars and Garters",
+                                          class_time.strftime("%A, %B %-d"), "at 1:00 PM", "$45 per person", "Register")
+      expect(card.text).not_to include("Starts")
+      expect(card.at_css("[data-date-row] a")["href"]).to eq("/c/#{offering.short_code}")
+      expect(response.body).to include("Tickets are sold, and registrations taken, by the organization named with each one.")
+
+      # A second session makes the date the day it starts.
+      course.shows.create!(date_and_time: class_time + 1.week, duration_minutes: 120, location: location, event_type: "class", course_offering: offering)
+      get page
+      expect(doc.at_css("[data-course-card] [data-date-row]").text.squish).to include("Starts #{class_time.strftime('%A, %B %-d')}")
+    end
+
+    it "keeps a full run with no Register, and drops a run that isn't open or has started" do
+      offering.update!(capacity: 1)
+      create(:course_registration, course_offering: offering, person: create(:person), amount_cents: 4_500)
+      get page
+      row = doc.at_css("[data-course-card] [data-date-row]")
+      expect(row.text.squish).to include("Full", "See the course")
+      expect(row.text).not_to include("Register")
+
+      offering.update!(status: :closed)
+      get page
+      expect(doc.at_css("[data-course-card]")).to be_nil
+
+      offering.update!(status: :open)
+      travel_to(class_time + 1.hour) do
+        get page
+        expect(doc.at_css("[data-course-card]")).to be_nil
+      end
+    end
+
+    it "can be left off the page with its own tick" do
+      profile.update!(contract_dates_left_off: [ course_contract.id ])
+      get page
+      expect(doc.at_css("[data-course-card]")).to be_nil
+      expect(doc.css("[data-contract-card]").size).to eq(1)
+    end
+
+    it "is the whole page for an organization whose only contract is a course's, from Courses and never Ticketing" do
+      ContractConnection.find_by!(contract: contract).destroy!
+      expect(ContractTicketPage.page?(theirs)).to be(true)
+      expect(ContractTicketPage.tickets?(theirs)).to be(false)
+      expect(OpenSections.from_others?(theirs, :ticketing)).to be(false)
+
+      get page
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Registrations are taken by the organization named with each course.")
+
+      sign_in(user)
+      get manage_courses_with_you_path
+      expect(doc.at_css("[data-your-ticket-page]").text.squish).to include("Your ticket page", "One address with every course you have under contract.", "/tickets/the-holly-problem")
+      get manage_ticket_page_path
+      expect(response).to have_http_status(:ok)
+      words = doc.tap { |one| one.css("script").remove }.text.squish
+      expect(words).to include("every course you have under contract, each with a button to the organization that takes its registrations",
+                               "Show courses under contract with other organizations", "Card Magic for Beginners, registration with Stars and Garters")
+      expect(doc.css("a").map { |a| a["href"] }).to include(manage_courses_with_you_path)
+      get manage_sold_elsewhere_path
+      expect(response).to redirect_to(manage_path)
+    end
+
+    it "sits under the dates of a box office that exists" do
+      theirs.update!(comped_indefinitely: true)
+      profile.update!(enabled: true)
+      get page
+      section = doc.at_css("[data-contract-courses]")
+      expect(section.text.squish).to include("Courses", "Card Magic for Beginners", "Registration with Stars and Garters", "Register")
+      expect(section.at_css("[data-date-row] a")["href"]).to eq("/c/#{offering.short_code}")
+
+      profile.update!(contract_dates: false)
+      get page
+      expect(doc.at_css("[data-contract-courses]")).to be_nil
+    end
+  end
 end

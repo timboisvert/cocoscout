@@ -39,10 +39,25 @@
   </div>
 <% end %>
 
-<% if @listings.empty? %>
+<% if @listings.empty? && @course_cards.blank? %>
   <p class="page-text mt-6 rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-sm text-gray-600">No shows on sale right now. Check back soon.</p>
+<% elsif @listings.empty? %>
 <% elsif @layout == "posters" %>
   <%= render "tickets/box_office_posters" %>
 <% else %>
   <%= render "tickets/box_office_dates" %>
+<% end %>
+
+<%# Courses under contract with other organizations (ContractTicketPage):
+    a card each, with Register to the organization that takes the
+    registrations. %>
+<% if @course_cards.present? %>
+  <section class="mt-10" data-contract-courses>
+    <h2 class="page-heading text-2xl coustard-regular text-gray-900">Courses</h2>
+    <div class="mt-4 space-y-5">
+      <% @course_cards.each do |card| %>
+        <%= render "tickets/contract_page_card", card: card %>
+      <% end %>
+    </div>
+  </section>
 <% end %>

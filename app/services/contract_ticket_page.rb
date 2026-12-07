@@ -20,6 +20,12 @@
 # with a button to that link. A date leaves when it has passed, is canceled,
 # its seller takes it off sale, or its contract ends.
 #
+# A course under a live contract is on the page too (Tim, 2026-12-06: "Add a
+# card with Register"): a card for the course, a row for each open run that
+# hasn't started, with its first session's date, its price, and a Register
+# button to the seller's sign-up page. Registration, like tickets, stays the
+# seller's.
+#
 # The organization's switch (ticketing_profiles.contract_dates) and its tick
 # per show (contract_dates_left_off, by contract) take dates off its own
 # page and touch nothing of the seller's.
@@ -32,14 +38,15 @@ class ContractTicketPage
   # open under "More dates".
   DATES_SHOWN = 4
 
-  Card = Struct.new(:contract, :seller, :name, :tagline, :poster, :place, :sold_line, :rows, keyword_init: true)
+  Card = Struct.new(:contract, :seller, :name, :tagline, :poster, :place, :sold_line, :rows, :course, keyword_init: true)
   # at: the date in the time of the place it plays. listing: the seller's,
-  # when it sells on CocoScout. url: where the button leads.
-  Row = Struct.new(:show, :at, :listing, :url, :elsewhere, keyword_init: true) do
+  # when it sells on CocoScout. url: where the button leads. course: the
+  # run of a course the row is for (its show is the run's first session).
+  Row = Struct.new(:show, :at, :listing, :url, :elsewhere, :course, keyword_init: true) do
     def cocoscout? = listing.present?
   end
-  # One show the settings can leave off: a tick per contract.
-  Choice = Struct.new(:contract, :name, :seller, :shown, keyword_init: true)
+  # One show or course the settings can leave off: a tick per contract.
+  Choice = Struct.new(:contract, :name, :seller, :shown, :course, keyword_init: true)
 
   class << self
     def campaign_key(organization) = "tp-#{organization.id}"
@@ -50,12 +57,25 @@ class ContractTicketPage
       id && Organization.find_by(id: id)
     end
 
-    # The connections that make an organization the contractor's own. A
-    # contract for a course isn't one of these: a course has registrations,
-    # not tickets, and lives in Courses (CoursesWithYou).
+    # The connections that make an organization the contractor's own:
+    # shows and courses under contract alike.
     def connections(organization)
       ContractConnection.connected.where(linked_organization_id: organization.id)
-                        .where.not(contract_id: CourseOffering.where.not(contract_id: nil).select(:contract_id))
+    end
+
+    # The ones for shows. A contract for a course has registrations, not
+    # tickets, and lives in Courses (CoursesWithYou): it is on the page, and
+    # it never opens the organization's Ticketing section.
+    def ticket_connections(organization)
+      connections(organization).where.not(contract_id: course_contract_ids)
+    end
+
+    def tickets?(organization)
+      organization.present? && ticket_connections(organization).exists?
+    end
+
+    def courses?(organization)
+      organization.present? && connections(organization).where(contract_id: course_contract_ids).exists?
     end
 
     # Whether an organization has a page of this kind at all: a contract has
@@ -83,7 +103,8 @@ class ContractTicketPage
       left_off = Array(profile.contract_dates_left_off).map(&:to_i)
       live(profile.organization).map do |connection|
         contract = connection.contract
-        Choice.new(contract: contract, name: name_for(connection), seller: contract.organization, shown: left_off.exclude?(contract.id))
+        Choice.new(contract: contract, name: name_for(connection), seller: contract.organization, shown: left_off.exclude?(contract.id),
+                   course: course_contract?(contract))
       end
     end
 
@@ -96,11 +117,20 @@ class ContractTicketPage
       live(profile.organization).reject { |connection| left_off.include?(connection.contract_id) }
     end
 
-    # The page with no box office: a card per show, soonest first. A show
-    # with no coming date the public can see has no card.
-    def cards(profile, url_for_listing:)
-      shown(profile).filter_map { |connection| card(connection, profile.organization, url_for_listing) }
-                    .sort_by { |card| card.rows.first.show.date_and_time }
+    # The page with no box office: a card per show or course, soonest
+    # first. A show with no coming date the public can see has no card, and
+    # neither has a course with no open run still to start.
+    def cards(profile, url_for_listing:, url_for_course:)
+      shown(profile).filter_map do |connection|
+        course_contract?(connection.contract) ? course_card(connection, url_for_course) : card(connection, profile.organization, url_for_listing)
+      end.sort_by { |card| card.rows.first.at }
+    end
+
+    # The courses alone, for a box office page that exists: they sit under
+    # its own dates.
+    def course_cards(profile, url_for_course:)
+      shown(profile).select { |connection| course_contract?(connection.contract) }
+                    .filter_map { |connection| course_card(connection, url_for_course) }.sort_by { |card| card.rows.first.at }
     end
 
     # The same dates for a box office page that exists: the sellers'
@@ -149,6 +179,33 @@ class ContractTicketPage
     end
 
     private
+
+    def course_contract_ids = CourseOffering.where.not(contract_id: nil).select(:contract_id)
+
+    def course_contract?(contract) = CourseOffering.where(contract_id: contract.id).exists?
+
+    # A course's card: a row for each open run whose first session is still
+    # to come, soonest first.
+    def course_card(connection, url_for_course)
+      contract = connection.contract
+      seller = contract.organization
+      zone = Time.find_zone(seller.time_zone.presence) || Time.zone
+      rows = CourseOffering.where(contract_id: contract.id, status: "open").filter_map do |offering|
+        first = offering.sessions.where(canceled: false).includes(:location).first
+        next unless first && first.date_and_time >= Time.current
+
+        Row.new(show: first, at: first.date_and_time.in_time_zone(zone), url: url_for_course.call(offering), course: offering)
+      end.sort_by(&:at)
+      return nil if rows.empty?
+
+      production = contract.production
+      mine = connection.linked_production
+      Card.new(contract: contract, seller: seller, name: name_for(connection),
+               tagline: mine&.tagline.presence || production.tagline.presence,
+               poster: [ mine, production ].compact.filter_map { |one| one.safe_poster_variant(:small) }.first,
+               place: rows.filter_map { |row| row.show.location&.name }.tally.max_by { |_, count| count }&.first,
+               sold_line: "Registration with #{seller.name}", rows: rows, course: true)
+    end
 
     def card(connection, organization, url_for_listing)
       contract = connection.contract

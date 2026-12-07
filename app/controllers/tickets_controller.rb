@@ -37,6 +37,8 @@ class TicketsController < ApplicationController
     @production_filter = @productions.find { |p| p.public_key.present? && p.public_key == params[:production].to_s }
     @listings = all.select { |l| @production_filter.nil? || l.production_id == @production_filter.id }
     @passes = @production_filter ? [] : selling_passes
+    # Its courses under contract with other organizations, under its dates.
+    @course_cards = @production_filter ? [] : ContractTicketPage.course_cards(@ticketing_profile, url_for_course: ->(offering) { course_shortlink_path(code: offering.short_code) })
     @layout = @ticketing_profile.box_office_layout
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile))
     @storefront_no_header = true
@@ -111,10 +113,15 @@ class TicketsController < ApplicationController
   # name, welcome line, wide image, and colors, a card per show under
   # contract, and the Follow box.
   def contract_page
-    @cards = ContractTicketPage.cards(@ticketing_profile, url_for_listing: ->(listing) { helpers.box_office_listing_path(listing) })
+    @cards = ContractTicketPage.cards(@ticketing_profile, url_for_listing: ->(listing) { helpers.box_office_listing_path(listing) },
+                                                          url_for_course: ->(offering) { course_shortlink_path(code: offering.short_code) })
     @page_colors = with_embed_colors(PageColors.for(@ticketing_profile))
     @storefront_no_header = true
-    @storefront_sold_line = "Tickets are sold by the organization named with each show."
+    courses, shows = @cards.partition(&:course)
+    @storefront_sold_line = if courses.any? && shows.any? then "Tickets are sold, and registrations taken, by the organization named with each one."
+    elsif courses.any? then "Registrations are taken by the organization named with each course."
+    else "Tickets are sold by the organization named with each show."
+    end
     @follow_state = follow_state
     render :contract_page
   end
