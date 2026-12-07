@@ -291,12 +291,12 @@ RSpec.describe "Mailing lists", type: :request do
       expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
       # With no dates yet, only the starting points that need none.
       expect(response.body).to include("Monthly lineup", "A plain letter", "Blank")
-      expect(response.body).not_to include("Announce a show", "Thank you for coming")
+      expect(response.body).not_to include("One show", "Thank you for coming")
       production = create(:production, organization: org, name: "Laugh-Along, Live!")
       create(:show, production: production, date_and_time: 3.days.from_now)
       create(:show, production: production, date_and_time: 3.days.ago)
       expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
-      expect(response.body).to include("Announce a show", "This month", "Just added", "Last chance", "Thank you for coming", "A plain letter")
+      expect(response.body).to include("Monthly lineup", "One show", "Just added", "Last chance", "Thank you for coming", "A plain letter")
 
       get manage_mailing_lists_path
       get manage_mailing_list_path(main)
