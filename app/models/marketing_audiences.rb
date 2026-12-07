@@ -63,37 +63,37 @@ module MarketingAudiences
       heading: "The venue sells the tickets. The followers are yours.",
       points: [
         [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
-        [ "A ticket page of your own", "Every date at every venue on one address." ],
-        [ "Newsletters at #{PER_EMAIL} per email", "With no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails included." ],
-        [ "The tickets each email sold", "Counted at the venue's box office." ]
+        [ "A ticket page of your own", "One address lists every date you play, at every venue." ],
+        [ "Newsletters at #{PER_EMAIL} per email", "There is no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included." ],
+        [ "The tickets each email sold", "Every newsletter shows how many tickets it sold at the venue's box office." ]
       ]
     },
     books: {
       heading: "Every act you book brings its own crowd.",
       points: [
-        [ "Each act's mailing list at your checkout", "Offered beside your own, on every contract." ],
-        [ "The act writes to its followers", "And the tickets sell through your box office." ],
+        [ "Each act's mailing list at your checkout", "On every contract, buyers can join the act's list as well as your own." ],
+        [ "The act writes to its own followers", "The tickets those emails sell go through your box office." ],
         [ "Your own newsletter", "Write to a list or a segment, and see how many tickets each email sold." ],
-        [ "Instead of Mailchimp", "In the place the tickets are sold." ]
+        [ "Instead of Mailchimp", "Your newsletters are written and sent from the same place your tickets are sold." ]
       ]
     },
     season: {
-      heading: "Tell the people who came last time.",
+      heading: "Bring back the people who came last time.",
       points: [
-        [ "Everyone who buys a ticket can join", "One box at checkout." ],
-        [ "Write to the people who came to the last production", "Or to the ones who haven't been back." ],
-        [ "See how many tickets each email sold", "Beside what the email cost." ],
-        [ "#{PER_EMAIL.upcase_first} per email", "Your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included, with nothing to pay per month." ]
+        [ "Ticket buyers join your list at checkout", "A buyer ticks one box and starts getting your news." ],
+        [ "Choose who gets each email", "Write to everyone who came to the last production, or only to the people who haven't been back." ],
+        [ "See the tickets each email sold", "Every newsletter shows how many tickets it sold, next to what it cost to send." ],
+        [ "#{PER_EMAIL.upcase_first} per email", "Your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included, and there is nothing to pay per month." ]
       ]
     },
     # The people in the show, who never pay to be cast.
     performer: {
       heading: "The venue sells the tickets. The followers are yours.",
-      body: "Your followers are yours, and following costs nothing. A newsletter is #{PER_EMAIL} per email, only when you send one.",
+      body: "Your followers are yours, and following you costs them nothing. A newsletter costs #{PER_EMAIL} per email, and only when you send one.",
       points: [
         [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
-        [ "A ticket page of your own", "Every date at every venue on one address." ],
-        [ "The tickets each email sold", "Counted at the venue's box office." ]
+        [ "A ticket page of your own", "One address lists every date you play, at every venue." ],
+        [ "The tickets each email sold", "Every newsletter shows how many tickets it sold at the venue's box office." ]
       ]
     }
   }.freeze
@@ -147,7 +147,6 @@ module MarketingAudiences
   #   route: a page that keeps an older address (/for-producers, /for-performers)
   #   performer: the page speaks to the people in the show, who never pay
   #   tools: the page carries the "connect your tools" section
-  KEEPS = format("$%.2f", 15 - TicketPricing::PLATFORM_FEE_CENTS / 100.0)
   PRO = SubscriptionPlan::PRO_MONTHLY_CENTS / 100
 
   PAGES = {
@@ -165,14 +164,14 @@ module MarketingAudiences
           points: [ "A thank-you letter and a tax receipt by email", "Every gift recorded in the books as it arrives", "Giving and ticket buying in one record for each person" ] },
         { title: "Season subscriptions", body: "Sell the whole season at once, alongside single tickets for everyone else.", # [subscriptions]
           points: [ "One subscription covers every show in the season", "Subscribers choose their dates", "Seats held for subscribers before the public sale" ] },
-        { title: "What a $15 ticket keeps", body: "CocoScout takes #{FEE} of a $15 ticket. The other #{KEEPS} stays with the theater, before card processing fees.",
+        { title: "You keep the ticket price", body: "Add the fees at checkout and the buyer pays them, so the full price of every ticket is yours. If you would rather cover the fees yourself, CocoScout's fee is #{FEE} per paid ticket.",
           points: [ "No monthly ticketing fee and no percentage of the sale", "Free tickets and comps cost nothing", "Card processing at cost, paid by the buyer if you choose" ] },
         { title: "Volunteers and paid staff on one schedule", body: "Ushers, box office staff, and crew pick up shifts alongside the people on payroll.",
           points: [ "Unpaid shifts cost nothing", "Timesheets you approve before you pay", "W-9s and 1099s for artists and contractors, handled for you" ] }
       ],
       instead_heading: "One system for the box office, the donors, and the books.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket. On a $15 ticket, #{KEEPS} stays with the theater." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket. Add the fees at checkout, and the full price of every ticket is yours." ],
         [ "Instead of a donor database", "Giving and ticket buying in one record for each person, with receipts sent for you." ], # [donations]
         [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a login for your accountant, months you can lock, and an export ready for the audit." ],
         [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to everyone, or only the people who haven't been back." ]
