@@ -40,7 +40,14 @@ module EmailBlockViews
       next if block["plan"].present? && block["plan"] != @reader_plan && !@canvas
 
       view = send(:"#{block['type']}_view", block)
-      view ||= { empty: true } if @canvas
+      if @canvas
+        # A template in the builder (NewsletterTemplateBuilder) says what an
+        # empty place reads, which blocks are always one, and the line
+        # under a block that is drawn with today's dates.
+        view = nil if block["canvas_box"]
+        view ||= { empty: true, label: block["canvas_label"], note: block["canvas_note"] }
+        view = view.merge(caption: block["canvas_caption"]) if block["canvas_caption"] && !view[:empty]
+      end
       view&.merge(type: block["type"], id: block["id"])
     end
   end

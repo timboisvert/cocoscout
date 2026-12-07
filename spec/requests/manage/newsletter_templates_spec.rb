@@ -234,6 +234,133 @@ RSpec.describe "Newsletter templates", type: :request do
     end
   end
 
+  # The redesign's page 24: a template is changed in the builder an email is
+  # written in, with the parts only a template has.
+  describe "a template in the builder" do
+    let!(:show) { create(:show, production: production, date_and_time: now + 3.days) }
+    let!(:template) { NewsletterTemplate.from_starter!(org, NewsletterStarters.find(org, "monthly_lineup"), user: owner) }
+    let(:json) { { "ACCEPT" => "application/json" } }
+
+    def save(blocks, **words)
+      patch manage_newsletter_template_path(template), headers: json, as: :json,
+            params: { follower_email: words, blocks: blocks.to_h { |block| [ block["id"], block.except("id") ] }, block_order: blocks.map { |block| block["id"] } }
+      response.parsed_body
+    end
+
+    it "opens from Change, as the builder working on the template, and draws it with today's dates" do
+      get manage_newsletter_templates_path
+      card = page.at_css("[data-template-card='template-#{template.id}']")
+      expect(card.css("a").map { |a| a["href"] }).to include(manage_edit_newsletter_template_path(template))
+      get manage_newsletter_template_path(template)
+      expect(page.css("a").map { |a| [ a.text.squish, a["href"] ] }).to include([ "Change it", manage_edit_newsletter_template_path(template) ])
+
+      get manage_edit_newsletter_template_path(template)
+      expect(response).to have_http_status(:ok)
+      builder = page.at_css("[data-controller='email-editor']")
+      expect(builder["data-email-editor-save-url-value"]).to eq(manage_newsletter_template_path(template))
+      expect(builder["data-email-editor-image-url-value"]).to eq(manage_newsletter_template_images_path(template))
+      expect(builder["data-email-editor-nothing-value"]).to eq("This template")
+      expect(JSON.parse(builder["data-email-editor-defaults-value"])).to include("show" => { "pick" => "upcoming" }, "shows" => a_hash_including("which" => "upcoming", "layout" => "list"))
+      # The blocks go to the builder flat: a marked spot, and the rule's parts beside the layout.
+      blocks = JSON.parse(builder["data-email-editor-blocks-value"])
+      expect(blocks.map { |block| block["type"] }).to start_with("heading", "text", "shows")
+      expect(blocks.second).to include("marks" => [ "spot" ])
+      expect(blocks.second).not_to have_key("spot")
+      expect(blocks.third).to include("which" => "upcoming", "rule_days" => 30, "skip" => %w[sold_out not_on_sale], "limit" => 12, "layout" => "three")
+      expect(blocks.third).not_to have_key("rule")
+      expect(page.at_css("iframe[data-email-editor-target='frame']")["src"]).to eq(manage_newsletter_template_canvas_path(template))
+      expect(page.at_css("#email_subject")["value"]).to eq("{{month}} at Stars & Garters")
+      bar = page.at_css("[data-editor-bar]").text.squish
+      expect(bar).to include("Templates", "Monthly lineup", "Template", "Saved", "Preview", "Start an email from it")
+      expect(page.at_css("[data-editor-bar] a[data-start-email]")["href"]).to eq(manage_use_newsletter_template_path(template))
+      expect(response.body).to include("This template", "What a template can do", "Put in a name or the month", "The month&#39;s name")
+      expect(response.body).not_to include("Delete this draft", "Send a test")
+      # The panels offer the parts only a template has.
+      panels = page.css("template[data-email-editor-target='panel']").to_h { |panel| [ panel["data-kind"], panel ] }
+      expect(panels["text"].at_css("input[data-array='marks'][value='spot']")["class"]).to include("accent-pink-500")
+      expect(panels["show"].at_css("[data-choice='pick']").text.squish).to include("A date coming up", "A date that has just happened")
+      expect(panels["shows"].css("select[data-field='which'] option").map(&:text)).to eq(EmailShowsRule::WHICH.values)
+      expect(panels["shows"].css("input[data-array='skip']").map { |box| box["value"] }).to eq(%w[sold_out not_on_sale])
+      expect(panels["shows"].at_css("[data-choice='layout']").text.squish).to include("A list", "Two across", "Three across")
+      expect(panels["shows"].to_html).to include("Which shows", "Coming up in the next", "Leave out", "At most")
+
+      # The canvas: the heading as typed, the spot as its box, and the dates the rule finds today.
+      expect { get manage_newsletter_template_canvas_path(template) }.not_to(change { [ FollowerEmail.count, template.reload.uses_count ] })
+      canvas = Nokogiri::HTML(response.body)
+      wrappers = canvas.css("[data-canvas-blocks] [data-block]")
+      expect(wrappers.map { |node| node["data-block"] }).to eq(template.blocks.map { |block| block["id"] })
+      expect(wrappers.first.text).to include("{{month}} at Stars & Garters")
+      expect(wrappers[1].at_css("[data-empty-block]").text.squish).to eq("A marked spot Your words go here each time.")
+      expect(wrappers[2].text.squish).to include("Boylesque", NewsletterTemplateBuilder::LINEUP_CAPTION)
+    end
+
+    it "keeps what the builder saves: the subject, a rule, a marked spot, and a date chosen each time" do
+      blocks = NewsletterTemplateBuilder.blocks(template)
+      heading, spot, lineup = blocks.first(3)
+      answer = save([ heading.merge("text" => "{{month}} with us"),
+                      spot.merge("marks" => [], "html" => "<div>Hello {{first_name}}</div><script>alert(1)</script>"),
+                      { "id" => "new1", "type" => "text", "html" => "<div>These words go</div>", "marks" => [ "spot" ] },
+                      lineup.merge("which" => "kind", "kind" => "improv", "rule_days" => "60", "skip" => [ "sold_out" ], "limit" => "6", "layout" => "two",
+                                   "show_ids" => [ show.id ], "mode" => "upcoming"),
+                      { "id" => "new2", "type" => "show", "pick" => "recent", "show_id" => show.id, "layout" => "beside", "parts" => %w[tagline seats] },
+                      { "id" => "new3", "type" => "nonsense" } ],
+                    subject: "  {{month}} at   the theater ", preheader: "What is on")
+      expect(response).to have_http_status(:ok)
+      expect(answer).to include("saved" => true)
+      kept = template.reload
+      expect(kept).to have_attributes(subject: "{{month}} at the theater", preheader: "What is on")
+      expect(kept.blocks.map { |block| block["type"] }).to eq(%w[heading text text shows show])
+      expect(kept.blocks[0]).to include("text" => "{{month}} with us")
+      # No longer a marked spot: its words are kept, cleaned.
+      expect(kept.blocks[1]).to include("html" => "<div>Hello {{first_name}}</div>")
+      expect(kept.blocks[1]).not_to have_key("spot")
+      # A marked spot keeps no words.
+      expect(kept.blocks[2]).to include("id" => "new1", "spot" => true, "html" => "")
+      expect(kept.blocks[3]).to include("mode" => "pick", "show_ids" => [], "layout" => "two",
+                                        "rule" => { "which" => "kind", "days" => 60, "skip_sold_out" => true, "skip_not_on_sale" => false, "limit" => 6, "kind" => "improv" })
+      # A show in a template never names a date.
+      expect(kept.blocks[4]).to include("show_id" => nil, "pick" => "recent", "layout" => "beside", "parts" => %w[tagline seats])
+      expect(kept).to be_fills_itself
+      expect(kept.wants).to eq("recent")
+      # The answer is what the builder holds next: the blocks flat again, and the template drawn again.
+      expect(answer["blocks"].map { |block| block["id"] }).to eq(kept.blocks.map { |block| block["id"] })
+      expect(answer["blocks"][2]).to include("marks" => [ "spot" ])
+      expect(answer["blocks"][3]).to include("which" => "kind", "kind" => "improv", "rule_days" => 60, "skip" => [ "sold_out" ], "limit" => 6)
+      expect(answer["canvas"]).to include("{{month}} with us", "A marked spot", "data-canvas-blocks")
+      expect(FollowerEmail.count).to eq(0)
+
+      # Renaming still works beside it, and an email started from it is filled in.
+      patch manage_newsletter_template_path(template), params: { newsletter_template: { name: "The month ahead" } }
+      expect(kept.reload).to have_attributes(name: "The month ahead", subject: "{{month}} at the theater")
+      gone = create(:show, production: production, date_and_time: now - 2.days)
+      post manage_use_newsletter_template_path(template), params: { show_id: gone.id }
+      email = org.follower_emails.sole
+      expect(email.subject).to eq("December at the theater")
+      expect(email.blocks.map { |block| block["type"] }).to eq(%w[heading text text shows show])
+      expect(email.blocks[2]).to include("spot" => true, "html" => "")
+      expect(email.blocks[4]).to include("show_id" => gone.id)
+    end
+
+    it "says in place of a block with nothing to draw today what an email started from it gets" do
+      template.update!(blocks: [ { "id" => "a", "type" => "shows", "mode" => "pick", "show_ids" => [], "rule" => EmailShowsRule::DEFAULT.merge("which" => "pick") },
+                                 { "id" => "b", "type" => "shows", "mode" => "pick", "show_ids" => [], "rule" => EmailShowsRule::DEFAULT.merge("which" => "kind", "kind" => "standup") },
+                                 { "id" => "c", "type" => "show", "show_id" => nil, "pick" => "recent" } ])
+      get manage_newsletter_template_canvas_path(template)
+      notes = Nokogiri::HTML(response.body).css("[data-block] [data-empty-block]").map { |node| node.text.squish }
+      expect(notes).to eq([ "Several shows #{NewsletterTemplateBuilder::PICKED_EACH_TIME}", "Several shows #{NewsletterTemplateBuilder::NO_DATES}",
+                            "A show #{NewsletterTemplateBuilder::DATE_EACH_TIME}" ])
+    end
+
+    it "takes a picture for an image block, and refuses a file that isn't one" do
+      post manage_newsletter_template_images_path(template), params: { image: fixture_file_upload("test_image.png", "image/png") }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include("id" => template.reload.images.blobs.sole.id)
+      post manage_newsletter_template_images_path(template), params: { image: fixture_file_upload("test_image.png", "application/pdf") }
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(template.reload.images.count).to eq(1)
+    end
+  end
+
   describe "another organization's template" do
     let(:other) { create(:organization, :pro, name: "Another House") }
     let!(:theirs) { other.newsletter_templates.create!(name: "Their secret lineup", subject: "Theirs") }
@@ -243,6 +370,14 @@ RSpec.describe "Newsletter templates", type: :request do
       get manage_newsletter_template_path(theirs)
       expect(response).to have_http_status(:not_found)
       get manage_newsletter_template_preview_path(theirs)
+      expect(response).to have_http_status(:not_found)
+      get manage_edit_newsletter_template_path(theirs)
+      expect(response).to have_http_status(:not_found)
+      get manage_newsletter_template_canvas_path(theirs)
+      expect(response).to have_http_status(:not_found)
+      post manage_newsletter_template_images_path(theirs), params: { image: fixture_file_upload("test_image.png", "image/png") }
+      expect(response).to have_http_status(:not_found)
+      patch manage_newsletter_template_path(theirs), params: { blocks: { "a" => { "type" => "heading", "text" => "Mine now" } }, block_order: [ "a" ] }, as: :json
       expect(response).to have_http_status(:not_found)
       patch manage_newsletter_template_path(theirs), params: { newsletter_template: { name: "Mine now" } }
       expect(response).to have_http_status(:not_found)

@@ -51,7 +51,11 @@ const OFF = ["bg-gray-100", "text-gray-700", "hover:bg-gray-200"]
 export default class extends Controller {
     static targets = ["frame", "status", "subject", "preheader", "name", "panels", "panel", "settings", "inspector", "inspectorTitle", "backdrop",
         "list", "undo", "undoWords", "adder", "fillMenu", "fillMissing", "blockActions"]
-    static values = { saveUrl: String, imageUrl: String, blocks: Array, labels: Object, images: Object }
+    // `nothing` is what the panel is called with no block selected, and
+    // `defaults` what a block of each kind starts with, on top of its own:
+    // a template in the builder gives both (NewsletterTemplateBuilder).
+    static values = { saveUrl: String, imageUrl: String, blocks: Array, labels: Object, images: Object,
+                      nothing: { type: String, default: "This email" }, defaults: { type: Object, default: {} } }
 
     connect() {
         this.blocks = JSON.parse(JSON.stringify(this.blocksValue || [])).map(block => this.withDefaults(block))
@@ -419,7 +423,9 @@ export default class extends Controller {
             if (placeholder) element.dataset.placeholder = placeholder
         }
         if (block.type === "heading") make(wrapper.querySelector("h2"), "text", "Heading")
-        if (block.type === "text") make(wrapper.querySelector(".words"), "html", "Write here")
+        // An email started from a template may have a marked spot: the place
+        // for the words written each time.
+        if (block.type === "text") make(wrapper.querySelector(".words"), "html", block.spot ? "Your words go here" : "Write here")
         wrapper.querySelectorAll("[data-edit]").forEach(element => make(element, element.dataset.edit))
     }
 
@@ -543,16 +549,18 @@ export default class extends Controller {
     withDefaults(block) {
         // A show block from before its settings: the poster on top, with the
         // tagline and description, which is how it was always drawn.
-        if (block.type === "show") return { layout: "top", parts: ["tagline", "description"], ...block }
-        if (block.type === "shows") return { mode: "pick", show_ids: [], days: 30, ...block }
-        return block
+        const given = this.defaultsValue[block.type] || {}
+        if (block.type === "show") return { layout: "top", parts: ["tagline", "description"], ...given, ...block }
+        if (block.type === "shows") return { mode: "pick", show_ids: [], days: 30, layout: "list", ...given, ...block }
+        return { ...given, ...block }
     }
 
     fresh(kind) {
         const id = Array.from(crypto.getRandomValues(new Uint8Array(4))).map(byte => byte.toString(16).padStart(2, "0")).join("")
         const block = { id, type: kind }
         if (kind === "show") Object.assign(block, { layout: "beside", parts: ["tagline", "description", "price", "seats"] })
-        if (kind === "shows") Object.assign(block, { mode: "pick", show_ids: [], days: 30, heading: "" })
+        if (kind === "shows") Object.assign(block, { mode: "pick", show_ids: [], days: 30, heading: "", layout: "list" })
+        Object.assign(block, JSON.parse(JSON.stringify(this.defaultsValue[kind] || {})))
         if (kind === "follow") {
             const first = this.panelTargets.find(panel => panel.dataset.kind === "follow")?.content.querySelector("[data-field='list_id'] option")
             if (first) block.list_id = first.value
@@ -744,7 +752,7 @@ export default class extends Controller {
         this.panelsTarget.innerHTML = ""
         this.settingsTarget.classList.toggle("hidden", !!block)
         if (this.hasBlockActionsTarget) this.blockActionsTarget.classList.toggle("hidden", !block)
-        this.inspectorTitleTarget.textContent = block ? (this.labelsValue[block.type] || "Block") : "This email"
+        this.inspectorTitleTarget.textContent = block ? (this.labelsValue[block.type] || "Block") : this.nothingValue
         if (!block) { this.closeSheet(); return }
         const template = this.panelTargets.find(panel => panel.dataset.kind === block.type)
         if (!template) return
@@ -784,6 +792,10 @@ export default class extends Controller {
         root.querySelectorAll("[data-when]").forEach(part => {
             const [field, value] = part.dataset.when.split("=")
             part.classList.toggle("hidden", String(block[field] ?? "") !== value)
+        })
+        root.querySelectorAll("[data-unless]").forEach(part => {
+            const [field, value] = part.dataset.unless.split("=")
+            part.classList.toggle("hidden", String(block[field] ?? "") === value)
         })
         root.querySelectorAll("[data-present]").forEach(part => part.classList.toggle("hidden", !block[part.dataset.present]))
     }

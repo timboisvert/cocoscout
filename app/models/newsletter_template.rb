@@ -29,6 +29,10 @@ class NewsletterTemplate < ApplicationRecord
 
   def starter? = false
 
+  # Its blocks are cleaned the way an email's are (EmailBlocks.clean), which
+  # asks this of an email.
+  def scouting_report? = false
+
   # An email was started from it.
   def used!(at: Time.current)
     self.class.where(id: id).update_all([ "uses_count = uses_count + 1, last_used_at = ?", at ])

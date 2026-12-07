@@ -13,7 +13,7 @@ module Manage
                      email_button_shape email_footer_line email_footer_links email_footer_tickets email_website_url email_instagram].freeze
     EMAILS_OFFERED = 30
 
-    before_action :set_template, only: %i[show update destroy preview use copy]
+    before_action :set_template, only: %i[show edit canvas image update destroy preview use copy]
 
     # The look on top, then the templates as cards: the organization's own,
     # then the starters it hasn't made its own.
@@ -72,8 +72,44 @@ module Manage
       @subject = NewsletterTemplateFill.new(@organization, @template, preview: true).subject
     end
 
-    # Rename in place.
+    # The template in the builder an email is written in (the redesign's
+    # page 24): its blocks to add, move, and change, with the parts only a
+    # template has (NewsletterTemplateBuilder).
+    def edit
+      @organization = Current.organization
+      # The builder's partials read an email: this one is never kept.
+      @email = @organization.follower_emails.new(status: "draft", subject: @template.subject, preheader: @template.preheader)
+      @blocks = NewsletterTemplateBuilder.blocks(@template)
+      @lists = @organization.mailing_lists.active.main_first.to_a
+      @courses = CourseOffering.joins(:production).includes(:production).where(productions: { organization_id: @organization.id }).active.order(created_at: :desc).limit(40).to_a
+      @images = @template.images.attachments.includes(:blob).index_by(&:blob_id)
+      @contractors = @organization.contractors.order(:name).limit(200).to_a
+      @dates = { "upcoming" => NewsletterTemplateFill.show_choices(@organization, "upcoming"),
+                 "recent" => NewsletterTemplateFill.show_choices(@organization, "recent") }
+    end
+
+    # The template as the builder draws it, for its frame.
+    def canvas
+      render html: NewsletterTemplateBuilder.canvas_html(@template).html_safe, layout: false
+    end
+
+    # A picture for one of the template's image blocks.
+    def image
+      file = params[:image]
+      return render(json: { error: "Choose a picture." }, status: :unprocessable_entity) unless file.respond_to?(:content_type)
+      return render(json: { error: "Use a PNG, JPEG, GIF, or WebP picture." }, status: :unprocessable_entity) unless FollowerEmailsController::IMAGE_TYPES.include?(file.content_type)
+      return render(json: { error: "Use a picture under 8 MB." }, status: :unprocessable_entity) if file.size > FollowerEmailsController::IMAGE_MAX
+
+      @template.images.attach(file)
+      attachment = @template.images.attachments.order(:id).last
+      render json: { id: attachment.blob_id, url: url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }
+    end
+
+    # Rename in place, or (from the builder, which saves as it is typed) the
+    # subject, the preview line, and the blocks.
     def update
+      return save_layout if params.key?(:block_order) || params.key?(:blocks)
+
       name = params.dig(:newsletter_template, :name).to_s.squish.first(NewsletterTemplate::NAME_MAX)
       return redirect_to(manage_newsletter_template_path(@template), alert: "Enter a name for the template.") if name.blank?
 
@@ -153,6 +189,17 @@ module Manage
     end
 
     private
+
+    # The builder's save: it answers the way an email's does, with the
+    # blocks as they were kept and the template drawn again.
+    def save_layout
+      words = params.fetch(:follower_email, {}).permit(:subject, :preheader)
+      @template.subject = words[:subject].to_s.squish.first(200) if words.key?(:subject)
+      @template.preheader = words[:preheader].to_s.squish.first(250).presence if words.key?(:preheader)
+      @template.blocks = NewsletterTemplateBuilder.clean(@template, params[:blocks] || {}, params[:block_order])
+      @template.save!
+      render json: { saved: true, blocks: NewsletterTemplateBuilder.blocks(@template), canvas: NewsletterTemplateBuilder.canvas_html(@template) }
+    end
 
     def set_template
       @template = Current.organization.newsletter_templates.find(params[:id])

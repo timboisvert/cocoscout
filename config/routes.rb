@@ -2225,6 +2225,10 @@ Rails.application.routes.draw do
     patch  "/newsletters/templates/:id",                    to: "newsletter_templates#update",    constraints: { id: /\d+/ }
     delete "/newsletters/templates/:id",                    to: "newsletter_templates#destroy",   constraints: { id: /\d+/ }
     get    "/newsletters/templates/:id/preview",            to: "newsletter_templates#preview",   as: "newsletter_template_preview", constraints: { id: /\d+/ }
+    # A template in the builder an email is written in.
+    get    "/newsletters/templates/:id/edit",               to: "newsletter_templates#edit",      as: "edit_newsletter_template", constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/canvas",             to: "newsletter_templates#canvas",    as: "newsletter_template_canvas", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/images",             to: "newsletter_templates#image",     as: "newsletter_template_images", constraints: { id: /\d+/ }
     post   "/newsletters/templates/:id/use",                to: "newsletter_templates#use",       as: "use_newsletter_template", constraints: { id: /\d+/ }
     post   "/newsletters/templates/:id/copy",               to: "newsletter_templates#copy",      as: "copy_newsletter_template", constraints: { id: /\d+/ }
     # "Save as a template", for any of the organization's emails.
