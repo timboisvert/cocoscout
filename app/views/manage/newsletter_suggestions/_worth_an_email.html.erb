@@ -1,0 +1,32 @@
+<%# "Worth an email" on the Newsletters home (NewsletterSuggestions): up to
+    three quiet rows. Each starts an email already laid out, or goes away
+    with Not now. Nothing is drawn when there is nothing to suggest.
+    Locals: suggestions (NewsletterSuggestions::Row list). %>
+<% if suggestions.present? %>
+  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-worth-an-email>
+    <%= render "shared/section_heading", title: "Worth an email", intro: "Each one starts an email to your main list, ready for your words." %>
+    <ul class="divide-y divide-gray-100">
+      <% suggestions.each do |row| %>
+        <li class="px-6 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2" data-suggestion="<%= row.key %>">
+          <div class="min-w-0 flex-1 basis-64">
+            <div class="font-semibold text-gray-900"><%= row.headline %></div>
+            <p class="text-sm text-gray-600"><%= row.line %></p>
+            <p class="text-xs text-gray-500 mt-0.5"><%= row.cost_line %></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false } do %>
+              <%= hidden_field_tag :start, row.start, id: nil %>
+              <%= hidden_field_tag :show_id, row.show_id, id: nil %>
+              <%= hidden_field_tag :suggestion_key, row.key, id: nil %>
+              <%= render "shared/button", text: "Start the email", variant: "primary", size: "small", type: :submit %>
+            <% end %>
+            <%= form_with url: manage_newsletter_suggestion_dismiss_path, method: :post, data: { turbo_action: "replace" } do %>
+              <%= hidden_field_tag :key, row.key, id: nil %>
+              <%= render "shared/button", text: "Not now", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>

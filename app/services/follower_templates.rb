@@ -26,6 +26,14 @@ class FollowerTemplates
     { "name" => "page_url", "description" => "The ticket page" }
   ].freeze
 
+  SIGNUP_VARIABLES = [
+    { "name" => "organization_name", "description" => "The organization whose list it is" },
+    { "name" => "list_name", "description" => "Whose news it is: the organization, the contractor a list is for, or the list's name" },
+    { "name" => "email", "description" => "The address entered" },
+    { "name" => "confirm_url", "description" => "The link that confirms it (the email only)" },
+    { "name" => "page_url", "description" => "The sign-up page" }
+  ].freeze
+
   TEMPLATES = [
     { key: "follower_email_footer", name: "Follower email: why they got it", channel: "email",
       subject: "Why you got this",
@@ -47,6 +55,10 @@ class FollowerTemplates
     { key: "follower_email_footer_page", name: "Follower email: why they got it (followed from the ticket page)", channel: "email",
       subject: "Why you got this",
       body: "<p>You get this because you followed {{organization_name}} from its ticket page.</p>",
+      variables: [ { "name" => "organization_name", "description" => "The organization sending it" } ] },
+    { key: "follower_email_footer_signup", name: "Follower email: why they got it (joined on the sign-up page)", channel: "email",
+      subject: "Why you got this",
+      body: "<p>You get this because you signed up to hear from {{organization_name}}.</p>",
       variables: [ { "name" => "organization_name", "description" => "The organization sending it" } ] },
     { key: "follower_email_footer_added", name: "Follower email: why they got it (added by the organization)", channel: "email",
       subject: "Why you got this",
@@ -185,6 +197,30 @@ class FollowerTemplates
       subject: "You're following {{organization_name}}",
       body: "<p>You'll hear about new dates and news. Every email has a one-click way to stop.</p>",
       variables: PAGE_FOLLOW_VARIABLES },
+    # A list's own sign-up page and the form on an organization's website
+    # (FollowerSignup; newsletters plan, step 8).
+    { key: "follower_signup_confirm", name: "Sign-up page: confirm that you want to join", channel: "email",
+      subject: "Confirm that you want news from {{list_name}}",
+      body: %(<p>Someone entered this address to get news from {{list_name}}. If that was you, confirm it here.</p><p><a href="{{confirm_url}}">Yes, send me news from {{list_name}}</a></p><p>If it wasn't you, do nothing. You won't be added, and you won't hear from us again.</p>),
+      variables: SIGNUP_VARIABLES },
+    { key: "follower_signup_already", name: "Sign-up page: the address is already on the list", channel: "email",
+      subject: "You already get news from {{list_name}}",
+      body: %(<p>Someone entered this address to get news from {{list_name}}. You are already on the list, so there is nothing to do.</p><p>Every email from {{organization_name}} has a one-click way to stop.</p>),
+      variables: SIGNUP_VARIABLES },
+    { key: "follower_signup_sent", name: "Sign-up page: check your email (on the page)", channel: "email",
+      subject: "Check your email",
+      body: "<p>We sent a link to {{email}}. Click it to start getting news from {{list_name}}.</p>",
+      variables: SIGNUP_VARIABLES },
+    { key: "follower_signup_done", name: "Sign-up page: you're on the list (on the page)", channel: "email",
+      subject: "You're on the list",
+      body: "<p>You'll get news from {{list_name}}. Every email has a one-click way to stop.</p>",
+      variables: SIGNUP_VARIABLES },
+    # A spreadsheet of followers finished adding in the background (FollowerUpload).
+    { key: "follower_upload_done", name: "Newsletters: a spreadsheet finished adding people", channel: "message",
+      subject: "Your spreadsheet added {{count}} to {{list_name}}.",
+      body: "<p>{{left_out}}</p>",
+      variables: [ { "name" => "count", "description" => "e.g. 412 people" }, { "name" => "list_name", "description" => "The list they were added to" },
+                   { "name" => "left_out", "description" => "A sentence about anyone left out, or that nobody was" } ] },
     # The pass for contracts that were already live (NewslettersPass): one
     # notification to each contractor's organization.
     # Newsletters, step 3: the guards (NewsletterGuards). To the organization's owner and managers.

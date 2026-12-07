@@ -12,7 +12,11 @@ module EmailFillIns
   SCOUTING = {
     "first_name" => [ "First name", "there" ],
     "organization_name" => [ "The reader's organization", "your organization" ],
-    "followers" => [ "How many followers the reader's organization has", "your" ]
+    "followers" => [ "How many followers the reader's organization has", "your" ],
+    # The reader's own numbers (ScoutingReportNumbers); zero reads as the word.
+    "dates_on_sale" => [ "How many of its dates are on sale", "your" ],
+    "tickets_sold" => [ "How many tickets it sold in the last 30 days", "your" ],
+    "emails_left" => [ "How many emails to followers it has left", "your" ]
   }.freeze
   DEFAULTS = NEWSLETTER.merge(SCOUTING).transform_values(&:last).freeze
 

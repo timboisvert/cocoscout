@@ -265,6 +265,7 @@ module Manage
         "exclude_list_ids" => lists.where(id: Array(params[:exclude_list_ids])).pluck(:id),
         "exclude_segment_ids" => organization.segments.where(id: Array(params[:exclude_segment_ids])).pluck(:id),
         "exclude_has_tickets" => params[:exclude_has_tickets].present?,
+        "exclude_quiet" => params[:exclude_quiet].present?,
         "exclude_emailed_days" => params[:exclude_emailed_days].to_i.presence_in(FollowerAudience::EMAILED_DAYS)
       }.compact_blank
     end

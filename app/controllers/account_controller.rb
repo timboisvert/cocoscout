@@ -202,6 +202,10 @@ class AccountController < ApplicationController
     # Ticket sales of a connected contract that an organization chose to
     # notify them of: theirs to switch off, and back on (LinkedSaleNotices).
     @linked_sale_switches = LinkedSaleNotices.switches_for(Current.user).to_a
+    # The Scouting Report goes to the people who run organizations: its
+    # switch shows for an owner or a manager.
+    @gets_scouting_report = Organization.where(owner_id: Current.user.id).exists? ||
+                            Current.user.organization_roles.where(company_role: "manager").exists?
   end
 
   # Email notification preferences. Only the keys a form sends change, so a
@@ -227,6 +231,13 @@ class AccountController < ApplicationController
 
     # V1.1's groups: Push and Email per group (NotificationGroups).
     Current.user.set_notification_switches(push: params[:push]&.to_unsafe_h || {}, email: params[:email]&.to_unsafe_h || {})
+
+    # The Scouting Report's email: off stops it, on starts it again. The
+    # link at the foot of each issue does the same (ScoutingReportsController).
+    if params.key?(:scouting_report)
+      wanted = params[:scouting_report] == "1"
+      Current.user.scouting_report_stopped_at = wanted ? nil : (Current.user.scouting_report_stopped_at || Time.current)
+    end
 
     back = params[:return_to] == my_account_path ? my_account_path : account_notifications_path
     if Current.user.save

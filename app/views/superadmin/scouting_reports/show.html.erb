@@ -1,0 +1,148 @@
+<%# Superadmin, a sent or scheduled issue of The Scouting Report
+    (Superadmin::ScoutingReportsController#show): what it did, by link and
+    by organization. From the controller: @email, @stats
+    (ScoutingReportStats), and @failed (copies that never went). %>
+<% content_for :title, @email.subject.presence || ScoutingReport::NAME %>
+<%
+  zone = Superadmin::ScoutingReportsController::ZONE
+  n = ->(number) { number_with_delimiter(number) }
+  stats = @stats
+  tiles = [
+    [ "Sent", n.(stats.sent), nil ],
+    [ "Delivered", n.(stats.delivered), "#{stats.percent(stats.delivered)}%" ],
+    [ "Opened", n.(stats.opened), "#{stats.percent(stats.opened)}%, approximate" ],
+    [ "Clicked", n.(stats.clicked), "#{stats.percent(stats.clicked)}%" ],
+    [ "Bounced", n.(stats.bounced), nil ],
+    [ "Stopped the report since", n.(stats.stopped), nil ]
+  ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ], [ ScoutingReport::NAME, superadmin_scouting_reports_path ] ],
+        text: (@email.subject.presence || "Issue"), links: [] } %>
+
+  <% if @email.scheduled? %>
+    <div class="bg-white border border-gray-200 rounded-lg px-6 py-5" data-scheduled>
+      <p class="text-sm text-gray-700">This issue is set to send on <strong class="font-semibold text-gray-900"><%= @email.scheduled_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %></strong>, Central time, to whoever its choices match then.</p>
+      <div class="mt-4">
+        <%= render "shared/button", text: "Back to drafts", variant: "secondary", size: "medium", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "unschedule-modal" } %>
+      </div>
+    </div>
+    <%= render "shared/confirm_modal", id: "unschedule-modal", title: "Take this issue back to drafts?",
+          message: "It won't send at its time. Nothing has gone to anyone.", confirm_text: "Back to drafts",
+          url: superadmin_scouting_report_unschedule_path(@email), method: :post %>
+  <% else %>
+    <p class="text-sm text-gray-600">
+      <%= @email.status == "sending" ? "Sending since" : "Sent" %> <%= @email.sent_at.in_time_zone(zone).strftime("%A, %B %-d, %Y at %-l:%M %p") %> Central<%= " by #{@email.sent_by.person&.name.presence || @email.sent_by.email_address}" if @email.sent_by %>,
+      to <%= pluralize(n.(@email.recipient_count), "person") %>.
+      <% if @email.sent? %>
+        <%= link_to "Read it on the website", scouting_report_issue_path(issue: ScoutingReport.issue_param(@email)), class: "text-pink-600 hover:text-pink-700 font-medium" %>.
+      <% else %>
+        <%= n.(stats.queued) %> still to go. Reload to see it move.
+      <% end %>
+    </p>
+
+    <div class="mt-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" data-tiles>
+      <% tiles.each do |label, number, note| %>
+        <div class="bg-white border border-gray-200 rounded-lg px-4 py-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500"><%= label %></div>
+          <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums"><%= number %></div>
+          <% if note %><div class="text-xs text-gray-500"><%= note %></div><% end %>
+        </div>
+      <% end %>
+    </div>
+    <p class="mt-2 text-xs text-gray-500">
+      Opens are approximate: some mail apps fetch an email's pictures whether or not anyone reads it, and others never fetch them.
+      <% extra = [ ("#{n.(stats.complained)} marked it as spam" if stats.complained.positive?), ("#{n.(stats.failed)} could not be sent" if stats.failed.positive?),
+                   ("#{n.(stats.skipped)} skipped because the reader stopped the report or the address bounced first" if stats.skipped.positive?) ].compact %>
+      <%= "#{extra.to_sentence.upcase_first}." if extra.any? %>
+    </p>
+
+    <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-features>
+      <%= render "shared/section_heading", title: "Features opened from this issue",
+            intro: "Organizations with a reader who followed one of the issue's buttons into their own organization within a week of it going out. Getting to the feature another way isn't counted." %>
+      <div class="px-6 py-4 text-sm">
+        <p class="text-gray-900"><strong class="font-semibold tabular-nums"><%= pluralize(n.(stats.feature_organizations), "organization") %></strong> opened a feature from this issue.</p>
+        <% if stats.features.any? %>
+          <ul class="mt-2 space-y-1 text-gray-700">
+            <% stats.features.each do |words, organizations| %>
+              <li class="flex gap-3"><span class="flex-1"><%= words %></span><span class="tabular-nums"><%= pluralize(n.(organizations), "organization") %></span></li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-links>
+      <%= render "shared/section_heading", title: "Clicks by link" %>
+      <% if stats.links.empty? %>
+        <p class="px-6 py-6 text-sm text-gray-600">Nobody has clicked a link yet.</p>
+      <% else %>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                <th class="px-6 py-2.5">Link</th>
+                <th class="px-3 py-2.5 text-right">Clicks</th>
+                <th class="px-6 py-2.5 text-right">People</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% stats.links.each do |link| %>
+                <tr>
+                  <td class="px-6 py-2.5 text-gray-900 break-all"><%= link.words %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums"><%= n.(link.clicks) %></td>
+                  <td class="px-6 py-2.5 text-right tabular-nums"><%= n.(link.people) %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-organizations>
+      <%= render "shared/section_heading", title: "By organization", intro: "The organization each person's copy was written for." %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+              <th class="px-6 py-2.5">Organization</th>
+              <th class="px-3 py-2.5">Plan</th>
+              <th class="px-3 py-2.5 text-right">People sent to</th>
+              <th class="px-3 py-2.5 text-right">Opened</th>
+              <th class="px-6 py-2.5 text-right">Clicked</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% stats.organizations.each do |row| %>
+              <tr data-organization="<%= row.organization.id %>">
+                <td class="px-6 py-2.5 font-medium text-gray-900"><%= row.organization.name %></td>
+                <td class="px-3 py-2.5 text-gray-600"><%= row.plan %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums"><%= n.(row.sent) %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums"><%= n.(row.opened) %></td>
+                <td class="px-6 py-2.5 text-right tabular-nums"><%= n.(row.clicked) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <% if @failed.any? %>
+      <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-failed>
+        <%= render "shared/section_heading", title: "Copies that could not be sent", intro: "Each was tried three times. The reason is what the mail service answered." %>
+        <div class="divide-y divide-gray-100 text-sm">
+          <% @failed.each do |delivery| %>
+            <div class="px-6 py-2.5">
+              <span class="font-medium text-gray-900"><%= delivery.user&.person&.name.presence || delivery.email %></span>
+              <span class="text-gray-500">· <%= delivery.organization&.name %></span>
+              <div class="text-xs text-gray-500 break-words"><%= delivery.error %></div>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+</div>

@@ -30,7 +30,10 @@ class FollowCourseStudentJob < ApplicationJob
     end
     return unless follower.subscribed?
 
-    organization.mailing_lists.active.where(id: list_ids).each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) }
+    # Someone new who ticked a box gets the organization's welcome email (FollowerWelcome).
+    FollowerWelcome.joining(follower) do
+      organization.mailing_lists.active.where(id: list_ids).each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) }
+    end
   rescue ActiveRecord::RecordNotUnique
     nil
   end

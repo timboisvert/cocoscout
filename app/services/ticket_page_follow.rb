@@ -52,7 +52,8 @@ class TicketPageFollow
       follower.resubscribe! if follower.status == "unsubscribed"
       return follower unless follower.subscribed?
 
-      MailingList.main_for!(organization).mailing_list_memberships.find_or_create_by!(follower: follower)
+      # Someone new gets the organization's welcome email (FollowerWelcome).
+      FollowerWelcome.joining(follower) { MailingList.main_for!(organization).mailing_list_memberships.find_or_create_by!(follower: follower) }
       follower.follower_sources.create!(kind: "page", occurred_at: Time.current) unless follower.follower_sources.exists?(kind: "page")
       follower
     rescue ActiveRecord::RecordNotUnique

@@ -120,6 +120,12 @@ development:
     class: FollowerEmailScheduleJob
     schedule: every minute
 
+  # A spreadsheet of followers that was uploaded and never finished is
+  # removed a day later.
+  follower_upload_cleanup:
+    class: FollowerUploadCleanupJob
+    schedule: at 4am every day America/Chicago
+
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.
   invoice_reminders:
@@ -334,6 +340,12 @@ production:
   follower_email_schedule:
     class: FollowerEmailScheduleJob
     schedule: every minute
+
+  # A spreadsheet of followers that was uploaded and never finished is
+  # removed a day later.
+  follower_upload_cleanup:
+    class: FollowerUploadCleanupJob
+    schedule: at 4am every day America/Chicago
 
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.

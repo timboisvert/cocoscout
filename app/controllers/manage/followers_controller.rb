@@ -5,6 +5,15 @@ module Manage
   # lists they are on, every email they got and what they did with it, and
   # what they bought from one.
   class FollowersController < ManageController
+    # Followers over time by where they came from, and the ones who have
+    # gone quiet.
+    def growth
+      @growth = FollowerGrowth.new(Current.organization)
+      quiet = @growth.quiet
+      @quiet_total = quiet.count
+      @quiet = quiet.includes(:follower_sources).order(Arel.sql("LOWER(COALESCE(NULLIF(followers.name, ''), followers.email))")).limit(100).to_a
+    end
+
     def show
       @follower = Current.organization.followers.includes(follower_sources: %i[production added_by_person mailing_list]).find(params[:id])
       @lists = @follower.mailing_lists.where(organization_id: Current.organization.id).order(:name).to_a

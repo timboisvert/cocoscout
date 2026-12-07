@@ -6,5 +6,5 @@ class FollowerEmailLink < ApplicationRecord
   belongs_to :follower_email
   has_many :follower_email_clicks, dependent: :delete_all
 
-  validates :url, presence: true, format: { with: %r{\Ahttps?://}i }
+  validates :url, presence: true, format: { with: %r{\Ahttps?://\S+\z}i }
 end

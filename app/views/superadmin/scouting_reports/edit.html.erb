@@ -1,0 +1,78 @@
+<%# Superadmin, an issue of The Scouting Report being written
+    (Superadmin::ScoutingReportsController#edit): the composer an
+    organization writes its newsletter in, with the Scouting Report's own
+    blocks, who it goes to, a test, and the send window. From the
+    controller: @email, @audience, @images, @organizations (the ones the
+    preview and a test can be written as), @review, and @blocker. %>
+<% content_for :title, @email.subject.presence || "New issue" %>
+<%
+  to = capture do %>
+  <%= render "superadmin/scouting_reports/to", audience: @audience %>
+<% end %>
+<%
+  actions = capture do %>
+  <%= render "shared/button", text: "Review and send", variant: "primary", size: "medium", type: :submit, name: "review", value: "1" %>
+  <%= render "shared/button", text: "Send a test", variant: "secondary", size: "medium", type: :button,
+        data: { controller: "modal", action: "click->email-composer#saveNow click->modal#open", modal_id: "test-modal" } %>
+  <button type="button" class="ml-auto text-sm text-gray-500 hover:text-gray-700 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete draft</button>
+<% end %>
+<%
+  written_as = @organizations.map { |organization| [ "#{organization.name} (#{ScoutingReport.plan_label(organization)})", organization.id ] }
+  tested_to = Array(@email.targets["tested_to"])
+%>
+
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Superadmin", superadmin_path ], [ ScoutingReport::NAME, superadmin_scouting_reports_path ] ], text: (@email.subject.presence || "New issue") %>
+
+  <% if @email.sent_back_at.present? %>
+    <%= render "shared/alert_panel", eyebrow: "Did not send #{@email.sent_back_at.in_time_zone(Superadmin::ScoutingReportsController::ZONE).strftime('%b %-d')}",
+          headline: "This issue was set to send and went back to drafts.",
+          body: "#{@email.sent_back_note} Nothing went to anyone." %>
+  <% end %>
+
+  <p class="mb-4 text-sm text-gray-600" data-test-state>
+    <% if ScoutingReport.tested?(@email) %>
+      A test of this issue as it is now went to <%= tested_to.to_sentence %>.
+    <% elsif tested_to.any? %>
+      The issue has changed since the last test. Send another before it goes to anyone.
+    <% else %>
+      A test goes to the superadmins before an issue goes to anyone.
+    <% end %>
+    A paragraph marked for one plan shows only to readers on that plan, and a button set to open a feature opens it inside the reader's own organization.
+  </p>
+
+  <%= render "manage/follower_emails/composer", email: @email,
+        save_url: superadmin_scouting_report_path(@email), preview_url: superadmin_scouting_report_preview_path(@email),
+        image_url: superadmin_scouting_report_images_path(@email),
+        choices: { images: @images, features: ScoutingReport::FEATURES, plans: true },
+        to: to, actions: actions,
+        followers: @organizations.map { |organization| [ "#{organization.name} (#{ScoutingReport.plan_label(organization)})", organization.id, organization.owner&.person&.name.to_s.split.first.to_s ] },
+        from_name: ScoutingReport::FROM_NAME %>
+</div>
+
+<%# A test: to the superadmins unless others are named, always the draft as
+    it is now, written as one organization's owner when one is chosen. %>
+<%= render "manage/mailing_lists/modal", id: "test-modal", title: "Send a test",
+      body: capture {
+        form_with(url: superadmin_scouting_report_test_path(@email), method: :post, id: "test-form", data: { turbo: false }) do
+          concat tag.label("Send it to", for: "test_addresses", class: "block text-sm font-medium text-gray-700 mb-1.5")
+          concat text_area_tag(:addresses, ScoutingReportSender.superadmin_addresses.join("\n"), id: "test_addresses", rows: 2, class: follower_input_class)
+          concat tag.p("Up to #{ScoutingReportSender::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the issue as it is now, with a line saying it's a test.", class: "text-xs text-gray-500 mt-1.5")
+          concat tag.label("Written as", for: "test_organization_id", class: "block text-sm font-medium text-gray-700 mt-4 mb-1.5")
+          concat select_tag(:organization_id, options_for_select([ [ "A reader with no organization chosen", "" ] ] + written_as), id: "test_organization_id", class: follower_input_class)
+          concat tag.p("Choose an organization to read the issue as its owner does: their name, their numbers, and the paragraphs for their plan.", class: "text-xs text-gray-500 mt-1.5")
+          concat tag.label("A note for whoever reads it (optional)", for: "test_note", class: "block text-sm font-medium text-gray-700 mt-4 mb-1.5")
+          concat text_field_tag(:note, nil, id: "test_note", class: follower_input_class, placeholder: "Does the second paragraph read right?")
+        end
+      },
+      footer: capture {
+        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Send the test", variant: "primary", size: "medium", type: :submit, form_id: "test-form")
+      } %>
+<%= render "shared/confirm_modal", id: "discard-modal", title: "Delete this draft?",
+      message: "Nothing has been sent. The draft is gone for good.", confirm_text: "Delete", url: superadmin_scouting_report_path(@email), method: :delete %>
+
+<% if @review %>
+  <%= render "superadmin/scouting_reports/send_window", email: @email, audience: @audience, blocker: @blocker %>
+<% end %>

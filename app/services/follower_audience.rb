@@ -16,7 +16,8 @@
 #
 # What it reads from the email's `targets`:
 #   list_ids, segment_ids, bought_production_ids, ready
-#   exclude_list_ids, exclude_segment_ids, exclude_has_tickets, exclude_emailed_days
+#   exclude_list_ids, exclude_segment_ids, exclude_has_tickets, exclude_emailed_days,
+#   exclude_quiet
 class FollowerAudience
   # key => [name, the line under it]
   READY = {
@@ -56,6 +57,7 @@ class FollowerAudience
       excluded_segments.each { |segment| rows << [ "In #{segment.name}", segment.followers.pluck(:id) ] }
       rows << [ "Already has tickets to a show in this email", ticket_holder_ids ] if @targets["exclude_has_tickets"] && @email.shows.any?
       rows << [ "Got an email in the last #{emailed_days} days", emailed_ids ] if emailed_days
+      rows << [ "Hasn't opened an email in six months", FollowerGrowth.new(@organization).quiet_ids ] if @targets["exclude_quiet"]
       rows
     end
   end

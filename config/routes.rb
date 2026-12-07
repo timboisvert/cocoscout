@@ -40,6 +40,17 @@ Rails.application.routes.draw do
   post "/follow/:key",                              to: "follower_signups#create"
   get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
 
+  # The Scouting Report, CocoScout's own newsletter (newsletters plan, step
+  # 5), on the website: every sent issue, the link at an issue's foot that
+  # stops it (mail apps' one-click unsubscribe posts there), and the link
+  # that opens a feature inside the reader's own organization.
+  get  "/scouting-report",                     to: "scouting_reports#index",   as: "scouting_report"
+  get  "/scouting-report/stop/:token",         to: "scouting_reports#stop",    as: "scouting_report_stop", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token",         to: "scouting_reports#stopped", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token/back-on", to: "scouting_reports#back_on", as: "scouting_report_back_on", constraints: { token: %r{[^/]+} }
+  get  "/scouting-report/open/:feature",       to: "scouting_reports#open",    as: "scouting_report_open"
+  get  "/scouting-report/:issue",              to: "scouting_reports#show",    as: "scouting_report_issue"
+
   # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
   # use CocoScout through the API's own endpoints (Mcp::ServerController).
   constraints(SubdomainConstraint.new("mcp")) do
@@ -500,6 +511,21 @@ Rails.application.routes.draw do
     post   "/newsletters/:id/let-send",    to: "superadmin/newsletters#let_send",  as: "newsletter_let_send"
     post   "/newsletters/:id/send-back",   to: "superadmin/newsletters#send_back", as: "newsletter_send_back"
     post   "/newsletters/resume/:organization_id", to: "superadmin/newsletters#resume", as: "newsletter_resume"
+    # The Scouting Report: CocoScout's own newsletter to the people who run
+    # organizations (newsletters plan, step 5). Written with the composer.
+    get    "/scouting-report",                 to: "superadmin/scouting_reports#index",      as: "superadmin_scouting_reports"
+    post   "/scouting-report",                 to: "superadmin/scouting_reports#create"
+    patch  "/scouting-report/address",         to: "superadmin/scouting_reports#address",    as: "superadmin_scouting_report_address"
+    get    "/scouting-report/:id",             to: "superadmin/scouting_reports#show",       as: "superadmin_scouting_report",            constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/edit",        to: "superadmin/scouting_reports#edit",       as: "edit_superadmin_scouting_report",       constraints: { id: /\d+/ }
+    patch  "/scouting-report/:id",             to: "superadmin/scouting_reports#update",     constraints: { id: /\d+/ }
+    delete "/scouting-report/:id",             to: "superadmin/scouting_reports#destroy",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/images",      to: "superadmin/scouting_reports#image",      as: "superadmin_scouting_report_images",     constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/preview",     to: "superadmin/scouting_reports#preview",    as: "superadmin_scouting_report_preview",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/test",        to: "superadmin/scouting_reports#test",       as: "superadmin_scouting_report_test",       constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -2169,6 +2195,17 @@ Rails.application.routes.draw do
     patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
     patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
     post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
+    # Growing the list (newsletters plan, step 8): the sign-up page, the
+    # welcome email, and "Worth an email". Before /newsletters/:id.
+    get    "/newsletters/sign-up",                          to: "signup_pages#show",              as: "signup_page"
+    get    "/newsletters/sign-up/print",                    to: "signup_pages#print",             as: "signup_page_print"
+    get    "/newsletters/welcome",                          to: "welcome_emails#show",            as: "welcome_email"
+    patch  "/newsletters/welcome",                          to: "welcome_emails#update"
+    patch  "/newsletters/welcome/switch",                   to: "welcome_emails#switch",          as: "welcome_email_switch"
+    get    "/newsletters/welcome/preview",                  to: "welcome_emails#preview",         as: "welcome_email_preview"
+    post   "/newsletters/welcome/images",                   to: "welcome_emails#image",           as: "welcome_email_images"
+    post   "/newsletters/welcome/test",                     to: "welcome_emails#test",            as: "welcome_email_test"
+    post   "/newsletters/suggestions/dismiss",              to: "newsletter_suggestions#dismiss", as: "newsletter_suggestion_dismiss"
     # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
     # the Producer plan.
     post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
@@ -2202,6 +2239,7 @@ Rails.application.routes.draw do
     post   "/newsletters/emails/:id/resend",                to: "follower_emails#resend",         as: "follower_email_resend"
     get    "/newsletters/emails/:id/recipients",            to: "follower_emails#recipients",     as: "follower_email_recipients"
     # One follower's own page: every email they got, and what they did.
+    get    "/newsletters/growth",                           to: "followers#growth",               as: "follower_growth"
     get    "/newsletters/followers/:id",                    to: "followers#show",                 as: "follower"
     get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
     patch  "/newsletters/:id",                              to: "mailing_lists#update"
@@ -2212,6 +2250,10 @@ Rails.application.routes.draw do
     post   "/newsletters/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
     post   "/newsletters/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
     delete "/newsletters/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # A spreadsheet of followers (FollowerUpload): the file, then its columns and the check (both on the GET), and the adding.
+    get    "/newsletters/:id/upload",                       to: "follower_uploads#new",           as: "mailing_list_upload"
+    post   "/newsletters/:id/upload",                       to: "follower_uploads#create"
+    post   "/newsletters/:id/upload/add",                   to: "follower_uploads#add",           as: "mailing_list_upload_add"
     # The section's addresses before step 3: a saved link or an old
     # notification still opens the same page.
     get    "/mailing-lists(/*rest)",                          to: redirect { |params, request|

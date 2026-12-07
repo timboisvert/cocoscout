@@ -255,6 +255,7 @@ def seed_content_templates
   ContractPeopleTemplates.ensure!(overwrite: true)
   TapToPayTemplates.ensure!(overwrite: true)
   FollowerTemplates.ensure!(overwrite: true)
+  ScoutingReportTemplates.ensure!(overwrite: true)
   InvoiceTemplates.ensure!(overwrite: true)
   BooksTemplates.ensure!(overwrite: true)
   SuperadminTemplates.ensure!(overwrite: true)

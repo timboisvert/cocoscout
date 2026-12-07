@@ -15,6 +15,7 @@
 
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
     <div class="lg:col-span-3 space-y-5">
+      <%= render "manage/newsletter_suggestions/worth_an_email", suggestions: @suggestions %>
       <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-lists>
         <%= render "shared/section_heading", title: "Lists", intro: "#{number_with_delimiter(@follower_total)} following you in all" do %>
           <%= render "shared/button", text: "New list", variant: "secondary", size: "small", type: :button,
@@ -42,6 +43,15 @@
             Archived: <%= safe_join(@archived_lists.map { |list| link_to(list.name, manage_mailing_list_path(list), class: "text-pink-600 hover:text-pink-700") }, ", ") %>
           </div>
         <% end %>
+        <div class="px-6 py-3 border-t border-gray-100 text-sm" data-growth-link>
+          <%= link_to "How your list is growing", manage_follower_growth_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
+          <span class="text-xs text-gray-500">· new followers by month and where they came from, and who has gone quiet</span>
+        </div>
+        <%# Growing the list (newsletters plan, step 8). %>
+        <div class="px-6 py-3 border-t border-gray-100 text-sm flex flex-wrap gap-x-5 gap-y-1" data-grow-links>
+          <span><%= link_to "Sign-up page", manage_signup_page_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %> <span class="text-xs text-gray-500">· its address, a QR code, and a form for your website</span></span>
+          <span><%= link_to "Welcome email", manage_welcome_email_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %> <span class="text-xs text-gray-500">· <%= Current.organization.welcome_email_on? ? "on" : "off" %></span></span>
+        </div>
       </section>
 
       <%# What other organizations collect for this one (SharedFollowers): one

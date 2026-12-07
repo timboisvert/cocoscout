@@ -39,7 +39,8 @@ class FollowTicketBuyerJob < ApplicationJob
     return unless follower.subscribed?
 
     lists = organization.mailing_lists.active.where(id: Array(list_ids))
-    lists.each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) }
+    # Someone new who ticked a box gets the organization's welcome email (FollowerWelcome).
+    FollowerWelcome.joining(follower) { lists.each { |list| list.mailing_list_memberships.find_or_create_by!(follower: follower) } }
   rescue ActiveRecord::RecordNotUnique
     nil
   end

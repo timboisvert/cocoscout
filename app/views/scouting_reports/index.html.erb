@@ -1,0 +1,29 @@
+<%# cocoscout.com/scouting-report: every sent issue of The Scouting Report,
+    newest first (ScoutingReportsController#index). From the controller:
+    @issues. %>
+<% content_for :title, "#{ScoutingReport::NAME}: #{ScoutingReport::TAGLINE}" %>
+<%= render layout: "scouting_reports/frame" do %>
+  <section class="w-full px-6 py-14 sm:py-16 bg-white">
+    <div class="max-w-3xl mx-auto">
+      <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3"><%= ScoutingReport::TAGLINE %></p>
+      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-4"><%= ScoutingReport::NAME %></h1>
+      <p class="text-slate-600 mb-10">What is new in CocoScout, written for the people who run organizations on it: new tools for selling tickets, filling a house, paying people, and keeping in touch with an audience. Each issue is emailed to them and kept here.</p>
+
+      <% if @issues.empty? %>
+        <p class="text-slate-600" data-no-issues>The first issue is on its way.</p>
+      <% else %>
+        <div class="border-l-2 border-pink-200 pl-6 space-y-8" data-issues>
+          <% @issues.each do |issue| %>
+            <div data-issue="<%= issue.id %>">
+              <div class="text-sm font-semibold text-pink-600"><%= issue.sent_at.in_time_zone("Central Time (US & Canada)").strftime("%B %-d, %Y") %></div>
+              <h2 class="text-xl font-bold text-slate-900 mt-1">
+                <%= link_to issue.subject, scouting_report_issue_path(issue: ScoutingReport.issue_param(issue)), class: "hover:text-pink-600" %>
+              </h2>
+              <% if issue.preheader.present? %><p class="text-slate-600 mt-1"><%= issue.preheader %></p><% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </section>
+<% end %>

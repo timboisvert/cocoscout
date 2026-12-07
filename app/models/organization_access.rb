@@ -160,6 +160,8 @@ class OrganizationAccess
     "manage/ticket_sales_viewers" => "ticketing", "manage/short_links" => "ticketing", "manage/ticket_gift_certificates" => "ticketing",
     "manage/mailing_lists" => "mailing_lists", "manage/mailing_list_settings" => "mailing_lists", "manage/list_followers" => "mailing_lists",
     "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists", "manage/email_packs" => "mailing_lists",
+    "manage/followers" => "mailing_lists", "manage/signup_pages" => "mailing_lists", "manage/follower_uploads" => "mailing_lists",
+    "manage/welcome_emails" => "mailing_lists", "manage/newsletter_suggestions" => "mailing_lists",
     "manage/contracts" => "contracts", "manage/contract_settings" => "contracts", "manage/contract_templates" => "contracts", "manage/contract_signatures" => "contracts",
     "manage/contract_payments" => "contracts", "manage/contract_wizard" => "contracts", "manage/contract_documents" => "contracts",
     "manage/contract_appendixes" => "contracts", "manage/contractors" => "contracts",

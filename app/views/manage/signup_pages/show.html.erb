@@ -1,0 +1,72 @@
+<% content_for :title, "Sign-up page" %>
+<%# Newsletters → Sign-up page (Manage::SignupPagesController): the list's
+    public page and the four ways to send people to it. %>
+<%
+  copy_row = "flex items-center gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"
+  copy_input = "min-w-0 flex-1 bg-transparent font-mono text-sm text-gray-900 border-0 p-0 focus:ring-0"
+%>
+<div class="w-full pb-10 space-y-5">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu",
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ],
+        text: "Sign-up page",
+        links: [ { text: "Open the page", path: @url, data: { turbo: false } } ] %>
+
+  <% if @lists.size > 1 %>
+    <%# Each list has its own page. %>
+    <nav class="flex flex-wrap items-center gap-2" aria-label="Lists" data-signup-lists>
+      <span class="text-sm text-gray-600 mr-1">The page for</span>
+      <% @lists.each do |list| %>
+        <% active = list.id == @list.id %>
+        <%= link_to list.main? ? "#{list.name} (your main list)" : list.name, manage_signup_page_path(list_id: list.main? ? nil : list.id),
+              class: "inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium #{active ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}",
+              aria: { current: (active ? "page" : nil) } %>
+      <% end %>
+    </nav>
+  <% end %>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-signup-address>
+    <%= render "shared/section_heading", title: "Its address",
+          intro: "Anyone can enter their email address here to get news from #{@list_name}. We send one email to confirm the address, and the person joins #{@list.main? ? 'your main list' : @list.name} when they click its link." %>
+    <div class="px-6 py-5">
+      <div class="<%= copy_row %>" data-controller="clipboard">
+        <input type="text" readonly value="<%= @url %>" data-clipboard-target="textField" aria-label="The sign-up page's address" class="<%= copy_input %>">
+        <%= render "shared/button", text: "Copy", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-signup-qr>
+      <%= render "shared/section_heading", title: "A QR code to print",
+            intro: "Put it in your lobby, on a table, or in a program. Scanning it opens the sign-up page." do %>
+        <%= render "shared/button", text: "Print", variant: "secondary", size: "small", path: manage_signup_page_print_path(list_id: @list.main? ? nil : @list.id), data: { turbo: false } %>
+      <% end %>
+      <div class="px-6 py-5">
+        <div class="w-48 max-w-full rounded-xl border border-gray-200 bg-white p-3"><%= link_qr_svg(@url) %></div>
+      </div>
+    </section>
+
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-signup-profile>
+      <%= render "shared/section_heading", title: "A link for your profile",
+            intro: "Add the address as the website link on your Instagram, Facebook, or TikTok profile, or put it in a post, so the people who follow you there can get your emails too." %>
+      <div class="px-6 py-5 space-y-3">
+        <div class="<%= copy_row %>" data-controller="clipboard">
+          <input type="text" readonly value="<%= @url %>" data-clipboard-target="textField" aria-label="The link for your profile" class="<%= copy_input %>">
+          <%= render "shared/button", text: "Copy", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+        </div>
+        <p class="text-sm text-gray-600">A newsletter can carry it too: the Follow button block in an email opens this page.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-signup-form>
+    <%= render "shared/section_heading", title: "A form for your own website",
+          intro: "Paste this into a page of your website and style it however you like. It posts to the sign-up page, which sends the confirming email and says to check for it. Keep the hidden field named website: people never fill it in, and a post with something in it came from a bot and is dropped." %>
+    <div class="px-6 py-5 space-y-3" data-controller="clipboard">
+      <textarea readonly rows="8" data-clipboard-target="textField" aria-label="The form to paste into your website" spellcheck="false"
+                class="block w-full rounded-lg bg-gray-900 text-gray-100 font-mono text-xs leading-relaxed p-4 border-0 focus:ring-2 focus:ring-pink-500 resize-y"><%= @snippet %></textarea>
+      <%= render "shared/button", text: "Copy the form", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+    </div>
+  </section>
+</div>

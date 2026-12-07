@@ -21,6 +21,7 @@ class FollowerEmailWhy
       seller ? [ "follower_email_footer_shared", { seller_name: seller } ] : [ "follower_email_footer", {} ]
     when "course" then [ "follower_email_footer_course", {} ]
     when "page" then [ "follower_email_footer_page", {} ]
+    when "signup" then [ "follower_email_footer_signup", {} ]
     when nil then [ "follower_email_footer", {} ]
     else [ "follower_email_footer_added", {} ]
     end

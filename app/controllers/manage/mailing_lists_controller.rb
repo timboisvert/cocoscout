@@ -33,6 +33,8 @@ module Manage
       # The lists other organizations keep for this one (SharedFollowers):
       # their boxes are on the page the card under Lists opens.
       @shared_lists = SharedFollowers.lists_for_organization(Current.organization).to_a
+      # "Worth an email": up to three reasons to write today (step 8).
+      @suggestions = NewsletterSuggestions.for(Current.organization)
     end
 
     def show

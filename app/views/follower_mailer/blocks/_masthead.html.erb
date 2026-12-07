@@ -1,6 +1,11 @@
-<div style="padding:22px 28px 14px;text-align:center;background-color:#fdf2f8">
-  <img src="<%= ScoutingReport.coco_url(**default_url_options) %>" alt="Coco, the CocoScout mascot" width="96" style="display:inline-block;width:96px;height:auto;border:0" />
-  <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.15;font-weight:700;color:#111827;margin-top:6px"><%= ScoutingReport::NAME %></div>
+<%# Coco comes out of the top of the name card: she sits on the pink band's
+    bottom edge, her cut flush with the line the name begins under, and
+    narrower than the card, so neither her sides nor her feet ever show. %>
+<div style="padding:22px 28px 0;text-align:center;background-color:#fdf2f8;font-size:0;line-height:0">
+  <img src="<%= ScoutingReport.coco_picture(**default_url_options) %>" alt="Coco, the CocoScout mascot" width="120" style="display:block;margin:0 auto;width:120px;height:auto;border:0" />
+</div>
+<div style="padding:14px 28px 14px;text-align:center;border-top:3px solid #ec4899">
+  <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.15;font-weight:700;color:#111827"><%= ScoutingReport::NAME %></div>
   <div style="font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#be185d;margin-top:4px"><%= ScoutingReport::TAGLINE %></div>
   <% if block[:issue].present? %><div style="font-size:12px;color:#6b7280;margin-top:6px"><%= block[:issue] %></div><% end %>
 </div>

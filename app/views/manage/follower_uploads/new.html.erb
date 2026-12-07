@@ -1,0 +1,144 @@
+<% content_for :title, "Upload a spreadsheet" %>
+<%# A list's page → Add people → Upload a spreadsheet
+    (Manage::FollowerUploadsController#new): the file, then its columns,
+    then what it would add, with the same tick a paste requires. %>
+<%
+  step = @entries ? 3 : (@upload ? 2 : 1)
+  select_class = "block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  steps = [ "Choose the file", "Match the columns", "Check and add" ]
+%>
+<div class="w-full pb-10 space-y-5" data-upload-step="<%= step %>">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu",
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ @list.name, manage_mailing_list_path(@list) ] ],
+        text: "Upload a spreadsheet" %>
+
+  <ol class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" aria-label="Steps">
+    <% steps.each_with_index do |words, index| %>
+      <li class="<%= index + 1 == step ? 'font-semibold text-pink-600' : 'text-gray-500' %>" <%= 'aria-current="step"'.html_safe if index + 1 == step %>><%= index + 1 %>. <%= words %></li>
+    <% end %>
+  </ol>
+
+  <% if step == 1 %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+      <%= render "shared/section_heading", title: "Choose the file",
+            intro: "A CSV file with one person on each row: an email address, and a name if you have it. A tab-separated file works too. An Excel file needs saving as CSV first: in Excel, choose File, then Save As, and pick CSV." %>
+      <%= form_with url: manage_mailing_list_upload_path(@list), method: :post, multipart: true, data: { turbo: false }, class: "px-6 py-5 space-y-4" do %>
+        <div>
+          <%= label_tag :spreadsheet, "The file", class: label_class %>
+          <%= file_field_tag :spreadsheet, accept: ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain", required: true,
+                class: "block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border file:border-gray-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-50 file:cursor-pointer" %>
+          <p class="text-xs text-gray-500 mt-1.5">Up to 5 MB and <%= number_with_delimiter(FollowerUpload::MAX_ROWS) %> rows. Nobody is added until you have checked what the file holds.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <%= render "shared/button", text: "Upload", variant: "primary", size: "medium", type: :submit %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: manage_mailing_list_path(@list) %>
+        </div>
+      <% end %>
+    </section>
+
+  <% elsif step == 2 %>
+    <% options = ->(chosen, blank) { options_for_select([ [ blank, "" ] ] + @upload.headers.each_with_index.map { |heading, index| [ heading, index ] }, chosen) } %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+      <%= render "shared/section_heading", title: "Match the columns",
+            intro: "#{pluralize(number_with_delimiter(@upload.rows.size), 'row')} in the file. Choose the column that holds the email addresses, and where the names are if the file has them: one column with the whole name, or one each for first and last names." %>
+      <%= form_with url: manage_mailing_list_upload_path(@list), method: :get, data: { turbo_action: "advance" }, class: "px-6 py-5 space-y-5" do %>
+        <%= hidden_field_tag :file, @file, id: nil %>
+        <%= hidden_field_tag :check, "1", id: nil %>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div>
+            <%= label_tag :upload_email, "Email address", class: label_class %>
+            <%= select_tag :email, options.(@columns.email, "Choose a column"), id: "upload_email", required: true, class: select_class %>
+          </div>
+          <div>
+            <%= label_tag :upload_name, "Whole name", class: label_class %>
+            <%= select_tag :name, options.(@columns.name, "None"), id: "upload_name", class: select_class %>
+          </div>
+          <div>
+            <%= label_tag :upload_first, "First name", class: label_class %>
+            <%= select_tag :first_name, options.(@columns.first_name, "None"), id: "upload_first", class: select_class %>
+          </div>
+          <div>
+            <%= label_tag :upload_last, "Last name", class: label_class %>
+            <%= select_tag :last_name, options.(@columns.last_name, "None"), id: "upload_last", class: select_class %>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-sm font-medium text-gray-900 mb-2">The first rows of the file</div>
+          <div class="overflow-x-auto rounded-lg border border-gray-200">
+            <table class="min-w-full text-sm" data-upload-sample>
+              <thead class="bg-gray-50 text-left text-xs font-medium text-gray-500">
+                <tr><% @upload.headers.each do |heading| %><th class="px-3 py-2 whitespace-nowrap"><%= heading %></th><% end %></tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <% @upload.rows.first(5).each do |row| %>
+                  <tr><% row.each do |cell| %><td class="px-3 py-2 text-gray-700 whitespace-nowrap max-w-[18rem] truncate"><%= cell %></td><% end %></tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <%= render "shared/button", text: "Check the file", variant: "primary", size: "medium", type: :submit %>
+          <%= render "shared/button", text: "Choose another file", variant: "secondary", size: "medium", path: manage_mailing_list_upload_path(@list) %>
+        </div>
+      <% end %>
+    </section>
+
+  <% else %>
+    <%
+      addable = @counts["new"].to_i
+      skipped = @counts["unsubscribed"].to_i
+      bounced = @counts["suppressed"].to_i + @counts["invalid"].to_i
+      shown = @entries.first(100)
+    %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-upload-addable="<%= addable %>">
+      <%= render "shared/section_heading", title: "Check and add",
+            intro: addable.zero? ? "Nobody new to add: everyone in the file is already on the list, unsubscribed, bounced, or not an email." : "#{pluralize(number_with_delimiter(addable), 'person')} would be added to #{@list.name}. Nobody who unsubscribed or bounced is put back." %>
+      <div class="px-6 py-5 space-y-5">
+        <div class="rounded-lg border border-gray-200 overflow-hidden">
+          <div class="grid grid-cols-2 sm:grid-cols-4 border-b border-gray-200">
+            <div class="px-3 py-2.5 <%= addable.positive? ? 'bg-green-50' : '' %>"><b class="text-lg tabular-nums <%= addable.positive? ? 'text-green-700' : 'text-gray-900' %>"><%= number_with_delimiter(addable) %></b><div class="text-xs text-gray-500">New</div></div>
+            <div class="px-3 py-2.5"><b class="text-lg tabular-nums text-gray-900"><%= number_with_delimiter(@counts["already"].to_i) %></b><div class="text-xs text-gray-500">Already on it</div></div>
+            <div class="px-3 py-2.5 <%= skipped.positive? ? 'bg-amber-50' : '' %>"><b class="text-lg tabular-nums <%= skipped.positive? ? 'text-amber-700' : 'text-gray-900' %>"><%= number_with_delimiter(skipped) %></b><div class="text-xs text-gray-500">Unsubscribed</div></div>
+            <div class="px-3 py-2.5 <%= bounced.positive? ? 'bg-amber-50' : '' %>"><b class="text-lg tabular-nums <%= bounced.positive? ? 'text-amber-700' : 'text-gray-900' %>"><%= number_with_delimiter(bounced) %></b><div class="text-xs text-gray-500">Bounced or not an email</div></div>
+          </div>
+          <div class="max-h-72 overflow-y-auto divide-y divide-gray-100">
+            <% shown.each do |entry| %>
+              <% tone = case entry.status when "new" then "bg-green-50 text-green-700" when "already" then "bg-gray-100 text-gray-600" else "bg-amber-50 text-amber-700" end %>
+              <div class="flex items-center gap-3 px-3.5 py-2 text-sm">
+                <span class="min-w-0 flex-1 truncate"><% if entry.name %><span class="text-gray-900"><%= entry.name %></span> <% end %><span class="text-gray-500"><%= entry.email %></span></span>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap <%= tone %>"><%= entry.words %></span>
+              </div>
+            <% end %>
+          </div>
+          <% if @entries.size > shown.size %>
+            <p class="px-3.5 py-2 text-xs text-gray-500 border-t border-gray-100">Showing the first <%= shown.size %> of <%= number_with_delimiter(@entries.size) %>.</p>
+          <% end %>
+        </div>
+
+        <%= form_with url: manage_mailing_list_upload_add_path(@list), method: :post, data: { turbo: false }, class: "space-y-4" do %>
+          <%= hidden_field_tag :file, @file, id: nil %>
+          <% @columns.to_h.compact.each { |key, value| concat hidden_field_tag(key, value, id: nil) } %>
+          <% if addable.positive? %>
+            <label class="flex items-start gap-2.5 text-sm text-gray-700">
+              <%= check_box_tag :permission, "1", false, id: "upload_permission", required: true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span>These people signed up to hear from <%= Current.organization.name %>, or I otherwise have their permission.</span>
+            </label>
+            <p class="text-xs text-gray-500">CocoScout notes who added them and when, and each email says how they got on the list.<%= " A file this size is added in the background, and you are notified when it is done." if addable > FollowerUpload::BACKGROUND_OVER %></p>
+          <% end %>
+          <div class="flex flex-wrap items-center gap-2">
+            <% if addable.positive? %>
+              <%= render "shared/button", text: "Add #{pluralize(number_with_delimiter(addable), 'person')}", variant: "primary", size: "medium", type: :submit %>
+            <% end %>
+            <%= render "shared/button", text: "Change the columns", variant: "secondary", size: "medium", path: manage_mailing_list_upload_path(@list, file: @file, **@columns.to_h.compact) %>
+            <%= render "shared/button", text: "Choose another file", variant: "secondary", size: "medium", path: manage_mailing_list_upload_path(@list) %>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+</div>

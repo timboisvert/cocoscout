@@ -78,7 +78,12 @@ module Manage
       "manage/list_followers" => :mailing_lists,
       "manage/segments" => :mailing_lists,
       "manage/follower_emails" => :mailing_lists,
-      "manage/email_packs" => :mailing_lists
+      "manage/email_packs" => :mailing_lists,
+      "manage/followers" => :mailing_lists,
+      "manage/signup_pages" => :mailing_lists,
+      "manage/follower_uploads" => :mailing_lists,
+      "manage/welcome_emails" => :mailing_lists,
+      "manage/newsletter_suggestions" => :mailing_lists
     }.freeze
 
     # Pro modules are for the organization's owners and managers (Tim,

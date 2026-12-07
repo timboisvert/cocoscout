@@ -14,7 +14,7 @@
   bought = Array(targets["bought_production_ids"]).map(&:to_i)
   out_lists = Array(targets["exclude_list_ids"]).map(&:to_i)
   out_segments = Array(targets["exclude_segment_ids"]).map(&:to_i)
-  leaving_out = out_lists.any? || out_segments.any? || targets["exclude_has_tickets"] || targets["exclude_emailed_days"].present?
+  leaving_out = out_lists.any? || out_segments.any? || targets["exclude_has_tickets"] || targets["exclude_quiet"] || targets["exclude_emailed_days"].present?
 %>
 <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-to>
   <div class="flex items-center gap-3 px-5 py-3.5 border-b border-gray-200">
@@ -73,6 +73,10 @@
           <label class="<%= row %>" for="exclude_emailed_days">
             <span class="min-w-0 flex-1 text-gray-900">Anyone who got an email from you in the last</span>
             <%= select_tag "exclude_emailed_days", options_for_select([ [ "Nobody", "" ] ] + FollowerAudience::EMAILED_DAYS.map { |days| [ "#{days} days", days ] }, targets["exclude_emailed_days"]), id: "exclude_emailed_days", class: "rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+          </label>
+          <label class="<%= row %>">
+            <%= check_box_tag "exclude_quiet", "1", targets["exclude_quiet"].present?, id: "exclude_quiet", class: check %>
+            <span class="min-w-0 flex-1 text-gray-900">Anyone who hasn't opened an email in six months <span class="text-xs text-gray-500">· opens are approximate</span></span>
           </label>
           <% lists.each do |list| %>
             <label class="<%= row %>">

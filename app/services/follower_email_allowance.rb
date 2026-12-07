@@ -102,7 +102,9 @@ class FollowerEmailAllowance
   end
 
   def self.platform_used(month: Date.current)
-    FollowerEmailDelivery.where(created_at: month.beginning_of_month.beginning_of_day..month.end_of_month.end_of_day).count
+    # Copies to followers only. The Scouting Report's copies go to users
+    # (user_id), and an issue of it must never stop an organization's send.
+    FollowerEmailDelivery.where(user_id: nil).where(created_at: month.beginning_of_month.beginning_of_day..month.end_of_month.end_of_day).count
   end
 
   def self.platform_allows?(count, month: Date.current)

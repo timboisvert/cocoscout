@@ -22,7 +22,7 @@
 class NewsletterGuards
   CATEGORY = "followers"
   # Sources where the person chose to follow.
-  CHOSE_KINDS = %w[checkout shared page course].freeze
+  CHOSE_KINDS = %w[checkout shared page course signup].freeze
   HAND_ADDED_LIMIT = 200
   BOUNCE_LIMIT = 0.05
   SPAM_LIMIT = 0.003

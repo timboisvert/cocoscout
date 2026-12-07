@@ -22,7 +22,13 @@ module Superadmin
     def let_send
       email = FollowerEmail.waiting_for_a_look.find(params[:id])
       result = NewsletterGuards.let_send!(email, by: Current.user)
-      redirect_to newsletters_waiting_path, notice: (result == :sent ? "It is sending, and #{email.organization.name} is notified." : "It couldn't send by itself, so it is back in #{email.organization.name}'s drafts, ready to send. They are notified why.")
+      name = email.organization.name
+      notice = case result
+      when :sent then "It is sending, and #{name} is notified."
+      when :scheduled then "It will send at the time #{name} set, and they are notified."
+      else "It couldn't send by itself, so it is back in #{name}'s drafts, ready to send. They are notified why."
+      end
+      redirect_to newsletters_waiting_path, notice: notice
     end
 
     def send_back

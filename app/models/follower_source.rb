@@ -8,7 +8,11 @@ class FollowerSource < ApplicationRecord
   # page: followed from the organization's own ticket page, after confirming
   # the address by email (TicketPageFollow; Newsletters, step 2).
   # course: registered for a course on its sign-up page (FollowCourseStudentJob).
-  KINDS = %w[checkout manual paste contacts added_by_share shared api page course].freeze
+  # signup: joined on a list's own sign-up page or the form on the
+  # organization's website, after confirming the address (FollowerSignup).
+  # upload: added from a spreadsheet (FollowerUpload); added by hand, as a
+  # paste is.
+  KINDS = %w[checkout manual paste contacts added_by_share shared api page course signup upload].freeze
 
   belongs_to :follower
   belongs_to :production, optional: true
@@ -41,6 +45,11 @@ class FollowerSource < ApplicationRecord
       [ "Added by a connected tool", date ].join(" · ")
     when "page"
       [ "From your ticket page", date ].join(" · ")
+    when "signup"
+      [ "From your sign-up page", date ].join(" · ")
+    when "upload"
+      who = added_by_person && viewer && added_by_person_id == viewer.id ? "you" : added_by_person&.name
+      [ "From a spreadsheet#{" #{who} uploaded" if who}", date ].join(" · ")
     when "shared"
       # Shared through a contract by the organization that sold the tickets.
       [ "From #{mailing_list&.source_list&.organization&.name || 'another organization'}", date ].join(" · ")
