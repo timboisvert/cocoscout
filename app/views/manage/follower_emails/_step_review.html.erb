@@ -1,0 +1,246 @@
+<%#
+  Step 3 of writing an email, Review and send (the redesign's page 20): on
+  the left "Before it goes" (the check, with the way to put each row right),
+  "Send a test", and "When" (now, or later on a day at a time); on the right
+  "Going out": who it is from, where replies go, how many people get it,
+  what it uses of the email credits, the lines an inbox shows, and the one
+  button that sends or schedules it.
+
+  Everything the sender refuses is said here before the button is offered
+  (FollowerEmailSender, NewsletterGuards): no subject or nothing written,
+  nobody to send to, sending paused, CocoScout's month used up, a first big
+  send that waits for a look, the first email's reply and mailing addresses,
+  and email credits that run short, which are bought in place.
+
+  Locals: email, audience, allowance. From the controller: @needs_details
+  and @open_times (FollowerEmailOpenTimes, or nil).
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  organization = Current.organization
+  n = ->(number) { number_with_delimiter(number) }
+  dollars = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+  count = audience.recipient_count
+  people = pluralize(n.(count), "person")
+  zone = ActiveSupport::TimeZone[organization.time_zone.presence || "Central Time (US & Canada)"] || Time.zone
+  now = Time.current.in_time_zone(zone)
+  open_times = @open_times
+  day = open_times ? open_times.next_day(now.to_date) : now.to_date + 1
+  time = open_times ? open_times.time : "09:00"
+  days = (0..FollowerEmailSender::SCHEDULE_AHEAD.in_days.to_i).map { |ahead| now.to_date + ahead }
+  times = (0...96).map { |quarter| format("%02d:%02d", quarter / 4, (quarter % 4) * 15) }
+  clock = ->(value) { Time.zone.parse("2000-01-01 #{value}").strftime("%-l:%M %p") }
+
+  paused = NewsletterGuards.paused?(organization)
+  room = FollowerEmailAllowance.platform_allows?(count)
+  needed = allowance.blocks_needed(count)
+  by_card = allowance.by_card?
+  card = by_card && needed.positive? ? EmailPackPurchase.card(organization) : nil
+  waits = !paused && count.positive? && NewsletterGuards.waits?(email, audience.recipients)
+  unwritten = email.subject.blank? || !email.written?
+  can_send = count.positive? && !paused && room && !unwritten && !@needs_details
+  buys_first = can_send && needed.positive? && by_card && card.nil?
+  pack = needed * FollowerEmailBlock::EMAILS
+  price = dollars.(needed * allowance.price_cents)
+
+  now_label =
+    if needed.zero? then "Send it to #{people}"
+    elsif by_card then "Pay #{price} and send it"
+    else "Add #{n.(pack)} email credits and send it"
+    end
+  later_extra =
+    if needed.zero? then ""
+    elsif by_card then " Nothing is charged until it sends."
+    else " The #{n.(pack)} email credits are added to your bill when it sends."
+    end
+  fill = { "first_name" => (Current.user.person&.name.to_s.split.first.presence || Manage::FollowerEmailsController::PREVIEW_NAME), "organization_name" => organization.name }
+  panel = "rounded-lg border px-3.5 py-2.5 text-sm"
+  link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer"
+  radio = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  select = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start" data-review data-controller="email-send"
+     data-email-send-now-label-value="<%= now_label %>" data-email-send-later-extra-value="<%= later_extra %>"
+     data-email-send-soonest-value="<%= (now + 5.minutes).strftime('%Y-%m-%dT%H:%M') %>">
+  <div class="space-y-5 min-w-0">
+    <% if @needs_details %>
+      <%# Requested once, before an organization's first email. %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-first-email>
+        <%= render "shared/section_heading", title: "Before your first email", intro: "Every email carries these two. They are requested once, and kept in Newsletters settings." %>
+        <%= form_with url: manage_mailing_list_settings_replies_path, method: :patch, data: { turbo: false }, class: "px-6 py-4 space-y-4" do %>
+          <%= hidden_field_tag :email_id, email.id, id: nil %>
+          <div>
+            <%= label_tag :newsletter_reply_to, "Replies go to", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+            <%= email_field_tag :newsletter_reply_to, organization.newsletter_reply_address.presence || Current.user.email_address, class: follower_input_class, required: true, autocomplete: "email" %>
+            <p class="text-xs text-gray-500 mt-1.5">When a follower answers your email, it goes here. Followers never see this address unless they reply.</p>
+          </div>
+          <div>
+            <%= label_tag :email_mailing_address, "Mailing address", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+            <%= text_field_tag :email_mailing_address, organization.email_postal_address, class: follower_input_class, required: true, placeholder: "Street, city, state, ZIP" %>
+            <p class="text-xs text-gray-500 mt-1.5">The law requires one in every marketing email. It is printed at the foot of each email. A post office box is fine.</p>
+          </div>
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        <% end %>
+      </section>
+    <% end %>
+
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-before-it-goes>
+      <%= render "shared/section_heading", title: "Before it goes" %>
+      <%= turbo_frame_tag "email-check", src: manage_follower_email_check_path(email) do %>
+        <p class="px-6 py-4 text-sm text-gray-500">Checking the links, the pictures, and the shows…</p>
+      <% end %>
+    </section>
+
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-send-a-test>
+      <%= render "shared/section_heading", title: "Send a test", title_basis: "basis-32" do %>
+        <span class="text-xs text-gray-500">A test never uses email credits.</span>
+      <% end %>
+      <%= form_with url: manage_follower_email_test_path(email), method: :post, data: { turbo: false }, class: "px-6 py-4 flex flex-wrap items-center gap-3" do %>
+        <%= hidden_field_tag :step, "review", id: nil %>
+        <%= hidden_field_tag :to_me, "0", id: nil %>
+        <label class="inline-flex items-center gap-2 text-sm text-gray-900 cursor-pointer whitespace-nowrap">
+          <%= check_box_tag :to_me, "1", true, id: "review_test_to_me", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+          To me
+        </label>
+        <%= text_field_tag :addresses, nil, id: "review_test_addresses", class: "#{follower_input_class} flex-1 min-w-[12rem]", placeholder: "And to other addresses", "aria-label": "Other addresses for the test, with a comma between them" %>
+        <%= render "shared/button", text: "Send the test", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    </section>
+
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-when>
+      <%= render "shared/section_heading", title: "When" %>
+      <div class="px-6 py-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-900">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <%= radio_button_tag :when, "now", true, form: "deliver-form", id: "when_now", class: radio, data: { email_send_target: "now", action: "change->email-send#pick" } %>
+            Now
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <%= radio_button_tag :when, "later", false, form: "deliver-form", id: "when_later", class: radio, data: { email_send_target: "later", action: "change->email-send#pick" } %>
+            Later
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <%= select_tag :send_day, options_for_select(days.map { |date| [ date.strftime("%A, %B %-d"), date.iso8601 ] }, day.iso8601), form: "deliver-form", disabled: true, class: select,
+                "aria-label": "The day it goes", data: { email_send_target: "day", action: "change->email-send#pick" } %>
+          <%= select_tag :send_time, options_for_select(times.map { |value| [ clock.(value), value ] }, time), form: "deliver-form", disabled: true, class: select,
+                "aria-label": "The time it goes", data: { email_send_target: "time", action: "change->email-send#pick" } %>
+        </div>
+        <% if open_times %>
+          <p class="text-xs text-gray-600" data-opened-most><%= open_times.words %></p>
+        <% end %>
+        <p class="hidden text-xs text-gray-600" data-email-send-target="laterWords">The time is in <%= zone.name %>. It goes to whoever this email is sent to at that time, so the number can change before then.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden min-w-0" data-going-out>
+    <%= render "shared/section_heading", title: "Going out" %>
+    <div class="px-6 py-4 space-y-4">
+      <dl class="text-sm space-y-2">
+        <div class="flex gap-4"><dt class="w-24 flex-shrink-0 text-gray-500">From</dt><dd class="min-w-0 font-medium text-gray-900"><%= organization.name %> via CocoScout</dd></div>
+        <% if organization.newsletter_reply_address.present? %>
+          <div class="flex gap-4"><dt class="w-24 flex-shrink-0 text-gray-500">Replies to</dt><dd class="min-w-0 text-gray-900 break-all"><%= organization.newsletter_reply_address %></dd></div>
+        <% end %>
+        <div class="flex gap-4" data-going-to>
+          <dt class="w-24 flex-shrink-0 text-gray-500">To</dt>
+          <dd class="min-w-0 text-gray-900">
+            <span class="font-medium"><%= people %></span>
+            <% if email.resend_of %>
+              <span class="text-gray-600">who got “<%= email.resend_of.subject %>” and didn't open it</span>
+            <% else %>
+              <%= link_to "Change", manage_edit_follower_email_path(email, step: "to"), class: "#{link} ml-1" %>
+            <% end %>
+          </dd>
+        </div>
+        <% if count.positive? && needed.zero? %>
+          <div class="flex gap-4" data-uses>
+            <dt class="w-24 flex-shrink-0 text-gray-500">Uses</dt>
+            <dd class="min-w-0 text-gray-900"><%= n.(count) %> of your <%= pluralize(n.(allowance.left), "email credit") %></dd>
+          </div>
+        <% end %>
+      </dl>
+
+      <% if count.positive? && needed.positive? %>
+        <%# The credits run short: what it takes is bought here, with the send. %>
+        <div class="<%= panel %> border-pink-200 bg-pink-50 text-gray-800" data-send-state="needs-more" data-buy-blocks="<%= needed %>">
+          <p class="font-semibold text-gray-900">You need <%= n.(count - allowance.left) %> more. <%= n.(pack) %> email credits are <%= price %>.</p>
+          <p class="mt-1">
+            This email uses <%= n.(count) %> email credits, and you have <%= n.(allowance.left) %>.
+            <% if !by_card %>
+              The <%= n.(pack) %> go on your next bill; nothing is charged now.
+            <% elsif card %>
+              They are paid for with your <%= card[:brand] %> ending <%= card[:last4] %>.
+            <% else %>
+              They are paid for by card.
+            <% end %>
+            <% over = allowance.left + pack - count %>
+            <%= "The #{n.(over)} this email doesn't use stay yours." if over.positive? %>
+          </p>
+          <p class="mt-1 text-xs text-gray-600" data-pack-terms>Email credits you buy never expire. This email uses some of what you add, so they can't be refunded once it sends.</p>
+        </div>
+      <% end %>
+
+      <%# What an inbox shows, and the top of the email. %>
+      <div class="rounded-lg border border-gray-200 overflow-hidden" data-inbox>
+        <div class="px-4 py-3 border-b border-gray-100">
+          <div class="text-[13px] text-gray-900 truncate"><%= organization.name %> via CocoScout</div>
+          <div class="text-sm font-semibold text-gray-900 truncate" data-inbox-subject><%= EmailFillIns.fill(email.subject, fill).presence || "No subject yet" %></div>
+          <% if email.preheader.present? %><div class="text-[13px] text-gray-600 line-clamp-2"><%= EmailFillIns.fill(email.preheader, fill) %></div><% end %>
+        </div>
+        <iframe src="<%= manage_follower_email_preview_path(email, name: 'with') %>" title="The top of the email" loading="lazy" tabindex="-1" scrolling="no" class="block w-full h-56 bg-white pointer-events-none"></iframe>
+      </div>
+      <button type="button" class="<%= link %>" data-controller="modal" data-action="click->modal#open" data-modal-id="preview-modal">Open the preview</button>
+
+      <% if paused %>
+        <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="paused">
+          <p class="font-medium">Sending is paused for <%= organization.name %>.</p>
+          <p class="mt-1"><%= organization.newsletters_paused_reason %> CocoScout is looking, and will write to you. Your followers and your emails are untouched.</p>
+        </div>
+      <% elsif unwritten %>
+        <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="unwritten">
+          <%= email.subject.blank? ? "This email has no subject yet." : "This email has nothing written in it yet." %>
+          <%= link_to "Go to Design", manage_edit_follower_email_path(email), class: "font-medium underline" %>
+        </div>
+      <% elsif count.zero? %>
+        <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="nobody">
+          Nobody this email is sent to can be emailed.
+          <% unless email.resend_of %><%= link_to "Choose who gets it", manage_edit_follower_email_path(email, step: "to"), class: "font-medium underline" %><% end %>
+        </div>
+      <% elsif !room %>
+        <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="limit">
+          CocoScout has sent all the emails to followers it can this month. Sending opens again on <%= allowance.resets_on.strftime("%B %-d") %>, or you can send this one to fewer people.
+        </div>
+      <% elsif @needs_details %>
+        <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="details">
+          Add where replies go and your mailing address, in “Before your first email” on this page, and this email is ready to go.
+        </div>
+      <% end %>
+
+      <% if waits && can_send %>
+        <div class="<%= panel %> border-gray-200 bg-gray-50 text-gray-800" data-send-state="waits">
+          <p class="font-medium text-gray-900">CocoScout looks at this email before it sends.</p>
+          <p class="mt-1">It is your first to more than <%= n.(NewsletterGuards::HAND_ADDED_LIMIT) %> people you added by hand. We look at every first email like this, usually within one working day, and it sends as soon as we have. You are notified either way, and no email credits are used<%= ", and nothing is charged," if needed.positive? && card %> until it sends.</p>
+        </div>
+      <% end %>
+
+      <% if buys_first %>
+        <%= render "shared/button", text: "Buy email credits", variant: "primary", size: "large", type: :button, classes: "w-full justify-center",
+              data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
+        <p class="text-xs text-gray-600 text-center">Once you have them, this page offers the button to send it.</p>
+      <% elsif can_send %>
+        <%= form_with url: manage_follower_email_deliver_path(email), method: :post, id: "deliver-form", data: { turbo: false, action: "submit->email-send#sending" } do %>
+          <% if needed.positive? %>
+            <%= hidden_field_tag :buy_blocks, needed, id: nil %>
+            <%= hidden_field_tag :purchase_token, SecureRandom.hex(12), id: nil %>
+          <% end %>
+          <%= render "shared/button", text: now_label, variant: "primary", size: "large", type: :submit, classes: "w-full justify-center", data: { email_send_target: "button", send_button: true } %>
+        <% end %>
+        <p class="text-xs text-gray-600 text-center" data-email-send-target="line" aria-live="polite">It starts sending as soon as you press the button. Once an email is sending, it can't be called back.</p>
+      <% end %>
+    </div>
+  </section>
+</div>
+<% if buys_first %>
+  <%= render "manage/email_packs/window", allowance: allowance, email: email, packs: needed, sending: count %>
+<% end %>

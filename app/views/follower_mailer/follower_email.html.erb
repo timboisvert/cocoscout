@@ -1,3 +1,12 @@
-<% @blocks.each do |block| %>
-  <%= render "follower_mailer/blocks/#{block[:type]}", block: block %>
+<% if @canvas %>
+  <%# The editor's canvas: every block in a wrapper that names it. %>
+  <div data-canvas-blocks>
+    <% @blocks.each do |block| %>
+      <%= render "follower_mailer/canvas_block", block: block %>
+    <% end %>
+  </div>
+<% else %>
+  <% @blocks.each do |block| %>
+    <%= render "follower_mailer/blocks/#{block[:type]}", block: block %>
+  <% end %>
 <% end %>

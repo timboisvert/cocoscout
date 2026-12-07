@@ -49,6 +49,18 @@ class FollowerMailer < ApplicationMailer
     compose(to: "preview@cocoscout.com", first_name: follower ? follower.first_name : first_name)
   end
 
+  # The email as the editor draws it, to be written on (Design A): the same
+  # layout and the same block templates as a reader's copy, with each block
+  # in a wrapper that names it, every block kept (EmailBlockViews), and
+  # fill-ins left as typed. Nothing here is ever sent.
+  def canvas(follower_email)
+    @follower_email = follower_email
+    @organization = follower_email.organization
+    @canvas = true
+    @unsubscribe_url = "#unsubscribe"
+    compose(to: "preview@cocoscout.com", first_name: "")
+  end
+
   private
 
   def compose(to:, first_name:, subject_prefix: "")
@@ -82,7 +94,7 @@ class FollowerMailer < ApplicationMailer
     # test and a preview are left as written.
     html = FollowerEmailTracking.apply(html, @delivery, url_options: default_url_options) if @delivery
     mail(options) do |format|
-      format.text { render plain: NewsletterPlainText.from(@blocks, footer: plain_footer) }
+      format.text { render plain: (@canvas ? "" : NewsletterPlainText.from(@blocks, footer: plain_footer)) }
       format.html { render html: html.html_safe, layout: false }
     end
   end
@@ -142,12 +154,17 @@ class FollowerMailer < ApplicationMailer
     sold = FollowerEmailTickets.for(show, @organization)
     url = sold&.cocoscout? ? with_campaign(tickets_event_url(org: sold.profile.slug, event: sold.listing.slug, **default_url_options)) : sold&.url
     poster = show.safe_poster_variant(:small) || production.safe_poster_variant(:small)
+    # Read as this copy is drawn, so a date that sold out since the email
+    # was written says so on its button.
+    facts = EmailShowFacts.for(show, @organization, sold: sold, cached: true)
     {
       title: show.secondary_name.presence || production.name,
       when: show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"),
       place: show.venue_location&.name,
       url: url,
-      button: sold&.cocoscout? ? "Buy tickets" : "Get tickets",
+      facts: facts,
+      sold_out: facts.sold_out?,
+      button: if facts.sold_out? then "Sold out" elsif sold&.cocoscout? then "Buy tickets" else "Get tickets" end,
       seller_line: (sold.seller && sold.cocoscout? ? "Tickets from #{sold.seller.name}" : nil if sold),
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
       initials: production.respond_to?(:initials) ? production.initials : production.name.to_s.first(2).upcase

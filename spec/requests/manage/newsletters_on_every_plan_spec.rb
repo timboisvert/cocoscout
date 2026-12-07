@@ -250,8 +250,8 @@ RSpec.describe "Newsletters on every plan", type: :request do
     it "says what the email uses of the included emails" do
       followers!(142)
       get manage_edit_follower_email_path(draft!, review: 1)
-      expect(doc.at_css("[data-send-state=enough]").text.squish).to eq("This email uses 142 of your included emails. You will have 108 left.")
-      expect(response.body).to include("Send to 142 people", "Replies go to", "dan@danfeltey.example")
+      expect(doc.at_css("[data-uses]").text.squish).to eq("Uses 142 of your 250 email credits")
+      expect(response.body).to include("Send it to 142 people", "Replies to", "dan@danfeltey.example")
     end
 
     it "says what the email costs of a pack" do
@@ -260,18 +260,20 @@ RSpec.describe "Newsletters on every plan", type: :request do
       used_up.update!(status: "sent", sent_at: 2.days.ago, recipient_count: 250)
       followers!(142)
       get manage_edit_follower_email_path(draft!, review: 1)
-      expect(doc.at_css("[data-send-state=enough]").text.squish).to eq("This email uses 142 emails, $1.42 of your pack. You will have 858 left.")
+      expect(doc.at_css("[data-uses]").text.squish).to eq("Uses 142 of your 1,000 email credits")
     end
 
     it "with no card kept, opens Buy emails on the packs the send needs" do
       followers!(400)
       get manage_edit_follower_email_path(draft!, review: 1)
       panel = doc.at_css("[data-send-state=needs-more]")
-      expect(panel.text.squish).to include("This email goes to 400 followers, and you have 250 email credits.",
-                                           "You can add 1,000 emails for $10, paid by card. The 850 this email doesn't use stay yours until you use them.",
-                                           "it can't be refunded once the email sends")
-      expect(doc.at_css("#send-modal").text.squish).to include("Buy emails")
-      expect(doc.at_css("#send-modal").text).not_to include("and send")
+      expect(panel.text.squish).to include("You need 150 more. 1,000 email credits are $10.", "This email uses 400 email credits, and you have 250.",
+                                           "They are paid for by card. The 850 this email doesn't use stay yours.",
+                                           "they can't be refunded once it sends")
+      expect(doc.at_css("[data-uses]")).to be_nil
+      expect(doc.at_css("[data-going-out]").text.squish).to include("Buy email credits")
+      expect(doc.at_css("[data-going-out]").text).not_to include("and send it")
+      expect(doc.at_css("#deliver-form")).to be_nil
       window = doc.at_css("[data-buy-emails]")
       expect(window["data-buy-emails"]).to eq("new")
       expect(window.at_css("input[name=packs][checked]")["value"]).to eq("1")
@@ -283,10 +285,11 @@ RSpec.describe "Newsletters on every plan", type: :request do
       followers!(400)
       email = draft!
       get manage_edit_follower_email_path(email, review: 1)
-      expect(doc.at_css("[data-send-state=needs-more]").text.squish).to include("You can add 1,000 emails for $10, on your Visa ending 4242.")
-      form = doc.at_css("#send-modal form[action='#{manage_follower_email_deliver_path(email)}']")
+      expect(doc.at_css("[data-send-state=needs-more]").text.squish).to include("You need 150 more. 1,000 email credits are $10.", "They are paid for with your Visa ending 4242.")
+      form = doc.at_css("form#deliver-form[action='#{manage_follower_email_deliver_path(email)}']")
       expect(form.at_css("input[name=buy_blocks]")["value"]).to eq("1")
-      expect(form.text.squish).to eq("Pay $10 and send")
+      expect(form.text.squish).to eq("Pay $10 and send it")
+      expect(doc.at_css("[data-review]")["data-email-send-later-extra-value"]).to eq(" Nothing is charged until it sends.")
       token = form.at_css("input[name=purchase_token]")["value"]
 
       expect(Stripe::PaymentIntent).to receive(:create).once.and_return(paid_intent(packs: 1, amount: 1_000, follower_email: email))
@@ -324,7 +327,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       get manage_edit_follower_email_path(email, review: 1)
       expect(doc.at_css("[data-send-state=waits]").text.squish)
         .to include("CocoScout looks at this email before it sends.", "It is your first to more than 200 people you added by hand.",
-                    "no emails are used, and nothing is charged, until it sends")
+                    "no email credits are used, and nothing is charged, until it sends")
 
       # Pressing send charges nothing and uses nothing: it waits.
       expect(Stripe::PaymentIntent).not_to receive(:create)
@@ -439,7 +442,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       sign_in(owner)
       get manage_edit_follower_email_path(email)
       expect(doc.at_css("[data-alert-panel]").text.squish)
-        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no emails were used.")
+        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no email credits were used.")
       expect(response.body).to include("Review and send")
     end
 
@@ -472,7 +475,8 @@ RSpec.describe "Newsletters on every plan", type: :request do
       later = draft!(subject: "Later")
       get manage_edit_follower_email_path(later, review: 1)
       expect(doc.at_css("[data-send-state=paused]").text.squish).to include("Sending is paused for Dan Feltey.", "7 of the 120 addresses")
-      expect(doc.at_css("#send-modal").text).not_to include("Send to")
+      expect(doc.at_css("[data-going-out]").text).not_to include("Send it to")
+      expect(doc.at_css("#deliver-form")).to be_nil
       post manage_follower_email_deliver_path(later)
       expect(later.reload).to be_draft
 

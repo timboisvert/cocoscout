@@ -1,0 +1,170 @@
+<%#
+  Step 1, Design (the redesign's page 16, Design A): the blocks to add on
+  the left, the email itself in the middle to write on, and the selected
+  block's settings on the right. Below the xl width the email is the list
+  of its blocks, each opening in a sheet (page 25).
+
+  The email in the middle is a frame the mailer draws
+  (FollowerEmailsController#canvas), so it is the email a reader gets, and
+  email_editor_controller.js only dresses it for editing.
+
+  Locals: email, choices (shows, courses, lists, images).
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  kinds = EmailBlocks.kinds_for(email)
+  fill_ins = EmailFillIns.for(email)
+  eyebrow = "text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  line = "flex-1 min-w-0 border-0 bg-transparent rounded px-1.5 py-1 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-0 focus:bg-pink-50"
+  organization = Current.organization
+%>
+<div class="xl:flex xl:flex-1 xl:min-h-0" data-design>
+  <%# 1. The blocks to add. %>
+  <aside class="hidden xl:block w-[176px] shrink-0 overflow-y-auto border-r border-gray-200 bg-white p-4" data-rail>
+    <div class="<%= eyebrow %>">Add</div>
+    <div class="mt-2.5 space-y-1.5">
+      <% kinds.each do |kind| %>
+        <div draggable="true" data-kind="<%= kind %>" data-action="dragstart->email-editor#dragStart dragend->email-editor#dragEnd" title="<%= EmailBlocks::LABELS.fetch(kind).last %>">
+          <%= render "shared/button", text: EmailBlocks::LABELS.fetch(kind).first, variant: "secondary", size: "small", type: :button, classes: "w-full !justify-start",
+                data: { action: "click->email-editor#add", kind: kind, rail_kind: kind } %>
+        </div>
+      <% end %>
+    </div>
+    <p class="text-xs text-gray-500 mt-3 leading-snug">Drag one onto the email, or click a pink line on it.</p>
+  </aside>
+
+  <%# 2. The email. %>
+  <div class="xl:flex-1 xl:min-w-0 xl:overflow-y-auto xl:bg-gray-100 xl:px-6 xl:py-5" data-canvas-column>
+    <div class="mx-auto xl:max-w-[640px] space-y-3">
+      <% if email.sent_back_at.present? %>
+        <%= render "shared/alert_panel", eyebrow: "Sent back #{email.sent_back_at.in_time_zone.strftime('%B %-d')}",
+              headline: "CocoScout sent this email back to your drafts.",
+              body: "#{email.sent_back_note.presence || 'Write to us at info@cocoscout.com and we will explain.'} Nothing was sent, and no email credits were used." %>
+      <% elsif email.resend_of %>
+        <%= render "shared/alert_panel", eyebrow: "A second send",
+              headline: "This goes to the people who didn't open “#{email.resend_of.subject}”.",
+              body: "Give it a new subject: the first one didn't get them to open it. Opens are approximate, so a few people who did read the first may get this one too." %>
+      <% end %>
+
+      <%# The subject and the preview line, as the inbox shows them. %>
+      <section class="bg-white rounded-lg border border-gray-200 px-3 py-2" data-inbox-lines>
+        <div class="flex items-center gap-2">
+          <label for="email_subject" class="w-[88px] shrink-0 text-xs font-semibold text-gray-500">Subject</label>
+          <input type="text" id="email_subject" value="<%= email.subject %>" maxlength="200" placeholder="What the inbox shows first" autocomplete="off"
+                 class="<%= line %> font-semibold" data-email-editor-target="subject" data-action="input->email-editor#typed">
+          <div class="relative shrink-0" data-fill>
+            <%= render "shared/button", text: "Put in a name", variant: "secondary", size: "xs", type: :button,
+                  data: { action: "mousedown->email-editor#keep click->email-editor#toggleFill", fill_opener: true } %>
+            <div class="hidden absolute right-0 top-full mt-1.5 z-30 w-72 rounded-lg border border-gray-200 bg-white shadow-lg p-3" data-email-editor-target="fillMenu">
+              <p class="text-xs text-gray-600 mb-2">It goes where you were last typing: the subject, the preview line, or any words in the email.</p>
+              <div class="flex flex-wrap gap-1.5">
+                <% fill_ins.each do |key, (words, _missing)| %>
+                  <%= render "shared/button", text: words, variant: "secondary", size: "xs", type: :button,
+                        data: { action: "mousedown->email-editor#keep click->email-editor#fill", name: key } %>
+                <% end %>
+              </div>
+              <label for="fill-missing" class="block text-xs font-medium text-gray-600 mt-3 mb-1">When a reader's first name isn't known, write</label>
+              <input type="text" id="fill-missing" value="<%= fill_ins.dig('first_name', 1) %>" class="<%= follower_input_class %>" data-email-editor-target="fillMissing">
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 border-t border-gray-100 mt-1 pt-1">
+          <label for="email_preheader" class="w-[88px] shrink-0 text-xs font-semibold text-gray-500">Preview line</label>
+          <input type="text" id="email_preheader" value="<%= email.preheader %>" maxlength="250" placeholder="Shown after the subject in most inboxes" autocomplete="off"
+                 class="<%= line %>" data-email-editor-target="preheader" data-action="input->email-editor#typed">
+        </div>
+      </section>
+
+      <%# From xl up: the email itself. %>
+      <iframe src="<%= manage_follower_email_canvas_path(email) %>" title="The email" class="hidden xl:block w-full min-h-[420px] rounded-lg border border-gray-200 bg-[#f5f5f5]"
+              data-email-editor-target="frame"></iframe>
+
+      <%# Below xl: the email as the list of its blocks. %>
+      <section class="xl:hidden bg-white rounded-lg border border-gray-200 overflow-hidden" data-block-list>
+        <div class="px-4 py-2.5 border-b border-gray-200 <%= eyebrow %>">In this email</div>
+        <div class="divide-y divide-gray-100" data-email-editor-target="list"></div>
+        <div class="px-4 py-3 border-t border-gray-200 bg-gray-50">
+          <%= render "shared/button", text: "Add a block", variant: "secondary", size: "small", type: :button, classes: "w-full",
+                data: { action: "click->email-editor#addAtEnd", adder_opener: true } %>
+        </div>
+      </section>
+
+      <%# The last block removed comes back from here. %>
+      <div class="hidden" data-email-editor-target="undo">
+        <div class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700">
+          <span data-email-editor-target="undoWords"></span>
+          <%= render "shared/button", text: "Undo", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-editor#undo" } %>
+        </div>
+      </div>
+
+      <div class="xl:hidden pt-1">
+        <button type="button" class="text-sm text-gray-500 hover:text-gray-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete this draft</button>
+      </div>
+    </div>
+  </div>
+
+  <%# 3. The selected block's settings: a column from xl up, a sheet below. %>
+  <div class="hidden fixed inset-0 z-40 bg-black/50 xl:!hidden" data-email-editor-target="backdrop" data-action="click->email-editor#done"></div>
+  <aside class="bg-white xl:w-[300px] xl:shrink-0 xl:border-l xl:border-gray-200 xl:overflow-y-auto max-xl:hidden max-xl:data-[open=true]:flex max-xl:flex-col max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-50 max-xl:max-h-[88vh] max-xl:rounded-t-2xl max-xl:shadow-2xl max-xl:overflow-hidden"
+         data-email-editor-target="inspector" data-action="input->email-editor#field change->email-editor#field">
+    <div class="flex items-center justify-between px-4 pt-4 pb-1 max-xl:px-6 max-xl:py-4 max-xl:bg-gradient-to-r max-xl:from-pink-500 max-xl:to-pink-600 shrink-0">
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 max-xl:text-lg max-xl:normal-case max-xl:tracking-normal max-xl:text-white" data-email-editor-target="inspectorTitle">This email</h2>
+      <button type="button" class="xl:hidden rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 cursor-pointer" aria-label="Close" data-action="click->email-editor#done">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="px-4 pb-5 pt-2 max-xl:px-6 max-xl:py-5 max-xl:overflow-y-auto">
+      <div class="space-y-3.5" data-email-editor-target="panels"></div>
+      <%# Nothing selected: the email's own settings. %>
+      <div class="space-y-4 text-sm" data-email-editor-target="settings">
+        <p class="text-gray-600">Click any part of the email to change it. Its settings show here.</p>
+        <dl class="space-y-2">
+          <div><dt class="text-xs font-medium text-gray-500">From</dt><dd class="text-gray-900"><%= organization.name %> via CocoScout</dd></div>
+          <% if organization.newsletter_reply_address.present? %>
+            <div><dt class="text-xs font-medium text-gray-500">Replies go to</dt><dd class="text-gray-900 break-all"><%= organization.newsletter_reply_address %></dd></div>
+          <% end %>
+        </dl>
+        <div>
+          <div class="text-xs font-medium text-gray-500">The look</div>
+          <p class="text-gray-700">The logo, color, font, and button shape at the top of every email are your organization's own.</p>
+          <%= link_to "Your look", manage_newsletter_look_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+        </div>
+        <div class="pt-2 border-t border-gray-100">
+          <button type="button" class="text-sm text-gray-500 hover:text-gray-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete this draft</button>
+        </div>
+      </div>
+    </div>
+    <%# In a sheet, the block's own buttons (on the email itself they are on its bar). %>
+    <div class="hidden xl:!hidden shrink-0" data-email-editor-target="blockActions">
+      <div class="flex flex-wrap items-center gap-2 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] bg-gray-50 border-t border-gray-200">
+        <%= render "shared/button", text: "Move up", variant: "secondary", size: "small", type: :button, data: { action: "click->email-editor#blockAction", do: "up" } %>
+        <%= render "shared/button", text: "Move down", variant: "secondary", size: "small", type: :button, data: { action: "click->email-editor#blockAction", do: "down" } %>
+        <%= render "shared/button", text: "Duplicate", variant: "secondary", size: "small", type: :button, data: { action: "click->email-editor#blockAction", do: "duplicate" } %>
+        <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button, data: { action: "click->email-editor#blockAction", do: "remove" } %>
+        <%= render "shared/button", text: "Done", variant: "primary", size: "small", type: :button, classes: "ml-auto", data: { action: "click->email-editor#done" } %>
+      </div>
+    </div>
+  </aside>
+
+  <%# The kinds of block, for a "+" line on the email (a small window beside it) and for "Add a block" below xl (a sheet). %>
+  <div class="hidden fixed z-50 bg-white shadow-2xl border border-gray-200 xl:w-[340px] xl:rounded-lg max-xl:inset-x-0 max-xl:bottom-0 max-xl:rounded-t-2xl max-xl:max-h-[80vh] max-xl:overflow-y-auto"
+       data-email-editor-target="adder" data-adder>
+    <div class="flex items-center justify-between px-4 py-2.5 border-b border-gray-200 max-xl:px-6 max-xl:py-4 max-xl:bg-gradient-to-r max-xl:from-pink-500 max-xl:to-pink-600">
+      <h2 class="text-sm font-semibold text-gray-900 max-xl:text-lg max-xl:text-white">Add a block here</h2>
+      <button type="button" class="rounded-full p-1 text-gray-400 hover:text-gray-700 max-xl:text-white/80 max-xl:hover:text-white cursor-pointer" aria-label="Close" data-action="click->email-editor#done">
+        <svg class="w-4 h-4 max-xl:w-5 max-xl:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="grid grid-cols-2 gap-1 p-2 max-xl:p-4 max-xl:pb-[calc(env(safe-area-inset-bottom)+16px)]">
+      <% kinds.each do |kind| %>
+        <% words, under = EmailBlocks::LABELS.fetch(kind) %>
+        <button type="button" class="rounded-lg px-2.5 py-2 text-left hover:bg-pink-50 focus:outline-none focus:ring-2 focus:ring-pink-500 cursor-pointer" data-action="click->email-editor#add" data-kind="<%= kind %>" data-adder-kind="<%= kind %>">
+          <span class="block text-sm font-semibold text-gray-900"><%= words %></span>
+          <span class="block text-xs text-gray-500 leading-snug"><%= under %></span>
+        </button>
+      <% end %>
+    </div>
+  </div>
+
+  <%= render "manage/follower_emails/panels", email: email, choices: choices %>
+</div>

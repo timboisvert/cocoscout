@@ -240,8 +240,9 @@ RSpec.describe "Mailing lists", type: :request do
       expect(response).to redirect_to(manage_edit_follower_email_path(email, review: 1))
       # The first send requests where replies go and a mailing address, once.
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("Before your first email", "Replies go to", "Mailing address", "Save and go on")
-      expect(response.body).not_to include("Send this email?")
+      expect(response.body).to include("Before your first email", "Replies go to", "Mailing address", "Going out")
+      expect(Nokogiri::HTML(response.body).at_css("[data-send-state=details]")).to be_present
+      expect(Nokogiri::HTML(response.body).at_css("#deliver-form")).to be_nil
       patch manage_mailing_list_settings_replies_path, params: { email_id: email.id, newsletter_reply_to: "nope", email_mailing_address: "1 Main St" }
       expect(flash[:alert]).to eq("Enter a working email address for replies.")
       patch manage_mailing_list_settings_replies_path, params: details.merge(email_id: email.id)
@@ -249,8 +250,7 @@ RSpec.describe "Mailing lists", type: :request do
       expect(org.reload.newsletter_reply_address).to eq("box@starsandgarters.example")
 
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("Send this email?", "Stars &amp; Garters list", "Left out: unsubscribed or bounced", "Send to 1 person",
-                                       "Uses 1 of the 500 emails included this month.", "Replies go to", "box@starsandgarters.example")
+      expect(response.body).to include("Going out", "Send it to 1 person", "1 of your 500 email credits", "Replies to", "box@starsandgarters.example")
       expect(response.body).not_to include("Before your first email")
 
       get manage_follower_email_preview_path(email)
@@ -288,6 +288,13 @@ RSpec.describe "Mailing lists", type: :request do
       expect { get "/manage/newsletters/emails/new" }.not_to change(FollowerEmail, :count)
       # A new email begins on the page of starting points, which makes nothing.
       expect(response).to redirect_to(manage_follower_email_start_path)
+      expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
+      # With no dates yet, only the starting points that need none.
+      expect(response.body).to include("This month", "A plain letter", "Blank")
+      expect(response.body).not_to include("Announce a show", "Thank you for coming")
+      production = create(:production, organization: org, name: "Laugh-Along, Live!")
+      create(:show, production: production, date_and_time: 3.days.from_now)
+      create(:show, production: production, date_and_time: 3.days.ago)
       expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
       expect(response.body).to include("Announce a show", "This month", "Just added", "Last chance", "Thank you for coming", "A plain letter")
 

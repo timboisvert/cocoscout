@@ -25,7 +25,7 @@ module NewsletterPlainText
 
   def show_text(view)
     [ view[:words].presence, view[:title].to_s.upcase, view[:tagline].presence, [ view[:when], view[:place] ].compact_blank.join(" · "),
-      view[:also], view[:description].presence, view[:seller_line], (view[:url] && "#{view[:button]}: #{view[:url]}") ].compact.join("\n")
+      view[:also], view[:description].presence, view[:seller_line], view[:facts_line], (view[:url] && "#{view[:button]}: #{view[:url]}") ].compact.join("\n")
   end
 
   def shows_text(view)

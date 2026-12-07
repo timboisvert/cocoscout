@@ -24,8 +24,10 @@ RSpec.describe "A newsletter's look", type: :mailer do
   end
 
   # The email exactly as it was drawn before Your look had its new choices
-  # (recorded from the code before them). An organization that has changed
-  # nothing gets the same email, byte for byte.
+  # (recorded from the code before them, and again when a show's poster
+  # could sit beside its words, which added a phone rule to every email's
+  # styles and nothing else). An organization that has changed nothing gets
+  # the same email, byte for byte.
   it "is unchanged for an organization that has chosen nothing new" do
     golden = Rails.root.join("spec/fixtures/files/follower_email_default_look.html")
     html = html_for.gsub(/fe-\d+/, "fe-N")

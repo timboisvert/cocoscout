@@ -1,70 +1,52 @@
 <% content_for :title, @email.subject.presence || "New email" %>
-<%
-  to = capture do %>
-  <%= render "manage/follower_emails/to", email: @email, audience: @audience, lists: @lists, list_counts: @list_counts, segments: @segments, productions: @productions %>
-<% end %>
-<%
-  actions = capture do %>
-  <% unless @waiting %>
-    <%= render "shared/button", text: "Review and send", variant: "primary", size: "medium", type: :submit, name: "review", value: "1" %>
-    <%= render "shared/button", text: "Send a test", variant: "secondary", size: "medium", type: :button,
-          data: { controller: "modal", action: "click->email-composer#saveNow click->modal#open", modal_id: "test-modal" } %>
-    <button type="button" class="ml-auto text-sm text-gray-500 hover:text-gray-700 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete draft</button>
-  <% end %>
-<% end %>
+<%#
+  Writing an email, in three steps on one address: 1 Design (write on the
+  email itself), 2 Send to, 3 Review and send. Each step is its own partial
+  under one bar. From the controller: @email, @step, @waiting, @audience,
+  @allowance, and each step's own choices.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%= render "shared/notice", notice: notice, alert: alert %>
 
-<div class="w-full pb-10">
-  <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: (@email.subject.presence || "New email") %>
-
-  <% if @waiting %>
+<% if @waiting %>
+  <%# Waiting for CocoScout to look: nothing can be changed until it is taken back. %>
+  <div class="w-full pb-10">
+    <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: (@email.subject.presence || "New email") %>
     <%= render "shared/alert_panel", eyebrow: "Waiting for a look",
           headline: "This email is waiting for CocoScout to look at it.",
-          body: "It is your first to more than #{number_with_delimiter(NewsletterGuards::HAND_ADDED_LIMIT)} people you added by hand. We look at every first email like this, usually within one working day, and it sends #{@email.scheduled_at&.future? ? "at the time you set, #{newsletter_time(@email.scheduled_at)}, once we have" : 'as soon as we have'}. You are notified either way, and no emails are used until it sends.",
+          body: "It is your first to more than #{number_with_delimiter(NewsletterGuards::HAND_ADDED_LIMIT)} people you added by hand. We look at every first email like this, usually within one working day, and it sends #{@email.scheduled_at&.future? ? "at the time you set, #{newsletter_time(@email.scheduled_at)}, once we have" : 'as soon as we have'}. You are notified either way, and no email credits are used until it sends.",
           actions: [ { text: "Take it back to edit", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "take-back-modal" } } ] %>
-  <% elsif @email.sent_back_at.present? %>
-    <%= render "shared/alert_panel", eyebrow: "Sent back #{@email.sent_back_at.in_time_zone.strftime('%b %-d')}",
-          headline: "CocoScout sent this email back to your drafts.",
-          body: "#{@email.sent_back_note.presence || 'Write to us at info@cocoscout.com and we will explain.'} Nothing was sent, and no emails were used." %>
-  <% elsif @email.resend_of %>
-    <%= render "shared/alert_panel", eyebrow: "A second send",
-          headline: "This goes to the people who didn't open “#{@email.resend_of.subject}”.",
-          body: "Give it a new subject: the first one didn't get them to open it. Opens are approximate, so a few people who did read the first may get this one too." %>
-  <% end %>
-
-  <%= render "manage/follower_emails/composer", email: @email,
-        save_url: manage_follower_email_path(@email), preview_url: manage_follower_email_preview_path(@email), image_url: manage_follower_email_images_path(@email),
-        choices: { shows: @show_choices, courses: @courses, lists: @lists, images: @images },
-        to: to, actions: actions,
-        followers: @preview_followers.map { |follower| [ follower.display_name, follower.id, follower.first_name.to_s ] },
-        from_name: "#{Current.organization.name} via CocoScout" %>
-</div>
-
-<%# A test: up to five addresses, always the draft as it is now, with a note. %>
-<%= render "manage/mailing_lists/modal", id: "test-modal", title: "Send a test",
-      body: capture {
-        form_with(url: manage_follower_email_test_path(@email), method: :post, id: "test-form", data: { turbo: false }) do
-          concat tag.label("Send it to", for: "test_addresses", class: "block text-sm font-medium text-gray-700 mb-1.5")
-          concat text_area_tag(:addresses, Current.user.email_address, id: "test_addresses", rows: 2, class: follower_input_class)
-          concat tag.p("Up to #{Manage::FollowerEmailsController::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the email as it is now, with a line saying it's a test. A test uses none of your emails.", class: "text-xs text-gray-500 mt-1.5")
-          concat tag.label("A note for whoever reads it (optional)", for: "test_note", class: "block text-sm font-medium text-gray-700 mt-4 mb-1.5")
-          concat text_field_tag(:note, nil, id: "test_note", class: follower_input_class, placeholder: "Does the second paragraph read right?")
-        end
-      },
-      footer: capture {
-        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
-        concat render("shared/button", text: "Send the test", variant: "primary", size: "medium", type: :submit, form_id: "test-form")
-      } %>
-<% if @waiting %>
+    <div class="mt-4 rounded-xl bg-gray-100 p-3 sm:p-4">
+      <iframe src="<%= manage_follower_email_preview_path(@email) %>" title="The email" class="block mx-auto w-full max-w-[680px] h-[720px] bg-white rounded-lg border border-gray-200"></iframe>
+    </div>
+  </div>
   <%= render "shared/confirm_modal", id: "take-back-modal", title: "Take this email back to edit?",
         message: "It stops waiting. When you send it again, it waits for a look again.", confirm_text: "Take it back",
         url: manage_follower_email_take_back_path(@email), method: :post %>
+<% elsif @step == "design" %>
+  <% blocks = @email.content_blocks.map { |block| block.except("legacy") } %>
+  <div class="w-full xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8 xl:flex xl:flex-col max-xl:pb-10"
+       data-controller="email-editor" data-editor-step="design"
+       data-action="click->email-editor#away focusin->email-editor#focused"
+       data-email-editor-save-url-value="<%= manage_follower_email_path(@email) %>"
+       data-email-editor-image-url-value="<%= manage_follower_email_images_path(@email) %>"
+       data-email-editor-blocks-value="<%= blocks.to_json %>"
+       data-email-editor-labels-value="<%= EmailBlocks::LABELS.transform_values(&:first).to_json %>"
+       data-email-editor-images-value="<%= @images.transform_values { |attachment| url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }.to_json %>">
+    <%= render "manage/follower_emails/bar", email: @email, step: @step %>
+    <%= render "manage/follower_emails/design", email: @email, choices: { shows: @show_choices, courses: @courses, lists: @lists, images: @images } %>
+  </div>
+<% else %>
+  <div class="w-full pb-10" data-editor-step="<%= @step %>"
+       <% if @step == "to" %>data-controller="email-audience" data-email-audience-people-url-value="<%= manage_follower_email_people_path(@email) %>" data-email-audience-why-url-value="<%= manage_follower_email_why_path(@email) %>"<% end %>>
+    <%= render "manage/follower_emails/bar", email: @email, step: @step %>
+    <%= render "manage/follower_emails/step_#{@step}", email: @email, audience: @audience, allowance: @allowance %>
+  </div>
 <% end %>
-<%= render "shared/confirm_modal", id: "discard-modal", title: "Delete this draft?",
-      message: "Nothing has been sent. The draft is gone for good.", confirm_text: "Delete", url: manage_follower_email_path(@email), method: :delete %>
 
-<% if @review && @needs_details %>
-  <%= render "manage/follower_emails/first_email_window", email: @email %>
-<% elsif @review %>
-  <%= render "manage/follower_emails/send_window", email: @email, audience: @audience, allowance: @allowance %>
+<% unless @waiting %>
+  <%= render "manage/follower_emails/test_window", email: @email, step: @step %>
+  <%= render "manage/follower_emails/preview_window", email: @email %>
+  <%= render "shared/confirm_modal", id: "discard-modal", title: "Delete this draft?",
+        message: "Nothing has been sent. The draft is gone for good.", confirm_text: "Delete", url: manage_follower_email_path(@email), method: :delete %>
 <% end %>
