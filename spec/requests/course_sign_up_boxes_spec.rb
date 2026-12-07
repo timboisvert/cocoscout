@@ -61,7 +61,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
   describe "the list" do
     it "is made when a run under the contract opens, and the contractor's side is notified in a course's words" do
       expect(list).to have_attributes(name: "Dan Example", shared_with_contractor: true, contractor_offers: true)
-      expect(MailingList.for_course(offering).map(&:box_words)).to eq([ "Send me news from Stars & Garters", "Send me news from Dan Example" ])
+      expect(MailingList.for_course(offering).map(&:box_words)).to eq([ "Send me news from Stars & Garters", "Send me news about upcoming Dan Example shows" ])
       notice = producer_user.notifications.where(category: "followers", kind: "mailing_list_offered_course").sole
       expect(notice.title).to eq("Stars & Garters now offers your mailing list when people register for Card Magic for Beginners.")
       expect(producer_user.notifications.where(kind: "mailing_list_offered")).to be_empty
@@ -89,7 +89,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       get my_course_checkout_show_path(code: offering.short_code, token: registration.token)
       boxes = doc.css("[data-follow-boxes] label")
       expect(boxes.map { |box| box.text.squish }).to eq([ "Send me news from Stars & Garters",
-                                                          "Send me news from Dan ExampleDan Example and Stars & Garters can both email you." ])
+                                                          "Send me news about upcoming Dan Example showsDan Example and Stars & Garters can both email you." ])
       expect(boxes.map { |box| box.at_css("input")["checked"] }).to all(be_present)
       expect(boxes.map { |box| box.at_css("input")["class"] }).to all(include("accent-pink-500"))
       expect(doc.at_css("[data-follow-boxes]").text).to include("Unsubscribe any time with one click.")
@@ -203,7 +203,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       card = doc.at_css("[data-course-boxes]")
       expect(card.css("[data-box]").map { |row| row.text.squish }).to match([
         a_string_including("\"Send me news from Stars & Garters\"", "Your main list", "On every course"),
-        a_string_including("\"Send me news from Dan Example\"", "From your contract with Dan Example", "Change text")
+        a_string_including("\"Send me news about upcoming Dan Example shows\"", "From your contract with Dan Example", "Change text")
       ])
       expect(card.at_css("[data-box='#{list.id}']")["data-box-offered"]).to eq("true")
       expect(card.text).to include("Every box starts ticked.")

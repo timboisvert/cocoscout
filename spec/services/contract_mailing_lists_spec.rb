@@ -54,7 +54,7 @@ RSpec.describe ContractMailingLists do
 
       expect(list).to have_attributes(name: "Thea Example", kind: "group", shared_with_contractor: true, contractor_offers: true)
       boxes = MailingList.for_checkout(production)
-      expect(boxes.map(&:box_words)).to eq([ "Send me news from Stars & Garters", "Send me news from Thea Example" ])
+      expect(boxes.map(&:box_words)).to eq([ "Send me news from Stars & Garters", "Send me news about upcoming Thea Example shows" ])
       expect(boxes.last.box_note).to eq("Thea Example and Stars & Garters can both email you.")
     end
 
@@ -75,7 +75,7 @@ RSpec.describe ContractMailingLists do
       contract = take_effect!(contract!)
       their_organization(contract).update!(name: "The Holly Problem Company")
 
-      expect(MailingList.find(list.id).box_words).to eq("Send me news from The Holly Problem Company")
+      expect(MailingList.find(list.id).box_words).to eq("Send me news about upcoming The Holly Problem Company shows")
       expect(MailingList.find(list.id).box_note).to eq("The Holly Problem Company and Stars & Garters can both email you.")
     end
 
@@ -203,9 +203,9 @@ RSpec.describe ContractMailingLists do
       described_class.change_words!(list, "Other words", by: owner, organization: venue)
       described_class.change_words!(list, "", by: owner, organization: venue)
       expect(list.reload.checkout_words).to be_nil
-      expect(list.box_words).to eq("Send me news from Thea Example")
+      expect(list.box_words).to eq("Send me news about upcoming Thea Example shows")
 
-      expect { described_class.change_words!(list, "Send me news from Thea Example", by: owner, organization: venue) }
+      expect { described_class.change_words!(list, "Send me news about upcoming Thea Example shows", by: owner, organization: venue) }
         .not_to(change { notices(user).count })
     end
 

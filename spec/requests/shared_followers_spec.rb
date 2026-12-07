@@ -56,7 +56,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       # The main list comes first, then the production's own (Tim, 2026-11-17).
       expect(boxes.map(&:name)).to eq([ "Stars and Garters", "Thea's shows" ])
       # A contractor's box names the contractor (Tim, 2026-12-06).
-      expect(boxes.last.box_words).to eq("Send me news from Thea Example")
+      expect(boxes.last.box_words).to eq("Send me news about upcoming Thea Example shows")
       expect(boxes.last.box_note).to eq("Thea Example and Stars and Garters can both email you.")
       expect(boxes.first.box_note).to be_nil
     end
@@ -268,7 +268,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       doc = Nokogiri::HTML(response.body)
       expect(doc.at_css("title").text).to eq("Newsletters")
       row = doc.at_css("[data-seller-list='#{list.id}']")
-      expect(row.text).to include("Stars and Garters", "for The Holly Problem", "1 follower", "Send me news from Thea Presents",
+      expect(row.text).to include("Stars and Garters", "for The Holly Problem", "1 follower", "Send me news about upcoming Thea Presents shows",
                                   "Thea Presents and Stars and Garters can both email you.", "Change text")
       expect(row["data-box-showing"]).to eq("true")
       expect(doc.at_css("[data-shared-list='all']").text).to include("Your followers", "Dana Whitfield", "d••••@example.com")

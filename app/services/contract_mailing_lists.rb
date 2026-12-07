@@ -153,7 +153,7 @@ class ContractMailingLists
     # (the Tickets step shows it on a draft).
     def box_words_for(contract)
       list_for(contract.organization, contract.contractor_id)&.box_words ||
-        "Send me news from #{contract.contractor&.name.presence || contract.contractor_name.presence || 'the contractor'}"
+        MailingList.contractor_words(contract.contractor&.name.presence || contract.contractor_name.presence || "the contractor")
     end
 
     # ---- Who is on the other side ---------------------------------------

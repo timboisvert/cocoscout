@@ -332,7 +332,7 @@
 <% end %>
 
 <% unless @list.received? %>
-  <% default_words = @list.main? ? "Send me news from #{Current.organization.name}" : "Send me news about #{@list.name}" %>
+  <% default_words = @list.usual_words %>
   <%= render "manage/mailing_lists/modal", id: "words-modal", title: "Ticketing checkout page",
         body: capture {
           form_with(model: @list, url: manage_mailing_list_path(@list), method: :patch, id: "words-form", data: { turbo: false }) do |f|

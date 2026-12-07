@@ -67,11 +67,15 @@ class MailingList < ApplicationRecord
     usual_words
   end
 
+  # What a contractor's box says until someone writes other words (Tim,
+  # 2026-12-07: "Send me news about upcoming producer name shows").
+  def self.contractor_words(name) = "Send me news about upcoming #{name} shows"
+
   # What its box says until someone writes other words. A contractor's box
   # names the contractor (Tim, 2026-12-06).
   def usual_words
     return organization.ticketing_profile&.follow_main_words.presence || "Send me news from #{organization.name}" if main?
-    return "Send me news from #{contractor_display_name}" if for_contractor? && contractor
+    return self.class.contractor_words(contractor_display_name) if for_contractor? && contractor
 
     "Send me news about #{name}"
   end
