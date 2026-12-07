@@ -178,10 +178,14 @@ RSpec.describe "Mailing lists", type: :request do
     expect(response).to have_http_status(:not_found)
   end
 
-  it "saves the email look and the checkout boxes" do
-    patch manage_mailing_list_settings_look_path, params: { organization: { email_accent_color: "#1e3a8a", email_footer_line: "Comedy since 2019",
-                                                                            email_mailing_address: "1 Main St, Chicago, IL 60601" } }
+  it "saves the email look, the mailing address, and the checkout boxes" do
+    # The look is Your look, under Templates; the mailing address and where
+    # replies go stay in Newsletters settings, and saving them leaves the
+    # look alone.
+    patch manage_newsletter_look_path, params: { organization: { email_accent_color: "#1e3a8a", email_footer_line: "Comedy since 2019" } }
+    patch manage_mailing_list_settings_look_path, params: { organization: { email_mailing_address: "1 Main St, Chicago, IL 60601" } }
     expect(org.reload.email_accent).to eq("#1e3a8a")
+    expect(org.email_footer_line).to eq("Comedy since 2019")
     expect(org.email_postal_address).to eq("1 Main St, Chicago, IL 60601")
 
     patch manage_mailing_list_settings_checkout_path, params: { ticketing_profile: { follow_boxes_ticked: "0", follow_main_words: "Keep me posted" } }
@@ -194,7 +198,9 @@ RSpec.describe "Mailing lists", type: :request do
     patch manage_mailing_list_settings_look_path, params: { organization: { newsletter_reply_to: "news@starsandgarters.example" } }
     expect(org.reload.newsletter_reply_address).to eq("news@starsandgarters.example")
 
-    %w[look checkout emails].each do |section|
+    get manage_mailing_list_settings_path(section: "look")
+    expect(response).to redirect_to(manage_mailing_list_settings_path(section: "replies"))
+    %w[replies checkout emails].each do |section|
       get manage_mailing_list_settings_path(section: section)
       expect(response).to have_http_status(:ok)
     end

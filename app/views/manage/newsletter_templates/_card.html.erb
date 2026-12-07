@@ -1,0 +1,41 @@
+<%#
+  One template as a card: its small picture, its name and marks, a line
+  about it, and its buttons. Locals: template (one of the organization's
+  own, or a starter), organization, dates (the dates a template about one
+  date can be about, by "upcoming" and "recent").
+%>
+<%
+  own = !template.starter?
+  dom = own ? "template-#{template.id}" : "starter-#{template.key}"
+  choices = template.wants ? dates.fetch(template.wants, []) : []
+%>
+<article class="bg-white rounded-lg border border-gray-200 overflow-hidden flex flex-col" data-template-card="<%= dom %>">
+  <div class="bg-gray-100 p-3">
+    <%= render "manage/newsletter_templates/sketch", template: template, organization: organization %>
+  </div>
+  <div class="p-4 flex-1 flex flex-col">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <h3 class="font-semibold text-gray-900 min-w-0 break-words"><%= template.name %></h3>
+      <% if template.fills_itself? %>
+        <span class="inline-flex items-center rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700 whitespace-nowrap">Fills itself</span>
+      <% end %>
+      <% unless own %>
+        <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 whitespace-nowrap">Starter</span>
+      <% end %>
+    </div>
+    <p class="text-xs text-gray-500 mt-1"><%= newsletter_template_line(template, organization) %></p>
+    <div class="flex flex-wrap items-center gap-2 mt-auto pt-3">
+      <% if choices.any? %>
+        <%= render "shared/button", text: "Use", variant: "primary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "use-#{dom}" } %>
+      <% else %>
+        <%= render "shared/button", text: "Use", variant: "primary", size: "small", path: newsletter_template_use_path(template), method: :post %>
+      <% end %>
+      <% if own %>
+        <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: manage_newsletter_template_path(template) %>
+      <% else %>
+        <%= render "shared/button", text: "Make it yours", variant: "secondary", size: "small", path: manage_copy_newsletter_starter_path(template.key), method: :post %>
+      <% end %>
+    </div>
+  </div>
+</article>

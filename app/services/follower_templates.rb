@@ -76,6 +76,14 @@ class FollowerTemplates
                    { "name" => "show_date", "description" => "e.g. Friday, November 7" },
                    { "name" => "show_time", "description" => "e.g. 8:00 PM" },
                    { "name" => "organization_name", "description" => "The organization sending it" } ] },
+    # The "Monthly lineup" starter (NewsletterStarters): its subject, and
+    # the heading at the top of the email as the body. {{month}} is kept as
+    # is, and writes itself as the month's name when an email is started.
+    { key: "follower_start_monthly_lineup", name: "Newsletter starter: Monthly lineup (its subject, and its heading as the body)", channel: "email",
+      subject: "{{month}} at {{organization_name}}",
+      body: "<p>{{month}} at {{organization_name}}</p>",
+      variables: [ { "name" => "month", "description" => "Kept as is: the name of the month the email is started in" },
+                   { "name" => "organization_name", "description" => "The organization sending it" } ] },
     # The composer's starting points (FollowerEmailStarts): the words a new
     # email begins with. The manager makes them their own.
     { key: "follower_start_announce", name: "Newsletter starting point: Announce a show", channel: "email",

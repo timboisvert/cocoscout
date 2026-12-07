@@ -155,7 +155,7 @@ module NavigationHelper
           active: %w[ticketing ticketing_settings ticket_listings ticket_orders ticket_comps ticket_products ticket_gift_certificates
                      production_ticketings ticket_passes ticket_offers ticket_offer_wizard ticket_sales_viewers short_links sold_elsewhere].include?(controller_name) },
         { label: "Newsletters", path: manage_mailing_lists_path, icon: "mailing_lists", feature: :mailing_lists, module: "mailing_lists",
-          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails shared_followers
+          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails shared_followers newsletter_templates
                       followers signup_pages follower_uploads welcome_emails email_packs].include?(controller_name) },
         { label: "Staffing", path: manage_staffing_index_path, icon: "staffing", feature: :staffing, module: "staffing",
           active: controller_path.to_s.start_with?("manage/staffing") },

@@ -1,0 +1,33 @@
+<%#
+  A small, true picture of the organization's email look: its page color
+  behind a white email, what is at the top, a heading in its lettering, and a
+  button in its color and shape. Locals: organization.
+%>
+<%
+  accent = organization.email_accent
+  align = organization.email_header_alignment == "left" ? "text-left" : "text-center"
+  heading_stack = organization.email_heading_font_stack || organization.email_font_stack
+%>
+<div class="w-40 flex-shrink-0 rounded-lg p-2" style="background-color: <%= organization.email_page %>" aria-hidden="true" data-look-swatch>
+  <div class="bg-white rounded-md overflow-hidden border border-gray-200">
+    <% if organization.email_header == "banner" %>
+      <%= image_tag organization.email_banner.variant(resize_to_limit: [ 480, 240 ]), alt: "", class: "block w-full h-10 object-cover" %>
+      <div class="h-0.5" style="background-color: <%= accent %>"></div>
+    <% else %>
+      <div class="px-2.5 pt-2.5 pb-1.5 <%= align %>">
+        <% if organization.email_header == "name" %>
+          <span class="text-xs font-extrabold leading-tight" style="color: <%= accent %>; font-family: <%= heading_stack %>"><%= organization.name %></span>
+        <% elsif organization.logo.attached? && organization.logo.variable? %>
+          <%= image_tag organization.logo.variant(resize_to_limit: [ 160, 160 ]), alt: "", class: "inline-block w-7 h-7 rounded-md object-cover" %>
+        <% else %>
+          <span class="inline-flex w-7 h-7 rounded-md items-center justify-center text-white text-[10px] font-extrabold" style="background-color: <%= accent %>"><%= organization.initials %></span>
+        <% end %>
+      </div>
+      <div class="h-0.5 mx-2.5" style="background-color: <%= accent %>"></div>
+    <% end %>
+    <div class="px-2.5 py-2">
+      <div class="text-[11px] font-extrabold text-gray-900" style="font-family: <%= heading_stack %>">A heading</div>
+      <span class="inline-block mt-1.5 px-2 py-0.5 text-[9px] font-medium text-white" style="background-color: <%= accent %>; border-radius: <%= newsletter_button_radius(organization) %>">A button</span>
+    </div>
+  </div>
+</div>

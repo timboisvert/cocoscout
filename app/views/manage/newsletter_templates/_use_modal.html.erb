@@ -1,0 +1,24 @@
+<%#
+  "Use", for a template about one date: which date this email is about. The
+  date's title and day are written into the email as it is started
+  (NewsletterTemplateFill). Locals: template, choices (the dates), and
+  optionally id (the window's DOM id).
+%>
+<%
+  dom = template.starter? ? "starter-#{template.key}" : "template-#{template.id}"
+  id = local_assigns[:id] || "use-#{dom}"
+  recent = template.wants == "recent"
+%>
+<%= render "manage/mailing_lists/modal", id: id, title: "Which date is this email about?",
+      body: capture {
+        form_with(url: newsletter_template_use_path(template), method: :post, id: "#{id}-form") do |f|
+          concat tag.label(recent ? "A date that has happened" : "A date coming up", for: "#{id}-show", class: "block text-sm font-medium text-gray-700 mb-1.5")
+          concat select_tag("show_id", options_for_select(choices.map { |show| [ newsletter_date_words(show), show.id ] }), id: "#{id}-show", class: follower_input_class)
+          concat tag.p(recent ? "The email thanks the people who came, and it goes to everyone who bought tickets to this date." :
+                                "The date's title and day are written into the email, with its poster and its tickets button.", class: "text-xs text-gray-500 mt-2")
+        end
+      },
+      footer: capture {
+        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Start the email", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form")
+      } %>

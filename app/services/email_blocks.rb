@@ -62,12 +62,16 @@ module EmailBlocks
   def clean(email, posted, order)
     posted = posted.respond_to?(:to_unsafe_h) ? posted.to_unsafe_h : posted.to_h
     allowed = kinds_for(email)
+    # What a block made from a template carries that the composer doesn't
+    # post (a marked spot, a lineup's layout): kept from the block as it is.
+    held = Array(email.blocks).select { |block| block.is_a?(Hash) }.index_by { |block| block["id"].to_s }
     Array(order).map(&:to_s).uniq.filter_map do |id|
       fields = posted[id]
       next unless fields.is_a?(Hash) && allowed.include?(fields["type"].to_s)
 
       { "id" => id.gsub(/[^a-zA-Z0-9_-]/, "").first(24).presence || new_id, "type" => fields["type"].to_s }
         .merge(clean_fields(email, fields["type"].to_s, fields))
+        .merge(NewsletterTemplateFill.carried(held[id], fields["type"].to_s, fields))
     end.first(60)
   end
 

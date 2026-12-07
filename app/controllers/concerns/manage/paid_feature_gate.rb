@@ -83,7 +83,8 @@ module Manage
       "manage/signup_pages" => :mailing_lists,
       "manage/follower_uploads" => :mailing_lists,
       "manage/welcome_emails" => :mailing_lists,
-      "manage/newsletter_suggestions" => :mailing_lists
+      "manage/newsletter_suggestions" => :mailing_lists,
+      "manage/newsletter_templates" => :mailing_lists
     }.freeze
 
     # Pro modules are for the organization's owners and managers (Tim,

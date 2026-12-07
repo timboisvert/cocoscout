@@ -20,7 +20,7 @@ class FollowerEmailCheck
   end
 
   def items
-    @items ||= [ subject, written, details, pictures, *shows, *buttons, *links, size ].compact
+    @items ||= [ subject, written, spots, details, pictures, *shows, *buttons, *links, size ].compact
   end
 
   def fixes = items.select { |item| item.state == :fix }
@@ -55,10 +55,18 @@ class FollowerEmailCheck
     @email.written? ? nil : Item.new(:fix, "Write something first.", "The email has no blocks with anything in them.")
   end
 
+  # An email started from a template with a marked spot for words written
+  # each time (NewsletterTemplateFill), while the spot is still empty.
+  def spots
+    return nil unless NewsletterTemplateFill.empty_spot?(@email)
+
+    Item.new(:fix, "Write your words in the marked spot.", "This email was started from a template with a spot for your own words, and the spot is still empty.")
+  end
+
   def details
     return nil if @organization.nil? || FollowerEmailSender.details?(@organization)
 
-    Item.new(:fix, "Add where replies go and your mailing address.", "Both are in Newsletters settings, under Email look and replies.")
+    Item.new(:fix, "Add where replies go and your mailing address.", "Both are in Newsletters settings, under Replies and mailing address.")
   end
 
   def pictures

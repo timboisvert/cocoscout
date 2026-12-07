@@ -72,7 +72,8 @@ module EmailBlockViews
 
     row = show_block(show)
     production = show.production
-    poster = show.safe_poster_variant(:medium) || production.safe_poster_variant(:medium)
+    # A poster has two sizes, small and large (Poster, Show#poster).
+    poster = show.safe_poster_variant(:large) || production.safe_poster_variant(:large)
     others = production.shows.where(canceled: false).where("date_and_time > ?", Time.current).where.not(id: show.id).order(:date_and_time).limit(5).to_a
     row.merge(
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
@@ -87,7 +88,8 @@ module EmailBlockViews
   def shows_view(block)
     ids = block["mode"] == "upcoming" ? EmailBlocks.upcoming_show_ids(@follower_email, block["days"]) : block["show_ids"]
     rows = own_shows(ids).map { |show| show_block(show) }
-    rows.any? ? { heading: fill_text(block["heading"]), rows: rows } : nil
+    # layout: a list (nil), or "two" or "three" across (EmailShowsRule).
+    rows.any? ? { heading: fill_text(block["heading"]), rows: rows, layout: block["layout"].to_s.presence_in(%w[two three]) } : nil
   end
 
   def course_view(block)
@@ -100,7 +102,7 @@ module EmailBlockViews
     dates = if first && last && first.to_date != last.to_date then "#{first.strftime('%b %-d')} to #{last.strftime('%b %-d')}"
     elsif first then first.strftime("%A, %B %-d · %-l:%M %p")
     end
-    poster = offering.production.safe_poster_variant(:medium)
+    poster = offering.production.safe_poster_variant(:small)
     {
       title: offering.title, subtitle: offering.subtitle.to_s, dates: dates, price: offering.formatted_current_price,
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,

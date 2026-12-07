@@ -1,0 +1,90 @@
+<%#
+  One of the organization's own templates, reached by "Change".
+
+  THE COMPOSER IS TO BE MOUNTED HERE (the redesign's page 24). The builder
+  that changes a template's blocks is the email composer, rebuilt in another
+  piece. When it is ready, this page's body (everything under the top menu)
+  becomes that builder working on @template.blocks, with the three parts
+  only a template has: a "several shows" block's "rule" and "layout"
+  (EmailShowsRule), a text block's "spot", and "pick" on a show block
+  (NewsletterTemplateParts). Until then this page renames the template,
+  shows what fills itself, and draws the email it would start today.
+%>
+<% content_for :title, @template.name %>
+<%
+  organization = @organization
+  choices = @template.wants ? @dates.fetch(@template.wants, []) : []
+  start = if choices.any?
+    { text: "Start an email from it", path: "#", data: { controller: "modal", action: "click->modal#open", modal_id: "use-template-#{@template.id}" } }
+  else
+    { text: "Start an email from it", path: manage_use_newsletter_template_path(@template), method: :post }
+  end
+  fill_lines = newsletter_template_fill_lines(@template, organization)
+%>
+
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu",
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Templates", manage_newsletter_templates_path ] ],
+        text: @template.name,
+        links: [
+          start,
+          { text: "Make a copy", path: manage_copy_newsletter_template_path(@template), method: :post, variant: "secondary" },
+          { text: "Delete", path: "#", variant: "secondary", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-template-modal" } }
+        ] %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+    <div class="lg:col-span-2 space-y-5 min-w-0">
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <%= render "shared/section_heading", title: "Name", intro: newsletter_template_line(@template, organization) %>
+        <%= form_with model: @template, scope: :newsletter_template, url: manage_newsletter_template_path(@template), method: :patch,
+              data: { turbo_action: "replace" }, class: "p-6 flex flex-col sm:flex-row sm:items-center gap-3" do |f| %>
+          <%= f.text_field :name, required: true, maxlength: NewsletterTemplate::NAME_MAX, aria: { label: "The template's name" }, class: "#{follower_input_class} sm:flex-1" %>
+          <%= render "shared/button", text: "Rename", variant: "secondary", size: "medium", type: :submit %>
+        <% end %>
+      </section>
+
+      <% if fill_lines.any? %>
+        <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-template-fills>
+          <%= render "shared/section_heading", title: "What fills itself", intro: "These parts are written in at the moment an email is started from this template." %>
+          <ul class="p-6 space-y-3 text-sm text-gray-700">
+            <% fill_lines.each do |line| %>
+              <li class="flex gap-2.5">
+                <span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-pink-500 flex-shrink-0"></span>
+                <span><%= line %></span>
+              </li>
+            <% end %>
+          </ul>
+        </section>
+      <% end %>
+
+      <% if @subject.present? %>
+        <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <%= render "shared/section_heading", title: "Subject", intro: "An email started from this template today begins with this subject." %>
+          <div class="p-6 text-sm text-gray-900 break-words"><%= @subject %></div>
+        </section>
+      <% end %>
+    </div>
+
+    <section class="lg:col-span-3 bg-white rounded-lg border border-gray-200 overflow-hidden min-w-0" data-template-preview>
+      <%= render "shared/section_heading", title: "The email it starts today",
+            intro: (@template.fills_itself? ? "Shown with today's dates. An email started from this template gets whatever is coming up on that day." :
+                    (@template.wants ? "Shown with one of your dates. You choose the date each time you start an email." : "This is the email as your followers would get it.")) %>
+      <div class="p-4">
+        <div class="rounded-xl bg-gray-100 p-3">
+          <iframe src="<%= manage_newsletter_template_preview_path(@template) %>" title="The email this template starts today"
+                  class="block w-full h-[720px] bg-white rounded-lg border border-gray-200" loading="lazy"></iframe>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<% if choices.any? %>
+  <%= render "manage/newsletter_templates/use_modal", template: @template, choices: choices %>
+<% end %>
+<%= render "shared/confirm_modal", id: "delete-template-modal",
+      title: "Delete this template?",
+      message: "#{h(@template.name)} is deleted for everyone in #{h(organization.name)}. The emails already started from it stay as they are.".html_safe,
+      confirm_text: "Delete",
+      url: manage_newsletter_template_path(@template), method: :delete %>

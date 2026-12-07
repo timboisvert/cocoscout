@@ -1,3 +1,7 @@
+<%# Two or three across is its own drawing (EmailShowsRule's layouts); a list is the one below. %>
+<% if block[:layout].present? %>
+  <%= render "follower_mailer/blocks/shows_grid", block: block %>
+<% else %>
 <div style="padding:6px 22px 10px">
   <% if block[:heading].present? %><div style="padding:6px 6px 8px;font-weight:800;font-size:17px;color:#111827"><%= block[:heading] %></div><% end %>
   <% block[:rows].each do |show| %>
@@ -20,3 +24,4 @@
     </table>
   <% end %>
 </div>
+<% end %>

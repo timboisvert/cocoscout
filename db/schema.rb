@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_180300) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_200200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2342,6 +2342,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_180300) do
     t.index ["show_id"], name: "index_money_records_on_show_id"
   end
 
+  create_table "newsletter_templates", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "subject"
+    t.string "preheader"
+    t.jsonb "blocks", default: [], null: false
+    t.jsonb "settings", default: {}, null: false
+    t.string "starter_key"
+    t.bigint "saved_from_email_id"
+    t.bigint "created_by_id"
+    t.integer "uses_count", default: 0, null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_newsletter_templates_on_created_by_id"
+    t.index ["organization_id"], name: "index_newsletter_templates_on_organization_id"
+    t.index ["saved_from_email_id"], name: "index_newsletter_templates_on_saved_from_email_id"
+  end
+
   create_table "notifications", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "organization_id"
@@ -2601,6 +2620,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_180300) do
     t.boolean "welcome_email_on", default: false, null: false
     t.jsonb "newsletter_suggestions_dismissed", default: [], null: false
     t.datetime "segment_starters_at"
+    t.string "email_header_align"
+    t.string "email_page_color"
+    t.string "email_heading_font"
+    t.boolean "email_footer_links", default: true, null: false
+    t.boolean "email_footer_tickets", default: true, null: false
+    t.datetime "newsletter_templates_made_at"
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -5798,6 +5823,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_180300) do
   add_foreign_key "money_records", "productions"
   add_foreign_key "money_records", "shows"
   add_foreign_key "money_records", "users", column: "recorded_by_id"
+  add_foreign_key "newsletter_templates", "organizations"
   add_foreign_key "notifications", "messages", on_delete: :nullify
   add_foreign_key "notifications", "organizations"
   add_foreign_key "notifications", "users"
