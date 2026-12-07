@@ -28,7 +28,7 @@ class FollowTicketBuyerJob < ApplicationJob
   private
 
   def follow!(organization, email, name, list_ids, production_id: nil, show_id: nil, ticket_order_id: nil, at: nil)
-    return unless organization&.on_paid_plan?
+    return unless organization
     return unless email.to_s.match?(URI::MailTo::EMAIL_REGEXP)
 
     follower = Follower.for!(organization, email, name: name, consented: Array(list_ids).any?)

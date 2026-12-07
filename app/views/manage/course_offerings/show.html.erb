@@ -413,7 +413,7 @@
       <%# The mailing list boxes the sign-up page shows. Managers only, on
           a run that still has a sign-up page, and only where sign-up pages
           show boxes at all (a paid plan). %>
-      <% if can_manage && Current.organization.on_paid_plan? && !(@course_offering.cancelled? || @course_offering.archived? || @course_offering.completed?) %>
+      <% if can_manage && !(@course_offering.cancelled? || @course_offering.archived? || @course_offering.completed?) %>
         <%= render "manage/course_offerings/boxes", offering: @course_offering %>
       <% end %>
 

@@ -256,10 +256,14 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       post set_organization_path(id: theirs.id)
     end
 
-    it "opens the section as its Newsletters page: each seller's box, the followers with hidden addresses, and no download" do
+    it "opens the whole section, with a card to each seller's box, the followers with hidden addresses, and no download" do
       get manage_mailing_lists_path
-      expect(response).to redirect_to(manage_shared_followers_path)
-      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      card = Nokogiri::HTML(response.body).at_css("[data-from-others]")
+      expect(card.text.squish).to include("From ticket sales", "Stars and Garters offers your mailing list at its checkout.")
+      expect(card.at_css("a[href='#{manage_shared_followers_path}']").text).to eq("See your box")
+
+      get manage_shared_followers_path
 
       doc = Nokogiri::HTML(response.body)
       expect(doc.at_css("title").text).to eq("Newsletters")
@@ -270,7 +274,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(doc.at_css("[data-shared-list='all']").text).to include("Your followers", "Dana Whitfield", "d••••@example.com")
       expect(response.body).not_to include("dana@example.com")
       expect(doc.at_css("[data-shared-list='all']").text).not_to include("Export")
-      expect(response.body).to include("Start a mailing list of your own with Pro")
+      expect(response.body).not_to include("with Pro")
 
       get manage_shared_followers_download_path(list)
       expect(response).to redirect_to(manage_shared_followers_path)
@@ -283,8 +287,10 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
       expect(theirs.followers.pluck(:email)).to contain_exactly("dana@example.com", "marcus@example.com")
       expect(theirs.followers.through_others_only.count).to eq(2)
-      # Followers a shared list brought aren't the organization starting the section itself.
-      expect(OpenSections.started?(theirs, :mailing_lists)).to be(false)
+      # Followers a shared list brought aren't its own doing in the section,
+      # and they put Newsletters in the side list's main part.
+      expect(OpenSections.own_things?(theirs, :mailing_lists)).to be(false)
+      expect(OpenSections.in_main_list?(theirs, :mailing_lists)).to be(true)
     end
 
     it "changes the words on its box, and the seller is notified" do
@@ -372,10 +378,13 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(response.body).to include("Paid by Stars and Garters").and include("Keep books of your own and pay your people with Pro")
     end
 
-    it "still shows the paywall to a free organization with nothing shared" do
+    it "opens the whole section for a Producer organization with nothing shared, under More tools until it is used" do
       list.update!(shared_with_contractor: false)
       get manage_mailing_lists_path
-      expect(response).to be_an_open_section_page
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("New email").and include("Add people")
+      expect(response.body).not_to include("with Pro")
+      expect(Nokogiri::HTML(response.body).at_css("[data-from-others]")).to be_nil
     end
   end
 

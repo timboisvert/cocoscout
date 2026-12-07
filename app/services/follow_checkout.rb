@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 # The boxes at ticket checkout that add a buyer to mailing lists (Mailing
-# lists, V1.1): a Pro organization with the setting on shows its main list's
+# lists, V1.1): an organization with the setting on shows its main list's
 # box, plus one for each list that collects from the production. Never at the
 # door. Ticked by default unless the organization says otherwise. A course's
-# sign-up page shows them too (Newsletters, step 1, item 7).
+# sign-up page shows them too (Newsletters, step 1, item 7). On every plan
+# (Newsletters, step 3): a Producer organization's course sign-ups offer its
+# own list.
 class FollowCheckout
   def self.boxes_for(organization, production: nil, at_door: false)
-    return [] if at_door || organization.nil? || !organization.on_paid_plan?
+    return [] if at_door || organization.nil?
 
     profile = TicketingProfile.find_by(organization: organization)
     return [] unless profile&.follow_at_checkout
@@ -27,7 +29,7 @@ class FollowCheckout
   # that has never opened its box office settings (one that only runs
   # courses, say) has the switch as it starts: on.
   def self.shown?(organization)
-    return false if organization.nil? || !organization.on_paid_plan?
+    return false if organization.nil?
 
     TicketingProfile.find_by(organization: organization)&.follow_at_checkout != false
   end

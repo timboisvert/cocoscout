@@ -2126,41 +2126,50 @@ Rails.application.routes.draw do
     get    "/welcome",                                        to: "welcome#show",                   as: "welcome"
     # The way into a section's full version, on Pro (OpenSections).
     post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
-    patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
-    patch  "/mailing-lists/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
-    get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
-    post   "/mailing-lists",                                  to: "mailing_lists#create"
-    get    "/mailing-lists/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
-    patch  "/mailing-lists/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
-    patch  "/mailing-lists/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
-    post   "/mailing-lists/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
-    get    "/mailing-lists/segments/new",                     to: "segments#new",                   as: "new_segment"
-    get    "/mailing-lists/segments/count",                   to: "segments#count",                 as: "segments_count"
-    post   "/mailing-lists/segments",                         to: "segments#create",                as: "segments"
-    get    "/mailing-lists/segments/:id",                     to: "segments#show",                  as: "segment"
-    patch  "/mailing-lists/segments/:id",                     to: "segments#update"
-    delete "/mailing-lists/segments/:id",                     to: "segments#destroy"
+    # Newsletters (Tim, 2026-12-06: "Call the section Newsletters, not
+    # Mailing Lists"): the section's addresses are under /newsletters from
+    # its step 3. The route names keep "mailing_list", as the tables do.
+    patch  "/newsletters/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
+    patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
+    get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
+    post   "/newsletters",                                  to: "mailing_lists#create"
+    get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
+    patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
+    patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
+    get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
+    get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
+    post   "/newsletters/segments",                         to: "segments#create",                as: "segments"
+    get    "/newsletters/segments/:id",                     to: "segments#show",                  as: "segment"
+    patch  "/newsletters/segments/:id",                     to: "segments#update"
+    delete "/newsletters/segments/:id",                     to: "segments#destroy"
     # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
     # link ahead of a click, so a GET that saved one left "Untitled" drafts
-    # nobody had started. The old address goes back to Mailing lists.
-    post   "/mailing-lists/emails",                           to: "follower_emails#create",         as: "follower_emails"
-    get    "/mailing-lists/emails/new",                       to: redirect("/manage/mailing-lists")
-    get    "/mailing-lists/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
-    get    "/mailing-lists/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
-    patch  "/mailing-lists/emails/:id",                       to: "follower_emails#update"
-    delete "/mailing-lists/emails/:id",                       to: "follower_emails#destroy"
-    get    "/mailing-lists/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
-    post   "/mailing-lists/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
-    post   "/mailing-lists/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
-    get    "/mailing-lists/:id",                              to: "mailing_lists#show",             as: "mailing_list"
-    patch  "/mailing-lists/:id",                              to: "mailing_lists#update"
-    patch  "/mailing-lists/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
-    post   "/mailing-lists/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
-    post   "/mailing-lists/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
-    post   "/mailing-lists/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
-    post   "/mailing-lists/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
-    post   "/mailing-lists/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
-    delete "/mailing-lists/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # nobody had started. The old address goes back to Newsletters.
+    post   "/newsletters/emails",                           to: "follower_emails#create",         as: "follower_emails"
+    get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters")
+    get    "/newsletters/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
+    get    "/newsletters/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
+    patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
+    delete "/newsletters/emails/:id",                       to: "follower_emails#destroy"
+    get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
+    post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
+    post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
+    get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
+    patch  "/newsletters/:id",                              to: "mailing_lists#update"
+    patch  "/newsletters/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
+    post   "/newsletters/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
+    post   "/newsletters/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
+    post   "/newsletters/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
+    post   "/newsletters/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
+    post   "/newsletters/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
+    delete "/newsletters/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # The section's addresses before step 3: a saved link or an old
+    # notification still opens the same page.
+    get    "/mailing-lists(/*rest)",                          to: redirect { |params, request|
+      path = "/manage/newsletters#{"/#{params[:rest]}" if params[:rest].present?}"
+      request.query_string.present? ? "#{path}?#{request.query_string}" : path
+    }
 
     resources :contractors, path: "money/contractors" do
       member do

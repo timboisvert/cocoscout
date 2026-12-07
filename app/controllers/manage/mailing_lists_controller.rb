@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module Manage
-  # Mailing lists (Pro, V1.1; Tim 2026-10-23): the module's home (lists,
-  # segments, emails) and one list's page (its followers, where it collects,
-  # and its actions). A list for a contractor is shared with the people on
+  # Newsletters (V1.1; Tim 2026-10-23; on every plan from its step 3, Tim
+  # 2026-12-06): the section's home (lists, segments, emails) and one list's
+  # page (its followers, where it collects, and its actions). A list for a contractor is shared with the people on
   # that contractor's contracts (SharedFollowers; Tim, 2026-11-17).
   class MailingListsController < ManageController
     before_action :set_list, only: %i[show update update_words update_productions update_contractor archive unarchive export]
@@ -28,6 +28,9 @@ module Manage
       @sent = Current.organization.follower_emails.sent_or_sending.limit(20).to_a
       @sales = sales_by_email(@sent)
       @allowance = FollowerEmailAllowance.new(Current.organization)
+      # The lists other organizations keep for this one (SharedFollowers):
+      # their boxes are on the page the card under Lists opens.
+      @shared_lists = SharedFollowers.lists_for_organization(Current.organization).to_a
     end
 
     def show

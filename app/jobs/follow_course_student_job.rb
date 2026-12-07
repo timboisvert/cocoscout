@@ -17,7 +17,7 @@ class FollowCourseStudentJob < ApplicationJob
 
     offering = registration.course_offering
     organization = offering.production.organization
-    return unless organization&.on_paid_plan?
+    return unless organization
 
     email = registration.user&.email_address.presence || registration.person&.email
     return unless email.to_s.match?(URI::MailTo::EMAIL_REGEXP)

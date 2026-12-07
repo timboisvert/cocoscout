@@ -5,7 +5,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%# Mailing lists (Pro, managers only): put this person on a list. %>
-  <% can_follow = Current.organization.on_paid_plan? && Current.organization.manageable_by?(Current.user) && @person.email.present? %>
+  <% can_follow = Current.organization.manageable_by?(Current.user) && @person.email.present? %>
   <% follow_lists = can_follow ? [ MailingList.main_for!(Current.organization) ] | Current.organization.mailing_lists.active.main_first.to_a : [] %>
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [

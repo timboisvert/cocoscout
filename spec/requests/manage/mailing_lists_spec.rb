@@ -226,7 +226,7 @@ RSpec.describe "Mailing lists", type: :request do
     end
 
     it "never makes a draft from a GET, which the browser fetches before a click" do
-      expect { get "/manage/mailing-lists/emails/new" }.not_to change(FollowerEmail, :count)
+      expect { get "/manage/newsletters/emails/new" }.not_to change(FollowerEmail, :count)
       expect(response).to redirect_to(manage_mailing_lists_path)
 
       get manage_mailing_lists_path
@@ -234,7 +234,7 @@ RSpec.describe "Mailing lists", type: :request do
       expect(FollowerEmail.count).to eq(0)
       doc = Nokogiri::HTML(response.body)
       expect(doc.at_css("form[action='#{manage_follower_emails_path(list_id: main.id)}'][method=post]")).to be_present
-      expect(doc.css("a[href*='/mailing-lists/emails']")).to be_empty
+      expect(doc.css("a[href*='/newsletters/emails']")).to be_empty
     end
 
     it "sends a test to the manager" do
@@ -244,12 +244,6 @@ RSpec.describe "Mailing lists", type: :request do
   end
 
   describe "who can't" do
-    it "opens the section's own page for a Producer-plan organization, with what Pro adds and no lists" do
-      org.update!(comped_indefinitely: false)
-      get manage_mailing_lists_path
-      expect(response).to be_an_open_section_page("mailing_lists")
-    end
-
     it "keeps a production team member out" do
       member = create(:user, password: password)
       create(:organization_role, user: member, organization: org, company_role: "member")

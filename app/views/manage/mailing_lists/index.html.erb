@@ -4,7 +4,7 @@
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/module_header",
         title: "Newsletters",
-        description: "<p>Everyone who signed up to hear from you, by list. Ticket buyers join at checkout; add anyone else by hand. A list for one of your contractors is shared with the people on that contract.</p>",
+        description: "<p>Everyone who signed up to hear from you, by list. Ticket buyers join at checkout; add anyone else by hand.#{' A list for one of your contractors is shared with the people on that contract.' if Current.organization.contractors.exists?}</p>",
         actions: [
           { icon: "mail", text: "New email", description: "Write and send to a list", path: manage_follower_emails_path, data: { turbo_method: :post } },
           { icon: "user-plus", text: "Add people", description: "One at a time or many", path: manage_mailing_list_path(@main_list, add: 1) },
@@ -43,6 +43,28 @@
           </div>
         <% end %>
       </section>
+
+      <%# What other organizations collect for this one (SharedFollowers): one
+          card, leading to the page with each seller's box. %>
+      <% if @shared_lists.any? %>
+        <%
+          sellers = @shared_lists.map { |list| list.organization.name }.uniq
+          courses = @shared_lists.any? { |list| ContractMailingLists.course_productions(list).any? }
+          shows = @shared_lists.any? { |list| (ContractMailingLists.checkout_productions(list) - ContractMailingLists.course_productions(list)).any? } || !courses
+          one = sellers.one?
+          where = if courses && shows then one ? "at its checkout and on its sign-up page" : "at their checkouts and on their sign-up pages"
+          elsif courses then one ? "on its sign-up page" : "on their sign-up pages"
+          else one ? "at its checkout" : "at their checkouts"
+          end
+        %>
+        <section class="bg-white rounded-lg border border-gray-200 px-6 py-4 flex flex-wrap items-center gap-x-4 gap-y-2" data-from-others>
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-gray-900"><%= courses && shows ? "From ticket sales and course sign-ups" : (courses ? "From course sign-ups" : "From ticket sales") %></div>
+            <p class="text-xs text-gray-500"><%= sellers.to_sentence %> <%= one ? "offers" : "offer" %> your mailing list <%= where %>.</p>
+          </div>
+          <%= link_to (@shared_lists.one? ? "See your box" : "See your boxes"), manage_shared_followers_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+        </section>
+      <% end %>
 
       <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-segments>
         <%= render "shared/section_heading", title: "Segments", intro: "Built from what people bought, and kept current by themselves" do %>
