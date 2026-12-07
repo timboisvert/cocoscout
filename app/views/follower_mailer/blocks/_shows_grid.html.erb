@@ -1,0 +1,30 @@
+<%# A lineup drawn two or three across (EmailShowsRule's layouts): each date
+    is its poster, its title, when it is, and its tickets button. On a phone
+    the dates stack (the layout's .lineup-cell rule). %>
+<% across = block[:layout] == "three" ? 3 : 2 %>
+<% width = across == 3 ? 33 : 50 %>
+<% poster_width = across == 3 ? 160 : 250 %>
+<div style="padding:6px 20px 10px">
+  <% if block[:heading].present? %><div style="padding:6px 8px 8px;font-weight:800;font-size:17px;color:#111827"><%= block[:heading] %></div><% end %>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <% block[:rows].each_slice(across) do |shows| %>
+      <tr>
+        <% shows.each do |show| %>
+          <td class="lineup-cell" width="<%= width %>%" valign="top" style="width:<%= width %>%;padding:8px;text-align:left">
+            <% if show[:poster_url] %>
+              <% picture = image_tag(show[:poster_url], alt: show[:title], width: poster_width, style: "display:block;width:100%;max-width:#{poster_width}px;height:auto;border-radius:8px;border:0") %>
+              <%= show[:url] ? link_to(picture, show[:url], style: "text-decoration:none") : picture %>
+            <% else %>
+              <div style="border-radius:8px;background-color:#fce7f3;color:#be185d;font-weight:800;font-size:22px;line-height:120px;text-align:center"><%= show[:initials] %></div>
+            <% end %>
+            <div style="font-weight:700;font-size:15px;line-height:1.3;color:#111827;margin-top:8px"><%= show[:title] %></div>
+            <div style="font-size:13px;color:#6b7280"><%= show[:when] %><%= " · #{show[:place]}" if show[:place].present? %></div>
+            <% if show[:seller_line] %><div style="font-size:12px;color:#6b7280"><%= show[:seller_line] %></div><% end %>
+            <% if show[:url] %><div style="margin-top:8px"><%= email_button(show[:button], show[:url]) %></div><% end %>
+          </td>
+        <% end %>
+        <% (across - shows.size).times do %><td class="lineup-cell" width="<%= width %>%" style="width:<%= width %>%;padding:8px">&nbsp;</td><% end %>
+      </tr>
+    <% end %>
+  </table>
+</div>

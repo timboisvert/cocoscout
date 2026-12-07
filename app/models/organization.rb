@@ -369,46 +369,16 @@ class Organization < ApplicationRecord
     user&.superadmin? || manageable_by?(user)
   end
 
-  # ---- Mailing lists: the email look ---------------------------------------
+  # ---- Newsletters: the email look ------------------------------------------
 
-  EMAIL_ACCENTS = { "pink" => "#ec4899", "garnet" => "#7f1d1d", "navy" => "#1e3a8a", "black" => "#111827", "green" => "#047857" }.freeze
+  # The look of its emails to followers, where replies go, and its mailing
+  # address (EmailLook). The constants stay reachable as
+  # Organization::EMAIL_ACCENTS and the rest.
+  include EmailLook
 
-  # Buttons and the line under the logo in emails to followers.
-  def email_accent
-    email_accent_color.presence_in(EMAIL_ACCENTS.values) || EMAIL_ACCENTS["pink"]
-  end
-
-  # The rest of the look of its newsletters. Fonts are ones every mail app
-  # has, since an email can't bring its own.
-  EMAIL_HEADER_STYLES = %w[logo banner].freeze
-  EMAIL_FONTS = {
-    "clean" => [ "Clean", "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" ],
-    "classic" => [ "Classic", "Georgia, 'Times New Roman', Times, serif" ],
-    "friendly" => [ "Friendly", "'Trebuchet MS', 'Lucida Grande', Verdana, sans-serif" ],
-    "typewriter" => [ "Typewriter", "'Courier New', Courier, monospace" ]
-  }.freeze
-  EMAIL_BUTTON_SHAPES = { "rounded" => "Rounded", "pill" => "Pill", "square" => "Square" }.freeze
-
-  # A banner only when one is there to show.
-  def email_header
-    email_header_style == "banner" && email_banner.attached? && email_banner.variable? ? "banner" : "logo"
-  end
-
-  def email_font_key = email_font.presence_in(EMAIL_FONTS.keys) || "clean"
-  def email_font_stack = EMAIL_FONTS[email_font_key].last
-  def email_button_shape_key = email_button_shape.presence_in(EMAIL_BUTTON_SHAPES.keys) || "rounded"
-
-  # Where a follower's reply to a newsletter goes: the address set for
-  # Newsletters, else the box office's own.
-  def newsletter_reply_address
-    newsletter_reply_to.presence || TicketingProfile.find_by(organization: self)&.support_email.presence
-  end
-
-  # The postal address every marketing email carries (CAN-SPAM): the one
-  # set for emails, else the one on invoices.
-  def email_postal_address
-    email_mailing_address.presence || invoice_details_with_defaults["address"].to_s.split(/\r?\n/).map(&:strip).compact_blank.join(", ").presence
-  end
+  # Its own templates (Newsletters, Templates). The starters that come with
+  # CocoScout are NewsletterStarters.
+  has_many :newsletter_templates, dependent: :destroy
 
   # ---- Subscription / entitlements ------------------------------------------
 
