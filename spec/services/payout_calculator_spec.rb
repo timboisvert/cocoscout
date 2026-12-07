@@ -58,6 +58,41 @@ RSpec.describe PayoutCalculator do
       end
     end
 
+    # Tim, 2026-12-07: a 50% house take was taking half of the products too.
+    context "when the show also sold products" do
+      let(:house_half) do
+        { "allocation" => [ { "type" => "percentage", "value" => 50, "label" => "House take" }, { "type" => "remainder" } ],
+          "distribution" => { "method" => "equal" } }
+      end
+
+      before do
+        create(:show_financials, :complete, show: show, ticket_count: 100, ticket_revenue: 1000.0, expenses: 0,
+                                            other_revenue_details: [ { "description" => TicketSalesSync::PRODUCTS_LABEL, "amount" => 400.0 } ])
+        create(:show_payout, show: show)
+      end
+
+      it "splits only the tickets by default" do
+        result = described_class.calculate(show: show, rules: house_half, persist: false)
+
+        expect(result[:line_items].sum { |line| line[:amount] }).to eq(500.0)
+      end
+
+      it "splits the products too when the calculation says tickets and products" do
+        rules = house_half.merge("revenue_source" => "tickets_and_products")
+        result = described_class.calculate(show: show, rules: rules, persist: false)
+
+        expect(result[:line_items].sum { |line| line[:amount] }).to eq(700.0)
+      end
+
+      it "previews the same way" do
+        financials = { ticket_count: 100, ticket_revenue: 1000.0, other_revenue: 400.0, expenses: 0 }
+
+        expect(described_class.preview(rules: house_half, financials: financials, performer_count: 2)[:performer_pool]).to eq(500.0)
+        expect(described_class.preview(rules: house_half.merge("revenue_source" => "tickets_and_products"),
+                                       financials: financials, performer_count: 2)[:performer_pool]).to eq(700.0)
+      end
+    end
+
     context "with per_ticket distribution" do
       let(:rules) do
         {

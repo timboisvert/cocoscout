@@ -148,6 +148,13 @@ RSpec.describe PayoutRulesBuilder do
       expect(rules["performer_overrides"]).to eq(base["performer_overrides"])
     end
 
+    it "splits tickets only unless the calculation says tickets and products, and tonight's edits keep that" do
+      expect(described_class.build("method" => "equal")["revenue_source"]).to eq("tickets")
+      expect(described_class.build("method" => "equal", "revenue_source" => "tickets_and_products")["revenue_source"]).to eq("tickets_and_products")
+      expect(described_class.override(base.merge("revenue_source" => "tickets_and_products"), "house_percentage" => "30")["revenue_source"]).to eq("tickets_and_products")
+      expect(described_class.override(base, "house_percentage" => "30")["revenue_source"]).to eq("tickets")
+    end
+
     it "sets exact amounts for specific people, guests included, and drops blanks" do
       rules = described_class.override(base, "performer_overrides" => {
         "7" => { "flat_amount" => "100" }, "guest_9" => { "flat_amount" => "40" }, "8" => { "flat_amount" => "" }

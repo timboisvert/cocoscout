@@ -347,6 +347,35 @@ RSpec.describe "Payout calculation wizard", type: :request do
       ])
     end
 
+    it "a share splits only ticket revenue unless tickets and products is chosen" do
+      start_wizard
+      choose("share")
+      post manage_money_payout_calculation_wizard_save_amounts_path, params: { distribution: { split: "equal" } }
+
+      get manage_money_payout_calculation_wizard_before_path
+      expect(response.body).to include("What's split?")
+      expect(response.body).to match(/value="tickets" checked/)
+
+      post manage_money_payout_calculation_wizard_save_before_path, params: { house_percentage: "50" }
+      pick_who
+      get manage_money_payout_calculation_wizard_review_path
+      expect(response.body).to include("Only the show&#39;s ticket revenue is split.")
+      save_it(name: "Half the tickets")
+      expect(PayoutScheme.order(:id).last.rules["revenue_source"]).to eq("tickets")
+
+      start_wizard
+      choose("share")
+      post manage_money_payout_calculation_wizard_save_amounts_path, params: { distribution: { split: "equal" } }
+      post manage_money_payout_calculation_wizard_save_before_path, params: { house_percentage: "50", revenue_source: "tickets_and_products" }
+      pick_who
+      get manage_money_payout_calculation_wizard_review_path
+      expect(response.body).to include("Tickets and products")
+      save_it(name: "Half of everything")
+      calc = PayoutScheme.order(:id).last
+      expect(calc.rules["revenue_source"]).to eq("tickets_and_products")
+      expect(calc.splits_products?).to be true
+    end
+
     it "an even split with a house cut suggests its name from the cut" do
       start_wizard
       choose("share")
@@ -535,7 +564,7 @@ RSpec.describe "Payout calculation wizard", type: :request do
       expect(response.body).to include("Edit House split")
       expect(response.body).to include('value="House split"')
       expect(response.body).to include("The usual")
-      expect(response.body).to include("A share of the night&#39;s money")
+      expect(response.body).to include("A share of the show&#39;s money")
       expect(response.body).to include("House keeps 30%")
       expect(response.body).to include("Expenses covered first")
       expect(response.body).to include("Friday Cabaret")
