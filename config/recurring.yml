@@ -109,6 +109,12 @@ development:
     class: CourseRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # A newsletter held for a look and still waiting the next morning: the
+  # superadmins are notified again, once each morning until it is handled.
+  newsletter_waiting_reminder:
+    class: NewsletterWaitingReminderJob
+    schedule: at 8am every day America/Chicago
+
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.
   invoice_reminders:
@@ -312,6 +318,12 @@ production:
   course_reminders:
     class: CourseRemindersJob
     schedule: at 10am every day America/Chicago
+
+  # A newsletter held for a look and still waiting the next morning: the
+  # superadmins are notified again, once each morning until it is handled.
+  newsletter_waiting_reminder:
+    class: NewsletterWaitingReminderJob
+    schedule: at 8am every day America/Chicago
 
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.

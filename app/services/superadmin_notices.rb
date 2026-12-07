@@ -70,6 +70,31 @@ class SuperadminNotices
       )
     end
 
+    # Each morning while an email still waits (NewsletterWaitingReminderJob;
+    # Tim, 2026-12-07: "how do I know to go look?"): one notice for all of
+    # them, once a day.
+    def newsletters_still_waiting(now: Time.current)
+      zone = ActiveSupport::TimeZone["America/Chicago"]
+      today = now.in_time_zone(zone).beginning_of_day
+      waiting = FollowerEmail.waiting_for_a_look.where(held_at: ...today).includes(:organization).to_a
+      return if waiting.empty?
+      return if Notification.where(category: CATEGORY, kind: "newsletter_still_waiting", created_at: today..).exists?
+
+      oldest = waiting.first
+      number = ->(n) { ActiveSupport::NumberHelper.number_to_delimited(n) }
+      what = if waiting.one?
+        "#{oldest.organization.name}'s email to #{number.call(oldest.audience.recipient_count)} people is"
+      else
+        "#{number.call(waiting.size)} newsletters are"
+      end
+      deliver(
+        kind: "newsletter_still_waiting", template_key: "superadmin_newsletter_still_waiting", subject: oldest,
+        variables: { what: what, since: oldest.held_at.in_time_zone(zone).strftime("%A, %B %-d"),
+                     waiting_url: urls.newsletters_waiting_url(**url_options) },
+        path: urls.newsletters_waiting_path
+      )
+    end
+
     # Sending paused for an organization: bounces or spam reports passed the
     # line (NewsletterGuards.pause!).
     def newsletters_paused(organization, reason)

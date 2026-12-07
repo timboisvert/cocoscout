@@ -75,7 +75,16 @@
     <%= render "superadmin/tool_card", title: "Email Logs", subtitle: "Sent emails & status", path: email_logs_path,
       icon_bg: "bg-pink-100", icon_color: "text-pink-600",
       icon_path: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" %>
-    <%= render "superadmin/tool_card", title: "Newsletters", subtitle: "Waiting for a look, paused", path: newsletters_waiting_path,
+    <%
+      # What waits for one of us in Newsletters: emails held for a look, and
+      # organizations whose sending is paused.
+      newsletters_waiting = FollowerEmail.waiting_for_a_look.count
+      newsletters_paused = Organization.where.not(newsletters_paused_at: nil).count
+      newsletters_words = [ ("#{number_with_delimiter(newsletters_waiting)} waiting for a look" if newsletters_waiting.positive?),
+                            ("#{number_with_delimiter(newsletters_paused)} paused" if newsletters_paused.positive?) ].compact.join(", ")
+    %>
+    <%= render "superadmin/tool_card", title: "Newsletters", subtitle: newsletters_words.presence || "Waiting for a look, paused", path: newsletters_waiting_path,
+      count: newsletters_waiting + newsletters_paused,
       icon_bg: "bg-pink-100", icon_color: "text-pink-600",
       icon_path: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" %>
     <%= render "superadmin/tool_card", title: "Messages Monitor", subtitle: "All in-app messages", path: messages_list_path,

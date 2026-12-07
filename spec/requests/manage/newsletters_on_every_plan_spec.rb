@@ -344,6 +344,60 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(NewsletterGuards.waits?(draft!(subject: "Next"))).to be(false)
     end
 
+    # Tim, 2026-12-07: "how do I know that it's happened? How do I know to
+    # go look?" The first notice, a count on Superadmin's card, and a
+    # reminder each morning while it still waits.
+    it "counts what waits on Superadmin's Newsletters card, and reminds the superadmins each morning until it is handled" do
+      superadmin_user
+      followers!(210, kind: "paste")
+      email = draft!(subject: "Spring season on sale")
+
+      travel_to Time.zone.local(2026, 12, 7, 15, 0) do
+        post manage_follower_email_deliver_path(email)
+        expect(email.reload.held_at).to be_present
+        # The same day: the first notice is enough.
+        expect { NewsletterWaitingReminderJob.perform_now }.not_to change { superadmin_user.notifications.count }
+      end
+
+      travel_to Time.zone.local(2026, 12, 8, 14, 0) do
+        expect { NewsletterWaitingReminderJob.perform_now }.to change { superadmin_user.notifications.where(kind: "newsletter_still_waiting").count }.by(1)
+        reminder = superadmin_user.notifications.where(kind: "newsletter_still_waiting").last
+        expect(reminder.title).to eq("Dan Feltey's email to 210 people is still waiting for a look")
+        expect(reminder.path).to eq(newsletters_waiting_path)
+        # Once a morning, however many times the job runs.
+        expect { NewsletterWaitingReminderJob.perform_now }.not_to change { superadmin_user.notifications.count }
+
+        delete session_path rescue nil
+        sign_in(superadmin_user, nil)
+        get superadmin_path
+        card = doc.at_css("a[href='#{newsletters_waiting_path}']")
+        expect(card.at_css("[data-tool-card-count]").text).to eq("1")
+        expect(card.text.squish).to include("Newsletters", "1 waiting for a look")
+      end
+
+      # A second one waiting: one notice for both.
+      other = create(:organization, name: "Thea Presents", **details)
+      other_list = MailingList.main_for!(other)
+      followers!(205, kind: "manual", prefix: "t", organization: other, list: other_list)
+      second = draft!(organization: other, list: other_list, subject: "Hello")
+      travel_to(Time.zone.local(2026, 12, 8, 16, 0)) { NewsletterGuards.hold!(second, owner) }
+      travel_to Time.zone.local(2026, 12, 9, 14, 0) do
+        expect { NewsletterWaitingReminderJob.perform_now }.to change { superadmin_user.notifications.where(kind: "newsletter_still_waiting").count }.by(1)
+        expect(superadmin_user.notifications.where(kind: "newsletter_still_waiting").last.title).to eq("2 newsletters are still waiting for a look")
+      end
+
+      # Handled: nothing more, and the card is plain again.
+      NewsletterGuards.send_back!(email.reload, by: superadmin_user, note: "Where did this list come from?")
+      NewsletterGuards.take_back!(second.reload)
+      travel_to Time.zone.local(2026, 12, 10, 14, 0) do
+        expect { NewsletterWaitingReminderJob.perform_now }.not_to change { superadmin_user.notifications.count }
+        get superadmin_path
+        card = doc.at_css("a[href='#{newsletters_waiting_path}']")
+        expect(card.at_css("[data-tool-card-count]")).to be_nil
+        expect(card.text.squish).to include("Waiting for a look, paused")
+      end
+    end
+
     it "sends a waiting email back with a note, and it can be taken back to edit" do
       followers!(210, kind: "manual")
       email = draft!
