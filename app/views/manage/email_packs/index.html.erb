@@ -236,6 +236,6 @@
 <%= render "manage/email_packs/window", allowance: allowance, return_to: "credits" %>
 <% if @card %>
   <%= render "shared/confirm_modal", id: "remove-email-card-modal", title: "Remove this card?",
-        message: "The next time you buy email credits, you will be asked for a card. To use another card instead, choose \"Use another card\" when you buy.",
+        message: "The next time you buy email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you buy.",
         confirm_text: "Remove the card", url: manage_email_pack_card_path(return_to: "credits"), method: :delete %>
 <% end %>

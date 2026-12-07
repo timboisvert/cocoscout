@@ -70,7 +70,7 @@ module Manage
 
     def remove_card
       EmailPackPurchase.remove_card!(Current.organization)
-      redirect_to back_path, notice: "The card is removed. The next time you buy email credits, you will be asked for one."
+      redirect_to back_path, notice: "The card is removed. The next time you buy email credits, you enter a card again."
     end
 
     private
