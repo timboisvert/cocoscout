@@ -319,6 +319,8 @@ class Organization < ApplicationRecord
   # Someone who now runs an organization can connect the contracts they're
   # the contractor on to it: they're notified once (ContractConnections.offer!).
   after_create_commit :offer_owner_their_contracts, unless: :made_for_contractor?
+  # Every organization starts with the same few segments (SegmentStarters).
+  after_create_commit { SegmentStarters.ensure!(self) }
 
   # Made by CocoScout for a contractor who ran no organization, so their
   # contract had one to live in (ContractLanding).
