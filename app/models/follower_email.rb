@@ -1,29 +1,55 @@
 # frozen_string_literal: true
 
-# An email to followers ("Emails" on Mailing lists, V1.1): the manager's own
-# words (an ActionText body), shows drawn as blocks after them, sent to lists
-# and segments. Draft until sent; then each follower's copy is a
-# FollowerEmailDelivery.
+# An email to followers ("Emails" on Newsletters): a list of blocks
+# (EmailBlocks) the composer builds, sent to lists and segments. Draft until
+# sent, or scheduled for a set time; then each follower's copy is a
+# FollowerEmailDelivery. One written before blocks was the manager's words
+# (an ActionText body) and then its shows; EmailBlocks.for reads it the same
+# way.
+#
+# Three kinds:
+#   newsletter       an organization's email to its followers
+#   welcome          the one an organization writes once, sent to each new
+#                    follower by itself (FollowerWelcome); never "sent"
+#   scouting_report  CocoScout's own newsletter to the people who run
+#                    organizations (ScoutingReport); it has no organization,
+#                    and its copies go to users
 class FollowerEmail < ApplicationRecord
-  STATUSES = %w[draft sending sent].freeze
+  STATUSES = %w[draft scheduled sending sent].freeze
+  KINDS = %w[newsletter welcome scouting_report].freeze
 
-  belongs_to :organization
+  belongs_to :organization, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :sent_by, class_name: "User", optional: true
+  belongs_to :scheduled_by, class_name: "User", optional: true
   # Waiting for CocoScout to look before it sends (NewsletterGuards).
   belongs_to :held_by, class_name: "User", optional: true
   belongs_to :cleared_by, class_name: "User", optional: true
+  # A second send of an earlier email, to the people who didn't open it.
+  belongs_to :resend_of, class_name: "FollowerEmail", optional: true
   has_many :follower_email_deliveries, dependent: :destroy
+  has_many :follower_email_links, dependent: :destroy
   has_rich_text :body
+  # The pictures its image blocks show.
+  has_many_attached :images
 
   validates :status, inclusion: { in: STATUSES }
+  validates :kind, inclusion: { in: KINDS }
+  validates :organization, presence: true, unless: :scouting_report?
 
-  scope :drafts, -> { where(status: "draft").order(updated_at: :desc) }
-  scope :sent_or_sending, -> { where(status: %w[sending sent]).order(sent_at: :desc) }
+  scope :newsletters, -> { where(kind: "newsletter") }
+  scope :scouting_reports, -> { where(kind: "scouting_report") }
+  scope :drafts, -> { newsletters.where(status: "draft").order(updated_at: :desc) }
+  scope :scheduled, -> { newsletters.where(status: "scheduled").order(:scheduled_at) }
+  scope :sent_or_sending, -> { newsletters.where(status: %w[sending sent]).order(sent_at: :desc) }
   scope :waiting_for_a_look, -> { where(status: "draft").where.not(held_at: nil).order(:held_at) }
 
   def draft? = status == "draft"
+  def scheduled? = status == "scheduled"
   def sent? = status == "sent"
+  def newsletter? = kind == "newsletter"
+  def welcome? = kind == "welcome"
+  def scouting_report? = kind == "scouting_report"
 
   def list_ids = Array(targets["list_ids"]).map(&:to_i).uniq
   def segment_ids = Array(targets["segment_ids"]).map(&:to_i).uniq
@@ -36,10 +62,16 @@ class FollowerEmail < ApplicationRecord
     organization.segments.where(id: segment_ids)
   end
 
-  # The shows drawn as blocks, in the order they were added; only this
+  # What it is made of, whenever it was written.
+  def content_blocks = EmailBlocks.for(self)
+  def written? = EmailBlocks.written?(self)
+
+  # The shows its blocks name, in the order they come; only this
   # organization's.
   def shows
-    ids = Array(show_ids).map(&:to_i)
+    ids = EmailBlocks.show_ids_in(self)
+    return [] if ids.empty? || organization_id.nil?
+
     found = Show.joins(:production).where(productions: { organization_id: organization_id }, id: ids).includes(:production).index_by(&:id)
     ids.filter_map { |id| found[id] }
   end

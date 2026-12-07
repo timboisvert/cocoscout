@@ -6,6 +6,8 @@ module Manage
   class MailingListSettingsController < ManageController
     SECTIONS = %w[look checkout emails].freeze
     SECTION_LABELS = { "look" => "Email look and replies", "checkout" => "Checkout", "emails" => "Emails" }.freeze
+    LOOK_IMAGE_TYPES = %w[image/png image/jpeg image/webp].freeze
+    LOOK_IMAGE_MAX = 8.megabytes
 
     def show
       # The section was "Allowance" before Newsletters opened on every plan.
@@ -19,8 +21,16 @@ module Manage
     end
 
     def update_look
-      attrs = params.require(:organization).permit(:email_accent_color, :email_footer_line, :email_website_url, :email_instagram, :email_mailing_address, :newsletter_reply_to)
+      attrs = params.require(:organization).permit(:email_accent_color, :email_footer_line, :email_website_url, :email_instagram, :email_mailing_address, :newsletter_reply_to,
+                                                   :email_header_style, :email_font, :email_button_shape)
       attrs[:email_accent_color] = nil unless Organization::EMAIL_ACCENTS.value?(attrs[:email_accent_color])
+      attrs[:email_header_style] = attrs[:email_header_style].to_s.presence_in(Organization::EMAIL_HEADER_STYLES) if attrs.key?(:email_header_style)
+      attrs[:email_font] = attrs[:email_font].to_s.presence_in(Organization::EMAIL_FONTS.keys) if attrs.key?(:email_font)
+      attrs[:email_button_shape] = attrs[:email_button_shape].to_s.presence_in(Organization::EMAIL_BUTTON_SHAPES.keys) if attrs.key?(:email_button_shape)
+      banner = params.dig(:organization, :email_banner)
+      if banner.present? && !(banner.respond_to?(:content_type) && LOOK_IMAGE_TYPES.include?(banner.content_type) && banner.size <= LOOK_IMAGE_MAX)
+        return redirect_to(manage_mailing_list_settings_path(section: "look"), alert: "Use a PNG, JPEG, or WebP banner under 8 MB.")
+      end
       attrs[:newsletter_reply_to] = attrs[:newsletter_reply_to].to_s.strip.presence if attrs.key?(:newsletter_reply_to)
       if attrs[:newsletter_reply_to].present? && !attrs[:newsletter_reply_to].match?(URI::MailTo::EMAIL_REGEXP)
         return redirect_to(manage_mailing_list_settings_path(section: "look"), alert: "Enter a working email address for replies.")
@@ -28,7 +38,23 @@ module Manage
 
       Current.organization.update!(attrs)
       Current.organization.logo.attach(params[:organization][:logo]) if params.dig(:organization, :logo).present?
+      Current.organization.email_banner.attach(banner) if banner.present?
       redirect_to manage_mailing_list_settings_path(section: "look"), notice: "Saved."
+    end
+
+    # A sample email in the organization's look, for the settings page: its
+    # top, lettering, color, button, and foot, with words that are only a
+    # sample.
+    def look_preview
+      organization = Current.organization
+      sample = organization.follower_emails.new(subject: "A sample", status: "draft", blocks: [
+        { "id" => "a", "type" => "heading", "text" => "This is a heading" },
+        { "id" => "b", "type" => "text", "html" => "<div>Hi {{first_name}},</div><div><br></div><div>This is how your words look in an email, with <a href=\"#\">a link</a> in your color. Your own emails say whatever you write.</div>" },
+        { "id" => "c", "type" => "button", "label" => "Get tickets", "url" => "https://www.cocoscout.com" },
+        { "id" => "d", "type" => "quote", "text" => "The funniest night I've had all year.", "by" => "Someone in the third row" }
+      ])
+      message = FollowerMailer.preview(sample, Current.user.person&.name.to_s.split.first).message
+      render html: (message.html_part ? message.html_part.body.decoded : message.body.decoded).html_safe, layout: false
     end
 
     # The "Before your first email" window: where replies go and the mailing

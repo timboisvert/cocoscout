@@ -253,20 +253,26 @@ RSpec.describe "Mailing lists", type: :request do
       post manage_follower_emails_path(show_id: show.id)
       email = org.follower_emails.last
       expect(email.subject).to start_with("Laugh-Along, Live!:")
-      expect(email.body.to_s).to include("{{first_name}}")
-      expect(email.show_ids).to eq([ show.id ])
+      # Its words, then the show, as blocks.
+      expect(email.blocks.map { |block| block["type"] }).to eq(%w[text show])
+      expect(email.blocks.first["html"]).to include("{{first_name}}")
+      expect(email.shows).to eq([ show ])
     end
 
     it "never makes a draft from a GET, which the browser fetches before a click" do
       expect { get "/manage/newsletters/emails/new" }.not_to change(FollowerEmail, :count)
-      expect(response).to redirect_to(manage_mailing_lists_path)
+      # A new email begins on the page of starting points, which makes nothing.
+      expect(response).to redirect_to(manage_follower_email_start_path)
+      expect { get manage_follower_email_start_path }.not_to change(FollowerEmail, :count)
+      expect(response.body).to include("Announce a show", "This month", "Just added", "Last chance", "Thank you for coming", "A plain letter")
 
       get manage_mailing_lists_path
       get manage_mailing_list_path(main)
       expect(FollowerEmail.count).to eq(0)
       doc = Nokogiri::HTML(response.body)
-      expect(doc.at_css("form[action='#{manage_follower_emails_path(list_id: main.id)}'][method=post]")).to be_present
-      expect(doc.css("a[href*='/newsletters/emails']")).to be_empty
+      # "Write an email" opens the starting points, aimed at this list.
+      expect(doc.at_css("a[href='#{manage_follower_email_start_path(list_id: main.id)}']")).to be_present
+      expect(doc.css("a[href*='/newsletters/emails/new']")).to be_empty
     end
 
     it "sends a test to the manager" do

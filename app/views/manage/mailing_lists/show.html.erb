@@ -13,7 +13,7 @@
         breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ],
         text: @list.name,
         links: [
-          { text: "Write an email", path: manage_follower_emails_path(list_id: @list.id), method: :post },
+          { text: "Write an email", path: manage_follower_email_start_path(list_id: @list.id) },
           { text: "Add people", path: "#", color: "white", data: { controller: "modal", action: "click->modal#open", modal_id: "add-people-modal" } }
         ] %>
 

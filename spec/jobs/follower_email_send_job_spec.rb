@@ -44,9 +44,17 @@ RSpec.describe FollowerEmailSendJob do
     expect(mail["List-Unsubscribe"].value).to include(Rails.application.routes.url_helpers.follower_unsubscribe_path(token: maria.unsubscribe_token))
     expect(mail["List-Unsubscribe-Post"].value).to eq("List-Unsubscribe=One-Click")
     html = mail.html_part ? mail.html_part.body.decoded : mail.body.decoded
-    expect(html).to include("Hi Maria!", "Laugh-Along, Live!", "Buy tickets", "utm_campaign=fe-#{email.id}",
+    expect(html).to include("Hi Maria!", "Laugh-Along, Live!", "Buy tickets",
                             "You're getting this because you signed up to hear from Stars &amp; Garters.",
-                            "Every date, with tickets:", "/tickets/starsandgarters?", "1 Main St, Chicago, IL 60601")
+                            "Every date, with tickets:", "1 Main St, Chicago, IL 60601")
+    # Each link goes through the email's own click counter, which sends the
+    # reader on to the address the email carries: the ticket links, marked
+    # as coming from this email. The unsubscribe link is never counted.
+    expect(html).to include("/e/c/#{FollowerEmailTracking.token_for(email.follower_email_deliveries.find_by(follower: maria).id)}/", "/e/o/")
+    expect(html).to include(Rails.application.routes.url_helpers.follower_unsubscribe_path(token: maria.unsubscribe_token))
+    urls = email.follower_email_links.pluck(:url)
+    expect(urls).to include(a_string_including("utm_campaign=fe-#{email.id}"), a_string_including("/tickets/starsandgarters?"))
+    expect(mail.text_part.body.decoded).to include("Hi Maria!", "Laugh-Along, Live!,", "Buy tickets: ", "Unsubscribe:")
     expect(html).not_to include("cocoscout.png")
     expect(EmailLog.count).to eq(0)
   end

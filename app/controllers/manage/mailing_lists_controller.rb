@@ -25,6 +25,7 @@ module Manage
                                .where(id: MailingListMembership.where(mailing_list_id: @lists.map(&:id)).select(:follower_id)).count
       @segments = Current.organization.segments.order(:name).to_a
       @drafts = Current.organization.follower_emails.drafts.limit(10).to_a
+      @scheduled = Current.organization.follower_emails.scheduled.limit(20).to_a
       @sent = Current.organization.follower_emails.sent_or_sending.limit(20).to_a
       @sales = sales_by_email(@sent)
       @costs = EmailCost.for_emails(Current.organization, @sent)

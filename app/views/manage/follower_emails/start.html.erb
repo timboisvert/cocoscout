@@ -1,0 +1,47 @@
+<% content_for :title, "New email" %>
+<%
+  show_options = ->(shows) { shows.map { |show| [ "#{show.secondary_name.presence || show.production.name} · #{show.date_and_time.strftime('%a, %b %-d · %-l:%M %p')}", show.id ] } }
+  aim = { list_id: @list&.id, segment_id: @segment&.id }.compact
+%>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "New email" %>
+  <p class="text-sm text-gray-600 -mt-1 mb-5">Pick where to start. Everything in it can be changed, moved, or taken out once you are writing<%= @list ? ", and it starts aimed at #{@list.name}" : (@segment ? ", and it starts aimed at #{@segment.name}" : "") %>.</p>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" data-starts>
+    <% FollowerEmailStarts::STARTS.each do |key, (name, line, wants)| %>
+      <% shows = wants == :recent ? @recent_shows : @upcoming_shows %>
+      <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false, start: key }, class: "flex flex-col bg-white rounded-lg border border-gray-200 p-5" do %>
+        <%= hidden_field_tag :start, key, id: nil %>
+        <% aim.each do |field, value| %><%= hidden_field_tag field, value, id: nil %><% end %>
+        <h2 class="text-base font-semibold text-gray-900"><%= name %></h2>
+        <p class="text-sm text-gray-600 mt-1"><%= line %></p>
+        <div class="mt-auto pt-4 space-y-2.5">
+          <% if wants && shows.any? %>
+            <%= select_tag :show_id, options_for_select(show_options.(shows)), id: "start_#{key}_show", class: follower_input_class, "aria-label": "Which date" %>
+          <% elsif wants %>
+            <p class="text-xs text-gray-500"><%= wants == :recent ? "No dates in the last 45 days." : "No upcoming dates yet." %></p>
+          <% end %>
+          <%= render "shared/button", text: "Start here", variant: (key == "plain" ? "secondary" : "primary"), size: "medium", type: :submit, disabled: (wants.present? && shows.empty?) %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if @sent.any? %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mt-5" data-start-from-sent>
+      <%= render "shared/section_heading", title: "Start from one you sent", intro: "Its words, pictures, and audience, as a new draft" %>
+      <div class="divide-y divide-gray-100">
+        <% @sent.each do |email| %>
+          <div class="flex items-center gap-3 px-6 py-3">
+            <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= email.subject %></span><span class="block text-xs text-gray-500">Sent <%= email.sent_at&.strftime("%B %-d, %Y") %></span></span>
+            <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false }, class: "inline" do %>
+              <%= hidden_field_tag :from_id, email.id, id: nil %>
+              <%= render "shared/button", text: "Start from this", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+</div>

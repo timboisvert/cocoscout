@@ -5,18 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #111827; margin: 0; padding: 0; background-color: #f5f5f5; }
+    body { font-family: <%= raw @font_stack %>; line-height: 1.6; color: #111827; margin: 0; padding: 0; background-color: #f5f5f5; }
     .wrap { max-width: 600px; margin: 0 auto; }
     .card { background-color: #ffffff; margin: 24px 16px; border-radius: 10px; overflow: hidden; }
     .words { padding: 8px 28px 4px; font-size: 15px; }
     .words a { color: <%= @accent %>; }
     .words img { max-width: 100%; height: auto; }
+    .words h2 { font-size: 20px; line-height: 1.3; margin: 14px 0 6px; }
+    .words h3 { font-size: 17px; line-height: 1.3; margin: 12px 0 4px; }
+    .words blockquote { margin: 10px 0; padding: 2px 0 2px 14px; border-left: 3px solid <%= @accent %>; color: #374151; }
     .foot { padding: 18px 28px 22px; background-color: #f9fafb; color: #6b7280; font-size: 12px; text-align: center; line-height: 1.6; }
     .foot a { color: #4b5563; }
     @media only screen and (max-width: 600px) {
       .card { margin: 12px 8px !important; }
       .words { padding: 6px 18px 2px !important; }
     }
+    <% if @dark %>
+      /* The composer's dark preview: roughly what a mail app in dark mode
+         does to a light email. Each app does it its own way. */
+      body { background-color: #111111 !important; }
+      .card, .card table, .card td { background-color: #1c1c1e !important; border-color: #3a3a3c !important; }
+      .card, .card div, .card td, .card h2, .card h3, .card li, .card p { color: #f2f2f7 !important; }
+      .foot { background-color: #151517 !important; }
+      .foot, .foot div { color: #a1a1aa !important; }
+      .card a.button, .card a.button * { color: #ffffff !important; }
+    <% end %>
   </style>
 </head>
 <body>
@@ -27,31 +40,48 @@
   <div class="wrap">
     <div class="card">
       <% if @test_note.present? %>
-        <div style="padding:10px 28px;background-color:#fef3c7;color:#92400e;font-size:13px"><%= raw @test_note %></div>
+        <div style="padding:10px 28px;background-color:#fef3c7;color:#92400e;font-size:13px">
+          <%= raw @test_note %>
+          <% if @test_words.present? %><div style="margin-top:4px"><strong>Note:</strong> <%= @test_words %></div><% end %>
+        </div>
       <% end %>
-      <%# The organization's logo, else its two letters, on its color. %>
-      <div style="padding:24px 28px 12px;text-align:center">
-        <% if @organization.logo.attached? && @organization.logo.variable? %>
-          <img src="<%= rails_representation_url(@organization.logo.variant(resize_to_limit: [ 192, 192 ]), **default_url_options) %>" alt="<%= @organization.name %>" width="64" style="width:64px;height:auto;border-radius:10px" />
-        <% else %>
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
-            <td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:10px;background-color:<%= @accent %>;color:#ffffff;font-weight:800;font-size:17px;font-family:Arial,sans-serif"><%= @organization.initials %></td>
-          </tr></table>
-        <% end %>
-      </div>
-      <div style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
+      <% if @organization.nil? %>
+        <%# The Scouting Report draws its own top (its masthead block). %>
+      <% elsif @organization.email_header == "banner" %>
+        <%# A wide banner across the top. %>
+        <img src="<%= rails_representation_url(@organization.email_banner.variant(resize_to_limit: [ 1200, 600 ]), **default_url_options) %>" alt="<%= @organization.name %>" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0" />
+        <div style="height:3px;background-color:<%= @accent %>"></div>
+      <% else %>
+        <%# The organization's logo, else its two letters, on its color. %>
+        <div style="padding:24px 28px 12px;text-align:center">
+          <% if @organization.logo.attached? && @organization.logo.variable? %>
+            <img src="<%= rails_representation_url(@organization.logo.variant(resize_to_limit: [ 192, 192 ]), **default_url_options) %>" alt="<%= @organization.name %>" width="64" style="width:64px;height:auto;border-radius:10px" />
+          <% else %>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+              <td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:10px;background-color:<%= @accent %>;color:#ffffff;font-weight:800;font-size:17px;font-family:Arial,sans-serif"><%= @organization.initials %></td>
+            </tr></table>
+          <% end %>
+        </div>
+        <div style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
+      <% end %>
       <%= yield %>
       <div class="foot">
-        <% if @organization.email_footer_line.present? %><div><%= @organization.email_footer_line %></div><% end %>
-        <% links = [ ([ "Website", @organization.email_website_url ] if @organization.email_website_url.present?),
-                     ([ "Instagram", "https://instagram.com/#{@organization.email_instagram.to_s.delete('@')}" ] if @organization.email_instagram.present?) ].compact %>
-        <% if links.any? %><div><%= safe_join(links.map { |label, url| link_to(label, url, style: "color:#{@accent}") }, " · ") %></div><% end %>
-        <% if @ticket_page %><div>Every date, with tickets: <a href="<%= @ticket_page.last %>" style="color:<%= @accent %>"><%= @ticket_page.first %></a></div><% end %>
-        <div><%= raw @footer_words %></div>
-        <% if @organization.email_postal_address.present? %><div><%= @organization.email_postal_address %></div><% end %>
-        <div>
-          <% if @unsubscribe_url %><a href="<%= @unsubscribe_url %>">Unsubscribe</a> · <% end %>Sent with <a href="https://www.cocoscout.com">CocoScout</a>
-        </div>
+        <% if @organization %>
+          <% if @organization.email_footer_line.present? %><div><%= @organization.email_footer_line %></div><% end %>
+          <% links = [ ([ "Website", @organization.email_website_url ] if @organization.email_website_url.present?),
+                       ([ "Instagram", "https://instagram.com/#{@organization.email_instagram.to_s.delete('@')}" ] if @organization.email_instagram.present?) ].compact %>
+          <% if links.any? %><div><%= safe_join(links.map { |label, url| link_to(label, url, style: "color:#{@accent}") }, " · ") %></div><% end %>
+          <% if @ticket_page %><div>Every date, with tickets: <a href="<%= @ticket_page.last %>" style="color:<%= @accent %>"><%= @ticket_page.first %></a></div><% end %>
+          <div><%= raw @footer_words %></div>
+          <% if @organization.email_postal_address.present? %><div><%= @organization.email_postal_address %></div><% end %>
+          <div>
+            <% if @unsubscribe_url %><a href="<%= @unsubscribe_url %>">Unsubscribe</a> · <% end %>Sent with <a href="https://www.cocoscout.com">CocoScout</a>
+          </div>
+        <% else %>
+          <div><%= raw @footer_words %></div>
+          <% if ScoutingReport.postal_address %><div><%= ScoutingReport.postal_address %></div><% end %>
+          <div><% if @unsubscribe_url %><a href="<%= @unsubscribe_url %>">Stop getting The Scouting Report</a> · <% end %><a href="https://www.cocoscout.com">CocoScout</a></div>
+        <% end %>
       </div>
     </div>
   </div>

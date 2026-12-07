@@ -16,6 +16,20 @@
         <p class="text-xs text-gray-500 mt-1.5">Your organization's logo. Without one, emails show its two letters on its color.</p>
       </div>
       <div>
+        <span class="block text-sm font-medium text-gray-700 mb-1.5">The top of each email</span>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-800">
+          <label class="inline-flex items-center gap-2 cursor-pointer"><%= f.radio_button :email_header_style, "logo", checked: @organization.email_header_style != "banner", class: "h-4 w-4 accent-pink-500" %> Your logo</label>
+          <label class="inline-flex items-center gap-2 cursor-pointer"><%= f.radio_button :email_header_style, "banner", checked: @organization.email_header_style == "banner", class: "h-4 w-4 accent-pink-500" %> A wide banner</label>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 mt-2.5">
+          <% if @organization.email_banner.attached? && @organization.email_banner.variable? %>
+            <%= image_tag @organization.email_banner.variant(resize_to_limit: [ 480, 240 ]), alt: "", class: "h-14 w-auto max-w-[220px] rounded-lg object-cover border border-gray-200" %>
+          <% end %>
+          <%= f.file_field :email_banner, accept: "image/png,image/jpeg,image/webp", class: "text-sm text-gray-600" %>
+        </div>
+        <p class="text-xs text-gray-500 mt-1.5">A banner runs the full width of the email: 1200 pixels wide and about 400 tall looks sharp everywhere.<%= " Choose a picture and it replaces the logo at the top." unless @organization.email_banner.attached? %></p>
+      </div>
+      <div>
         <span class="block text-sm font-medium text-gray-700 mb-1.5">Color</span>
         <div class="flex flex-wrap items-center gap-3">
           <% Organization::EMAIL_ACCENTS.each do |name, hex| %>
@@ -25,6 +39,17 @@
             </label>
           <% end %>
           <span class="text-xs text-gray-500">Buttons and the line under the logo</span>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <%= f.label :email_font, "Lettering", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+          <%= f.select :email_font, Organization::EMAIL_FONTS.map { |key, (words, _)| [ words, key ] }, { selected: @organization.email_font_key }, class: follower_input_class %>
+          <p class="text-xs text-gray-500 mt-1.5">Lettering every mail app already has, so it looks the same everywhere.</p>
+        </div>
+        <div>
+          <%= f.label :email_button_shape, "Buttons", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+          <%= f.select :email_button_shape, [ [ "Rounded corners", "rounded" ], [ "Pill", "pill" ], [ "Square corners", "square" ] ], { selected: @organization.email_button_shape_key }, class: follower_input_class %>
         </div>
       </div>
       <div>
@@ -55,25 +80,12 @@
     </div>
   <% end %>
 
-  <section class="lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden">
-    <%= render "shared/section_heading", title: "How it looks" %>
-    <div class="p-6">
-    <div class="rounded-xl bg-gray-100 p-4 flex justify-center">
-      <div class="w-full max-w-[300px] bg-white rounded-lg overflow-hidden shadow-sm">
-        <div class="pt-5 pb-3 flex justify-center"><span class="w-12 h-12 rounded-lg flex items-center justify-center text-white font-extrabold" style="background-color: <%= accent %>"><%= @organization.initials %></span></div>
-        <div class="h-[3px] mx-5" style="background-color: <%= accent %>"></div>
-        <div class="px-5 py-4 space-y-2">
-          <div class="h-2 w-3/4 rounded bg-gray-200"></div><div class="h-2 w-11/12 rounded bg-gray-200"></div><div class="h-2 w-5/6 rounded bg-gray-200"></div>
-          <div class="mt-3 rounded text-white text-center text-xs font-semibold py-2" style="background-color: <%= accent %>">Buy tickets</div>
-        </div>
-        <div class="px-5 py-3 bg-gray-50 text-[10.5px] text-gray-500 text-center leading-relaxed">
-          <% if @organization.email_footer_line.present? %><%= @organization.email_footer_line %><br><% end %>
-          You're getting this because you signed up to hear from <%= @organization.name %>.<br>
-          <%= @organization.email_postal_address || "[Your mailing address]" %><br>
-          <span class="underline">Unsubscribe</span> · Sent with CocoScout
-        </div>
+  <section class="lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden" data-look-preview>
+    <%= render "shared/section_heading", title: "How it looks", intro: "A sample email in your look, as of your last save" %>
+    <div class="p-4">
+      <div class="rounded-xl bg-gray-100 p-3">
+        <iframe src="<%= manage_mailing_list_settings_look_preview_path %>" title="A sample email in your look" class="block w-full h-[620px] bg-white rounded-lg border border-gray-200" loading="lazy"></iframe>
       </div>
-    </div>
     </div>
   </section>
 </div>

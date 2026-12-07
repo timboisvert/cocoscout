@@ -21,6 +21,11 @@ Rails.application.routes.draw do
   post    "/forms/:token", to: "website_form_posts#create", as: "website_form_post"
   match   "/forms/:token", to: "website_form_posts#preflight", via: :options
 
+  # A newsletter's own counters (FollowerEmailTracking): its one-pixel
+  # picture, and each of its links on the way to where it goes.
+  get  "/e/o/:token",       to: "email_tracking#open",  as: "email_open"
+  get  "/e/c/:token/:link", to: "email_tracking#click", as: "email_click"
+
   # The unsubscribe link on every email to followers.
   get  "/followers/unsubscribe/:token",             to: "follower_unsubscribes#show",        as: "follower_unsubscribe"
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
@@ -28,6 +33,12 @@ Rails.application.routes.draw do
   # Following from an organization's ticket page: the link in the one email
   # that confirms the address (TicketPageFollow).
   get  "/followers/confirm/:token",                 to: "ticket_page_follows#show",          as: "follow_confirm"
+  # A list's own sign-up page (FollowerSignup): the address behind an
+  # organization's QR code, the link for its profile, and the form on its
+  # own website. An address goes in, and the link in one email confirms it.
+  get  "/follow/:key",                              to: "follower_signups#show",             as: "follow_signup"
+  post "/follow/:key",                              to: "follower_signups#create"
+  get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
 
   # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
   # use CocoScout through the API's own endpoints (Mcp::ServerController).
@@ -2152,6 +2163,7 @@ Rails.application.routes.draw do
     patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
     get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/newsletters",                                  to: "mailing_lists#create"
+    get    "/newsletters/settings/look/preview",            to: "mailing_list_settings#look_preview", as: "mailing_list_settings_look_preview"
     get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
     patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
     patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
@@ -2173,7 +2185,9 @@ Rails.application.routes.draw do
     # link ahead of a click, so a GET that saved one left "Untitled" drafts
     # nobody had started. The old address goes back to Newsletters.
     post   "/newsletters/emails",                           to: "follower_emails#create",         as: "follower_emails"
-    get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters")
+    get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters/emails/start")
+    get    "/newsletters/emails/start",                     to: "follower_emails#start",          as: "follower_email_start"
+    get    "/newsletters/emails/compare",                   to: "follower_emails#compare",        as: "follower_emails_compare"
     get    "/newsletters/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
     get    "/newsletters/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
     patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
@@ -2182,6 +2196,13 @@ Rails.application.routes.draw do
     post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
     post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
     post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"
+    post   "/newsletters/emails/:id/images",                to: "follower_emails#image",          as: "follower_email_images"
+    get    "/newsletters/emails/:id/check",                 to: "follower_emails#check",          as: "follower_email_check"
+    post   "/newsletters/emails/:id/unschedule",            to: "follower_emails#unschedule",     as: "follower_email_unschedule"
+    post   "/newsletters/emails/:id/resend",                to: "follower_emails#resend",         as: "follower_email_resend"
+    get    "/newsletters/emails/:id/recipients",            to: "follower_emails#recipients",     as: "follower_email_recipients"
+    # One follower's own page: every email they got, and what they did.
+    get    "/newsletters/followers/:id",                    to: "followers#show",                 as: "follower"
     get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
     patch  "/newsletters/:id",                              to: "mailing_lists#update"
     patch  "/newsletters/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"

@@ -115,6 +115,11 @@ development:
     class: NewsletterWaitingReminderJob
     schedule: at 8am every day America/Chicago
 
+  # Newsletters set to send at a time: each goes when its time comes.
+  follower_email_schedule:
+    class: FollowerEmailScheduleJob
+    schedule: every minute
+
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.
   invoice_reminders:
@@ -324,6 +329,11 @@ production:
   newsletter_waiting_reminder:
     class: NewsletterWaitingReminderJob
     schedule: at 8am every day America/Chicago
+
+  # Newsletters set to send at a time: each goes when its time comes.
+  follower_email_schedule:
+    class: FollowerEmailScheduleJob
+    schedule: every minute
 
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.

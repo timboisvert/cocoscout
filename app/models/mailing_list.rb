@@ -43,6 +43,17 @@ class MailingList < ApplicationRecord
   def shared? = for_contractor? && shared_with_contractor && !archived?
   def received? = source_list_id.present?
 
+  # The key in this list's sign-up page address (FollowerSignup), made the
+  # first time it is asked for and kept from then on.
+  def signup_key!
+    return signup_key if signup_key.present?
+
+    update_column(:signup_key, SecureRandom.alphanumeric(10).downcase)
+    signup_key
+  rescue ActiveRecord::RecordNotUnique
+    retry
+  end
+
   # The organization's main list, made the first time it's needed.
   def self.main_for!(organization)
     organization.mailing_lists.find_by(kind: "main") || organization.mailing_lists.create!(kind: "main", name: organization.name)

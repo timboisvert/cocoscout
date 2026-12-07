@@ -11,6 +11,10 @@
     waits           a first big send to people added by hand says, before
                     Send, that CocoScout looks first.
 
+  From steps 4 and 6 it also carries the check (links, pictures, shows,
+  the subject, the size), who each choice leaves out, the names, and
+  whether it goes now or at a set time.
+
   Locals: email, audience, allowance.
   NOTE: keep ERB tags out of this comment.
 %>
@@ -19,6 +23,11 @@
   breakdown = audience.breakdown
   count = audience.recipient_count
   left_out = audience.left_out_count
+  left_out_rows = audience.left_out_rows.select { |_, people| people.positive? }
+  names = count.positive? ? audience.names(limit: 300).includes(:follower_sources).to_a : []
+  zone = ActiveSupport::TimeZone[organization.time_zone.presence || "Central Time (US & Canada)"] || Time.zone
+  soonest = (Time.current + 15.minutes).in_time_zone(zone)
+  suggested = (Time.current.in_time_zone(zone) + 1.day).change(hour: 9, min: 0)
   n = ->(number) { number_with_delimiter(number) }
   dollars = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
   paused = NewsletterGuards.paused?(organization)
@@ -36,10 +45,25 @@
     <% breakdown.each do |name, people| %>
       <div class="flex items-center px-3.5 py-2.5"><span class="flex-1"><%= name %></span><span class="tabular-nums"><%= n.(people) %></span></div>
     <% end %>
+    <% left_out_rows.each do |words, people| %>
+      <div class="flex items-center px-3.5 py-2.5 text-gray-500" data-left-out-row><span class="flex-1">Left out: <%= words.sub(/\A[A-Z]/) { |letter| letter.downcase } %></span><span class="tabular-nums">−<%= n.(people) %></span></div>
+    <% end %>
     <% if left_out.positive? %>
       <div class="flex items-center px-3.5 py-2.5 text-gray-500"><span class="flex-1">Left out: unsubscribed or bounced</span><span class="tabular-nums">−<%= n.(left_out) %></span></div>
     <% end %>
     <div class="flex items-center px-3.5 py-2.5 bg-gray-50 font-semibold"><span class="flex-1">Sends to</span><span class="tabular-nums"><%= pluralize(n.(count), "person") %></span></div>
+    <% if names.any? %>
+      <%# The names, before sending. %>
+      <details data-names>
+        <summary class="px-3.5 py-2.5 text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer">See the names</summary>
+        <div class="max-h-56 overflow-y-auto border-t border-gray-100 px-3.5 py-2.5 text-[13px] text-gray-700 sm:columns-2 gap-x-6">
+          <% names.each do |follower| %>
+            <div class="truncate break-inside-avoid py-0.5"><%= follower.display_name %></div>
+          <% end %>
+        </div>
+        <% if count > names.size %><p class="px-3.5 py-2 text-xs text-gray-500 border-t border-gray-100">The first <%= n.(names.size) %>, by name. The other <%= n.(count - names.size) %> are on their lists.</p><% end %>
+      </details>
+    <% end %>
   </div>
 
   <% if paused %>
@@ -105,6 +129,29 @@
     </div>
   <% end %>
 
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">The check</div>
+  <%= turbo_frame_tag "email-check", src: manage_follower_email_check_path(email) do %>
+    <div class="rounded-lg border border-gray-200 px-3.5 py-3 text-sm text-gray-500">Checking the links, the pictures, and the shows…</div>
+  <% end %>
+
+  <% if can_send && !(needed.positive? && by_card && card.nil?) %>
+    <%# Now, or at a set time. The fields belong to the Send form below. %>
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">When</div>
+    <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm" data-controller="send-when">
+      <label class="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer">
+        <%= radio_button_tag :when, "now", true, form: "deliver-form", class: "h-4 w-4 accent-pink-500", data: { action: "change->send-when#pick", send_when_target: "now" } %>
+        <span class="text-gray-900">Now</span>
+      </label>
+      <label class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5 cursor-pointer">
+        <%= radio_button_tag :when, "later", false, form: "deliver-form", class: "h-4 w-4 accent-pink-500", data: { action: "change->send-when#pick", send_when_target: "later" } %>
+        <span class="text-gray-900">At a set time</span>
+        <%= datetime_local_field_tag :send_at, suggested.strftime("%Y-%m-%dT%H:%M"), form: "deliver-form", min: soonest.strftime("%Y-%m-%dT%H:%M"), step: 300, disabled: true, "aria-label": "Date and time to send",
+              class: "ml-auto rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-pink-500", data: { send_when_target: "at", action: "focus->send-when#later" } %>
+      </label>
+      <p class="hidden px-3.5 py-2.5 text-xs text-gray-600" data-send-when-target="words">The time is in <%= zone.name %>. It goes to whoever is on these lists at that time, and you can cancel it any time before then.<%= " Nothing is charged until it sends." if needed.positive? && by_card %></p>
+    </div>
+  <% end %>
+
   <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">The email</div>
   <div class="rounded-lg border border-gray-200 text-sm">
     <div class="px-3.5 py-2.5 border-b border-gray-100 space-y-0.5 text-[13px]">
@@ -121,18 +168,18 @@
   footer = capture do %>
   <%= render "shared/button", text: "Back to editing", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
   <% if can_send && needed.zero? %>
-    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, data: { turbo: false }, class: "inline" do %>
-      <%= render "shared/button", text: "Send to #{pluralize(n.(count), 'person')}", variant: "primary", size: "medium", type: :submit %>
+    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, id: "deliver-form", data: { turbo: false }, class: "inline" do %>
+      <%= render "shared/button", text: "Send to #{pluralize(n.(count), 'person')}", variant: "primary", size: "medium", type: :submit, data: { send_button: true } %>
     <% end %>
   <% elsif can_send && by_card && card.nil? %>
     <%= render "shared/button", text: "Buy emails", variant: "primary", size: "medium", type: :button,
           data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
   <% elsif can_send %>
-    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, data: { turbo: false }, class: "inline" do %>
+    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, id: "deliver-form", data: { turbo: false }, class: "inline" do %>
       <%= hidden_field_tag :buy_blocks, needed %>
       <%= hidden_field_tag :purchase_token, SecureRandom.hex(12) %>
       <% price = dollars.(needed * allowance.price_cents) %>
-      <%= render "shared/button", text: (by_card ? "Pay #{price} and send" : "Add #{n.(needed * FollowerEmailBlock::EMAILS)} for #{price} and send"), variant: "primary", size: "medium", type: :submit %>
+      <%= render "shared/button", text: (by_card ? "Pay #{price} and send" : "Add #{n.(needed * FollowerEmailBlock::EMAILS)} for #{price} and send"), variant: "primary", size: "medium", type: :submit, data: { send_button: true } %>
     <% end %>
   <% end %>
 <% end %>

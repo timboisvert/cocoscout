@@ -3,7 +3,7 @@
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: @segment.name,
         links: [
-          { text: "Write an email to them", path: manage_follower_emails_path(segment_id: @segment.id), method: :post },
+          { text: "Write an email to them", path: manage_follower_email_start_path(segment_id: @segment.id) },
           { text: "Delete", path: "#", color: "white", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-segment" } }
         ] %>
   <p class="text-sm text-gray-600 mb-5 max-w-2xl">A segment picks followers by what they did. It keeps itself current: someone who buys tomorrow joins or leaves it by themselves.</p>

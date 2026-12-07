@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_130100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1510,9 +1510,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.index ["stripe_payment_intent_id"], name: "index_follower_email_blocks_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
   end
 
+  create_table "follower_email_clicks", force: :cascade do |t|
+    t.bigint "follower_email_delivery_id", null: false
+    t.bigint "follower_email_link_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["follower_email_delivery_id"], name: "index_follower_email_clicks_on_follower_email_delivery_id"
+    t.index ["follower_email_link_id"], name: "index_follower_email_clicks_on_follower_email_link_id"
+  end
+
   create_table "follower_email_deliveries", force: :cascade do |t|
     t.bigint "follower_email_id", null: false
-    t.bigint "follower_id", null: false
+    t.bigint "follower_id"
     t.string "email", null: false
     t.string "status", default: "queued", null: false
     t.string "mailgun_message_id"
@@ -1522,15 +1530,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.text "error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "opened_at"
+    t.integer "opens_count", default: 0, null: false
+    t.datetime "clicked_at"
+    t.integer "clicks_count", default: 0, null: false
+    t.bigint "user_id"
     t.index ["follower_email_id", "follower_id"], name: "index_follower_email_deliveries_unique", unique: true
+    t.index ["follower_email_id", "user_id"], name: "index_follower_email_deliveries_one_per_user", unique: true, where: "(user_id IS NOT NULL)"
     t.index ["follower_email_id"], name: "index_follower_email_deliveries_on_follower_email_id"
     t.index ["follower_id"], name: "index_follower_email_deliveries_on_follower_id"
     t.index ["mailgun_message_id"], name: "index_follower_email_deliveries_on_mailgun_message_id"
     t.index ["sent_at"], name: "index_follower_email_deliveries_on_sent_at"
   end
 
+  create_table "follower_email_links", force: :cascade do |t|
+    t.bigint "follower_email_id", null: false
+    t.text "url", null: false
+    t.integer "position", null: false
+    t.integer "clicks_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["follower_email_id", "position"], name: "index_follower_email_links_on_follower_email_id_and_position", unique: true
+    t.index ["follower_email_id"], name: "index_follower_email_links_on_follower_email_id"
+  end
+
   create_table "follower_emails", force: :cascade do |t|
-    t.bigint "organization_id", null: false
+    t.bigint "organization_id"
     t.string "subject"
     t.string "preheader"
     t.string "status", default: "draft", null: false
@@ -1550,9 +1575,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.bigint "cleared_by_id"
     t.datetime "sent_back_at"
     t.text "sent_back_note"
+    t.jsonb "blocks", default: [], null: false
+    t.string "kind", default: "newsletter", null: false
+    t.datetime "scheduled_at"
+    t.bigint "scheduled_by_id"
+    t.bigint "resend_of_id"
+    t.string "suggestion_key"
     t.index ["created_by_id"], name: "index_follower_emails_on_created_by_id"
     t.index ["held_at"], name: "index_follower_emails_on_held_at", where: "(held_at IS NOT NULL)"
+    t.index ["kind"], name: "index_follower_emails_on_kind"
     t.index ["organization_id"], name: "index_follower_emails_on_organization_id"
+    t.index ["scheduled_at"], name: "index_follower_emails_on_scheduled_at", where: "(scheduled_at IS NOT NULL)"
     t.index ["sent_by_id"], name: "index_follower_emails_on_sent_by_id"
   end
 
@@ -1590,6 +1623,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.datetime "last_emailed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "welcome_sent_at"
     t.index ["organization_id", "email"], name: "index_followers_on_organization_id_and_email", unique: true
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
@@ -1954,9 +1988,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.bigint "words_changed_by_organization_id"
     t.datetime "box_notified_at"
     t.integer "milestone_notified", default: 0, null: false
+    t.string "signup_key"
     t.index ["contractor_id"], name: "index_mailing_lists_on_contractor_id"
     t.index ["organization_id"], name: "index_mailing_lists_on_organization_id"
     t.index ["organization_id"], name: "index_mailing_lists_one_main_per_org", unique: true, where: "((kind)::text = 'main'::text)"
+    t.index ["signup_key"], name: "index_mailing_lists_on_signup_key", unique: true, where: "(signup_key IS NOT NULL)"
     t.index ["source_list_id"], name: "index_mailing_lists_on_source_list_id"
     t.index ["words_changed_by_id"], name: "index_mailing_lists_on_words_changed_by_id"
     t.index ["words_changed_by_organization_id"], name: "index_mailing_lists_on_words_changed_by_organization_id"
@@ -2552,6 +2588,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.string "newsletter_reply_to"
     t.datetime "newsletters_paused_at"
     t.string "newsletters_paused_reason"
+    t.string "email_header_style"
+    t.string "email_font"
+    t.string "email_button_shape"
+    t.boolean "welcome_email_on", default: false, null: false
+    t.jsonb "newsletter_suggestions_dismissed", default: [], null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -5299,6 +5340,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
     t.datetime "email_verified_at"
     t.datetime "password_set_at"
     t.string "webauthn_id"
+    t.datetime "scouting_report_stopped_at"
     t.index ["default_person_id"], name: "index_users_on_default_person_id"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["invitation_token"], name: "index_users_on_invitation_token", unique: true
@@ -5641,8 +5683,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
   add_foreign_key "follower_email_blocks", "organizations", on_delete: :cascade
   add_foreign_key "follower_email_blocks", "users", column: "bought_by_id", on_delete: :nullify
   add_foreign_key "follower_email_blocks", "users", column: "refunded_by_id", on_delete: :nullify
+  add_foreign_key "follower_email_clicks", "follower_email_deliveries"
+  add_foreign_key "follower_email_clicks", "follower_email_links"
   add_foreign_key "follower_email_deliveries", "follower_emails"
   add_foreign_key "follower_email_deliveries", "followers"
+  add_foreign_key "follower_email_links", "follower_emails"
   add_foreign_key "follower_emails", "organizations"
   add_foreign_key "follower_emails", "users", column: "cleared_by_id", on_delete: :nullify
   add_foreign_key "follower_emails", "users", column: "created_by_id"

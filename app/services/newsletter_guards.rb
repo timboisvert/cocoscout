@@ -68,7 +68,13 @@ class NewsletterGuards
       packs = follower_email.held_buy_blocks
       follower_email.update!(cleared_at: Time.current, cleared_by: by, held_at: nil)
       begin
-        FollowerEmailSender.send!(follower_email, sender, buy_blocks: packs, purchase_token: "let-send-#{follower_email.id}")
+        # One that was set for a later time keeps it.
+        at = follower_email.scheduled_at&.future? ? follower_email.scheduled_at : nil
+        FollowerEmailSender.send!(follower_email, sender, buy_blocks: packs, purchase_token: "let-send-#{follower_email.id}", at: at)
+        if at
+          notify_managers(follower_email, "newsletter_let_through_scheduled", time: at.in_time_zone(follower_email.organization.time_zone.presence || "America/Chicago").strftime("%A, %B %-d at %-l:%M %p"))
+          return :scheduled
+        end
         notify_managers(follower_email, "newsletter_let_through_sent",
                         count: ActionController::Base.helpers.pluralize(ActiveSupport::NumberHelper.number_to_delimited(follower_email.recipient_count), "person"))
         :sent
@@ -123,6 +129,11 @@ class NewsletterGuards
         deliver(user, "newsletter_sending_resumed", { organization_name: organization.name },
                 organization: organization, subject: organization, path: urls.manage_mailing_lists_path)
       end
+    end
+
+    # What became of a scheduled email, to the organization's managers.
+    def notify_scheduled(follower_email, key, extra)
+      notify_managers(follower_email, key, extra)
     end
 
     private

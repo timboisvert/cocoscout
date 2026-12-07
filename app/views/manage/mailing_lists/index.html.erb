@@ -6,7 +6,7 @@
         title: "Newsletters",
         description: "<p>Everyone who signed up to hear from you, by list. Ticket buyers join at checkout; add anyone else by hand.#{' A list for one of your contractors is shared with the people on that contract.' if Current.organization.contractors.exists?}</p>",
         actions: [
-          { icon: "mail", text: "New email", description: "Write and send to a list", path: manage_follower_emails_path, data: { turbo_method: :post } },
+          { icon: "mail", text: "New email", description: "Write and send to a list", path: manage_follower_email_start_path },
           { icon: "user-plus", text: "Add people", description: "One at a time or many", path: manage_mailing_list_path(@main_list, add: 1) },
           { icon: "queue-list", text: "New list", description: "For a contractor or a kind of show", path: "#",
             data: { controller: "modal", action: "click->modal#open", modal_id: "new-list-modal" } },
@@ -106,13 +106,13 @@
           end
       %>
       <%= render "shared/section_heading", title: "Emails", intro: emails_intro do %>
-        <%= render "shared/button", text: "New email", variant: "primary", size: "small", path: manage_follower_emails_path, method: :post %>
+        <%= render "shared/button", text: "New email", variant: "primary", size: "small", path: manage_follower_email_start_path %>
       <% end %>
       <p class="px-6 py-3 text-sm text-gray-600 border-b border-gray-100" data-pack-words>
         <%= pack_words %>
         <button type="button" class="font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="buy-emails-modal">Buy emails</button>
       </p>
-      <% if @drafts.empty? && @sent.empty? %>
+      <% if @drafts.empty? && @sent.empty? && @scheduled.empty? %>
         <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "No emails yet",
               body: "Write one to a list or a segment. Each sent email shows the tickets it sold." %></div>
       <% end %>
@@ -127,8 +127,22 @@
           <% end %>
         </div>
       <% end %>
+      <% if @scheduled.any? %>
+        <div class="px-6 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Scheduled</div>
+        <div class="divide-y divide-gray-100" data-scheduled-emails>
+          <% @scheduled.each do |email| %>
+            <%= link_to manage_follower_email_path(email), class: "flex items-center gap-3 px-6 py-3 hover:bg-gray-50 transition-colors" do %>
+              <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= email.subject %></span><span class="block text-xs text-gray-500">Sends <%= newsletter_time(email.scheduled_at) %></span></span>
+              <span class="inline-flex items-center rounded-full border border-pink-200 bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700">Scheduled</span>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
       <% if @sent.any? %>
-        <div class="px-6 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sent</div>
+        <div class="flex items-center px-6 pt-4 pb-1">
+          <span class="flex-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sent</span>
+          <% if @sent.size > 1 %><%= link_to "Compare them all", manage_follower_emails_compare_path, class: "text-xs font-medium text-pink-600 hover:text-pink-700 underline" %><% end %>
+        </div>
         <div class="divide-y divide-gray-100">
           <% @sent.each do |email| %>
             <% sales = @sales[email.id] %>
