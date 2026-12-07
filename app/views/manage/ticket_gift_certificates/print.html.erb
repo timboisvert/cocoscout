@@ -7,7 +7,7 @@
 <%
   certificate = @certificate
   organization = Current.organization
-  box_office = tickets_box_office_url(org: @profile.slug)
+  box_office = short_link_url(code: ShortLink.canonical_for!(@profile).code) # the short link is the one printed
 %>
 <div class="print-container">
   <div class="no-print mb-6 flex flex-wrap items-center justify-between gap-3">

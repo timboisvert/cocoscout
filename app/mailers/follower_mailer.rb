@@ -119,8 +119,12 @@ class FollowerMailer < ApplicationMailer
     profile = TicketingProfile.find_by(organization: @organization)
     return nil unless profile && (profile.enabled? || (profile.contract_dates && ContractTicketPage.page?(@organization)))
 
+    # The words are the short link, the one we want shared; the link itself
+    # is the page's own address, so the campaign rides along and the sale is
+    # counted as coming from this email.
     url = tickets_box_office_url(org: profile.slug, **default_url_options)
-    [ url.sub(%r{\Ahttps?://(www\.)?}, ""), with_campaign(url) ]
+    short = short_link_url(code: ShortLink.canonical_for!(profile).code, **default_url_options)
+    [ short.sub(%r{\Ahttps?://(www\.)?}, ""), with_campaign(url) ]
   end
 
   # The foot of the plain-text version.

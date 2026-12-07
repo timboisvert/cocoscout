@@ -20,7 +20,7 @@ module Manage
 
     def show
       @choices = ContractTicketPage.choices(@profile)
-      @page_url = tickets_box_office_url(org: @profile.slug)
+      @page_url = short_link_url(code: ShortLink.canonical_for!(@profile).code) # the short link is the one shared
     end
 
     def update

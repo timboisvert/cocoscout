@@ -7,7 +7,7 @@
     Locals: organization. %>
 <%
   profile = ContractTicketPage.profile!(organization)
-  page_url = tickets_box_office_url(org: profile.slug)
+  page_url = short_link_url(code: ShortLink.canonical_for!(profile).code) # the short link is the one shared
   sold = ContractTicketPage.tickets_sold_from(organization, since: 30.days.ago)
   can_edit = Current.user.superadmin? || organization.manageable_by?(Current.user)
   shows = ContractTicketPage.tickets?(organization)

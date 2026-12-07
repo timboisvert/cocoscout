@@ -263,7 +263,8 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       follow_redirect! while response.redirect?
       card = doc.at_css("[data-your-ticket-page]")
       expect(card.text.squish).to include("Your ticket page", "One address with every date you have under contract.")
-      expect(card.to_html).to include("/tickets/the-holly-problem")
+      expect(card.to_html).to include(ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path)
+      expect(card.to_html).not_to include("/tickets/the-holly-problem")
       expect(card.at_css("[data-sold-from-page]")).to be_nil
 
       order = create(:ticket_order, ticket_listing: listing, status: "paid", paid_at: 1.day.ago, utm: { "campaign" => "tp-#{theirs.id}" })
@@ -278,7 +279,7 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
     it "has settings for the page: the fixed address, the welcome line, the switch with a tick per show, and the colors" do
       get manage_ticket_page_path
       expect(response).to have_http_status(:ok)
-      expect(doc.at_css("[data-page-address]").text.squish).to include("/tickets/the-holly-problem", "Made from your organization's name.")
+      expect(doc.at_css("[data-page-address]").text.squish).to include(ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path, "The link to share on posters, in programs, and in your profile.")
       expect(response.body).not_to include("Change the address")
       expect(doc.at_css("[data-contract-dates]").text.squish).to include("Show dates under contract with other organizations", "The Holly Problem, sold by Stars and Garters")
 
@@ -316,7 +317,8 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       post set_organization_path(id: venue.id)
       get manage_contract_path(contract)
       row = doc.at_css("[data-contract-ticket-page-row]")
-      expect(row.text.squish).to include("ticket page", "/tickets/the-holly-problem", "Lists these dates, with buttons to your pages.")
+      expect(row.text.squish).to include("ticket page", ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path, "Lists these dates, with buttons to your pages.")
+      expect(row.text).not_to include("/tickets/")
     end
   end
 
@@ -445,7 +447,7 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
 
       sign_in(user)
       get manage_courses_with_you_path
-      expect(doc.at_css("[data-your-ticket-page]").text.squish).to include("Your ticket page", "One address with every course you have under contract.", "/tickets/the-holly-problem")
+      expect(doc.at_css("[data-your-ticket-page]").text.squish).to include("Your ticket page", "One address with every course you have under contract.", ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path)
       get manage_ticket_page_path
       expect(response).to have_http_status(:ok)
       words = doc.tap { |one| one.css("script").remove }.text.squish
