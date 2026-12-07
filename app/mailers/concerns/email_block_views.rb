@@ -12,7 +12,7 @@ module EmailBlockViews
 
   # {{first_name}}, or {{first_name|friend}} with the word to use when the
   # name isn't known.
-  FILL_IN = /\{\{\s*([a-z_]+)\s*(?:\|\s*([^}]*?)\s*)?\}\}/
+  FILL_IN = EmailFillIns::PATTERN
 
   included do
     helper_method :email_button

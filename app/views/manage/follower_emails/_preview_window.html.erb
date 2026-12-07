@@ -1,7 +1,43 @@
 <%#
-  The preview, opened over the page from any step.
+  The preview (the redesign's page 19, "Both screens at once"), opened over
+  the page from any step by the bar's Preview button: the email on a
+  computer and on a phone side by side, each under the lines an inbox shows.
+  Two switches: light or dark, and with a first name or without one, which
+  is the only thing that differs from reader to reader. On a phone it shows
+  the phone alone.
+
+  The window's body is drawn by the server each time it opens or a switch
+  changes (preview_window), so it is always the draft as it is saved.
   Locals: email.
   NOTE: keep ERB tags out of this comment.
 %>
-<%= render "manage/mailing_lists/modal", id: "preview-modal", title: "Preview", wide: true,
-      body: tag.iframe(src: manage_follower_email_preview_path(email), loading: "lazy", title: "Email preview", class: "block w-full h-[70vh] bg-white rounded-lg border border-gray-200") %>
+<%
+  pill = ->(text, active, data) { { text: text, path: "#", active: active, data: data.merge(action: "email-preview#choose", email_preview_target: "choice") } }
+%>
+<div id="preview-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-6xl sm:mx-4 overflow-hidden h-[92vh] flex flex-col"
+       data-action="click->modal#stopPropagation" data-controller="email-preview"
+       data-email-preview-url-value="<%= manage_follower_email_preview_window_path(email) %>">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4 flex-shrink-0">
+      <h3 class="text-lg font-semibold text-white">Preview</h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close"
+              class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 sm:px-6 py-3 border-b border-gray-200 flex-shrink-0" data-preview-switches>
+      <%= render "shared/filters/filter_bar", bare: true, no_container: true, filter_groups: [
+            { filters: [ pill.("Light", true, { name: "dark", value: "" }), pill.("Dark", false, { name: "dark", value: "1" }) ] },
+            { filters: [ pill.("With a name", true, { name: "name", value: "with" }), pill.("Without a name", false, { name: "name", value: "without" }) ] }
+          ] %>
+      <div class="ml-auto">
+        <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "test-modal", modal_close_id: "preview-modal" } %>
+      </div>
+    </div>
+    <div class="flex-1 min-h-0 overflow-y-auto bg-gray-50 px-4 sm:px-6 py-4" data-email-preview-target="body" aria-live="polite">
+      <p class="text-sm text-gray-500">Drawing the email…</p>
+    </div>
+  </div>
+</div>

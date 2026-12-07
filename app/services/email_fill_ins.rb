@@ -19,6 +19,17 @@ module EmailFillIns
     "emails_left" => [ "How many emails to followers it has left", "your" ]
   }.freeze
   DEFAULTS = NEWSLETTER.merge(SCOUTING).transform_values(&:last).freeze
+  # {{name}} or {{name|the word when it is missing}}.
+  PATTERN = /\{\{\s*([a-z_]+)\s*(?:\|\s*([^}]*?)\s*)?\}\}/
+
+  # Plain words with their fill-ins filled: the value, or the word typed for
+  # when it is missing, or the fill-in's own.
+  def self.fill(words, values)
+    words.to_s.gsub(PATTERN) do
+      name, missing = Regexp.last_match(1), Regexp.last_match(2)
+      values[name].presence || missing.presence || DEFAULTS.fetch(name, "")
+    end
+  end
 
   def self.for(email) = email.scouting_report? ? SCOUTING : NEWSLETTER
 end

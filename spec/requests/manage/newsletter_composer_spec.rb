@@ -296,6 +296,43 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(response.body).to include("background-color: #1c1c1e")
     end
 
+    it "opens a preview over any step: a computer and a phone side by side, light or dark, with a name or without one" do
+      email = draft([ { "id" => "a1", "type" => "text", "html" => "<div>Hi {{first_name|friend}}!</div>" } ])
+      email.update!(subject: "Back this spring, {{first_name}}", preheader: "For {{first_name|you}} and {{organization_name}}")
+      [ nil, "to", "review" ].each do |step|
+        get manage_edit_follower_email_path(email, step: step)
+        doc = Nokogiri::HTML(response.body)
+        window = doc.at_css("#preview-modal [data-controller='email-preview']")
+        expect(window["data-email-preview-url-value"]).to eq(manage_follower_email_preview_window_path(email))
+        expect(window.css("[data-email-preview-target='choice']").map { |pill| pill.text.strip }).to eq([ "Light", "Dark", "With a name", "Without a name" ])
+        expect(doc.at_css("#preview-modal .bg-gradient-to-r.from-pink-500")).to be_present
+        expect(doc.at_css("#preview-modal [data-modal-id='test-modal']").text.strip).to eq("Send a test")
+        # No menu of followers' names.
+        expect(doc.at_css("#preview-modal select")).to be_nil
+        expect(doc.at_css("[data-editor-bar] [data-modal-id='preview-modal']").text.strip).to eq("Preview")
+      end
+
+      get manage_follower_email_preview_window_path(email)
+      body = Nokogiri::HTML.fragment(response.body)
+      expect(body.css("[data-preview-screen]").map { |screen| screen["data-preview-screen"] }).to eq(%w[computer phone])
+      expect(body.at_css("[data-inbox-subject]").text).to eq("Back this spring, Tim")
+      expect(body.at_css("[data-inbox-preheader]").text).to eq("For Tim and #{org.name}")
+      expect(body.css("iframe").map { |frame| frame["src"] }).to all(start_with(manage_follower_email_preview_path(email, name: "with")))
+      expect(body.at_css("[data-dark-guess]")).to be_nil
+
+      # Without a name: the subject's stray comma and the word for a missing name are there to see.
+      get manage_follower_email_preview_window_path(email, name: "without", dark: 1)
+      body = Nokogiri::HTML.fragment(response.body)
+      expect(body.at_css("[data-inbox-subject]").text).to eq("Back this spring, there")
+      expect(body.at_css("[data-inbox-preheader]").text).to eq("For you and #{org.name}")
+      expect(body.at_css("[data-dark-guess]").text).to include("Dark is a close guess.")
+      expect(body.css("iframe").map { |frame| frame["src"] }).to all(include("name=without").and(include("dark=1")))
+      get manage_follower_email_preview_path(email, name: "without")
+      expect(response.body).to include("Hi friend!")
+      get manage_follower_email_preview_path(email, name: "with")
+      expect(response.body).to include("Hi Tim!")
+    end
+
     it "sends a test to up to five addresses, with a note" do
       email = draft
       expect {

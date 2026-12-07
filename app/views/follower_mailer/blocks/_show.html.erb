@@ -1,6 +1,8 @@
 <%#
   One show, large. `layout` puts the poster beside the words, on top (how
   every show block was drawn before there was a choice), or leaves it out.
+  On a phone a poster beside the words moves above them (the layout's
+  styles), so the words keep the screen's width.
   The words under the title are the ones ticked for this block.
   NOTE: keep ERB tags out of this comment.
 %>
@@ -29,11 +31,11 @@
     <% if beside %>
       <tr>
         <% if block[:poster_url] %>
-          <td width="168" valign="top" style="padding:16px 0 16px 16px">
+          <td width="168" valign="top" class="beside-poster" style="padding:16px 0 16px 16px">
             <img src="<%= block[:poster_url] %>" alt="<%= block[:title] %>" width="152" style="display:block;width:152px;max-width:100%;height:auto;border-radius:8px;border:0" />
           </td>
         <% end %>
-        <td valign="top" style="padding:16px 18px;text-align:left"><%= words %></td>
+        <td valign="top" class="beside-words" style="padding:16px 18px;text-align:left"><%= words %></td>
       </tr>
     <% else %>
       <% if block[:poster_url] %>

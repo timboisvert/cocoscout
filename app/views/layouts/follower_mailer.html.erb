@@ -20,6 +20,13 @@
       .card { margin: 12px 8px !important; }
       .words { padding: 6px 18px 2px !important; }
     }
+    @media only screen and (max-width: 480px) {
+      /* A show's poster beside its words: on a phone, above them. */
+      td.beside-poster, td.beside-words { display: block !important; width: auto !important; }
+      td.beside-poster { padding: 16px 16px 0 !important; }
+      td.beside-poster img { width: 200px !important; margin: 0 auto !important; }
+      td.beside-words { padding: 12px 16px 16px !important; }
+    }
     <% if @dark %>
       /* The composer's dark preview: roughly what a mail app in dark mode
          does to a light email. Each app does it its own way. */

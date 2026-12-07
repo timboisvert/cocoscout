@@ -31,7 +31,7 @@
       <span class="text-xs text-gray-500 mr-1" data-email-audience-target="status" aria-live="polite">Saved</span>
     <% end %>
     <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", type: :button,
-          data: { controller: "modal", action: "#{'click->email-editor#saveNow ' if step == 'design'}click->email-preview#open click->modal#open", modal_id: "preview-modal" } %>
+          data: { controller: "modal", action: "click->modal#open", modal_id: "preview-modal" } %>
     <% unless step == "review" %>
       <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
             data: { controller: "modal", action: "#{'click->email-editor#saveNow ' if step == 'design'}click->modal#open", modal_id: "test-modal" } %>

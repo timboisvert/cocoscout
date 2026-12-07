@@ -193,13 +193,25 @@ module Manage
       render json: { id: attachment.blob_id, url: url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }
     end
 
-    # The email exactly as a follower gets it (for the page's preview
-    # frame): as the manager, or as a follower they chose; light or dark.
+    # The email exactly as a follower gets it (for the preview's frames):
+    # with a first name (the manager's own), without one (so the word for a
+    # missing name shows), or as one follower; light or dark.
     def preview
       follower = params[:follower_id].present? ? Current.organization.followers.find_by(id: params[:follower_id]) : nil
-      message = FollowerMailer.preview(@email, Current.user.person&.name.to_s.split.first, follower: follower, dark: params[:dark].present?).message
+      message = FollowerMailer.preview(@email, preview_first_name, follower: follower, dark: params[:dark].present?).message
       html = message.html_part ? message.html_part.body.decoded : message.body.decoded
       render html: html.html_safe, layout: false
+    end
+
+    # What the preview window shows (the redesign's page 19): the inbox's
+    # lines and the email on a computer and on a phone, drawn again whenever
+    # a switch changes or the window opens.
+    def preview_window
+      fill = { "first_name" => preview_first_name, "organization_name" => Current.organization.name }
+      render partial: "manage/follower_emails/preview_body", locals: {
+        email: @email, with_name: params[:name] != "without", dark: params[:dark].present?,
+        subject: EmailFillIns.fill(@email.subject, fill), preheader: EmailFillIns.fill(@email.preheader, fill)
+      }
     end
 
     # A test to up to five addresses, always the draft as it is now, with a
@@ -319,6 +331,15 @@ module Manage
       own = followers.downloadable.where("followers.email ILIKE ?", "#{Follower.sanitize_sql_like(words)}%")
       followers.where("followers.name ILIKE ?", like).or(followers.where(id: own.select(:id)))
                .includes(:follower_sources).order(Arel.sql("LOWER(COALESCE(NULLIF(followers.name, ''), followers.email))")).limit(limit).to_a
+    end
+
+    # The first name a preview is drawn with: the manager's own, or none.
+    PREVIEW_NAME = "Alex"
+
+    def preview_first_name
+      return "" if params[:name] == "without"
+
+      Current.user.person&.name.to_s.split.first.presence || PREVIEW_NAME
     end
 
     def canvas_html
