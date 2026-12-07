@@ -19,19 +19,23 @@
       appear or disappear) are simply included or omitted before rendering.
     - Labels hide on very small screens; the numbered circles always show.
     - The group dropdown uses a native <details> element — no JS required.
+    - compact: true draws the same steps small and in a row, to sit inside a
+      page's own bar (the newsletter editor) instead of across the page; every
+      other step with a path is then a link, ahead as well as back.
 %>
 <%
   steps = local_assigns[:steps] || []
   current_index = (local_assigns[:current_index] || 0).to_i
+  compact = local_assigns[:compact].present?
 %>
 <% if steps.any? %>
   <% has_group = steps.any? { |s| s[:substeps].present? } %>
-  <div class="border-b border-gray-200 mb-8">
+  <div class="<%= compact ? '' : 'border-b border-gray-200 mb-8' %>" data-wizard-steps>
     <%# Phone (V1.1 plan §5, wizard shell): "Step 3 of 6 · Location", a bar,
         and what's next. The circles are for sm up. %>
     <% current = steps[current_index] || steps.first %>
     <% following = steps[current_index + 1] %>
-    <div class="sm:hidden pb-3" data-wizard-phone-steps>
+    <div class="sm:hidden <%= compact ? '' : 'pb-3' %>" data-wizard-phone-steps>
       <div class="flex items-baseline justify-between gap-3">
         <div class="text-sm font-semibold text-gray-900">
           <span class="text-pink-600">Step <%= current_index + 1 %> of <%= steps.size %></span>
@@ -41,25 +45,25 @@
           <div class="text-xs text-gray-500 truncate">Next: <%= following[:name] %></div>
         <% end %>
       </div>
-      <div class="mt-2 h-1.5 rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="<%= steps.size %>" aria-valuenow="<%= current_index + 1 %>">
+      <div class="<%= 'hidden' if compact %> mt-2 h-1.5 rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="<%= steps.size %>" aria-valuenow="<%= current_index + 1 %>">
         <div class="h-full rounded-full bg-pink-500" style="width: <%= ((current_index + 1) * 100.0 / steps.size).round %>%"></div>
       </div>
     </div>
-    <nav aria-label="Progress" class="hidden sm:block w-full pt-1 pb-4 <%= has_group ? "overflow-visible" : "overflow-x-auto" %>">
-      <ol class="flex items-center w-full min-w-max sm:min-w-0">
+    <nav aria-label="Progress" class="hidden sm:block <%= compact ? '' : "w-full pt-1 pb-4 #{has_group ? 'overflow-visible' : 'overflow-x-auto'}" %>">
+      <ol class="flex items-center <%= compact ? '' : 'w-full min-w-max sm:min-w-0' %>">
         <% steps.each_with_index do |step, i| %>
           <% is_current  = i == current_index %>
           <% is_complete = i < current_index %>
-          <% clickable   = is_complete && step[:path].present? %>
+          <% clickable   = (is_complete || (compact && !is_current)) && step[:path].present? %>
           <% grouped     = step[:substeps].present? %>
           <%
             circle_classes = (is_complete || is_current) ? "bg-pink-500 text-white" : "bg-gray-200 text-gray-600"
             label_classes  = is_current ? "text-pink-600" : (is_complete ? "text-pink-500" : "text-gray-500")
           %>
           <% circle = capture do %>
-            <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium shrink-0 <%= circle_classes %>">
+            <span class="<%= compact ? 'w-6 h-6 text-xs' : 'w-8 h-8 text-sm' %> rounded-full flex items-center justify-center font-medium shrink-0 <%= circle_classes %>">
               <% if is_complete %>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="<%= compact ? 'w-3.5 h-3.5' : 'w-4 h-4' %>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                 </svg>
               <% else %>
@@ -68,7 +72,7 @@
             </span>
           <% end %>
 
-          <li class="flex items-center <%= i < steps.length - 1 ? "flex-1" : "" %>">
+          <li class="flex items-center <%= i < steps.length - 1 && !compact ? "flex-1" : "" %>">
             <% if grouped %>
               <%# Compressed group: circle + label + caret → dropdown of substeps. %>
               <details class="relative">
@@ -105,7 +109,7 @@
             <% end %>
 
             <% if i < steps.length - 1 %>
-              <span class="flex-1 h-0.5 mx-3 min-w-[1.5rem] <%= is_complete ? "bg-pink-500" : "bg-gray-200" %>"></span>
+              <span class="<%= compact ? 'w-7 mx-2' : 'flex-1 mx-3 min-w-[1.5rem]' %> h-0.5 <%= is_complete ? "bg-pink-500" : "bg-gray-200" %>"></span>
             <% end %>
           </li>
         <% end %>

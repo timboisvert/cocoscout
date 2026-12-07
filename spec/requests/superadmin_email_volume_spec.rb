@@ -58,9 +58,9 @@ RSpec.describe "Superadmin Finances - Email", type: :request do
       end
     end
 
-    it "notifies superadmins when an organization buys a pack" do
+    it "notifies superadmins when an organization buys email credits" do
       expect { organization.follower_email_blocks.create!(bought_by: owner) }.to change(superadmin_user.notifications, :count).by(1)
-      expect(superadmin_user.notifications.last.title).to eq("The Holly Problem bought 1,000 emails for Newsletters for $5")
+      expect(superadmin_user.notifications.last.title).to eq("The Holly Problem bought 1,000 email credits for Newsletters for $5")
     end
 
     it "notifies superadmins once when newsletters pass 80% of the month's limit" do
@@ -83,15 +83,15 @@ RSpec.describe "Superadmin Finances - Email", type: :request do
   end
 
   describe "the page" do
-    it "shows the month against the plan, the blocks bought and who holds paid emails, to superadmins only" do
+    it "shows the month against the plan, the email credits bought and who still holds some, to superadmins only" do
       MailVolume.count!(1_234)
       organization.follower_email_blocks.create!(bought_by: owner)
 
       sign_in(superadmin_user)
       get finances_email_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("1,234 of 10,000").and include("Emails for Newsletters bought").and include("The Holly Problem")
-        .and include("Who still holds paid emails")
+      expect(response.body).to include("1,234 of 10,000").and include("Email credits bought").and include("The Holly Problem")
+        .and include("Who still holds email credits they bought")
 
       patch finances_email_path, params: { plan_emails: "50000", upgrade_at: "110000" }
       expect(MailVolume.plan_emails).to eq(50_000)
@@ -143,8 +143,8 @@ RSpec.describe "Superadmin Finances - Email", type: :request do
       email = organization.follower_emails.create!(subject: "News", body: "<p>Hello</p>", status: "draft", created_by: owner,
                                                    targets: { "list_ids" => [ list.id ], "segment_ids" => [] })
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("This email goes to 620 followers").and include("Add 1,000 for $5 and send")
-        .and include("It goes on your next bill")
+      expect(response.body).to include("You need 120 more. 1,000 email credits are $5.").and include("Add 1,000 email credits and send it")
+        .and include("The 1,000 go on your next bill; nothing is charged now.")
 
       post manage_follower_email_deliver_path(email)
       expect(email.reload.status).to eq("draft")

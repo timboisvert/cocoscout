@@ -11,7 +11,7 @@
 <div class="w-full pb-10 space-y-5" data-upload-step="<%= step %>">
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu",
-        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ @list.name, manage_mailing_list_path(@list) ] ],
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ], [ @list.name, manage_mailing_list_path(@list) ] ],
         text: "Upload a spreadsheet" %>
 
   <ol class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" aria-label="Steps">

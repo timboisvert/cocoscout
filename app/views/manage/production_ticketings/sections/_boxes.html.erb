@@ -26,7 +26,7 @@
 <div class="space-y-6">
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="boxes">
     <%= render "shared/section_heading", title: "Boxes on this production's checkout",
-          intro: "Each box adds the buyer to one of your mailing lists. Buyers see them when they pay online, in this order. They are never shown at the door." %>
+          intro: "Each box adds the buyer to a mailing list: one of yours, or a contractor's own when you sell that contractor's tickets. Buyers see them when they pay online, in this order. They are never shown at the door." %>
     <% unless profile.follow_at_checkout %>
       <p class="px-6 py-3 text-sm text-amber-700 border-b border-gray-100">Checkout doesn't show the box at the moment: it is switched off for the whole organization in <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %>.</p>
     <% end %>
@@ -49,13 +49,13 @@
           <div class="min-w-0">
             <div class="font-medium <%= contracted && !(ours_on && theirs_on) ? 'text-gray-500' : 'text-gray-900' %>">"<%= list.box_words %>"</div>
             <div class="text-sm text-gray-600 mt-0.5">
-              <%= list.main? ? "Your main list" : "The list #{list.name}" %>
+              <%= list.main? ? "Your main list" : (contracted ? "#{possessive(their_name)} mailing list" : "The list #{list.name}") %>
               <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ml-1 <%= tone %>"><%= why %></span>
             </div>
             <% if contracted && !theirs_on %>
-              <p class="text-xs text-gray-500 mt-1">Checkout doesn't show this box. <%= their_name %> can switch it back on. The people who already joined stay on the list.</p>
+              <p class="text-xs text-gray-500 mt-1">Checkout doesn't show this box. <%= their_name %> can switch it back on. The people who already joined still follow <%= their_name %>.</p>
             <% elsif contracted %>
-              <p class="text-xs text-gray-500 mt-1">It is here because <%= list.contractor.name %> has a live contract for this production, and it leaves when that contract ends.<% if list.shared? %> The people who tick it join the list that is shared with <%= list.contractor.name %>.<% end %></p>
+              <p class="text-xs text-gray-500 mt-1">It is here because <%= list.contractor.name %> has a live contract for this production, and it leaves when that contract ends. The people who tick it follow <%= their_name %>, not you.</p>
               <% unless ours_on %><p class="text-xs text-gray-500 mt-1">Switched off for <%= production.name %>, so checkout doesn't show it here.</p><% end %>
             <% end %>
             <% if contracted && list.words_changed_at %>

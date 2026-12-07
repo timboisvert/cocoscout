@@ -1,0 +1,9 @@
+<%#
+  The Newsletters pages on a phone: one row naming the page you are on,
+  which opens every page of the section in a sheet (shared/section_picker;
+  Tim, 2026-11-08: the one way between sections on a phone). Hidden from sm
+  up, where the home's cards and each page's breadcrumb line do the job.
+  Local: active, one of home, emails, followers, segments, templates,
+  credits, settings.
+%>
+<%= render "shared/section_picker", id: "newsletter-sections-sheet", sections: newsletter_sections(active) %>

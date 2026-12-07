@@ -60,15 +60,15 @@
           <% end %>
         </div>
         <div class="text-sm text-gray-600">
-          <%= list.main? ? "Your main list" : "The list #{list.name}" %>
+          <%= list.main? ? "Your main list" : (contracted ? "#{possessive(their_name)} mailing list" : "The list #{list.name}") %>
           <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ml-1 <%= tone %>"><%= why %></span>
         </div>
         <% if contracted && !theirs_on %>
-          <p class="text-xs text-gray-500">The sign-up page doesn't show this box. <%= their_name %> can switch it back on. The people who already joined stay on the list.</p>
+          <p class="text-xs text-gray-500">The sign-up page doesn't show this box. <%= their_name %> can switch it back on. The people who already joined still follow <%= their_name %>.</p>
         <% elsif contracted && !ours_on %>
-          <p class="text-xs text-gray-500">Switched off for this course, so the sign-up page doesn't show it. Nobody was taken off the list.</p>
+          <p class="text-xs text-gray-500">Switched off for this course, so the sign-up page doesn't show it. The people who already joined still follow <%= their_name %>.</p>
         <% elsif contracted %>
-          <p class="text-xs text-gray-500">It is here because <%= list.contractor.name %> has a live contract for this course, and it leaves when that contract ends.<% if list.shared? %> The people who tick it join the list that is shared with <%= their_name %>.<% end %></p>
+          <p class="text-xs text-gray-500">It is here because <%= list.contractor.name %> has a live contract for this course, and it leaves when that contract ends. The people who tick it follow <%= their_name %>, not you.</p>
         <% end %>
         <% if contracted && list.words_changed_at %>
           <p class="text-xs text-gray-500" data-box-words-changed>

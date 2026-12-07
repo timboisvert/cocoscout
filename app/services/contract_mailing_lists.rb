@@ -56,7 +56,7 @@ class ContractMailingLists
     def list_for(organization, contractor_id)
       return nil if organization.nil? || contractor_id.nil?
 
-      organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contractor_id).order(:id).first
+      organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, contractor_id: contractor_id).order(:id).first
     end
 
     # Why a contract makes no list, or nil when it does (the pass's dry run
@@ -83,8 +83,8 @@ class ContractMailingLists
 
       organization = contract.organization
       list = list_for(organization, contract.contractor_id) ||
-             organization.mailing_lists.create!(kind: "group", contractor: contract.contractor, name: contract.contractor.name,
-                                                shared_with_contractor: true)
+             MailingList.create!(organization: organization, kind: "group", contractor: contract.contractor, name: contract.contractor.name,
+                                 shared_with_contractor: true)
       announce!(list)
       list
     end
@@ -110,7 +110,7 @@ class ContractMailingLists
     # The seller switched its checkout's boxes on (Mailing list settings):
     # every contractor's box that was waiting is announced.
     def announce_waiting!(organization)
-      organization.mailing_lists.active.where(kind: "group", source_list_id: nil, box_notified_at: nil).where.not(contractor_id: nil)
+      organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, box_notified_at: nil)
                   .find_each { |list| announce!(list) }
     end
 
@@ -230,6 +230,22 @@ class ContractMailingLists
       # A box that has never been announced is announced by the contract's
       # own hook; one notice, not two.
       notify_contractor_side(list, on ? "mailing_list_seller_on" : "mailing_list_seller_off", production_name: production.name) if announced
+      list
+    end
+
+    # The seller's switch for a contractor, everywhere at once (the page of
+    # boxes in Newsletters settings): every live contract it has with that
+    # contractor. The contractor's side is notified once, naming the
+    # productions it changed.
+    def set_offered_everywhere!(list, on)
+      on = on ? true : false
+      contracts = ContractorBoxes.live_contracts(list).where.not(offers_mailing_list: on).includes(:production).to_a
+      return list if contracts.empty?
+
+      announced = list.box_notified_at.present?
+      contracts.each { |contract| contract.update!(offers_mailing_list: on) }
+      names = contracts.filter_map { |contract| contract.production&.name }.uniq.sort.to_sentence
+      notify_contractor_side(list, on ? "mailing_list_seller_on" : "mailing_list_seller_off", production_name: names) if announced
       list
     end
 
@@ -357,7 +373,7 @@ class ContractMailingLists
     end
 
     def archived_only?(contract)
-      scope = contract.organization.mailing_lists.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
+      scope = contract.organization.contractor_boxes.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
       scope.where.not(archived_at: nil).exists? && !scope.active.exists?
     end
 
@@ -369,7 +385,7 @@ class ContractMailingLists
       if theirs.any?
         theirs.each do |organization|
           words = extra.except(:milestone).merge(cost_line: cost_line(organization, extra[:milestone]))
-          runs(organization).each { |user| deliver(user, key, list, words, path: routes.manage_shared_followers_path, organization: organization) }
+          runs(organization).each { |user| deliver(user, key, list, words, path: routes.manage_newsletter_followers_path, organization: organization) }
         end
       elsif (user = list.contractor.person&.user)
         deliver(user, key, list, extra.except(:milestone), path: routes.my_followers_path, organization: nil)
@@ -386,14 +402,14 @@ class ContractMailingLists
       allowance = FollowerEmailAllowance.new(organization)
       cents = allowance.cost_cents(count)
       if cents.positive?
-        " Telling them about your next date costs #{ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)}."
+        " An email to them about your next date costs #{ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)}."
       else
-        " Telling them about your next date uses #{delimited(count)} of the emails you have."
+        " An email to them about your next date uses #{delimited(count)} of your email credits."
       end
     end
 
     def notify_seller(list, key, extra = {})
-      path = Rails.application.routes.url_helpers.manage_mailing_list_path(list)
+      path = Rails.application.routes.url_helpers.manage_mailing_list_settings_path(section: "contractors")
       runs(list.organization).each { |user| deliver(user, key, list, extra, path: path, organization: list.organization) }
     end
 

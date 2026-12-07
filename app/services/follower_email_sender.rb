@@ -44,6 +44,8 @@ class FollowerEmailSender
     raise Error, "This email was already sent." unless follower_email.draft? || (scheduled && follower_email.scheduled?)
     raise Error, "Add a subject first." if follower_email.subject.blank?
     raise Error, "Write something first." unless follower_email.written?
+    # Started from a template with a spot for words written each time.
+    raise Error, "Write your words in the marked spot first." if NewsletterTemplateFill.empty_spot?(follower_email)
     raise Error, "Pick a time that hasn't passed yet." if at && at <= Time.current
     raise Error, "Pick a time within the next 90 days." if at && at > SCHEDULE_AHEAD.from_now
 
@@ -66,8 +68,8 @@ class FollowerEmailSender
     if needed.positive? && buy_blocks.to_i != needed
       more = ActiveSupport::NumberHelper.number_to_delimited(needed * FollowerEmailBlock::EMAILS)
       price = ActiveSupport::NumberHelper.number_to_currency(needed * allowance.price_cents / 100.0, precision: 0)
-      raise Error, "This would send #{ActiveSupport::NumberHelper.number_to_delimited(count)} emails, and you have #{allowance.left_words}. " \
-                   "Add #{more} more for #{price}, or pick a smaller list or segment."
+      raise Error, "This email would use #{ActiveSupport::NumberHelper.number_to_delimited(count)} email credits, and you have #{allowance.left_words}. " \
+                   "Buy #{more} more for #{price}, or pick a smaller list or segment."
     end
     # A first big send to people added by hand waits for a look. Nothing is
     # used or charged until it sends (NewsletterGuards.let_send!).
@@ -117,7 +119,7 @@ class FollowerEmailSender
     count = follower_email.audience.recipient_count
     needed = FollowerEmailAllowance.new(organization).blocks_needed(count)
     if needed > follower_email.held_buy_blocks
-      raise Error, "It would now go to #{ActiveSupport::NumberHelper.number_to_delimited(count)} people, which takes more emails than you agreed to when you scheduled it."
+      raise Error, "It would now go to #{ActiveSupport::NumberHelper.number_to_delimited(count)} people, which takes more email credits than you agreed to buy when you scheduled it."
     end
 
     send!(follower_email, sender, buy_blocks: needed, purchase_token: "scheduled-#{follower_email.id}", scheduled: true)

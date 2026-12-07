@@ -301,7 +301,7 @@ module Api
         name: follower.name.presence,
         email: follower.email,
         status: follower.status,
-        lists: follower.mailing_lists.map { |l| { id: l.id, name: l.name } },
+        lists: follower.mailing_lists.reject(&:for_contractor?).map { |l| { id: l.id, name: l.name } },
         followed_at: (follower.consented_at || follower.created_at)&.iso8601,
         unsubscribed_at: follower.unsubscribed_at&.iso8601,
         sources: follower.follower_sources.sort_by(&:occurred_at).last(5).map { |s| { kind: s.kind, production_id: s.production_id, at: s.occurred_at&.iso8601 } }

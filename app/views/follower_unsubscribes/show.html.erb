@@ -3,7 +3,8 @@
   back = params[:back].present? && @follower.subscribed?
   key = back ? "follower_resubscribed_page" : "follower_unsubscribed_page"
   words = FollowerTemplates.render(key, organization_name: @organization.name)
-  other_lists = @follower.mailing_lists.reject(&:main?)
+  # The organization's own lists only: a contractor's box is the contractor's.
+  other_lists = @follower.mailing_lists.reject { |list| list.main? || list.for_contractor? }
 %>
 <div class="mx-auto max-w-md px-5 py-12 flex flex-col items-center gap-4 text-center">
   <% if @organization.logo.attached? && @organization.logo.variable? %>

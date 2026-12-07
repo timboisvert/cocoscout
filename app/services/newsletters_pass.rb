@@ -130,8 +130,8 @@ class NewslettersPass
     def quietly_ensure!(contract)
       organization = contract.organization
       list = ContractMailingLists.list_for(organization, contract.contractor_id) ||
-             organization.mailing_lists.create!(kind: "group", contractor: contract.contractor, name: contract.contractor.name,
-                                                shared_with_contractor: true)
+             MailingList.create!(organization: organization, kind: "group", contractor: contract.contractor, name: contract.contractor.name,
+                                 shared_with_contractor: true)
       list.update_columns(shared_with_contractor: true) unless list.shared_with_contractor
       list.update_columns(box_notified_at: Time.current) if list.box_notified_at.nil? && box_showing?(list, contract)
       list

@@ -2186,7 +2186,6 @@ Rails.application.routes.draw do
     # Newsletters (Tim, 2026-12-06: "Call the section Newsletters, not
     # Mailing Lists"): the section's addresses are under /newsletters from
     # its step 3. The route names keep "mailing_list", as the tables do.
-    patch  "/newsletters/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
     patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
     get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
     post   "/newsletters",                                  to: "mailing_lists#create"
@@ -2194,6 +2193,7 @@ Rails.application.routes.draw do
     get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
     patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
     patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    patch  "/newsletters/settings/contractors/:id",         to: "mailing_list_settings#update_contractor_box", as: "mailing_list_settings_contractor"
     patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
     post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
     # Growing the list (newsletters plan, step 8): the sign-up page, the
@@ -2207,6 +2207,32 @@ Rails.application.routes.draw do
     post   "/newsletters/welcome/images",                   to: "welcome_emails#image",           as: "welcome_email_images"
     post   "/newsletters/welcome/test",                     to: "welcome_emails#test",            as: "welcome_email_test"
     post   "/newsletters/suggestions/dismiss",              to: "newsletter_suggestions#dismiss", as: "newsletter_suggestion_dismiss"
+    # The redesign (Tim, 2026-12-07, "Build them all"): the section's own
+    # pages. Home is /newsletters; these are its sub-pages.
+    get    "/newsletters/followers",                        to: "followers#index",                as: "newsletter_followers"
+    get    "/newsletters/credits",                          to: "email_packs#index",              as: "email_credits"
+    get    "/newsletters/templates",                        to: "newsletter_templates#index",     as: "newsletter_templates"
+    get    "/newsletters/templates/look",                   to: "newsletter_templates#look",      as: "newsletter_look"
+    # Templates and Your look (the redesign's pages 22 to 24). The look saves
+    # by itself; a starter is named by its key, an organization's own
+    # template by its number. Above /newsletters/templates/:id.
+    patch  "/newsletters/templates/look",                   to: "newsletter_templates#update_look"
+    get    "/newsletters/templates/look/preview",           to: "newsletter_templates#look_preview", as: "newsletter_look_preview"
+    post   "/newsletters/templates",                        to: "newsletter_templates#create"
+    post   "/newsletters/templates/starters/:key/use",      to: "newsletter_templates#use_starter",  as: "use_newsletter_starter"
+    post   "/newsletters/templates/starters/:key/copy",     to: "newsletter_templates#copy_starter", as: "copy_newsletter_starter"
+    get    "/newsletters/templates/:id",                    to: "newsletter_templates#show",      as: "newsletter_template", constraints: { id: /\d+/ }
+    patch  "/newsletters/templates/:id",                    to: "newsletter_templates#update",    constraints: { id: /\d+/ }
+    delete "/newsletters/templates/:id",                    to: "newsletter_templates#destroy",   constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/preview",            to: "newsletter_templates#preview",   as: "newsletter_template_preview", constraints: { id: /\d+/ }
+    # A template in the builder an email is written in.
+    get    "/newsletters/templates/:id/edit",               to: "newsletter_templates#edit",      as: "edit_newsletter_template", constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/canvas",             to: "newsletter_templates#canvas",    as: "newsletter_template_canvas", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/images",             to: "newsletter_templates#image",     as: "newsletter_template_images", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/use",                to: "newsletter_templates#use",       as: "use_newsletter_template", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/copy",               to: "newsletter_templates#copy",      as: "copy_newsletter_template", constraints: { id: /\d+/ }
+    # "Save as a template", for any of the organization's emails.
+    post   "/newsletters/emails/:id/template",              to: "newsletter_templates#save_email", as: "follower_email_template"
     # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
     # the Producer plan.
     post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
@@ -2215,14 +2241,21 @@ Rails.application.routes.draw do
     delete "/newsletters/buy/card",                           to: "email_packs#remove_card",        as: "email_pack_card"
     get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
     get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
-    post   "/newsletters/segments",                         to: "segments#create",                as: "segments"
+    post   "/newsletters/segments/count",                   to: "segments#count"
+    get    "/newsletters/segments/dates",                   to: "segments#dates",                 as: "segments_dates"
+    post   "/newsletters/segments/starters",                to: "segments#starters",              as: "segments_starters"
+    get    "/newsletters/segments",                         to: "segments#index",                 as: "segments"
+    post   "/newsletters/segments",                         to: "segments#create"
+    get    "/newsletters/segments/:id/edit",                to: "segments#edit",                  as: "edit_segment"
+    post   "/newsletters/segments/:id/duplicate",           to: "segments#duplicate",             as: "duplicate_segment"
     get    "/newsletters/segments/:id",                     to: "segments#show",                  as: "segment"
     patch  "/newsletters/segments/:id",                     to: "segments#update"
     delete "/newsletters/segments/:id",                     to: "segments#destroy"
     # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
     # link ahead of a click, so a GET that saved one left "Untitled" drafts
     # nobody had started. The old address goes back to Newsletters.
-    post   "/newsletters/emails",                           to: "follower_emails#create",         as: "follower_emails"
+    get    "/newsletters/emails",                           to: "follower_emails#index",          as: "follower_emails"
+    post   "/newsletters/emails",                           to: "follower_emails#create"
     get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters/emails/start")
     get    "/newsletters/emails/start",                     to: "follower_emails#start",          as: "follower_email_start"
     get    "/newsletters/emails/compare",                   to: "follower_emails#compare",        as: "follower_emails_compare"
@@ -2231,11 +2264,20 @@ Rails.application.routes.draw do
     patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
     delete "/newsletters/emails/:id",                       to: "follower_emails#destroy"
     get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
+    # The editor's own pieces: the email to write on, the preview window,
+    # who gets it (saved as it is chosen), a follower to add or leave out,
+    # and why one person is or isn't getting it.
+    get    "/newsletters/emails/:id/canvas",                to: "follower_emails#canvas",         as: "follower_email_canvas"
+    get    "/newsletters/emails/:id/preview-window",        to: "follower_emails#preview_window", as: "follower_email_preview_window"
+    patch  "/newsletters/emails/:id/audience",              to: "follower_emails#audience",       as: "follower_email_audience"
+    get    "/newsletters/emails/:id/people",                to: "follower_emails#people",         as: "follower_email_people"
+    get    "/newsletters/emails/:id/why",                   to: "follower_emails#why",            as: "follower_email_why"
     post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
     post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
     post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"
     post   "/newsletters/emails/:id/images",                to: "follower_emails#image",          as: "follower_email_images"
     get    "/newsletters/emails/:id/check",                 to: "follower_emails#check",          as: "follower_email_check"
+    delete "/newsletters/emails/:id/blocks/:block_id",      to: "follower_emails#take_out",       as: "follower_email_take_out"
     post   "/newsletters/emails/:id/unschedule",            to: "follower_emails#unschedule",     as: "follower_email_unschedule"
     post   "/newsletters/emails/:id/resend",                to: "follower_emails#resend",         as: "follower_email_resend"
     get    "/newsletters/emails/:id/recipients",            to: "follower_emails#recipients",     as: "follower_email_recipients"

@@ -62,7 +62,7 @@ RSpec.describe "Emails for Newsletters" do
       draft = email!
 
       expect(allowance.blocks_needed(1_240)).to eq(1)
-      expect { FollowerEmailSender.send!(draft, owner) }.to raise_error(FollowerEmailSender::Error, /Add 1,000 more for \$5/)
+      expect { FollowerEmailSender.send!(draft, owner) }.to raise_error(FollowerEmailSender::Error, /you have 500 email credits left this month\. Buy 1,000 more for \$5/)
       expect { FollowerEmailSender.send!(draft, owner, buy_blocks: 2) }.to raise_error(FollowerEmailSender::Error)
       expect(organization.follower_email_blocks).to be_empty
     end
@@ -80,7 +80,7 @@ RSpec.describe "Emails for Newsletters" do
 
       now = FollowerEmailAllowance.new(organization)
       expect(now).to have_attributes(used: 500, free_left: 0, paid_left: 260, left: 260)
-      expect(now.left_words).to eq("0 left this month and 260 more that you've paid for")
+      expect(now.left_words).to eq("0 email credits left this month and 260 more that you bought")
 
       # Next month the 500 come back, and the 260 paid for are still there.
       travel_to(1.month.from_now.beginning_of_month + 2.days) do
@@ -134,7 +134,7 @@ RSpec.describe "Emails for Newsletters" do
 
     it "includes the first 250 emails, once" do
       expect(allowance).to have_attributes(included: 250, free_left: 250, left: 250, price_cents: 1_000)
-      expect(allowance.left_words).to eq("250 emails left")
+      expect(allowance.left_words).to eq("250 email credits")
       expect(allowance.by_card?).to be(true)
 
       followers!(142)
@@ -182,7 +182,7 @@ RSpec.describe "Emails for Newsletters" do
       allow(Stripe::PaymentIntent).to receive(:create).and_raise(Stripe::CardError.new("Your card was declined.", nil))
 
       expect { FollowerEmailSender.send!(draft, owner, buy_blocks: 1, purchase_token: "abc") }
-        .to raise_error(FollowerEmailSender::Error, "The card was declined. Nothing was charged, and no emails were added. The email wasn't sent.")
+        .to raise_error(FollowerEmailSender::Error, "The card was declined. Nothing was charged, and no email credits were added. The email wasn't sent.")
       expect(draft.reload).to be_draft
       expect(organization.follower_email_blocks).to be_empty
       expect(draft.follower_email_deliveries).to be_empty
@@ -222,7 +222,7 @@ RSpec.describe "Emails for Newsletters" do
       # 50 of the first pack are used; the second is untouched.
       expect(first.reload.untouched?).to be(false)
       expect(second.reload.untouched?).to be(true)
-      expect { EmailPackPurchase.give_back!(first, by: owner) }.to raise_error(EmailPackPurchase::Error, "Some of this pack is used, so it can't be given back.")
+      expect { EmailPackPurchase.give_back!(first, by: owner) }.to raise_error(EmailPackPurchase::Error, "Some of these email credits are used, so the purchase can't be given back.")
 
       expect(Stripe::Refund).to receive(:create).with({ payment_intent: "pi_two" }, { idempotency_key: "email-pack-refund-#{second.id}" })
                                                 .and_return(Stripe::Refund.construct_from(id: "re_two"))
@@ -231,7 +231,7 @@ RSpec.describe "Emails for Newsletters" do
       expect(second).to be_refunded
       expect(FollowerEmailAllowance.new(organization).paid_left).to eq(950)
       expect(CocoScoutLedgerEntry.where(entry_type: "newsletter_emails").sum(:amount_cents)).to eq(1_000)
-      expect { EmailPackPurchase.give_back!(second, by: owner) }.to raise_error(EmailPackPurchase::Error, "This pack was already given back.")
+      expect { EmailPackPurchase.give_back!(second, by: owner) }.to raise_error(EmailPackPurchase::Error, "This purchase was already given back.")
     end
 
     it "mentions Pro only to an organization that keeps buying" do

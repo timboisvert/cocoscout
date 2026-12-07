@@ -18,7 +18,7 @@
 %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "How your list is growing" %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: "How your list is growing" %>
 
   <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-growth>
     <%= render "shared/section_heading", title: "New followers each month", intro: "#{number_with_delimiter(@growth.total)} following you now, and #{number_with_delimiter(@growth.joined)} of them joined in the last twelve months" %>
@@ -98,7 +98,7 @@
     <%= render "shared/section_heading", title: "Haven't opened in six months", intro: "Sent at least #{FollowerGrowth::QUIET_EMAILS} emails since #{FollowerGrowth::QUIET_AFTER.ago.strftime('%B %-d')}, and opened none" %>
     <% if @quiet.any? %>
       <p class="px-6 py-3 text-sm text-gray-700 border-b border-gray-100">
-        <%= pluralize(number_with_delimiter(@quiet_total), "follower") %>. Opens are approximate, so some of them read your emails with pictures switched off. When you write an email, "Leave out" has a box for them, which saves the emails they would have used.
+        <%= pluralize(number_with_delimiter(@quiet_total), "follower") %>. Opens are approximate, so some of them read your emails with pictures switched off. When you write an email, "Leave out" has a box for them, which saves the email credits they would have used.
       </p>
       <div class="divide-y divide-gray-100">
         <% @quiet.each do |follower| %>

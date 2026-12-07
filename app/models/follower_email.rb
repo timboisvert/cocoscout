@@ -37,6 +37,8 @@ class FollowerEmail < ApplicationRecord
   validates :kind, inclusion: { in: KINDS }
   validates :organization, presence: true, unless: :scouting_report?
 
+  before_save :note_shows_sold_out_when_added, if: -> { organization_id && will_save_change_to_blocks? && blocks.is_a?(Array) }
+
   scope :newsletters, -> { where(kind: "newsletter") }
   scope :scouting_reports, -> { where(kind: "scouting_report") }
   scope :drafts, -> { newsletters.where(status: "draft").order(updated_at: :desc) }
@@ -54,8 +56,13 @@ class FollowerEmail < ApplicationRecord
   def list_ids = Array(targets["list_ids"]).map(&:to_i).uniq
   def segment_ids = Array(targets["segment_ids"]).map(&:to_i).uniq
 
+  # The lists it names. An email still to go can only name the
+  # organization's own lists; one that already went keeps the name of a
+  # contractor's box it was sent to, from before those became the
+  # contractor's own (Tim, 2026-12-07).
   def lists
-    organization.mailing_lists.where(id: list_ids)
+    scope = MailingList.where(organization_id: organization_id, id: list_ids)
+    %w[sending sent].include?(status) ? scope : scope.own
   end
 
   def segments
@@ -89,5 +96,26 @@ class FollowerEmail < ApplicationRecord
 
   def counts
     @counts ||= follower_email_deliveries.group(:status).count
+  end
+
+  private
+
+  # An "A show" block remembers whether its date was already sold out when
+  # it was put in, so the check before sending says a date "sold out since
+  # you added it" only when that is true (FollowerEmailCheck).
+  def note_shows_sold_out_when_added
+    before = Array(blocks_was).select { |block| block.is_a?(Hash) }.index_by { |block| [ block["id"], block["show_id"].to_i ] }
+    self.blocks = blocks.map do |block|
+      next block unless block.is_a?(Hash) && block["type"] == "show" && block["show_id"].present?
+
+      was = before[[ block["id"], block["show_id"].to_i ]]
+      sold_out = was ? was["sold_out_when_added"] : sold_out_now?(block["show_id"])
+      sold_out ? block.merge("sold_out_when_added" => true) : block.except("sold_out_when_added")
+    end
+  end
+
+  def sold_out_now?(show_id)
+    show = Show.joins(:production).find_by(id: show_id, productions: { organization_id: organization_id })
+    show.present? && EmailShowFacts.for(show, organization, cached: true).sold_out?
   end
 end

@@ -49,7 +49,7 @@ RSpec.describe NewsletterSuggestions do
     expect(row).to have_attributes(key: "slow-#{show.id}", start: "last_chance", show_id: show.id)
     expect(row.headline).to eq("Laugh-Along, Live! on #{show.date_and_time.strftime('%A, %B %-d')} has plenty of seats left")
     expect(row.line).to eq("It is 6 days away, and 31 of its 80 seats are taken.")
-    expect(row.cost_line).to eq("It would go to 3 people and use 3 of your included emails.")
+    expect(row.cost_line).to eq("It would go to 3 people and use 3 of your included email credits.")
 
     sell(show, 1) # 32 of 80 is 40%
     expect(rows).to be_empty
@@ -130,10 +130,10 @@ RSpec.describe NewsletterSuggestions do
     500.times.each_slice(250) do |slice|
       FollowerEmailDelivery.insert_all(slice.map { |n| { follower_email_id: sent.id, email: "p#{n}@example.com", status: "sent", sent_at: 1.hour.ago, created_at: Time.current, updated_at: Time.current } })
     end
-    expect(rows.sole.cost_line).to eq("It would go to 3 people. You have 0 emails left, so sending it would take 1 more pack of 1,000 emails, $5.00.")
+    expect(rows.sole.cost_line).to eq("It would go to 3 people. You have 0 email credits, so sending it would take 1,000 more, $5.00.")
 
     org.follower_email_blocks.create!(bought_by: owner, paid_by: "bill", emails: 1_000, price_cents: 500)
-    expect(rows.sole.cost_line).to eq("It would go to 3 people and cost $0.02, from the emails you have paid for.")
+    expect(rows.sole.cost_line).to eq("It would go to 3 people and cost $0.02, from the email credits you bought.")
   end
 
   it "counts a date sold by another organization under a contract only when it is sold on CocoScout" do

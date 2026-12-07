@@ -50,6 +50,11 @@ development:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Newsletters: each segment's daily record, who joined and who left since
+  # the day before (SegmentRecord).
+  segment_daily_record:
+    class: SegmentDailyRecordJob
+    schedule: every day at 3:40am
   stripe_balance_import:
     class: StripeBalanceImportJob
     schedule: every hour at minute 20
@@ -200,6 +205,11 @@ production:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Newsletters: each segment's daily record, who joined and who left since
+  # the day before (SegmentRecord).
+  segment_daily_record:
+    class: SegmentDailyRecordJob
+    schedule: every day at 3:40am
   stripe_balance_import:
     class: StripeBalanceImportJob
     schedule: every hour at minute 20

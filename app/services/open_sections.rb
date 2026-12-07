@@ -191,9 +191,10 @@ class OpenSections
     when :mailing_lists
       # Followers a shared list brought (SharedFollowers.sync!), or who
       # followed from the ticket page a contract gave it (TicketPageFollow),
-      # aren't its own doing in this section: an email, a segment, a list it
-      # made, or a follower from anywhere else is.
-      organization.follower_emails.exists? || organization.segments.exists? ||
+      # aren't its own doing in this section: an email, a segment or a list
+      # it made, or a follower from anywhere else is. The starter segments
+      # every organization is given (SegmentStarters) aren't either.
+      organization.follower_emails.exists? || organization.segments.yours.exists? ||
         organization.mailing_lists.where(kind: "group", source_list_id: nil).exists? ||
         FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }).where.not(kind: %w[shared page]).exists?
     when :money

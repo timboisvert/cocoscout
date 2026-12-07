@@ -83,7 +83,8 @@ module Manage
       "manage/signup_pages" => :mailing_lists,
       "manage/follower_uploads" => :mailing_lists,
       "manage/welcome_emails" => :mailing_lists,
-      "manage/newsletter_suggestions" => :mailing_lists
+      "manage/newsletter_suggestions" => :mailing_lists,
+      "manage/newsletter_templates" => :mailing_lists
     }.freeze
 
     # Pro modules are for the organization's owners and managers (Tim,
@@ -96,7 +97,7 @@ module Manage
     # What every Pro plan includes, shown as reinforcement on each upgrade screen.
     # What Pro changes about Newsletters: only the price (Tim, 2026-12-06).
     def self.newsletters_on_pro
-      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} emails, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included"
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} email credits, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included"
     end
 
     PRO_INCLUDES = [
@@ -105,7 +106,7 @@ module Manage
       "Books: all your money in one place, bills, invoices, and statements for your accountant",
       "Ticketing: your own box office, 50¢ per paid ticket",
       "Staffing and Casting Tables",
-      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} emails, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included",
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} email credits, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included",
       "Company-wide Reports",
       "Everything in Producer, with no monthly limits"
     ].freeze
@@ -342,7 +343,7 @@ module Manage
 
       case feature
       when :ticketing then manage_sold_elsewhere_path
-      when :mailing_lists then manage_shared_followers_path
+      when :mailing_lists then manage_newsletter_followers_path
       when :contracts then manage_contracts_with_you_path
       when :money then manage_contract_income_path
       end

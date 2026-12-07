@@ -42,7 +42,7 @@
       <% if @run.shared && (follow_line = ContractMailingLists.course_follow_words(offering)) %>
         <p class="px-4 py-3 text-sm text-gray-700 border-t border-gray-100" data-course-follows>
           <%= follow_line %>
-          <% if Current.user.superadmin? || Current.organization.manageable_by?(Current.user) %><%= link_to "See your followers", manage_shared_followers_path, class: "text-pink-600 hover:text-pink-700 underline" %><% end %>
+          <% if Current.user.superadmin? || Current.organization.manageable_by?(Current.user) %><%= link_to "See your followers", manage_newsletter_followers_path, class: "text-pink-600 hover:text-pink-700 underline" %><% end %>
         </p>
       <% end %>
     </section>

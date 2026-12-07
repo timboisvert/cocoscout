@@ -1,6 +1,6 @@
 <%# Superadmin → Finances → Email (Superadmin::EmailVolumeController): this
     month's mail against the Mailgun plan, where it's heading, follower mail
-    against its ceiling, the blocks of extra follower emails bought, and the
+    against its ceiling, the email credits organizations bought, and the
     plan's size. From the controller: @volume (MailVolume), @months,
     @blocks, @blocks_this_month, @holding. %>
 <% content_for :title, "Finances · Email" %>
@@ -60,18 +60,18 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4" data-mail-paid>
       <div class="text-xs text-gray-500 uppercase tracking-wider">Paid for, not sent yet</div>
       <div class="text-xl font-semibold text-gray-900 mt-1 tabular-nums"><%= number.call(v.paid_unused) %></div>
-      <div class="text-xs text-gray-600 mt-0.5">Emails for Newsletters organizations bought and still hold. They can send them in any month.</div>
+      <div class="text-xs text-gray-600 mt-0.5">Email credits organizations bought and still hold. They can use them in any month.</div>
     </div>
   </div>
 
   <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
     <div class="lg:col-span-2 bg-white border border-gray-200 rounded-lg overflow-hidden" data-blocks>
-      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Emails for Newsletters bought",
-            intro: "#{pluralize(@blocks_this_month.count, 'pack')} this month, #{number_to_currency(@blocks_this_month.sum(:price_cents) / 100.0)}. 1,000 emails are $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} on Pro, on the next bill, and $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} on Producer, by card. A pack can be given back while none of it is used." %>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Email credits bought",
+            intro: "#{pluralize(@blocks_this_month.count, 'purchase')} this month, #{number_to_currency(@blocks_this_month.sum(:price_cents) / 100.0)}. 1,000 email credits are $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} on Pro, on the next bill, and $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} on Producer, by card. A purchase can be given back while none of its email credits are used." %>
       <% if @blocks.any? %>
         <table class="min-w-full text-sm">
           <thead class="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-            <tr><th class="px-4 py-2">Organization</th><th class="px-4 py-2">Bought</th><th class="px-4 py-2">By</th><th class="px-4 py-2 text-right">Emails</th><th class="px-4 py-2 text-right">Price</th><th class="px-4 py-2">Paid</th><th class="px-4 py-2"></th></tr>
+            <tr><th class="px-4 py-2">Organization</th><th class="px-4 py-2">Bought</th><th class="px-4 py-2">By</th><th class="px-4 py-2 text-right">Email credits</th><th class="px-4 py-2 text-right">Price</th><th class="px-4 py-2">Paid</th><th class="px-4 py-2"></th></tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             <% @blocks.each do |block| %>
@@ -95,12 +95,12 @@
           </tbody>
         </table>
       <% else %>
-        <p class="px-4 py-6 text-sm text-gray-600">Nobody has bought emails yet.</p>
+        <p class="px-4 py-6 text-sm text-gray-600">Nobody has bought email credits yet.</p>
       <% end %>
       <% @blocks.each do |block| %>
         <% next if block.refunded? || !block.untouched? %>
-        <%= render "shared/confirm_modal", id: "give-back-#{block.id}", title: "Give this pack back?",
-              message: "#{ERB::Util.html_escape(block.organization.name)} loses these #{number.call(block.emails)} emails. #{block.card? ? "#{number_to_currency(block.price_cents / 100.0)} goes back to the card that paid." : "The #{number_to_currency(block.price_cents / 100.0)} leaves its next bill."}",
+        <%= render "shared/confirm_modal", id: "give-back-#{block.id}", title: "Give this purchase back?",
+              message: "#{ERB::Util.html_escape(block.organization.name)} loses these #{number.call(block.emails)} email credits. #{block.card? ? "#{number_to_currency(block.price_cents / 100.0)} goes back to the card that paid." : "The #{number_to_currency(block.price_cents / 100.0)} leaves its next bill."}",
               confirm_text: "Give it back", url: finances_email_pack_give_back_path(block), method: :post %>
       <% end %>
     </div>
@@ -108,7 +108,7 @@
     <div class="space-y-5">
       <% if @holding.any? %>
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-holding>
-          <%= render "shared/section_heading", padding: "px-4 py-3", title: "Who still holds paid emails" %>
+          <%= render "shared/section_heading", padding: "px-4 py-3", title: "Who still holds email credits they bought" %>
           <ul class="divide-y divide-gray-100 text-sm">
             <% @holding.each do |name, left| %>
               <li class="flex items-center justify-between gap-3 px-4 py-2"><span class="text-gray-900"><%= name %></span><span class="tabular-nums text-gray-700"><%= number.call(left) %></span></li>

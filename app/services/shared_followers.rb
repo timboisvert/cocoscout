@@ -1,21 +1,20 @@
 # frozen_string_literal: true
 
-# Followers through the contract (Tim, 2026-11-17). An organization keeps a
-# mailing list for a contractor's shows (MailingList#contractor); its box is
-# on the checkout of every production under a live contract with them, and
-# the list is shared with everyone on those contracts: the contractor and
-# the people added to the contract. Everyone on the list is shared, however
-# they came to be on it (Tim: "if it's on that list, it got on there for a
-# reason").
+# Followers through the contract (Tim, 2026-11-17; turned around 2026-12-07:
+# "It's not really our list, it's their list"). An organization that sells a
+# contractor's tickets offers the contractor's mailing list at its checkout
+# (a box, MailingList#contractor). The people who tick it follow the
+# contractor, not the seller: the seller's side keeps only the box (its
+# words, both switches, and a count), never a list of people.
 #
-# Where they see it follows one rule:
+# Where the contractor's side has them follows one rule:
+#   - a contract connected to an organization they run: they are that
+#     organization's own followers, on its main list (sync!), with where
+#     they joined recorded. It emails them from its own email credits.
 #   - a contract that isn't connected to an organization of their own, or
 #     is connected to one they don't run: on My, in My Followers. They look
-#     and search. Nothing is sent from there.
-#   - a contract connected to an organization they run: in that
-#     organization, on its Newsletters page. On every plan the followers
-#     are also kept as the organization's own, on a list of its own
-#     (sync!); on Pro it emails them from its own allowance.
+#     and search. Nothing is sent from there. The box keeps them until an
+#     organization is connected, and the first sync brings them all.
 #
 # These followers are for use on CocoScout (Tim, 2026-12-06: "No more
 # downloading the mailing list for contractors. It's only for use on
@@ -101,12 +100,12 @@ class SharedFollowers
   end
 
   def self.count(list)
-    list.followers.emailable.count
+    box_memberships(list).count
   end
 
   # How many joined a list in the last 30 days and are still following.
   def self.joined_lately(list)
-    list.mailing_list_memberships.where(created_at: 30.days.ago..).joins(:follower).merge(Follower.emailable).count
+    box_memberships(list).where(mailing_list_memberships: { created_at: 30.days.ago.. }).count
   end
 
   # Everyone on a list who is still following, newest first, with when they
@@ -125,8 +124,7 @@ class SharedFollowers
   end
 
   def self.memberships(list, q: nil, limit: nil)
-    scope = list.mailing_list_memberships.joins(:follower).merge(Follower.emailable)
-                .includes(follower: { follower_sources: %i[production show] }).order(created_at: :desc)
+    scope = box_memberships(list).includes(follower: { follower_sources: %i[production show] }).order(created_at: :desc)
     if q.present?
       needle = "%#{Follower.sanitize_sql_like(q.to_s.strip)}%"
       scope = scope.where("followers.name ILIKE :q", q: needle)
@@ -201,47 +199,67 @@ class SharedFollowers
             .max_by(&:occurred_at)
   end
 
-  # ---- A Pro organization's own copy ----------------------------------
+  # ---- The contractor's own list ----------------------------------------
 
-  # The organization's own list for a shared one, made the first time.
-  def self.received_list!(organization, list)
-    organization.mailing_lists.find_by(source_list_id: list.id) ||
-      organization.mailing_lists.create!(kind: "group", source_list: list, name: "From #{list.organization.name}")
+  # Who a box has brought: everyone who ticked it and is still following,
+  # and never bounced or complained anywhere.
+  def self.box_memberships(list)
+    list.mailing_list_memberships.joins(:follower).merge(Follower.emailable)
   end
 
-  # Brings an organization's copies up to date, on every plan (Tim,
-  # 2026-12-06: the followers are the contractor's, whatever it pays):
-  # everyone still following each list shared with it becomes its own
-  # follower, on its own list for that source. Someone who unsubscribed
-  # from this organization, or bounced, is never re-added; someone it
-  # already had is only put on the list. Nobody is ever taken off: once
-  # they're its followers, they stay until they say otherwise. Safe to run
-  # again. Returns how many it added.
+  # The list a shared one used to be copied onto, before the contractor's
+  # followers went straight onto its main list (NewslettersListsMove folds
+  # these in). Kept so an email already sent to one keeps its report.
+  def self.received_list(organization, list)
+    MailingList.where(organization_id: organization.id, source_list_id: list.id).first
+  end
+
+  # Feeds an organization its own followers, on every plan (Tim,
+  # 2026-12-07: "it's their list, it should be their list on their
+  # account... we should be feeding it"): everyone who ticked its box at a
+  # seller's checkout becomes its own follower, on its main list, with
+  # where they joined recorded (a "shared" source that names the seller's
+  # box). Someone who unsubscribed from this organization, or bounced, is
+  # never re-added; someone it already had is only put on the list. A box
+  # brings each person once: someone the organization later takes off its
+  # list is not put back. Safe to run again. Returns how many it added.
   def self.sync!(organization)
     return 0 unless organization
 
     added = 0
-    lists_for_organization(organization).each do |list|
-      target = received_list!(organization, list)
-      target.update!(archived_at: nil) if target.archived?
-      have = target.followers.pluck(:email).to_set
-      productions = production_ids(list)
-      list.mailing_list_memberships.joins(:follower).merge(Follower.emailable).includes(:follower).find_each do |membership|
+    main = nil
+    lists_for_organization(organization).each do |box|
+      main ||= MailingList.main_for!(organization)
+      from = [ box.id, received_list(organization, box)&.id ].compact
+      had = organization.followers.where(id: FollowerSource.where(kind: "shared", mailing_list_id: from).select(:follower_id)).pluck(:email).to_set
+      productions = production_ids(box)
+      box_memberships(box).includes(follower: :follower_sources).find_each do |membership|
         source = membership.follower
-        next if have.include?(source.email)
+        next if had.include?(source.email)
 
         Follower.transaction do
           mine = Follower.for!(organization, source.email, name: source.name)
           next unless mine.subscribed?
 
-          target.mailing_list_memberships.find_or_create_by!(follower: mine)
-          mine.follower_sources.create!(kind: "shared", mailing_list: target, occurred_at: membership.created_at,
-                                        production_id: own_production_id(organization, list, ticket_source(source, productions)))
+          # The source first: it is what keeps this follower's address hidden
+          # and off the organization's own servers (Follower#through_others_only?).
+          mine.follower_sources.create!(kind: "shared", mailing_list: box, occurred_at: membership.created_at,
+                                        production_id: own_production_id(organization, box, ticket_source(source, productions)))
+          main.mailing_list_memberships.find_or_create_by!(follower: mine)
           added += 1
         end
       end
     end
     added
+  end
+
+  # An organization's followers who joined at one seller's box, and can be
+  # written to. `since` keeps the ones who ticked the box from then on.
+  def self.joined_through(organization, box, since: nil)
+    from = [ box.id, received_list(organization, box)&.id ].compact
+    sources = FollowerSource.where(kind: "shared", mailing_list_id: from)
+    sources = sources.where(occurred_at: since..) if since
+    organization.followers.emailable.where(id: sources.select(:follower_id))
   end
 
   # The organization's own production for a ticket sale at the seller's:

@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
+  <%# Your look (EmailLook): the page behind the email, where the top sits, and
+      headings in lettering of their own. An organization that has chosen
+      none of them gets the email as it has always been drawn. %>
+  <% page_color = @organization ? @organization.email_page : EmailLook::EMAIL_PAGE_DEFAULT %>
+  <% heading_font = @organization&.email_heading_font_stack %>
+  <% top_align = @organization ? @organization.email_header_alignment : "center" %>
   <style>
-    body { font-family: <%= raw @font_stack %>; line-height: 1.6; color: #111827; margin: 0; padding: 0; background-color: #f5f5f5; }
+    body { font-family: <%= raw @font_stack %>; line-height: 1.6; color: #111827; margin: 0; padding: 0; background-color: <%= page_color %>; }
     .wrap { max-width: 600px; margin: 0 auto; }
     .card { background-color: #ffffff; margin: 24px 16px; border-radius: 10px; overflow: hidden; }
     .words { padding: 8px 28px 4px; font-size: 15px; }
@@ -19,6 +25,22 @@
     @media only screen and (max-width: 600px) {
       .card { margin: 12px 8px !important; }
       .words { padding: 6px 18px 2px !important; }
+    }
+    <% if heading_font %>
+      h1, h2, h3, .top-name { font-family: <%= raw heading_font %>; }
+    <% end %>
+    <% if @blocks.respond_to?(:any?) && @blocks.any? { |block| block[:layout].present? } %>
+      /* A lineup drawn two or three across stacks on a phone. */
+      @media only screen and (max-width: 480px) {
+        .lineup-cell { display: block !important; width: 100% !important; box-sizing: border-box; }
+      }
+    <% end %>
+    @media only screen and (max-width: 480px) {
+      /* A show's poster beside its words: on a phone, above them. */
+      td.beside-poster, td.beside-words { display: block !important; width: auto !important; }
+      td.beside-poster { padding: 16px 16px 0 !important; }
+      td.beside-poster img { width: 200px !important; margin: 0 auto !important; }
+      td.beside-words { padding: 12px 16px 16px !important; }
     }
     <% if @dark %>
       /* The composer's dark preview: roughly what a mail app in dark mode
@@ -51,13 +73,19 @@
         <%# A wide banner across the top. %>
         <img src="<%= rails_representation_url(@organization.email_banner.variant(resize_to_limit: [ 1200, 600 ]), **default_url_options) %>" alt="<%= @organization.name %>" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0" />
         <div style="height:3px;background-color:<%= @accent %>"></div>
+      <% elsif @organization.email_header == "name" %>
+        <%# The organization's name in type, in its color. %>
+        <div style="padding:26px 28px 12px;text-align:<%= top_align %>">
+          <div class="top-name" style="font-size:26px;line-height:1.2;font-weight:800;color:<%= @accent %>"><%= @organization.name %></div>
+        </div>
+        <div style="height:3px;background-color:<%= @accent %>;margin:0 28px"></div>
       <% else %>
         <%# The organization's logo, else its two letters, on its color. %>
-        <div style="padding:24px 28px 12px;text-align:center">
+        <div style="padding:24px 28px 12px;text-align:<%= top_align %>">
           <% if @organization.logo.attached? && @organization.logo.variable? %>
             <img src="<%= rails_representation_url(@organization.logo.variant(resize_to_limit: [ 192, 192 ]), **default_url_options) %>" alt="<%= @organization.name %>" width="64" style="width:64px;height:auto;border-radius:10px" />
           <% else %>
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="<%= top_align %>"><tr>
               <td width="56" height="56" align="center" valign="middle" style="width:56px;height:56px;border-radius:10px;background-color:<%= @accent %>;color:#ffffff;font-weight:800;font-size:17px;font-family:Arial,sans-serif"><%= @organization.initials %></td>
             </tr></table>
           <% end %>
@@ -68,10 +96,10 @@
       <div class="foot">
         <% if @organization %>
           <% if @organization.email_footer_line.present? %><div><%= @organization.email_footer_line %></div><% end %>
-          <% links = [ ([ "Website", @organization.email_website_url ] if @organization.email_website_url.present?),
-                       ([ "Instagram", "https://instagram.com/#{@organization.email_instagram.to_s.delete('@')}" ] if @organization.email_instagram.present?) ].compact %>
+          <%# The foot's two switches (Your look): the website and social links, and the ticket page. %>
+          <% links = @organization.email_foot_links %>
           <% if links.any? %><div><%= safe_join(links.map { |label, url| link_to(label, url, style: "color:#{@accent}") }, " · ") %></div><% end %>
-          <% if @ticket_page %><div>Every date, with tickets: <a href="<%= @ticket_page.last %>" style="color:<%= @accent %>"><%= @ticket_page.first %></a></div><% end %>
+          <% if @ticket_page && @organization.email_footer_tickets %><div>Every date, with tickets: <a href="<%= @ticket_page.last %>" style="color:<%= @accent %>"><%= @ticket_page.first %></a></div><% end %>
           <div><%= raw @footer_words %></div>
           <% if @organization.email_postal_address.present? %><div><%= @organization.email_postal_address %></div><% end %>
           <div>

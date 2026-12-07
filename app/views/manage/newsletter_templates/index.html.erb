@@ -1,0 +1,90 @@
+<% content_for :title, "Templates" %>
+<%
+  organization = @organization
+  top_words = { "banner" => "your banner", "name" => "your name", "logo" => "your logo" }.fetch(organization.email_header)
+  all_count = @own.size + @starters.size
+%>
+
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu",
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ],
+        text: "Templates",
+        links: [
+          { text: "New template", path: "#", data: { controller: "modal", action: "click->modal#open", modal_id: "new-template-modal" } }
+        ] %>
+  <%= render "manage/mailing_lists/sections", active: "templates" %>
+
+  <%# The look every email wears, with a small true picture of it. %>
+  <section class="bg-white rounded-lg border border-gray-200 p-5 flex flex-col sm:flex-row sm:items-center gap-5 mb-6" data-your-look>
+    <%= render "manage/newsletter_templates/look_swatch", organization: organization %>
+    <div class="min-w-0 flex-1">
+      <h2 class="text-lg font-semibold text-gray-900">Your look</h2>
+      <p class="text-sm text-gray-600 mt-1">Every email wears it: <%= top_words %> at the top, your color on buttons, your lettering, and the foot.</p>
+      <div class="flex flex-wrap items-center gap-2 mt-3">
+        <span class="w-4 h-4 rounded-full border border-black/10" style="background-color: <%= organization.email_accent %>" title="Buttons and lines"></span>
+        <span class="w-4 h-4 rounded-full border border-gray-300" style="background-color: <%= organization.email_page %>" title="Page"></span>
+        <span class="text-xs text-gray-500"><%= newsletter_look_words(organization) %></span>
+      </div>
+    </div>
+    <div class="flex-shrink-0">
+      <%= render "shared/button", text: "Change your look", variant: "secondary", size: "small", path: manage_newsletter_look_path %>
+    </div>
+  </section>
+
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
+    <div>
+      <h2 class="text-lg font-semibold text-gray-900">Templates</h2>
+      <p class="text-sm text-gray-600 mt-0.5">A template is a layout you start an email from: your own, and the starters that come with CocoScout.</p>
+    </div>
+    <%= render "shared/filters/filter_bar", bare: true, no_container: true, filter_groups: [
+          { filters: [
+            { text: "All #{all_count}", path: manage_newsletter_templates_path, active: @show.nil? },
+            { text: "Yours #{@own.size}", path: manage_newsletter_templates_path(show: "yours"), active: @show == "yours" },
+            { text: "Starters #{@starters.size}", path: manage_newsletter_templates_path(show: "starters"), active: @show == "starters" }
+          ] }
+        ] %>
+  </div>
+
+  <% if @templates.any? %>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" data-templates>
+      <% @templates.each do |template| %>
+        <%= render "manage/newsletter_templates/card", template: template, organization: organization, dates: @dates %>
+      <% end %>
+    </div>
+  <% elsif @show == "yours" %>
+    <div class="bg-white rounded-lg border border-gray-200 px-6 py-10 text-center text-sm text-gray-600">
+      You have no templates of your own. Make a starter yours, or save one of your emails as a template.
+    </div>
+  <% else %>
+    <div class="bg-white rounded-lg border border-gray-200 px-6 py-10 text-center text-sm text-gray-600">
+      Every starter is one of your own templates now.
+    </div>
+  <% end %>
+</div>
+
+<%# The windows sit outside the cards: each has a form of its own. %>
+<% @templates.each do |template| %>
+  <% choices = template.wants ? @dates.fetch(template.wants, []) : [] %>
+  <% if choices.any? %>
+    <%= render "manage/newsletter_templates/use_modal", template: template, choices: choices %>
+  <% end %>
+<% end %>
+
+<%= render "manage/mailing_lists/modal", id: "new-template-modal", title: "New template",
+      body: capture {
+        form_with(url: manage_newsletter_templates_path, method: :post, id: "new-template-form") do |f|
+          concat tag.label("Name", for: "new_template_name", class: "block text-sm font-medium text-gray-700 mb-1.5")
+          concat text_field_tag("name", nil, id: "new_template_name", maxlength: NewsletterTemplate::NAME_MAX, placeholder: "Burlesque nights", class: follower_input_class)
+          concat tag.label("Start it from", for: "new_template_from", class: "block text-sm font-medium text-gray-700 mb-1.5 mt-4")
+          groups = { "A starter" => NewsletterStarters.all(organization).map { |starter| [ starter.name, "starter:#{starter.key}" ] } }
+          groups["One of your emails"] = @emails.map { |email| [ "#{email.subject.to_s.truncate(60)} (#{email.draft? ? 'a draft' : (email.scheduled? ? 'scheduled' : 'sent')})", "email:#{email.id}" ] } if @emails.any?
+          groups["Nothing"] = [ [ "A template with nothing in it yet", "blank" ] ]
+          concat select_tag("from", grouped_options_for_select(groups), id: "new_template_from", class: follower_input_class)
+          concat tag.p("A template made from an email keeps its layout, its words, and its pictures. Its dates are chosen again each time it is used.", class: "text-xs text-gray-500 mt-2")
+        end
+      },
+      footer: capture {
+        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Make the template", variant: "primary", size: "medium", type: :submit, form_id: "new-template-form")
+      } %>

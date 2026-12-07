@@ -33,7 +33,7 @@ RSpec.describe ContractMailingLists do
   end
 
   def list
-    venue.mailing_lists.find_by(contractor: contractor)
+    venue.contractor_boxes.find_by(contractor: contractor)
   end
 
   # The contractor's own organization: a contract that takes effect is
@@ -55,7 +55,6 @@ RSpec.describe ContractMailingLists do
       expect(list).to have_attributes(name: "Thea Example", kind: "group", shared_with_contractor: true, contractor_offers: true)
       boxes = MailingList.for_checkout(production)
       expect(boxes.map(&:box_words)).to eq([ "Send me news from Stars & Garters", "Send me news about upcoming Thea Example shows" ])
-      expect(boxes.last.box_note).to eq("Thea Example and Stars & Garters can both email you.")
     end
 
     it "makes nothing while the contract is a draft" do
@@ -64,10 +63,10 @@ RSpec.describe ContractMailingLists do
     end
 
     it "uses the list the organization already keeps for the contractor, with its words" do
-      kept = venue.mailing_lists.create!(kind: "group", name: "Thea's shows", contractor: contractor, checkout_words: "Send me news about Thea's shows")
+      kept = MailingList.create!(organization: venue, kind: "group", name: "Thea's shows", contractor: contractor, checkout_words: "Send me news about Thea's shows")
       take_effect!(contract!)
 
-      expect(venue.mailing_lists.where(contractor: contractor).to_a).to eq([ kept ])
+      expect(venue.contractor_boxes.where(contractor: contractor).to_a).to eq([ kept ])
       expect(MailingList.for_checkout(production).last.box_words).to eq("Send me news about Thea's shows")
     end
 
@@ -76,7 +75,6 @@ RSpec.describe ContractMailingLists do
       their_organization(contract).update!(name: "The Holly Problem Company")
 
       expect(MailingList.find(list.id).box_words).to eq("Send me news about upcoming The Holly Problem Company shows")
-      expect(MailingList.find(list.id).box_note).to eq("The Holly Problem Company and Stars & Garters can both email you.")
     end
 
     it "makes no list with the switch off, when tickets are sold somewhere else, or when the organization archived its list" do
@@ -88,7 +86,7 @@ RSpec.describe ContractMailingLists do
       expect(list).to be_nil
       expect(described_class.left_alone_because(elsewhere)).to match(/aren't sold on CocoScout/)
 
-      venue.mailing_lists.create!(kind: "group", name: "Thea, before", contractor: contractor, archived_at: 1.day.ago)
+      MailingList.create!(organization: venue, kind: "group", name: "Thea, before", contractor: contractor, archived_at: 1.day.ago)
       archived = take_effect!(contract!)
       expect(venue.mailing_lists.active.where(contractor: contractor)).to be_empty
       expect(described_class.left_alone_because(archived)).to eq("Stars & Garters archived its list for Thea Example.")
@@ -143,6 +141,31 @@ RSpec.describe ContractMailingLists do
     end
   end
 
+  # The switch on the page of boxes in Newsletters settings (Tim, 2026-12-07).
+  describe "the seller's one switch for a contractor" do
+    it "switches every live contract with that contractor, and notifies the contractor's side once, naming the productions" do
+      take_effect!(contract!)
+      other = create(:production, organization: venue, production_type: "third_party", name: "A Second Show")
+      second = create(:contract, :draft, organization: venue, production: other, contractor: contractor,
+                                         contractor_name: contractor.name, contractor_email: contractor.email)
+      take_effect!(answer_tickets(second, "cocoscout", tiers: tiers))
+
+      described_class.set_offered_everywhere!(list, false)
+      expect(Contract.where(contractor: contractor).pluck(:offers_mailing_list)).to eq([ false, false ])
+      expect(MailingList.for_checkout(production) + MailingList.for_checkout(other)).not_to include(list)
+      expect(notices(user, "mailing_list_seller_off").pluck(:title))
+        .to eq([ "Stars & Garters stopped offering your mailing list at its checkout for A Second Show and The Holly Problem. Your followers stay." ])
+
+      # Already off: nothing more is said.
+      described_class.set_offered_everywhere!(list, false)
+      expect(notices(user, "mailing_list_seller_off").count).to eq(1)
+
+      described_class.set_offered_everywhere!(list, true)
+      expect(Contract.where(contractor: contractor).pluck(:offers_mailing_list)).to eq([ true, true ])
+      expect(notices(user, "mailing_list_seller_on").count).to eq(1)
+    end
+  end
+
   describe "telling the contractor's side the box is on" do
     it "notifies the contractor once, on My, when no organization is connected" do
       # Someone who runs several organizations chooses where a contract goes; until then it is connected to none.
@@ -174,7 +197,7 @@ RSpec.describe ContractMailingLists do
       contract.update!(offers_mailing_list: true)
 
       notice = notices(user, "mailing_list_offered").sole
-      expect(notice).to have_attributes(organization_id: theirs.id, path: "/manage/shared-followers")
+      expect(notice).to have_attributes(organization_id: theirs.id, path: "/manage/newsletters/followers")
     end
   end
 
@@ -235,7 +258,7 @@ RSpec.describe ContractMailingLists do
       join!(23)
       expect(notices(user, "mailing_list_milestone")).to be_empty
       join!(1)
-      expect(notices(user, "mailing_list_milestone").pluck(:title)).to eq([ "25 people follow Thea Example through Stars & Garters. Telling them about your next date uses 25 of the emails you have." ])
+      expect(notices(user, "mailing_list_milestone").pluck(:title)).to eq([ "25 people follow Thea Example through Stars & Garters. An email to them about your next date uses 25 of your email credits." ])
 
       join!(3)
       expect(notices(user, "mailing_list_first_follower").count).to eq(1)

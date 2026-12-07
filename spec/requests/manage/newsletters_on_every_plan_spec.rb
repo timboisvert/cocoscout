@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Newsletters on every plan (step 3; Tim, 2026-12-06): an organization on the
-# Producer plan has the whole section, buys emails by card in the Buy emails
+# Producer plan has the whole section, buys email credits by card in the Buy email credits
 # window, and sends; the send window says what an email uses and offers the
 # pack it needs; three guards keep CocoScout's sending address clean.
 RSpec.describe "Newsletters on every plan", type: :request do
@@ -52,23 +52,33 @@ RSpec.describe "Newsletters on every plan", type: :request do
   before { sign_in(owner) }
 
   describe "the section on the Producer plan" do
-    it "says how many emails are left in one number, and what a pack costs" do
+    it "says how many email credits it has in one number on the home, and what they cost on the Email credits page" do
       get manage_mailing_lists_path
       expect(response).to have_http_status(:ok)
-      emails = doc.at_css("[data-emails]")
-      expect(emails.text.squish).to include("250 emails left", "Your first 250 are included. After that, 1,000 emails are $10, and they never expire.", "Buy emails")
-      expect(response.body).not_to include("sent this month")
+      box = doc.at_css("[data-home-credits]")
+      expect(box.text.squish).to include("Email credits", "250", "Your first 250 email credits are included.", "Buy more")
+      expect(box.at_css("a[href='#{manage_email_credits_path}']")).to be_present
+      expect(response.body).not_to include("sent this month", "emails left")
+
+      get manage_email_credits_path
+      expect(response).to have_http_status(:ok)
+      expect(doc.at_css("[data-credit-tiles]").text.squish)
+        .to include("Email credits 250 One credit sends one email to one person.", "Included to start 250 of 250 Used first. These were included once.", "Bought 0 These never expire.")
+      buy = doc.at_css("[data-buy-credits]")
+      expect(buy["data-buy-credits"]).to eq("card")
+      expect(buy.text.squish).to include("1,000 email credits are $10, paid by card when you buy them.",
+                                         "Email credits you buy never expire. A purchase can't be refunded once any of its email credits are used.", "Buy email credits")
     end
 
-    it "has the Buy emails window: sizes, a card the first time, and the refund rule said at the moment of buying" do
-      get manage_mailing_lists_path
+    it "has the Buy email credits window: sizes, a card the first time, and the refund rule said at the moment of buying" do
+      get manage_email_credits_path
       window = doc.at_css("[data-buy-emails]")
       expect(window["data-buy-emails"]).to eq("new")
       expect(window.css("input[name=packs]").map { |input| [ input["value"], input["data-price"] ] }).to eq([ %w[1 $10], %w[2 $20], %w[5 $50] ])
       expect(window.at_css("[data-email-pack-target=card]")).to be_present
       expect(window.at_css("[data-pack-terms]").text.squish)
-        .to eq("Emails you buy never expire. A receipt is emailed to you. A pack can't be refunded once any of its emails are used.")
-      expect(window.text.squish).to include("Kept for the next pack. You can remove it in Billing.", "Pay $10")
+        .to eq("Email credits you buy never expire. A receipt is emailed to you. A purchase can't be refunded once any of its email credits are used.")
+      expect(window.text.squish).to include("Buy email credits", "The card is kept for the next time you buy. You can remove it in Billing.", "Pay $10")
       # Nothing about Pro, and nothing about what a ticket costs (Tim, 2026-12-07: "Get rid of that line").
       expect(window.at_css("[data-keeps-buying]")).to be_nil
       expect(window.text).not_to include("Pro")
@@ -77,24 +87,24 @@ RSpec.describe "Newsletters on every plan", type: :request do
 
     # Tim, 2026-12-07: "make sure they understand like how many they have
     # left. Not just in text, but like show it."
-    it "shows what is left as a bar: what the organization has now, and what the pack adds" do
-      get manage_mailing_lists_path
+    it "shows what is left as a bar: what the organization has now, and what the purchase adds" do
+      get manage_email_credits_path
       meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
       expect(meter.at_css("[data-emails-now]").text).to eq("250")
       expect(meter.at_css("[data-emails-after]").text).to eq("1,250")
       expect(meter.at_css("[data-email-pack-target=haveBar]")["style"]).to include("width: 20.0%")
       expect(meter.at_css("[data-email-pack-target=addBar]")["style"]).to include("width: 80.0%")
-      expect(meter.text.squish).to include("You have now 250 emails", "With this pack 1,250 emails", "250 you have now", "1,000 this pack adds",
-                                           "Your first 250 emails are included.")
+      expect(meter.text.squish).to include("You have now 250 email credits", "After you buy 1,250 email credits", "250 you have now", "1,000 this adds",
+                                           "Your first 250 email credits are included.")
       expect(meter.at_css("[data-email-pack-target=mark]")).to be_nil
 
       # With the first 250 used and part of a pack left, it says what they are made of.
       org.follower_email_blocks.create!(bought_by: owner, paid_by: "card", emails: 1_000, price_cents: 1_000)
       draft!(subject: "Earlier").update!(status: "sent", sent_at: 2.days.ago, recipient_count: 650, paid_emails_used: 400)
-      get manage_mailing_lists_path
+      get manage_email_credits_path
       meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
       expect(meter.at_css("[data-emails-now]").text).to eq("600")
-      expect(meter.at_css("[data-emails-made-of]").text).to eq("Your first 250 are used. These are emails you bought.")
+      expect(meter.at_css("[data-emails-made-of]").text).to eq("Your first 250 are used, so these are email credits you bought.")
     end
 
     it "opened from a send, marks where that email ends and says what is left after it" do
@@ -103,25 +113,25 @@ RSpec.describe "Newsletters on every plan", type: :request do
       meter = doc.at_css("[data-buy-emails] [data-emails-meter]")
       expect(meter["data-sending"]).to eq("400")
       expect(meter.at_css("[data-email-pack-target=mark]")["style"]).to include("left: 32.0%")
-      expect(meter.text.squish).to include("400 this email uses", "After this email sends, you will have 850 left.")
+      expect(meter.text.squish).to include("400 this email uses", "After this email sends, you will have 850 email credits left.")
     end
 
     it "mentions Pro in the window only once the organization keeps buying" do
       org.follower_email_blocks.create!(bought_by: owner, paid_by: "card", emails: 5_000, price_cents: 5_000)
-      get manage_mailing_lists_path
+      get manage_email_credits_path
       expect(doc.at_css("[data-keeps-buying]").text.squish)
-        .to eq("You buy emails often. On Pro, 500 emails per month are included, and 1,000 more are $5. See Pro")
+        .to eq("You buy email credits often. On Pro, 500 email credits per month are included, and 1,000 more are $5. See Pro")
     end
 
-    it "lists what is left and each pack in Newsletters settings, under Emails" do
+    it "lists what is left and each purchase in Newsletters settings, under Email credits" do
       org.follower_email_blocks.create!(bought_by: owner, paid_by: "card", emails: 1_000, price_cents: 1_000)
       get manage_mailing_list_settings_path(section: "emails")
       expect(response).to have_http_status(:ok)
       card = doc.at_css("[data-emails-left]")
       expect(card["data-emails-left"]).to eq("1250")
-      expect(card.text.squish).to include("Emails", "What you can still send", "1,250 emails left", "1,000 emails are $10. They never expire.",
-                                          "1,000 emails · bought by Dan Feltey", "$10.00", "250 emails to start", "Included")
-      expect(doc.css("nav a, aside a").map { |a| a.text.squish }).to include("Email look and replies", "Emails")
+      expect(card.text.squish).to include("Email credits", "One credit sends one email to one person.", "1,250 email credits", "1,000 email credits are $10. They never expire.",
+                                          "1,000 email credits · bought by Dan Feltey", "$10.00", "250 email credits to start", "Included", "Buy email credits")
+      expect(doc.css("nav a, aside a").map { |a| a.text.squish }).to include("Replies and mailing address", "Email credits")
     end
   end
 
@@ -140,7 +150,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       allow(Stripe::PaymentIntent).to receive(:retrieve).with("pi_pack").and_return(paid_intent(packs: 2, amount: 2_000))
       get manage_email_pack_done_path(payment_intent: "pi_pack")
       expect(response).to redirect_to(manage_mailing_lists_path)
-      expect(flash[:notice]).to eq("2,000 emails added. A receipt is on its way to #{owner.email_address}, and the card is kept for next time.")
+      expect(flash[:notice]).to eq("2,000 email credits added. A receipt is on its way to #{owner.email_address}, and the card is kept for next time.")
       expect(org.follower_email_blocks.sole).to have_attributes(emails: 2_000, price_cents: 2_000, paid_by: "card", bought_by: owner)
       expect(org.reload).to have_attributes(email_card_payment_method_id: "pm_card", email_card_last4: "4242")
 
@@ -161,20 +171,25 @@ RSpec.describe "Newsletters on every plan", type: :request do
 
     it "charges the kept card in one press, lists the pack in Billing with its receipt, and lets the card be removed" do
       org.update!(kept_card)
-      get manage_mailing_lists_path
+      get manage_email_credits_path
       window = doc.at_css("[data-buy-emails]")
       expect(window["data-buy-emails"]).to eq("kept")
       expect(window.at_css("[data-kept-card]").text.squish).to eq("Visa ending 4242 Use another card")
+      # The page's own card names it too, with both ways to change it.
+      kept = doc.at_css("[data-buy-credits] [data-kept-card]")
+      expect(kept.text.squish).to eq("The Visa ending 4242 is charged. Use another card · Remove the card")
+      expect(kept.at_css("[data-email-pack-another-card][data-modal-id=buy-emails-modal]")).to be_present
+      expect(doc.at_css("#remove-email-card-modal form[action='#{manage_email_pack_card_path(return_to: 'credits')}']")).to be_present
 
       expect(Stripe::PaymentIntent).to receive(:create).once.and_return(paid_intent(packs: 1, amount: 1_000))
       post manage_email_packs_path, params: { packs: 1, purchase_token: "tok", return_to: "settings" }
       expect(response).to redirect_to(manage_mailing_list_settings_path(section: "emails"))
-      expect(flash[:notice]).to eq("1,000 emails added, paid with the Visa ending 4242. A receipt is on its way to #{owner.email_address}.")
+      expect(flash[:notice]).to eq("1,000 email credits added, paid with the Visa ending 4242. A receipt is on its way to #{owner.email_address}.")
 
       get section_manage_organization_path(org, section: "billing")
       box = doc.at_css("[data-newsletter-emails]")
-      expect(box.text.squish).to include("Emails for Newsletters", "Paid by card when bought. There is nothing to pay per month.",
-                                         "1,000 emails", "$10.00", "Receipt", "Visa ending 4242, kept for the next time you buy emails.", "Remove the card")
+      expect(box.text.squish).to include("Email credits for Newsletters", "Paid by card when bought. There is nothing to pay per month.",
+                                         "1,000 email credits", "$10.00", "Receipt", "Visa ending 4242, kept for the next time you buy email credits.", "Remove the card")
       expect(box.at_css("a[href='https://pay.example/receipts/pi_pack']")).to be_present
 
       expect(Stripe::PaymentMethod).to receive(:detach).with("pm_card")
@@ -187,7 +202,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       org.update!(kept_card)
       allow(Stripe::PaymentIntent).to receive(:create).and_raise(Stripe::CardError.new("Your card was declined.", nil))
       post manage_email_packs_path, params: { packs: 1, purchase_token: "tok" }
-      expect(flash[:alert]).to eq("The card was declined. Nothing was charged, and no emails were added.")
+      expect(flash[:alert]).to eq("The card was declined. Nothing was charged, and no email credits were added.")
       expect(org.follower_email_blocks).to be_empty
     end
 
@@ -205,19 +220,24 @@ RSpec.describe "Newsletters on every plan", type: :request do
   describe "on Pro" do
     let!(:org) { create(:organization, :pro, owner: owner, name: "Stars & Garters", **details) }
 
-    it "puts a pack on the next bill at $5, with no card in the window" do
-      get manage_mailing_lists_path
+    it "puts a purchase on the next bill at $5, with no card in the window" do
+      get manage_email_credits_path
+      expect(doc.at_css("[data-credit-tiles]").text.squish).to include("Included in #{Date.current.strftime('%B')} 500 of 500 Used first. 500 more arrive on #{Date.current.next_month.beginning_of_month.strftime('%B %-d')}.")
+      expect(doc.at_css("[data-buy-credits]")["data-buy-credits"]).to eq("bill")
+      expect(doc.at_css("[data-buy-credits] [data-how-paid]").text.squish)
+        .to eq("1,000 email credits are $5. They go on your next monthly bill, and nothing is charged today. Email credits you buy never expire. A purchase can't be refunded once any of its email credits are used.")
       window = doc.at_css("[data-buy-emails]")
       expect(window["data-buy-emails"]).to eq("bill")
       expect(window.css("input[name=packs]").map { |input| input["data-price"] }).to eq(%w[$5 $10 $25])
-      expect(window.text.squish).to include("It goes on your next bill; nothing is charged now.", "Add 1,000 emails",
-                                            "Emails you buy never expire. A pack can't be refunded once any of its emails are used.")
-      expect(window.at_css("[data-emails-meter]").text.squish).to include("You have now 500 emails", "With this pack 1,500 emails", "This month's 500 emails are included.")
+      expect(window.text.squish).to include("This goes on your next monthly bill, and nothing is charged today.", "Add 1,000 email credits",
+                                            "Email credits you buy never expire. A purchase can't be refunded once any of its email credits are used.")
+      expect(window.at_css("[data-emails-meter]").text.squish).to include("You have now 500 email credits", "After you buy 1,500 email credits",
+                                                                          "#{Date.current.strftime('%B')}'s 500 email credits are included in your plan.")
       expect(window.at_css("[data-email-pack-target=card]")).to be_nil
 
       expect(Stripe::PaymentIntent).not_to receive(:create)
       post manage_email_packs_path, params: { packs: 2 }
-      expect(flash[:notice]).to eq("2,000 emails added. $10 goes on your next bill.")
+      expect(flash[:notice]).to eq("2,000 email credits added. $10 goes on your next monthly bill.")
       expect(org.follower_email_blocks.sole).to have_attributes(emails: 2_000, price_cents: 1_000, paid_by: "bill")
 
       # Billing has no card box for an organization that never paid by card.
@@ -230,8 +250,8 @@ RSpec.describe "Newsletters on every plan", type: :request do
     it "says what the email uses of the included emails" do
       followers!(142)
       get manage_edit_follower_email_path(draft!, review: 1)
-      expect(doc.at_css("[data-send-state=enough]").text.squish).to eq("This email uses 142 of your included emails. You will have 108 left.")
-      expect(response.body).to include("Send to 142 people", "Replies go to", "dan@danfeltey.example")
+      expect(doc.at_css("[data-uses]").text.squish).to eq("Uses 142 of your 250 email credits")
+      expect(response.body).to include("Send it to 142 people", "Replies to", "dan@danfeltey.example")
     end
 
     it "says what the email costs of a pack" do
@@ -240,18 +260,20 @@ RSpec.describe "Newsletters on every plan", type: :request do
       used_up.update!(status: "sent", sent_at: 2.days.ago, recipient_count: 250)
       followers!(142)
       get manage_edit_follower_email_path(draft!, review: 1)
-      expect(doc.at_css("[data-send-state=enough]").text.squish).to eq("This email uses 142 emails, $1.42 of your pack. You will have 858 left.")
+      expect(doc.at_css("[data-uses]").text.squish).to eq("Uses 142 of your 1,000 email credits")
     end
 
     it "with no card kept, opens Buy emails on the packs the send needs" do
       followers!(400)
       get manage_edit_follower_email_path(draft!, review: 1)
       panel = doc.at_css("[data-send-state=needs-more]")
-      expect(panel.text.squish).to include("This email goes to 400 followers, and you have 250 emails left.",
-                                           "You can add 1,000 emails for $10, paid by card. The 850 this email doesn't use stay yours until you use them.",
-                                           "it can't be refunded once the email sends")
-      expect(doc.at_css("#send-modal").text.squish).to include("Buy emails")
-      expect(doc.at_css("#send-modal").text).not_to include("and send")
+      expect(panel.text.squish).to include("You need 150 more. 1,000 email credits are $10.", "This email uses 400 email credits, and you have 250.",
+                                           "They are paid for by card. The 850 this email doesn't use stay yours.",
+                                           "they can't be refunded once it sends")
+      expect(doc.at_css("[data-uses]")).to be_nil
+      expect(doc.at_css("[data-going-out]").text.squish).to include("Buy email credits")
+      expect(doc.at_css("[data-going-out]").text).not_to include("and send it")
+      expect(doc.at_css("#deliver-form")).to be_nil
       window = doc.at_css("[data-buy-emails]")
       expect(window["data-buy-emails"]).to eq("new")
       expect(window.at_css("input[name=packs][checked]")["value"]).to eq("1")
@@ -263,10 +285,11 @@ RSpec.describe "Newsletters on every plan", type: :request do
       followers!(400)
       email = draft!
       get manage_edit_follower_email_path(email, review: 1)
-      expect(doc.at_css("[data-send-state=needs-more]").text.squish).to include("You can add 1,000 emails for $10, on your Visa ending 4242.")
-      form = doc.at_css("#send-modal form[action='#{manage_follower_email_deliver_path(email)}']")
+      expect(doc.at_css("[data-send-state=needs-more]").text.squish).to include("You need 150 more. 1,000 email credits are $10.", "They are paid for with your Visa ending 4242.")
+      form = doc.at_css("form#deliver-form[action='#{manage_follower_email_deliver_path(email)}']")
       expect(form.at_css("input[name=buy_blocks]")["value"]).to eq("1")
-      expect(form.text.squish).to eq("Pay $10 and send")
+      expect(form.text.squish).to eq("Pay $10 and send it")
+      expect(doc.at_css("[data-review]")["data-email-send-later-extra-value"]).to eq(" Nothing is charged until it sends.")
       token = form.at_css("input[name=purchase_token]")["value"]
 
       expect(Stripe::PaymentIntent).to receive(:create).once.and_return(paid_intent(packs: 1, amount: 1_000, follower_email: email))
@@ -276,9 +299,9 @@ RSpec.describe "Newsletters on every plan", type: :request do
 
       email.update!(status: "sent")
       get manage_follower_email_path(email)
-      expect(doc.at_css("[data-cost-line]").text.squish).to eq("This email cost $1.50.")
+      expect(doc.at_css("[data-cost-line]").text.squish).to eq("This email used 400 email credits: 250 included in your plan, and 150 that you bought for $1.50.")
       get manage_mailing_lists_path
-      expect(response.body).to include("400 sent · cost $1.50")
+      expect(doc.at_css("[data-latest-email]").text.squish).to include("It used 400 email credits.")
     end
 
     it "sends nothing to part of a list when the pack isn't agreed to" do
@@ -288,7 +311,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(Stripe::PaymentIntent).not_to receive(:create)
       post manage_follower_email_deliver_path(email)
       expect(email.reload).to be_draft
-      expect(flash[:alert]).to include("This would send 400 emails, and you have 250 emails left. Add 1,000 more for $10")
+      expect(flash[:alert]).to include("This email would use 400 email credits, and you have 250 email credits. Buy 1,000 more for $10")
     end
   end
 
@@ -304,7 +327,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       get manage_edit_follower_email_path(email, review: 1)
       expect(doc.at_css("[data-send-state=waits]").text.squish)
         .to include("CocoScout looks at this email before it sends.", "It is your first to more than 200 people you added by hand.",
-                    "no emails are used, and nothing is charged, until it sends")
+                    "no email credits are used, and nothing is charged, until it sends")
 
       # Pressing send charges nothing and uses nothing: it waits.
       expect(Stripe::PaymentIntent).not_to receive(:create)
@@ -419,7 +442,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       sign_in(owner)
       get manage_edit_follower_email_path(email)
       expect(doc.at_css("[data-alert-panel]").text.squish)
-        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no emails were used.")
+        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no email credits were used.")
       expect(response.body).to include("Review and send")
     end
 
@@ -452,7 +475,8 @@ RSpec.describe "Newsletters on every plan", type: :request do
       later = draft!(subject: "Later")
       get manage_edit_follower_email_path(later, review: 1)
       expect(doc.at_css("[data-send-state=paused]").text.squish).to include("Sending is paused for Dan Feltey.", "7 of the 120 addresses")
-      expect(doc.at_css("#send-modal").text).not_to include("Send to")
+      expect(doc.at_css("[data-going-out]").text).not_to include("Send it to")
+      expect(doc.at_css("#deliver-form")).to be_nil
       post manage_follower_email_deliver_path(later)
       expect(later.reload).to be_draft
 
@@ -496,7 +520,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       delete session_path rescue nil
       sign_in(superadmin_user, nil)
       get finances_email_path
-      expect(response.body).to include("Emails for Newsletters bought", "By card", "Give back", "Give this pack back?")
+      expect(response.body).to include("Email credits bought", "By card", "Give back", "Give this purchase back?")
 
       expect(Stripe::Refund).to receive(:create).and_return(Stripe::Refund.construct_from(id: "re_1"))
       post finances_email_pack_give_back_path(block)
@@ -533,7 +557,8 @@ RSpec.describe "Newsletters on every plan", type: :request do
 
       expect(FollowerEmailSales.for(org, [ email ])).to eq(email.id => { tickets: 2, cents: 4_000 })
       get manage_follower_email_path(email)
-      expect(doc.at_css("[data-cost-line]").text.squish).to eq("This email used your included emails and sold 2 tickets, $40 in ticket sales.")
+      expect(doc.at_css("[data-cost-line]").text.squish).to eq("This email used 1 email credit, included in your plan.")
+      expect(doc.at_css("[data-sent-tiles]").text.squish).to include("Tickets sold 2 $40 · 1 buyer")
       expect(response.body).to include("sold by Stars &amp; Garters")
       expect(doc.at_css("[data-sold-elsewhere]")).to be_nil
     end

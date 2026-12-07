@@ -1,10 +1,16 @@
 # frozen_string_literal: true
 
-# A Pro organization's list of followers (Mailing lists, V1.1). Each
-# organization has one main list, named after it; groups are lists for a
-# producer or a production ("Dan Feltey's shows"), which can collect from
-# productions at checkout and be shared with people, who see them in My
-# Followers.
+# An organization's list of followers (Mailing lists, V1.1). Each
+# organization has one main list, named after it; groups are its other
+# lists, which can collect from productions at checkout.
+#
+# A row with a contractor is not a list of the organization's at all: it is
+# the box its checkout offers for a contractor whose tickets it sells
+# (ContractMailingLists). The people who tick it follow the contractor, in
+# the contractor's own organization (SharedFollowers.sync!); the row keeps
+# the box's words, both switches, and who ticked it. It is reached through
+# Organization#contractor_boxes, never #mailing_lists (Tim, 2026-12-07:
+# "It's not really our list, it's their list").
 class MailingList < ApplicationRecord
   KINDS = %w[main group].freeze
 
@@ -34,6 +40,9 @@ class MailingList < ApplicationRecord
   validate :contractors_words_fit
 
   scope :active, -> { where(archived_at: nil) }
+  # An organization's own lists, and the boxes it offers for contractors.
+  scope :own, -> { where(contractor_id: nil) }
+  scope :boxes, -> { where.not(contractor_id: nil) }
   scope :main_first, -> { order(Arel.sql("CASE WHEN mailing_lists.kind = 'main' THEN 0 ELSE 1 END"), :name) }
 
   def main? = kind == "main"
@@ -88,17 +97,11 @@ class MailingList < ApplicationRecord
     @contractor_display_name ||= ContractMailingLists.contractor_organization(self)&.name || contractor.name
   end
 
-  # The small line under its box, when ticking it shares the buyer's address
-  # with someone outside the organization: it names who. Nobody can edit it.
-  def box_note
-    "#{contractor_display_name} and #{organization.name} can both email you." if shared? && contractor
-  end
-
   # A production's contractors' lists, through its live contracts, whether
   # their boxes are offered or switched off (the seller's Checkout boxes).
   def self.contract_lists(production)
     contractors = Contract.where(organization_id: production.organization_id, production_id: production.id, status: "active").select(:contractor_id)
-    production.organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contractors).order(:name)
+    production.organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, contractor_id: contractors).order(:name)
   end
 
   # Whether a contractor's box is on a production's checkout: a live
@@ -131,10 +134,10 @@ class MailingList < ApplicationRecord
     organization = production.organization
     contractors = Contract.where(organization_id: organization.id, production_id: production.id, status: "active", offers_mailing_list: true)
                           .select(:contractor_id)
-    scope = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
-    from_contract = scope.where(contractor_id: contractors, contractor_offers: true).order(:name).to_a
-    chosen = scope.where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id))
-                  .where.not(id: from_contract.map(&:id)).order(:name).to_a
+    from_contract = organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, contractor_id: contractors, contractor_offers: true)
+                                .order(:name).to_a
+    chosen = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
+                         .where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id)).order(:name).to_a
     [ main_for!(organization) ] + from_contract + chosen
   end
 
@@ -147,15 +150,15 @@ class MailingList < ApplicationRecord
   def self.for_course(offering)
     production = offering.production
     organization = production.organization
-    scope = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
     contract = offering.contract
     from_contract = if contract&.status_active? && contract.offers_mailing_list && contract.contractor_id
-      scope.where(contractor_id: contract.contractor_id, contractor_offers: true).order(:name).to_a
+      organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id, contractor_offers: true)
+                  .order(:name).to_a
     else
       []
     end
-    chosen = scope.where(contractor_id: nil).where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id))
-                  .order(:name).to_a
+    chosen = organization.mailing_lists.active.where(kind: "group", source_list_id: nil)
+                         .where(id: MailingListProduction.where(production_id: production.id).select(:mailing_list_id)).order(:name).to_a
     [ main_for!(organization) ] + from_contract + chosen
   end
 
@@ -165,7 +168,7 @@ class MailingList < ApplicationRecord
     contract = offering.contract
     return nil unless contract&.status_active? && contract.contractor_id
 
-    offering.production.organization.mailing_lists.active.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
+    offering.production.organization.contractor_boxes.active.where(kind: "group", source_list_id: nil, contractor_id: contract.contractor_id)
             .order(:created_at, :id).first
   end
 

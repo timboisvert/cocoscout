@@ -1,8 +1,8 @@
 <%#
-  The emails for Newsletters an organization paid for by card (the Producer
-  plan has no monthly bill, so a pack is paid when it is bought), each with
-  its receipt, and the card it keeps for the next one. On Pro, packs are
-  lines on the monthly bill instead. Nothing is drawn for an organization
+  The email credits for Newsletters an organization paid for by card (the
+  Producer plan has no monthly bill, so they are paid for when they are
+  bought), each purchase with its receipt, and the card it keeps for the
+  next one. On Pro, purchases are lines on the monthly bill instead. Nothing is drawn for an organization
   that never bought by card. locals: organization
   NOTE: keep ERB tags out of this comment.
 %>
@@ -12,13 +12,13 @@
 %>
 <% if packs.any? || card %>
   <div class="mt-8 border-t border-gray-200 pt-6" data-newsletter-emails>
-    <h4 class="text-base font-semibold text-gray-900">Emails for Newsletters</h4>
+    <h4 class="text-base font-semibold text-gray-900">Email credits for Newsletters</h4>
     <p class="text-sm text-gray-500 mt-1">Paid by card when bought.<%= " There is nothing to pay per month." unless organization.on_paid_plan? %></p>
     <% if packs.any? %>
       <ul class="mt-3 divide-y divide-gray-100 border border-gray-200 rounded-lg text-sm">
         <% packs.each do |pack| %>
           <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
-            <span class="text-gray-900"><%= pack.created_at.in_time_zone.strftime("%b %-d, %Y") %> · <%= number_with_delimiter(pack.emails) %> emails
+            <span class="text-gray-900"><%= pack.created_at.in_time_zone.strftime("%b %-d, %Y") %> · <%= email_credits_count(pack.emails) %>
               <% if pack.receipt_url.present? %><%= link_to "Receipt", pack.receipt_url, target: "_blank", rel: "noopener", class: "ml-1 text-xs text-pink-600 hover:underline" %><% end %>
             </span>
             <span class="tabular-nums text-gray-700"><%= number_to_currency(pack.price_cents / 100.0) %><%= " · Refunded" if pack.refunded? %></span>
@@ -28,11 +28,11 @@
     <% end %>
     <% if card %>
       <p class="mt-3 text-sm text-gray-700" data-kept-card>
-        <%= card[:brand] %> ending <%= card[:last4] %>, kept for the next time you buy emails.
+        <%= card[:brand] %> ending <%= card[:last4] %>, kept for the next time you buy email credits.
         <button type="button" class="font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="remove-email-card-modal">Remove the card</button>
       </p>
       <%= render "shared/confirm_modal", id: "remove-email-card-modal", title: "Remove this card?",
-            message: "The next time you buy emails, you will be asked for a card. To use another card instead, choose \"Use another card\" when you buy.",
+            message: "The next time you buy email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you buy.",
             confirm_text: "Remove the card", url: manage_email_pack_card_path(return_to: "billing"), method: :delete %>
     <% end %>
   </div>

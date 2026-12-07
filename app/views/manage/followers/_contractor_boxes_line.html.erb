@@ -1,0 +1,25 @@
+<%# The seller's one line about the contractors whose mailing lists its
+    checkout offers (Tim, 2026-12-07: "I don't need to have like access to
+    all 40 lists"). Those people follow the contractors, so this page never
+    lists them: the line says how many boxes there are and how many people
+    have joined them, and opens the page of boxes in Settings. Drawn only
+    for an organization whose checkout offers one. %>
+<% summary = ContractorBoxes.summary(Current.organization) %>
+<% if summary[:boxes].positive? %>
+  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-contractor-boxes-line>
+    <p class="text-sm text-gray-700 min-w-0 flex-1">
+      <% if summary[:boxes] == 1 %>
+        Your checkout offers one contractor's mailing list.
+      <% else %>
+        Your checkout offers <%= number_with_delimiter(summary[:boxes]) %> contractors' mailing lists.
+      <% end %>
+      <% if summary[:joined] == 1 %>
+        One person has joined.
+      <% elsif summary[:joined] > 1 %>
+        <%= number_with_delimiter(summary[:joined]) %> people have joined.
+      <% end %>
+      <span class="text-gray-500">Those people follow the contractors, so they are not listed here.</span>
+    </p>
+    <%= link_to "Contractors' mailing lists", manage_mailing_list_settings_path(section: "contractors"), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
+  </div>
+<% end %>

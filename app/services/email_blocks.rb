@@ -36,6 +36,13 @@ module EmailBlocks
   TEXT_TAGS = %w[p br strong b em i u s del a ul ol li h2 h3 blockquote div pre].freeze
   TEXT_ATTRIBUTES = %w[href].freeze
 
+  # "A show": where its poster sits, and what is drawn with it. A block
+  # written before these settings has neither, and reads as the poster on
+  # top with the tagline and description (SHOW_PARTS_BEFORE).
+  SHOW_LAYOUTS = { "beside" => "Poster beside", "top" => "Poster on top", "none" => "No poster" }.freeze
+  SHOW_PARTS = { "tagline" => "Tagline", "description" => "Description", "price" => "Price", "seats" => "Seats left" }.freeze
+  SHOW_PARTS_BEFORE = %w[tagline description].freeze
+
   SHOWS_MODES = %w[pick upcoming].freeze
   SHOWS_DAYS = [ 30, 60, 90 ].freeze
   SOCIAL_FIELDS = %w[facebook tiktok youtube bluesky].freeze
@@ -62,12 +69,16 @@ module EmailBlocks
   def clean(email, posted, order)
     posted = posted.respond_to?(:to_unsafe_h) ? posted.to_unsafe_h : posted.to_h
     allowed = kinds_for(email)
+    # What a block made from a template carries that the composer doesn't
+    # post (a marked spot, a lineup's layout): kept from the block as it is.
+    held = Array(email.blocks).select { |block| block.is_a?(Hash) }.index_by { |block| block["id"].to_s }
     Array(order).map(&:to_s).uniq.filter_map do |id|
       fields = posted[id]
       next unless fields.is_a?(Hash) && allowed.include?(fields["type"].to_s)
 
       { "id" => id.gsub(/[^a-zA-Z0-9_-]/, "").first(24).presence || new_id, "type" => fields["type"].to_s }
         .merge(clean_fields(email, fields["type"].to_s, fields))
+        .merge(NewsletterTemplateFill.carried(held[id], fields["type"].to_s, fields))
     end.first(60)
   end
 
@@ -77,7 +88,7 @@ module EmailBlocks
     when "text" then { "html" => text_html(fields["html"]) }.merge(plan_only(email, fields))
     when "image" then { "image_id" => image_id(email, fields["image_id"]), "alt" => line(fields["alt"], 250), "url" => link(fields["url"]) }
     when "button" then { "label" => line(fields["label"], 60), "url" => link(fields["url"]) }.merge(feature_key(email, fields))
-    when "show" then { "show_id" => show_ids(email, [ fields["show_id"] ]).first, "words" => line(fields["words"], 600) }
+    when "show" then { "show_id" => show_ids(email, [ fields["show_id"] ]).first, "words" => line(fields["words"], 600) }.merge(show_settings(fields))
     when "shows"
       mode = fields["mode"].to_s.presence_in(SHOWS_MODES) || "pick"
       { "heading" => line(fields["heading"], 120), "mode" => mode,
@@ -169,6 +180,21 @@ module EmailBlocks
 
     url = "https://#{url}" unless url.match?(%r{\A[a-z][a-z0-9+.-]*:}i)
     url.match?(%r{\A(https?://|mailto:)}i) ? url : ""
+  end
+
+  # A show block's own settings, each kept only when it was given, so a
+  # block saved without them stays as it was. `parts` may be an empty list
+  # (nothing ticked), which is why it is read by its presence.
+  def show_settings(fields)
+    settings = {}
+    layout = fields["layout"].to_s.presence_in(SHOW_LAYOUTS.keys)
+    settings["layout"] = layout if layout
+    settings["parts"] = SHOW_PARTS.keys & Array(fields["parts"]).map(&:to_s) if fields.key?("parts")
+    button = line(fields["button"], 60)
+    settings["button"] = button if button.present?
+    description = fields["description"].to_s.gsub(/[ \t]+/, " ").strip.first(1500)
+    settings["description"] = description if description.present?
+    settings
   end
 
   def image_id(email, value)

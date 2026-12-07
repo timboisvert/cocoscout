@@ -25,10 +25,19 @@ RSpec.describe "Open sections", type: :request do
       get manage_mailing_lists_path
       expect(response).to have_http_status(:ok)
       doc = Nokogiri::HTML(response.body)
-      expect(doc.at_css("[data-lists]")).to be_present
-      expect(doc.text).to include("New email", "Add people", "New list")
+      expect(doc.at_css("[data-first-email]")).to be_present
+      expect(doc.text).to include("New email", "Followers", "Segments", "Templates", "Email credits")
       expect(response.body).not_to include("with Pro")
       expect(response.body).not_to include(%(data-upgrade-feature="mailing_lists"))
+      [ manage_newsletter_followers_path, manage_follower_emails_path, manage_email_credits_path ].each do |path|
+        get path
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include("with Pro")
+      end
+      get manage_newsletter_followers_path
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-lists]")).to be_present
+      expect(doc.text).to include("New email", "Add people", "New list")
     end
 
     it "opens each section's own page, with what Pro adds there and no wall" do
