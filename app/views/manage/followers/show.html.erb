@@ -16,7 +16,7 @@
 %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: @follower.display_name %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: @follower.display_name %>
 
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
     <aside class="lg:col-span-2 space-y-4">

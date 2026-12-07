@@ -1,10 +1,46 @@
 # frozen_string_literal: true
 
 module Manage
-  # One follower's own page (newsletters plan, step 7): how they joined, the
-  # lists they are on, every email they got and what they did with it, and
-  # what they bought from one.
+  # Followers (the redesign; Tim, 2026-12-07): the page the lists moved to,
+  # how the list is growing, and one follower's own page (newsletters plan,
+  # step 7): how they joined, the lists they are on, every email they got
+  # and what they did with it, and what they bought from one.
   class FollowersController < ManageController
+    PER_PAGE = 50
+
+    # Followers: where people join the list (FollowerPlaces), the
+    # organization's lists, and everyone following it, searchable and
+    # filtered by where they joined.
+    def index
+      organization = Current.organization
+      @main_list = MailingList.main_for!(organization)
+      @lists = organization.mailing_lists.active.main_first.to_a
+      @archived_lists = organization.mailing_lists.where.not(archived_at: nil).order(:name).to_a
+      @list_counts = MailingListMembership.joins(:follower).where(mailing_list_id: @lists.map(&:id), followers: { status: "subscribed" })
+                                          .group(:mailing_list_id).count
+      @collects = MailingListProduction.where(mailing_list_id: @lists.map(&:id)).group(:mailing_list_id).count
+      # The lists other organizations keep for this one (SharedFollowers).
+      @shared_lists = SharedFollowers.lists_for_organization(organization).to_a
+
+      places = FollowerPlaces.new(organization)
+      @place_counts = places.counts
+      @following = @place_counts.values.sum
+      @from = params[:from].presence_in(@place_counts.keys)
+      @q = params[:q].to_s.strip
+      scope = @from ? places.joined_at(@from) : places.following
+      # By name, or by address for the organization's own followers: an
+      # address that is partly hidden can't be searched for.
+      if @q.present?
+        scope = scope.where("followers.name ILIKE :q OR (followers.email ILIKE :q AND followers.id NOT IN (:hidden))",
+                            q: "%#{Follower.sanitize_sql_like(@q)}%", hidden: Follower.through_others_only.select(:id))
+      end
+      @total = scope.count
+      @pages = (@total / PER_PAGE.to_f).ceil
+      @page = params[:page].to_i.clamp(1, [ @pages, 1 ].max)
+      @followers = scope.includes(:person, follower_sources: [ :production, :added_by_person, { mailing_list: { source_list: :organization } } ])
+                        .order(created_at: :desc, id: :desc).offset((@page - 1) * PER_PAGE).limit(PER_PAGE).to_a
+    end
+
     # Followers over time by where they came from, and the ones who have
     # gone quiet.
     def growth
