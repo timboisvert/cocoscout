@@ -254,10 +254,12 @@ class SharedFollowers
   end
 
   # An organization's followers who joined at one seller's box, and can be
-  # written to.
-  def self.joined_through(organization, box)
+  # written to. `since` keeps the ones who ticked the box from then on.
+  def self.joined_through(organization, box, since: nil)
     from = [ box.id, received_list(organization, box)&.id ].compact
-    organization.followers.emailable.where(id: FollowerSource.where(kind: "shared", mailing_list_id: from).select(:follower_id))
+    sources = FollowerSource.where(kind: "shared", mailing_list_id: from)
+    sources = sources.where(occurred_at: since..) if since
+    organization.followers.emailable.where(id: sources.select(:follower_id))
   end
 
   # The organization's own production for a ticket sale at the seller's:
