@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_180300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1536,9 +1536,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
     t.integer "clicks_count", default: 0, null: false
     t.bigint "user_id"
     t.bigint "organization_id"
+    t.index ["follower_email_id", "clicked_at"], name: "index_follower_email_deliveries_clicked", where: "(clicked_at IS NOT NULL)"
     t.index ["follower_email_id", "follower_id"], name: "index_follower_email_deliveries_unique", unique: true
+    t.index ["follower_email_id", "opened_at"], name: "index_follower_email_deliveries_opened", where: "(opened_at IS NOT NULL)"
     t.index ["follower_email_id", "user_id"], name: "index_follower_email_deliveries_one_per_user", unique: true, where: "(user_id IS NOT NULL)"
     t.index ["follower_email_id"], name: "index_follower_email_deliveries_on_follower_email_id"
+    t.index ["follower_id", "sent_at"], name: "index_follower_email_deliveries_on_follower_and_sent_at"
     t.index ["follower_id"], name: "index_follower_email_deliveries_on_follower_id"
     t.index ["mailgun_message_id"], name: "index_follower_email_deliveries_on_mailgun_message_id"
     t.index ["organization_id"], name: "index_follower_email_deliveries_on_organization_id"
@@ -1605,6 +1608,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
     t.bigint "course_registration_id"
     t.index ["added_by_person_id"], name: "index_follower_sources_on_added_by_person_id"
     t.index ["follower_id", "course_registration_id"], name: "index_follower_sources_one_per_registration", unique: true, where: "(course_registration_id IS NOT NULL)"
+    t.index ["follower_id", "kind", "occurred_at"], name: "index_follower_sources_on_follower_kind_and_time"
     t.index ["follower_id", "ticket_order_id"], name: "index_follower_sources_one_per_order", unique: true, where: "(ticket_order_id IS NOT NULL)"
     t.index ["follower_id"], name: "index_follower_sources_on_follower_id"
     t.index ["mailing_list_id"], name: "index_follower_sources_on_mailing_list_id"
@@ -1626,6 +1630,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "welcome_sent_at"
+    t.index ["organization_id", "created_at"], name: "index_followers_on_organization_id_and_created_at"
     t.index ["organization_id", "email"], name: "index_followers_on_organization_id_and_email", unique: true
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
@@ -2595,6 +2600,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
     t.string "email_button_shape"
     t.boolean "welcome_email_on", default: false, null: false
     t.jsonb "newsletter_suggestions_dismissed", default: [], null: false
+    t.datetime "segment_starters_at"
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3496,12 +3502,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
     t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
   end
 
+  create_table "segment_days", force: :cascade do |t|
+    t.bigint "segment_id", null: false
+    t.date "day", null: false
+    t.integer "size", default: 0, null: false
+    t.integer "joined_count", default: 0, null: false
+    t.integer "left_count", default: 0, null: false
+    t.index ["segment_id", "day"], name: "index_segment_days_unique", unique: true
+  end
+
+  create_table "segment_members", force: :cascade do |t|
+    t.bigint "segment_id", null: false
+    t.bigint "follower_id", null: false
+    t.date "since", null: false
+    t.index ["follower_id"], name: "index_segment_members_on_follower_id"
+    t.index ["segment_id", "follower_id"], name: "index_segment_members_unique", unique: true
+  end
+
   create_table "segments", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
     t.jsonb "rule", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "starter_key"
+    t.datetime "rule_changed_at"
+    t.index ["organization_id", "starter_key"], name: "index_segments_one_starter_per_organization", unique: true, where: "(starter_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_segments_on_organization_id"
   end
 
@@ -5865,6 +5891,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
   add_foreign_key "sales_tax_schedules", "organizations"
+  add_foreign_key "segment_days", "segments", on_delete: :cascade
+  add_foreign_key "segment_members", "followers", on_delete: :cascade
+  add_foreign_key "segment_members", "segments", on_delete: :cascade
   add_foreign_key "segments", "organizations"
   add_foreign_key "sessions", "users"
   add_foreign_key "settlement_days", "organizations"
