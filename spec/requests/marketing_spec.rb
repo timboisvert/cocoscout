@@ -47,7 +47,10 @@ RSpec.describe "Public marketing site", type: :request do
     it "names the tools it replaces, QuickBooks and Mailchimp among them" do
       expect(response.body).to include("You&#39;ve been running productions on tools that were never built for it.")
       expect(response.body).to include("Instead of QuickBooks", "Instead of Mailchimp")
-      expect(response.body).to include("Mailing lists", "Books and accounting")
+      expect(response.body).to include("Newsletters", "Books and accounting")
+      expect(response.body).to include("Newsletters that ticket buyers join at checkout, at a penny per email. Every email shows the tickets it sold.")
+      expect(response.body).to include("A penny per email, with nothing to pay per month")
+      expect(response.body).to include("Booked by a venue? Your followers and your ticket page come with the contract.")
     end
 
     it "shows Coco and offers no audience picker" do
@@ -216,7 +219,8 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).to include("a month, flat")
       expect(response.body).to include("#{TicketPricing::PLATFORM_FEE_CENTS}¢", "per paid ticket")
       expect(response.body).to include("per performer, per month", "per staff member, per month")
-      expect(response.body).to include("When you send more than #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails in a month")
+      expect(response.body).to include("When you send newsletters", "On Producer, your first 250 emails are included, then $10 per 1,000, bought when you need them.",
+                                       "per 1,000 more emails on Pro")
       expect(response.body).not_to include("What a month on Pro costs")
     end
 
@@ -226,8 +230,22 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).to include("What do emails cost?")
     end
 
-    it "puts mailing lists and books in Pro" do
-      expect(response.body).to include("Mailing lists, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included")
+    # Newsletters is on every plan, and the plan changes only the price
+    # (Tim, 2026-12-06). Every figure is read from what the app charges.
+    it "gives both prices for newsletters, and never lists them as a reason for Pro" do
+      body = CGI.unescapeHTML(response.body)
+      expect(body).to include("Newsletters, with your first 250 emails included, then $10 per 1,000")
+      expect(body).to include("Newsletters, with 500 emails per month included, then $5 per 1,000")
+      expect(body).to include("First 250 emails included, then $10 per 1,000", "500 emails per month included, then $5 per 1,000",
+                              "A mailing list from every contract", "A ticket page for your contracted dates")
+      expect(body).to include("Newsletters work on every plan.", "Do I need a plan to send a newsletter?",
+                              "Emails you buy never expire.")
+      expect(body).not_to include("send emails to your mailing lists, pay your people")
+      # $3 is still what a paid performer costs per month; it is no longer a price for emails.
+      expect(body).not_to include("$3 per 1,000", "1,000 more for $3")
+    end
+
+    it "puts books in Pro" do
       expect(response.body).to include("Books &amp; accounting")
     end
 
