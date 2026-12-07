@@ -8,7 +8,7 @@
 <div class="w-full pb-10 space-y-5">
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu",
-        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ],
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ],
         text: "Sign-up page",
         links: [ { text: "Open the page", path: @url, data: { turbo: false } } ] %>
 

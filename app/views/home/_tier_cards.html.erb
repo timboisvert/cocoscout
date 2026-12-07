@@ -1,6 +1,6 @@
 <% pack = number_with_delimiter(FollowerEmailBlock::EMAILS) %>
-<% producer_emails = "Newsletters, with your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails included, then $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100} per #{pack}" %>
-<% pro_emails = "Newsletters, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails per month included, then $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{pack}" %>
+<% producer_emails = "Newsletters, with your first #{FollowerEmailAllowance::INCLUDED_TO_START} email credits included, then #{pack} for $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100}" %>
+<% pro_emails = "Newsletters, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} email credits per month included, then #{pack} for $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100}" %>
 <%# The three pricing tiers (Producer / Pro / Enterprise). Self-contained and
     reused across /new, /pricing, and /for-producers. Enterprise "Talk to us"
     uses a mailto placeholder — confirm the address. %>

@@ -342,7 +342,7 @@ module Manage
 
       case feature
       when :ticketing then manage_sold_elsewhere_path
-      when :mailing_lists then manage_shared_followers_path
+      when :mailing_lists then manage_newsletter_followers_path
       when :contracts then manage_contracts_with_you_path
       when :money then manage_contract_income_path
       end

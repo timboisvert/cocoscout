@@ -301,9 +301,11 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
 
     it "lists people who followed from the page on Newsletters, with their address in full" do
       TicketPageFollow.confirm!(theirs, "jordan@example.com")
-      get manage_shared_followers_path
+      get manage_newsletter_followers_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("1 person follows The Holly Problem.", "jordan@example.com", "Followed from your ticket page")
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("[data-where-people-join]").text.squish).to include("1 following you", "Your ticket page")
+      expect(page.at_css("[data-followers]").text).to include("jordan@example.com", "Your ticket page")
       # Newsletters is whole on every plan (step 3), so the organization can email them.
       expect(OpenSections.state(theirs, :mailing_lists)).to eq(:full)
     end

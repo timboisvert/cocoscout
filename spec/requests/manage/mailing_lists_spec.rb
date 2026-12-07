@@ -32,15 +32,28 @@ RSpec.describe "Mailing lists", type: :request do
     Follower.for!(org, "buyer@example.com", name: "Ticked Nothing", consented: false)
 
     get manage_mailing_lists_path
-    expect(response.body).to include("1 following you in all")
+    expect(Nokogiri::HTML(response.body).at_css("[data-home-following]").text.squish).to start_with("Following you 1 ")
+    get manage_newsletter_followers_path
+    expect(Nokogiri::HTML(response.body).css("[data-followers] [data-follower]").map { |row| row.text.squish }).to contain_exactly(a_string_including("On List"))
   end
 
-  it "has a home with the main list, segments and emails, and Newsletters in the Pro nav after Ticketing" do
+  it "has a home that starts with a first email, with the lists on Followers, and Newsletters in the Pro nav after Ticketing" do
     get manage_mailing_lists_path
     expect(response).to have_http_status(:ok)
     body = response.body
-    # Every organization has the starter segments (SegmentStarters).
-    expect(body).to include("Newsletters", "Stars &amp; Garters", "Main list", "Came to a show", "No emails yet")
+    home = Nokogiri::HTML(body)
+    expect(home.at_css("[data-home-cards]").css("a").map { |a| a["href"] })
+      .to eq([ manage_follower_email_start_path, manage_newsletter_followers_path, manage_segments_path, manage_newsletter_templates_path ])
+    expect(home.at_css("[data-first-email]").text.squish).to include("Write your first email", "Nobody follows you yet.")
+    # Nothing is drawn for what hasn't happened: no numbers about emails, no latest email.
+    expect(home.at_css("[data-latest-email], [data-recent-emails], [data-home-sent], [data-home-new-followers], [data-home-not-sent]")).to be_nil
+    expect(body).not_to include("Worth an email")
+
+    get manage_newsletter_followers_path
+    expect(response).to have_http_status(:ok)
+    lists = Nokogiri::HTML(response.body).at_css("[data-lists]")
+    expect(lists.text.squish).to include("Stars & Garters", "Main list", "New list")
+    expect(lists.at_css("a[href='#{manage_mailing_list_path(main)}']")).to be_present
     labels = Nokogiri::HTML(body).css("nav a, aside a").map { |a| a.text.squish }
     expect(labels).to include("Newsletters")
     expect(labels.index("Ticketing")).to be < labels.index("Newsletters")
@@ -245,11 +258,13 @@ RSpec.describe "Mailing lists", type: :request do
 
       get manage_follower_email_path(email)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Sales from this email", "Who it reached")
-      # It came out of the month's included emails and sold nothing: no cost line.
-      expect(Nokogiri::HTML(response.body).at_css("[data-cost-line]")).to be_nil
+      expect(response.body).to include("Where people clicked", "Tickets it sold", "Who got it")
+      expect(Nokogiri::HTML(response.body).at_css("[data-cost-line]").text.squish).to eq("This email used 1 email credit, included in your plan.")
       get manage_mailing_lists_path
-      expect(response.body).to include("1 sent · included", "1 of 500 sent this month")
+      home = Nokogiri::HTML(response.body)
+      expect(home.at_css("[data-latest-email]").text.squish).to include("Your latest email", "November at Stars & Garters", "to 1 person", "See the full report", "It used 1 email credit.")
+      expect(home.at_css("[data-recent-emails] a[href='#{manage_follower_email_path(email)}']").text).to eq("November at Stars & Garters")
+      expect(home.at_css("[data-home-credits]").text.squish).to include("Email credits", "499", "499 are left of #{Date.current.strftime('%B')}'s 500 included email credits.")
     end
 
     it "announces a show with a starter draft and the show's block" do

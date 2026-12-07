@@ -1,4 +1,4 @@
-<% content_for :title, "Sent emails" %>
+<% content_for :title, "Compare emails" %>
 <%
   percent = ->(rate) { rate ? "#{number_with_precision(rate, precision: rate < 10 ? 1 : 0, strip_insignificant_zeros: true)}%" : "–" }
   head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
@@ -6,7 +6,7 @@
 %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Sent emails" %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Emails", manage_follower_emails_path ] ], text: "Compare" %>
   <p class="text-sm text-gray-600 -mt-1 mb-5">Every email you have sent, side by side. Opens are approximate: some mail apps fetch an email's pictures without anyone reading it, and others never fetch them.</p>
 
   <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-compare>

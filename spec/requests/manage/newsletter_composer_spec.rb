@@ -202,7 +202,14 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(flash[:notice]).to start_with("Scheduled for ")
 
       get manage_mailing_lists_path
-      expect(Nokogiri::HTML(response.body).at_css("[data-scheduled-emails]").text).to include("November", "Sends ")
+      waiting = Nokogiri::HTML(response.body).at_css("[data-home-not-sent]")
+      expect(waiting.text).to include("Not sent yet", "November", "Scheduled for ")
+      expect(waiting.at_css("a[data-scheduled-email='#{email.id}']")["href"]).to eq(manage_follower_email_path(email))
+      # The Emails list has it under Scheduled, with how many people it would go to today.
+      get manage_follower_emails_path(show: "scheduled")
+      row = Nokogiri::HTML(response.body).at_css("[data-emails] tr[data-email-row=scheduled]")
+      expect(row.text.squish).to include("November", "Scheduled", "Sends ")
+      expect(row.css("td")[2].text.squish).to eq("1")
       get manage_follower_email_path(email)
       expect(response.body).to include("Scheduled", "Cancel and edit", "Would send to today")
       # A scheduled email can't be changed without cancelling it.
@@ -290,21 +297,42 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(response).to have_http_status(:ok)
       doc = Nokogiri::HTML(response.body)
       expect(doc.at_css("[data-opens-approximate]").text).to include("Opens are approximate")
-      expect(doc.at_css("[data-links]").text).to include("example.com/news", "1 reader")
-      lines = doc.css("[data-recipients] [data-reader]")
-      expect(lines.map { |line| [ line.text.squish, line["data-reader"] ] }).to eq([ [ "Ben Ito ben@example.com Bounced", "bounced" ], [ "Maria Okafor maria@example.com Clicked", "clicked" ] ])
+      expect(doc.at_css("[data-sent-tiles]").text.squish).to include("Sent to 2 0 delivered, 1 on the way", "Opened 50% about 1 person", "Clicked 50% 1 person", "Tickets sold 0", "Stopped following 0 1 bounced")
+      # Where people clicked: the email itself, each link with its count, and the same as a list for a phone.
+      drawn = Nokogiri::HTML(doc.at_css("[data-links] [data-click-map] iframe")["srcdoc"])
+      news = drawn.at_css("a[href='https://example.com/news']")
+      expect(news.text).to eq("Read more")
+      expect(news.next_element.text).to eq("1 click")
+      expect(news.next_element["data-clicks"]).to eq("1")
+      expect(drawn.css("[data-clicks]").map { |badge| badge.text }.uniq).to contain_exactly("1 click", "No clicks")
+      expect(doc.at_css("[data-links] [data-link-list]").text.squish).to include("Read more example.com/news 1 click")
+      lines = doc.css("[data-recipients] tr[data-reader]")
+      today = Time.current.in_time_zone(org.time_zone.presence || "Central Time (US & Canada)").strftime("%B %-d")
+      expect(lines.map { |line| [ line.text.squish, line["data-reader"] ] })
+        .to eq([ [ "Ben Ito ben@example.com Bounced Never", "bounced" ], [ "Maria Okafor maria@example.com Clicked #{today}", "clicked" ] ])
+      expect(doc.at_css("[data-reader-groups]").text.squish).to include("Everyone 2", "Opened 1", "Clicked 1", "Bought 0", "Didn't open 1", "Bounced 1")
+      # Nothing sits beside the title; the two other things to do are quiet links at the foot.
+      foot = doc.at_css("[data-more-with-this-email]")
+      expect(foot.css("a").map { |a| [ a.text, a["href"], a["data-turbo-method"] ] })
+        .to eq([ [ "Start a new email from this one", manage_follower_emails_path(from_id: email.id), "post" ], [ "Compare it with another email", manage_follower_emails_compare_path, nil ] ])
 
+      # A group can be saved as a segment: the builder is opened with the email and what they did.
       get manage_follower_email_path(email, show: "clicked")
-      expect(Nokogiri::HTML(response.body).css("[data-recipients] [data-reader]").size).to eq(1)
+      clicked = Nokogiri::HTML(response.body)
+      expect(clicked.css("[data-recipients] tr[data-reader]").size).to eq(1)
+      expect(clicked.at_css("[data-recipients] a[href='#{manage_new_segment_path(from_email: email.id, did: 'clicked')}']").text.squish).to eq("Make a segment from these people")
+      expect(clicked.at_css("[data-recipients]").text).not_to include("Send again to them")
+      get manage_follower_email_path(email, show: "bounced")
+      expect(Nokogiri::HTML(response.body).at_css("[data-recipients]").text).not_to include("Make a segment from these people")
       get manage_follower_email_path(email, q: "ben@")
-      expect(Nokogiri::HTML(response.body).css("[data-recipients] [data-reader]").text).to include("Ben Ito")
+      expect(Nokogiri::HTML(response.body).css("[data-recipients] tr[data-reader]").text).to include("Ben Ito")
 
       get manage_follower_email_recipients_path(email, format: :csv)
       expect(response.media_type).to eq("text/csv")
       expect(response.body).to include("Name,Email,What happened", "Maria Okafor,maria@example.com,Clicked", "Ben Ito,ben@example.com,Bounced")
 
       get manage_follower_emails_compare_path
-      expect(response.body).to include("Sent emails", "November", "Opens are approximate")
+      expect(response.body).to include("Compare emails", "November", "Opens are approximate")
 
       get manage_follower_path(ben)
       expect(response.body).to include("Ben Ito", "Email to this address bounced", "550 No such mailbox", "November")
@@ -314,8 +342,16 @@ RSpec.describe "The newsletter composer", type: :request do
 
     it "makes a second send for the people who didn't open it" do
       FollowerEmailTracking.opened!(copy_for(maria))
-      get manage_follower_email_path(email.reload)
-      expect(response.body).to include("Send it again to the people who didn't open it")
+      get manage_follower_email_path(email.reload, show: "unopened")
+      doc = Nokogiri::HTML(response.body)
+      got = doc.at_css("[data-recipients]")
+      expect(got.css("tr[data-reader]").map { |line| line.text.squish }).to eq([ "Ben Ito ben@example.com On its way Never" ])
+      expect(got.at_css("a[href='#{manage_new_segment_path(from_email: email.id, did: 'not_opened')}']")).to be_present
+      expect(got.at_css("form[action='#{manage_follower_email_resend_path(email)}']").text.squish).to eq("Send again to them")
+      # The home offers the same, with how many people that is.
+      get manage_mailing_lists_path
+      expect(Nokogiri::HTML(response.body).at_css("[data-latest-email] form[action='#{manage_follower_email_resend_path(email)}']").text.squish)
+        .to eq("Send again to the 1 who didn't open")
       post manage_follower_email_resend_path(email)
       again = org.follower_emails.order(:id).last
       expect(again).to have_attributes(status: "draft", resend_of_id: email.id, subject: "November")

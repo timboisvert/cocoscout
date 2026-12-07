@@ -11,7 +11,7 @@
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu",
-        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ],
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ],
         text: @list.name,
         links: [
           { text: "Write an email", path: manage_follower_email_start_path(list_id: @list.id) },

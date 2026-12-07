@@ -102,7 +102,7 @@ class CocoScoutInvoice
     end
     if email_blocks_cents.positive?
       emails = email_blocks.sum(:emails)
-      lines << InvoiceDocument::Line.new(description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} emails for Newsletters",
+      lines << InvoiceDocument::Line.new(description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} email credits for Newsletters",
                                          detail: "Bought in #{month.strftime('%B %Y')}. The ones you haven't used stay yours.",
                                          amount_cents: email_blocks_cents)
     end

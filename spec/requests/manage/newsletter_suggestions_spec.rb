@@ -2,8 +2,11 @@
 
 require "rails_helper"
 
-# "Worth an email" on the Newsletters home (newsletters plan, step 8).
-RSpec.describe "Worth an email, on the Newsletters home", type: :request do
+# "Worth an email" (newsletters plan, step 8). The redesign took the box off
+# the Newsletters home (Tim, 2026-12-07): the suggestions belong on the first
+# screen of New email, where someone has already decided to write. The rules
+# (NewsletterSuggestions), starting an email from one, and "Not now" stay.
+RSpec.describe "Worth an email", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:owner_person) { create(:person, user: owner, name: "Tim Owner").tap { |p| owner.update!(default_person: p) } }
@@ -35,15 +38,13 @@ RSpec.describe "Worth an email, on the Newsletters home", type: :request do
       listing.ticket_tiers.create!(name: "General", price_cents: 2_000, quantity: 80)
     end
 
-    it "shows the row with what it would use, and starts the email from it" do
+    it "is not drawn on the home, and still starts the email from the suggestion" do
+      row = NewsletterSuggestions.new(org).rows.sole
+      expect(row).to have_attributes(key: "slow-#{show.id}", start: "last_chance", show_id: show.id,
+                                     cost_line: "It would go to 1 person and use 1 of your included email credits.")
       get manage_mailing_lists_path
-      row = doc.at_css("[data-worth-an-email] [data-suggestion='slow-#{show.id}']")
-      expect(row.text.squish).to include("Laugh-Along Live on #{show.date_and_time.strftime('%A, %B %-d')} has plenty of seats left",
-                                         "0 of its 80 seats are taken", "It would go to 1 person and use 1 of your included emails.",
-                                         "Start the email", "Not now")
-      start = row.at_css("form[action='#{manage_follower_emails_path}']")
-      expect(start.css("input[type='hidden']").to_h { |input| [ input["name"], input["value"] ] })
-        .to include("start" => "last_chance", "show_id" => show.id.to_s, "suggestion_key" => "slow-#{show.id}")
+      expect(doc.at_css("[data-worth-an-email]")).to be_nil
+      expect(response.body).not_to include("Worth an email", "has plenty of seats left")
 
       post manage_follower_emails_path, params: { start: "last_chance", show_id: show.id, suggestion_key: "slow-#{show.id}" }
       email = org.follower_emails.newsletters.sole

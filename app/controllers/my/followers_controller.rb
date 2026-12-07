@@ -19,7 +19,7 @@ module My
       # Every list is in an organization they run now: its own Followers page.
       if @lists.empty?
         switch_organization!(@moved.first.last.id)
-        return redirect_to(manage_shared_followers_path)
+        return redirect_to(manage_newsletter_followers_path)
       end
 
       @q = params[:q].to_s.strip

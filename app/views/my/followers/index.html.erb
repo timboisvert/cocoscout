@@ -29,7 +29,7 @@
         The people who joined your mailing list at <span class="font-medium text-gray-900"><%= possessive(list.organization.name) %></span> checkout are followers of <%= organization.name %> now, because that contract is connected to it.
       </p>
       <%= form_with url: set_organization_path(id: organization.id), method: :post, local: true, class: "flex-shrink-0" do %>
-        <%= hidden_field_tag :return_to, manage_shared_followers_path %>
+        <%= hidden_field_tag :return_to, manage_newsletter_followers_path %>
         <%= render "shared/button", text: "Open #{organization.name}", variant: "outline-pink", size: "small", type: :submit %>
       <% end %>
     </div>

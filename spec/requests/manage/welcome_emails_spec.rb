@@ -110,7 +110,11 @@ RSpec.describe "The welcome email", type: :request do
     welcome.update!(sent_at: Time.current, recipient_count: 3)
     get manage_mailing_lists_path
     expect(response.body).not_to include("Welcome to Stars &amp; Garters")
-    expect(doc.at_css("[data-grow-links]").text.squish).to include("Welcome email · off")
+    expect(doc.at_css("[data-latest-email], [data-recent-emails]")).to be_nil
+    get manage_follower_emails_path
+    expect(response.body).not_to include("Welcome to Stars &amp; Garters")
+    get manage_newsletter_followers_path
+    expect(doc.at_css("[data-follower-actions] a[href='#{manage_welcome_email_path}']").text.squish).to eq("Welcome email Switched off")
     get manage_edit_follower_email_path(welcome)
     expect(response).to have_http_status(:not_found)
     post manage_follower_email_deliver_path(welcome)

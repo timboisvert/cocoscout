@@ -64,7 +64,7 @@ module MarketingAudiences
       points: [
         [ "A mailing list from every contract", "Buyers tick a box at the venue's checkout and join your list." ],
         [ "A ticket page of your own", "One address lists every date you play, at every venue." ],
-        [ "Newsletters at #{PER_EMAIL} per email", "There is no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included." ],
+        [ "Newsletters at #{PER_EMAIL} per email", "There is no plan to buy, and your first #{FollowerEmailAllowance::INCLUDED_TO_START} email credits are included." ],
         [ "The tickets each email sold", "Every newsletter shows how many tickets it sold at the venue's box office." ]
       ]
     },
@@ -83,7 +83,7 @@ module MarketingAudiences
         [ "Ticket buyers join your list at checkout", "A buyer ticks one box and starts getting your news." ],
         [ "Choose who gets each email", "Write to everyone who came to the last production, or only to the people who haven't been back." ],
         [ "See the tickets each email sold", "Every newsletter shows how many tickets it sold, next to what it cost to send." ],
-        [ "#{PER_EMAIL.upcase_first} per email", "Your first #{FollowerEmailAllowance::INCLUDED_TO_START} emails are included, and there is nothing to pay per month." ]
+        [ "#{PER_EMAIL.upcase_first} per email", "Your first #{FollowerEmailAllowance::INCLUDED_TO_START} email credits are included, and there is nothing to pay per month." ]
       ]
     },
     # The people in the show, who never pay to be cast.

@@ -55,9 +55,10 @@ RSpec.describe "The sign-up page, for the organization", type: :request do
     expect(doc.at_css("[data-signup-address] input")["value"]).to eq(follow_signup_url(key: main.reload.signup_key))
   end
 
-  it "is linked from the Newsletters home and from a list's page, where the new sources can be filtered" do
-    get manage_mailing_lists_path
-    expect(doc.at_css("[data-grow-links]").css("a").map { |a| a["href"] }).to eq([ manage_signup_page_path, manage_welcome_email_path ])
+  it "is linked from Followers and from a list's page, where the new sources can be filtered" do
+    get manage_newsletter_followers_path
+    expect(doc.at_css("[data-follower-actions]").css("a").map { |a| a["href"] })
+      .to eq([ manage_mailing_list_upload_path(main), manage_signup_page_path, manage_welcome_email_path, manage_follower_growth_path ])
     get manage_mailing_list_path(kids)
     expect(response.body).to include(manage_signup_page_path(list_id: kids.id), manage_mailing_list_upload_path(kids), "Sign-up page", "From a spreadsheet")
   end

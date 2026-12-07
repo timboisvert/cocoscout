@@ -252,20 +252,22 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       sign_in_student
       registration = register!(ticked: [ list ])
       FollowCourseStudentJob.perform_now(registration.id)
+      # Whoever ticks the box is fed to the producer's organization (a job in real use).
+      SharedFollowers.sync_list!(list)
       get signout_path
       post handle_signin_path, params: { email_address: producer_user.email_address, password: password }
       get manage_welcome_path
     end
 
     it "speaks of sign-up pages and students in Newsletters, and never of a teacher" do
-      get manage_shared_followers_path
+      get manage_newsletter_followers_path
       expect(response).to have_http_status(:ok)
       section = doc.at_css("[data-from-ticket-sales]")
-      expect(section.text.squish).to include("From course sign-ups",
+      expect(section.text.squish).to include("On other organizations' sign-up pages",
                                              "Organizations that take registrations for your courses offer your mailing list on their sign-up pages.",
                                              "Stars & Garters, for Card Magic for Beginners", "What students see.", "Change text")
       expect(section.at_css("[data-seller-list]")["data-box-showing"]).to eq("true")
-      expect(response.body).to include("Registered for Card Magic for Beginners, Sunday, January 17")
+      expect(doc.at_css("[data-followers]").text).to include("Joined through Stars & Garters")
       expect(doc.text.squish).to include("People who register for Card Magic for Beginners with Stars & Garters will no longer see your box.")
       words = doc.tap { |page| page.css("script").remove }.text
       expect(words).not_to match(/teacher|instructor|Change the words|From ticket sales/i)
@@ -273,7 +275,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
 
     it "says the organization switched the box off, never that there is no live contract" do
       ContractMailingLists.set_offered_for_course!(list, offering, false)
-      get manage_shared_followers_path
+      get manage_newsletter_followers_path
       expect(doc.at_css("[data-seller-list]").text.squish).to include("Stars & Garters switched this off, so your box isn't offered. Your followers stay.")
       expect(doc.text).not_to include("no live contract")
     end
@@ -283,7 +285,7 @@ RSpec.describe "Mailing list boxes on a course's sign-up page", type: :request d
       expect(response).to have_http_status(:ok)
       line = doc.at_css("[data-course-follows]")
       expect(line.text.squish).to include("The one person who registered online chose to follow", "See your followers")
-      expect(line.at_css("a")["href"]).to eq(manage_shared_followers_path)
+      expect(line.at_css("a")["href"]).to eq(manage_newsletter_followers_path)
     end
   end
 end

@@ -245,7 +245,7 @@ class CocoScoutLedgerPoster
     when ContractPayment then "Contract payment ##{record.id}"
     when BillingInvoice then [ record.label, record.number ].compact.join(" ")
     when OrgPayout then "Paid #{record.organization&.name} by hand (payout ##{record.id})"
-    when FollowerEmailBlock then "#{ActiveSupport::NumberHelper.number_to_delimited(record.emails)} emails for Newsletters"
+    when FollowerEmailBlock then "#{ActiveSupport::NumberHelper.number_to_delimited(record.emails)} email credits for Newsletters"
     when StripeBalanceTransaction then record.description.presence || record.category_label
     end
   end

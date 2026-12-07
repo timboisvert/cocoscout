@@ -27,7 +27,7 @@ module Superadmin
     def give_back
       block = FollowerEmailBlock.find(params[:id])
       EmailPackPurchase.give_back!(block, by: Current.user)
-      redirect_to finances_email_path, notice: "Given back: #{block.organization.name}'s #{helpers.number_with_delimiter(block.emails)} emails, #{helpers.number_to_currency(block.price_cents / 100.0)}."
+      redirect_to finances_email_path, notice: "Given back: #{block.organization.name}'s #{helpers.number_with_delimiter(block.emails)} email credits, #{helpers.number_to_currency(block.price_cents / 100.0)}."
     rescue EmailPackPurchase::Error => e
       redirect_to finances_email_path, alert: e.message
     end

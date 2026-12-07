@@ -311,41 +311,76 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       # enabled, and it sells a date of the show.
       TicketingProfile.for(venue).update!(enabled: true)
       create(:ticket_listing, organization: venue, production: production, show: create(:show, production: production), status: "on_sale")
-      follow!("dana@example.com", "Dana Whitfield")
+      # Whoever ticks the box is fed to the contractor's organization (a job in real use).
+      perform_enqueued_jobs { follow!("dana@example.com", "Dana Whitfield") }
       sign_in(user)
       post set_organization_path(id: theirs.id)
     end
 
-    it "opens the whole section, with a card to each seller's box, the followers with hidden addresses, and no download" do
+    it "opens the whole section, with each seller's box on Followers, the followers with hidden addresses, and no download" do
       get manage_mailing_lists_path
       expect(response).to have_http_status(:ok)
-      card = Nokogiri::HTML(response.body).at_css("[data-from-others]")
-      expect(card.text.squish).to include("From ticket sales", "Stars and Garters offers your mailing list at its checkout.")
-      expect(card.at_css("a[href='#{manage_shared_followers_path}']").text).to eq("See your box")
-
-      get manage_shared_followers_path
+      get manage_newsletter_followers_path
+      expect(response).to have_http_status(:ok)
 
       doc = Nokogiri::HTML(response.body)
-      expect(doc.at_css("title").text).to eq("Newsletters")
-      row = doc.at_css("[data-seller-list='#{list.id}']")
-      expect(row.text).to include("Stars and Garters", "for The Holly Problem", "1 follower", "Send me news about upcoming Thea Presents shows", "Change text")
+      section = doc.at_css("[data-from-ticket-sales]")
+      expect(section.text.squish).to include("At other organizations' checkouts",
+                                             "Organizations that sell your tickets offer your mailing list at their checkout. The people who tick the box follow you.")
+      row = section.at_css("[data-seller-list='#{list.id}']")
+      expect(row.text.squish).to include("Stars and Garters", "for The Holly Problem", "1 follower joined here", "Send me news about upcoming Thea Presents shows", "Change text")
       expect(row["data-box-showing"]).to eq("true")
-      expect(doc.at_css("[data-shared-list='all']").text).to include("Your followers", "Dana Whitfield", "d••••@example.com")
+      expect(doc.at_css("[data-followers]").text).to include("Dana Whitfield", "d••••@example.com", "Joined through Stars and Garters")
       expect(response.body).not_to include("dana@example.com")
-      expect(doc.at_css("[data-shared-list='all']").text).not_to include("Export")
       expect(response.body).not_to include("with Pro")
+      # One place to have joined from: no "Joined from" filter at all (Tim, 2026-12-07).
+      expect(response.body).not_to include("Joined from")
 
+      # The page this used to be opens Followers.
+      get manage_shared_followers_path
+      expect(response).to redirect_to(manage_newsletter_followers_path)
       get manage_shared_followers_download_path(list)
-      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(response).to redirect_to(manage_newsletter_followers_path)
       expect(flash[:alert]).to eq(SharedFollowers::NO_DOWNLOAD)
     end
 
+    # Tim, 2026-12-07: "a single dropdown that's our sophisticated dropdown",
+    # never a pill for each organization.
+    it "names each seller in the one Joined from dropdown once there is more than one place" do
+      own = Follower.for!(theirs, "own@example.com", name: "Own Person")
+      MailingList.main_for!(theirs).mailing_list_memberships.create!(follower: own)
+      own.follower_sources.create!(kind: "manual", mailing_list: MailingList.main_for!(theirs), occurred_at: Time.current)
+
+      get manage_newsletter_followers_path
+      text = Nokogiri::HTML(response.body).at_css("[data-followers-table]").text.squish
+      expect(text).to include("Joined from", "Everywhere · 2", "Stars and Garters · 1", "Added by hand · 1")
+      expect(text).not_to include("Another organization's ticket sales")
+
+      get manage_newsletter_followers_path, params: { from: "box-#{list.id}" }
+      names = Nokogiri::HTML(response.body).css("[data-followers] tbody tr td:first-child").map { |cell| cell.text.squish }
+      expect(names).to eq([ "Dana Whitfield" ])
+    end
+
     it "keeps the followers as the organization's own on every plan" do
-      expect(theirs.followers.count).to eq(0)
+      expect(theirs.followers.pluck(:email)).to eq([ "dana@example.com" ])
       perform_enqueued_jobs { follow!("marcus@example.com", "Marcus Oyelaran") }
 
       expect(theirs.followers.pluck(:email)).to contain_exactly("dana@example.com", "marcus@example.com")
       expect(theirs.followers.through_others_only.count).to eq(2)
+      # On Followers their addresses stay partly hidden, and can't be searched for.
+      # The place they joined is the contractor's lists' to draw, so it is not
+      # among "Where people join your list".
+      get manage_newsletter_followers_path
+      followers = Nokogiri::HTML(response.body)
+      expect(followers.css("[data-followers] tbody tr").map { |row| row.css("td").map { |cell| cell.text.squish }.values_at(0, 1, 3) })
+        .to contain_exactly([ "Dana Whitfield", "d••••@example.com", "Joined through Stars and Garters" ],
+                            [ "Marcus Oyelaran", "m••••@example.com", "Joined through Stars and Garters" ])
+      expect(response.body).not_to include("dana@example.com", "marcus@example.com")
+      expect(followers.at_css("[data-where-people-join] [data-place]")).to be_nil
+      get manage_newsletter_followers_path(q: "dana@")
+      expect(response.body).not_to include("Dana Whitfield")
+      get manage_newsletter_followers_path(q: "dana")
+      expect(response.body).to include("Dana Whitfield")
       # Followers a shared list brought aren't its own doing in the section,
       # and they put Newsletters in the side list's main part.
       expect(OpenSections.own_things?(theirs, :mailing_lists)).to be(false)
@@ -354,7 +389,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
     it "changes the words on its box, and the seller is notified" do
       patch manage_shared_followers_words_path(list), params: { words: "News from Thea" }
-      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(response).to redirect_to(manage_newsletter_followers_path)
       expect(list.reload).to have_attributes(checkout_words: "News from Thea", words_changed_by: user, words_changed_by_organization: theirs)
       expect(owner.notifications.where(kind: "mailing_list_words_changed").count).to eq(1)
       follow_redirect!
@@ -389,7 +424,7 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       theirs_not = MailingList.create!(organization: elsewhere, kind: "group", name: "Someone else", contractor: create(:contractor, organization: elsewhere))
 
       patch manage_shared_followers_offer_path(theirs_not), params: { offered: "0" }
-      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(response).to redirect_to(manage_newsletter_followers_path)
       expect(theirs_not.reload.contractor_offers).to be(true)
       patch manage_shared_followers_words_path(theirs_not), params: { words: "Mine now" }
       expect(theirs_not.reload.checkout_words).to be_nil
@@ -397,10 +432,10 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
 
     it "moves the list off My: My Followers opens the organization's own Followers page" do
       get my_followers_path
-      expect(response).to redirect_to(manage_shared_followers_path)
+      expect(response).to redirect_to(manage_newsletter_followers_path)
 
-      post set_organization_path(id: theirs.id), params: { return_to: manage_shared_followers_path }
-      expect(response).to redirect_to(manage_shared_followers_path)
+      post set_organization_path(id: theirs.id), params: { return_to: manage_newsletter_followers_path }
+      expect(response).to redirect_to(manage_newsletter_followers_path)
       post set_organization_path(id: theirs.id), params: { return_to: "https://example.com/elsewhere" }
       expect(response).not_to redirect_to("https://example.com/elsewhere")
     end
@@ -438,12 +473,15 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
     end
 
     it "opens the whole section for a Producer organization with nothing shared, under More tools until it is used" do
-      list.update!(shared_with_contractor: false)
+      list.update!(archived_at: Time.current)
       get manage_mailing_lists_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("New email").and include("Add people")
+      expect(response.body).to include("New email")
       expect(response.body).not_to include("with Pro")
-      expect(Nokogiri::HTML(response.body).at_css("[data-from-others]")).to be_nil
+      get manage_newsletter_followers_path
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Add people")
+      expect(Nokogiri::HTML(response.body).at_css("[data-from-ticket-sales]")).to be_nil
     end
   end
 

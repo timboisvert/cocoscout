@@ -10,7 +10,7 @@
   when :unwritten then "It is on, and nothing is sent until the email below has a subject and something in it."
   when :details then "It is on, and nothing is sent until you have set where replies go and your mailing address."
   when :paused then "Your emails to followers are paused, so nothing is sent."
-  when :none_left then "You have no emails left, so new followers aren't being sent it."
+  when :none_left then "You have no email credits, so new followers aren't being sent it."
   else "It is on. Each new follower is sent it once, a moment after joining."
   end
   actions = capture do %>
@@ -21,7 +21,7 @@
 
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Welcome email" %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: "Welcome email" %>
 
   <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-welcome-switch="<%= on ? 'on' : 'off' %>" data-welcome-state="<%= @state %>">
     <%= render "shared/section_heading", title: "Send it to each new follower", intro: state_line do %>
@@ -32,7 +32,7 @@
     <% end %>
     <div class="px-6 py-4 text-sm text-gray-600 space-y-2">
       <p>It goes to people who join by themselves, through <%= @ways.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>. People you add by hand, paste, upload, or bring in from Contacts aren't sent it, and neither are people another organization shares with you.</p>
-      <p>Each one uses one of your emails (<%= @allowance.left_words %>). It never buys more by itself: when you have none left, new followers aren't sent it.</p>
+      <p>Each one uses one email credit, and you have <%= @allowance.left_words %>. It never buys more by itself: when you have none, new followers aren't sent it.</p>
       <% if @state == :details %>
         <p><%= link_to "Set where replies go and your mailing address", manage_mailing_list_settings_path(section: "look"), class: "text-pink-600 hover:text-pink-700 underline" %></p>
       <% end %>
@@ -56,7 +56,7 @@
         form_with(url: manage_welcome_email_test_path, method: :post, id: "welcome-test-form", data: { turbo: false }) do
           concat tag.label("Send it to", for: "welcome_test_addresses", class: "block text-sm font-medium text-gray-700 mb-1.5")
           concat text_area_tag(:addresses, Current.user.email_address, id: "welcome_test_addresses", rows: 2, class: follower_input_class)
-          concat tag.p("Up to #{Manage::FollowerEmailsController::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the email as it is now, with a line saying it's a test. A test uses none of your emails.", class: "text-xs text-gray-500 mt-1.5")
+          concat tag.p("Up to #{Manage::FollowerEmailsController::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the email as it is now, with a line saying it's a test. A test uses none of your email credits.", class: "text-xs text-gray-500 mt-1.5")
         end
       },
       footer: capture {

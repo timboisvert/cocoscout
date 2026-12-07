@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# How many emails to followers an organization can still send.
+# How many emails to followers an organization can still send: its email
+# credits. One credit sends one email to one person.
 #
 # Newsletters is on every plan, and the plan changes only the price (its
 # step 3; Tim, 2026-12-06):
@@ -80,14 +81,15 @@ class FollowerEmailAllowance
     EmailCost.cents_for(@organization, paid_part(count))
   end
 
-  # "310 left this month and 70 more that you've paid for" on Pro; one
-  # number on the Producer plan, "858 emails left".
+  # What an organization has, to finish "you have ...": "310 email credits
+  # left this month and 70 more that you bought" on Pro; one number on the
+  # Producer plan, "858 email credits".
   def left_words
-    delimited = ->(number) { ActiveSupport::NumberHelper.number_to_delimited(number) }
-    return "#{delimited.(left)} #{left == 1 ? 'email' : 'emails'} left" unless monthly?
+    credits = ->(number) { "#{ActiveSupport::NumberHelper.number_to_delimited(number)} #{number == 1 ? 'email credit' : 'email credits'}" }
+    return credits.(left) unless monthly?
 
-    free = "#{delimited.(free_left)} left this month"
-    paid_left.positive? ? "#{free} and #{delimited.(paid_left)} more that you've paid for" : free
+    free = "#{credits.(free_left)} left this month"
+    paid_left.positive? ? "#{free} and #{ActiveSupport::NumberHelper.number_to_delimited(paid_left)} more that you bought" : free
   end
 
   # All of CocoScout's emails to followers this month, every organization,
