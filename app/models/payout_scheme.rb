@@ -183,6 +183,12 @@ class PayoutScheme < ApplicationRecord
     rules.dig("performer_overrides") || {}
   end
 
+  # What a share of the show's money splits: tickets only unless the
+  # calculation chose "Tickets and products" (PayoutRulesBuilder.revenue_source).
+  def splits_products?
+    rules.to_h["revenue_source"].to_s == "tickets_and_products"
+  end
+
   # Get distribution method
   def distribution_method
     distribution_config["method"] || "equal"

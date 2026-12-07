@@ -259,6 +259,7 @@ def seed_content_templates
   BooksTemplates.ensure!(overwrite: true)
   SuperadminTemplates.ensure!(overwrite: true)
   ContractDateRequestTemplates.ensure!(overwrite: true)
+  WebsiteFormTemplates.ensure!(overwrite: true)
   ContractConnectionTemplates.ensure!(overwrite: true)
   CompRequestTemplates.ensure!(overwrite: true)
   VacancyTemplates.ensure!(overwrite: true)

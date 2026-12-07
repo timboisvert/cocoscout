@@ -23,6 +23,27 @@
 
   <%= render "manage/organizations/sections/api" %>
 
+  <%# Website forms (Tim, 2026-12-07): forms on the organization's own
+      website post here instead of to a form service. Every plan. %>
+  <% forms = @website_forms || [] %>
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Your website" %>
+    <div class="px-6 py-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="<%= card %> <%= forms.any? ? 'border-green-200' : 'border-gray-200' %>">
+        <div class="flex items-center justify-between gap-2">
+          <span class="flex items-center gap-2"><%= mark.call("Fm", true) %><span class="font-semibold text-gray-900">Website forms</span></span>
+          <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= forms.any? ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-700' %>"><%= forms.any? ? pluralize(forms.size, "form") : "None yet" %></span>
+        </div>
+        <p class="text-sm text-gray-600 flex-1">A booking or contact form on your website sends its answers to CocoScout, whatever its fields are. Each submission is kept here and emailed to the addresses you choose.</p>
+        <div>
+          <%= render "shared/button", text: forms.any? ? "Website forms" : "Add a form", variant: forms.any? ? "secondary" : "primary", size: "small", path: manage_organization_website_forms_path(@organization) %>
+        </div>
+      </div>
+    </div>
+    </div>
+  </section>
+
   <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
     <%= render "shared/section_heading", title: "Registers and bars" %>
     <div class="px-6 py-5">

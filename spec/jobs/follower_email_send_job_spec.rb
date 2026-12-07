@@ -121,6 +121,42 @@ RSpec.describe FollowerEmailSendJob do
     expect(foot["page@example.com"]).to include("You get this because you followed Stars &amp; Garters from its ticket page.")
   end
 
+  # Production's Mailgun key is cocoscout.com's own and is refused for any
+  # other domain (checked 2026-12-07), so news.cocoscout.com has its own.
+  describe "on its own sending domain" do
+    let(:email) { org.follower_emails.create!(subject: "Hi", body: "<p>Hi</p>", targets: { "list_ids" => [ main.id ] }) }
+
+    before do
+      on_list("a@example.com")
+      FollowerEmailSender.send!(email, owner)
+      allow(ENV).to receive(:[]).and_call_original
+    end
+
+    it "sends from that domain with that domain's key, which never rides on the message" do
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAIL_DOMAIN").and_return("news.cocoscout.com")
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAILGUN_API_KEY").and_return("key-for-news")
+      mail = FollowerMailer.follower_email(email.follower_email_deliveries.sole).message
+
+      expect(mail[:from].value).to eq(%("Stars & Garters via CocoScout" <news@news.cocoscout.com>))
+      expect(mail[:domain].value).to eq("news.cocoscout.com")
+      expect(mail.delivery_method.settings[:api_key]).to eq("key-for-news")
+      expect(mail.header.fields.map { |field| field.value.to_s }).not_to include(a_string_including("key-for-news"))
+      expect(mail.encoded).not_to include("key-for-news")
+    end
+
+    it "keeps the app's own key when the domain has none of its own, and on cocoscout.com" do
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAIL_DOMAIN").and_return("news.cocoscout.com")
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAILGUN_API_KEY").and_return(nil)
+      expect(FollowerMailer.follower_email(email.follower_email_deliveries.sole).message.delivery_method.settings[:api_key]).to be_nil
+
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAIL_DOMAIN").and_return(nil)
+      allow(ENV).to receive(:[]).with("FOLLOWERS_MAILGUN_API_KEY").and_return("key-for-news")
+      mail = FollowerMailer.follower_email(email.follower_email_deliveries.sole).message
+      expect(mail[:from].value).to eq(%("Stars & Garters via CocoScout" <info@cocoscout.com>))
+      expect(mail.delivery_method.settings[:api_key]).to be_nil
+    end
+  end
+
   describe "switching it on in production" do
     before do
       allow(Rails.env).to receive(:production?).and_return(true)

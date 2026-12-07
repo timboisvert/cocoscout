@@ -1,0 +1,18 @@
+<%# A website form's name, who it emails, and its website: in the Add a form
+    modal and the form's own Settings box. %>
+<% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<div>
+  <%= f.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-1" %>
+  <%= f.text_field :name, value: form.name, required: true, maxlength: 120, placeholder: "Booking form", class: input %>
+  <p class="mt-1 text-xs text-gray-500">What you call it here and in the email's first line.</p>
+</div>
+<div>
+  <%= f.label :recipients, "Email each submission to", class: "block text-sm font-medium text-gray-700 mb-1" %>
+  <%= f.text_field :recipients, value: form.recipients_text.presence || Current.user.email_address, required: true, placeholder: "bookings@example.com", class: input %>
+  <p class="mt-1 text-xs text-gray-500">One address, or several separated by commas. Replies go to the person who filled in the form.</p>
+</div>
+<div>
+  <%= f.label :website, "Website (optional)", class: "block text-sm font-medium text-gray-700 mb-1" %>
+  <%= f.text_field :website, value: form.website, placeholder: "example.com", class: input %>
+  <p class="mt-1 text-xs text-gray-500">When it is entered, posts from forms on other websites are turned away.</p>
+</div>

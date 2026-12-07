@@ -63,6 +63,12 @@ class FollowerMailer < ApplicationMailer
     reply_to = @organization.newsletter_reply_address
     options[:reply_to] = reply_to if reply_to
     options[:domain] = domain if domain
+    # A Mailgun sending key belongs to one domain, and the app's own is
+    # cocoscout.com's (it is refused for any other), so the followers' domain
+    # sends with its own key. It goes to the delivery method, never onto the
+    # message, where the mail interceptors and the email log would read it.
+    key = ENV["FOLLOWERS_MAILGUN_API_KEY"].presence
+    options[:delivery_method_options] = { api_key: key } if domain && key
     mail(options) { |format| format.html { render "follower_mailer/follower_email" } }
   end
 

@@ -115,6 +115,15 @@ class Rack::Attack
     req.ip if req.post? && req.path.start_with?("/tickets/checkout/") && req.path.end_with?("/pay")
   end
 
+  # Website forms (WebsiteFormPostsController): a person sends a booking
+  # inquiry once or twice; a script sends hundreds. Each one is an email.
+  throttle("website_forms/ip", limit: 5, period: 1.minute) do |req|
+    req.ip if req.post? && req.path.start_with?("/forms/")
+  end
+  throttle("website_forms/ip/day", limit: 30, period: 1.day) do |req|
+    req.ip if req.post? && req.path.start_with?("/forms/")
+  end
+
   # Gift certificate codes: a few tries is a typo, more is a guesser (Tim,
   # 2026-10-30). These cap every try per address; the controller also counts
   # the misses themselves and makes a guesser wait an hour after a handful.

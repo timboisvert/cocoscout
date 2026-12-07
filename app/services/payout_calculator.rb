@@ -79,14 +79,17 @@ class PayoutCalculator
 
     # Build inputs
     inputs = if financials&.complete?
+      # What's split: the tickets (primary revenue) unless the calculation
+      # says tickets and products, which adds the show's other revenue.
+      split_revenue = splits_other_revenue? ? financials.total_revenue : financials.primary_revenue.to_f
       {
         ticket_count: financials.ticket_count.to_i,
         ticket_revenue: financials.ticket_revenue.to_f,
         primary_revenue: financials.primary_revenue,
         other_revenue: financials.calculated_other_revenue,
         expenses: financials.calculated_expenses,
-        total_revenue: financials.total_revenue,
-        net_revenue: financials.net_revenue,
+        total_revenue: split_revenue,
+        net_revenue: split_revenue - financials.calculated_expenses - financials.calculated_production_expenses,
         performer_count: total_performer_count,
         revenue_type: financials.revenue_type
       }
@@ -307,8 +310,8 @@ class PayoutCalculator
       ticket_revenue: @preview_financials[:ticket_revenue].to_f,
       other_revenue: @preview_financials[:other_revenue].to_f || 0,
       expenses: @preview_financials[:expenses].to_f || 0,
-      total_revenue: (@preview_financials[:ticket_revenue].to_f) + (@preview_financials[:other_revenue].to_f || 0),
-      net_revenue: (@preview_financials[:ticket_revenue].to_f) + (@preview_financials[:other_revenue].to_f || 0) - (@preview_financials[:expenses].to_f || 0),
+      total_revenue: preview_split_revenue,
+      net_revenue: preview_split_revenue - @preview_financials[:expenses].to_f,
       performer_count: @preview_performer_count.to_i
     }
 
@@ -328,6 +331,18 @@ class PayoutCalculator
 
   private
 
+  # Products sold with the tickets land in the show's other revenue; a share
+  # of the night splits only the tickets unless the calculation chose
+  # "tickets_and_products" (Tim, 2026-12-07). Mirrors Contract#settled_revenue.
+  def splits_other_revenue?
+    @rules["revenue_source"].to_s == "tickets_and_products"
+  end
+
+  def preview_split_revenue
+    tickets = @preview_financials[:ticket_revenue].to_f
+    splits_other_revenue? ? tickets + @preview_financials[:other_revenue].to_f : tickets
+  end
+
   def calculate_payouts(inputs, performers)
     allocation = @rules["allocation"] || []
     distribution = @rules["distribution"] || {}
@@ -338,7 +353,7 @@ class PayoutCalculator
     allocation_result = calculate_performer_pool_and_individual_allocations(inputs, allocation)
     performer_pool = allocation_result[:performer_pool]
     individual_allocation_items = allocation_result[:individual_allocation_items]
-    breakdown = [ "Starting revenue: #{format_currency(inputs[:total_revenue])}" ]
+    breakdown = [ "#{splits_other_revenue? ? 'Tickets and products' : 'Ticket revenue'}: #{format_currency(inputs[:total_revenue])}" ]
 
     if inputs[:expenses] > 0
       breakdown << "Expenses: -#{format_currency(inputs[:expenses])}"

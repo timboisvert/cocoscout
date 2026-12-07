@@ -23,7 +23,7 @@ module Manage
       "flat" => { method: "flat_fee", name: "A flat amount each", blurb: "Everyone cast gets the same fixed amount, whatever the night takes." },
       "per_act" => { method: "per_act", name: "By the acts they perform", blurb: "Each person is paid for the number of acts they did — one rate for every act, or a table by how many they do." },
       "per_ticket" => { method: "per_ticket", name: "Per ticket sold", blurb: "A rate for every ticket sold, optionally with a guaranteed minimum." },
-      "share" => { method: "equal", name: "A share of the night's money", blurb: "After the house and expenses take theirs, the rest is split — equally or by shares." }
+      "share" => { method: "equal", name: "A share of the show's money", blurb: "After the house and expenses take theirs, the rest is split — equally or by shares." }
     }.freeze
 
     def start
@@ -83,6 +83,7 @@ module Manage
     def save_before
       @state[:house_percentage] = params[:house_percentage].to_f.clamp(0, 100)
       @state[:expenses_first] = params[:expenses_first] == "1"
+      @state[:revenue_source] = PayoutRulesBuilder.revenue_source(params[:revenue_source])
       @state[:individual_allocations] = Array(params[:individual_allocations]&.values).filter_map do |row|
         next if row[:person_id].blank? || row[:percentage].blank?
         { person_id: row[:person_id].to_i, percentage: row[:percentage].to_f, label: row[:label].to_s.strip }
@@ -259,6 +260,7 @@ module Manage
         "distribution" => distribution,
         "house_percentage" => @state[:house_percentage],
         "expenses_first" => @state[:expenses_first] ? "1" : "0",
+        "revenue_source" => @state[:revenue_source],
         "individual_allocations" => Array(@state[:individual_allocations]).each_with_index.to_h { |row, i| [ i.to_s, row.to_h.stringify_keys ] },
         # Per-person exceptions aren't edited here (they live on a show's
         # customization now), but an older calculation that carries them
@@ -358,6 +360,7 @@ module Manage
         @state[:distribution] = dist
       end
       @state[:expenses_first] = alloc.any? { |s| s["type"] == "expenses_first" }
+      @state[:revenue_source] = PayoutRulesBuilder.revenue_source(rules["revenue_source"])
       @state[:house_percentage] = alloc.find { |s| s["type"] == "percentage" && s["person_id"].blank? }&.dig("value").to_f
       @state[:individual_allocations] = alloc.select { |s| s["type"] == "percentage" && s["person_id"].present? }
                                              .map { |s| { person_id: s["person_id"], percentage: s["value"], label: s["label"] } }
