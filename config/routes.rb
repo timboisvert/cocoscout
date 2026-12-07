@@ -2239,6 +2239,14 @@ Rails.application.routes.draw do
     patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
     delete "/newsletters/emails/:id",                       to: "follower_emails#destroy"
     get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
+    # The editor's own pieces: the email to write on, the preview window,
+    # who gets it (saved as it is chosen), a follower to add or leave out,
+    # and why one person is or isn't getting it.
+    get    "/newsletters/emails/:id/canvas",                to: "follower_emails#canvas",         as: "follower_email_canvas"
+    get    "/newsletters/emails/:id/preview-window",        to: "follower_emails#preview_window", as: "follower_email_preview_window"
+    patch  "/newsletters/emails/:id/audience",              to: "follower_emails#audience",       as: "follower_email_audience"
+    get    "/newsletters/emails/:id/people",                to: "follower_emails#people",         as: "follower_email_people"
+    get    "/newsletters/emails/:id/why",                   to: "follower_emails#why",            as: "follower_email_why"
     post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
     post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
     post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"

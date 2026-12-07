@@ -118,17 +118,122 @@ RSpec.describe "The newsletter composer", type: :request do
   end
 
   describe "writing" do
-    it "draws every block, a template for each kind, the audience, and the preview" do
+    it "opens on the Design step: the blocks to add, the email itself to write on, and a panel for each kind of block" do
       email = draft([ { "id" => "a1", "type" => "heading", "text" => "Big news" }, { "id" => "a2", "type" => "show", "show_id" => show.id } ])
       get manage_edit_follower_email_path(email)
       expect(response).to have_http_status(:ok)
       doc = Nokogiri::HTML(response.body)
-      expect(doc.css("#follower-email-form [data-email-composer-target='block']").map { |card| card["data-block-type"] }).to eq(%w[heading show])
-      expect(doc.css("template[data-email-composer-target='template']").map { |template| template["data-kind"] }).to eq(EmailBlocks::NEWSLETTER)
-      expect(doc.at_css("input[name='blocks[a1][text]']")["value"]).to eq("Big news")
-      expect(doc.at_css("select[name='blocks[a2][show_id]'] option[selected]")["value"]).to eq(show.id.to_s)
-      expect(response.body).to include("Ready-made", "New since your last email", "Leave out", "Anyone who already has tickets to a show in this email",
-                                       "Put it in", "Dark mode", "In the inbox", "Send a test")
+      editor = doc.at_css("[data-controller='email-editor']")
+      expect(JSON.parse(editor["data-email-editor-blocks-value"]).map { |block| block.slice("id", "type") })
+        .to eq([ { "id" => "a1", "type" => "heading" }, { "id" => "a2", "type" => "show" } ])
+      expect(editor["data-email-editor-save-url-value"]).to eq(manage_follower_email_path(email))
+      # The three steps, the name, and what the bar offers.
+      bar = doc.at_css("[data-editor-bar]")
+      expect(bar.at_css("[data-editor-name]").text).to eq("November")
+      expect(bar.css("[data-wizard-steps] nav li").map { |step| step.text.squish }).to eq([ "1 Design", "2 Send to", "3 Review and send" ])
+      expect(bar.text.squish).to include("Newsletters", "Saved", "Preview", "Send a test", "Next: Send to")
+      expect(bar.at_css("a[href='#{manage_edit_follower_email_path(email, step: 'to')}']")).to be_present
+      # The rail of blocks, the subject and preview line, and the email in a frame the mailer draws.
+      expect(doc.css("[data-rail] [data-rail-kind]").map { |button| button["data-rail-kind"] }).to eq(EmailBlocks::NEWSLETTER)
+      expect(doc.at_css("[data-rail]").text).to include("Drag one onto the email, or click a pink line on it.")
+      expect(doc.at_css("input[data-email-editor-target='subject']")["value"]).to eq("November")
+      expect(doc.at_css("input[data-email-editor-target='preheader']")).to be_present
+      expect(doc.at_css("iframe[data-email-editor-target='frame']")["src"]).to eq(manage_follower_email_canvas_path(email))
+      # A panel of settings for every kind, and the show block's own.
+      expect(doc.css("template[data-email-editor-target='panel']").map { |template| template["data-kind"] }).to eq(EmailBlocks::NEWSLETTER)
+      panel = Nokogiri::HTML.fragment(doc.at_css("template[data-kind='show']").inner_html)
+      expect(panel.at_css("select[data-field='show_id'] option[value='#{show.id}']")["data-production"]).to eq(production.id.to_s)
+      expect(panel.css("[data-choice='layout'] [data-value]").map(&:text)).to eq([ "Poster beside", "Poster on top", "No poster" ])
+      expect(panel.css("[data-array='parts']").map { |box| box["value"] }).to eq(%w[tagline description price seats])
+      expect(panel.css("[data-array='parts']").map { |box| box["class"] }).to all(include("accent-pink-500"))
+      expect(panel.text.squish).to include("The button says", "The poster, the words, and the price come from the show. Change the description here and it changes in this email only.")
+      # The old composer's form and its menu of followers' names are gone.
+      expect(doc.at_css("#follower-email-form")).to be_nil
+      expect(response.body).not_to include("Preview as", "As you")
+    end
+
+    it "draws the email to write on with the mailer: each block named, fill-ins as typed, and a place for a block with nothing in it yet" do
+      email = draft([ { "id" => "a1", "type" => "heading", "text" => "Hello {{first_name|friend}}" },
+                      { "id" => "a2", "type" => "text", "html" => "<div>Hi {{first_name}}, <a href=\"https://starsandgarters.example/tickets/x\">tickets</a></div>" },
+                      { "id" => "a3", "type" => "show", "show_id" => show.id },
+                      { "id" => "a4", "type" => "show" }, { "id" => "a5", "type" => "text", "html" => "" }, { "id" => "a6", "type" => "image" } ])
+      get manage_follower_email_canvas_path(email)
+      expect(response).to have_http_status(:ok)
+      doc = Nokogiri::HTML(response.body)
+      wrappers = doc.css("[data-canvas-blocks] > [data-block]")
+      expect(wrappers.map { |wrapper| [ wrapper["data-block"], wrapper["data-type"] ] })
+        .to eq([ %w[a1 heading], %w[a2 text], %w[a3 show], %w[a4 show], %w[a5 text], %w[a6 image] ])
+      expect(wrappers[0].at_css("h2").text).to eq("Hello {{first_name|friend}}")
+      # The words are the ones kept, so typing on them never saves a filled-in name or a marked link.
+      expect(wrappers[1].at_css(".words").inner_html).to include("Hi {{first_name}}", %(href="https://starsandgarters.example/tickets/x"))
+      expect(wrappers[2].text).to include("Laugh-Along, Live!", "Buy tickets")
+      expect(wrappers[3].at_css("[data-empty-block]").text.squish).to eq("A show Choose a show.")
+      expect(wrappers[4].at_css(".words")).to be_present
+      expect(wrappers[5].at_css("[data-empty-block]").text.squish).to eq("Image Choose a picture.")
+      # It is the organization's own email: its top and its foot.
+      expect(response.body).to include("1 Main St, Chicago, IL 60601", "Unsubscribe")
+
+      # What a reader gets has none of this.
+      get manage_follower_email_preview_path(email)
+      expect(response.body).not_to include("data-block", "data-canvas-blocks", "data-empty-block", "Choose a show.")
+      expect(response.body).to include("Hello Tim")
+    end
+
+    it "answers a save with the email drawn again, and leaves who gets it alone" do
+      email = draft([ { "id" => "a1", "type" => "heading", "text" => "Old" } ], targets: { "list_ids" => [ main.id ], "ready" => [ "came" ] })
+      patch manage_follower_email_path(email), as: :json, params: {
+        follower_email: { subject: "December", preheader: "What's on" }, block_order: %w[a1 n1],
+        blocks: { "a1" => { type: "heading", text: "New words" }, "n1" => { type: "show", show_id: show.id, layout: "beside", parts: [], button: "Come along" } }
+      }
+      answer = response.parsed_body
+      expect(answer).to include("saved" => true)
+      expect(answer["blocks"].map { |block| block.slice("id", "type") }).to eq([ { "id" => "a1", "type" => "heading" }, { "id" => "n1", "type" => "show" } ])
+      canvas = Nokogiri::HTML(answer["canvas"])
+      expect(canvas.css("[data-block]").map { |wrapper| wrapper["data-block"] }).to eq(%w[a1 n1])
+      expect(canvas.at_css("[data-block='a1'] h2").text).to eq("New words")
+      expect(canvas.at_css("[data-block='n1']").text).to include("Laugh-Along, Live!", "Come along")
+      email.reload
+      expect(email).to have_attributes(subject: "December", preheader: "What's on")
+      expect(email.blocks.last).to include("layout" => "beside", "parts" => [], "button" => "Come along")
+      expect(email.targets).to eq("list_ids" => [ main.id ], "ready" => [ "came" ])
+
+      # An email with nothing left in it.
+      patch manage_follower_email_path(email), as: :json, params: { follower_email: { subject: "December" }, blocks: {}, block_order: [] }
+      expect(email.reload.blocks).to eq([])
+    end
+
+    it "draws a show the way its block is set: the poster's place, what is ticked, the button's words, and its own description" do
+      production.update!(tagline: "A sing-along", description: "The whole room sings.")
+      listing.ticket_tiers.create!(name: "General admission", price_cents: 2500, quantity: 40)
+      production.posters.create!(is_primary: true, image: fixture_file_upload("test_image.png", "image/png"))
+      draw = lambda do |fields|
+        email = draft([ { "id" => "s1", "type" => "show", "show_id" => show.id }.merge(fields) ])
+        get manage_follower_email_preview_path(email)
+        Nokogiri::HTML(response.body)
+      end
+
+      # A block from before the settings: the poster on top, the tagline, and the description.
+      before = draw.({})
+      expect(before.text).to include("A sing-along", "The whole room sings.", "Buy tickets")
+      expect(before.text).not_to include("seats left", "From $")
+      expect(before.at_css("img[width='220']")).to be_present
+
+      beside = draw.("layout" => "beside", "parts" => %w[price seats], "button" => "Come along", "description" => "Written for this email.")
+      expect(beside.at_css("img[width='152']")).to be_present
+      expect(beside.text).to include("Come along", "40 seats left")
+      expect(beside.text).to match(/From \$\d+/)
+      expect(beside.text).not_to include("A sing-along", "The whole room sings.", "Written for this email.", "Buy tickets")
+
+      plain = draw.("layout" => "none", "parts" => %w[description], "description" => "Written for this email.")
+      expect(plain.css("img[alt='Laugh-Along, Live!']")).to be_empty
+      expect(plain.text).to include("Written for this email.")
+      expect(plain.text).not_to include("The whole room sings.")
+
+      # Sold out by the time the copy is drawn: the button says so, whatever it was given.
+      listing.ticket_tiers.sole.update!(availability: "sold_out")
+      gone = draw.("layout" => "beside", "parts" => %w[price seats], "button" => "Come along")
+      expect(gone.text).to include("Sold out")
+      expect(gone.text).not_to include("Come along", "seats left")
     end
 
     it "saves as it is typed, keeping only blocks it knows, in the order given, with their fields cleaned" do
@@ -374,7 +479,7 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(again).to have_attributes(status: "draft", resend_of_id: email.id, subject: "November")
       expect(again.audience.recipients.pluck(:email)).to eq([ "ben@example.com" ])
       get manage_edit_follower_email_path(again)
-      expect(response.body).to include("A second send", "didn't open it")
+      expect(CGI.unescapeHTML(response.body)).to include("A second send", "This goes to the people who didn't open")
       # Its audience stays the people who didn't open, whatever is posted.
       patch manage_follower_email_path(again, format: :json), params: { follower_email: { subject: "Did you see this?" }, list_ids: [ main.id ] }
       expect(again.reload.audience.recipients.pluck(:email)).to eq([ "ben@example.com" ])

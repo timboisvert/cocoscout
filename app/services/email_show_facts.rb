@@ -30,18 +30,25 @@ class EmailShowFacts
     end
   end
 
-  def self.for(show, organization, at: Time.current)
-    sold = FollowerEmailTickets.for(show, organization)
+  # `sold` when the caller has already found who sells it. `cached` keeps
+  # the counting for under a minute, for a send that draws the same date
+  # into thousands of copies.
+  def self.for(show, organization, at: Time.current, sold: :find, cached: false)
+    sold = FollowerEmailTickets.for(show, organization) if sold == :find
     return Facts.new(state: :none) unless sold
     return Facts.new(sold: sold, state: :elsewhere) unless sold.cocoscout?
 
     listing = sold.listing
     return Facts.new(sold: sold, state: :not_yet) unless listing.selling?(at)
 
+    numbers = cached ? Rails.cache.fetch([ "email-show-facts", listing.id ], expires_in: 45.seconds) { numbers_for(listing) } : numbers_for(listing)
+    Facts.new(sold: sold, state: numbers[:sold_out] ? :sold_out : :on_sale, seats_left: numbers[:seats_left], price: numbers[:price])
+  end
+
+  def self.numbers_for(listing)
     inventory = listing.inventory
     helpers = ApplicationController.helpers
     from = helpers.listing_from_price_cents(listing)
-    Facts.new(sold: sold, state: inventory.sold_out? ? :sold_out : :on_sale, seats_left: inventory.remaining,
-              price: from ? helpers.listing_from_price_text(listing, from) : nil)
+    { sold_out: inventory.sold_out?, seats_left: inventory.remaining, price: from ? helpers.listing_from_price_text(listing, from) : nil }
   end
 end

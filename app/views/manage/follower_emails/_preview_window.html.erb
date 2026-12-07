@@ -1,0 +1,7 @@
+<%#
+  The preview, opened over the page from any step.
+  Locals: email.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%= render "manage/mailing_lists/modal", id: "preview-modal", title: "Preview", wide: true,
+      body: tag.iframe(src: manage_follower_email_preview_path(email), loading: "lazy", title: "Email preview", class: "block w-full h-[70vh] bg-white rounded-lg border border-gray-200") %>

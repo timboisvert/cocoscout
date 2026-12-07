@@ -69,18 +69,35 @@ module Manage
       redirect_to manage_edit_follower_email_path(email)
     end
 
+    # Writing an email, in three steps on one address (the redesign's pages
+    # 16, 18, and 20): 1 Design, 2 Send to, 3 Review and send. `step` names
+    # the one to show; `review=1` is step 3, the way the pages that send a
+    # manager back here have always said it.
+    STEPS = [ [ "design", "Design" ], [ "to", "Send to" ], [ "review", "Review and send" ] ].freeze
+
     def edit
       return redirect_to(manage_follower_email_path(@email)) unless @email.draft?
 
-      load_choices
       @waiting = NewsletterGuards.waiting?(@email)
-      @review = params[:review].present? && !@waiting
+      @step = params[:review].present? ? "review" : params[:step].to_s.presence_in(STEPS.map(&:first)) || "design"
+      @step = "design" if @waiting
+      # A second send keeps its own audience: there is nothing to choose.
+      @step = "review" if @step == "to" && @email.resend_of_id
       @allowance = FollowerEmailAllowance.new(Current.organization)
       @audience = @email.audience
-      return unless @review
+      case @step
+      when "design" then load_choices
+      when "to" then load_audience_choices
+      when "review"
+        # The first send requests where replies go and a mailing address, once.
+        @needs_details = !FollowerEmailSender.details?(Current.organization)
+      end
+    end
 
-      # The first send requests where replies go and a mailing address, once.
-      @needs_details = !FollowerEmailSender.details?(Current.organization)
+    # The email to write on (the editor's frame): the real layout and the
+    # real block templates, drawn by the mailer.
+    def canvas
+      render html: canvas_html.html_safe, layout: false
     end
 
     # The composer saves as it is typed (a JSON answer, with the audience's
@@ -91,7 +108,9 @@ module Manage
 
       attrs = params.fetch(:follower_email, {}).permit(:subject, :preheader, :body)
       @email.assign_attributes(attrs)
-      @email.targets = targets_from_params
+      # The editor saves the words and who gets it apart, so a save without
+      # an audience leaves the audience as it is.
+      @email.targets = targets_from_params if audience_posted?
       if params.key?(:block_order) || params.key?(:blocks)
         @email.blocks = EmailBlocks.clean(@email, params[:blocks] || {}, params[:block_order])
       elsif params.key?(:show_ids) || attrs.key?(:body)
@@ -103,14 +122,17 @@ module Manage
       @email.save!
       respond_to do |format|
         format.json do
-          audience = @email.audience
-          render json: { saved: true, count: audience.recipient_count, count_words: helpers.pluralize(helpers.number_with_delimiter(audience.recipient_count), "person") }
+          # The editor draws the email again from what was kept: the blocks
+          # as they were cleaned, and the canvas the mailer makes of them.
+          count = @email.audience.recipient_count
+          render json: { saved: true, count: count, count_words: helpers.pluralize(helpers.number_with_delimiter(count), "person"),
+                         blocks: @email.content_blocks.map { |block| block.except("legacy") }, canvas: canvas_html }
         end
         format.html do
           if params[:review].present?
             redirect_to manage_edit_follower_email_path(@email, review: 1)
           else
-            redirect_to manage_edit_follower_email_path(@email), notice: "Draft saved."
+            redirect_to manage_edit_follower_email_path(@email, step: params[:step].presence), notice: "Draft saved."
           end
         end
       end
@@ -152,7 +174,7 @@ module Manage
       addresses = params[:addresses].to_s.split(/[\s,;]+/).map(&:strip).compact_blank.uniq
       addresses = [ Current.user.email_address ] if addresses.empty?
       bad = addresses.reject { |address| address.match?(URI::MailTo::EMAIL_REGEXP) }
-      back = manage_edit_follower_email_path(@email)
+      back = manage_edit_follower_email_path(@email, step: params[:step].to_s.presence_in(%w[to review]))
       return redirect_to(back, alert: "#{bad.to_sentence} #{bad.one? ? "isn't an email address" : "aren't email addresses"}.") if bad.any?
       return redirect_to(back, alert: "A test goes to #{TEST_ADDRESSES} addresses at most.") if addresses.size > TEST_ADDRESSES
 
@@ -254,6 +276,16 @@ module Manage
       value.is_a?(String) && value.match?(/\A[=+\-@\t\r]/) ? "'#{value}" : value
     end
 
+    def canvas_html
+      message = FollowerMailer.canvas(@email).message
+      message.html_part ? message.html_part.body.decoded : message.body.decoded
+    end
+
+    TARGET_PARAMS = %i[audience list_ids segment_ids ready bought_production_ids follower_ids exclude_list_ids exclude_segment_ids
+                       exclude_follower_ids exclude_has_tickets exclude_quiet exclude_emailed_days].freeze
+
+    def audience_posted? = TARGET_PARAMS.any? { |key| params.key?(key) }
+
     def answer_locked(path, alert = nil)
       respond_to do |format|
         format.json { render json: { saved: false, error: alert || "This email can't be changed now." }, status: :conflict }
@@ -308,7 +340,9 @@ module Manage
       raise FollowerEmailSender::Error, "Enter a date and time to send it."
     end
 
-    def load_choices
+    # What step 2 offers: the lists and segments, and the productions with
+    # ticket buyers among the followers.
+    def load_audience_choices
       organization = Current.organization
       @lists = organization.mailing_lists.active.main_first.to_a
       @list_counts = MailingListMembership.joins(:follower).where(mailing_list_id: @lists.map(&:id), followers: { status: "subscribed" })
@@ -316,6 +350,12 @@ module Manage
       @segments = organization.segments.order(:name).to_a
       @productions = organization.productions.where(id: FollowerSource.joins(:follower).where(followers: { organization_id: organization.id }, kind: "checkout").select(:production_id))
                                  .order(:name).limit(200).to_a
+    end
+
+    # What the Design step's pickers offer.
+    def load_choices
+      organization = Current.organization
+      @lists = organization.mailing_lists.active.main_first.to_a
       @upcoming_shows = Show.joins(:production).includes(:production, :ticket_listing)
                             .where(productions: { organization_id: organization.id }, canceled: false)
                             .where(date_and_time: Time.current..).order(:date_and_time).limit(80).to_a
@@ -323,7 +363,6 @@ module Manage
       @show_choices = (chosen + @upcoming_shows.reject { |show| chosen.map(&:id).include?(show.id) })
       @courses = CourseOffering.joins(:production).includes(:production).where(productions: { organization_id: organization.id }).active.order(created_at: :desc).limit(40).to_a
       @images = @email.images.attachments.includes(:blob).index_by(&:blob_id)
-      @preview_followers = organization.followers.subscribed.includes(:follower_sources).where.not(name: [ nil, "" ]).order(created_at: :desc).limit(25).to_a
     end
   end
 end

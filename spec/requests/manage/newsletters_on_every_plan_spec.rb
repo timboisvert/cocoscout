@@ -419,7 +419,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       sign_in(owner)
       get manage_edit_follower_email_path(email)
       expect(doc.at_css("[data-alert-panel]").text.squish)
-        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no emails were used.")
+        .to include("CocoScout sent this email back to your drafts.", "Where did these addresses come from? Nothing was sent, and no email credits were used.")
       expect(response.body).to include("Review and send")
     end
 

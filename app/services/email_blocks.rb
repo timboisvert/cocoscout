@@ -36,6 +36,13 @@ module EmailBlocks
   TEXT_TAGS = %w[p br strong b em i u s del a ul ol li h2 h3 blockquote div pre].freeze
   TEXT_ATTRIBUTES = %w[href].freeze
 
+  # "A show": where its poster sits, and what is drawn with it. A block
+  # written before these settings has neither, and reads as the poster on
+  # top with the tagline and description (SHOW_PARTS_BEFORE).
+  SHOW_LAYOUTS = { "beside" => "Poster beside", "top" => "Poster on top", "none" => "No poster" }.freeze
+  SHOW_PARTS = { "tagline" => "Tagline", "description" => "Description", "price" => "Price", "seats" => "Seats left" }.freeze
+  SHOW_PARTS_BEFORE = %w[tagline description].freeze
+
   SHOWS_MODES = %w[pick upcoming].freeze
   SHOWS_DAYS = [ 30, 60, 90 ].freeze
   SOCIAL_FIELDS = %w[facebook tiktok youtube bluesky].freeze
@@ -77,7 +84,7 @@ module EmailBlocks
     when "text" then { "html" => text_html(fields["html"]) }.merge(plan_only(email, fields))
     when "image" then { "image_id" => image_id(email, fields["image_id"]), "alt" => line(fields["alt"], 250), "url" => link(fields["url"]) }
     when "button" then { "label" => line(fields["label"], 60), "url" => link(fields["url"]) }.merge(feature_key(email, fields))
-    when "show" then { "show_id" => show_ids(email, [ fields["show_id"] ]).first, "words" => line(fields["words"], 600) }
+    when "show" then { "show_id" => show_ids(email, [ fields["show_id"] ]).first, "words" => line(fields["words"], 600) }.merge(show_settings(fields))
     when "shows"
       mode = fields["mode"].to_s.presence_in(SHOWS_MODES) || "pick"
       { "heading" => line(fields["heading"], 120), "mode" => mode,
@@ -169,6 +176,21 @@ module EmailBlocks
 
     url = "https://#{url}" unless url.match?(%r{\A[a-z][a-z0-9+.-]*:}i)
     url.match?(%r{\A(https?://|mailto:)}i) ? url : ""
+  end
+
+  # A show block's own settings, each kept only when it was given, so a
+  # block saved without them stays as it was. `parts` may be an empty list
+  # (nothing ticked), which is why it is read by its presence.
+  def show_settings(fields)
+    settings = {}
+    layout = fields["layout"].to_s.presence_in(SHOW_LAYOUTS.keys)
+    settings["layout"] = layout if layout
+    settings["parts"] = SHOW_PARTS.keys & Array(fields["parts"]).map(&:to_s) if fields.key?("parts")
+    button = line(fields["button"], 60)
+    settings["button"] = button if button.present?
+    description = fields["description"].to_s.gsub(/[ \t]+/, " ").strip.first(1500)
+    settings["description"] = description if description.present?
+    settings
   end
 
   def image_id(email, value)

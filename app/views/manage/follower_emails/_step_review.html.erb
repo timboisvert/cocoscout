@@ -1,0 +1,6 @@
+<%# Step 3, Review and send. Locals: email, audience, allowance. %>
+<% if @needs_details %>
+  <%= render "manage/follower_emails/first_email_window", email: email %>
+<% else %>
+  <%= render "manage/follower_emails/send_window", email: email, audience: audience, allowance: allowance %>
+<% end %>

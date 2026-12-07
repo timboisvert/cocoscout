@@ -31,11 +31,16 @@ module EmailBlockViews
                                 data: { button_color: @accent, button_shape: @button_shape })
   end
 
+  # `@canvas` is the editor's own drawing of the email (FollowerMailer#canvas):
+  # the same blocks through the same templates, with every block kept (one
+  # with nothing to draw yet is drawn as an empty place to fill), and
+  # fill-ins left as they were typed, since the words are edited in place.
   def block_views(email)
     EmailBlocks.for(email).filter_map do |block|
-      next if block["plan"].present? && block["plan"] != @reader_plan
+      next if block["plan"].present? && block["plan"] != @reader_plan && !@canvas
 
       view = send(:"#{block['type']}_view", block)
+      view ||= { empty: true } if @canvas
       view&.merge(type: block["type"], id: block["id"])
     end
   end
@@ -44,11 +49,13 @@ module EmailBlockViews
 
   def heading_view(block)
     text = fill_text(block["text"])
-    text.present? ? { text: text } : nil
+    text.present? || @canvas ? { text: text } : nil
   end
 
   def text_view(block)
     html = block["html"].to_s
+    # The canvas draws the words as they are kept, to be edited in place.
+    return { html: html } if @canvas
     return nil if helpers.strip_tags(html).squish.blank? && !html.include?("<img")
 
     { html: tag_links(fill_html(html)) }
@@ -72,12 +79,27 @@ module EmailBlockViews
 
     row = show_block(show)
     production = show.production
-    poster = show.safe_poster_variant(:medium) || production.safe_poster_variant(:medium)
+    layout = block["layout"].to_s.presence_in(EmailBlocks::SHOW_LAYOUTS.keys) || "top"
+    parts = block.key?("parts") ? Array(block["parts"]) : EmailBlocks::SHOW_PARTS_BEFORE
+    # A poster has two sizes (Poster, Show#poster): the small one is enough
+    # beside the words, the large one when it leads the block.
+    size = layout == "beside" ? :small : :large
+    poster = layout == "none" ? nil : (show.safe_poster_variant(size) || production.safe_poster_variant(size))
     others = production.shows.where(canceled: false).where("date_and_time > ?", Time.current).where.not(id: show.id).order(:date_and_time).limit(5).to_a
+    # The description is the show's own, unless it was changed for this email.
+    own_words = block["description"].to_s.strip
+    description = own_words.present? ? fill_text(own_words) : helpers.truncate(helpers.strip_tags(show.effective_description.to_s).squish, length: 420, separator: " ")
+    facts = row[:facts]
+    button = block["button"].to_s.strip
     row.merge(
+      layout: layout,
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
-      tagline: show.effective_tagline.to_s,
-      description: helpers.truncate(helpers.strip_tags(show.effective_description.to_s).squish, length: 420, separator: " "),
+      tagline: parts.include?("tagline") ? show.effective_tagline.to_s : "",
+      description: parts.include?("description") ? description : "",
+      # Counted as this copy is drawn: the price and the seats left are what
+      # they are when the email goes out, never when it was written.
+      facts_line: [ (facts&.price if parts.include?("price")), (facts&.seats_words if parts.include?("seats")) ].compact_blank.join(" · ").presence,
+      button: button.present? && !row[:sold_out] ? fill_text(button) : row[:button],
       when: show.date_and_time.strftime("%A, %B %-d · %-l:%M %p"),
       also: also_line(others),
       words: fill_text(block["words"])
@@ -100,7 +122,7 @@ module EmailBlockViews
     dates = if first && last && first.to_date != last.to_date then "#{first.strftime('%b %-d')} to #{last.strftime('%b %-d')}"
     elsif first then first.strftime("%A, %B %-d · %-l:%M %p")
     end
-    poster = offering.production.safe_poster_variant(:medium)
+    poster = offering.production.safe_poster_variant(:small)
     {
       title: offering.title, subtitle: offering.subtitle.to_s, dates: dates, price: offering.formatted_current_price,
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
@@ -200,10 +222,14 @@ module EmailBlockViews
   # Fill-ins in plain words (escaped as they are drawn) and in a text
   # block's HTML (escaped here).
   def fill_text(value)
+    return value.to_s if @canvas
+
     value.to_s.gsub(FILL_IN) { fill_value(Regexp.last_match(1), Regexp.last_match(2)) }
   end
 
   def fill_html(html)
+    return html.to_s if @canvas
+
     html.to_s.gsub(FILL_IN) { ERB::Util.html_escape(fill_value(Regexp.last_match(1), Regexp.last_match(2))) }
   end
 

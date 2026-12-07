@@ -1,0 +1,7 @@
+<%# Step 2, Send to. Locals: email, audience, allowance. %>
+<%= form_with url: manage_follower_email_path(email), method: :patch, data: { turbo: false }, class: "max-w-3xl space-y-4" do %>
+  <%= hidden_field_tag :audience, "1", id: nil %>
+  <%= hidden_field_tag :review, "1", id: nil %>
+  <%= render "manage/follower_emails/to", email: email, audience: audience, lists: @lists, list_counts: @list_counts, segments: @segments, productions: @productions %>
+  <%= render "shared/button", text: "Save and go on", variant: "primary", size: "medium", type: :submit %>
+<% end %>
