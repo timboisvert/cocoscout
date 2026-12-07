@@ -49,7 +49,8 @@ class FollowerMailer < ApplicationMailer
     @accent = @organization.email_accent
     @body_html = personalize(@follower_email.body.to_s, first_name)
     @shows = @follower_email.shows.map { |show| show_block(show) }
-    @footer_words = FollowerTemplates.render("follower_email_footer", organization_name: @organization.name)[:body]
+    @footer_words = why_words
+    @ticket_page = ticket_page
     @preheader = @follower_email.preheader
     headers["X-CocoScout-Stream"] = "followers"
     domain = ENV["FOLLOWERS_MAIL_DOMAIN"].presence
@@ -59,7 +60,7 @@ class FollowerMailer < ApplicationMailer
       from: %("#{@organization.name.delete('"')} via CocoScout" <#{sender}>),
       subject: "#{subject_prefix}#{@follower_email.subject}"
     }
-    reply_to = TicketingProfile.find_by(organization: @organization)&.support_email.presence
+    reply_to = @organization.newsletter_reply_address
     options[:reply_to] = reply_to if reply_to
     options[:domain] = domain if domain
     mail(options) { |format| format.html { render "follower_mailer/follower_email" } }
@@ -88,19 +89,42 @@ class FollowerMailer < ApplicationMailer
     url
   end
 
+  # Why this follower gets it, in one line, from how they joined
+  # (FollowerSource): at a checkout (naming the organization that sold), on a
+  # course's sign-up page, from the ticket page, or added by the
+  # organization. A test or a preview has no follower and says the plain one.
+  def why_words
+    source = @follower && FollowerEmailWhy.source(@follower)
+    key, extra = FollowerEmailWhy.template(source)
+    FollowerTemplates.render(key, { organization_name: @organization.name }.merge(extra))[:body]
+  end
+
+  # The organization's ticket page, at the foot of every email from one that
+  # has a box office or a page for its contracted dates: [words, url].
+  def ticket_page
+    profile = TicketingProfile.find_by(organization: @organization)
+    return nil unless profile && (profile.enabled? || (profile.contract_dates && ContractTicketPage.page?(@organization)))
+
+    url = tickets_box_office_url(org: profile.slug, **default_url_options)
+    [ url.sub(%r{\Ahttps?://(www\.)?}, ""), with_campaign(url) ]
+  end
+
+  # A date's block. Its button follows the date to whoever sells it: this
+  # organization's own box office, the organization that sells it under a
+  # contract (marked as coming from this email, so the sale is counted), or
+  # a link to another site, whose sales can't be counted.
   def show_block(show)
     production = show.production
-    listing = show.ticket_listing
-    profile = TicketingProfile.find_by(organization: @organization)
-    url = if listing && profile && listing.status != "draft"
-      with_campaign(tickets_event_url(org: profile.slug, event: listing.slug, **default_url_options))
-    end
+    sold = FollowerEmailTickets.for(show, @organization)
+    url = sold&.cocoscout? ? with_campaign(tickets_event_url(org: sold.profile.slug, event: sold.listing.slug, **default_url_options)) : sold&.url
     poster = show.safe_poster_variant(:small) || production.safe_poster_variant(:small)
     {
       title: show.secondary_name.presence || production.name,
       when: show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"),
-      place: show.location&.name,
+      place: show.venue_location&.name,
       url: url,
+      button: sold&.cocoscout? ? "Buy tickets" : "Get tickets",
+      seller_line: (sold.seller && sold.cocoscout? ? "Tickets from #{sold.seller.name}" : nil if sold),
       poster_url: poster ? Rails.application.routes.url_helpers.rails_representation_url(poster, **default_url_options) : nil,
       initials: production.respond_to?(:initials) ? production.initials : production.name.to_s.first(2).upcase
     }

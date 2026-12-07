@@ -180,6 +180,33 @@ RSpec.describe "CocoScout's money" do
     expect(PlatformReconciliationCheck.run!.difference_cents).to eq(0)
   end
 
+  # A pack of emails for Newsletters paid by card (EmailPackPurchase): all of
+  # it is CocoScout's, the processing is CocoScout's to bear, and a pack given
+  # back takes its income with it.
+  it "counts a pack of emails paid by card, and takes it back when the pack is given back" do
+    producer = create(:organization, name: "Feltey Presents")
+    pack = producer.follower_email_blocks.create!(bought_by: create(:user), paid_by: "card", emails: 1_000, price_cents: 1_000,
+                                                  stripe_payment_intent_id: "pi_pack")
+    StripeBalanceTransaction.import!(line("txn_pack", type: "charge", category: "charge", amount: 1_000, fee: 59,
+                                          source: { id: "ch_pack", object: "charge", payment_intent: "pi_pack" }))
+
+    charge = StripeBalanceTransaction.find_by(stripe_id: "txn_pack")
+    expect([ charge.category, charge.match_status, charge.matched, charge.organization ]).to eq([ "email_pack", "matched", pack, producer ])
+    expect(ours("newsletter_emails")).to eq(1_000)
+    expect(ours("processing_cost")).to eq(-59)
+    stripe_balance(1_000 - 59)
+    expect(PlatformReconciliationCheck.run!.difference_cents).to eq(0)
+
+    pack.update!(refunded_at: Time.current, stripe_refund_id: "re_pack")
+    StripeBalanceTransaction.import!(line("txn_pack_back", type: "refund", category: "refund", amount: -1_000,
+                                          source: { id: "re_pack", object: "refund", charge: "ch_pack", payment_intent: "pi_pack" }))
+    refund = StripeBalanceTransaction.find_by(stripe_id: "txn_pack_back")
+    expect([ refund.category, refund.match_status, refund.matched ]).to eq([ "email_pack_refund", "matched", pack ])
+    expect(ours("newsletter_emails")).to eq(0)
+    stripe_balance(-59)
+    expect(PlatformReconciliationCheck.run!.difference_cents).to eq(0)
+  end
+
   # Stripe charged October's fees on November 1 and Stars & Garters' October
   # usage bill was still unpaid: the month by month showed a $192 November
   # loss. Both are October's.

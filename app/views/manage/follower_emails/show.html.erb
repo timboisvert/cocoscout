@@ -30,14 +30,26 @@
     <%= tile.call(number_with_delimiter(bounced + complained), "Bounced or marked as spam", :amber) %>
   </div>
 
+  <%# What it cost beside what it sold: real numbers only, and "in ticket sales", never what the organization earned. %>
+  <%
+    cost = @cost_cents.positive? ? follower_money(@cost_cents) : nil
+    sold = @sales[:tickets].positive? ? "sold #{pluralize(number_with_delimiter(@sales[:tickets]), 'ticket')}, #{follower_money(@sales[:cents])} in ticket sales" : nil
+    cost_words =
+      if cost && sold then "This email cost #{cost} and #{sold}."
+      elsif cost then "This email cost #{cost}."
+      elsif sold then "This email used your included emails and #{sold}."
+      end
+  %>
+  <% if cost_words %><p class="text-sm text-gray-700 -mt-2 mb-5" data-cost-line><%= cost_words %></p><% end %>
+
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
     <section class="lg:col-span-3 bg-white rounded-lg border border-gray-200 overflow-hidden">
-      <%= render "shared/section_heading", title: "Sales from this email", intro: "Tickets bought after someone followed one of its links" %>
+      <%= render "shared/section_heading", title: "Sales from this email", intro: "Tickets bought after someone followed one of its links, at the organization that sells them" %>
       <% if @sales_rows.any? %>
         <div class="divide-y divide-gray-100">
           <% @sales_rows.each do |row| %>
             <div class="flex items-center gap-3 px-6 py-3 text-sm">
-              <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= row[:show].secondary_name.presence || row[:show].production.name %></span><span class="block text-xs text-gray-500"><%= row[:show].date_and_time.strftime("%a, %b %-d · %-l:%M %p") %></span></span>
+              <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= row[:show].secondary_name.presence || row[:show].production.name %></span><span class="block text-xs text-gray-500"><%= row[:show].date_and_time.strftime("%a, %b %-d · %-l:%M %p") %><%= " · sold by #{row[:seller].name}" if row[:seller] %></span></span>
               <span class="w-20 text-right tabular-nums"><%= pluralize(row[:tickets], "ticket") %></span>
               <span class="w-20 text-right tabular-nums"><%= follower_money(row[:cents]) %></span>
             </div>
@@ -51,6 +63,9 @@
       <% else %>
         <div class="p-4"><%= render "shared/empty_state", icon: "ticket", compact: true, title: "No tickets from it yet",
               body: "A sale counts here when someone buys after following one of its Buy tickets links." %></div>
+      <% end %>
+      <% if @sold_elsewhere %>
+        <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100" data-sold-elsewhere>Tickets for a date in this email are sold somewhere else, so its sales aren't counted here.</p>
       <% end %>
     </section>
 

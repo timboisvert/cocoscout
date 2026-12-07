@@ -47,8 +47,9 @@
         <p class="text-xs text-gray-500 mt-1.5">The law requires one in every marketing email. <%= @organization.email_mailing_address.blank? && @organization.email_postal_address ? "Until you set one, it's the address on your invoices." : "" %></p>
       </div>
       <div>
-        <span class="block text-sm font-medium text-gray-700 mb-1">Replies go to</span>
-        <p class="text-sm text-gray-600"><%= @profile.support_email.presence || "Nobody yet" %>, from <%= link_to "Ticketing settings", manage_ticketing_settings_path, class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
+        <%= f.label :newsletter_reply_to, "Replies go to", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+        <%= f.email_field :newsletter_reply_to, class: follower_input_class, placeholder: @profile.support_email.presence || "you@example.com" %>
+        <p class="text-xs text-gray-500 mt-1.5">When a follower answers your email, it goes here. Followers never see this address unless they reply.<%= " Until you set one, it's the address from Ticketing settings." if @organization.newsletter_reply_to.blank? && @profile.support_email.present? %></p>
       </div>
       <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
     </div>

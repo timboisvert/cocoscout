@@ -10,7 +10,7 @@
           { icon: "user-plus", text: "Add people", description: "One at a time or many", path: manage_mailing_list_path(@main_list, add: 1) },
           { icon: "queue-list", text: "New list", description: "For a contractor or a kind of show", path: "#",
             data: { controller: "modal", action: "click->modal#open", modal_id: "new-list-modal" } },
-          { icon: "cog", text: "Settings", description: "Email look, checkout", path: manage_mailing_list_settings_path }
+          { icon: "cog", text: "Settings", description: "Email look, checkout, and emails", path: manage_mailing_list_settings_path }
         ] %>
 
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
@@ -88,9 +88,30 @@
     </div>
 
     <section class="lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden" data-emails>
-      <%= render "shared/section_heading", title: "Emails", intro: "#{number_with_delimiter(@allowance.used)} of #{number_with_delimiter(@allowance.included)} sent this month#{@allowance.paid_left.positive? ? ", and #{number_with_delimiter(@allowance.paid_left)} more that you've paid for" : ''}" do %>
+      <%
+        emails_intro =
+          if @allowance.monthly?
+            "#{number_with_delimiter(@allowance.used)} of #{number_with_delimiter(@allowance.included)} sent this month#{@allowance.paid_left.positive? ? ", and #{number_with_delimiter(@allowance.paid_left)} more that you've paid for" : ''}"
+          else
+            "#{number_with_delimiter(@allowance.left)} #{@allowance.left == 1 ? 'email' : 'emails'} left"
+          end
+        pack_price = number_to_currency(@allowance.price_cents / 100.0, precision: 0)
+        pack_words =
+          if @allowance.monthly?
+            "Pro includes #{number_with_delimiter(@allowance.included)} emails per month. After that, #{number_with_delimiter(FollowerEmailBlock::EMAILS)} emails are #{pack_price} on your monthly bill, and they never expire."
+          elsif @allowance.free_left.positive?
+            "Your first #{number_with_delimiter(FollowerEmailAllowance::INCLUDED_TO_START)} are included. After that, #{number_with_delimiter(FollowerEmailBlock::EMAILS)} emails are #{pack_price}, and they never expire."
+          else
+            "#{number_with_delimiter(FollowerEmailBlock::EMAILS)} emails are #{pack_price}, and they never expire."
+          end
+      %>
+      <%= render "shared/section_heading", title: "Emails", intro: emails_intro do %>
         <%= render "shared/button", text: "New email", variant: "primary", size: "small", path: manage_follower_emails_path, method: :post %>
       <% end %>
+      <p class="px-6 py-3 text-sm text-gray-600 border-b border-gray-100" data-pack-words>
+        <%= pack_words %>
+        <button type="button" class="font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="buy-emails-modal">Buy emails</button>
+      </p>
       <% if @drafts.empty? && @sent.empty? %>
         <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "No emails yet",
               body: "Write one to a list or a segment. Each sent email shows the tickets it sold." %></div>
@@ -101,7 +122,7 @@
           <% @drafts.each do |email| %>
             <%= link_to manage_edit_follower_email_path(email), class: "flex items-center gap-3 px-6 py-3 hover:bg-gray-50 transition-colors" do %>
               <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= email.subject.presence || "Untitled" %></span><span class="block text-xs text-gray-500">Edited <%= time_ago_in_words(email.updated_at) %> ago</span></span>
-              <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">Draft</span>
+              <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"><%= email.held_at ? "Waiting for a look" : "Draft" %></span>
             <% end %>
           <% end %>
         </div>
@@ -113,7 +134,7 @@
             <% sales = @sales[email.id] %>
             <%= link_to manage_follower_email_path(email), class: "flex items-center gap-3 px-6 py-3 hover:bg-gray-50 transition-colors" do %>
               <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= email.subject %></span>
-                <span class="block text-xs text-gray-500"><%= email.sent_at&.strftime("%b %-d") %> · <%= email.status == "sending" ? "Sending to #{number_with_delimiter(email.recipient_count)}" : "#{number_with_delimiter(email.recipient_count)} sent" %></span></span>
+                <span class="block text-xs text-gray-500"><%= email.sent_at&.strftime("%b %-d") %> · <%= email.status == "sending" ? "Sending to #{number_with_delimiter(email.recipient_count)}" : "#{number_with_delimiter(email.recipient_count)} sent" %> · <%= @costs[email.id].to_i.positive? ? "cost #{follower_money(@costs[email.id])}" : "included" %></span></span>
               <% if sales %>
                 <span class="text-right"><span class="block font-semibold tabular-nums text-gray-900"><%= pluralize(sales[:tickets], "ticket") %></span><span class="block text-xs text-gray-500 tabular-nums"><%= follower_money(sales[:cents]) %></span></span>
               <% end %>
@@ -125,6 +146,7 @@
   </div>
 </div>
 
+<%= render "manage/email_packs/window", allowance: @allowance %>
 <%= render "manage/mailing_lists/modal", id: "new-list-modal", title: "New list",
       body: capture {
         form_with(url: manage_mailing_lists_path, method: :post, id: "new-list-form", data: { turbo: false }) do |f|

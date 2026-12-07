@@ -23,6 +23,8 @@ class StripeBalanceTransaction < ApplicationRecord
     "run_funding" => "Payout run bank debit",
     "billing" => "Pro or usage bill",
     "billing_refund" => "Pro or usage bill refunded",
+    "email_pack" => "Emails for Newsletters, paid by card",
+    "email_pack_refund" => "Emails for Newsletters given back",
     "ticket_refund" => "Ticket refund",
     "course_refund" => "Course refund",
     "payee_transfer" => "Paid to a payee",

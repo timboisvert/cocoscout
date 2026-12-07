@@ -10,6 +10,17 @@
   <%= render "shared/notice", notice: notice, alert: alert %>
   <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: (@email.subject.presence || "New email") %>
 
+  <% if @waiting %>
+    <%= render "shared/alert_panel", eyebrow: "Waiting for a look",
+          headline: "This email is waiting for CocoScout to look at it.",
+          body: "It is your first to more than #{number_with_delimiter(NewsletterGuards::HAND_ADDED_LIMIT)} people you added by hand. We look at every first email like this, usually within one working day, and it sends as soon as we have. You are notified either way, and no emails are used until it sends.",
+          actions: [ { text: "Take it back to edit", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "take-back-modal" } } ] %>
+  <% elsif @email.sent_back_at.present? %>
+    <%= render "shared/alert_panel", eyebrow: "Sent back #{@email.sent_back_at.in_time_zone.strftime('%b %-d')}",
+          headline: "CocoScout sent this email back to your drafts.",
+          body: "#{@email.sent_back_note.presence || 'Write to us at info@cocoscout.com and we will explain.'} Nothing was sent, and no emails were used." %>
+  <% end %>
+
   <div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
     <%= form_with model: @email, url: manage_follower_email_path(@email), method: :patch, id: "follower-email-form", data: { turbo: false },
           class: "xl:col-span-3 bg-white rounded-lg border border-gray-200 p-5 space-y-5" do |f| %>
@@ -64,13 +75,15 @@
         <p class="px-3.5 py-2 text-xs text-gray-500 border-t border-gray-100">Each comes after your words with its poster and a Buy tickets button.</p>
       </details>
 
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <%= render "shared/button", text: "Review and send", variant: "primary", size: "medium", type: :submit, name: "review", value: "1" %>
-        <%= render "shared/button", text: "Save draft", variant: "secondary", size: "medium", type: :submit %>
-        <%= render "shared/button", text: "Send a test to me", variant: "secondary", size: "medium", type: :button, form_id: nil,
-              data: { controller: "modal", action: "click->modal#open", modal_id: "test-modal" } %>
-        <button type="button" class="ml-auto text-sm text-gray-500 hover:text-gray-700 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete draft</button>
-      </div>
+      <% unless @waiting %>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <%= render "shared/button", text: "Review and send", variant: "primary", size: "medium", type: :submit, name: "review", value: "1" %>
+          <%= render "shared/button", text: "Save draft", variant: "secondary", size: "medium", type: :submit %>
+          <%= render "shared/button", text: "Send a test to me", variant: "secondary", size: "medium", type: :button, form_id: nil,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "test-modal" } %>
+          <button type="button" class="ml-auto text-sm text-gray-500 hover:text-gray-700 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete draft</button>
+        </div>
+      <% end %>
     <% end %>
 
     <section class="xl:col-span-2 space-y-2">
@@ -88,64 +101,16 @@
 <%= render "shared/confirm_modal", id: "test-modal", title: "Send a test to yourself?",
       message: "The last saved version goes to #{ERB::Util.html_escape(Current.user.email_address)}, with a line saying it's a test. Save first if you've changed anything.",
       confirm_text: "Send the test", url: manage_follower_email_test_path(@email), method: :post %>
+<% if @waiting %>
+  <%= render "shared/confirm_modal", id: "take-back-modal", title: "Take this email back to edit?",
+        message: "It stops waiting. When you send it again, it waits for a look again.", confirm_text: "Take it back",
+        url: manage_follower_email_take_back_path(@email), method: :post %>
+<% end %>
 <%= render "shared/confirm_modal", id: "discard-modal", title: "Delete this draft?",
       message: "Nothing has been sent. The draft is gone for good.", confirm_text: "Delete", url: manage_follower_email_path(@email), method: :delete %>
 
-<% if @review %>
-  <%# Who gets it and the exact email; Send posts deliver. %>
-  <% breakdown = @audience.breakdown %>
-  <% recipients = @audience.recipient_count %>
-  <% left_out = @audience.left_out_count %>
-  <%= render "manage/mailing_lists/modal", id: "send-modal", title: "Send this email?", wide: true, open: true,
-        body: capture {
-          concat tag.div("Who gets it", class: "text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2")
-          concat(tag.div(class: "rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm") do
-            breakdown.each do |name, count|
-              concat tag.div(class: "flex items-center px-3.5 py-2.5") { concat tag.span(name, class: "flex-1"); concat tag.span(number_with_delimiter(count), class: "tabular-nums") }
-            end
-            if left_out.positive?
-              concat tag.div(class: "flex items-center px-3.5 py-2.5 text-gray-500") { concat tag.span("Left out: unsubscribed or bounced", class: "flex-1"); concat tag.span("−#{number_with_delimiter(left_out)}", class: "tabular-nums") }
-            end
-            concat tag.div(class: "flex items-center px-3.5 py-2.5 bg-gray-50 font-semibold") { concat tag.span("Sends to", class: "flex-1"); concat tag.span(pluralize(number_with_delimiter(recipients), "person"), class: "tabular-nums") }
-          end)
-          blocks = @allowance.blocks_needed(recipients)
-          if @allowance.allows?(recipients)
-            concat tag.p("Uses #{number_with_delimiter(recipients)} of your emails: you have #{@allowance.left_words}.", class: "text-xs text-gray-500 mt-2")
-          elsif recipients.positive?
-            more = blocks * FollowerEmailBlock::EMAILS
-            price = number_to_currency(blocks * FollowerEmailBlock::PRICE_CENTS / 100.0, precision: 0)
-            over = more - (recipients - @allowance.left)
-            concat(tag.div(class: "mt-2 rounded-lg border border-pink-200 bg-pink-50 px-3.5 py-2.5 text-sm text-gray-800", data: { buy_blocks: blocks }) do
-              concat tag.p("This email goes to #{pluralize(number_with_delimiter(recipients), 'follower')}, and you have #{@allowance.left_words}.", class: "font-medium text-gray-900")
-              concat tag.p("You can add #{number_with_delimiter(more)} more emails for #{price}. It goes on your next bill; nothing is charged now. #{over.positive? ? "The #{number_with_delimiter(over)} this email doesn't use stay yours until you use them." : ''}", class: "mt-1")
-            end)
-          else
-            concat tag.div("That's more than the #{number_with_delimiter(@allowance.left)} emails left this month (#{number_with_delimiter(@allowance.included)} a month for now). Pick a smaller list or segment, or send after #{@allowance.resets_on.strftime('%b %-d')}.",
-                           class: "mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800")
-          end
-          concat tag.div("The email", class: "text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2")
-          concat(tag.div(class: "rounded-lg border border-gray-200 text-sm") do
-            concat(tag.div(class: "px-3.5 py-2.5 border-b border-gray-100 space-y-0.5 text-[13px]") do
-              concat tag.div { concat tag.span("From ", class: "text-gray-500"); concat "#{Current.organization.name} via CocoScout" }
-              reply_to = TicketingProfile.find_by(organization: Current.organization)&.support_email
-              concat tag.div { concat tag.span("Replies go to ", class: "text-gray-500"); concat reply_to } if reply_to.present?
-              concat tag.div { concat tag.span("Subject ", class: "text-gray-500"); concat tag.strong(@email.subject, class: "font-semibold") }
-            end)
-            concat tag.iframe(src: manage_follower_email_preview_path(@email), title: "The email", class: "w-full h-80 bg-white")
-          end)
-        },
-        footer: capture {
-          concat render("shared/button", text: "Back to editing", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
-          if recipients.positive? && @allowance.allows?(recipients)
-            concat(form_with(url: manage_follower_email_deliver_path(@email), method: :post, data: { turbo: false }, class: "inline") do
-              render("shared/button", text: "Send to #{pluralize(number_with_delimiter(recipients), 'person')}", variant: "primary", size: "medium", type: :submit)
-            end)
-          elsif recipients.positive?
-            needed = @allowance.blocks_needed(recipients)
-            concat(form_with(url: manage_follower_email_deliver_path(@email), method: :post, data: { turbo: false }, class: "inline") do
-              concat hidden_field_tag(:buy_blocks, needed)
-              concat render("shared/button", text: "Add #{number_with_delimiter(needed * FollowerEmailBlock::EMAILS)} for #{number_to_currency(needed * FollowerEmailBlock::PRICE_CENTS / 100.0, precision: 0)} and send", variant: "primary", size: "medium", type: :submit)
-            end)
-          end
-        } %>
+<% if @review && @needs_details %>
+  <%= render "manage/follower_emails/first_email_window", email: @email %>
+<% elsif @review %>
+  <%= render "manage/follower_emails/send_window", email: @email, audience: @audience, allowance: @allowance %>
 <% end %>

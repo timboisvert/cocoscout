@@ -35,13 +35,19 @@ module Manage
       return redirect_to(manage_follower_email_path(@email)) unless @email.draft?
 
       load_choices
-      @review = params[:review].present?
-      @audience = @email.audience if @review
+      @waiting = NewsletterGuards.waiting?(@email)
+      @review = params[:review].present? && !@waiting
       @allowance = FollowerEmailAllowance.new(Current.organization)
+      return unless @review
+
+      @audience = @email.audience
+      # The first send requests where replies go and a mailing address, once.
+      @needs_details = !FollowerEmailSender.details?(Current.organization)
     end
 
     def update
       return redirect_to(manage_follower_email_path(@email)) unless @email.draft?
+      return redirect_to(manage_edit_follower_email_path(@email), alert: "This email is waiting for a look. Take it back to edit it.") if NewsletterGuards.waiting?(@email)
 
       attrs = params.require(:follower_email).permit(:subject, :preheader, :body)
       @email.assign_attributes(attrs)
@@ -78,10 +84,20 @@ module Manage
     end
 
     def deliver
-      FollowerEmailSender.send!(@email, Current.user, buy_blocks: params[:buy_blocks].to_i)
-      redirect_to manage_follower_email_path(@email), notice: "Sending to #{ActionController::Base.helpers.pluralize(@email.recipient_count, 'person')}."
+      FollowerEmailSender.send!(@email, Current.user, buy_blocks: params[:buy_blocks].to_i, purchase_token: params[:purchase_token].presence)
+      if NewsletterGuards.waiting?(@email)
+        redirect_to manage_edit_follower_email_path(@email), notice: "This email is waiting for CocoScout to look at it. You are notified as soon as we have."
+      else
+        redirect_to manage_follower_email_path(@email), notice: "Sending to #{helpers.pluralize(helpers.number_with_delimiter(@email.recipient_count), 'person')}."
+      end
     rescue FollowerEmailSender::Error => e
       redirect_to manage_edit_follower_email_path(@email), alert: e.message
+    end
+
+    # A draft waiting for a look comes back to be edited.
+    def take_back
+      NewsletterGuards.take_back!(@email) if NewsletterGuards.waiting?(@email)
+      redirect_to manage_edit_follower_email_path(@email), notice: "The email is back in your drafts."
     end
 
     def show
@@ -90,6 +106,8 @@ module Manage
       @counts = @email.counts
       @sales_rows = FollowerEmailSales.by_show(@email)
       @sales = FollowerEmailSales.for(Current.organization, [ @email ])[@email.id] || { tickets: 0, cents: 0 }
+      @cost_cents = EmailCost.for_email(@email)
+      @sold_elsewhere = FollowerEmailTickets.any_elsewhere?(@email.shows, Current.organization)
       @unsubscribed = Follower.where(id: @email.follower_email_deliveries.select(:follower_id), status: "unsubscribed")
                               .where("followers.unsubscribed_at >= ?", @email.sent_at).count
     end

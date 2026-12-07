@@ -304,7 +304,8 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       get manage_shared_followers_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("1 person follows The Holly Problem.", "jordan@example.com", "Followed from your ticket page")
-      expect(OpenSections.state(theirs, :mailing_lists)).to eq(:from_others)
+      # Newsletters is whole on every plan (step 3), so the organization can email them.
+      expect(OpenSections.state(theirs, :mailing_lists)).to eq(:full)
     end
 
     it "shows the organization that sells the page's address on the contract" do

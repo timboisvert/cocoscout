@@ -1,0 +1,90 @@
+<%# Superadmin, Newsletters (Superadmin::NewslettersController): the emails
+    waiting for a look, and the organizations whose sending is paused. From
+    the controller: @waiting (rows of email, people, hand_added, sent_before)
+    and @paused (organizations). %>
+<% content_for :title, "Newsletters" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ] ], text: "Newsletters", links: [] } %>
+
+  <p class="text-sm text-gray-600 max-w-3xl">
+    Every organization can send from CocoScout's address, so one bad list can get everyone's newsletters marked as spam. An organization's first
+    email to more than <%= number_with_delimiter(NewsletterGuards::HAND_ADDED_LIMIT) %> people it added by hand waits here. Sending pauses by itself when
+    a send's bounces pass 5% or its spam reports pass 0.3%, counted once it reached <%= NewsletterGuards::COUNTED_FROM %> people.
+  </p>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-waiting>
+    <%= render "shared/section_heading", title: "Newsletters waiting for a look", intro: "Nothing is used or charged until one sends." %>
+    <% if @waiting.empty? %>
+      <p class="px-6 py-6 text-sm text-gray-600">Nothing is waiting.</p>
+    <% end %>
+    <div class="divide-y divide-gray-100">
+      <% @waiting.each do |row| %>
+        <% email = row[:email] %>
+        <% organization = email.organization %>
+        <div class="px-6 py-4" data-waiting-email="<%= email.id %>">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-semibold text-gray-900"><%= organization.name %> · &ldquo;<%= email.subject %>&rdquo;</div>
+              <div class="text-sm text-gray-600 mt-0.5">
+                <%= pluralize(number_with_delimiter(row[:people]), "person") %>, <%= number_with_delimiter(row[:hand_added]) %> added by hand ·
+                <%= organization.on_paid_plan? ? "Pro" : "Producer" %> ·
+                <%= row[:sent_before].zero? ? "no emails sent before" : "#{pluralize(row[:sent_before], 'email')} sent before" %> ·
+                sent for a look <%= email.held_at.in_time_zone.strftime("%b %-d at %-l:%M %p") %><%= " by #{email.held_by.person&.name.presence || email.held_by.email_address}" if email.held_by %>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <%= render "shared/button", text: "Send it back", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "send-back-#{email.id}" } %>
+              <%= render "shared/button", text: "Let it send", variant: "primary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "let-send-#{email.id}" } %>
+            </div>
+          </div>
+          <details class="mt-3">
+            <summary class="text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer">Read the email</summary>
+            <div class="mt-2 rounded-lg border border-gray-200 p-4 text-sm trix-content"><%= email.body %></div>
+          </details>
+        </div>
+        <%= render "shared/confirm_modal", id: "let-send-#{email.id}", title: "Let this email send?",
+              message: "It sends to #{pluralize(number_with_delimiter(row[:people]), 'person')} now, and #{ERB::Util.html_escape(organization.name)}'s later emails won't wait for a look.",
+              confirm_text: "Let it send", url: newsletter_let_send_path(email), method: :post %>
+        <%# A window with a note: the form carries an input, so it is its own. %>
+        <% form_id = "send-back-form-#{email.id}" %>
+        <%= render "manage/mailing_lists/modal", id: "send-back-#{email.id}", title: "Send this email back?",
+              body: capture {
+                form_with(url: newsletter_send_back_path(email), method: :post, id: form_id, data: { turbo: false }) do
+                  concat label_tag("note_#{email.id}", "A note to #{organization.name}", class: "block text-sm font-medium text-gray-700 mb-1.5")
+                  concat text_area_tag(:note, nil, id: "note_#{email.id}", rows: 4, required: true, class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500")
+                  concat tag.p("The email returns to its drafts with this note. Nothing was sent, used, or charged.", class: "text-xs text-gray-500 mt-1.5")
+                end
+              },
+              footer: capture {
+                concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+                concat render("shared/button", text: "Send it back", variant: "primary", size: "medium", type: :submit, form_id: form_id)
+              } %>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-paused>
+    <%= render "shared/section_heading", title: "Sending paused", intro: "An organization here can't send until one of us switches it back on." %>
+    <% if @paused.empty? %>
+      <p class="px-6 py-6 text-sm text-gray-600">No organization is paused.</p>
+    <% end %>
+    <div class="divide-y divide-gray-100">
+      <% @paused.each do |organization| %>
+        <div class="px-6 py-4 flex flex-wrap items-start justify-between gap-3" data-paused-organization="<%= organization.id %>">
+          <div class="min-w-0 max-w-3xl">
+            <div class="font-semibold text-gray-900"><%= organization.name %></div>
+            <div class="text-sm text-gray-600 mt-0.5">Paused <%= organization.newsletters_paused_at.in_time_zone.strftime("%b %-d at %-l:%M %p") %>. <%= organization.newsletters_paused_reason.to_s.sub("your last email", "its last email") %></div>
+          </div>
+          <%= render "shared/button", text: "Switch sending back on", variant: "primary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "resume-#{organization.id}" } %>
+        </div>
+        <%= render "shared/confirm_modal", id: "resume-#{organization.id}", title: "Switch sending back on?",
+              message: "#{ERB::Util.html_escape(organization.name)} can send newsletters again, and its managers are notified.",
+              confirm_text: "Switch it back on", url: newsletter_resume_path(organization_id: organization.id), method: :post %>
+      <% end %>
+    </div>
+  </div>
+</div>

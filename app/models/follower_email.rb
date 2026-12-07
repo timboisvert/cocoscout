@@ -10,6 +10,9 @@ class FollowerEmail < ApplicationRecord
   belongs_to :organization
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :sent_by, class_name: "User", optional: true
+  # Waiting for CocoScout to look before it sends (NewsletterGuards).
+  belongs_to :held_by, class_name: "User", optional: true
+  belongs_to :cleared_by, class_name: "User", optional: true
   has_many :follower_email_deliveries, dependent: :destroy
   has_rich_text :body
 
@@ -17,6 +20,7 @@ class FollowerEmail < ApplicationRecord
 
   scope :drafts, -> { where(status: "draft").order(updated_at: :desc) }
   scope :sent_or_sending, -> { where(status: %w[sending sent]).order(sent_at: :desc) }
+  scope :waiting_for_a_look, -> { where(status: "draft").where.not(held_at: nil).order(:held_at) }
 
   def draft? = status == "draft"
   def sent? = status == "sent"
@@ -48,7 +52,7 @@ class FollowerEmail < ApplicationRecord
   def campaign_key = "fe-#{id}"
 
   def ticket_orders
-    organization.ticket_orders.where(status: "paid").where("ticket_orders.utm ->> 'campaign' = ?", campaign_key)
+    FollowerEmailSales.orders_for(organization).where("ticket_orders.utm ->> 'campaign' = ?", campaign_key)
   end
 
   def counts

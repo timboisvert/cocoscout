@@ -43,6 +43,21 @@ RSpec.describe "Mailgun webhooks", type: :request do
     expect(Follower.emailable).not_to include(follower)
   end
 
+  # Past 3 spam reports in 1,000, mail providers start to block a sender, so
+  # the organization's sending pauses there (NewsletterGuards.check_rates!).
+  it "pauses the organization's sending when a spam report takes a send past the line" do
+    email.update!(recipient_count: 200)
+    post mailgun_webhook_path, params: signed({ id: "e9", event: "complained", recipient: "maria@example.com", "user-variables": { delivery_id: delivery.id.to_s } }), as: :json
+    expect(org.reload.newsletters_paused_at).to be_present
+    expect(org.newsletters_paused_reason).to start_with("1 of the 200 people your last email went to marked it as spam.")
+  end
+
+  it "leaves sending on when a small send gets a spam report" do
+    email.update!(recipient_count: 40)
+    post mailgun_webhook_path, params: signed({ id: "e10", event: "complained", recipient: "maria@example.com", "user-variables": { delivery_id: delivery.id.to_s } }), as: :json
+    expect(org.reload.newsletters_paused_at).to be_nil
+  end
+
   it "ignores a temporary failure and suppresses a complaint" do
     post mailgun_webhook_path, params: signed({ id: "e4", event: "failed", severity: "temporary", recipient: "maria@example.com" }), as: :json
     expect(EmailSuppression.count).to eq(0)

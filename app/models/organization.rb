@@ -369,6 +369,12 @@ class Organization < ApplicationRecord
     email_accent_color.presence_in(EMAIL_ACCENTS.values) || EMAIL_ACCENTS["pink"]
   end
 
+  # Where a follower's reply to a newsletter goes: the address set for
+  # Newsletters, else the box office's own.
+  def newsletter_reply_address
+    newsletter_reply_to.presence || TicketingProfile.find_by(organization: self)&.support_email.presence
+  end
+
   # The postal address every marketing email carries (CAN-SPAM): the one
   # set for emails, else the one on invoices.
   def email_postal_address

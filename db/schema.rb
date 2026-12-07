@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_010100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1498,9 +1498,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
     t.bigint "follower_email_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "paid_by", default: "bill", null: false
+    t.string "stripe_payment_intent_id"
+    t.string "stripe_refund_id"
+    t.string "receipt_url"
+    t.datetime "refunded_at"
+    t.bigint "refunded_by_id"
     t.index ["bought_by_id"], name: "index_follower_email_blocks_on_bought_by_id"
     t.index ["follower_email_id"], name: "index_follower_email_blocks_on_follower_email_id"
     t.index ["organization_id"], name: "index_follower_email_blocks_on_organization_id"
+    t.index ["stripe_payment_intent_id"], name: "index_follower_email_blocks_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
   end
 
   create_table "follower_email_deliveries", force: :cascade do |t|
@@ -1536,7 +1543,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "paid_emails_used", default: 0, null: false
+    t.datetime "held_at"
+    t.bigint "held_by_id"
+    t.integer "held_buy_blocks", default: 0, null: false
+    t.datetime "cleared_at"
+    t.bigint "cleared_by_id"
+    t.datetime "sent_back_at"
+    t.text "sent_back_note"
     t.index ["created_by_id"], name: "index_follower_emails_on_created_by_id"
+    t.index ["held_at"], name: "index_follower_emails_on_held_at", where: "(held_at IS NOT NULL)"
     t.index ["organization_id"], name: "index_follower_emails_on_organization_id"
     t.index ["sent_by_id"], name: "index_follower_emails_on_sent_by_id"
   end
@@ -2531,6 +2546,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
     t.datetime "made_for_contractor_at"
     t.datetime "first_opened_at"
     t.string "started_sections", default: [], null: false, array: true
+    t.string "email_card_payment_method_id"
+    t.string "email_card_brand"
+    t.string "email_card_last4"
+    t.string "newsletter_reply_to"
+    t.datetime "newsletters_paused_at"
+    t.string "newsletters_paused_reason"
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -5587,10 +5608,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_200400) do
   add_foreign_key "follower_email_blocks", "follower_emails", on_delete: :nullify
   add_foreign_key "follower_email_blocks", "organizations", on_delete: :cascade
   add_foreign_key "follower_email_blocks", "users", column: "bought_by_id", on_delete: :nullify
+  add_foreign_key "follower_email_blocks", "users", column: "refunded_by_id", on_delete: :nullify
   add_foreign_key "follower_email_deliveries", "follower_emails"
   add_foreign_key "follower_email_deliveries", "followers"
   add_foreign_key "follower_emails", "organizations"
+  add_foreign_key "follower_emails", "users", column: "cleared_by_id", on_delete: :nullify
   add_foreign_key "follower_emails", "users", column: "created_by_id"
+  add_foreign_key "follower_emails", "users", column: "held_by_id", on_delete: :nullify
   add_foreign_key "follower_emails", "users", column: "sent_by_id"
   add_foreign_key "follower_sources", "followers"
   add_foreign_key "follower_sources", "mailing_lists"

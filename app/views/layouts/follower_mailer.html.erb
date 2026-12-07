@@ -46,6 +46,7 @@
         <% links = [ ([ "Website", @organization.email_website_url ] if @organization.email_website_url.present?),
                      ([ "Instagram", "https://instagram.com/#{@organization.email_instagram.to_s.delete('@')}" ] if @organization.email_instagram.present?) ].compact %>
         <% if links.any? %><div><%= safe_join(links.map { |label, url| link_to(label, url, style: "color:#{@accent}") }, " · ") %></div><% end %>
+        <% if @ticket_page %><div>Every date, with tickets: <a href="<%= @ticket_page.last %>" style="color:<%= @accent %>"><%= @ticket_page.first %></a></div><% end %>
         <div><%= raw @footer_words %></div>
         <% if @organization.email_postal_address.present? %><div><%= @organization.email_postal_address %></div><% end %>
         <div>

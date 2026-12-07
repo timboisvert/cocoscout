@@ -263,7 +263,7 @@ class ContractMailingLists
       if reached == 1
         notify_contractor_side(list, "mailing_list_first_follower")
       else
-        notify_contractor_side(list, "mailing_list_milestone", follower_count: ActiveSupport::NumberHelper.number_to_delimited(reached))
+        notify_contractor_side(list, "mailing_list_milestone", follower_count: ActiveSupport::NumberHelper.number_to_delimited(reached), milestone: reached)
       end
     rescue StandardError => e
       # A notice that can't be sent never fails someone joining a list.
@@ -368,10 +368,27 @@ class ContractMailingLists
       theirs = contractor_organizations(list)
       if theirs.any?
         theirs.each do |organization|
-          runs(organization).each { |user| deliver(user, key, list, extra, path: routes.manage_shared_followers_path, organization: organization) }
+          words = extra.except(:milestone).merge(cost_line: cost_line(organization, extra[:milestone]))
+          runs(organization).each { |user| deliver(user, key, list, words, path: routes.manage_shared_followers_path, organization: organization) }
         end
       elsif (user = list.contractor.person&.user)
-        deliver(user, key, list, extra, path: routes.my_followers_path, organization: nil)
+        deliver(user, key, list, extra.except(:milestone), path: routes.my_followers_path, organization: nil)
+      end
+    end
+
+    # What an email to that many followers costs the contractor's own
+    # organization today: a small line on the milestone (Tim, 2026-12-06, so
+    # producers "understand in that moment in small ways why it's a good
+    # value"). Empty for any other notice.
+    def cost_line(organization, count)
+      return "" unless count.to_i.positive?
+
+      allowance = FollowerEmailAllowance.new(organization)
+      cents = allowance.cost_cents(count)
+      if cents.positive?
+        " Telling them about your next date costs #{ActiveSupport::NumberHelper.number_to_currency(cents / 100.0)}."
+      else
+        " Telling them about your next date uses #{delimited(count)} of the emails you have."
       end
     end
 
@@ -396,7 +413,7 @@ class ContractMailingLists
       contractor = list.contractor_display_name.to_s
       seller = list.organization.name
       { organization_name: seller, organization_possessive: possessive(seller), contractor_name: contractor,
-        contractor_possessive: possessive(contractor), box_words: list.box_words, production_name: "", follower_count: "", changer_name: "" }
+        contractor_possessive: possessive(contractor), box_words: list.box_words, production_name: "", follower_count: "", changer_name: "", cost_line: "" }
     end
 
     def possessive(name) = name.to_s.end_with?("s") ? "#{name}'" : "#{name}'s"

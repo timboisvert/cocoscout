@@ -13,6 +13,7 @@
         Usage is complimentary: the people you pay through CocoScout and your bank debits aren't billed.
       </p>
     <% end %>
+    <%= render "manage/billing/newsletter_emails", organization: @organization %>
     <%= render "manage/billing/bills", organization: @organization %>
     <%= render "manage/billing/contacts", organization: @organization %>
     <div class="mt-6">

@@ -77,7 +77,8 @@ module Manage
       "manage/mailing_list_settings" => :mailing_lists,
       "manage/list_followers" => :mailing_lists,
       "manage/segments" => :mailing_lists,
-      "manage/follower_emails" => :mailing_lists
+      "manage/follower_emails" => :mailing_lists,
+      "manage/email_packs" => :mailing_lists
     }.freeze
 
     # Pro modules are for the organization's owners and managers (Tim,
@@ -88,13 +89,18 @@ module Manage
     MANAGER_ONLY_FEATURES = %i[money contracts reports agreements staffing ticketing services mailing_lists].freeze
 
     # What every Pro plan includes, shown as reinforcement on each upgrade screen.
+    # What Pro changes about Newsletters: only the price (Tim, 2026-12-06).
+    def self.newsletters_on_pro
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} emails, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included"
+    end
+
     PRO_INCLUDES = [
       "Unlimited productions and shows/events",
       "Money: financials, payouts, contracts & advances",
       "Books: all your money in one place, bills, invoices, and statements for your accountant",
       "Ticketing: your own box office, 50¢ per paid ticket",
       "Staffing and Casting Tables",
-      "Newsletters at $5 per 1,000 emails, with 500 per month included",
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} emails, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included",
       "Company-wide Reports",
       "Everything in Producer, with no monthly limits"
     ].freeze

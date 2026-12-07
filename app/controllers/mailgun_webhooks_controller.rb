@@ -61,10 +61,12 @@ class MailgunWebhooksController < ApplicationController
       delivery&.update!(status: "bounced", failed_at: Time.current, error: data.dig("delivery-status", "message").to_s.first(500).presence)
       EmailSuppression.suppress!(recipient, reason: "bounced", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "bounced", updated_at: Time.current)
+      NewsletterGuards.check_rates!(delivery.follower_email) if delivery
     when "complained"
       delivery&.update!(status: "complained")
       EmailSuppression.suppress!(recipient, reason: "complained", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "complained", updated_at: Time.current)
+      NewsletterGuards.check_rates!(delivery.follower_email) if delivery
     when "unsubscribed"
       delivery&.follower&.unsubscribe!
     end

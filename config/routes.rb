@@ -478,6 +478,13 @@ Rails.application.routes.draw do
     # extra follower emails organizations have bought (MailVolume).
     get    "/finances/email",          to: "superadmin/email_volume#index", as: "finances_email"
     patch  "/finances/email",          to: "superadmin/email_volume#update"
+    post   "/finances/email/packs/:id/give-back", to: "superadmin/email_volume#give_back", as: "finances_email_pack_give_back"
+    # Newsletters: emails waiting for a look, and organizations whose
+    # sending paused itself (NewsletterGuards).
+    get    "/newsletters",                 to: "superadmin/newsletters#index",     as: "newsletters_waiting"
+    post   "/newsletters/:id/let-send",    to: "superadmin/newsletters#let_send",  as: "newsletter_let_send"
+    post   "/newsletters/:id/send-back",   to: "superadmin/newsletters#send_back", as: "newsletter_send_back"
+    post   "/newsletters/resume/:organization_id", to: "superadmin/newsletters#resume", as: "newsletter_resume"
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -2136,7 +2143,14 @@ Rails.application.routes.draw do
     get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
     patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
     patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
     post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
+    # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
+    # the Producer plan.
+    post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
+    post   "/newsletters/buy/intent",                         to: "email_packs#intent",             as: "email_pack_intent"
+    get    "/newsletters/buy/done",                           to: "email_packs#done",               as: "email_pack_done"
+    delete "/newsletters/buy/card",                           to: "email_packs#remove_card",        as: "email_pack_card"
     get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
     get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
     post   "/newsletters/segments",                         to: "segments#create",                as: "segments"
@@ -2155,6 +2169,7 @@ Rails.application.routes.draw do
     get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
     post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
     post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
+    post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"
     get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
     patch  "/newsletters/:id",                              to: "mailing_lists#update"
     patch  "/newsletters/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"

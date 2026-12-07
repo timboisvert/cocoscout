@@ -12,6 +12,7 @@ RSpec.describe "Mailing lists", type: :request do
   let(:owner) { create(:user, password: password) }
   let!(:owner_person) { create(:person, user: owner, name: "Tim Owner").tap { |p| owner.update!(default_person: p) } }
   let!(:org) { create(:organization, :pro, name: "Stars & Garters", owner: owner) }
+  let(:details) { { newsletter_reply_to: "box@starsandgarters.example", email_mailing_address: "1 Main St, Chicago, IL 60601" } }
   let!(:role) { create(:organization_role, :manager, user: owner, organization: org) }
   let(:main) { MailingList.main_for!(org) }
 
@@ -50,8 +51,13 @@ RSpec.describe "Mailing lists", type: :request do
     list = org.mailing_lists.find_by!(name: "Dan Feltey's shows")
     expect(response).to redirect_to(manage_mailing_list_path(list))
 
+    # One person added by hand needs the same statement a paste does.
     post manage_mailing_list_followers_path(list), params: { name: "Rosa Delgado", email: "Rosa@Example.com" }
+    expect(org.followers.find_by(email: "rosa@example.com")).to be_nil
+    expect(flash[:alert]).to eq("Confirm this person signed up to hear from you before adding them.")
+    post manage_mailing_list_followers_path(list), params: { name: "Rosa Delgado", email: "Rosa@Example.com", permission: "1" }
     rosa = org.followers.find_by!(email: "rosa@example.com")
+    expect(rosa.follower_sources.last.added_by_person).to eq(owner_person)
     expect(list.followers).to include(rosa)
     expect(rosa.follower_sources.last.kind).to eq("manual")
 
@@ -133,6 +139,8 @@ RSpec.describe "Mailing lists", type: :request do
     get manage_contacts_person_path(person)
     expect(response.body).to include("Add to a mailing list")
     post manage_mailing_lists_add_person_path, params: { person_id: person.id, mailing_list_id: main.id }
+    expect(org.followers.find_by(email: "priya@example.com")).to be_nil
+    post manage_mailing_lists_add_person_path, params: { person_id: person.id, mailing_list_id: main.id, permission: "1" }
     follower = org.followers.find_by!(email: "priya@example.com")
     expect(main.followers).to include(follower)
     expect(follower.person).to eq(person)
@@ -165,10 +173,18 @@ RSpec.describe "Mailing lists", type: :request do
     expect(profile.follow_boxes_ticked).to be(false)
     expect(main.box_words).to eq("Keep me posted")
 
-    %w[look checkout allowance].each do |section|
+    patch manage_mailing_list_settings_look_path, params: { organization: { newsletter_reply_to: "not an address" } }
+    expect(flash[:alert]).to eq("Enter a working email address for replies.")
+    patch manage_mailing_list_settings_look_path, params: { organization: { newsletter_reply_to: "news@starsandgarters.example" } }
+    expect(org.reload.newsletter_reply_address).to eq("news@starsandgarters.example")
+
+    %w[look checkout emails].each do |section|
       get manage_mailing_list_settings_path(section: section)
       expect(response).to have_http_status(:ok)
     end
+    # The section's old name still opens it.
+    get manage_mailing_list_settings_path(section: "allowance")
+    expect(response).to redirect_to(manage_mailing_list_settings_path(section: "emails"))
   end
 
   it "makes a segment and counts it live" do
@@ -199,8 +215,20 @@ RSpec.describe "Mailing lists", type: :request do
       patch manage_follower_email_path(email), params: { follower_email: { subject: "November at Stars & Garters", body: "<p>Hi {{first_name}}, come see us.</p>" },
                                                          list_ids: [ main.id ], review: "1" }
       expect(response).to redirect_to(manage_edit_follower_email_path(email, review: 1))
+      # The first send requests where replies go and a mailing address, once.
       get manage_edit_follower_email_path(email, review: 1)
-      expect(response.body).to include("Send this email?", "Stars &amp; Garters list", "Left out: unsubscribed or bounced", "Send to 1 person")
+      expect(response.body).to include("Before your first email", "Replies go to", "Mailing address", "Save and go on")
+      expect(response.body).not_to include("Send this email?")
+      patch manage_mailing_list_settings_replies_path, params: { email_id: email.id, newsletter_reply_to: "nope", email_mailing_address: "1 Main St" }
+      expect(flash[:alert]).to eq("Enter a working email address for replies.")
+      patch manage_mailing_list_settings_replies_path, params: details.merge(email_id: email.id)
+      expect(response).to redirect_to(manage_edit_follower_email_path(email, review: 1))
+      expect(org.reload.newsletter_reply_address).to eq("box@starsandgarters.example")
+
+      get manage_edit_follower_email_path(email, review: 1)
+      expect(response.body).to include("Send this email?", "Stars &amp; Garters list", "Left out: unsubscribed or bounced", "Send to 1 person",
+                                       "Uses 1 of the 500 emails included this month.", "Replies go to", "box@starsandgarters.example")
+      expect(response.body).not_to include("Before your first email")
 
       get manage_follower_email_preview_path(email)
       expect(response.body).to include("Hi Tim, come see us.", "Unsubscribe")
@@ -214,6 +242,10 @@ RSpec.describe "Mailing lists", type: :request do
       get manage_follower_email_path(email)
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Sales from this email", "Who it reached")
+      # It came out of the month's included emails and sold nothing: no cost line.
+      expect(Nokogiri::HTML(response.body).at_css("[data-cost-line]")).to be_nil
+      get manage_mailing_lists_path
+      expect(response.body).to include("1 sent · included", "1 of 500 sent this month")
     end
 
     it "announces a show with a starter draft and the show's block" do

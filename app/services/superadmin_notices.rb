@@ -51,8 +51,33 @@ class SuperadminNotices
         kind: "follower_email_block_bought", template_key: "superadmin_follower_email_block_bought", subject: organization,
         variables: { organization_name: organization.name, emails: ActiveSupport::NumberHelper.number_to_delimited(block.emails),
                      price: ActiveSupport::NumberHelper.number_to_currency(block.price_cents / 100.0, precision: 0),
+                     how: (block.card? ? "It was paid by card." : "It goes on their next bill."),
                      email_url: urls.finances_email_url(**url_options) },
         path: urls.finances_email_path
+      )
+    end
+
+    # An organization's first email to a large list it added by hand is
+    # waiting for a look before it sends (NewsletterGuards.hold!).
+    def newsletter_waiting(follower_email)
+      organization = follower_email.organization
+      deliver(
+        kind: "newsletter_waiting", template_key: "superadmin_newsletter_waiting", subject: follower_email,
+        variables: { organization_name: organization.name, subject: follower_email.subject.to_s,
+                     count: ActiveSupport::NumberHelper.number_to_delimited(follower_email.audience.recipient_count),
+                     waiting_url: urls.newsletters_waiting_url(**url_options) },
+        path: urls.newsletters_waiting_path
+      )
+    end
+
+    # Sending paused for an organization: bounces or spam reports passed the
+    # line (NewsletterGuards.pause!).
+    def newsletters_paused(organization, reason)
+      deliver(
+        kind: "newsletters_paused", template_key: "superadmin_newsletters_paused", subject: organization,
+        variables: { organization_name: organization.name, reason: reason.to_s.sub("your last email", "its last email"),
+                     waiting_url: urls.newsletters_waiting_url(**url_options) },
+        path: urls.newsletters_waiting_path
       )
     end
 
@@ -65,6 +90,24 @@ class SuperadminNotices
     # At the month's pace it's time to move up a Mailgun plan: once a month.
     def mail_upgrade_near(volume)
       mail_volume_notice(volume, "mail_upgrade_near", "superadmin_mail_upgrade_near")
+    end
+
+    # Email to followers, every organization together, has passed 80% of the
+    # month's limit, where sending stops: once a month
+    # (FollowerEmailSender, after each send).
+    def follower_limit_close
+      volume = MailVolume.new
+      record = volume.record or return
+      return if volume.follower_sent < volume.follower_cap * FollowerEmailAllowance::PLATFORM_WARN_AT
+      return if Notification.where(category: CATEGORY, kind: "follower_limit_close", subject: record).exists?
+
+      number = ->(n) { ActiveSupport::NumberHelper.number_to_delimited(n) }
+      deliver(
+        kind: "follower_limit_close", template_key: "superadmin_follower_limit_close", subject: record,
+        variables: { sent: number.call(volume.follower_sent), limit: number.call(volume.follower_cap),
+                     month: volume.month.strftime("%B"), email_url: urls.finances_email_url(**url_options) },
+        path: urls.finances_email_path
+      )
     end
 
     def recipients = User.where(email_address: User::SUPERADMIN_EMAILS).select(&:superadmin?)

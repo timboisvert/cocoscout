@@ -235,7 +235,7 @@ RSpec.describe ContractMailingLists do
       join!(23)
       expect(notices(user, "mailing_list_milestone")).to be_empty
       join!(1)
-      expect(notices(user, "mailing_list_milestone").pluck(:title)).to eq([ "25 people follow Thea Example through Stars & Garters." ])
+      expect(notices(user, "mailing_list_milestone").pluck(:title)).to eq([ "25 people follow Thea Example through Stars & Garters. Telling them about your next date uses 25 of the emails you have." ])
 
       join!(3)
       expect(notices(user, "mailing_list_first_follower").count).to eq(1)

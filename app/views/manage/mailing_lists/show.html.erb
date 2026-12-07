@@ -230,7 +230,11 @@
               concat tag.label("Email", for: "add_email", class: "block text-sm font-medium text-gray-700 mb-1.5")
               concat email_field_tag(:email, nil, id: "add_email", required: true, class: follower_input_class, autocomplete: "off")
             }
-            concat tag.p("They're added to #{@list.name}. Add only people who want to hear from you.", class: "text-xs text-gray-500")
+            concat tag.label(class: "flex items-start gap-2.5 text-sm text-gray-700") {
+              concat check_box_tag(:permission, "1", false, id: "add_one_permission", required: true, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500")
+              concat tag.span("This person signed up to hear from #{Current.organization.name}, or I otherwise have their permission.")
+            }
+            concat tag.p("They're added to #{@list.name}. CocoScout notes who added them and when, and each email says how they got on the list.", class: "text-xs text-gray-500")
           end)
           concat(form_with(url: manage_mailing_list_followers_path(@list), method: :post, id: "add-paste-form", data: { turbo: false, tabs_target: "panel" }, class: "hidden space-y-4") do
             concat tag.div {
@@ -246,6 +250,7 @@
                                    data: { follower_paste_target: "permission", action: "change->follower-paste#refresh" })
               concat tag.span("These people signed up to hear from #{Current.organization.name}, or I otherwise have their permission.")
             }
+            concat tag.p("CocoScout notes who added them and when, and each email says how they got on the list.", class: "text-xs text-gray-500")
           end)
         },
         footer: capture {

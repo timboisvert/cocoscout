@@ -1,0 +1,35 @@
+<%# What the organization can still send, and where those emails came from: the included ones and every pack it bought. %>
+<%
+  dollars = ->(cents) { number_to_currency(cents / 100.0) }
+  packs = @organization.follower_email_blocks.kept.includes(:bought_by).order(created_at: :desc).to_a
+  price = number_to_currency(@allowance.price_cents / 100.0, precision: 0)
+%>
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-emails-left="<%= @allowance.left %>">
+  <%= render "shared/section_heading", title: "Emails", intro: "What you can still send" do %>
+    <%= render "shared/button", text: "Buy emails", variant: "primary", size: "small", type: :button,
+          data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
+  <% end %>
+  <div class="p-6 space-y-3">
+    <% if @allowance.monthly? %>
+      <div class="flex items-baseline justify-between"><b class="text-2xl tabular-nums text-gray-900"><%= number_with_delimiter(@allowance.used) %></b> <span class="text-sm text-gray-500">of <%= number_with_delimiter(@allowance.included) %> emails this month<%= " and #{number_with_delimiter(@allowance.paid_left)} more that you've paid for" if @allowance.paid_left.positive? %></span></div>
+      <div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full bg-pink-500" style="width: <%= @allowance.percent_used %>%"></div></div>
+      <p class="text-xs text-gray-500">Pro includes <%= number_with_delimiter(@allowance.included) %> emails per month, used first; they start over on <%= @allowance.resets_on.strftime("%b %-d") %>. After that, <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> emails are <%= price %> on your monthly bill, and they never expire.</p>
+    <% else %>
+      <div class="flex items-baseline gap-2"><b class="text-2xl tabular-nums text-gray-900"><%= number_with_delimiter(@allowance.left) %></b> <span class="text-sm text-gray-500"><%= @allowance.left == 1 ? "email" : "emails" %> left</span></div>
+      <p class="text-xs text-gray-500"><%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> emails are <%= price %>. They never expire.</p>
+    <% end %>
+  </div>
+  <div class="border-t border-gray-100 divide-y divide-gray-100 text-sm">
+    <% packs.each do |pack| %>
+      <div class="flex items-center gap-3 px-6 py-3" data-pack="<%= pack.id %>">
+        <span class="min-w-0 flex-1 text-gray-900"><%= pack.created_at.in_time_zone.strftime("%b %-d, %Y") %> · <%= number_with_delimiter(pack.emails) %> emails<%= " · bought by #{pack.bought_by.person&.name.presence || pack.bought_by.email_address}" if pack.bought_by %></span>
+        <span class="tabular-nums text-gray-700"><%= dollars.(pack.price_cents) %><%= " on your bill" unless pack.card? %></span>
+      </div>
+    <% end %>
+    <div class="flex items-center gap-3 px-6 py-3">
+      <span class="min-w-0 flex-1 text-gray-900"><%= @allowance.monthly? ? "#{number_with_delimiter(@allowance.included)} emails per month" : "#{number_with_delimiter(@allowance.included)} emails to start" %></span>
+      <span class="text-gray-500">Included</span>
+    </div>
+  </div>
+</section>
+<%= render "manage/email_packs/window", allowance: @allowance, return_to: "settings" %>

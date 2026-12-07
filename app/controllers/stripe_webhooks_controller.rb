@@ -71,6 +71,10 @@ class StripeWebhooksController < ApplicationController
         handle_course_registration_payment(intent, event.type)
       elsif intent.metadata&.[]("type") == "balance_top_up"
         handle_balance_top_up(intent, event.type)
+      elsif intent.metadata&.[]("type") == EmailPackPurchase::KIND
+        # Emails for Newsletters paid by card: the pack is added if the page
+        # that took the card never came back (idempotent).
+        EmailPackPurchase.settle!(intent) if event.type == "payment_intent.succeeded"
       else
         handle_payout_funding(intent, event.type)
       end

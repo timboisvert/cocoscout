@@ -1,0 +1,144 @@
+<%#
+  The send window: who gets the email, what it uses or costs, and the exact
+  email. Send posts deliver. Newsletters is on every plan (step 3; Tim,
+  2026-12-06), so the window also says what the email costs:
+
+    enough left     one line: what it uses, in emails and dollars.
+    needs more      the packs it takes. On the monthly bill (Pro), with the
+                    kept card (one press pays and sends), or, with no card
+                    kept yet, the Buy emails window first.
+    paused          the organization's sending is paused (NewsletterGuards).
+    waits           a first big send to people added by hand says, before
+                    Send, that CocoScout looks first.
+
+  Locals: email, audience, allowance.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  organization = Current.organization
+  breakdown = audience.breakdown
+  count = audience.recipient_count
+  left_out = audience.left_out_count
+  n = ->(number) { number_with_delimiter(number) }
+  dollars = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+  paused = NewsletterGuards.paused?(organization)
+  room = FollowerEmailAllowance.platform_allows?(count)
+  needed = allowance.blocks_needed(count)
+  by_card = allowance.by_card?
+  card = by_card ? EmailPackPurchase.card(organization) : nil
+  waits = !paused && count.positive? && NewsletterGuards.waits?(email, audience.recipients)
+  can_send = count.positive? && !paused && room
+  ticket_words = needed.positive? ? TicketLine.words(organization) : nil
+  panel = "mt-2 rounded-lg border px-3.5 py-2.5 text-sm"
+
+  body = capture do %>
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2">Who gets it</div>
+  <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm">
+    <% breakdown.each do |name, people| %>
+      <div class="flex items-center px-3.5 py-2.5"><span class="flex-1"><%= name %></span><span class="tabular-nums"><%= n.(people) %></span></div>
+    <% end %>
+    <% if left_out.positive? %>
+      <div class="flex items-center px-3.5 py-2.5 text-gray-500"><span class="flex-1">Left out: unsubscribed or bounced</span><span class="tabular-nums">−<%= n.(left_out) %></span></div>
+    <% end %>
+    <div class="flex items-center px-3.5 py-2.5 bg-gray-50 font-semibold"><span class="flex-1">Sends to</span><span class="tabular-nums"><%= pluralize(n.(count), "person") %></span></div>
+  </div>
+
+  <% if paused %>
+    <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="paused">
+      <p class="font-medium">Sending is paused for <%= organization.name %>.</p>
+      <p class="mt-1"><%= organization.newsletters_paused_reason %> CocoScout is looking, and will write to you. Your followers and your emails are untouched.</p>
+    </div>
+  <% elsif count.zero? %>
+    <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="nobody">Nobody on those lists can be emailed. Pick another list or segment.</div>
+  <% elsif !room %>
+    <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="limit">
+      CocoScout has sent all the emails to followers it can this month. Sending opens again on <%= allowance.resets_on.strftime("%b %-d") %>, or pick a smaller list or segment.
+    </div>
+  <% elsif needed.zero? %>
+    <%
+      free_part = [ count, allowance.free_left ].min
+      paid = allowance.paid_part(count)
+      cost = allowance.cost_cents(count)
+      after = allowance.left - count
+      words =
+        if allowance.monthly?
+          if paid.zero?
+            "Uses #{n.(count)} of the #{n.(allowance.included)} emails included this month."
+          elsif free_part.zero?
+            "Uses #{n.(count)} of the emails you've paid for, #{dollars.(cost)}. You will have #{n.(after)} of them left."
+          else
+            "Uses the #{n.(free_part)} emails left this month and #{n.(paid)} that you've paid for, #{dollars.(cost)}."
+          end
+        elsif paid.zero?
+          "This email uses #{n.(count)} of your included emails. You will have #{n.(after)} left."
+        elsif free_part.zero?
+          "This email uses #{n.(count)} emails, #{dollars.(cost)} of your pack. You will have #{n.(after)} left."
+        else
+          "This email uses #{n.(count)} emails: the #{n.(free_part)} included ones you had left, and #{n.(paid)} from your pack, #{dollars.(cost)}. You will have #{n.(after)} left."
+        end
+    %>
+    <p class="text-xs text-gray-500 mt-2" data-send-state="enough"><%= words %></p>
+  <% else %>
+    <%
+      more = needed * FollowerEmailBlock::EMAILS
+      price = dollars.(needed * allowance.price_cents)
+      over = allowance.left + more - count
+      how =
+        if !by_card
+          "You can add #{n.(more)} more emails for #{price}. It goes on your next bill; nothing is charged now."
+        elsif card
+          "You can add #{n.(more)} emails for #{price}, on your #{card[:brand]} ending #{card[:last4]}."
+        else
+          "You can add #{n.(more)} emails for #{price}, paid by card."
+        end
+    %>
+    <div class="<%= panel %> border-pink-200 bg-pink-50 text-gray-800" data-send-state="needs-more" data-buy-blocks="<%= needed %>">
+      <p class="font-medium text-gray-900">This email goes to <%= pluralize(n.(count), "follower") %>, and you have <%= allowance.left_words %>.</p>
+      <p class="mt-1"><%= how %><%= " The #{n.(over)} this email doesn't use stay yours until you use them." if over.positive? %></p>
+      <% if ticket_words %><p class="mt-1 text-xs text-gray-600" data-ticket-line><%= ticket_words %></p><% end %>
+      <p class="mt-1 text-xs text-gray-600" data-pack-terms>Emails you buy never expire. This email uses some of what you add, so it can't be refunded once the email sends.</p>
+    </div>
+  <% end %>
+
+  <% if waits && can_send %>
+    <div class="<%= panel %> border-gray-200 bg-gray-50 text-gray-800" data-send-state="waits">
+      <p class="font-medium text-gray-900">CocoScout looks at this email before it sends.</p>
+      <p class="mt-1">It is your first to more than <%= n.(NewsletterGuards::HAND_ADDED_LIMIT) %> people you added by hand. We look at every first email like this, usually within one working day, and it sends as soon as we have. You are notified either way, and no emails are used<%= ", and nothing is charged," if needed.positive? && card %> until it sends.</p>
+    </div>
+  <% end %>
+
+  <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mt-5 mb-2">The email</div>
+  <div class="rounded-lg border border-gray-200 text-sm">
+    <div class="px-3.5 py-2.5 border-b border-gray-100 space-y-0.5 text-[13px]">
+      <div><span class="text-gray-500">From </span><%= organization.name %> via CocoScout</div>
+      <% if organization.newsletter_reply_address.present? %>
+        <div><span class="text-gray-500">Replies go to </span><%= organization.newsletter_reply_address %></div>
+      <% end %>
+      <div><span class="text-gray-500">Subject </span><strong class="font-semibold"><%= email.subject %></strong></div>
+    </div>
+    <%= tag.iframe(src: manage_follower_email_preview_path(email), title: "The email", class: "w-full h-80 bg-white") %>
+  </div>
+<% end %>
+<%
+  footer = capture do %>
+  <%= render "shared/button", text: "Back to editing", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+  <% if can_send && needed.zero? %>
+    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, data: { turbo: false }, class: "inline" do %>
+      <%= render "shared/button", text: "Send to #{pluralize(n.(count), 'person')}", variant: "primary", size: "medium", type: :submit %>
+    <% end %>
+  <% elsif can_send && by_card && card.nil? %>
+    <%= render "shared/button", text: "Buy emails", variant: "primary", size: "medium", type: :button,
+          data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
+  <% elsif can_send %>
+    <%= form_with url: manage_follower_email_deliver_path(email), method: :post, data: { turbo: false }, class: "inline" do %>
+      <%= hidden_field_tag :buy_blocks, needed %>
+      <%= hidden_field_tag :purchase_token, SecureRandom.hex(12) %>
+      <% price = dollars.(needed * allowance.price_cents) %>
+      <%= render "shared/button", text: (by_card ? "Pay #{price} and send" : "Add #{n.(needed * FollowerEmailBlock::EMAILS)} for #{price} and send"), variant: "primary", size: "medium", type: :submit %>
+    <% end %>
+  <% end %>
+<% end %>
+<%= render "manage/mailing_lists/modal", id: "send-modal", title: "Send this email?", wide: true, open: true, body: body, footer: footer %>
+<% if can_send && needed.positive? && by_card && card.nil? %>
+  <%= render "manage/email_packs/window", allowance: allowance, email: email, packs: needed %>
+<% end %>

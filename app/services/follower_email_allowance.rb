@@ -1,45 +1,59 @@
 # frozen_string_literal: true
 
-# How many emails to followers a Pro organization can still send. Pro
-# includes 500 a month (Tim, 2026-10-23), used first and gone at the end of
-# the month. Beyond that the organization buys blocks of 1,000 for $3
-# (FollowerEmailBlock; Tim, 2026-11-17): what a block paid for carries over
-# until it's used, for as long as the organization is on Pro. A send that
-# needs more than both together offers the blocks it would take.
+# How many emails to followers an organization can still send.
+#
+# Newsletters is on every plan, and the plan changes only the price (its
+# step 3; Tim, 2026-12-06):
+#   - Pro includes 500 a month (Tim, 2026-10-23), used first and gone at the
+#     end of the month;
+#   - the Producer plan includes its first 250, once (Tim, 2026-12-06);
+#   - beyond those, an organization buys packs of 1,000 (FollowerEmailBlock):
+#     $5 on Pro, on its monthly bill, and $10 on the Producer plan, by card.
+#     What a pack paid for never expires and stays the organization's on any
+#     plan. A send that needs more than is left offers the packs it takes.
 class FollowerEmailAllowance
   INCLUDED_PER_MONTH = 500
+  INCLUDED_TO_START = 250
 
   def initialize(organization, month: Date.current)
     @organization = organization
     @month = month
   end
 
-  def included = INCLUDED_PER_MONTH
+  # On the Pro terms: 500 a month. Every paid plan, and an organization
+  # CocoScout has given Pro.
+  def monthly? = @organization.on_paid_plan?
 
-  # Every email it sent this month, from the included ones and from blocks.
+  def included = monthly? ? INCLUDED_PER_MONTH : INCLUDED_TO_START
+
+  # Every email it sent this month, from the included ones and from packs.
   def sent
-    @sent ||= FollowerEmailDelivery.joins(:follower_email)
-                                   .where(follower_emails: { organization_id: @organization.id })
-                                   .where(sent_at: range)
-                                   .count
+    @sent ||= deliveries.where(sent_at: range).count
   end
 
-  # This month's emails that came out of paid blocks.
+  # This month's emails that came out of paid packs.
   def paid_used_this_month
     @paid_used_this_month ||= @organization.follower_emails.where(sent_at: range).sum(:paid_emails_used)
   end
 
-  # Of the month's included emails, how many are used.
-  def used = [ [ sent - paid_used_this_month, 0 ].max, included ].min
+  # Of the included emails, how many are used: this month's on Pro; on the
+  # Producer plan, every one it ever sent that no pack paid for, so the 250
+  # are counted once and an organization that leaves Pro has had its start.
+  def used
+    spent = if monthly?
+      sent - paid_used_this_month
+    else
+      # Counted the moment an email is sent, so two sends in a row can't both use the 250.
+      @organization.follower_emails.where.not(sent_at: nil).sum(:recipient_count) - @organization.follower_emails.sum(:paid_emails_used)
+    end
+    [ [ spent, 0 ].max, included ].min
+  end
+
   def free_left = [ included - used, 0 ].max
 
-  # Paid emails not used yet, from every block it ever bought. Frozen while
-  # the organization isn't on Pro (it can't send then anyway); they come
-  # back when it is again.
+  # Paid emails not used yet, from every pack it bought and kept.
   def paid_left
-    return 0 unless @organization.feature_available?(:mailing_lists)
-
-    @paid_left ||= [ @organization.follower_email_blocks.sum(:emails) - @organization.follower_emails.sum(:paid_emails_used), 0 ].max
+    @paid_left ||= [ @organization.follower_email_blocks.kept.sum(:emails) - @organization.follower_emails.sum(:paid_emails_used), 0 ].max
   end
 
   def left = free_left + paid_left
@@ -47,37 +61,45 @@ class FollowerEmailAllowance
   def allows?(count) = count <= left
   def resets_on = @month.next_month.beginning_of_month
 
-  # How many blocks a send of this size would need on top of what's left.
+  # How many packs a send of this size would need on top of what's left.
   def blocks_needed(count)
     allows?(count) ? 0 : ((count - left) / FollowerEmailBlock::EMAILS.to_f).ceil
   end
 
-  # Of a send this size, how many emails come out of paid blocks: the
-  # month's included ones go first.
+  # Of a send this size, how many emails come out of paid packs: the
+  # included ones go first.
   def paid_part(count) = [ count - free_left, 0 ].max
 
-  # "310 left this month and 70 paid for", for the send screen.
+  # What 1,000 emails cost this organization, and how a pack is paid for.
+  def price_cents = FollowerEmailBlock.price_cents_for(@organization)
+  def by_card? = FollowerEmailBlock.by_card?(@organization)
+
+  # What a send of this size costs the organization: its paid part at the
+  # price of the packs it comes from. Included emails cost nothing.
+  def cost_cents(count)
+    EmailCost.cents_for(@organization, paid_part(count))
+  end
+
+  # "310 left this month and 70 more that you've paid for" on Pro; one
+  # number on the Producer plan, "858 emails left".
   def left_words
-    free = "#{ActiveSupport::NumberHelper.number_to_delimited(free_left)} left this month"
-    paid_left.positive? ? "#{free} and #{ActiveSupport::NumberHelper.number_to_delimited(paid_left)} more that you've paid for" : free
+    delimited = ->(number) { ActiveSupport::NumberHelper.number_to_delimited(number) }
+    return "#{delimited.(left)} #{left == 1 ? 'email' : 'emails'} left" unless monthly?
+
+    free = "#{delimited.(free_left)} left this month"
+    paid_left.positive? ? "#{free} and #{delimited.(paid_left)} more that you've paid for" : free
   end
 
   # All of CocoScout's emails to followers this month, every organization,
-  # queued ones too. While follower email shares cocoscout.com's sending
-  # domain and Mailgun plan with sign-in and ticket mail (FOLLOWERS_SENDING=on,
-  # no FOLLOWERS_MAIL_DOMAIN; Tim, 2026-10-28), this cap keeps it from
-  # crowding them out. FOLLOWERS_MONTHLY_CAP sets it; 2,000 unless set.
+  # queued ones too. FOLLOWERS_MONTHLY_CAP sets the limit, under the sending
+  # plan's own; 2,000 unless set.
   PLATFORM_CAP_DEFAULT = 2_000
+  # Superadmins are notified once a month's sending passes this share of it.
+  PLATFORM_WARN_AT = 0.8
 
   def self.platform_cap
     ENV["FOLLOWERS_MONTHLY_CAP"].presence&.to_i || PLATFORM_CAP_DEFAULT
   end
-
-  private
-
-  def range = @month.beginning_of_month.beginning_of_day..@month.end_of_month.end_of_day
-
-  public
 
   def self.platform_used(month: Date.current)
     FollowerEmailDelivery.where(created_at: month.beginning_of_month.beginning_of_day..month.end_of_month.end_of_day).count
@@ -86,4 +108,12 @@ class FollowerEmailAllowance
   def self.platform_allows?(count, month: Date.current)
     platform_used(month: month) + count <= platform_cap
   end
+
+  private
+
+  def deliveries
+    FollowerEmailDelivery.joins(:follower_email).where(follower_emails: { organization_id: @organization.id })
+  end
+
+  def range = @month.beginning_of_month.beginning_of_day..@month.end_of_month.end_of_day
 end

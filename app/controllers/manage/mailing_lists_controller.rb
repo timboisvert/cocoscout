@@ -27,6 +27,7 @@ module Manage
       @drafts = Current.organization.follower_emails.drafts.limit(10).to_a
       @sent = Current.organization.follower_emails.sent_or_sending.limit(20).to_a
       @sales = sales_by_email(@sent)
+      @costs = EmailCost.for_emails(Current.organization, @sent)
       @allowance = FollowerEmailAllowance.new(Current.organization)
       # The lists other organizations keep for this one (SharedFollowers):
       # their boxes are on the page the card under Lists opens.
@@ -164,6 +165,10 @@ module Manage
     def add_person
       person = Current.organization.people.find(params[:person_id])
       list = Current.organization.mailing_lists.active.find(params[:mailing_list_id])
+      unless params[:permission] == "1"
+        return redirect_back(fallback_location: manage_mailing_list_path(list), alert: "Confirm #{person.name} signed up to hear from you before adding them.")
+      end
+
       follower = Follower.for!(Current.organization, person.email, name: person.name)
       if follower.subscribed? || follower.status == "unsubscribed"
         list.mailing_list_memberships.find_or_create_by!(follower: follower)
