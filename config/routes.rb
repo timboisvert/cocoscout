@@ -1702,6 +1702,10 @@ Rails.application.routes.draw do
     delete "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#remove_section"
     post   "ticketing/settings/seat-charts/:id/sections/:section_id/rows", to: "seat_charts#add_rows",    as: "rows_seat_chart"
     patch  "ticketing/settings/seat-charts/:id/seats",                  to: "seat_charts#update_seats",   as: "seats_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/order",                  to: "seat_charts#reorder",        as: "order_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/labels",                 to: "seat_charts#add_label",      as: "labels_seat_chart"
+    patch  "ticketing/settings/seat-charts/:id/labels/:label_id",       to: "seat_charts#update_label",   as: "label_seat_chart"
+    delete "ticketing/settings/seat-charts/:id/labels/:label_id",       to: "seat_charts#remove_label"
     # Ticket sets (Ticketing → Settings → Ticket sets): saved ticket types a
     # production or a contract starts from.
     get    "ticketing/settings/ticket-sets/new",      to: "ticket_sets#new",     as: "new_ticket_set"

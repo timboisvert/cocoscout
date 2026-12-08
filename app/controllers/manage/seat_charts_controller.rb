@@ -3,9 +3,15 @@
 module Manage
   # Seat charts (advanced ticketing plan §1): drawn for one room from
   # Ticketing → Settings → Rooms and seating. A chart is built from sections
-  # (rows of seats, tables, a standing area); each seat can be marked a
-  # wheelchair space, a companion seat or restricted view, or killed. Active
-  # charts are the ones productions and dates pick from.
+  # (rows of seats, tables, a standing area) dragged into place, with labels
+  # (stage, bar, entrance) that sell nothing; each seat can be marked a
+  # wheelchair space, a companion seat or restricted view, or not for sale.
+  # Active charts are the ones productions and dates pick from.
+  #
+  # The chart's page is a workspace run by seat_chart_editor_controller.js:
+  # every change it makes is sent here as JSON and answered with the whole
+  # chart (Ticketing::ChartPayload), which it redraws from. The same
+  # actions still take a plain form and redirect.
   class SeatChartsController < Manage::TicketingBaseController
     before_action :set_chart, except: %i[new create]
 
@@ -25,17 +31,15 @@ module Manage
     end
 
     def show
-      @sections = @chart.sections.includes(:seats).to_a
       @payload = Ticketing::ChartPayload.for(@chart)
-      @tiers_using = TicketTier.joins(:zones).where(ticket_tier_zones: { seat_section_id: @sections.map(&:id) }).distinct.count
     end
 
     def update
       attrs = params.require(:seat_chart).permit(:name)
-      if @chart.update(attrs)
-        redirect_to manage_seat_chart_path(@chart), notice: "Saved."
+      if @chart.update(name: attrs[:name].to_s.squish)
+        answer(notice: "Saved.")
       else
-        redirect_to manage_seat_chart_path(@chart), alert: @chart.errors.full_messages.to_sentence
+        answer(alert: @chart.errors.full_messages.to_sentence)
       end
     end
 
@@ -59,69 +63,117 @@ module Manage
       redirect_to manage_ticketing_settings_path(section: "rooms"), notice: "#{@chart.name} is gone; #{room.known_as} has no chart."
     end
 
-    # A section of rows ("Orchestra: 12 rows of 20 from A"), tables ("6 tables of 8") or a standing area.
+    # A section of rows ("Orchestra: 12 rows of 20 from A"), tables ("6
+    # tables of 4") or a standing area. It lands under everything already
+    # in the room, to be dragged from there. The workspace sends only the
+    # kind; the numbers start at a usual size and are changed on its right.
     def add_section
-      p = params.require(:seat_section).permit(:name, :kind, :rows, :per_row, :first_row, :first_number, :standing_capacity, :best_order)
-      section = @chart.sections.new(name: p[:name].to_s.squish.presence || default_section_name(p[:kind]), kind: p[:kind].presence || "rows",
-                                    standing_capacity: p[:standing_capacity].to_i, best_order: p[:best_order].presence || "center",
+      p = params.require(:seat_section).permit(:name, :kind, :rows, :per_row, :first_row, :first_number, :standing_capacity, :best_order, :table_shape, :tables_per_row)
+      kind = p[:kind].to_s.in?(SeatSection::KINDS) ? p[:kind].to_s : "rows"
+      section = @chart.sections.new(name: p[:name].to_s.squish.presence || @chart.free_section_name(default_section_name(kind)), kind: kind,
+                                    standing_capacity: kind == "standing" ? (p[:standing_capacity].presence || 30).to_i : 0,
+                                    best_order: p[:best_order].presence || "center", table_shape: p[:table_shape].presence || "round",
+                                    tables_per_row: (p[:tables_per_row].presence || 3).to_i,
                                     position: (@chart.sections.maximum(:position) || 0) + 1)
-      section.standing_capacity = 0 unless section.standing?
-      return redirect_to(manage_seat_chart_path(@chart), alert: section.errors.full_messages.to_sentence) unless section.save
+      return answer(alert: section.errors.full_messages.to_sentence) unless section.save
 
       if section.standing?
-        @chart.relayout!
+        section.layout!
       else
-        section.add_rows!(count: p[:rows], per_row: p[:per_row], first_row: (p[:first_row].presence || (section.kind == "tables" ? "T1" : "A")), first_number: (p[:first_number].presence || 1))
+        tables = section.tables?
+        section.add_rows!(count: p[:rows].presence || (tables ? 6 : 5), per_row: p[:per_row].presence || (tables ? 4 : 10),
+                          first_row: p[:first_row].presence || (tables ? "T1" : "A"), first_number: p[:first_number].presence || 1)
       end
-      redirect_to manage_seat_chart_path(@chart), notice: "Added #{section.name}: #{section.standing? ? "standing room for #{section.standing_capacity}" : helpers.pluralize(section.live_seat_count, 'seat')}."
+      answer(notice: "Added #{section.name}: #{section.standing? ? "standing room for #{section.standing_capacity}" : helpers.pluralize(section.live_seat_count, 'seat')}.", section_id: section.id)
     end
 
+    # A section's name and numbers, and where it sits. Only what is sent
+    # changes: the workspace sends the one field that was changed, or x and
+    # y when the section is dropped somewhere new.
     def update_section
       section = @chart.sections.find(params[:section_id])
-      attrs = params.require(:seat_section).permit(:name, :standing_capacity, :best_order)
-      attrs.delete(:standing_capacity) unless section.standing?
-      if section.update(attrs)
-        @chart.relayout! if attrs.key?(:best_order)
-        redirect_to manage_seat_chart_path(@chart), notice: "Saved #{section.name}."
-      else
-        redirect_to manage_seat_chart_path(@chart), alert: section.errors.full_messages.to_sentence
+      p = params.require(:seat_section).permit(:name, :standing_capacity, :best_order, :table_shape, :tables_per_row, :rows, :per_row, :first_row, :first_number, :x, :y)
+      SeatSection.transaction do
+        section.name = p[:name].to_s.squish if p.key?(:name)
+        section.best_order = p[:best_order] if p.key?(:best_order)
+        section.table_shape = p[:table_shape] if p.key?(:table_shape)
+        section.tables_per_row = p[:tables_per_row].to_i if p.key?(:tables_per_row)
+        section.standing_capacity = p[:standing_capacity].to_i if section.standing? && p.key?(:standing_capacity)
+        section.save!
+        if section.seated?
+          section.renumber!(first_row: p[:first_row], first_number: p[:first_number]) if p.key?(:first_row) || p.key?(:first_number)
+          if p.key?(:rows) || p.key?(:per_row)
+            section.resize!(count: p[:rows].presence || section.row_count, per_row: p[:per_row].presence || section.per_row)
+          elsif p.key?(:best_order) || p.key?(:table_shape) || p.key?(:tables_per_row)
+            section.layout!
+          end
+        end
+        section.move_to!(p[:x], p[:y]) if p.key?(:x) && p.key?(:y)
       end
+      answer(notice: "Saved #{section.name}.")
+    rescue ActiveRecord::RecordInvalid => e
+      answer(alert: e.record.errors.full_messages.to_sentence)
+    rescue SeatSection::Locked => e
+      answer(alert: e.message)
     end
 
     # More rows on a section that has some.
     def add_rows
       section = @chart.sections.find(params[:section_id])
-      return redirect_to(manage_seat_chart_path(@chart), alert: "A standing area has no rows.") if section.standing?
+      return answer(alert: "A standing area has no rows.") if section.standing?
 
       p = params.permit(:rows, :per_row, :first_row, :first_number)
       made = section.add_rows!(count: p[:rows], per_row: p[:per_row], first_row: p[:first_row].presence || section.rows.last&.first.to_s.succ.presence || "A", first_number: p[:first_number].presence || 1)
-      redirect_to manage_seat_chart_path(@chart), notice: "Added #{helpers.pluralize(made.size, 'seat')} to #{section.name}."
+      answer(notice: "Added #{helpers.pluralize(made.size, 'seat')} to #{section.name}.")
     end
 
     def remove_section
       section = @chart.sections.find(params[:section_id])
-      if Ticket.where(seat_section_id: section.id).exists?
-        return redirect_to(manage_seat_chart_path(@chart), alert: "#{section.name} has tickets on it; kill its seats instead of removing it.")
-      end
+      return answer(alert: "#{section.name} has tickets on its seats. Mark its seats not for sale instead of removing it.") if section.on_tickets?
 
       section.destroy!
-      @chart.relayout!
-      redirect_to manage_seat_chart_path(@chart), notice: "Removed #{section.name}."
+      @chart.reorder!(@chart.sections.reload.map(&:id))
+      answer(notice: "Removed #{section.name}.")
     end
 
-    # Mark the ticked seats: a kind, killed or not, a note. From the editor's
-    # selection; seat_ids[] + what to do.
+    # The sections in the order Best available offers them, top first.
+    def reorder
+      @chart.reorder!(Array(params[:ids]))
+      answer(notice: "Saved.")
+    end
+
+    # The stage, the bar, an entrance: they sell nothing.
+    def add_label
+      label = @chart.add_label!(params[:kind], text: params[:text])
+      answer(notice: "Added a label.", label_id: label.id)
+    end
+
+    def update_label
+      label = @chart.labels.find(params[:label_id])
+      label.text = params[:text] if params.key?(:text)
+      label.x = params[:x].to_i.clamp(0, 3_000) if params.key?(:x)
+      label.y = params[:y].to_i.clamp(0, 6_000) if params.key?(:y)
+      label.save ? answer(notice: "Saved.") : answer(alert: label.errors.full_messages.to_sentence)
+    end
+
+    def remove_label
+      @chart.labels.find(params[:label_id]).destroy!
+      answer(notice: "Removed the label.")
+    end
+
+    # Mark the picked seats: a kind, for sale or not, a note. seat_ids[] +
+    # what to do.
     def update_seats
       seats = Seat.where(id: Array(params[:seat_ids]).map(&:to_i), seat_section_id: @chart.sections.select(:id))
-      return redirect_to(manage_seat_chart_path(@chart), alert: "Tap some seats first.") if seats.empty?
+      return answer(alert: "Pick some seats first.") if seats.empty?
 
       change = {}
       change[:kind] = params[:kind] if params[:kind].to_s.in?(Seat::KINDS)
-      change[:killed] = params[:killed] == "1" if params.key?(:killed)
+      change[:killed] = params[:killed].to_s.in?(%w[1 true]) if params.key?(:killed)
       change[:note] = params[:note].to_s.strip.first(120).presence if params.key?(:note)
       seats.update_all(change.merge(updated_at: Time.current)) if change.any?
-      what = change[:kind] ? Seat::KIND_LABELS[change[:kind]].downcase : (change.key?(:killed) ? (change[:killed] ? "killed" : "back on sale") : "noted")
-      redirect_to manage_seat_chart_path(@chart), notice: "#{helpers.pluralize(seats.size, 'seat')} #{what}."
+      what = change[:kind] ? Seat::KIND_LABELS[change[:kind]].downcase : (change.key?(:killed) ? (change[:killed] ? "not for sale" : "back on sale") : "noted")
+      answer(notice: "#{helpers.pluralize(seats.size, 'seat')} #{what}.")
     end
 
     private
@@ -135,7 +187,16 @@ module Manage
     end
 
     def default_section_name(kind)
-      { "tables" => "Tables", "standing" => "Standing" }.fetch(kind.to_s, "Seats")
+      { "tables" => "Tables", "standing" => "Standing room" }.fetch(kind.to_s, "Seats")
+    end
+
+    # A form gets a redirect back to the chart; the workspace gets the
+    # whole chart again (and the words of what went wrong, if anything did).
+    def answer(notice: nil, alert: nil, **extra)
+      respond_to do |format|
+        format.html { redirect_to manage_seat_chart_path(@chart), **{ notice: notice, alert: alert }.compact }
+        format.json { render json: { chart: Ticketing::ChartPayload.for(@chart.reload), error: alert, **extra }.compact, status: alert ? :unprocessable_content : :ok }
+      end
     end
   end
 end

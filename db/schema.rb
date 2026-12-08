@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3590,6 +3590,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_190000) do
     t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
   end
 
+  create_table "seat_chart_labels", force: :cascade do |t|
+    t.bigint "seat_chart_id", null: false
+    t.string "kind", default: "stage", null: false
+    t.string "text", null: false
+    t.integer "x", default: 0, null: false
+    t.integer "y", default: 0, null: false
+    t.integer "width", default: 0, null: false
+    t.integer "height", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["seat_chart_id"], name: "index_seat_chart_labels_on_seat_chart_id"
+  end
+
   create_table "seat_charts", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "location_space_id", null: false
@@ -3615,6 +3628,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_190000) do
     t.integer "height", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "table_shape", default: "round", null: false
+    t.integer "tables_per_row", default: 4, null: false
     t.index ["seat_chart_id"], name: "index_seat_sections_on_seat_chart_id"
   end
 
@@ -6404,6 +6419,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_190000) do
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
   add_foreign_key "sales_tax_schedules", "organizations"
+  add_foreign_key "seat_chart_labels", "seat_charts"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"
   add_foreign_key "seat_sections", "seat_charts"

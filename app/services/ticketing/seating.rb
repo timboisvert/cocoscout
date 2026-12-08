@@ -86,15 +86,15 @@ module Ticketing
       tiers.each { |t| t.zone_section_ids.each { |sid| tier_by_section[sid] ||= t } }
       own = own.to_set
       {
-        width: SeatChart::WIDTH, height: @chart.height,
+        width: @chart.width, height: @chart.height,
+        labels: ChartPayload.labels(@chart),
         sections: @chart.sections.map do |section|
           tier = tier_by_section[section.id]
-          {
-            id: section.id, name: section.name, kind: section.kind, x: section.x, y: section.y, width: section.width, height: section.height,
+          ChartPayload.section_shape(section).merge(
             tier_id: tier&.id, tier_name: tier&.name, price_cents: tier && TicketPricing.all_in_price_cents(listing, tier),
-            standing_capacity: section.standing_capacity, standing_remaining: (section.standing? ? section.standing_capacity - standing_taken([ section.id ]) : nil),
+            standing_remaining: (section.standing? ? section.standing_capacity - standing_taken([ section.id ]) : nil),
             seats: section.standing? ? [] : section.seats.map { |seat| seat_payload(seat, own) }
-          }
+          )
         end
       }
     end

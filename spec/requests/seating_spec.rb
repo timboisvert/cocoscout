@@ -65,7 +65,7 @@ RSpec.describe "Seating", type: :request do
 
     get manage_seat_chart_path(chart)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Concert layout", "Orchestra", "Balcony", "Floor", "data-seat-map-payload-value", "Wheelchair space")
+    expect(response.body).to include("Concert layout", "Orchestra", "Balcony", "Floor", "data-seat-chart-editor-payload-value", "Wheelchair space")
 
     a1, a2 = orchestra.seats.where(row_label: "A").order(:number).first(2)
     patch manage_seats_seat_chart_path(chart), params: { seat_ids: [ a1.id ], kind: "wheelchair" }

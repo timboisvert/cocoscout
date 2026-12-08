@@ -1,14 +1,15 @@
 import { Controller } from "@hotwired/stimulus"
+import { drawChart } from "controllers/lib/seat_chart_svg"
 
-// Draws a seat chart as SVG from a JSON payload (Ticketing::Seating#payload
-// or Ticketing::ChartPayload) and lets people pick seats. The same picture
-// for the editor (every seat pickable), the manager's seat map of a date,
-// and a buyer's picker (only free seats of a type for sale). Picking fires
+// Draws a date's seats from a JSON payload (Ticketing::Seating#payload) and
+// lets people pick them: the manager's seat map of a date, and a buyer's
+// picker (only free seats of a type for sale). The chart's own workspace
+// is seat_chart_editor_controller. Picking fires
 // "seat-map:change" with the picked seats; a form can mirror them into
 // hidden inputs (inputsTarget) and a line of text (summaryTarget).
 //
-// data-seat-map-mode-value: "edit" (any seat), "manage" (any seat but
-// killed), "buy" (free seats only, and only in sections with a tier).
+// data-seat-map-mode-value: "manage" (any seat but one not for sale),
+// "buy" (free seats only, and only in sections with a tier).
 // data-seat-map-max-value: how many seats may be picked (buy mode).
 export default class extends Controller {
   static targets = ["svg", "inputs", "summary", "count", "total", "moveFrom", "moveTo", "moveWords"]
@@ -19,56 +20,23 @@ export default class extends Controller {
     this.draw()
   }
 
+  // The room is drawn by the shared picture (lib/seat_chart_svg); this says
+  // how a seat looks here and what picking one does.
   draw() {
-    const p = this.payloadValue
-    const svg = this.svgTarget
-    svg.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`)
-    svg.innerHTML = ""
-    const ns = "http://www.w3.org/2000/svg"
-    const make = (tag, attrs, parent = svg) => {
-      const el = document.createElementNS(ns, tag)
-      for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v)
-      parent.appendChild(el)
-      return el
-    }
-    // The stage, so the picture reads the right way up.
-    make("rect", { x: p.width * 0.3, y: 6, width: p.width * 0.4, height: 14, rx: 4, class: "fill-gray-300" })
-    make("text", { x: p.width / 2, y: 17, "text-anchor": "middle", class: "fill-gray-600 text-[9px] uppercase tracking-wide" }).textContent = "Stage"
-    for (const section of p.sections) {
-      const g = make("g", { "data-section-id": section.id })
-      make("text", { x: section.x, y: section.y + 10, class: "fill-gray-500 text-[11px] font-semibold" }, g).textContent =
-        section.tier_name ? `${section.name} · ${section.tier_name}${section.price_cents != null ? " · $" + (section.price_cents / 100).toFixed(2) : ""}` : section.name
-      if (section.kind === "standing") {
-        const r = make("rect", { x: section.x, y: section.y + 16, width: section.width, height: section.height - 16, rx: 8,
-          class: `fill-pink-50 stroke-pink-300 ${this.modeValue === "buy" && section.tier_id ? "cursor-pointer" : ""}` }, g)
-        make("text", { x: section.x + section.width / 2, y: section.y + section.height / 2 + 12, "text-anchor": "middle", class: "fill-gray-700 text-[12px]" }, g).textContent =
-          section.standing_remaining != null ? `Standing · ${section.standing_remaining} of ${section.standing_capacity} left` : `Standing room for ${section.standing_capacity}`
-        r.dataset.standing = section.id
-        continue
+    drawChart(this.svgTarget, this.payloadValue, {
+      caption: (section) => section.tier_name
+        ? `${section.name} · ${section.tier_name}${section.price_cents != null ? " · $" + (section.price_cents / 100).toFixed(2) : ""}` : section.name,
+      seatClass: (seat, section) => this.seatClass(seat, section),
+      seatTitle: (seat, section) => this.seatTitle(seat, section),
+      standingClass: (section) => `fill-pink-50 stroke-pink-300 ${this.modeValue === "buy" && section.tier_id ? "cursor-pointer" : ""}`,
+      standingWords: (section) => section.standing_remaining != null
+        ? `Standing · ${section.standing_remaining} of ${section.standing_capacity} left` : `Standing room for ${section.standing_capacity}`,
+      onSeat: (seat, section, circle) => {
+        if (!this.pickable(seat, section)) return
+        circle.classList.add("cursor-pointer")
+        circle.addEventListener("click", () => this.toggle(seat, section, circle))
       }
-      if (section.kind === "tables") {
-        // The table top under each ring of seats, named.
-        const tables = new Map()
-        for (const seat of section.seats) (tables.get(seat.row) || tables.set(seat.row, []).get(seat.row)).push(seat)
-        for (const [row, seats] of tables) {
-          const cx = seats.reduce((s, x) => s + x.x, 0) / seats.length, cy = seats.reduce((s, x) => s + x.y, 0) / seats.length
-          make("circle", { cx, cy, r: 26, class: "fill-gray-100 stroke-gray-300" }, g)
-          make("text", { x: cx, y: cy + 4, "text-anchor": "middle", class: "fill-gray-500 text-[10px] font-semibold pointer-events-none" }, g).textContent = row
-        }
-      }
-      for (const seat of section.seats) {
-        const c = make("circle", { cx: seat.x, cy: seat.y, r: 11, "data-seat-id": seat.id, "data-status": seat.status, "data-kind": seat.kind, class: this.seatClass(seat, section) }, g)
-        const title = make("title", {}, c)
-        title.textContent = this.seatTitle(seat, section)
-        if (seat.kind === "wheelchair") make("text", { x: seat.x, y: seat.y + 3.5, "text-anchor": "middle", class: "fill-current text-[9px] pointer-events-none" }, g).textContent = "W"
-        if (seat.kind === "companion") make("text", { x: seat.x, y: seat.y + 3.5, "text-anchor": "middle", class: "fill-current text-[9px] pointer-events-none" }, g).textContent = "C"
-        if (seat.kind === "restricted_view") make("text", { x: seat.x, y: seat.y + 3.5, "text-anchor": "middle", class: "fill-current text-[9px] pointer-events-none" }, g).textContent = "R"
-        if (this.pickable(seat, section)) {
-          c.classList.add("cursor-pointer")
-          c.addEventListener("click", () => this.toggle(seat, section, c))
-        }
-      }
-    }
+    })
   }
 
   seatClass(seat, section) {
@@ -97,7 +65,6 @@ export default class extends Controller {
   }
 
   pickable(seat, section) {
-    if (this.modeValue === "edit") return true
     if (seat.status === "killed") return false
     if (this.modeValue === "buy") return seat.status === "free" && !!section.tier_id
     return true
