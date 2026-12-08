@@ -158,14 +158,16 @@ class SegmentQuery
 
   def courses_of(target) = to_target(sources.where(kind: "course"), target)
 
-  # A stretch of time on a column: the last so many days, or before or
-  # after a date. "ever" leaves the relation alone.
+  # A stretch of time on a column ("table.column"): the last so many days,
+  # or before or after a date. "ever" leaves the relation alone.
   def timed(relation, condition, column)
+    table, name = column.split(".")
+    at = Arel::Table.new(table)[name]
     case condition["when"]
-    when "within" then relation.where("#{column} >= ?", ago(condition))
-    when "not_within" then relation.where("#{column} < ?", ago(condition))
-    when "before" then (date = day(condition)) ? relation.where("#{column} < ?", date.beginning_of_day) : relation.none
-    when "after" then (date = day(condition)) ? relation.where("#{column} >= ?", date.beginning_of_day) : relation.none
+    when "within" then relation.where(at.gteq(ago(condition)))
+    when "not_within" then relation.where(at.lt(ago(condition)))
+    when "before" then (date = day(condition)) ? relation.where(at.lt(date.beginning_of_day)) : relation.none
+    when "after" then (date = day(condition)) ? relation.where(at.gteq(date.beginning_of_day)) : relation.none
     else relation
     end
   end

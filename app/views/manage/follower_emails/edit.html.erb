@@ -40,7 +40,11 @@
   <div class="w-full pb-10" data-editor-step="<%= @step %>"
        <% if @step == "to" %>data-controller="email-audience" data-email-audience-people-url-value="<%= manage_follower_email_people_path(@email) %>" data-email-audience-why-url-value="<%= manage_follower_email_why_path(@email) %>"<% end %>>
     <%= render "manage/follower_emails/bar", email: @email, step: @step %>
-    <%= render "manage/follower_emails/step_#{@step}", email: @email, audience: @audience, allowance: @allowance %>
+    <% if @step == "to" %>
+      <%= render "manage/follower_emails/step_to", email: @email, audience: @audience, allowance: @allowance %>
+    <% else %>
+      <%= render "manage/follower_emails/step_review", email: @email, audience: @audience, allowance: @allowance %>
+    <% end %>
   </div>
 <% end %>
 
