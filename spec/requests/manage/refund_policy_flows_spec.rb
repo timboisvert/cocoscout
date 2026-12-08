@@ -75,7 +75,7 @@ RSpec.describe "Refund policy", type: :request do
     expect(RefundPolicy.for(TicketListing.find(listing.id)).kind).to eq("none")
 
     patch manage_update_production_ticketing_path(production, section: "refunds"), params: { production_ticketing: { own_refund_policy: "0" } }
-    expect(flash[:notice]).to eq("Saved. Boylesque follows your box office's refund policy.")
+    expect(flash[:notice]).to eq("Saved. Boylesque uses your box office's refund policy.")
     expect(setup.reload.refund_policy).to be_nil
     expect(RefundPolicy.for(TicketListing.find(listing.id)).kind).to eq("window")
   end

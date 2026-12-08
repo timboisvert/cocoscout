@@ -141,7 +141,7 @@ RSpec.describe "Ticketing settings: Comps", type: :request do
     expect(fresh_listing.own_comps).to be(false)
     expect(fresh_listing.comps_enabled).to be_nil
     expect(fresh_listing.comp_side_rules(:team)).to have_attributes(limit: "day", count: 3)
-    expect(flash[:notice]).to eq("Saved. This date follows Stargazers' comp rules.")
+    expect(flash[:notice]).to eq("Saved. This date uses Stargazers' comp rules.")
 
     patch manage_update_production_ticketing_path(production, section: "comps"), params: { production_ticketing: { own_comps: "0" } }
     expect(setup.reload.own_comps).to be(false)
