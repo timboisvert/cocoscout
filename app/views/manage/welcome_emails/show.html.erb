@@ -34,7 +34,7 @@
       <p>It goes to people who join by themselves, through <%= @ways.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>. People you add by hand, paste, upload, or bring in from Contacts aren't sent it, and neither are people another organization shares with you.</p>
       <p>Each one uses one email credit, and you have <%= @allowance.left_words %>. It never buys more by itself: when you have none, new followers aren't sent it.</p>
       <% if @state == :details %>
-        <p><%= link_to "Set where replies go and your mailing address", manage_mailing_list_settings_path(section: "look"), class: "text-pink-600 hover:text-pink-700 underline" %></p>
+        <div><%= render "shared/button", text: "Set where replies go and your mailing address", variant: "secondary", size: "xs", path: manage_mailing_list_settings_path(section: "look") %></div>
       <% end %>
       <% if @sent_count.positive? %>
         <p data-welcome-sent>Sent to <%= pluralize(number_with_delimiter(@sent_count), "new follower") %> so far<%= ", and #{number_with_delimiter(@opened_count)} opened it" if @opened_count.positive? %>.</p>

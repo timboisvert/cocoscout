@@ -185,7 +185,7 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(window.at_css("[data-kept-card]").text.squish).to eq("Visa ending 4242 Use another card")
       # The page's own card names it too, with both ways to change it.
       kept = doc.at_css("[data-buy-credits] [data-kept-card]")
-      expect(kept.text.squish).to eq("The Visa ending 4242 is charged. Use another card · Remove the card")
+      expect(kept.text.squish).to eq("The Visa ending 4242 is charged. Use another card Remove the card")
       expect(kept.at_css("[data-email-pack-another-card][data-modal-id=buy-emails-modal]")).to be_present
       expect(doc.at_css("#remove-email-card-modal form[action='#{manage_email_pack_card_path(return_to: 'credits')}']")).to be_present
 

@@ -264,11 +264,11 @@ RSpec.describe "The Newsletters pages", type: :request do
       history = doc.at_css("[data-credit-history]")
       expect(history.css("thead th").map { |cell| cell.text.squish }).to eq([ "Date", "What happened", "Email credits", "Bought, left after" ])
       expect(history.css("tbody tr").map { |row| [ row["data-credit-line"] ] + row.css("td").map { |cell| cell.text.squish } }).to eq([
-        [ "sent", newsletter_day(second.sent_at), "Sent “This weekend” to 2 people 1 included, 1 bought · Its report", "−2", "1,999" ],
+        [ "sent", newsletter_day(second.sent_at), "Sent “This weekend” to 2 people 1 included, 1 bought See its report", "−2", "1,999" ],
         [ "bought", newsletter_day(pack.created_at), "Bought 2,000 email credits $10.00 on your monthly bill, by Ronnie Vale", "+2,000", "2,000" ],
-        [ "sent", newsletter_day(first.sent_at), "Sent “December at Stars & Garters” to 2 people All included in your plan · Its report", "−2", "0" ]
+        [ "sent", newsletter_day(first.sent_at), "Sent “December at Stars & Garters” to 2 people All included in your plan See its report", "−2", "0" ]
       ])
-      expect(history.at_css("tbody a[href='#{manage_follower_email_path(second)}']").text).to eq("Its report")
+      expect(history.at_css("tbody a[href='#{manage_follower_email_path(second)}']").text.squish).to eq("See its report")
       expect(history.at_css("[data-bought-balance-note]").text.squish).to start_with("The last number on each line counts only the email credits you bought")
 
       get manage_email_credits_path(show: "bought")

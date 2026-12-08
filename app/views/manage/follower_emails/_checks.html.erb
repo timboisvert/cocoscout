@@ -13,7 +13,6 @@
       look: [ "bg-amber-100 text-amber-800", "M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" ],
       ok: [ "bg-green-50 text-green-700", "M5 13l4 4L19 7" ]
     }
-    link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline whitespace-nowrap cursor-pointer"
   %>
   <div class="divide-y divide-gray-100 text-sm" data-check="<%= check.fixes.any? ? 'fix' : (check.looks.any? ? 'look' : 'clear') %>">
     <% items.each do |item| %>
@@ -28,10 +27,11 @@
         </span>
         <% if (fix = item.fix) %>
           <% if fix.to == :take_out %>
-            <%= button_to fix.words, manage_follower_email_take_out_path(email, block_id: fix.block_id, show_id: fix.show_id), method: :delete,
-                  class: link, form: { data: { turbo: false }, class: "flex-shrink-0" }, data: { check_fix: "take_out" } %>
+            <%= render "shared/button", text: fix.words, variant: "secondary", size: "xs", method: :delete,
+                  path: manage_follower_email_take_out_path(email, block_id: fix.block_id, show_id: fix.show_id),
+                  form: { data: { turbo: false }, class: "flex-shrink-0" }, data: { check_fix: "take_out" } %>
           <% else %>
-            <%= link_to fix.words, manage_edit_follower_email_path(email), class: "#{link} flex-shrink-0", data: { turbo_frame: "_top", check_fix: "design" } %>
+            <%= render "shared/button", text: fix.words, variant: "secondary", size: "xs", path: manage_edit_follower_email_path(email), classes: "flex-shrink-0", data: { turbo_frame: "_top", check_fix: "design" } %>
           <% end %>
         <% end %>
       </div>

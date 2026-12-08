@@ -53,9 +53,9 @@
         </div>
         <div class="space-y-3" data-segment-builder-target="tree"></div>
         <p class="hidden text-sm text-gray-600" data-segment-builder-target="empty">With no rules, this segment is everyone following you.</p>
-        <div class="flex flex-wrap gap-x-5 gap-y-2">
-          <button type="button" class="text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-action="segment-builder#addRule" data-into="">+ Add a rule</button>
-          <button type="button" class="text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-action="segment-builder#addGroup" data-into="">+ Add a group</button>
+        <div class="flex flex-wrap gap-2">
+          <%= render "shared/button", text: "Add a rule", icon: "plus", variant: "secondary", size: "small", type: :button, data: { action: "segment-builder#addRule", into: "" } %>
+          <%= render "shared/button", text: "Add a group", icon: "plus", variant: "secondary", size: "small", type: :button, data: { action: "segment-builder#addGroup", into: "" } %>
         </div>
       </div>
 
@@ -77,9 +77,11 @@
       <div class="hidden bg-white rounded-lg border border-gray-200 p-5" data-segment-builder-target="peopleBox">
         <h3 class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">A few of them</h3>
         <div class="space-y-3 text-sm" data-segment-builder-target="people"></div>
-        <button type="button" class="hidden mt-3 text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer"
-                data-segment-builder-target="seeAll" data-controller="modal" data-modal-id="segment-everyone"
-                data-action="click->modal#open click->segment-builder#everyone"></button>
+        <%# The box carries "hidden": on the button itself it would lose to the button's own inline-flex. %>
+        <div class="hidden mt-3" data-segment-builder-target="seeAllBox">
+          <%= render "shared/button", text: "See all", variant: "secondary", size: "xs", type: :button,
+                data: { segment_builder_target: "seeAll", controller: "modal", modal_id: "segment-everyone", action: "click->modal#open click->segment-builder#everyone" } %>
+        </div>
       </div>
     </div>
   </div>

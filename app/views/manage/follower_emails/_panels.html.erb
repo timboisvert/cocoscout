@@ -183,7 +183,7 @@
     </div>
     <div class="hidden rounded-lg bg-gray-50 border border-gray-200 px-3 py-2.5" data-present="description">
       <p class="text-xs text-gray-700">The description was changed for this email.</p>
-      <button type="button" class="mt-1 text-xs font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-action="click->email-editor#clear" data-field="description">Use the show's own again</button>
+      <div class="mt-1.5"><%= render "shared/button", text: "Use the show's own again", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-editor#clear", field: "description" } %></div>
     </div>
     <p class="<%= note %>">The poster, the words, and the price come from the show. Change the description here and it changes in this email only.</p>
   </template>

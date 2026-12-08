@@ -130,7 +130,7 @@ RSpec.describe "Segments", type: :request do
       expect(choices["menu"].map { |group| group["label"] }).to eq(%w[Tickets Courses Following Emails People])
       expect(choices["productions"]).to include(a_hash_including("id" => production.id, "name" => "Boylesque"))
       expect(builder["data-segment-builder-count-url-value"]).to eq(manage_segments_count_path)
-      expect(response.body).to include("People following you who match", "Save and write to them", "+ Add a rule", "+ Add a group")
+      expect(response.body).to include("People following you who match", "Save and write to them", "Add a rule", "Add a group")
       expect(page.at_css("form#segment-form input[name='segment[rule]']")).to be_present
     end
 

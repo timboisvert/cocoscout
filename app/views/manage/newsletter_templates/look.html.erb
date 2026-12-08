@@ -189,10 +189,10 @@
               </label>
             </div>
           <% end %>
-          <p class="text-xs text-gray-500">
-            Your mailing address and the unsubscribe link are always there.
-            <%= link_to "Your mailing address is in Newsletters settings.", manage_mailing_list_settings_path(section: "replies"), class: "text-pink-600 hover:text-pink-700 underline" %>
-          </p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-gray-500">Your mailing address and the unsubscribe link are always there.</p>
+            <%= render "shared/button", text: "Change your mailing address", variant: "secondary", size: "xs", path: manage_mailing_list_settings_path(section: "replies") %>
+          </div>
         </div>
       </section>
     <% end %>

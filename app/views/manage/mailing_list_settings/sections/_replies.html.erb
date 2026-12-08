@@ -14,9 +14,9 @@
       </div>
     </div>
     <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
-    <p class="text-sm text-gray-600 pt-1">
-      How your emails look, from the logo at the top to the line at the foot, is under Templates.
-      <%= link_to "Change your look", manage_newsletter_look_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
-    </p>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <p class="text-sm text-gray-600">How your emails look, from the logo at the top to the line at the foot, is under Templates.</p>
+      <%= render "shared/button", text: "Change your look", variant: "secondary", size: "xs", path: manage_newsletter_look_path %>
+    </div>
   </div>
 <% end %>

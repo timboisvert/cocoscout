@@ -61,8 +61,8 @@
                   last changed the text, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
                 </p>
               <% end %>
-              <button type="button" class="mt-1 text-xs text-pink-600 hover:text-pink-700 underline cursor-pointer"
-                      data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
+              <div class="mt-1.5"><%= render "shared/button", text: "Change text", variant: "secondary", size: "xs", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: words_id } %></div>
             </div>
             <div class="lg:col-span-2 min-w-0 text-sm text-gray-700">
               <% if row.productions.any? %>

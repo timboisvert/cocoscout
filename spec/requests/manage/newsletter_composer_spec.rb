@@ -406,7 +406,7 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(response.body).to include(%(<turbo-frame id="email-check"))
       # Each row that can be put right has the way to do it beside it.
       doc = Nokogiri::HTML(response.body)
-      fixes = doc.css("[data-check-item=look]").map { |row| [ row.at_css("span.font-semibold").text, row.at_css("[data-check-fix]")&.text ] }
+      fixes = doc.css("[data-check-item=look]").map { |row| [ row.at_css("span.font-semibold").text, row.at_css("[data-check-fix]")&.text&.squish ] }
       expect(fixes).to eq([ [ "The subject is shouting.", "Change it" ], [ "Laugh-Along, Live! on #{past.date_and_time.strftime('%A, %B %-d')} has already happened.", "Take it out" ],
                             [ "A button has no link.", "Fix it" ] ])
       expect(doc.at_css("a[data-check-fix=design]")["href"]).to eq(manage_edit_follower_email_path(email))
@@ -517,7 +517,7 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(rows).to include("Ticket buyers | Bought tickets to any show | 1", "Stars & Garters | Main list | 4", "VIPs | 2")
       expect(doc.css("[data-to-groups] input[type=checkbox]").map { |box| box["class"] }).to all(include("accent-pink-500"))
       expect(doc.css("[data-email-audience-target='toChips'] [data-chip]").map { |chip| chip.text.squish }).to eq([ "Came to a show · 1", "Stars & Garters list · 4" ])
-      expect(doc.at_css("a[href='#{manage_new_segment_path}']").text).to eq("New segment")
+      expect(doc.at_css("a[href='#{manage_new_segment_path}']").text.squish).to eq("New segment")
       expect(response.body).to include("Someone in more than one is sent it once.", "Also send to these people", "Leave out",
                                        "Anyone who unsubscribed, or whose address bounced, is always left out.", "Is someone getting it?")
       # Today's audience has no cast, crew, and staff to leave out, so that choice is not offered.
@@ -636,7 +636,7 @@ RSpec.describe "The newsletter composer", type: :request do
         .to eq([ "From Stars & Garters via CocoScout", "Replies to box@starsandgarters.example", "To 2 people Change", "Uses 2 of your 500 email credits" ])
       expect(out.at_css("[data-going-to] a")["href"]).to eq(manage_edit_follower_email_path(email, step: "to"))
       expect(out.at_css("[data-inbox-subject]").text).to eq("Back this spring, Tim")
-      expect(out.at_css("[data-modal-id='preview-modal']").text).to eq("Open the preview")
+      expect(out.at_css("[data-modal-id='preview-modal']").text.squish).to eq("Open the preview")
       form = out.at_css("form#deliver-form")
       expect(form["action"]).to eq(manage_follower_email_deliver_path(email))
       expect(form.text.squish).to eq("Send it to 2 people")
@@ -826,9 +826,9 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(lines.map { |line| [ line.text.squish, line["data-reader"] ] })
         .to eq([ [ "Ben Ito ben@example.com Bounced Never", "bounced" ], [ "Maria Okafor maria@example.com Clicked #{today}", "clicked" ] ])
       expect(doc.at_css("[data-reader-groups]").text.squish).to include("Everyone 2", "Opened 1", "Clicked 1", "Bought 0", "Didn't open 1", "Bounced 1")
-      # Nothing sits beside the title; the two other things to do are quiet links at the foot.
+      # Nothing sits beside the title; the other things to do are light buttons at the foot.
       foot = doc.at_css("[data-more-with-this-email]")
-      expect(foot.css("a").map { |a| [ a.text, a["href"], a["data-turbo-method"] ] })
+      expect(foot.css("a").map { |a| [ a.text.squish, a["href"], a["data-turbo-method"] ] })
         .to eq([ [ "Start a new email from this one", manage_follower_emails_path(from_id: email.id), "post" ],
                   [ "Save it as a template", manage_follower_email_template_path(email), "post" ],
                   [ "Compare it with another email", manage_follower_emails_compare_path, nil ] ])

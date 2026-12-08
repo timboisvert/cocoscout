@@ -85,7 +85,7 @@
     <div class="space-y-5">
       <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-templates>
         <%= render "shared/section_heading", title: "Or start from a template", title_basis: "basis-40" do %>
-          <%= link_to "All templates", manage_newsletter_templates_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+          <%= render "shared/button", text: "All templates", variant: "secondary", size: "small", path: manage_newsletter_templates_path %>
         <% end %>
         <div class="grid grid-cols-2 gap-3 p-4">
           <% @templates.each do |template| %>

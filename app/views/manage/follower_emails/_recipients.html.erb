@@ -40,9 +40,9 @@
     </div>
     <% if report.pages > 1 %>
       <div class="flex items-center justify-between px-6 py-3 border-t border-gray-100 text-sm">
-        <%= report.page > 1 ? link_to("Earlier", here.(page: report.page - 1, anchor: "recipients"), class: "font-medium text-pink-600 hover:text-pink-700") : tag.span("") %>
+        <%= report.page > 1 ? render("shared/button", text: "Earlier", variant: "secondary", size: "xs", path: here.(page: report.page - 1, anchor: "recipients")) : tag.span("") %>
         <span class="text-xs text-gray-500">Page <%= report.page %> of <%= report.pages %></span>
-        <%= report.page < report.pages ? link_to("More", here.(page: report.page + 1, anchor: "recipients"), class: "font-medium text-pink-600 hover:text-pink-700") : tag.span("") %>
+        <%= report.page < report.pages ? render("shared/button", text: "More", variant: "secondary", size: "xs", path: here.(page: report.page + 1, anchor: "recipients")) : tag.span("") %>
       </div>
     <% end %>
   <% else %>

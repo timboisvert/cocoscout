@@ -10,10 +10,20 @@ import { Controller } from "@hotwired/stimulus"
 
 const BOX = "px-2.5 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 const SELECT = `${BOX} max-w-full cursor-pointer`
-const LINK = "text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer"
+// The light button (shared/button, secondary, xs) and its plus, for the two
+// buttons drawn at the foot of every group.
+const BUTTON = "inline-flex items-center justify-center gap-1.5 font-medium rounded transition-colors cursor-pointer whitespace-nowrap bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-2 py-1 text-xs"
+const PLUS = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-3 h-3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>'
 const QUIET = "text-xs text-gray-500 hover:text-gray-800 cursor-pointer whitespace-nowrap"
 const BADGE = "inline-flex items-center px-2 py-0.5 rounded-full bg-white border border-gray-200 text-xs font-semibold tabular-nums text-gray-700 transition-opacity"
 const MAX_GROUP_DEPTH = 2
+
+function addButton(text, path) {
+    const button = el("button", BUTTON, { type: "button", "data-into": path })
+    button.innerHTML = PLUS
+    button.append(el("span", "", {}, text))
+    return button
+}
 
 function el(tag, classes = "", attributes = {}, text = null) {
     const node = document.createElement(tag)
@@ -33,7 +43,7 @@ function isGroup(node) {
 
 export default class extends Controller {
     static targets = ["form", "field", "match", "tree", "empty", "sentence", "count", "countWords", "countLine", "narrowBox", "narrowTitle",
-        "narrow", "peopleBox", "people", "seeAll", "everyone", "everyoneTitle", "everyoneNote", "problem", "write"]
+        "narrow", "peopleBox", "people", "seeAll", "seeAllBox", "everyone", "everyoneTitle", "everyoneNote", "problem", "write"]
     static values = { rule: Object, choices: Object, countUrl: String, datesUrl: String, segmentId: Number, following: Number }
 
     connect() {
@@ -189,11 +199,11 @@ export default class extends Controller {
         box.append(head)
         group.conditions.forEach((child, index) => box.append(this.nodeElement(child, `${path}.${index}`, depth + 1, group.conditions.length)))
         const foot = el("div", "flex flex-wrap gap-x-5 gap-y-2 pt-1")
-        const add = el("button", LINK, { type: "button", "data-into": path }, "+ Add a rule to this group")
+        const add = addButton("Add a rule to this group", path)
         add.addEventListener("click", event => this.addRule(event))
         foot.append(add)
         if (depth + 1 < MAX_GROUP_DEPTH) {
-            const inner = el("button", LINK, { type: "button", "data-into": path }, "+ Add a group inside")
+            const inner = addButton("Add a group inside", path)
             inner.addEventListener("click", event => this.addGroup(event))
             foot.append(inner)
         }
@@ -607,7 +617,7 @@ export default class extends Controller {
         this.peopleBoxTarget.classList.toggle("hidden", people.length === 0)
         this.peopleTarget.replaceChildren(...people.map(person => this.person(person)))
         const more = data.total > people.length
-        this.seeAllTarget.classList.toggle("hidden", !more)
+        this.seeAllBoxTarget.classList.toggle("hidden", !more)
         this.seeAllTarget.textContent = `See all ${number(data.total)}`
     }
 

@@ -58,7 +58,6 @@
     end
   fill = { "first_name" => (Current.user.person&.name.to_s.split.first.presence || Manage::FollowerEmailsController::PREVIEW_NAME), "organization_name" => organization.name }
   panel = "rounded-lg border px-3.5 py-2.5 text-sm"
-  link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer"
   radio = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
   select = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
 %>
@@ -152,7 +151,7 @@
             <% if email.resend_of %>
               <span class="text-gray-600">who got “<%= email.resend_of.subject %>” and didn't open it</span>
             <% else %>
-              <%= link_to "Change", manage_edit_follower_email_path(email, step: "to"), class: "#{link} ml-1" %>
+              <%= render "shared/button", text: "Change", variant: "secondary", size: "xs", path: manage_edit_follower_email_path(email, step: "to"), classes: "ml-1.5 align-middle" %>
             <% end %>
           </dd>
         </div>
@@ -193,7 +192,7 @@
         </div>
         <iframe src="<%= manage_follower_email_preview_path(email, name: 'with') %>" title="The top of the email" loading="lazy" tabindex="-1" scrolling="no" class="block w-full h-56 bg-white pointer-events-none"></iframe>
       </div>
-      <button type="button" class="<%= link %>" data-controller="modal" data-action="click->modal#open" data-modal-id="preview-modal">Open the preview</button>
+      <%= render "shared/button", text: "Open the preview", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "preview-modal" } %>
 
       <% if paused %>
         <div class="<%= panel %> border-amber-200 bg-amber-50 text-amber-900" data-send-state="paused">

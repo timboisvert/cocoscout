@@ -33,7 +33,7 @@
     <%# 1. Send to. %>
     <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-to-groups>
       <%= render "shared/section_heading", title: "Send to", intro: "Someone in more than one is sent it once.", title_basis: "basis-40" do %>
-        <%= link_to "New segment", manage_new_segment_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+        <%= render "shared/button", text: "New segment", variant: "secondary", size: "small", path: manage_new_segment_path %>
       <% end %>
       <div class="px-6 py-3 flex flex-wrap items-center gap-2 border-b border-gray-100" data-email-audience-target="toChips">
         <%= render "manage/follower_emails/audience_chips", **locals, part: "to" %>

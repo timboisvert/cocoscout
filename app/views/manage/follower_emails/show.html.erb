@@ -10,7 +10,6 @@
   buyers = report.bought.size
   card = "bg-white rounded-lg border border-gray-200"
   eyebrow = "text-[11px] font-semibold uppercase tracking-wider text-gray-500"
-  quiet_link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline"
   head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
   cell = "px-3 py-3 text-sm text-gray-900"
 
@@ -46,7 +45,7 @@
   <p class="text-sm text-gray-600 -mt-1 mb-5" data-sent-line>
     <%= @email.status == "sending" ? "Sending since" : "Sent" %> <%= newsletter_time(@email.sent_at) %><% if @email.sent_by %> by <%= @email.sent_by.person&.name || @email.sent_by.email_address %><% end %>
     · To <%= @email.audience.parts.map(&:first).to_sentence.presence || "your followers" %>
-    <% if @email.resend_of %> · A second send of <%= link_to @email.resend_of.subject, manage_follower_email_path(@email.resend_of), class: "text-pink-600 hover:text-pink-700 underline" %><% end %>
+    <% if @email.resend_of %> · A second send of <%= link_to @email.resend_of.subject, manage_follower_email_path(@email.resend_of), class: "font-medium text-gray-900 underline hover:text-pink-600" %><% end %>
   </p>
 
   <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-2" data-sent-tiles>
@@ -217,16 +216,17 @@
         </div>
         <% if report.pages > 1 %>
           <div class="flex items-center justify-between px-6 py-3 border-t border-gray-100 text-sm">
-            <%= report.page > 1 ? link_to("Earlier", here.(page: report.page - 1), class: "font-medium text-pink-600 hover:text-pink-700") : tag.span("") %>
+            <%= report.page > 1 ? render("shared/button", text: "Earlier", variant: "secondary", size: "xs", path: here.(page: report.page - 1)) : tag.span("") %>
             <span class="text-xs text-gray-500">Page <%= report.page %> of <%= report.pages %></span>
-            <%= report.page < report.pages ? link_to("More", here.(page: report.page + 1), class: "font-medium text-pink-600 hover:text-pink-700") : tag.span("") %>
+            <%= report.page < report.pages ? render("shared/button", text: "More", variant: "secondary", size: "xs", path: here.(page: report.page + 1)) : tag.span("") %>
           </div>
         <% end %>
       <% else %>
         <p class="px-6 py-5 text-sm text-gray-500"><%= report.query.present? || report.show != "all" ? "Nobody matches." : "Nobody yet." %></p>
       <% end %>
-      <div class="px-6 py-3 border-t border-gray-100 text-xs text-gray-500">
-        <%= link_to "Download these readers as a spreadsheet", manage_follower_email_recipients_path(@email, format: :csv, show: (report.show unless report.show == "all"), q: report.query.presence), class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
+      <div class="px-6 py-3 border-t border-gray-100 text-xs text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <%= render "shared/button", text: "Download as a spreadsheet", icon: "download", variant: "secondary", size: "xs",
+              path: manage_follower_email_recipients_path(@email, format: :csv, show: (report.show unless report.show == "all"), q: report.query.presence) %>
         <% if report.left_out_of_download.positive? %>
           <span data-download-leaves-out>The download leaves out <%= pluralize(n.(report.left_out_of_download), "reader") %> who came to you through another organization's ticket sales. Their addresses stay on CocoScout.</span>
         <% end %>
@@ -236,11 +236,11 @@
   </div>
 
   <%# Nothing sits beside the title (Tim, 2026-12-07): the other things to
-      do with a sent email are quiet links at the foot. %>
-  <div class="mt-6 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 text-sm" data-more-with-this-email>
+      do with a sent email are light buttons at the foot (2026-12-08). %>
+  <div class="mt-6 flex flex-wrap items-center justify-end gap-2 text-sm" data-more-with-this-email>
     <span class="text-gray-500">More with this email</span>
-    <%= link_to "Start a new email from this one", manage_follower_emails_path(from_id: @email.id), data: { turbo_method: :post }, class: quiet_link %>
-    <%= link_to "Save it as a template", manage_follower_email_template_path(@email), data: { turbo_method: :post }, class: quiet_link %>
-    <%= link_to "Compare it with another email", manage_follower_emails_compare_path, class: quiet_link %>
+    <%= render "shared/button", text: "Start a new email from this one", variant: "secondary", size: "small", path: manage_follower_emails_path(from_id: @email.id), data: { turbo_method: :post } %>
+    <%= render "shared/button", text: "Save it as a template", variant: "secondary", size: "small", path: manage_follower_email_template_path(@email), data: { turbo_method: :post } %>
+    <%= render "shared/button", text: "Compare it with another email", variant: "secondary", size: "small", path: manage_follower_emails_compare_path %>
   </div>
 </div>

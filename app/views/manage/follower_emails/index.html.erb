@@ -99,10 +99,10 @@
     <% if @pages > 1 %>
       <div class="mt-3 flex items-center justify-between text-xs text-gray-500">
         <span><%= pluralize(n.(@total), "email") %></span>
-        <span class="flex gap-3">
-          <% if @page > 1 %><%= link_to "Newer", here.(page: @page - 1), class: "text-pink-600 hover:text-pink-700" %><% end %>
+        <span class="flex items-center gap-3">
+          <% if @page > 1 %><%= render "shared/button", text: "Newer", variant: "secondary", size: "xs", path: here.(page: @page - 1) %><% end %>
           <span>Page <%= @page %> of <%= @pages %></span>
-          <% if @page < @pages %><%= link_to "Older", here.(page: @page + 1), class: "text-pink-600 hover:text-pink-700" %><% end %>
+          <% if @page < @pages %><%= render "shared/button", text: "Older", variant: "secondary", size: "xs", path: here.(page: @page + 1) %><% end %>
         </span>
       </div>
     <% end %>

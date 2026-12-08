@@ -143,7 +143,7 @@
         <div>
           <div class="text-xs font-medium text-gray-500">The look</div>
           <p class="text-gray-700">The logo, color, font, and button shape at the top of every email are your organization's own.</p>
-          <%= link_to "Your look", manage_newsletter_look_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+          <div class="mt-1.5"><%= render "shared/button", text: "Change your look", variant: "secondary", size: "xs", path: manage_newsletter_look_path %></div>
         </div>
       </div>
       <% else %>
@@ -158,7 +158,7 @@
         <div>
           <div class="text-xs font-medium text-gray-500">The look</div>
           <p class="text-gray-700">The logo, color, font, and button shape at the top of every email are your organization's own.</p>
-          <%= link_to "Your look", manage_newsletter_look_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 underline" %>
+          <div class="mt-1.5"><%= render "shared/button", text: "Change your look", variant: "secondary", size: "xs", path: manage_newsletter_look_path %></div>
         </div>
         <div class="pt-2 border-t border-gray-100">
           <button type="button" class="text-sm text-gray-500 hover:text-gray-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="discard-modal">Delete this draft</button>

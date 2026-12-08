@@ -131,7 +131,7 @@
         <% if card %>
           <div class="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm flex items-center justify-between gap-3" data-email-pack-target="kept" data-kept-card>
             <span class="text-gray-900"><%= card[:brand] %> ending <%= card[:last4] %></span>
-            <button type="button" class="text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-action="click->email-pack#useAnother">Use another card</button>
+            <%= render "shared/button", text: "Use another card", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-pack#useAnother" } %>
           </div>
         <% end %>
         <div class="<%= 'hidden' if card %>" data-email-pack-target="fresh">
@@ -144,10 +144,10 @@
 
       <%# Tim, 2026-12-06: only for an organization that keeps buying, and only here. %>
       <% if FollowerEmailBlock.keeps_buying?(organization) %>
-        <p class="text-xs text-gray-600" data-keeps-buying>
-          You buy email credits often. On Pro, <%= number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH) %> email credits per month are included, and <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> more are <%= dollars.(FollowerEmailBlock::PRO_PRICE_CENTS) %>.
-          <%= link_to "See Pro", section_manage_organization_path(organization, section: "billing"), class: "font-medium text-pink-600 hover:text-pink-700 underline" %>
-        </p>
+        <div class="flex items-start justify-between gap-3" data-keeps-buying>
+          <p class="text-xs text-gray-600">You buy email credits often. On Pro, <%= number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH) %> email credits per month are included, and <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> more are <%= dollars.(FollowerEmailBlock::PRO_PRICE_CENTS) %>.</p>
+          <div class="flex-shrink-0"><%= render "shared/button", text: "See Pro", variant: "secondary", size: "xs", path: section_manage_organization_path(organization, section: "billing") %></div>
+        </div>
       <% end %>
 
       <p class="text-xs text-gray-500" data-pack-terms>
