@@ -1,0 +1,58 @@
+<%#
+  "How email credits work": the window the Email credits box opens
+  (Tim, 2026-12-07: something that educates them on what they get, and when
+  they get more). What it says follows the organization's own terms
+  (FollowerEmailAllowance): the month's included email credits and the day
+  the next ones arrive, or the first ones that are included once; then what
+  more cost and how they are paid for. An organization is only shown its own
+  terms. Locals: allowance, id.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  n = ->(number) { number_with_delimiter(number) }
+  included = n.(allowance.included)
+  pack = n.(FollowerEmailBlock::EMAILS)
+  price = follower_money(allowance.price_cents)
+  row = "flex gap-3 py-3"
+  dot = "mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-pink-50 text-xs font-semibold text-pink-700"
+  head = "text-sm font-semibold text-gray-900"
+  line = "text-sm text-gray-600 mt-0.5"
+  steps = []
+  steps << [ "One email credit sends one email to one person",
+             "An email to 300 people uses 300 email credits. A test never uses email credits." ]
+  if allowance.monthly?
+    steps << [ "Your plan includes #{included} email credits every month",
+               "They arrive on the first day of each month. The next #{included} arrive on #{allowance.resets_on.strftime('%B %-d')}." ]
+    steps << [ "The month's email credits are used first",
+               "Any of the #{included} you don't use are gone at the end of the month. They don't carry over." ]
+    steps << [ "You can buy more at any time",
+               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you buy them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
+               " Email credits you buy are used only once the month's #{included} run out, and they never expire." ]
+  else
+    steps << [ "Your first #{included} email credits are included",
+               "They are yours once. They don't refill, and they never expire." ]
+    steps << [ "After that, you buy email credits as you need them",
+               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you buy them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
+               " Email credits you buy never expire." ]
+  end
+  body = capture do
+%>
+  <div class="rounded-lg bg-gray-50 px-4 py-3 mb-2" data-credits-now>
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">You have</div>
+    <div class="mt-0.5 text-2xl font-bold tabular-nums text-gray-900"><%= email_credits_count(allowance.left) %></div>
+    <p class="mt-0.5 text-xs text-gray-600"><%= email_credits_words(allowance) %></p>
+  </div>
+  <div class="divide-y divide-gray-100" data-credits-steps>
+    <% steps.each_with_index do |(title, words), index| %>
+      <div class="<%= row %>">
+        <span class="<%= dot %>"><%= index + 1 %></span>
+        <div class="min-w-0"><div class="<%= head %>"><%= title %></div><p class="<%= line %>"><%= words %></p></div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+<%= render "manage/mailing_lists/modal", id: id, title: "How email credits work", body: body,
+      footer: capture {
+        concat render("shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Buy email credits", variant: "primary", size: "medium", path: manage_email_credits_path)
+      } %>

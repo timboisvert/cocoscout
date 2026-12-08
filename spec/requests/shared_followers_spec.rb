@@ -368,15 +368,19 @@ RSpec.describe "Followers shared through a contract", type: :request, landing: f
       expect(theirs.followers.pluck(:email)).to contain_exactly("dana@example.com", "marcus@example.com")
       expect(theirs.followers.through_others_only.count).to eq(2)
       # On Followers their addresses stay partly hidden, and can't be searched for.
-      # The place they joined is the contractor's lists' to draw, so it is not
-      # among "Where people join your list".
+      # The seller's checkout is a place of its own in "Where people join your
+      # list", so the box never says nobody follows an organization whose
+      # followers all joined there (Tim, 2026-12-07, on Dan Feltey's page).
       get manage_newsletter_followers_path
       followers = Nokogiri::HTML(response.body)
       expect(followers.css("[data-followers] tbody tr").map { |row| row.css("td").map { |cell| cell.text.squish }.values_at(0, 1, 3) })
         .to contain_exactly([ "Dana Whitfield", "d••••@example.com", "Joined through Stars and Garters" ],
                             [ "Marcus Oyelaran", "m••••@example.com", "Joined through Stars and Garters" ])
       expect(response.body).not_to include("dana@example.com", "marcus@example.com")
-      expect(followers.at_css("[data-where-people-join] [data-place]")).to be_nil
+      join = followers.at_css("[data-where-people-join]")
+      expect(join.text.squish).to include("2 following you", "Stars and Garters", "People who tick your box at Stars and Garters' checkout")
+      expect(join.text).not_to include("Nobody follows you yet")
+      expect(join.css("[data-place]").map { |row| [ row["data-place"], row.at_css(".tabular-nums").text ] }).to eq([ [ "box-#{list.id}", "2" ] ])
       get manage_newsletter_followers_path(q: "dana@")
       expect(response.body).not_to include("Dana Whitfield")
       get manage_newsletter_followers_path(q: "dana")

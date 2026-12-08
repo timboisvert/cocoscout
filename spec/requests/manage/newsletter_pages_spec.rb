@@ -73,7 +73,7 @@ RSpec.describe "The Newsletters pages", type: :request do
 
       card = doc.at_css("[data-latest-email]")
       expect(card.text.squish).to include("Your latest email", "This weekend", "to 4 people")
-      expect(card.at_css("a[href='#{manage_follower_email_path(latest)}']").text).to eq("See the full report")
+      expect(card.at_css("a[href='#{manage_follower_email_path(latest)}']").text.squish).to eq("See the full report")
       expect(card.css("[data-latest-bar]").map { |bar| [ bar["data-latest-bar"], bar.text.squish ] })
         .to eq([ [ "delivered", "Delivered 4 100%" ], [ "opened", "Opened 3 75%" ], [ "clicked", "Clicked 2 50%" ], [ "bought", "Bought tickets 0 people" ] ])
       # Every bar says what it is when pointed at.
@@ -86,7 +86,7 @@ RSpec.describe "The Newsletters pages", type: :request do
       expect(recent.css("tbody tr").map { |row| row.css("td").map { |cell| cell.text.squish } })
         .to eq([ [ "This weekend", newsletter_day(latest.sent_at), "4", "75%", "50%", "0" ],
                  [ "December at Stars & Garters", newsletter_day(earlier.sent_at), "4", "50%", "25%", "0" ] ])
-      expect(recent.at_css("a[href='#{manage_follower_emails_path}']").text).to eq("See all emails")
+      expect(recent.at_css("a[href='#{manage_follower_emails_path}']").text.squish).to eq("See all emails")
 
       credits = doc.at_css("[data-home-credits]")
       expect(credits.text.squish).to include("Email credits", "Buy more")
@@ -193,7 +193,7 @@ RSpec.describe "The Newsletters pages", type: :request do
       join = doc.at_css("[data-where-people-join]")
       expect(join.text.squish).to include("Where people join your list", "4 following you")
       expect(join.css("[data-place]").map { |row| [ row["data-place"], row.at_css(".tabular-nums").text ] }).to eq([ %w[checkout 2], %w[signup 1], %w[hand 1] ])
-      expect(join.at_css("[data-place=signup] a[href='#{manage_signup_page_path}']").text).to eq("See the page")
+      expect(join.at_css("[data-place=signup] a[href='#{manage_signup_page_path}']").text.squish).to eq("See the page")
 
       lists = doc.at_css("[data-lists]")
       expect(lists.css("a").map { |a| a["href"] }).to include(manage_mailing_list_path(main), manage_mailing_list_path(kids))

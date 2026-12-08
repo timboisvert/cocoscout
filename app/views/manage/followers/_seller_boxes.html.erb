@@ -119,8 +119,8 @@
             What <%= who_sees %>.
           <% end %>
           <% if changed_by %><%= changed_by %> last changed the text on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.<% end %>
-          <button type="button" class="text-pink-600 hover:text-pink-700 underline cursor-pointer"
-                  data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
+          <%= render "shared/button", text: "Change text", variant: "secondary", size: "xs", type: :button, classes: "ml-1 align-middle",
+                data: { controller: "modal", action: "click->modal#open", modal_id: words_id } %>
         </p>
 
         <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: seller,

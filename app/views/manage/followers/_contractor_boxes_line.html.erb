@@ -20,6 +20,6 @@
       <% end %>
       <span class="text-gray-500">Those people follow the contractors, so they are not listed here.</span>
     </p>
-    <%= link_to "Contractors' mailing lists", manage_mailing_list_settings_path(section: "contractors"), class: "text-sm text-pink-600 hover:text-pink-700 underline flex-shrink-0" %>
+    <div class="flex-shrink-0"><%= render "shared/button", text: "Contractors' mailing lists", variant: "secondary", size: "small", path: manage_mailing_list_settings_path(section: "contractors") %></div>
   </div>
 <% end %>

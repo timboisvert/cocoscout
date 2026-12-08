@@ -59,6 +59,14 @@ RSpec.describe "Newsletters on every plan", type: :request do
       expect(box.text.squish).to include("Email credits", "250", "Your first 250 email credits are included.", "Buy more")
       expect(box.at_css("a[href='#{manage_email_credits_path}']")).to be_present
       expect(response.body).not_to include("sent this month", "emails left")
+      # "How they work" opens a window with this plan's own terms, and no other plan's.
+      expect(box.at_css("button[data-modal-id='email-credits-explainer']").text.squish).to eq("How they work")
+      window = doc.at_css("#email-credits-explainer")
+      expect(window.text.squish).to include("How email credits work", "You have 250 email credits",
+                                            "One email credit sends one email to one person", "A test never uses email credits.",
+                                            "Your first 250 email credits are included", "They are yours once. They don't refill, and they never expire.",
+                                            "1,000 email credits are $10, paid by card when you buy them. Email credits you buy never expire.")
+      expect(window.text).not_to include("every month", "Pro", "monthly bill")
 
       get manage_email_credits_path
       expect(response).to have_http_status(:ok)
@@ -218,6 +226,17 @@ RSpec.describe "Newsletters on every plan", type: :request do
   end
 
   describe "on Pro" do
+    it "explains the month's email credits, the day the next ones arrive, and what more cost" do
+      get manage_mailing_lists_path
+      window = doc.at_css("#email-credits-explainer")
+      expect(window.text.squish).to include("Your plan includes 500 email credits every month",
+                                            "They arrive on the first day of each month. The next 500 arrive on #{Date.current.next_month.beginning_of_month.strftime('%B %-d')}.",
+                                            "Any of the 500 you don't use are gone at the end of the month. They don't carry over.",
+                                            "1,000 email credits are $5. They go on your next monthly bill.",
+                                            "used only once the month's 500 run out, and they never expire.")
+      expect(window.text).not_to include("Your first 250")
+    end
+
     let!(:org) { create(:organization, :pro, owner: owner, name: "Stars & Garters", **details) }
 
     it "puts a purchase on the next bill at $5, with no card in the window" do

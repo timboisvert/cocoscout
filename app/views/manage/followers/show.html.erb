@@ -48,7 +48,7 @@
         <% if @lists.any? %>
           <ul class="text-sm divide-y divide-gray-100">
             <% @lists.each do |list| %>
-              <li class="py-2"><%= link_to list.name, manage_mailing_list_path(list), class: "text-pink-600 hover:text-pink-700 font-medium" %><%= " (main list)" if list.main? %></li>
+              <li class="py-2"><%= link_to list.name, manage_mailing_list_path(list), class: "font-medium text-gray-900 underline hover:text-pink-600" %><%= " (main list)" if list.main? %></li>
             <% end %>
           </ul>
         <% else %>

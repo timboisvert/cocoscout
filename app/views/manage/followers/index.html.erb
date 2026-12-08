@@ -4,7 +4,6 @@
   head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
   cell = "px-3 py-3 text-sm text-gray-900"
   here = ->(**options) { manage_newsletter_followers_path(**{ from: @from, q: @q.presence }.merge(options).compact) }
-  quiet_link = "text-sm font-medium text-pink-600 hover:text-pink-700 underline"
   # Each place people join, with the line under it. The rows about other
   # organizations' checkouts belong to the contractor's lists, and are not
   # drawn here.
@@ -24,6 +23,23 @@
     "upload" => [ "Upload a spreadsheet", manage_mailing_list_upload_path(@main_list) ]
   }
   drawn_places = @place_counts.except("others")
+  # The people who joined at another organization's checkout or sign-up
+  # page, one row for each organization that sells for this one (the
+  # section further down has each box's words and switch). Anyone left
+  # over joined at a box that is gone, and has one row together.
+  seller_rows = @box_counts.map do |box, people|
+    courses = ContractMailingLists.course_productions(box)
+    shows = ContractMailingLists.checkout_productions(box) - courses
+    where = if courses.any? && shows.any? then "checkout and sign-up pages"
+    elsif courses.any? then "sign-up pages"
+    else "checkout"
+    end
+    [ "box-#{box.id}", box.organization.name, "People who tick your box at #{possessive(box.organization.name)} #{where}", people ]
+  end
+  others_left = @place_counts["others"].to_i - @box_counts.values.sum
+  if others_left.positive?
+    seller_rows << [ "others", FollowerPlaces.place("others").label, "People who ticked your box where another organization sold your tickets", others_left ]
+  end
   # The "Joined from" filter is one dropdown, and only when there is more
   # than one place to choose between.
   # Each organization that sells this one's tickets is named, in place of
@@ -36,7 +52,7 @@
     { icon: "document-text", text: "Upload a spreadsheet", description: "Add many people from a CSV file", path: manage_mailing_list_upload_path(@main_list) },
     { icon: "clipboard-list", text: "Sign-up page", description: "Its address, a QR code, and a form", path: manage_signup_page_path },
     { icon: "mail", text: "Welcome email", description: (Current.organization.welcome_email_on? ? "Sent to each new follower" : "Switched off"), path: manage_welcome_email_path },
-    { icon: "chart-bar", text: "How it's growing", description: "New followers by month", path: manage_follower_growth_path }
+    { icon: "chart-bar", text: "Metrics", description: "New followers over time", path: manage_follower_growth_path }
   ]
 %>
 <div class="w-full pb-10">
@@ -54,7 +70,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start mb-5">
     <section class="lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden" data-where-people-join>
       <%= render "shared/section_heading", title: "Where people join your list", intro: "#{n.(@following)} following you" %>
-      <% if drawn_places.any? %>
+      <% if drawn_places.any? || seller_rows.any? %>
         <div class="divide-y divide-gray-100">
           <% drawn_places.each do |key, people| %>
             <% link = place_links[key] %>
@@ -63,7 +79,19 @@
                 <div class="font-semibold text-gray-900"><%= FollowerPlaces.place(key).label %></div>
                 <div class="text-xs text-gray-500"><%= place_lines[key] %></div>
               </div>
-              <% if link %><%= link_to link.first, link.last, class: "hidden sm:inline #{quiet_link} whitespace-nowrap" %><% end %>
+              <% if link %><div class="hidden sm:block flex-shrink-0"><%= render "shared/button", text: link.first, variant: "secondary", size: "xs", path: link.last %></div><% end %>
+              <div class="w-16 text-right">
+                <div class="font-semibold tabular-nums text-gray-900"><%= n.(people) %></div>
+                <div class="text-[11px] text-gray-500">joined</div>
+              </div>
+            </div>
+          <% end %>
+          <% seller_rows.each do |key, label, words, people| %>
+            <div class="flex items-center gap-4 px-6 py-3.5" data-place="<%= key %>">
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold text-gray-900"><%= label %></div>
+                <div class="text-xs text-gray-500"><%= words %></div>
+              </div>
               <div class="w-16 text-right">
                 <div class="font-semibold tabular-nums text-gray-900"><%= n.(people) %></div>
                 <div class="text-[11px] text-gray-500">joined</div>
@@ -103,7 +131,7 @@
         </div>
         <% if @archived_lists.any? %>
           <div class="px-6 py-3 border-t border-gray-100 text-xs text-gray-500">
-            Archived: <%= safe_join(@archived_lists.map { |list| link_to(list.name, manage_mailing_list_path(list), class: "text-pink-600 hover:text-pink-700") }, ", ") %>
+            Archived: <%= safe_join(@archived_lists.map { |list| link_to(list.name, manage_mailing_list_path(list), class: "font-medium text-gray-900 underline hover:text-pink-600") }, ", ") %>
           </div>
         <% end %>
       </section>
@@ -178,10 +206,10 @@
       <div class="mt-3 flex items-center justify-between text-xs text-gray-500">
         <span><%= pluralize(n.(@total), "follower") %></span>
         <% if @pages > 1 %>
-          <span class="flex gap-3">
-            <% if @page > 1 %><%= link_to "Newer", here.(page: @page - 1), class: "text-pink-600 hover:text-pink-700" %><% end %>
+          <span class="flex items-center gap-2">
+            <% if @page > 1 %><%= render "shared/button", text: "Newer", variant: "secondary", size: "xs", path: here.(page: @page - 1) %><% end %>
             <span>Page <%= @page %> of <%= @pages %></span>
-            <% if @page < @pages %><%= link_to "Older", here.(page: @page + 1), class: "text-pink-600 hover:text-pink-700" %><% end %>
+            <% if @page < @pages %><%= render "shared/button", text: "Older", variant: "secondary", size: "xs", path: here.(page: @page + 1) %><% end %>
           </span>
         <% end %>
       </div>
