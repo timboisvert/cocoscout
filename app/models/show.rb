@@ -1407,7 +1407,7 @@ class Show < ApplicationRecord
 
     seller = followed_organization&.name || "the organization it's booked with"
     if will_save_change_to_date_and_time? || will_save_change_to_canceled?
-      errors.add(:base, "This date is booked at #{seller} and follows their contract. To move or cancel it, request a change from #{seller}.")
+      errors.add(:base, "This date is booked at #{seller} and is set by the contract. To move or cancel it, request a change from #{seller}.")
     elsif will_save_change_to_location_id? || will_save_change_to_is_online?
       errors.add(:base, "This date is booked at #{seller}: its place is theirs.")
     end

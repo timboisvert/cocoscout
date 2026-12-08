@@ -115,7 +115,7 @@
       <div>
         <label class="<%= small %>" for="<%= dom.('show_id') %>">Which date</label>
         <%= select_tag name.("show_id"), options_for_select([ [ "Choose a date", "" ] ] + shows.map { |show| [ show_name.(show), show.id ] }, block["show_id"]), id: dom.("show_id"), class: input %>
-        <p class="text-xs text-gray-500 mt-1">Its poster, tagline, description, date, and tickets button are filled in from the show, and follow it if they change.</p>
+        <p class="text-xs text-gray-500 mt-1">Its poster, tagline, description, date, and tickets button are filled in from the show, and they change here when they change on the show.</p>
       </div>
       <div>
         <label class="<%= small %>" for="<%= dom.('words') %>">A line of your own above it (optional)</label>

@@ -24,7 +24,7 @@
     <%= render "shared/alert_panel",
           eyebrow: "Your contract with #{contract.organization.name}",
           headline: "#{contract.production&.name || contract.production_name} is ready to sign",
-          body: "Read it and sign it here. Once it's signed, its dates appear in a production of yours and follow the contract.",
+          body: "Read it and sign it here. Once it's signed, its dates appear in a production of yours and change with the contract.",
           actions: [ { text: "Review the contract", path: manage_contracts_with_you_path } ] %>
   <% end %>
   <% if live.any? %>
@@ -36,9 +36,9 @@
           eyebrow: "Your #{'contract'.pluralize(live.size)} with #{live_senders}",
           headline: names.to_sentence,
           body: (if live.one?
-                   "Its dates are in your production, and they follow the contract: when #{live_senders} changes a date, yours changes too."
+                   "Its dates are in your production, and they change with the contract: when #{live_senders} changes a date, yours changes too."
                  else
-                   "Their dates are in your productions, and they follow the contracts: when #{live_senders} #{live.map(&:organization_id).uniq.one? ? 'changes' : 'change'} a date, yours changes too."
+                   "Their dates are in your productions, and they change with the contracts: when #{live_senders} #{live.map(&:organization_id).uniq.one? ? 'changes' : 'change'} a date, yours changes too."
                  end),
           actions: [ { text: (live.one? ? "Open the contract" : "Open the contracts"), path: manage_contracts_with_you_path } ] %>
   <% end %>

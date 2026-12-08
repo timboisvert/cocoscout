@@ -46,7 +46,7 @@ module Manage
       return redirect_to(manage_new_date_change_path(@production, @show), alert: "Choose what you'd like to do with the date.") unless kind
       return redirect_to(manage_new_date_restore_path(@production, @show)) if @show.canceled?
       if @show.follows_contract? && !@show.released_from_contract?
-        return redirect_to(manage_new_date_change_path(@production, @show), alert: "This date follows another organization's contract, so it's theirs to move or cancel.")
+        return redirect_to(manage_new_date_change_path(@production, @show), alert: "This date is set by another organization's contract, so it's theirs to move or cancel.")
       end
       return redirect_to(manage_new_date_change_path(@production, @show, kind: "delete", delete: 1)) if kind == "delete"
       return redirect_to(manage_move_contract_date_path(@show.space_rental.contract_id, @show)) if kind == "move" && @show.space_rental_id

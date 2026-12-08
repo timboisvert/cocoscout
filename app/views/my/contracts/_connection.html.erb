@@ -67,7 +67,7 @@
             <div class="text-xs text-gray-500">Your production is unchanged.</div>
           <% else %>
             <div class="font-medium text-gray-900">No longer connected to <%= theirs %></div>
-            <div class="text-xs text-gray-500">Unlinked <%= connection.ended_at&.in_time_zone&.strftime("%b %-d") %>. The dates already in <%= connection.production_name %> stay there as your own, and no longer follow <%= possessive(org) %>.</div>
+            <div class="text-xs text-gray-500">Unlinked <%= connection.ended_at&.in_time_zone&.strftime("%b %-d") %>. The dates already in <%= connection.production_name %> stay there as your own, and no longer change when <%= org %> changes the contract.</div>
           <% end %>
         </div>
       </div>

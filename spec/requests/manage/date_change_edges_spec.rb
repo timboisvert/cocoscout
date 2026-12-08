@@ -57,14 +57,14 @@ RSpec.describe "Cancel or move this date, the edges", type: :request do
     ana = create(:person, name: "Ana Diaz", user: create(:user))
     create(:show_person_role_assignment, show: show, assignable: ana)
     change = start("cancel")
-    allow_any_instance_of(Show).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new(show.tap { |s| s.errors.add(:base, "This date is booked at Elsewhere and follows their contract.") }))
+    allow_any_instance_of(Show).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new(show.tap { |s| s.errors.add(:base, "This date is booked at Elsewhere and is set by the contract.") }))
 
     perform_enqueued_jobs(only: DateChangeApplyJob) { post manage_apply_date_change_path(change) }
     change.reload
     expect(change.status).to eq("applied")
     expect(change.step("dates")["status"]).to eq("problem")
     expect(change.steps.drop(1).map { |s| s["status"] }).to all(eq("skipped"))
-    expect(change.open_problems.sole["detail"]).to include("follows their contract")
+    expect(change.open_problems.sole["detail"]).to include("is set by the contract")
     expect(Show.find(show.id)).not_to be_canceled
     expect(listing.reload.status).to eq("on_sale")
     expect(Stripe::Refund).not_to have_received(:create)

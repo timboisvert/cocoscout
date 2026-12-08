@@ -10,7 +10,7 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="answer" data-casting-answer="<%= yes ? 'yes' : 'no' %>">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Casting in this production</h2>
-    <p class="text-sm text-gray-600 mt-1">Every new date follows this, however the date is made.</p>
+    <p class="text-sm text-gray-600 mt-1">This applies to every new date, however the date is made.</p>
   </div>
   <%= form_with url: manage_casting_answer_path(production), method: :patch, local: true, data: { turbo_action: "replace" } do %>
     <% if local_assigns[:return_to].present? %><input type="hidden" name="return_to" value="<%= return_to %>"><% end %>

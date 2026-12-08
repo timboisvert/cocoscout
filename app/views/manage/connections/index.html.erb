@@ -148,7 +148,7 @@
           <div class="border-t border-gray-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3" data-kept-dates>
             <p class="text-sm text-gray-700 max-w-xl">
               <%= pluralize(kept.size, "coming date") %> from this contract <%= kept.size == 1 ? "is" : "are" %> still in <%= connection.production_name %> as your own.
-              <%= kept.size == 1 ? "It no longer follows" : "They no longer follow" %> <%= seller.name %>, so check <%= kept.size == 1 ? "it" : "them" %> if <%= seller.name %> changes anything.
+              <%= kept.size == 1 ? "It no longer changes" : "They no longer change" %> with <%= possessive(seller.name) %> contract, so check <%= kept.size == 1 ? "it" : "them" %> if <%= seller.name %> changes anything.
             </p>
             <%= render "shared/button", text: "Remove #{kept.size == 1 ? 'it' : 'them'}", variant: "secondary", size: "small", type: :button,
                   data: { action: "click->modal#open", modal_id: remove_modal } %>

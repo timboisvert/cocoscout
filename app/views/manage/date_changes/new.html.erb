@@ -45,7 +45,7 @@
       </div>
 
       <% if @follows %>
-        <%= render "shared/alert_panel", eyebrow: "Booked at #{@follows}", headline: "This date follows #{@follows}'s contract",
+        <%= render "shared/alert_panel", eyebrow: "Booked at #{@follows}", headline: "This date is set by #{@follows}'s contract",
               body: "It moves or cancels when #{@follows} moves or cancels it on the contract, so it can't be changed from here. Request the change from #{@follows} in Contracts." %>
       <% else %>
       <fieldset class="space-y-3">
