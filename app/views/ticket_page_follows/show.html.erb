@@ -1,0 +1,18 @@
+<%# After the link in the confirming email is clicked (TicketPageFollowsController#show):
+    "You're following ...", or that the link no longer works. %>
+<% content_for :title, @organization ? "News from #{@organization.name}" : "Follow" %>
+<div class="mx-auto max-w-md px-5 py-12 flex flex-col items-center gap-4 text-center" data-follow-confirmed="<%= @followed ? 'yes' : 'no' %>">
+  <% if @followed %>
+    <% words = FollowerTemplates.render("ticket_page_follow_done", organization_name: @organization.name,
+                                        organization_possessive: possessive(@organization.name), email: @email) %>
+    <h1 class="text-3xl coustard-regular text-gray-900"><%= words[:subject] %></h1>
+    <div class="text-gray-600 text-[15px]"><%= sanitize words[:body] %></div>
+    <%= render "shared/button", text: "See what's on", variant: "primary", size: "medium", path: @page_path %>
+  <% else %>
+    <h1 class="text-3xl coustard-regular text-gray-900">That link no longer works</h1>
+    <p class="text-gray-600 text-[15px]">A link to follow works for seven days. <%= @organization ? "Enter your address on #{possessive(@organization.name)} ticket page again, and we'll send a new one." : "Enter your address on the ticket page again, and we'll send a new one." %></p>
+    <% if @page_path %>
+      <%= render "shared/button", text: "Go to the ticket page", variant: "primary", size: "medium", path: @page_path %>
+    <% end %>
+  <% end %>
+</div>

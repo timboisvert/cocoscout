@@ -1,12 +1,18 @@
 <% content_for :title, "Taxes" %>
 <%
-  tax_year = @tax_year
-  due_date = Tax::Calendar.nec_due_date(tax_year)
-  payer_ready = @tax_setting&.complete?
   requires_w9 = Current.organization.requires_w9?
-  received_count = @by_status.fetch(:received, []).size
+  received = @by_status.fetch(:received, [])
+  requested = @by_status.fetch(:requested, [])
+  not_requested = @by_status.fetch(:not_requested, [])
+  excused = @by_status.fetch(:exempt, [])
   counted = @members.reject { |m| %i[exempt not_required].include?(m.w9_status) }
   unrequestable_missing = @missing - @requestable_missing
+  line = number_to_currency(@nec_threshold_cents / 100, precision: 0)
+  request_id = "request-all-w9s"
+  links = [ { text: "Tax settings", path: manage_staffing_settings_section_path(section: "taxes"), icon: "cog", color: "white", type: :button } ]
+  if requires_w9 && @requestable_missing.any?
+    links << { text: "Request from everyone missing one", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: request_id } }
+  end
 %>
 
 <div class="w-full mb-10" data-controller="invite-preview">
@@ -14,83 +20,68 @@
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [ [ "Staffing", manage_staffing_index_path ] ],
     text: "Taxes",
-    links: [ { text: "Tax settings", path: manage_staffing_settings_section_path(section: "taxes"), icon: "cog", color: "white", type: :button } ]
+    links: links
   } %>
 
   <p class="text-sm text-gray-600 max-w-3xl mb-6">
     Your staff are independent contractors, so you need a signed W-9 from each one. It gives you the legal name,
-    address, and tax ID that go on the 1099-NEC you send them after the year ends.
+    address, and tax ID that go on a 1099. This page is only about collecting those W-9s.
   </p>
 
-  <%# ---- To do (never "What needs doing": Tim, 2026-11-18) ---- %>
-  <div class="bg-white border border-gray-200 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-semibold text-gray-900 mb-4">To do</h2>
-    <ul class="divide-y divide-gray-100">
-      <%# Payer details %>
-      <li class="flex items-start gap-3 py-3 first:pt-0">
-        <%= render "manage/staffing/taxes/check", done: payer_ready %>
-        <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-gray-900">Your payer details</p>
-          <% if payer_ready %>
-            <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting.legal_name %> · EIN <%= @tax_setting.masked_ein %></p>
-          <% else %>
-            <p class="text-sm text-gray-600 mt-0.5">Your legal name, EIN, and address go on every 1099 you send.</p>
-          <% end %>
-        </div>
-        <%= render "shared/button", text: (payer_ready ? "Edit" : "Add payer details"),
-              variant: (payer_ready ? "secondary" : "primary"), size: "small",
-              path: manage_staffing_settings_section_path(section: "taxes") %>
-      </li>
-
-      <%# W-9s %>
-      <li class="flex items-start gap-3 py-3">
-        <%= render "manage/staffing/taxes/check", done: requires_w9 && @missing.empty? %>
-        <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-gray-900">W-9s from your staff</p>
-          <% if !requires_w9 %>
-            <p class="text-sm text-gray-600 mt-0.5">W-9 collection is turned off in Tax settings.</p>
-          <% elsif counted.empty? %>
-            <p class="text-sm text-gray-600 mt-0.5">No one on staff needs one yet.</p>
-          <% elsif @missing.empty? %>
-            <p class="text-sm text-gray-600 mt-0.5">Everyone's given you one — <%= received_count %> on file.</p>
-          <% else %>
-            <p class="text-sm text-gray-600 mt-0.5">
-              <%= received_count %> of <%= counted.size %> on file · <span class="text-amber-700 font-medium"><%= @missing.size %> still missing</span>
-            </p>
-            <% if unrequestable_missing.any? %>
-              <p class="text-xs text-gray-500 mt-1">
-                <%= unrequestable_missing.map(&:display_name).to_sentence %>
-                <%= unrequestable_missing.one? ? "hasn't" : "haven't" %> set up an account yet. They'll fill it in as part of onboarding.
-              </p>
-            <% end %>
-          <% end %>
-        </div>
-        <% if requires_w9 && @requestable_missing.any? %>
-          <% cid = "request-all-w9s" %>
-          <%= render "shared/button", text: "Ask everyone missing one", variant: "primary", size: "small", type: :button,
-                data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
-          <%= render "manage/staffing/taxes/request_w9s_modal", id: cid, members: @requestable_missing, draft: @w9_draft %>
+  <% if !requires_w9 %>
+    <div class="bg-white border border-gray-200 rounded-xl px-5 py-4 mb-6 text-sm text-gray-600">
+      W-9 collection is turned off in <%= link_to "Tax settings", manage_staffing_settings_section_path(section: "taxes"), class: "text-pink-600 hover:text-pink-700" %>, so nobody on staff is requested for one.
+    </div>
+  <% elsif @members.any? %>
+    <%# Where the staff's W-9s stand: each box wears its state's color while it holds something. %>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6" data-staff-w9-tiles>
+      <div class="rounded-xl border px-4 py-3 <%= received.any? ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200' %>">
+        <div class="text-xs font-semibold text-gray-700">W-9 on file</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= received.size %> <span class="text-sm font-medium text-gray-600">of <%= counted.size %></span></div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= @missing.any? ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200' %>">
+        <div class="text-xs font-semibold text-gray-700">Not in yet</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= @missing.size %></div>
+        <% if @missing.any? %>
+          <div class="text-xs text-gray-600 mt-0.5"><%= requested.size %> requested, <%= not_requested.size %> not requested yet</div>
         <% end %>
-      </li>
+      </div>
+      <div class="rounded-xl border px-4 py-3 bg-white border-gray-200">
+        <div class="text-xs font-semibold text-gray-700">Marked as not needing one</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= excused.size %></div>
+      </div>
+    </div>
+    <% if unrequestable_missing.any? %>
+      <p class="text-xs text-gray-600 -mt-3 mb-6">
+        <%= unrequestable_missing.map(&:display_name).to_sentence %>
+        <%= unrequestable_missing.one? ? "hasn't" : "haven't" %> set up an account yet. The W-9 is part of onboarding.
+      </p>
+    <% end %>
+  <% end %>
 
-      <%# The deadline this is all building toward %>
-      <li class="flex items-start gap-3 py-3 last:pb-0">
-        <div class="w-6 h-6 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-        </div>
-        <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-gray-900"><%= tax_year %> 1099-NECs due <%= due_date.strftime("%B %-d, %Y") %></p>
-          <p class="text-sm text-gray-600 mt-0.5">Due to each contractor and to the IRS. Every W-9 you collect now is one less to chase in January.</p>
-        </div>
-      </li>
-    </ul>
+  <%# ---- The hand-off: 1099s are in Money → Taxes, for everyone paid ---- %>
+  <div class="rounded-xl border border-pink-200 bg-pink-50 px-5 py-4 mb-6 flex flex-wrap items-center gap-x-4 gap-y-3" data-tax-handoff>
+    <div class="flex-1 min-w-0 basis-64">
+      <p class="text-sm font-semibold text-gray-900">1099s are in Money, under Taxes</p>
+      <p class="text-sm text-gray-700 mt-0.5">
+        That is where 1099s are created, sent, and filed for everyone you pay, with a person's staff pay and show pay on one form.
+        <% if @staff_needing_1099.zero? %>
+          Nobody on your staff has been paid <%= line %> or more in <%= @tax_year %>, so none of them needs a 1099 yet.
+        <% else %>
+          <%= pluralize(@staff_needing_1099, "person") %> on your staff <%= @staff_needing_1099 == 1 ? "needs" : "need" %> a <%= @tax_year %> 1099,
+          <%= @staff_needing_with_w9 == @staff_needing_1099 ? (@staff_needing_1099 == 1 ? "and the W-9 is on file" : "and all #{@staff_needing_1099} have a W-9 on file") : "and #{@staff_needing_with_w9} of them #{@staff_needing_with_w9 == 1 ? 'has' : 'have'} a W-9 on file" %>.
+        <% end %>
+      </p>
+    </div>
+    <%= render "shared/button", text: "Open Money, Taxes", variant: "secondary", size: "small", classes: "max-sm:w-full", path: manage_money_taxes_path %>
   </div>
 
-  <%# ---- W-9s ---- %>
+  <%# ---- Staff W-9s ---- %>
   <% if @members.any? %>
-    <div class="flex items-center gap-2 mb-2">
-      <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500">W-9s</h3>
-      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-medium"><%= @members.size %></span>
+    <div class="flex flex-wrap items-center gap-2 mb-2">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-600">Staff W-9s</h3>
+      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-medium"><%= @members.size %></span>
+      <% if @missing.any? %><span class="text-xs text-gray-600">Missing W-9s come first.</span><% end %>
     </div>
     <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
       <div class="divide-y divide-gray-100">
@@ -100,14 +91,12 @@
       </div>
     </div>
   <% else %>
-    <%= render "shared/empty_state", icon: "document", title: "No staff yet", body: "When you add someone, they're asked for a W-9 as part of onboarding." %>
+    <%= render "shared/empty_state", icon: "document", title: "No staff yet", body: "When you add someone, a W-9 is requested from them as part of onboarding." %>
   <% end %>
 
-  <%# ---- 1099-NECs ---- %>
-  <%= render "manage/staffing/taxes/forms_1099_section",
-        tax_year: @tax_year, tax_years: @tax_years, threshold_cents: @nec_threshold_cents,
-        forms_by_person: @forms_by_person, earnings: @earnings,
-        members: @person_1099_rows, tax_setting: @tax_setting %>
+  <% if requires_w9 && @requestable_missing.any? %>
+    <%= render "manage/staffing/taxes/request_w9s_modal", id: request_id, members: @requestable_missing, draft: @w9_draft %>
+  <% end %>
 
   <%# Outside the bulk form: the preview modal carries its own form. %>
   <%= render "manage/staffing/invite_preview_modal" %>

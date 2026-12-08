@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -156,6 +156,45 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["question_id"], name: "index_answers_on_question_id"
     t.index ["sign_up_registration_id"], name: "index_answers_on_sign_up_registration_id"
     t.check_constraint "num_nonnulls(audition_request_id, sign_up_registration_id) = 1", name: "answers_one_owner"
+  end
+
+  create_table "api_keys", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.bigint "oauth_client_id"
+    t.string "name", null: false
+    t.string "access", default: "read", null: false
+    t.string "mode", default: "live", null: false
+    t.string "kind", default: "key", null: false
+    t.string "token_digest", null: false
+    t.string "token_last4", null: false
+    t.datetime "token_expires_at"
+    t.string "refresh_token_digest"
+    t.datetime "last_used_at"
+    t.string "last_used_ip"
+    t.datetime "revoked_at"
+    t.bigint "revoked_by_user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_api_keys_on_created_by_user_id"
+    t.index ["oauth_client_id"], name: "index_api_keys_on_oauth_client_id"
+    t.index ["organization_id"], name: "index_api_keys_on_organization_id"
+    t.index ["refresh_token_digest"], name: "index_api_keys_on_refresh_token_digest", unique: true, where: "(refresh_token_digest IS NOT NULL)"
+    t.index ["revoked_by_user_id"], name: "index_api_keys_on_revoked_by_user_id"
+    t.index ["token_digest"], name: "index_api_keys_on_token_digest", unique: true
+  end
+
+  create_table "api_requests", force: :cascade do |t|
+    t.bigint "api_key_id", null: false
+    t.bigint "organization_id", null: false
+    t.string "method", null: false
+    t.string "path", null: false
+    t.integer "status", null: false
+    t.integer "duration_ms"
+    t.string "ip"
+    t.datetime "created_at", null: false
+    t.index ["api_key_id", "created_at"], name: "index_api_requests_on_api_key_id_and_created_at"
+    t.index ["organization_id", "created_at"], name: "index_api_requests_on_organization_id_and_created_at"
   end
 
   create_table "app_activity_days", force: :cascade do |t|
@@ -564,6 +603,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.bigint "credit_notes_cents", default: 0, null: false
     t.bigint "balance_credited_cents", default: 0, null: false
     t.bigint "balance_applied_cents", default: 0, null: false
+    t.string "failure_emailed_for"
     t.index ["organization_id", "period_start"], name: "index_billing_invoices_on_organization_id_and_period_start"
     t.index ["organization_id"], name: "index_billing_invoices_on_organization_id"
     t.index ["stripe_invoice_id"], name: "index_billing_invoices_on_stripe_invoice_id", unique: true
@@ -975,6 +1015,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.boolean "auto_shortfall", default: false, null: false
     t.jsonb "components", default: [], null: false
     t.bigint "correction_of_id"
+    t.text "amount_change_note"
+    t.datetime "amount_changed_at"
+    t.bigint "amount_changed_by_id"
+    t.decimal "amount_before_change", precision: 10, scale: 2
+    t.index ["amount_changed_by_id"], name: "index_contract_payments_on_amount_changed_by_id"
     t.index ["contract_id", "status"], name: "index_contract_payments_on_contract_id_and_status"
     t.index ["contract_id"], name: "index_contract_payments_on_contract_id"
     t.index ["correction_of_id"], name: "index_contract_payments_on_correction_of_id"
@@ -1115,6 +1160,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "connect_offer_dismissed_at"
     t.datetime "connect_told_at"
     t.bigint "connect_told_by_id"
+    t.boolean "offers_mailing_list", default: true, null: false
     t.index ["contract_template_id"], name: "index_contracts_on_contract_template_id"
     t.index ["contractor_id"], name: "index_contracts_on_contractor_id"
     t.index ["organization_id", "status"], name: "index_contracts_on_organization_id_and_status"
@@ -1228,6 +1274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   end
 
   create_table "course_registrations", force: :cascade do |t|
+    t.bigint "api_key_id"
     t.bigint "course_offering_id", null: false
     t.bigint "person_id", null: false
     t.bigint "user_id"
@@ -1255,7 +1302,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.string "paid_via"
     t.bigint "added_by_id"
     t.jsonb "attended_show_ids", default: [], null: false
+    t.jsonb "follow_list_ids"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
+    t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
     t.index ["course_offering_id"], name: "index_course_registrations_on_course_offering_id"
     t.index ["expires_at"], name: "index_course_registrations_on_expires_at", where: "((status)::text = 'pending'::text)"
@@ -1264,6 +1313,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["stripe_checkout_session_id"], name: "index_course_registrations_on_stripe_checkout_session_id", unique: true
     t.index ["token"], name: "index_course_registrations_on_token", unique: true
     t.index ["user_id"], name: "index_course_registrations_on_user_id"
+  end
+
+  create_table "date_changes", force: :cascade do |t|
+    t.datetime "applied_at"
+    t.jsonb "also_show_ids", default: [], null: false
+    t.string "batch"
+    t.jsonb "choices", default: {}, null: false
+    t.bigint "contract_date_request_id"
+    t.bigint "contract_id"
+    t.datetime "created_at", null: false
+    t.bigint "created_by_user_id"
+    t.string "kind", null: false
+    t.jsonb "move", default: {}, null: false
+    t.bigint "organization_id", null: false
+    t.jsonb "problems", default: [], null: false
+    t.bigint "production_id"
+    t.bigint "restores_id"
+    t.string "scope"
+    t.bigint "show_id"
+    t.jsonb "show_ids", default: [], null: false
+    t.string "status", default: "draft", null: false
+    t.jsonb "steps", default: [], null: false
+    t.jsonb "summary", default: {}, null: false
+    t.jsonb "undo", default: {}, null: false
+    t.datetime "updated_at", null: false
+    t.index ["contract_date_request_id"], name: "index_date_changes_on_contract_date_request_id"
+    t.index ["contract_id"], name: "index_date_changes_on_contract_id"
+    t.index ["created_by_user_id"], name: "index_date_changes_on_created_by_user_id"
+    t.index ["organization_id", "status"], name: "index_date_changes_on_organization_id_and_status"
+    t.index ["organization_id"], name: "index_date_changes_on_organization_id"
+    t.index ["production_id"], name: "index_date_changes_on_production_id"
+    t.index ["restores_id"], name: "index_date_changes_on_restores_id"
+    t.index ["show_id"], name: "index_date_changes_on_show_id"
   end
 
   create_table "departments", force: :cascade do |t|
@@ -1444,14 +1526,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.bigint "follower_email_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "paid_by", default: "bill", null: false
+    t.string "stripe_payment_intent_id"
+    t.string "stripe_refund_id"
+    t.string "receipt_url"
+    t.datetime "refunded_at"
+    t.bigint "refunded_by_id"
     t.index ["bought_by_id"], name: "index_follower_email_blocks_on_bought_by_id"
     t.index ["follower_email_id"], name: "index_follower_email_blocks_on_follower_email_id"
     t.index ["organization_id"], name: "index_follower_email_blocks_on_organization_id"
+    t.index ["stripe_payment_intent_id"], name: "index_follower_email_blocks_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
+  end
+
+  create_table "follower_email_clicks", force: :cascade do |t|
+    t.bigint "follower_email_delivery_id", null: false
+    t.bigint "follower_email_link_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["follower_email_delivery_id"], name: "index_follower_email_clicks_on_follower_email_delivery_id"
+    t.index ["follower_email_link_id"], name: "index_follower_email_clicks_on_follower_email_link_id"
   end
 
   create_table "follower_email_deliveries", force: :cascade do |t|
     t.bigint "follower_email_id", null: false
-    t.bigint "follower_id", null: false
+    t.bigint "follower_id"
     t.string "email", null: false
     t.string "status", default: "queued", null: false
     t.string "mailgun_message_id"
@@ -1461,15 +1558,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.text "error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "opened_at"
+    t.integer "opens_count", default: 0, null: false
+    t.datetime "clicked_at"
+    t.integer "clicks_count", default: 0, null: false
+    t.bigint "user_id"
+    t.bigint "organization_id"
+    t.index ["follower_email_id", "clicked_at"], name: "index_follower_email_deliveries_clicked", where: "(clicked_at IS NOT NULL)"
     t.index ["follower_email_id", "follower_id"], name: "index_follower_email_deliveries_unique", unique: true
+    t.index ["follower_email_id", "opened_at"], name: "index_follower_email_deliveries_opened", where: "(opened_at IS NOT NULL)"
+    t.index ["follower_email_id", "user_id"], name: "index_follower_email_deliveries_one_per_user", unique: true, where: "(user_id IS NOT NULL)"
     t.index ["follower_email_id"], name: "index_follower_email_deliveries_on_follower_email_id"
+    t.index ["follower_id", "sent_at"], name: "index_follower_email_deliveries_on_follower_and_sent_at"
     t.index ["follower_id"], name: "index_follower_email_deliveries_on_follower_id"
     t.index ["mailgun_message_id"], name: "index_follower_email_deliveries_on_mailgun_message_id"
+    t.index ["organization_id"], name: "index_follower_email_deliveries_on_organization_id"
     t.index ["sent_at"], name: "index_follower_email_deliveries_on_sent_at"
   end
 
+  create_table "follower_email_links", force: :cascade do |t|
+    t.bigint "follower_email_id", null: false
+    t.text "url", null: false
+    t.integer "position", null: false
+    t.integer "clicks_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["follower_email_id", "position"], name: "index_follower_email_links_on_follower_email_id_and_position", unique: true
+    t.index ["follower_email_id"], name: "index_follower_email_links_on_follower_email_id"
+  end
+
   create_table "follower_emails", force: :cascade do |t|
-    t.bigint "organization_id", null: false
+    t.bigint "organization_id"
     t.string "subject"
     t.string "preheader"
     t.string "status", default: "draft", null: false
@@ -1482,8 +1601,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "paid_emails_used", default: 0, null: false
+    t.datetime "held_at"
+    t.bigint "held_by_id"
+    t.integer "held_buy_blocks", default: 0, null: false
+    t.datetime "cleared_at"
+    t.bigint "cleared_by_id"
+    t.datetime "sent_back_at"
+    t.text "sent_back_note"
+    t.jsonb "blocks", default: [], null: false
+    t.string "kind", default: "newsletter", null: false
+    t.datetime "scheduled_at"
+    t.bigint "scheduled_by_id"
+    t.bigint "resend_of_id"
+    t.string "suggestion_key"
     t.index ["created_by_id"], name: "index_follower_emails_on_created_by_id"
+    t.index ["held_at"], name: "index_follower_emails_on_held_at", where: "(held_at IS NOT NULL)"
+    t.index ["kind"], name: "index_follower_emails_on_kind"
     t.index ["organization_id"], name: "index_follower_emails_on_organization_id"
+    t.index ["scheduled_at"], name: "index_follower_emails_on_scheduled_at", where: "(scheduled_at IS NOT NULL)"
     t.index ["sent_by_id"], name: "index_follower_emails_on_sent_by_id"
   end
 
@@ -1498,7 +1633,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "occurred_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "course_registration_id"
     t.index ["added_by_person_id"], name: "index_follower_sources_on_added_by_person_id"
+    t.index ["follower_id", "course_registration_id"], name: "index_follower_sources_one_per_registration", unique: true, where: "(course_registration_id IS NOT NULL)"
+    t.index ["follower_id", "kind", "occurred_at"], name: "index_follower_sources_on_follower_kind_and_time"
     t.index ["follower_id", "ticket_order_id"], name: "index_follower_sources_one_per_order", unique: true, where: "(ticket_order_id IS NOT NULL)"
     t.index ["follower_id"], name: "index_follower_sources_on_follower_id"
     t.index ["mailing_list_id"], name: "index_follower_sources_on_mailing_list_id"
@@ -1519,6 +1657,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "last_emailed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "welcome_sent_at"
+    t.index ["organization_id", "created_at"], name: "index_followers_on_organization_id_and_created_at"
     t.index ["organization_id", "email"], name: "index_followers_on_organization_id_and_email", unique: true
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
@@ -1631,6 +1771,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "updated_at", null: false
     t.index "organization_id, lower((name)::text)", name: "index_house_services_on_org_and_name", unique: true
     t.index ["organization_id"], name: "index_house_services_on_organization_id"
+  end
+
+  create_table "idempotency_keys", force: :cascade do |t|
+    t.bigint "api_key_id", null: false
+    t.string "key", null: false
+    t.string "request_digest", null: false
+    t.integer "response_status"
+    t.text "response_body"
+    t.datetime "created_at", null: false
+    t.index ["api_key_id", "key"], name: "index_idempotency_keys_on_api_key_id_and_key", unique: true
+    t.index ["created_at"], name: "index_idempotency_keys_on_created_at"
   end
 
   create_table "integrations", force: :cascade do |t|
@@ -1872,10 +2023,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.bigint "contractor_id"
     t.boolean "shared_with_contractor", default: true, null: false
     t.bigint "source_list_id"
+    t.boolean "contractor_offers", default: true, null: false
+    t.datetime "words_changed_at"
+    t.bigint "words_changed_by_id"
+    t.bigint "words_changed_by_organization_id"
+    t.datetime "box_notified_at"
+    t.integer "milestone_notified", default: 0, null: false
+    t.string "signup_key"
+    t.string "short_code"
     t.index ["contractor_id"], name: "index_mailing_lists_on_contractor_id"
     t.index ["organization_id"], name: "index_mailing_lists_on_organization_id"
     t.index ["organization_id"], name: "index_mailing_lists_one_main_per_org", unique: true, where: "((kind)::text = 'main'::text)"
+    t.index ["short_code"], name: "index_mailing_lists_on_short_code", unique: true, where: "(short_code IS NOT NULL)"
+    t.index ["signup_key"], name: "index_mailing_lists_on_signup_key", unique: true, where: "(signup_key IS NOT NULL)"
     t.index ["source_list_id"], name: "index_mailing_lists_on_source_list_id"
+    t.index ["words_changed_by_id"], name: "index_mailing_lists_on_words_changed_by_id"
+    t.index ["words_changed_by_organization_id"], name: "index_mailing_lists_on_words_changed_by_organization_id"
   end
 
   create_table "message_poll_options", force: :cascade do |t|
@@ -2215,6 +2378,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["show_id"], name: "index_money_records_on_show_id"
   end
 
+  create_table "newsletter_templates", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "subject"
+    t.string "preheader"
+    t.jsonb "blocks", default: [], null: false
+    t.jsonb "settings", default: {}, null: false
+    t.string "starter_key"
+    t.bigint "saved_from_email_id"
+    t.bigint "created_by_id"
+    t.integer "uses_count", default: 0, null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_newsletter_templates_on_created_by_id"
+    t.index ["organization_id"], name: "index_newsletter_templates_on_organization_id"
+    t.index ["saved_from_email_id"], name: "index_newsletter_templates_on_saved_from_email_id"
+  end
+
   create_table "notifications", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "organization_id"
@@ -2239,6 +2421,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["user_id", "digest", "digested_at"], name: "index_notifications_owed_a_digest", where: "(read_at IS NULL)"
     t.index ["user_id", "read_at"], name: "index_notifications_on_user_id_and_read_at"
     t.index ["user_id"], name: "index_notifications_on_user_id"
+  end
+
+  create_table "oauth_clients", force: :cascade do |t|
+    t.string "uid", null: false
+    t.string "name", null: false
+    t.jsonb "redirect_uris", default: [], null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["uid"], name: "index_oauth_clients_on_uid", unique: true
+  end
+
+  create_table "oauth_grants", force: :cascade do |t|
+    t.bigint "oauth_client_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "organization_id", null: false
+    t.string "access", default: "read", null: false
+    t.string "code_digest", null: false
+    t.string "code_challenge", null: false
+    t.string "redirect_uri", null: false
+    t.string "resource"
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_oauth_grants_on_code_digest", unique: true
+    t.index ["oauth_client_id"], name: "index_oauth_grants_on_oauth_client_id"
+    t.index ["organization_id"], name: "index_oauth_grants_on_organization_id"
+    t.index ["user_id"], name: "index_oauth_grants_on_user_id"
   end
 
   create_table "org_cash_entries", force: :cascade do |t|
@@ -2298,6 +2509,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.bigint "person_id"
     t.jsonb "module_grants", default: {}, null: false
     t.string "access_template"
+    t.jsonb "access_roles", default: [], null: false
     t.index ["organization_id"], name: "index_organization_roles_on_organization_id"
     t.index ["user_id", "organization_id"], name: "index_organization_roles_on_user_id_and_organization_id", unique: true
     t.index ["user_id"], name: "index_organization_roles_on_user_id"
@@ -2392,7 +2604,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.jsonb "staffing_notification_user_ids", default: [], null: false
     t.integer "signature_expiry_days", default: 14, null: false
     t.string "referral_source"
-    t.boolean "staffing_regulars_enabled", default: false, null: false
     t.jsonb "staffing_day_parts", default: [], null: false
     t.integer "course_reminder_days_before", default: 2
     t.boolean "comped_usage", default: false, null: false
@@ -2426,6 +2637,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "pro_monthly_until"
     t.jsonb "comp_reminders", default: {}, null: false
     t.string "time_zone", default: "Central Time (US & Canada)", null: false
+    t.jsonb "payout_pay_order", default: ["staffing", "contractor", "performer"], null: false
+    t.integer "payout_bank_after_days", default: 3, null: false
+    t.boolean "payout_waits_on_balance", default: true, null: false
+    t.datetime "renewal_reminded_for"
+    t.boolean "contracts_require_tickets", default: true, null: false
+    t.datetime "made_for_contractor_at"
+    t.datetime "first_opened_at"
+    t.string "started_sections", default: [], null: false, array: true
+    t.string "email_card_payment_method_id"
+    t.string "email_card_brand"
+    t.string "email_card_last4"
+    t.string "newsletter_reply_to"
+    t.datetime "newsletters_paused_at"
+    t.string "newsletters_paused_reason"
+    t.string "email_header_style"
+    t.string "email_font"
+    t.string "email_button_shape"
+    t.boolean "welcome_email_on", default: false, null: false
+    t.jsonb "newsletter_suggestions_dismissed", default: [], null: false
+    t.datetime "segment_starters_at"
+    t.string "email_header_align"
+    t.string "email_page_color"
+    t.string "email_heading_font"
+    t.boolean "email_footer_links", default: true, null: false
+    t.boolean "email_footer_tickets", default: true, null: false
+    t.datetime "newsletter_templates_made_at"
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -2447,6 +2684,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["person_id", "organization_id"], name: "index_organizations_people_on_person_id_and_organization_id"
   end
 
+  create_table "passkeys", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "external_id", null: false
+    t.text "public_key", null: false
+    t.bigint "sign_count", default: 0, null: false
+    t.string "name"
+    t.string "transports", default: [], null: false, array: true
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_id"], name: "index_passkeys_on_external_id", unique: true
+    t.index ["user_id"], name: "index_passkeys_on_user_id"
+  end
+
   create_table "payout_batch_items", force: :cascade do |t|
     t.bigint "payout_batch_id", null: false
     t.string "payee_type", null: false
@@ -2461,6 +2712,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "payee_notified_at"
     t.date "expected_deposit_on"
     t.datetime "deposited_at"
+    t.boolean "paid_from_balance", default: false, null: false
     t.index ["payee_type", "payee_id"], name: "index_payout_batch_items_on_payee_type_and_payee_id"
     t.index ["payout_batch_id", "status"], name: "idx_payout_batch_items_batch_status"
     t.index ["payout_batch_id"], name: "index_payout_batch_items_on_payout_batch_id"
@@ -2489,6 +2741,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "funded_at"
     t.datetime "completion_notified_at"
     t.datetime "funding_started_at"
+    t.jsonb "pay_order", default: {}, null: false
+    t.datetime "bank_due_at"
     t.index ["created_by_id"], name: "index_payout_batches_on_created_by_id"
     t.index ["organization_id", "status"], name: "idx_payout_batches_org_status"
     t.index ["organization_id"], name: "idx_payout_batches_one_open_run_per_org", unique: true, where: "(((status)::text = 'draft'::text) AND ((kind)::text <> 'course'::text))"
@@ -2900,16 +3154,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.integer "team_comps_per_show"
     t.string "page_key"
     t.jsonb "old_page_keys", default: [], null: false
+    t.boolean "contract_comps"
+    t.string "contract_comps_limit"
+    t.boolean "contract_comps_own"
     t.integer "contract_comps_per_show"
-    t.boolean "waitlist", default: false, null: false
-    t.string "seating_mode"
-    t.bigint "seat_chart_id"
     t.string "page_background_color"
     t.string "page_button_color"
     t.string "page_heading_color"
     t.string "page_text_color"
     t.boolean "team_comp_requests"
     t.boolean "contract_comp_requests"
+    t.boolean "waitlist", default: false, null: false
+    t.string "seating_mode"
+    t.bigint "seat_chart_id"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -2953,10 +3210,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.string "payout_calculation_mode", default: "production", null: false
     t.string "tickets_mode", default: "unset", null: false
     t.string "tickets_url"
-    t.jsonb "content_note_keys", default: [], null: false
-    t.text "content_note_text"
     t.string "documents_link_url"
     t.string "documents_link_name"
+    t.string "tagline"
+    t.jsonb "content_note_keys", default: [], null: false
+    t.text "content_note_text"
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"
@@ -3307,23 +3565,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["organization_id", "tax_name", "rate_bps", "period_start"], name: "idx_sales_tax_remittances_lookup"
   end
 
-  create_table "scheduling_rules", force: :cascade do |t|
+  create_table "sales_tax_schedules", force: :cascade do |t|
     t.bigint "organization_id", null: false
-    t.bigint "person_id", null: false
-    t.bigint "house_role_id", null: false
-    t.integer "rule_type", default: 0, null: false
-    t.bigint "production_id"
-    t.integer "day_of_week"
-    t.time "starts_local_time"
-    t.time "ends_local_time"
-    t.datetime "archived_at"
+    t.string "tax_name", null: false
+    t.string "agency_name", null: false
+    t.string "filing_url"
+    t.string "account_number"
+    t.string "frequency", default: "monthly", null: false
+    t.integer "due_day", default: 20, null: false
+    t.string "basis", default: "sale", null: false
+    t.boolean "includes_register", default: false, null: false
+    t.integer "reminder_days_before", default: 7
+    t.jsonb "reminders_sent", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["house_role_id"], name: "index_scheduling_rules_on_house_role_id"
-    t.index ["organization_id", "archived_at"], name: "index_scheduling_rules_on_organization_id_and_archived_at"
-    t.index ["organization_id"], name: "index_scheduling_rules_on_organization_id"
-    t.index ["person_id"], name: "index_scheduling_rules_on_person_id"
-    t.index ["production_id"], name: "index_scheduling_rules_on_production_id"
+    t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
   end
 
   create_table "seat_charts", force: :cascade do |t|
@@ -3371,12 +3627,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["seat_section_id"], name: "index_seats_on_seat_section_id"
   end
 
+  create_table "segment_days", force: :cascade do |t|
+    t.bigint "segment_id", null: false
+    t.date "day", null: false
+    t.integer "size", default: 0, null: false
+    t.integer "joined_count", default: 0, null: false
+    t.integer "left_count", default: 0, null: false
+    t.index ["segment_id", "day"], name: "index_segment_days_unique", unique: true
+  end
+
+  create_table "segment_members", force: :cascade do |t|
+    t.bigint "segment_id", null: false
+    t.bigint "follower_id", null: false
+    t.date "since", null: false
+    t.index ["follower_id"], name: "index_segment_members_on_follower_id"
+    t.index ["segment_id", "follower_id"], name: "index_segment_members_unique", unique: true
+  end
+
   create_table "segments", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
     t.jsonb "rule", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "starter_key"
+    t.datetime "rule_changed_at"
+    t.index ["organization_id", "starter_key"], name: "index_segments_one_starter_per_organization", unique: true, where: "(starter_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_segments_on_organization_id"
   end
 
@@ -3387,6 +3663,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "impersonator_user_id"
+    t.string "sign_in_method"
     t.index ["impersonator_user_id"], name: "index_sessions_on_impersonator_user_id"
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
@@ -3561,6 +3838,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["waived_by_id"], name: "index_show_advance_waivers_on_waived_by_id"
   end
 
+  create_table "show_assets", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "asset_spec_id", null: false
+    t.text "text_value"
+    t.integer "width"
+    t.integer "height"
+    t.bigint "uploaded_by_user_id"
+    t.string "uploaded_by_name"
+    t.string "last_change"
+    t.datetime "changed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["asset_spec_id"], name: "index_show_assets_on_asset_spec_id"
+    t.index ["show_id", "asset_spec_id"], name: "index_show_assets_one_per_spec", unique: true
+    t.index ["uploaded_by_user_id"], name: "index_show_assets_on_uploaded_by_user_id"
+  end
+
   create_table "show_attendance_records", force: :cascade do |t|
     t.bigint "show_id", null: false
     t.bigint "show_person_role_assignment_id"
@@ -3696,6 +3990,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.boolean "is_individual_allocation", default: false, null: false
     t.string "pay_choice", default: "run", null: false
     t.bigint "correction_of_id"
+    t.datetime "removed_at"
+    t.bigint "removed_by_id"
+    t.decimal "removed_amount", precision: 10, scale: 2
     t.index ["correction_of_id"], name: "index_show_payout_line_items_on_correction_of_id"
     t.index ["manually_paid_by_id"], name: "index_show_payout_line_items_on_manually_paid_by_id"
     t.index ["payee_type", "payee_id"], name: "index_show_payout_line_items_on_payee"
@@ -3792,6 +4089,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.jsonb "contract_terms", default: {}, null: false
     t.bigint "linked_show_id"
     t.bigint "released_connection_id"
+    t.string "tagline"
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
@@ -3807,6 +4105,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["production_id"], name: "index_shows_on_production_id"
     t.index ["released_connection_id"], name: "index_shows_on_released_connection_id"
     t.index ["space_rental_id"], name: "index_shows_on_space_rental_id"
+  end
+
+  create_table "sign_in_codes", force: :cascade do |t|
+    t.string "email", null: false
+    t.bigint "user_id"
+    t.string "purpose", null: false
+    t.string "code_digest", null: false
+    t.integer "attempts", default: 0, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.string "ip_address"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email", "purpose", "created_at"], name: "index_sign_in_codes_on_email_and_purpose_and_created_at"
+    t.index ["user_id"], name: "index_sign_in_codes_on_user_id"
   end
 
   create_table "sign_up_form_holdouts", force: :cascade do |t|
@@ -4397,11 +4710,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.integer "rate_bps", null: false
     t.string "jurisdiction"
     t.string "kind", default: "sales", null: false
-    t.boolean "applies_to_fees", default: false, null: false
     t.string "remitter", default: "organization", null: false
-    t.string "registration_number"
     t.date "effective_from"
-    t.date "effective_to"
     t.datetime "archived_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -4436,6 +4746,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.bigint "person_id"
     t.bigint "contract_id"
     t.bigint "invited_by_person_id"
+    t.jsonb "access_roles", default: [], null: false
     t.index ["contract_id"], name: "index_team_invitations_on_contract_id"
     t.index ["invited_by_person_id"], name: "index_team_invitations_on_invited_by_person_id"
     t.index ["organization_id"], name: "index_team_invitations_on_organization_id"
@@ -4472,6 +4783,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "shared_with", default: "team_and_cast", null: false
+    t.integer "min_tickets"
     t.index ["organization_id", "code"], name: "index_ticket_discount_codes_on_organization_id_and_code"
     t.index ["organization_id"], name: "index_ticket_discount_codes_on_organization_id"
     t.index ["production_id"], name: "index_ticket_discount_codes_on_production_id"
@@ -4617,16 +4929,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.string "team_comps_limit"
     t.integer "team_comps_per_show"
     t.boolean "own_codes", default: false, null: false
+    t.boolean "contract_comps"
+    t.string "contract_comps_limit"
+    t.boolean "contract_comps_own"
     t.integer "contract_comps_per_show"
-    t.string "seating_mode"
-    t.bigint "seat_chart_id"
-    t.datetime "members_on_sale_at"
     t.string "page_background_color"
     t.string "page_button_color"
     t.string "page_heading_color"
     t.string "page_text_color"
     t.boolean "team_comp_requests"
     t.boolean "contract_comp_requests"
+    t.string "tagline"
+    t.string "seating_mode"
+    t.bigint "seat_chart_id"
+    t.datetime "members_on_sale_at"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -4743,17 +5059,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "fulfilled_at"
     t.bigint "fulfilled_by_id"
     t.datetime "refunded_at"
+    t.string "paid_on"
+    t.bigint "ticket_source_id"
+    t.bigint "added_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index ["added_by_id"], name: "index_ticket_order_items_on_added_by_id"
     t.index ["fulfilled_by_id"], name: "index_ticket_order_items_on_fulfilled_by_id"
     t.index ["organization_id"], name: "index_ticket_order_items_on_organization_id"
     t.index ["ticket_listing_id", "status"], name: "index_ticket_order_items_on_ticket_listing_id_and_status"
     t.index ["ticket_listing_id"], name: "index_ticket_order_items_on_ticket_listing_id"
     t.index ["ticket_order_id"], name: "index_ticket_order_items_on_ticket_order_id"
     t.index ["ticket_product_id"], name: "index_ticket_order_items_on_ticket_product_id"
+    t.index ["ticket_source_id"], name: "index_ticket_order_items_on_ticket_source_id"
   end
 
   create_table "ticket_orders", force: :cascade do |t|
+    t.bigint "api_key_id"
     t.bigint "organization_id", null: false
     t.bigint "ticket_listing_id", null: false
     t.string "code", null: false
@@ -4808,6 +5130,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.integer "gift_certificate_cents", default: 0, null: false
     t.boolean "waitlist_offer", default: false, null: false
     t.bigint "ticket_membership_id"
+    t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
     t.index ["exchanged_from_id"], name: "index_ticket_orders_on_exchanged_from_id"
@@ -5315,13 +5638,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.string "follow_main_words"
     t.boolean "attach_pdf_tickets", default: false, null: false
     t.string "price_display", default: "all_in", null: false
-    t.integer "contract_comps_per_show", default: 0, null: false
+    t.boolean "contract_comps", default: false, null: false
+    t.string "contract_comps_limit", default: "fixed", null: false
+    t.boolean "contract_comps_own", default: true, null: false
+    t.integer "contract_comps_per_show", default: 4, null: false
+    t.string "house_comps_period", default: "show", null: false
     t.string "page_background_color"
     t.string "page_button_color"
     t.string "page_heading_color"
     t.string "page_text_color"
     t.boolean "team_comp_requests", default: false, null: false
     t.boolean "contract_comp_requests", default: false, null: false
+    t.boolean "contract_dates", default: true, null: false
+    t.jsonb "contract_dates_left_off", default: [], null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -5410,6 +5739,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["person_id"], name: "index_training_credits_on_person_id"
   end
 
+  create_table "user_identities", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "provider", null: false
+    t.string "uid", null: false
+    t.string "email"
+    t.boolean "private_email", default: false, null: false
+    t.text "refresh_token"
+    t.string "client_id"
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["provider", "uid"], name: "index_user_identities_on_provider_and_uid", unique: true
+    t.index ["user_id"], name: "index_user_identities_on_user_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "password_digest", null: false
@@ -5417,7 +5761,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "updated_at", null: false
     t.bigint "person_id"
     t.string "invitation_token"
-    t.datetime "invitation_sent_at"
     t.datetime "last_seen_at"
     t.bigint "default_person_id"
     t.datetime "email_changed_at"
@@ -5426,7 +5769,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.datetime "last_unread_digest_sent_at"
     t.datetime "last_inbox_visit_at"
     t.boolean "message_digest_enabled", default: true
-    t.datetime "last_message_digest_sent_at"
     t.integer "digest_throttle_days", default: 1, null: false
     t.integer "digests_ignored", default: 0, null: false
     t.datetime "app_announced_at"
@@ -5434,11 +5776,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.jsonb "recent_production_ids", default: [], null: false
     t.datetime "deletion_requested_at"
     t.string "last_mode"
+    t.datetime "email_verified_at"
+    t.datetime "password_set_at"
+    t.string "webauthn_id"
+    t.datetime "scouting_report_stopped_at"
     t.index ["default_person_id"], name: "index_users_on_default_person_id"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["invitation_token"], name: "index_users_on_invitation_token", unique: true
     t.index ["last_seen_at"], name: "index_users_on_last_seen_at"
     t.index ["person_id"], name: "index_users_on_person_id"
+    t.index ["webauthn_id"], name: "index_users_on_webauthn_id", unique: true
   end
 
   create_table "venues", force: :cascade do |t|
@@ -5463,6 +5810,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["city", "state"], name: "index_venues_on_city_and_state"
     t.index ["city_hub_id"], name: "index_venues_on_city_hub_id"
     t.index ["lat", "lng"], name: "index_venues_on_lat_and_lng"
+  end
+
+  create_table "w9_requests", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.datetime "requested_at", null: false
+    t.datetime "last_reminded_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "person_id"], name: "index_w9_requests_on_organization_id_and_person_id", unique: true
+    t.index ["organization_id"], name: "index_w9_requests_on_organization_id"
+    t.index ["person_id"], name: "index_w9_requests_on_person_id"
   end
 
   create_table "w9_submissions", force: :cascade do |t|
@@ -5503,6 +5862,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["uploaded_by_id"], name: "index_w9_submissions_on_uploaded_by_id"
   end
 
+  create_table "webhook_deliveries", force: :cascade do |t|
+    t.bigint "webhook_endpoint_id", null: false
+    t.string "event", null: false
+    t.string "event_uid", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.string "status", default: "pending", null: false
+    t.integer "attempts", default: 0, null: false
+    t.datetime "next_attempt_at"
+    t.integer "response_status"
+    t.string "response_body"
+    t.datetime "delivered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["status", "next_attempt_at"], name: "index_webhook_deliveries_on_status_and_next_attempt_at"
+    t.index ["webhook_endpoint_id", "created_at"], name: "index_webhook_deliveries_on_webhook_endpoint_id_and_created_at"
+  end
+
+  create_table "webhook_endpoints", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.string "url", null: false
+    t.string "description"
+    t.text "secret", null: false
+    t.jsonb "events", default: [], null: false
+    t.string "mode", default: "live", null: false
+    t.integer "failure_count", default: 0, null: false
+    t.datetime "disabled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_webhook_endpoints_on_created_by_user_id"
+    t.index ["organization_id"], name: "index_webhook_endpoints_on_organization_id"
+  end
+
   create_table "webhook_events", force: :cascade do |t|
     t.string "provider", default: "stripe", null: false
     t.string "event_id", null: false
@@ -5516,6 +5908,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
     t.index ["created_at"], name: "index_webhook_events_on_created_at"
     t.index ["provider", "event_id"], name: "index_webhook_events_on_provider_and_event_id", unique: true
     t.index ["status"], name: "index_webhook_events_on_status", where: "((status)::text <> 'processed'::text)"
+  end
+
+  create_table "website_form_submissions", force: :cascade do |t|
+    t.bigint "website_form_id", null: false
+    t.bigint "organization_id", null: false
+    t.jsonb "fields", default: [], null: false
+    t.string "email"
+    t.string "subject"
+    t.string "page_url"
+    t.string "ip_address"
+    t.string "user_agent"
+    t.datetime "handled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_website_form_submissions_on_organization_id"
+    t.index ["website_form_id", "created_at"], name: "idx_on_website_form_id_created_at_90b71de97c"
+    t.index ["website_form_id"], name: "index_website_form_submissions_on_website_form_id"
+  end
+
+  create_table "website_forms", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "created_by_user_id"
+    t.string "name", null: false
+    t.string "short_code", null: false
+    t.jsonb "recipients", default: [], null: false
+    t.string "website"
+    t.datetime "last_submitted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_user_id"], name: "index_website_forms_on_created_by_user_id"
+    t.index ["organization_id"], name: "index_website_forms_on_organization_id"
+    t.index ["short_code"], name: "index_website_forms_on_short_code", unique: true
   end
 
   add_foreign_key "access_answers", "users", column: "updated_by_id"
@@ -5536,6 +5960,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "answers", "audition_requests"
   add_foreign_key "answers", "questions"
   add_foreign_key "answers", "sign_up_registrations"
+  add_foreign_key "api_keys", "oauth_clients"
+  add_foreign_key "api_keys", "organizations"
+  add_foreign_key "api_keys", "users", column: "created_by_user_id"
+  add_foreign_key "api_keys", "users", column: "revoked_by_user_id"
+  add_foreign_key "api_requests", "api_keys"
+  add_foreign_key "api_requests", "organizations"
   add_foreign_key "app_activity_days", "users", on_delete: :cascade
   add_foreign_key "app_sessions", "users"
   add_foreign_key "asset_requests", "productions"
@@ -5632,6 +6062,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "contract_payments", "contract_payments", column: "correction_of_id", on_delete: :nullify
   add_foreign_key "contract_payments", "contracts"
   add_foreign_key "contract_payments", "shows"
+  add_foreign_key "contract_payments", "users", column: "amount_changed_by_id", on_delete: :nullify
   add_foreign_key "contract_people", "contracts"
   add_foreign_key "contract_people", "people"
   add_foreign_key "contract_people", "users", column: "added_by_id"
@@ -5661,10 +6092,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "course_offerings", "questionnaires"
   add_foreign_key "course_offerings", "users", column: "cancelled_by_user_id"
   add_foreign_key "course_offerings", "users", column: "created_by_user_id"
+  add_foreign_key "course_registrations", "api_keys"
   add_foreign_key "course_registrations", "course_offerings"
   add_foreign_key "course_registrations", "people"
   add_foreign_key "course_registrations", "users"
   add_foreign_key "course_registrations", "users", column: "added_by_id"
+  add_foreign_key "date_changes", "contract_date_requests", on_delete: :nullify
+  add_foreign_key "date_changes", "contracts", on_delete: :nullify
+  add_foreign_key "date_changes", "date_changes", column: "restores_id", on_delete: :nullify
+  add_foreign_key "date_changes", "organizations", on_delete: :cascade
+  add_foreign_key "date_changes", "productions", on_delete: :nullify
+  add_foreign_key "date_changes", "shows", on_delete: :nullify
+  add_foreign_key "date_changes", "users", column: "created_by_user_id", on_delete: :nullify
   add_foreign_key "departments", "organizations"
   add_foreign_key "device_tokens", "app_sessions", on_delete: :cascade
   add_foreign_key "device_tokens", "sessions", on_delete: :cascade
@@ -5686,10 +6125,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "follower_email_blocks", "follower_emails", on_delete: :nullify
   add_foreign_key "follower_email_blocks", "organizations", on_delete: :cascade
   add_foreign_key "follower_email_blocks", "users", column: "bought_by_id", on_delete: :nullify
+  add_foreign_key "follower_email_blocks", "users", column: "refunded_by_id", on_delete: :nullify
+  add_foreign_key "follower_email_clicks", "follower_email_deliveries"
+  add_foreign_key "follower_email_clicks", "follower_email_links"
   add_foreign_key "follower_email_deliveries", "follower_emails"
   add_foreign_key "follower_email_deliveries", "followers"
+  add_foreign_key "follower_email_links", "follower_emails"
   add_foreign_key "follower_emails", "organizations"
+  add_foreign_key "follower_emails", "users", column: "cleared_by_id", on_delete: :nullify
   add_foreign_key "follower_emails", "users", column: "created_by_id"
+  add_foreign_key "follower_emails", "users", column: "held_by_id", on_delete: :nullify
   add_foreign_key "follower_emails", "users", column: "sent_by_id"
   add_foreign_key "follower_sources", "followers"
   add_foreign_key "follower_sources", "mailing_lists"
@@ -5707,6 +6152,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "house_service_roles", "house_roles"
   add_foreign_key "house_service_roles", "house_services"
   add_foreign_key "house_services", "organizations"
+  add_foreign_key "idempotency_keys", "api_keys"
   add_foreign_key "integrations", "organizations"
   add_foreign_key "integrations", "users", column: "connected_by_id"
   add_foreign_key "invoice_lines", "invoices"
@@ -5735,6 +6181,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "mailing_lists", "contractors", on_delete: :nullify
   add_foreign_key "mailing_lists", "mailing_lists", column: "source_list_id", on_delete: :nullify
   add_foreign_key "mailing_lists", "organizations"
+  add_foreign_key "mailing_lists", "organizations", column: "words_changed_by_organization_id"
+  add_foreign_key "mailing_lists", "users", column: "words_changed_by_id"
   add_foreign_key "message_poll_options", "message_polls"
   add_foreign_key "message_poll_votes", "message_poll_options"
   add_foreign_key "message_poll_votes", "users"
@@ -5765,9 +6213,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "money_records", "productions"
   add_foreign_key "money_records", "shows"
   add_foreign_key "money_records", "users", column: "recorded_by_id"
+  add_foreign_key "newsletter_templates", "organizations"
   add_foreign_key "notifications", "messages", on_delete: :nullify
   add_foreign_key "notifications", "organizations"
   add_foreign_key "notifications", "users"
+  add_foreign_key "oauth_grants", "oauth_clients"
+  add_foreign_key "oauth_grants", "organizations"
+  add_foreign_key "oauth_grants", "users"
   add_foreign_key "org_cash_entries", "organizations"
   add_foreign_key "org_payouts", "course_offerings"
   add_foreign_key "org_payouts", "organizations"
@@ -5784,6 +6236,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "organizations", "users", column: "books_categories_set_up_by_id"
   add_foreign_key "organizations", "users", column: "books_locked_by_id"
   add_foreign_key "organizations", "users", column: "owner_id"
+  add_foreign_key "passkeys", "users"
   add_foreign_key "payout_batch_items", "payout_batches"
   add_foreign_key "payout_batches", "organizations"
   add_foreign_key "payout_batches", "users", column: "closed_out_by_id"
@@ -5856,14 +6309,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "room_ticketing_settings", "organizations"
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
-  add_foreign_key "scheduling_rules", "house_roles"
-  add_foreign_key "scheduling_rules", "organizations"
-  add_foreign_key "scheduling_rules", "people"
-  add_foreign_key "scheduling_rules", "productions"
+  add_foreign_key "sales_tax_schedules", "organizations"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"
   add_foreign_key "seat_sections", "seat_charts"
   add_foreign_key "seats", "seat_sections"
+  add_foreign_key "segment_days", "segments", on_delete: :cascade
+  add_foreign_key "segment_members", "followers", on_delete: :cascade
+  add_foreign_key "segment_members", "segments", on_delete: :cascade
   add_foreign_key "segments", "organizations"
   add_foreign_key "sessions", "users"
   add_foreign_key "settlement_days", "organizations"
@@ -5890,6 +6343,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "show_advance_waivers", "people"
   add_foreign_key "show_advance_waivers", "shows"
   add_foreign_key "show_advance_waivers", "users", column: "waived_by_id"
+  add_foreign_key "show_assets", "asset_specs"
+  add_foreign_key "show_assets", "shows"
+  add_foreign_key "show_assets", "users", column: "uploaded_by_user_id"
   add_foreign_key "show_attendance_records", "people"
   add_foreign_key "show_attendance_records", "show_person_role_assignments"
   add_foreign_key "show_attendance_records", "shows"
@@ -5925,6 +6381,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "shows", "productions"
   add_foreign_key "shows", "shows", column: "linked_show_id", on_delete: :nullify
   add_foreign_key "shows", "space_rentals"
+  add_foreign_key "sign_in_codes", "users"
   add_foreign_key "sign_up_form_holdouts", "sign_up_forms"
   add_foreign_key "sign_up_form_instances", "shows"
   add_foreign_key "sign_up_form_instances", "sign_up_forms"
@@ -6033,7 +6490,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "ticket_order_items", "ticket_listings"
   add_foreign_key "ticket_order_items", "ticket_orders"
   add_foreign_key "ticket_order_items", "ticket_products"
+  add_foreign_key "ticket_order_items", "ticket_sources"
+  add_foreign_key "ticket_order_items", "users", column: "added_by_id"
   add_foreign_key "ticket_order_items", "users", column: "fulfilled_by_id"
+  add_foreign_key "ticket_orders", "api_keys"
   add_foreign_key "ticket_orders", "organizations"
   add_foreign_key "ticket_orders", "short_links"
   add_foreign_key "ticket_orders", "ticket_discount_codes", on_delete: :nullify
@@ -6130,11 +6590,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_22_120000) do
   add_foreign_key "tip_shares", "people"
   add_foreign_key "tip_shares", "settlement_days"
   add_foreign_key "training_credits", "people"
+  add_foreign_key "user_identities", "users"
   add_foreign_key "users", "people"
   add_foreign_key "users", "people", column: "default_person_id"
   add_foreign_key "venues", "city_hubs"
+  add_foreign_key "w9_requests", "organizations"
+  add_foreign_key "w9_requests", "people"
   add_foreign_key "w9_submissions", "organization_staff_members", on_delete: :nullify
   add_foreign_key "w9_submissions", "organizations"
   add_foreign_key "w9_submissions", "people"
   add_foreign_key "w9_submissions", "users", column: "uploaded_by_id"
+  add_foreign_key "webhook_deliveries", "webhook_endpoints"
+  add_foreign_key "webhook_endpoints", "organizations"
+  add_foreign_key "webhook_endpoints", "users", column: "created_by_user_id"
+  add_foreign_key "website_form_submissions", "organizations"
+  add_foreign_key "website_form_submissions", "website_forms"
+  add_foreign_key "website_forms", "organizations"
+  add_foreign_key "website_forms", "users", column: "created_by_user_id"
 end

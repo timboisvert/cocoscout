@@ -102,8 +102,8 @@ class CocoScoutInvoice
     end
     if email_blocks_cents.positive?
       emails = email_blocks.sum(:emails)
-      lines << InvoiceDocument::Line.new(description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} extra emails to followers",
-                                         detail: "Bought in #{month.strftime('%B %Y')}, #{dollars(FollowerEmailBlock::PRICE_CENTS)} for each #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)}. The ones you haven't used stay yours.",
+      lines << InvoiceDocument::Line.new(description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} email credits for Newsletters",
+                                         detail: "Purchased in #{month.strftime('%B %Y')}. The ones you haven't used stay yours.",
                                          amount_cents: email_blocks_cents)
     end
     difference = billed - counted
@@ -171,9 +171,11 @@ class CocoScoutInvoice
   end
 
   def notes
-    return [] if status.in?(%i[paid void])
+    replaced = @bill.replaces
+    notes = replaced ? [ "This bill replaces bill #{replaced.number.presence || "CS-#{replaced.id}"}, which was refunded in full." ] : []
+    return notes if status.in?(%i[paid void])
 
-    [ "Charged automatically to the payment method on file with CocoScout. Nothing to do." ]
+    notes + [ "Charged automatically to the payment method on file with CocoScout. Nothing to do." ]
   end
 
   # The people a usage bill counted, by name.

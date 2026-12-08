@@ -80,7 +80,7 @@ module Manage
       @all_sign_up_forms.sort_by! { |f| f[:instance]&.show&.date_and_time || 100.years.from_now }
 
       # The week, show by show (Design B, Tim 2026-10-27): seven days from
-      # the week's Monday, or three days from the day asked for (?days=3,
+      # the week's Sunday, or three days from the day asked for (?days=3,
       # remembered). A phone works one day at a time (?day=).
       @home_days = params[:days].present? ? (params[:days].to_s == "3" ? 3 : 7) : (session[:home_days] == "3" ? 3 : 7)
       session[:home_days] = @home_days.to_s if params[:days].present?
@@ -119,7 +119,10 @@ module Manage
         # that hasn't happened, isn't anything to do (Tim, 2026-11-02).
         payable = todo.payouts.amounts[:to_pay].to_f
         @home_attention = { days: todo.settle_days.count.to_i, oldest_day: todo.settle_dates.first&.iso8601, payouts: payable > 0.004 ? 1 : 0, payouts_amount: payable,
-                            hours: Current.organization.staff_time_entries.pending.distinct.count(:person_id) }
+                            hours: Current.organization.staff_time_entries.pending.distinct.count(:person_id),
+                            # Past due, both ways: the same figures as the panels on Money.
+                            bills_overdue: todo.bills.overdue_count.to_i, bills_overdue_amount: todo.bills.overdue_amount,
+                            incoming_overdue: todo.incoming.overdue_count.to_i, incoming_overdue_amount: todo.incoming.overdue_amount }
       end
       @home_status = home_status_items(pro_manager)
 
@@ -143,6 +146,21 @@ module Manage
                    detail: @all_open_vacancies.first(2).map { |x| "#{x[:role]&.name}, #{x[:show].date_and_time.strftime('%a %b %-d')}" }.join(" · "),
                    action: v == 1 ? { path: manage_casting_vacancy_path(@all_open_vacancies.first[:production], @all_open_vacancies.first[:vacancy]) }
                                   : { modal: "home-vacancies" } }
+      end
+      # A date change with something CocoScout couldn't finish (a refund that
+      # failed, someone to tell directly), or one still going: its page has
+      # what to do. It drops off once nothing is left (Tim, 2026-11-27).
+      Current.organization.date_changes.applied
+             .where("status = 'applying' OR problems @> ?", [ { status: "open" } ].to_json)
+             .includes(:production).order(:created_at).last(5).each do |change|
+        next unless change.production && Current.user.manager_for_production?(change.production)
+
+        left = change.open_problems.size
+        did = { "cancel" => "Canceling", "move" => "Moving", "restore" => "Bringing back" }[change.kind]
+        done = { "cancel" => "canceled", "move" => "moved", "restore" => "brought back" }[change.kind]
+        items << { key: "date-change-#{change.id}", topic: "Shows", tone: :amber,
+                   text: left.zero? ? "#{did} #{change.production.name}'s dates is still going" : "#{change.production.name}'s dates were #{done}: #{left} #{left == 1 ? 'thing' : 'things'} left to sort out",
+                   action: { path: manage_date_change_path(change) } }
       end
       if (n = @home.unnotified_shows.size).positive?
         items << { key: "notify", topic: "Casting", tone: :amber,
@@ -182,6 +200,21 @@ module Manage
         a = @home_attention
         items << { key: "settle", topic: "Money", tone: :gray, text: "#{a[:days]} #{'day'.pluralize(a[:days])} to settle up", action: { path: (a[:oldest_day] ? manage_money_settle_up_day_path(a[:oldest_day]) : manage_money_settle_up_path) } } if a[:days].positive?
         items << { key: "pay", topic: "Money", tone: :pink, text: "#{helpers.number_to_currency(a[:payouts_amount])} to pay", action: { path: manage_money_payouts_path } } if a[:payouts].positive?
+        # Past due, both ways, and sales tax returns to file: Money showed
+        # these and Home didn't (Tim, 2026-12-05).
+        if a[:bills_overdue].positive?
+          items << { key: "bills", topic: "Money", tone: :amber, text: "#{helpers.number_to_currency(a[:bills_overdue_amount])} in bills past due",
+                     detail: "#{helpers.pluralize(a[:bills_overdue], 'bill')} due before today.", action: { path: manage_money_bills_path } }
+        end
+        if a[:incoming_overdue].positive?
+          items << { key: "incoming", topic: "Money", tone: :amber, text: "#{helpers.number_to_currency(a[:incoming_overdue_amount])} overdue to you",
+                     detail: "#{helpers.pluralize(a[:incoming_overdue], 'payment')} past due.", action: { path: manage_money_incoming_path(window: "1m") } }
+        end
+        if (tax = sales_tax_to_file)
+          items << { key: "sales-tax", topic: "Money", tone: :amber, text: "#{helpers.pluralize(tax[:count], 'sales tax return')} to file",
+                     detail: tax[:detail], action: { path: manage_ticket_taxes_path } }
+        end
+        items.concat(contracts_written_items)
       end
       if pro_manager && Current.organization.feature_available?(:contracts)
         c = Current.organization.contracts.where(signing_state: "out_for_signature").count
@@ -190,14 +223,112 @@ module Manage
       # A contract of this user's own, with another organization, that can
       # be connected to this one (ContractConnections.offer!): theirs alone
       # to see, and gone once they connect it or say "Not now".
-      ContractConnections.offers_for(Current.user, Current.organization).each do |contract|
-        items << { key: "connect-#{contract.id}", topic: "Contracts", tone: :pink,
-                   text: "Your show is booked at #{contract.organization.name}: you can connect that contract to #{Current.organization.name}",
-                   detail: "Its dates and their ticket sales would appear here, in a production of yours.",
-                   action: { path: my_connect_contract_path(contract) } }
+      # One line however many there are, to the organization's Contracts,
+      # where they are placed together (contracts_with_you/_to_place): DK had the same line
+      # twice, with nothing saying which show each was.
+      offers = ContractConnections.offers_for(Current.user, Current.organization)
+      if offers.any?
+        senders = offers.map { |contract| contract.organization.name }.uniq.to_sentence
+        shows = offers.filter_map { |contract| (contract.production&.name || contract.production_name).presence }.uniq.to_sentence
+        items << { key: "connect-#{offers.first.id}", topic: "Contracts", tone: :pink,
+                   text: if offers.one?
+                           "Your show is booked at #{senders}: you can connect that contract to your organization, #{Current.organization.name}"
+                         else
+                           "You have #{offers.size} contracts with #{senders} to connect to your organization, #{Current.organization.name}"
+                         end,
+                   detail: offers.one? ? "Its dates and their ticket sales would appear here, in a production of yours." : "#{shows}. Their dates and ticket sales would appear here.",
+                   action: { path: manage_contracts_with_you_path } }
+      end
+      # What the contracts other organizations wrote with them need now:
+      # a signature, ticket sales to report, a payment that's due, images
+      # and details, a bank account, a W-9 (ContractToDos; Tim, 2026-12-05).
+      # The same lines as the To do on Contracts, each going straight to
+      # where it is done.
+      ContractToDos.in_organization(Current.user, Current.organization).items.each_with_index do |item, i|
+        items << { key: "contract-#{item.kind}-#{i}", topic: item.topic, tone: item.tone, text: item.words, detail: item.detail, action: { path: item.path } }
       end
       items.concat(home_status_examples(items.map { |i| i[:key] })) if params[:all_actions].present? && (Rails.env.development? || Current.user.superadmin?)
       items.sort_by { |i| [ TOPIC_ORDER.index(i[:topic]) || 99, TONE_ORDER[i[:tone]] || 9 ] }
+    end
+
+    # The sales tax returns whose period has ended and that aren't marked
+    # paid (SalesTaxReturns#to_file), or nil. Working them out reads every
+    # sale of the period, so the answer is kept for an hour, and for no
+    # longer than the next return marked paid.
+    def sales_tax_to_file
+      organization = Current.organization
+      stamp = organization.sales_tax_remittances.pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(updated_at)"))
+      Rails.cache.fetch([ "home-sales-tax", organization.id, stamp, Date.current ], expires_in: 1.hour) do
+        returns = SalesTaxReturns.new(organization)
+        to_file = returns.taxes.any? ? returns.to_file : []
+        first = to_file.first
+        if first
+          due = first.due_on ? ", #{first.late? ? 'was due' : 'due'} #{first.due_on.strftime('%B %-d')}" : ""
+          more = to_file.size > 1 ? ", and #{to_file.size - 1} more" : ""
+          { count: to_file.size, detail: "#{first.period_label}, #{helpers.number_to_currency(first.to_pay_cents / 100.0)}#{due}#{more}." }
+        else
+          { count: 0 }
+        end
+      end.then { |found| found if found[:count].positive? }
+    end
+
+    # What the contracts this organization WROTE are waiting on it for (Tim,
+    # 2026-12-05): one signed and ready to send, or whose signature request
+    # ran out; a contractor's date request or request to connect nobody has
+    # answered; a request for more comps. They were on Contracts and on a
+    # date's ticket page, not on Home.
+    def contracts_written_items
+      organization = Current.organization
+      items = []
+      if organization.feature_available?(:contracts)
+        to_send = organization.contracts.where(signing_state: "awaiting_send").where.not(status: %w[cancelled completed])
+                              .includes(:contractor, :production).order(:updated_at).to_a
+        if to_send.one?
+          contract = to_send.first
+          name = contract.production_name.presence || contract.production&.name || contract.contractor_name
+          ran_out = contract.current_version&.expired?
+          items << { key: "contract-send", topic: "Contracts", tone: :pink,
+                     text: ran_out ? "#{name}: the signature request ran out. Send it again" : "#{name} is signed and ready to send to #{contract.contractor_name}",
+                     action: { path: manage_contract_path(contract) } }
+        elsif to_send.any?
+          items << { key: "contract-send", topic: "Contracts", tone: :pink, text: "#{to_send.size} contracts are signed and ready to send",
+                     detail: to_send.first(3).map { |contract| contract.production_name.presence || contract.production&.name || contract.contractor_name }.to_sentence,
+                     action: { path: manage_contracts_path } }
+        end
+
+        asked = ContractDateRequest.where(organization_id: organization.id, status: "open").includes(contract: [ :contractor, :production ]).order(:created_at).to_a
+        if asked.one?
+          request = asked.first
+          items << { key: "contract-date-request", topic: "Contracts", tone: :pink,
+                     text: "#{request.contract.contractor_name} is waiting for your answer to #{request.request_phrase}",
+                     action: { path: manage_contract_path(request.contract) } }
+        elsif asked.any?
+          items << { key: "contract-date-request", topic: "Contracts", tone: :pink, text: "#{asked.size} date requests from contractors are waiting for your answer",
+                     detail: asked.map { |request| request.contract.contractor_name }.uniq.first(3).to_sentence, action: { path: manage_contracts_path } }
+        end
+
+        connecting = ContractConnection.requested.where(contract_id: organization.contracts.select(:id)).includes(contract: [ :contractor, :production ]).to_a
+        connecting.each do |connection|
+          contract = connection.contract
+          items << { key: "contract-connect-request-#{connection.id}", topic: "Contracts", tone: :pink,
+                     text: "#{contract.contractor_name} requested to connect #{contract.production_name.presence || contract.production&.name || 'a contract'} to their organization",
+                     action: { path: manage_contract_path(contract) } }
+        end
+      end
+
+      # Whoever runs Ticketing decides these, on the date's page there.
+      if OrganizationAccess.allows?(Current.user, organization, :ticketing, :manage)
+        comps = CompRequest.waiting.where(organization_id: organization.id).includes(ticket_listing: :show).order(:created_at).to_a
+        if comps.any?
+          first = comps.first
+          date = first.ticket_listing.show.date_and_time.strftime("%b %-d")
+          items << { key: "comp-requests", topic: "Ticketing", tone: :pink,
+                     text: comps.one? ? "A request for #{CompRequestNotices.more_comps(first.quantity)} is waiting for your answer" : "#{comps.size} requests for more comps are waiting for your answer",
+                     detail: comps.one? ? "#{first.ticket_listing.display_title}, #{date}" : "The oldest is for #{first.ticket_listing.display_title}, #{date}",
+                     action: { path: manage_ticket_listing_path(first.ticket_listing) } }
+        end
+      end
+      items
     end
 
     # One of every kind the box can show, for looking at them all at once.
@@ -218,11 +349,38 @@ module Manage
         { key: "pay", topic: "Money", tone: :pink, text: "$380.00 to pay", action: { path: manage_money_payouts_path } },
         { key: "contracts", topic: "Contracts", tone: :gray, text: "1 contract out for signature", action: { path: manage_contracts_path } },
         { key: "connect", topic: "Contracts", tone: :pink, text: "Your show is booked at Stars & Garters: you can connect that contract to #{Current.organization.name}",
-          detail: "Its dates and their ticket sales would appear here, in a production of yours.", action: { path: my_contracts_path } }
+          detail: "Its dates and their ticket sales would appear here, in a production of yours.", action: { path: my_contracts_path } },
+        { key: "contract-sign", topic: "Contracts", tone: :pink, text: "Review and sign Laugh-Along, Live!", detail: "Stars & Garters sent it for your signature.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-assets", topic: "Contracts", tone: :pink, text: "Add images and details for Laugh-Along, Live!", detail: "Stars & Garters still requires: Tagline.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-pay", topic: "Money", tone: :amber, text: "Pay Stars & Garters $50.00 for Laugh-Along, Live!", detail: "Rehearsal, due Oct 28, 2026.", action: { path: manage_contracts_with_you_path } },
+        { key: "contract-bank", topic: "Money", tone: :pink, text: "Connect a bank account for your contract payments", action: { path: my_payments_setup_path } }
       ].reject { |i| present.include?(i[:key]) }.map { |i| i.merge(example: true) }
     end
 
+    # The three manager checks below also follow a role (OrganizationAccess):
+    # on a page of a section, someone whose access is a role's grid gets in
+    # when the grid gives them that section. require_module_access! has
+    # already refused what the grid doesn't allow (a change with only view,
+    # anything with none), so a role that reaches here may go on. What must
+    # stay the owner's and managers' whatever role someone holds uses
+    # ensure_owner_or_manager_only.
+    #
+    # A role with only view passes on a page that reads, in a Pro section:
+    # there the manager check stands in front of everything, reading
+    # included. A free section's controllers already leave their reading
+    # pages out of the check, so what reaches it there is a change, or the
+    # form for one, and takes manage.
+    def role_opens_this_page?
+      level = OrganizationAccess.role_level_for_controller(Current.user, Current.organization, controller_path)
+      return true if level == "manage"
+
+      level == "view" && (request.get? || request.head?) &&
+        !OrganizationAccess::FREE_MODULES.include?(OrganizationAccess.module_for_controller(controller_path))
+    end
+
     def ensure_user_is_manager
+      return if role_opens_this_page?
+
       # Check if we're in a production-specific context
       production = instance_variable_get(:@production) || Current.production
 
@@ -238,6 +396,7 @@ module Manage
     end
 
     def ensure_user_is_global_manager
+      return if role_opens_this_page?
       # Only check global manager role, not production-specific permissions
       # Used for production-company level resources (people, team, locations)
       return if Current.user&.manager?
@@ -254,10 +413,21 @@ module Manage
 
     # Gate for org owner/manager-only areas (e.g. Staffing). Superadmins always pass.
     def ensure_org_owner_or_manager
+      return if role_opens_this_page?
+
+      ensure_owner_or_manager_only
+    end
+
+    # The owner and managers, whatever role anyone else holds: people and
+    # invitations, billing, the organization's own settings, archiving or
+    # deleting a production, and the like.
+    def ensure_owner_or_manager_only
       return if Current.user&.superadmin?
       return if Current.organization&.manageable_by?(Current.user)
 
-      redirect_to manage_path, notice: "You do not have permission to access that page."
+      # The same words the Pro sections use (Manage::PaidFeatureGate): a
+      # viewer was told two different things for the same reason.
+      redirect_to manage_path, notice: "That part of CocoScout is for your organization's managers."
     end
 
     # A link (an email, a push, a bookmark) brought someone from My into

@@ -7,10 +7,10 @@
         <% show = listing.show %>
         <% from = listing_from_price_cents(listing) %>
         <% note = public_listing_note(listing) %>
-        <%= link_to tickets_event_path(org: @ticketing_profile.slug, event: listing.slug, **embed_params),
+        <%= link_to box_office_listing_path(listing),
               class: "flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white px-4 py-3.5 hover:border-pink-400 transition-colors" do %>
           <span class="min-w-0">
-            <span class="block text-xs font-semibold text-pink-600"><%= show.date_and_time.strftime("%-l:%M %p") %><%= " · #{show.place_name}" if show.location %></span>
+            <span class="block text-xs font-semibold text-pink-600"><%= show.date_and_time.strftime("%-l:%M %p") %><%= " · #{show.place_name}" if show.location %><%= " · #{sold_by_line(listing)}" if sold_by_line(listing) %></span>
             <span class="block text-[17px] font-semibold text-gray-900 leading-snug mt-0.5"><%= listing.display_title %></span>
           </span>
           <span class="flex-shrink-0 rounded-lg bg-pink-500 px-3.5 py-2 text-sm font-semibold text-white"><%= note == "Sold out" ? "Sold out" : (from.nil? ? "Tickets" : listing_from_price_text(listing, from)) %></span>
@@ -31,7 +31,7 @@
       <% poster = production.safe_poster_variant(:small) %>
       <% next_show = row[:next].show %>
       <% next_note = public_listing_note(row[:next]) %>
-      <%= link_to tickets_event_path(org: @ticketing_profile.slug, event: production.ticket_page_key, **embed_params), class: "group block" do %>
+      <%= link_to box_office_production_path(production), class: "group block" do %>
         <% if poster %>
           <div class="aspect-[3/4] rounded-xl overflow-hidden border border-gray-200 bg-white"><%= image_tag poster, alt: "", class: "w-full h-full object-cover group-hover:opacity-90 transition-opacity" %></div>
         <% else %>
@@ -44,6 +44,7 @@
             <% if row[:count] > 1 %> · <%= pluralize(row[:count], "date") %><% end %>
             <% if next_note == "Sold out" && row[:count] == 1 %> · <span class="text-gray-500">sold out</span><% elsif row[:from] %> · <%= listing_from_price_text(row[:next], row[:from], word: "from") %><% end %>
           </div>
+          <% if (sold_by = sold_by_line(row[:next])) %><div class="page-faint text-xs text-gray-500 mt-0.5" data-sold-by><%= sold_by %></div><% end %>
         </div>
       <% end %>
     <% end %>

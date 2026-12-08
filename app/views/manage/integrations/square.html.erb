@@ -30,7 +30,7 @@
       <p class="text-sm text-gray-700">You sign in on Square's own page and choose to let CocoScout read your orders, payments, refunds and locations. CocoScout cannot change anything in Square, never sees your Square password, and you can disconnect here any time.</p>
       <ul class="text-sm text-gray-700 space-y-1 list-disc pl-5">
         <li>Every morning at 5 am, the night before is pulled in; during the night, Square tells us as orders close.</li>
-        <li>Which day a 12:15 am round belongs to follows your <%= link_to "Settle up setting", manage_money_settings_section_path(section: "settle_up"), class: "text-pink-600 hover:text-pink-700" %>.</li>
+        <li>Your <%= link_to "Settle up setting", manage_money_settings_section_path(section: "settle_up"), class: "text-pink-600 hover:text-pink-700" %> decides which day a 12:15 am round belongs to.</li>
         <li>Nothing reaches the books until someone checks the day and settles it.</li>
       </ul>
       <% if (problem = SquareApi.setup_problem) %>
@@ -68,7 +68,7 @@
                 <%= select_tag "location_map[#{loc['id']}]", options_for_select([ [ "Choose one", "" ] ] + @locations.map { |l| [ l.name, l.id.to_s ] } + [ [ "Not ours, skip it", Integration::SKIP ] ], integration.location_map[loc["id"]].to_s), class: "#{input} sm:w-64" %>
               </div>
             <% end %>
-            <p class="text-xs text-gray-500">Which day an order belongs to follows your <%= link_to "Settle up setting", manage_money_settings_section_path(section: "settle_up"), class: "text-pink-600 hover:text-pink-700" %>: when things stop, so a 12:15 am round is Friday's, not Saturday's.</p>
+            <p class="text-xs text-gray-500">Your <%= link_to "Settle up setting", manage_money_settings_section_path(section: "settle_up"), class: "text-pink-600 hover:text-pink-700" %> decides which day an order belongs to: when things stop, so a 12:15 am round is Friday's, not Saturday's.</p>
           </div>
         </section>
 

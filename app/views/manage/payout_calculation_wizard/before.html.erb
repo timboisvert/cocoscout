@@ -16,11 +16,34 @@
       </svg>
     </div>
     <h2 class="text-xl font-bold text-gray-900 coustard-regular">What comes off the top?</h2>
-    <p class="text-gray-600 mt-2">Before the night's money is split among performers, the house, the expenses, and anyone with a cut are taken care of. Leave all of this off if the performers share everything.</p>
+    <p class="text-gray-600 mt-2">Before the show's money is split among performers, the house, the expenses, and anyone with a cut are taken care of. Leave all of this off if the performers share everything.</p>
   </div>
 
   <%= form_with url: manage_money_payout_calculation_wizard_save_before_path, method: :post, local: true, id: "before-form" do |form| %>
     <div data-controller="payout-calculation-before" class="space-y-6">
+      <% revenue_source = PayoutRulesBuilder.revenue_source(@state[:revenue_source]) %>
+      <fieldset>
+        <legend class="block text-sm font-medium text-gray-900 mb-1.5">What's split?</legend>
+        <div class="space-y-2">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="radio" name="revenue_source" value="tickets" <%= "checked" if revenue_source == "tickets" %>
+                   class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+            <span>
+              <span class="block text-sm font-medium text-gray-900">Ticket revenue</span>
+              <span class="block text-xs text-gray-500 mt-0.5">Only the money from tickets. Products sold with the tickets, and the show's other revenue, stay with the organization.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="radio" name="revenue_source" value="tickets_and_products" <%= "checked" if revenue_source == "tickets_and_products" %>
+                   class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+            <span>
+              <span class="block text-sm font-medium text-gray-900">Tickets and products</span>
+              <span class="block text-xs text-gray-500 mt-0.5">The ticket revenue plus the show's other revenue, including products sold with the tickets.</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
       <div>
         <label class="flex items-start gap-3 cursor-pointer">
           <input type="checkbox" name="expenses_first" value="1" <%= "checked" if @state[:expenses_first] %>
@@ -49,7 +72,7 @@
 
       <div>
         <p class="block text-sm font-medium text-gray-900 mb-1">Someone gets a cut off the top</p>
-        <p class="text-xs text-gray-500 mb-3">A producer, a host, whoever — a percentage of the night that comes out before the performers' share. Optional.</p>
+        <p class="text-xs text-gray-500 mb-3">A producer, a host, whoever — a percentage of the show's money that comes out before the performers' share. Optional.</p>
 
         <div data-payout-calculation-before-target="cutsList" class="space-y-2">
           <% cuts.each_with_index do |row, index| %>

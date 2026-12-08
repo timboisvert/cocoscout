@@ -3,6 +3,12 @@
 module My
   class DashboardController < ApplicationController
     def index
+      # Someone already signed in when their organization was made opens it
+      # from here, once (ContractLanding).
+      if (first_visit = first_visit_path_for(Current.user) || contract_to_place_path_for(Current.user))
+        return redirect_to(first_visit)
+      end
+
       # Get all active profiles and their IDs
       @people = Current.user.people.active.order(:created_at).to_a
       @all_profiles = @people # alias for backward compatibility with view
@@ -415,25 +421,10 @@ module My
         .order("shifts.starts_at ASC")
         .to_a
 
-      # Contracts the org has signed and sent, waiting on this person's signature.
-      @contracts_awaiting_signature = Contract.awaiting_signature_of(people_ids)
-        .includes(:organization)
-        .order(:created_at)
-        .to_a
-
-      # Contract payments they owe that are already due — rent for a night
-      # that's happened, an invoice past its date. One dashboard bar per
-      # contract; the money still ahead of its due date stays on My Contracts.
-      @overdue_contract_payments = ContractPayment
-        .status_pending
-        .where("due_date < ?", Date.current)
-        .joins(contract: :contractor)
-        .where(contracts: { status: "active" }, contractors: { person_id: people_ids })
-        .includes(contract: [ :organization, :production ])
-        .order(:due_date)
-        .to_a
-        .select(&:collectable_online?)
-        .group_by(&:contract)
+      # What their contracts with other organizations need now: the same
+      # list Home and Contracts show (ContractToDos; Tim, 2026-12-05), in
+      # place of two of its lines worked out here by a rule of their own.
+      @contract_to_dos = ContractToDos.for_person(Current.user).items
 
       # Pending agreement signatures
       @pending_agreements = @productions

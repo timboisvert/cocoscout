@@ -13,7 +13,7 @@ RSpec.describe "Producer setup", type: :request do
   before { allow(Rails).to receive(:cache).and_return(memory_cache) }
 
   def sign_up(email = "producer@example.com")
-    post handle_signup_path, params: signup_params(email_address: email, password: password)
+    complete_signup(email)
   end
 
   def complete_setup(genre: "sketch", name: "The Late Shift", plan: "free", interval: nil)
@@ -50,7 +50,7 @@ RSpec.describe "Producer setup", type: :request do
       expect(response.body).to include("Welcome to running your production on CocoScout")
     end
 
-    it "hides the what's-next panel once dismissed, with a way back" do
+    it "hides the what's-next panel once dismissed" do
       sign_up
       complete_setup
 
@@ -58,10 +58,6 @@ RSpec.describe "Producer setup", type: :request do
       get manage_path
       expect(response.body).not_to include("data-intro-guide=\"production_next_steps\"")
       expect(response.body).not_to include("Show it on the page", "data-intro-guide-help") # closed means gone, no "?" circle
-
-      post guide_restore_path("production_next_steps")
-      get manage_path
-      expect(response.body).to include("data-intro-guide=\"production_next_steps\"")
     end
 
     it "makes the creator a manager and a member of the org" do
@@ -108,22 +104,6 @@ RSpec.describe "Producer setup", type: :request do
   end
 
   describe "attribution and flavoring" do
-    it "stamps referral_source on the created org" do
-      get sketchfest_path
-      sign_up("sketch@example.com")
-      complete_setup
-
-      expect(Organization.find_by(name: "The Late Shift").referral_source).to eq("sketchfest")
-    end
-
-    it "preselects the sketch genre for SketchFest arrivals" do
-      get sketchfest_path
-      sign_up("sketch@example.com")
-      get manage_producer_setup_path
-
-      expect(response.body).to match(/value="sketch"[^>]*checked/)
-    end
-
     it "asks what the team is called for a sketch genre" do
       sign_up
       post manage_producer_setup_save_genre_path, params: { genre: "sketch" }

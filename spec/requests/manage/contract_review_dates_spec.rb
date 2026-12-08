@@ -43,7 +43,7 @@ RSpec.describe "Contract wizard: Review the dates", type: :request do
     expect(html).to include("Review the dates", "3 dates booked", "Oct 22 to Oct 24, 2026 · 1 rehearsal, 2 shows", "Change the schedule",
                             "Thu, Oct 22 · 6:00 PM", "3 hrs · Main Stage", "$50 per rehearsal", "$50.00",
                             "Revenue share", "30% of ticket sales to us", "30% of sales",
-                            "Fixed charges $50.00, plus our share of sales on 2 shows", "Next: Ticketing")
+                            "Fixed charges $50.00, plus our share of sales on 2 shows", "Next: Services")
     # The kind filter is the shared filter bar's buttons, filtering in place.
     expect(html).to include("All 3", "Rehearsals 1", "Shows 2", %(data-contract-dates-target="pill"), "bg-pink-500 text-white")
     expect(html).not_to include("rounded-full border px-3")
@@ -123,6 +123,6 @@ RSpec.describe "Contract wizard: Review the dates", type: :request do
     expect(response).to redirect_to(manage_payments_contract_wizard_path(contract))
 
     post manage_review_dates_contract_wizard_path(contract)
-    expect(response).to redirect_to(manage_ticketing_contract_wizard_path(contract))
+    expect(response).to redirect_to(manage_tech_contract_wizard_path(contract))
   end
 end

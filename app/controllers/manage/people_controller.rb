@@ -38,27 +38,6 @@ module Manage
       load_talent_pools
     end
 
-    # AJAX endpoint to check if an email has existing profiles
-    def check_email
-      email = params[:email]&.strip&.downcase
-      return render json: { profiles: [] } if email.blank?
-
-      # Find all profiles with this email
-      profiles = Person.where(email: email).includes(:user, :organizations)
-
-      profiles_data = profiles.map do |person|
-        {
-          id: person.id,
-          name: person.name,
-          email: person.email,
-          has_user: person.user.present?,
-          already_in_org: person.organizations.include?(Current.organization)
-        }
-      end
-
-      render json: { profiles: profiles_data }
-    end
-
     def create
       email = person_params[:email]&.strip&.downcase
 
@@ -180,10 +159,7 @@ module Manage
 
         # Create user if needed
         if person.user.nil?
-          user = User.create!(
-            email_address: person.email,
-            password: User.generate_secure_password
-          )
+          user = User.create_unclaimed!(email_address: person.email)
           person.update!(user: user)
         end
 
@@ -216,10 +192,7 @@ module Manage
       # They will be added when they accept the invitation.
 
       if person.user.nil?
-        user = User.new(
-          email_address: person.email,
-          password: User.generate_secure_password
-        )
+        user = User.new_unclaimed(email_address: person.email)
         unless user.save
           redirect_to [ :manage, person ], alert: "Cannot create user account: #{user.errors.full_messages.join(', ')}"
           return
@@ -249,10 +222,7 @@ module Manage
         # Note: We don't add the person to the organization here.
         # They will be added when they accept the invitation.
 
-        user = User.create!(
-          email_address: @person.email,
-          password: User.generate_secure_password
-        )
+        user = User.create_unclaimed!(email_address: @person.email)
         @person.update!(user: user)
 
         talent_pool = selected_talent_pool

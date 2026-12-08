@@ -5,6 +5,12 @@
   dash = -> { content_tag(:span, "—", class: "text-slate-300") }
   txt  = ->(s) { content_tag(:span, s, class: "text-sm text-slate-700") }
 
+  # Newsletters is on every plan, and the plan changes only the price: both
+  # prices are read from what the app charges.
+  pack = number_with_delimiter(FollowerEmailBlock::EMAILS)
+  producer_emails = "First #{FollowerEmailAllowance::INCLUDED_TO_START} email credits included, then #{pack} for $#{FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100}"
+  pro_emails = "#{FollowerEmailAllowance::INCLUDED_PER_MONTH} email credits per month included, then #{pack} for $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100}"
+
   comparison = [
     ["Productions &amp; events", [
       ["Productions", txt.("1"), txt.("Unlimited"), txt.("Unlimited")],
@@ -26,9 +32,15 @@
     ["Money &amp; contracts", [
       ["Ticketing &amp; box office (50¢ a ticket)", dash.(), chk.(), chk.()],
       ["Payouts &amp; splits", dash.(), chk.(), chk.()],
+      ["Books &amp; accounting", dash.(), chk.(), chk.()],
       ["Financials &amp; reports", dash.(), chk.(), chk.()],
       ["Contracts + e-sign", dash.(), chk.(), chk.()],
       ["Performer agreements", dash.(), chk.(), chk.()]
+    ]],
+    ["Newsletters", [
+      ["Newsletters to your followers", txt.(producer_emails), txt.(pro_emails), txt.(pro_emails)],
+      ["A mailing list from every contract", chk.(), chk.(), chk.()],
+      ["A ticket page for your contracted dates", chk.(), chk.(), chk.()]
     ]],
     ["Staffing &amp; payroll", [
       ["Scheduling &amp; shifts", dash.(), chk.(), chk.()],
@@ -37,6 +49,13 @@
       ["Contractor payments + tax", dash.(), chk.(), chk.()],
       ["W-2 employees &amp; full payroll", dash.(), dash.(), chk.()],
       ["Staffing volume", dash.(), txt.("Standard"), txt.("High-volume")]
+    ]],
+    ["Connect your tools", [
+      ["Checkout card for your website", dash.(), chk.(), chk.()],
+      ["API and webhooks", dash.(), chk.(), chk.()],
+      ["Claude, ChatGPT, and other tools that support MCP", dash.(), chk.(), chk.()],
+      ["API rate limits, per key", dash.(), txt.("120 a minute, 30 of them writes"), txt.("Higher, by request")],
+      ["Public API reference", txt.("Open to everyone"), txt.("Open to everyone"), txt.("Open to everyone")]
     ]],
     ["Support", [
       ["Email support", chk.(), chk.(), chk.()],

@@ -10,9 +10,19 @@
 #   OrganizationAccess.level(user, organization, :books)   # => "manage"
 #   OrganizationAccess.allows?(user, organization, :payouts, :view)
 #
-# Productions keep their production team managers (ProductionPermission);
-# this never looks at those. "productions" here is the Home page and the
-# productions list, which everyone on the team can at least read.
+# A person holds one or more roles (ROLES: Box office, Marketing, ...) and
+# gets the most any of them gives; the grid that results is what's stored,
+# so it can also be changed by hand, line by line.
+#
+# Every page under Manage follows this: its controller belongs to a section
+# (MODULE_BY_CONTROLLER) or is named in UNSECTIONED with the reason, and
+# spec/models/organization_access_spec.rb fails on a controller in neither.
+#
+# Productions keep their production team managers (ProductionPermission):
+# where a role doesn't give a section, someone on a production's own team
+# keeps what that team gives them there. "productions" here is the Home
+# page, the productions list and a production's own page, which everyone
+# on the team can at least read.
 class OrganizationAccess
   LEVELS = %w[none view manage].freeze
   LEVEL_RANK = { "none" => 0, "view" => 1, "manage" => 2 }.freeze
@@ -28,8 +38,8 @@ class OrganizationAccess
     { key: "documents", label: "Documents" },
     { key: "contacts", label: "Contacts" },
     { key: "ticketing", label: "Ticketing", feature: :ticketing },
-    { key: "door", label: "The door", feature: :ticketing },
-    { key: "mailing_lists", label: "Mailing lists", feature: :mailing_lists },
+    { key: "door", label: "Working the door", feature: :ticketing },
+    { key: "mailing_lists", label: "Newsletters", feature: :mailing_lists },
     { key: "staffing", label: "Staffing", feature: :staffing, note: "hours and schedules" },
     { key: "contracts", label: "Contracts", feature: :contracts },
     { key: "reports", label: "Reports", feature: :reports },
@@ -47,22 +57,45 @@ class OrganizationAccess
   # a starting point, not a role to maintain. "manager" is company_role
   # manager (everything); "custom" is any grid.
   TEMPLATES = {
-    "manager" => { label: "Manager", blurb: "Everything but the organization's own settings and billing." },
+    "manager" => { label: "Manager", blurb: "Everything, including people, billing, and the organization's settings." },
     "bookkeeper" => { label: "Bookkeeper", blurb: "All of Money: settling up, recording, bills, invoices, and Books. Payout runs to review but not send. Staffing hours and Contracts to read.",
                       grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "staffing" => "view", "contracts" => "view", "reports" => "view",
                                 "settle_up" => "manage", "payouts" => "view", "bills_invoices" => "manage", "books" => "manage", "money_settings" => "view" } },
     "accountant" => { label: "Accountant", blurb: "All of Money to read and download. Changes nothing.",
                       grants: { "productions" => "view", "reports" => "view", "settle_up" => "view", "payouts" => "view", "bills_invoices" => "view", "books" => "view", "money_settings" => "view" } },
-    "box_office" => { label: "Box office", blurb: "Ticketing, the door, and Products. Shows to read.",
+    "box_office" => { label: "Box office", blurb: "Ticketing, orders, comps, and working the door. Shows and Contacts to read.",
                       grants: { "productions" => "view", "shows" => "view", "contacts" => "view", "ticketing" => "manage", "door" => "manage" } },
-    "show_scheduler" => { label: "Show scheduler", blurb: "Shows and events, Contracts, and Casting. Settle up to read.",
+    "show_scheduler" => { label: "Show scheduler", blurb: "Productions, Shows and events, Casting, and Contracts. Settle up to read.",
                           grants: { "productions" => "manage", "shows" => "manage", "casting" => "manage", "contacts" => "view", "contracts" => "manage", "settle_up" => "view" } },
     "education_manager" => { label: "Education manager", blurb: "Courses and their contracts, and Sign-ups. Course money to read.",
                              grants: { "productions" => "view", "courses" => "manage", "signups" => "manage", "contacts" => "view", "contracts" => "view", "settle_up" => "view" } },
-    "marketing" => { label: "Marketing", blurb: "Mailing lists, Documents, and the public pages. Shows to read.",
+    "marketing" => { label: "Marketing", blurb: "Newsletters, followers, and Documents. Shows and Contacts to read.",
                      grants: { "productions" => "view", "shows" => "view", "documents" => "manage", "contacts" => "view", "mailing_lists" => "manage" } },
-    "custom" => { label: "Custom", blurb: "Whatever the grid says." }
+    "custom" => { label: "Custom", blurb: "Each section set by hand." }
   }.freeze
+
+  # The roles a person can hold: every template but the two that aren't a
+  # set of sections (a manager has everything; custom is any grid).
+  ROLE_KEYS = (TEMPLATES.keys - %w[manager custom]).freeze
+
+  # Only real roles, each once, in the order they're listed.
+  def self.normalize_roles(roles)
+    asked = Array(roles).map(&:to_s)
+    ROLE_KEYS.select { |key| asked.include?(key) }
+  end
+
+  # The grid a set of roles gives: each section at the most any of the
+  # roles gives it. No roles is the empty grid (Home and productions to
+  # view).
+  def self.grants_for_roles(roles)
+    normalize_roles(roles).map { |role| grants_for_template(role) }.reduce(grants_for_template("custom")) do |grid, grants|
+      grid.merge(grants) { |_key, a, b| LEVEL_RANK[a] >= LEVEL_RANK[b] ? a : b }
+    end
+  end
+
+  def self.role_labels(roles)
+    normalize_roles(roles).map { |role| TEMPLATES.dig(role, :label) }
+  end
 
   # The full grid a template gives: every module, none unless the template
   # says otherwise, Home and productions never below view.
@@ -80,14 +113,15 @@ class OrganizationAccess
     out
   end
 
-  # The template whose grid matches these grants exactly, else "custom".
-  def self.template_for(grants)
+  # Every section with its level, "none" where the grants say nothing.
+  def self.full_grid(grants)
     normalized = normalize(grants)
-    TEMPLATES.each_key do |t|
-      next if %w[manager custom].include?(t)
-      return t if grants_for_template(t) == MODULE_KEYS.index_with { |k| normalized[k] || "none" }
-    end
-    "custom"
+    MODULE_KEYS.index_with { |key| normalized[key] || "none" }
+  end
+
+  # What a viewer with no role reads: the free sections to view, nothing Pro.
+  def self.viewer_grid
+    MODULE_KEYS.index_with { |key| FREE_MODULES.include?(key) ? "view" : "none" }
   end
 
   def self.level(user, organization, module_key)
@@ -123,6 +157,20 @@ class OrganizationAccess
     LEVEL_RANK[self.level(user, organization, module_key)] >= LEVEL_RANK[level.to_s]
   end
 
+  # True when it's a role that gives this person the section: never for an
+  # owner, a manager or a superadmin, who have it by other rules. For the
+  # places that ask "is this one of the organization's managers?" and should
+  # also say yes to a role.
+  def self.role_gives?(user, organization, module_key, level = :view)
+    governed?(user, organization) && allows?(user, organization, module_key, level)
+  end
+
+  # True when a role gives this person something to manage, whatever it is:
+  # for what every section's managers share (the person search).
+  def self.role_manages_anything?(user, organization)
+    governed?(user, organization) && MODULE_KEYS.any? { |key| level(user, organization, key) == "manage" }
+  end
+
   # The Money hub and nav item: anyone with any part of Money.
   def self.money_level(user, organization)
     MONEY_MODULES.map { |m| level(user, organization, m) }.max_by { |l| LEVEL_RANK[l] } || "none"
@@ -137,19 +185,24 @@ class OrganizationAccess
   end
   private_class_method :role_for
 
-  # Which module a manage controller belongs to, for the gate and the nav.
-  # Money is split by sub-module; a Money controller not named here is the
-  # hub, which any Money grant opens. Controllers not named at all are
-  # ungated by module (Messages, settings for other things, the organization
-  # page, which gates itself).
+  # Which section a manage controller belongs to, for the gate and the nav.
+  # Money is split by sub-module; "manage/money" is the hub, which any Money
+  # grant opens, and everything under manage/staffing is Staffing (both in
+  # module_for_controller). A controller that belongs to no section is named
+  # in UNSECTIONED.
   MODULE_BY_CONTROLLER = {
-    "manage/shows" => "shows", "manage/org_shows" => "shows", "manage/vacancies" => "shows", "manage/show_wizard" => "shows", "manage/show_changes" => "shows",
+    "manage/productions" => "productions", "manage/production_wizard" => "productions",
+    "manage/shows" => "shows", "manage/vacancies" => "shows", "manage/vacancy_invitations" => "shows", "manage/show_wizard" => "shows",
+    "manage/show_changes" => "shows", "manage/date_changes" => "shows", "manage/locations" => "shows", "manage/location_spaces" => "shows",
+    "manage/show_assets" => "shows", "manage/visual_assets" => "shows",
+    # A location's and a room's accessibility (1.5): with the locations they describe.
+    "manage/access_profiles" => "shows",
     "manage/casting" => "casting", "manage/casting_availability" => "casting", "manage/roles" => "casting", "manage/talent_pools" => "casting",
-    "manage/casting_tables" => "casting", "manage/org_roles" => "casting", "manage/org_talent_pools" => "casting", "manage/org_availability" => "casting",
-    "manage/casting_settings" => "casting", "manage/casting_table_wizard" => "casting",
-    "manage/signups" => "signups", "manage/org_signups" => "signups", "manage/sign_up_forms" => "signups", "manage/auditions" => "signups",
+    "manage/casting_tables" => "casting", "manage/casting_settings" => "casting", "manage/casting_table_wizard" => "casting",
+    "manage/casting_setup" => "casting", "manage/show_roles" => "casting",
+    "manage/signups" => "signups", "manage/sign_up_forms" => "signups", "manage/auditions" => "signups",
     "manage/audition_cycles" => "signups", "manage/audition_requests" => "signups", "manage/audition_sessions" => "signups",
-    "manage/sign_up_form_wizard" => "signups", "manage/audition_cycle_wizard" => "signups", "manage/org_auditions" => "signups", "manage/org_forms" => "signups",
+    "manage/sign_up_form_wizard" => "signups", "manage/audition_cycle_wizard" => "signups",
     "manage/course_offerings" => "courses", "manage/course_offering_wizard" => "courses", "manage/course_settings" => "courses",
     "manage/course_money" => "courses", "manage/course_offering_payouts" => "courses", "manage/course_payout_runs" => "courses",
     "manage/org_documents" => "documents", "manage/documents" => "documents",
@@ -160,21 +213,61 @@ class OrganizationAccess
     "manage/ticket_sales_viewers" => "ticketing", "manage/short_links" => "ticketing", "manage/ticket_gift_certificates" => "ticketing",
     "manage/ticket_waitlists" => "ticketing", "manage/ticket_group_bookings" => "ticketing",
     "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing",
+    "manage/comp_requests" => "ticketing", "manage/ticket_pages" => "ticketing", "manage/tickets_answers" => "ticketing",
     "manage/mailing_lists" => "mailing_lists", "manage/mailing_list_settings" => "mailing_lists", "manage/list_followers" => "mailing_lists",
-    "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists",
+    "manage/segments" => "mailing_lists", "manage/follower_emails" => "mailing_lists", "manage/email_packs" => "mailing_lists",
+    "manage/followers" => "mailing_lists", "manage/signup_pages" => "mailing_lists", "manage/follower_uploads" => "mailing_lists",
+    "manage/welcome_emails" => "mailing_lists", "manage/newsletter_suggestions" => "mailing_lists",
+    "manage/newsletter_templates" => "mailing_lists", "manage/shared_followers" => "mailing_lists",
     "manage/contracts" => "contracts", "manage/contract_settings" => "contracts", "manage/contract_templates" => "contracts", "manage/contract_signatures" => "contracts",
     "manage/contract_payments" => "contracts", "manage/contract_wizard" => "contracts", "manage/contract_documents" => "contracts",
-    "manage/contract_appendixes" => "contracts", "manage/space_rentals" => "contracts", "manage/contractors" => "contracts",
+    "manage/contract_appendixes" => "contracts", "manage/contractors" => "contracts",
     "manage/reports" => "reports",
-    "manage/money_financials" => "settle_up", "manage/show_financials" => "settle_up", "manage/production_expenses" => "settle_up", "manage/expense_items" => "settle_up",
-    "manage/settlement_days" => "settle_up", "manage/ticket_outside_sales" => "settle_up",
+    "manage/money_financials" => "settle_up", "manage/show_financials" => "settle_up", "manage/production_expenses" => "settle_up", "manage/settlement_days" => "settle_up",
     "manage/money_payouts" => "payouts", "manage/show_payouts" => "payouts", "manage/payout_calculations" => "payouts", "manage/payout_calculation_wizard" => "payouts",
-    "manage/payout_batches" => "payouts", "manage/advances" => "payouts",
+    "manage/payout_batches" => "payouts", "manage/advances" => "payouts", "manage/bank_setup_emails" => "payouts",
     "manage/money_incoming" => "bills_invoices", "manage/bills" => "bills_invoices", "manage/invoices" => "bills_invoices",
     "manage/books" => "books", "manage/ticket_balance" => "books", "manage/money_records" => "books", "manage/bank_statements" => "books",
     "manage/books_statements" => "books", "manage/books_taxes" => "books", "manage/money_files" => "books",
-    "manage/bank_rules" => "books", "manage/books_setup" => "books",
+    "manage/bank_rules" => "books", "manage/books_setup" => "books", "manage/bank_sort" => "books",
+    "manage/taxes" => "books", "manage/tax1099s" => "books",
     "manage/money_settings" => "money_settings"
+  }.freeze
+
+  # The manage controllers that belong to no section, and why. A role never
+  # opens the first group: they stay the owner's and managers' whatever role
+  # someone holds. The second group has rules of its own.
+  UNSECTIONED = {
+    # The owner's and managers'.
+    "manage/organizations" => "the organization's own settings",
+    "manage/team" => "people and what they can get to",
+    "manage/team_invitations" => "invitations to the team",
+    "manage/billing" => "billing and the plan",
+    "manage/api_keys" => "API keys",
+    "manage/webhook_endpoints" => "webhooks",
+    "manage/integrations" => "integrations",
+    "manage/google_calendar" => "the Google Calendar integration",
+    "manage/connections" => "contracts connected to this organization",
+    "manage/asset_specs" => "Organization settings, Visual assets",
+    "manage/agreement_templates" => "Organization settings, Agreements",
+    "manage/house_services" => "Organization settings, Services",
+    "manage/website_forms" => "Organization settings, Integrations",
+    "manage/open_sections" => "starting to use a section",
+    "manage/contract_income" => "what contracts pay this organization",
+    # Rules of their own.
+    "manage/manage" => "Home, for everyone on the team",
+    "manage/select" => "choosing an organization",
+    "manage/welcome" => "a contractor's first visit",
+    "manage/producer_setup" => "a new producer's first run",
+    "manage/messages" => "Messages, for everyone on the team",
+    "manage/people_picker" => "the shared person search",
+    "manage/person_invitations" => "accepting an invitation, signed out",
+    "manage/production_sales" => "a production team's own view of its sales (TicketSalesAccess)",
+    "manage/sold_elsewhere" => "tickets another organization sells for this one, read-only",
+    "manage/contracts_with_you" => "contracts other organizations wrote with this one",
+    "manage/courses_with_you" => "courses another organization runs with this one",
+    "manage/ticketing_base" => "the Ticketing controllers' parent, never routed to",
+    "manage/money" => "the Money hub, which any Money grant opens"
   }.freeze
 
   def self.module_for_controller(controller_path)
@@ -182,5 +275,18 @@ class OrganizationAccess
     return "money" if controller_path == "manage/money"
 
     MODULE_BY_CONTROLLER[controller_path]
+  end
+
+  # What this person's role gives them on a page of this controller: "none",
+  # "view" or "manage". Nil when a role doesn't decide it: an owner, a
+  # manager, a superadmin or someone with no role (today's rules for them),
+  # or a controller that belongs to no section.
+  def self.role_level_for_controller(user, organization, controller_path)
+    return nil unless governed?(user, organization)
+
+    section = module_for_controller(controller_path.to_s)
+    return nil if section.nil?
+
+    section == "money" ? money_level(user, organization) : level(user, organization, section)
   end
 end

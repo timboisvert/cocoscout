@@ -1,0 +1,242 @@
+<%#
+  The Tickets step's fields (Tim, 2026-11-29): one question, "Where do people
+  get tickets for these nights?", and what each answer needs under it. Shared
+  by the create wizard and the amend flow, so the two never drift. The caller
+  supplies the surrounding <form> and its buttons.
+
+  On CocoScout: ticket tiers (add, edit, reorder), discount codes, whether
+  sales open when the contract takes effect, and whether checkout offers the
+  contractor's mailing list. The people on the contract always see how
+  tickets are selling; this step has no question and no line about it (Tim,
+  2026-12-07: "Get rid of this"). Sold somewhere else, or by the contractor:
+  one link. No tickets: nothing.
+
+  Sends tickets_answer, elsewhere_url, contractor_url, open_sales,
+  offers_mailing_list, and the hidden "ticketing" JSON
+  (tiers and discounts).
+
+  Locals:
+    contract            - the Contract
+    tickets             - a ContractTicketsAnswer (stored, suggested, or just sent)
+    offered             - the answers this organization can give
+    offers_mailing_list - whether checkout offers the contractor's mailing list
+                          (ContractMailingLists; on to start)
+    tiers_required      - the organization requires tickets to be entered
+    comps_words         - the box office's comp rule for people on a contract
+    problem             - optional: why the step couldn't continue
+%>
+<%
+  contractor = contract.contractor_name.presence || "The contractor"
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  radio_data = { action: "change->radio-card#select" }
+  existing = { tiers: tickets.tiers, discounts: tickets.discounts }
+%>
+<% problem = local_assigns[:problem] %>
+<% tiers_problem = problem.present? && tickets.cocoscout? && tickets.tiers.empty? %>
+<% if problem.present? && !tiers_problem %>
+  <p class="mb-4 text-sm text-red-600"><%= problem %></p>
+<% end %>
+<div data-controller="radio-card contract-ticketing" data-contract-ticketing-existing-value="<%= existing.to_json %>" class="space-y-2 mb-6">
+  <% if offered.include?("cocoscout") %>
+    <%= render layout: "shared/choice_card", locals: { name: "tickets_answer", value: "cocoscout", selected: tickets.answer, radio_data: radio_data,
+          title: "On CocoScout", hint: "We sell them here. Set the prices and any discount codes." } do %>
+      <div class="space-y-6 pt-2 pb-2">
+      <%# Ticket tiers %>
+      <div>
+        <h3 class="text-sm font-semibold text-gray-900 mb-1">Ticket tiers</h3>
+        <p class="text-xs text-gray-500 mb-3">The prices people can buy at: General, VIP, and so on. Drag a tier, or use its arrows, to change the order buyers see.</p>
+        <div data-contract-ticketing-target="tierList" class="space-y-2"></div>
+        <div class="mt-4">
+          <%= render "shared/button", text: "Add a ticket tier", variant: "primary", size: "medium", icon: "plus", type: :button,
+                data: { action: "click->contract-ticketing#openTierModal" } %>
+        </div>
+        <% if tiers_problem %>
+          <p class="mt-3 text-sm text-red-600"><%= problem %></p>
+        <% elsif !tiers_required %>
+          <p class="mt-3 text-xs text-gray-600">You can leave this empty and enter the tickets later in Ticketing.</p>
+        <% end %>
+      </div>
+
+      <%# Discount codes %>
+      <div class="pt-6 border-t border-gray-200">
+        <h3 class="text-sm font-semibold text-gray-900 mb-1">Discount codes</h3>
+        <p class="text-xs text-gray-500 mb-3">Optional codes people can enter at checkout. Add as many as you like.</p>
+        <div data-contract-ticketing-target="discountList" class="space-y-2"></div>
+        <div class="mt-4">
+          <%= render "shared/button", text: "Add a discount code", variant: "primary", size: "medium", icon: "plus", type: :button,
+                data: { action: "click->contract-ticketing#openDiscountModal" } %>
+        </div>
+      </div>
+
+      <%# When sales open, and who sees them %>
+      <div class="pt-6 border-t border-gray-200 space-y-4">
+        <div class="flex items-start gap-3">
+          <%= render "shared/toggle_switch", name: "open_sales", checked: (tickets.open_sales || tickets.tiers.empty?), hidden_false: true, id: "tickets_open_sales",
+                aria_label: "Open sales when the contract takes effect", data: { contract_ticketing_target: "openSales" } %>
+          <label for="tickets_open_sales" class="min-w-0 cursor-pointer">
+            <span class="block text-sm font-medium text-gray-900">Open sales when the contract takes effect</span>
+            <span class="block text-xs text-gray-600 mt-0.5" data-contract-ticketing-target="openSalesHint"
+                  data-with-tiers="Turn this off to have everything ready in Ticketing; you turn the production on when you're ready."
+                  data-without-tiers="These nights have no tickets yet, so sales open from Ticketing once they do."></span>
+          </label>
+        </div>
+        <%# The contractor's mailing list at checkout (Newsletters, step 1): on
+            to start. While this organization's checkout shows no boxes at
+            all the switch is greyed, keeps its answer, and says why. %>
+        <% offers_list = local_assigns.fetch(:offers_mailing_list, contract.offers_mailing_list) %>
+        <% boxes_shown = FollowCheckout.shown?(contract.organization) %>
+        <div class="flex items-start gap-3" data-contract-mailing-list>
+          <% if boxes_shown %>
+            <%= render "shared/toggle_switch", name: "offers_mailing_list", checked: offers_list, hidden_false: true, id: "tickets_offers_mailing_list",
+                  aria_label: "Offer #{possessive(contractor)} mailing list at checkout" %>
+          <% else %>
+            <%= hidden_field_tag "offers_mailing_list", offers_list ? "1" : "0", id: nil %>
+            <%= render "shared/toggle_switch", checked: false, disabled: true, id: "tickets_offers_mailing_list",
+                  aria_label: "Offer #{possessive(contractor)} mailing list at checkout" %>
+          <% end %>
+          <label for="tickets_offers_mailing_list" class="min-w-0 <%= boxes_shown ? 'cursor-pointer' : '' %>">
+            <span class="block text-sm font-medium text-gray-900">Offer <%= possessive(contractor) %> mailing list at checkout</span>
+            <% if boxes_shown %>
+              <span class="block text-xs text-gray-600 mt-0.5">
+                Buyers can tick "<%= ContractMailingLists.box_words_for(contract) %>". The people who tick it follow <%= contractor %>.
+              </span>
+            <% else %>
+              <span class="block text-xs text-amber-700 mt-0.5">
+                Your checkout doesn't show mailing list boxes at the moment.
+                <%= link_to "Switch them on in Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline" %> to offer this one.
+              </span>
+            <% end %>
+          </label>
+        </div>
+        <p class="text-xs text-gray-600">
+          Comps for the people on this contract: <%= comps_words %>. That comes from your box office settings.
+          <%= link_to "Change it in Ticketing", manage_ticketing_settings_section_path(section: "comps"), class: "text-pink-600 underline hover:text-pink-700" %>
+        </p>
+      </div>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "shared/choice_card", locals: { name: "tickets_answer", value: "elsewhere", selected: tickets.answer, radio_data: radio_data,
+        title: "We sell them somewhere else", hint: "Another ticket site, or at the door. Add the link if there is one." } do %>
+    <label for="tickets_elsewhere_url" class="block text-xs font-medium text-gray-700">Where people buy tickets <span class="font-normal text-gray-500">(link, optional)</span></label>
+    <%= url_field_tag :elsewhere_url, (tickets.url if tickets.answer == "elsewhere"), id: "tickets_elsewhere_url",
+          placeholder: "https://www.eventbrite.com/e/…", class: input_class %>
+  <% end %>
+
+  <%= render layout: "shared/choice_card", locals: { name: "tickets_answer", value: "contractor", selected: tickets.answer, radio_data: radio_data,
+        title: "#{contractor} sells them", hint: "Add the link to their ticket page if there is one." } do %>
+    <label for="tickets_contractor_url" class="block text-xs font-medium text-gray-700">Where people buy their tickets <span class="font-normal text-gray-500">(link, optional)</span></label>
+    <%= url_field_tag :contractor_url, (tickets.url if tickets.answer == "contractor"), id: "tickets_contractor_url",
+          placeholder: "https://www.eventbrite.com/e/…", class: input_class %>
+  <% end %>
+
+  <%= render layout: "shared/choice_card", locals: { name: "tickets_answer", value: "none", selected: tickets.answer, radio_data: radio_data,
+        title: "No tickets", hint: "These nights aren't ticketed." } do %><% end %>
+
+  <input type="hidden" name="ticketing" data-contract-ticketing-target="ticketingJson" value="<%= existing.to_json %>">
+
+  <% if offered.include?("cocoscout") %>
+  <%# Add or edit a tier %>
+  <div data-contract-ticketing-target="tierModal" data-action="keydown.enter->contract-ticketing#enterTier" class="hidden fixed inset-0 z-50">
+    <div class="fixed inset-0 bg-black/50" data-action="click->contract-ticketing#closeTierModal"></div>
+    <div class="fixed inset-0 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden">
+        <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600">
+          <h3 class="text-lg font-bold text-white" data-contract-ticketing-target="tierModalTitle">Add a ticket tier</h3>
+          <button type="button" data-action="click->contract-ticketing#closeTierModal" class="text-white/80 hover:text-white" aria-label="Close">
+            <%= icon("x-mark", class: "w-5 h-5") %>
+          </button>
+        </div>
+        <div class="p-6 space-y-5">
+          <div>
+            <label for="tier_modal_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
+            <input type="text" id="tier_modal_name" data-contract-ticketing-target="tierName" placeholder="e.g. General admission" class="<%= input_class %>">
+          </div>
+          <div>
+            <label for="tier_modal_price" class="block text-sm font-medium text-gray-700 mb-1.5">Price</label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">$</span>
+              <input type="number" id="tier_modal_price" step="0.01" min="0" data-contract-ticketing-target="tierPrice" placeholder="0.00"
+                     class="block w-full pl-8 pr-4 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+            </div>
+          </div>
+          <div>
+            <label for="tier_modal_seats" class="block text-sm font-medium text-gray-700 mb-1.5">Seats <span class="font-normal text-gray-500">(optional)</span></label>
+            <input type="number" id="tier_modal_seats" min="1" step="1" data-contract-ticketing-target="tierSeats" placeholder="No limit" class="<%= input_class %>">
+            <p class="text-xs text-gray-500 mt-1">How many of these each show can sell.</p>
+          </div>
+          <p data-contract-ticketing-target="tierError" class="hidden text-sm text-red-600"></p>
+          <div class="flex gap-3 pt-1">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button,
+                  classes: "flex-1", data: { action: "click->contract-ticketing#closeTierModal" } %>
+            <%= render "shared/button", text: "Add tier", variant: "primary", size: "medium", type: :button,
+                  classes: "flex-1", data: { action: "click->contract-ticketing#addTier", contract_ticketing_target: "tierModalSave" } %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%# Add a discount code %>
+  <div data-contract-ticketing-target="discountModal" data-action="keydown.enter->contract-ticketing#enterDiscount" class="hidden fixed inset-0 z-50">
+    <div class="fixed inset-0 bg-black/50" data-action="click->contract-ticketing#closeDiscountModal"></div>
+    <div class="fixed inset-0 flex items-center justify-center p-4">
+      <div class="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden">
+        <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600">
+          <h3 class="text-lg font-bold text-white">Add a discount code</h3>
+          <button type="button" data-action="click->contract-ticketing#closeDiscountModal" class="text-white/80 hover:text-white" aria-label="Close">
+            <%= icon("x-mark", class: "w-5 h-5") %>
+          </button>
+        </div>
+        <div class="p-6 space-y-5">
+          <div>
+            <label for="discount_modal_code" class="block text-sm font-medium text-gray-700 mb-1.5">Code</label>
+            <input type="text" id="discount_modal_code" data-contract-ticketing-target="discountCode" placeholder="e.g. FRIENDS" class="<%= input_class %>">
+          </div>
+          <div>
+            <label for="discount_modal_amount" class="block text-sm font-medium text-gray-700 mb-1.5">How much off?</label>
+            <div class="flex gap-2">
+              <input type="number" id="discount_modal_amount" step="0.01" min="0" data-contract-ticketing-target="discountAmount" placeholder="0"
+                     class="block flex-1 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+              <select data-contract-ticketing-target="discountType" aria-label="Dollars or percent off"
+                      class="w-28 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+                <%# Dollars off is how these codes are almost always written. %>
+                <option value="fixed">$ off</option>
+                <option value="percent">% off</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <span class="block text-sm font-medium text-gray-700 mb-1.5">Applies to</span>
+            <div class="flex gap-4">
+              <label class="flex items-center gap-2">
+                <input type="radio" name="discount_applies_to" value="all" checked
+                       data-action="change->contract-ticketing#onDiscountAppliesToChange"
+                       class="h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+                <span class="text-sm text-gray-900">All tickets</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <input type="radio" name="discount_applies_to" value="specific"
+                       data-action="change->contract-ticketing#onDiscountAppliesToChange"
+                       class="h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500">
+                <span class="text-sm text-gray-900">Certain tiers only</span>
+              </label>
+            </div>
+            <div data-contract-ticketing-target="discountTierWrapper" class="hidden mt-3 pl-1">
+              <div data-contract-ticketing-target="discountTiers"></div>
+            </div>
+          </div>
+          <p data-contract-ticketing-target="discountError" class="hidden text-sm text-red-600"></p>
+          <div class="flex gap-3 pt-1">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button,
+                  classes: "flex-1", data: { action: "click->contract-ticketing#closeDiscountModal" } %>
+            <%= render "shared/button", text: "Add code", variant: "primary", size: "medium", type: :button,
+                  classes: "flex-1", data: { action: "click->contract-ticketing#addDiscount" } %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% end %>
+</div>

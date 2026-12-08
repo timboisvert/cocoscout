@@ -1,0 +1,57 @@
+<%# One contract in the list (my/contracts/_list): its show's poster, what
+    it's called and who it's with, when it runs, the deal in a line, and
+    its money on the right. Every row is one height (Tim, 2026-10-17), and
+    the whole row opens the contract's page.
+    Locals: contract, path, payee (true when it pays this viewer),
+    lines (ContractorPaymentLines). %>
+<%
+  name = ContractsPage.title_for(contract)
+  needs_signature = payee && contract.signing_out_for_signature?
+  due_now = payee && contract.contract_payments.any? { |payment| payment.collectable_online? && payment.due_date <= Date.current }
+  badge = if needs_signature then [ "Awaiting your signature", "bg-amber-100 text-amber-700" ]
+  elsif due_now then [ "Payment due", "bg-amber-100 text-amber-700" ]
+  elsif contract.status_completed? then [ "Completed", "bg-blue-100 text-blue-700" ]
+  elsif contract.status_cancelled? then [ "Cancelled", "bg-red-100 text-red-700" ]
+  elsif !contract.status_active? then [ contract.status.titleize, "bg-gray-100 text-gray-600" ]
+  end
+  span = if contract.contract_start_date && contract.contract_end_date
+    [ contract.contract_start_date, contract.contract_end_date ].uniq.map { |date| date.strftime("%b %-d, %Y") }.join(" to ")
+  end
+  # In the organization it lives in: the production that holds its dates.
+  connection = controller_path.start_with?("manage/") ? @connections[contract.id] : nil
+  held_in = connection&.connected? && connection.linked_organization_id == Current.organization&.id ? connection.linked_production : nil
+  third = lines.deal_words || contract.talent_booking_line
+  # The money on the right: what it has paid and what's ahead, or what they pay.
+  money = if payee && lines.paid_to.any?
+    ahead = lines.coming_unknown? ? "More after each show" : (lines.coming_total.positive? ? "#{number_to_currency(lines.coming_total)} to come" : nil)
+    [ "#{number_to_currency(lines.paid_total + lines.on_its_way_total)} paid", ahead ]
+  elsif payee && (lines.owed_now + lines.owed_later).positive?
+    [ "#{number_to_currency(lines.owed_now + lines.owed_later)} to pay", (lines.owed_now.positive? ? "#{number_to_currency(lines.owed_now)} due now" : nil) ]
+  end
+%>
+<%= link_to path, class: "flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors", data: { contract_row: contract.id } do %>
+  <div class="flex-shrink-0">
+    <% if contract.production %>
+      <%= render "shared/production_image", production: contract.production, width: "w-12", fallback_aspect: "poster" %>
+    <% else %>
+      <div class="w-12 aspect-[3/4] rounded bg-pink-100 flex items-center justify-center">
+        <span class="text-base font-bold text-pink-600"><%= Monogram.letters(name) %></span>
+      </div>
+    <% end %>
+  </div>
+  <div class="min-w-0 flex-1">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-sm font-semibold text-gray-900 truncate"><%= name %></span>
+      <% if badge %><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold flex-shrink-0 <%= badge.last %>"><%= badge.first %></span><% end %>
+    </div>
+    <div class="text-xs text-gray-900 truncate mt-0.5">With <%= contract.organization.name %><% if span %> · <%= span %><% end %><% if held_in %> · <span data-row-production>Its dates are in your production <%= held_in.name %></span><% end %></div>
+    <div class="text-xs text-gray-500 truncate mt-0.5"><%= third.presence || "No payment terms on this contract" %></div>
+  </div>
+  <% if money %>
+    <div class="hidden sm:block text-right flex-shrink-0">
+      <div class="text-sm font-semibold text-gray-900 tabular-nums"><%= money.first %></div>
+      <div class="text-xs text-gray-500 tabular-nums"><%= money.last.presence || raw("&nbsp;") %></div>
+    </div>
+  <% end %>
+  <%= icon("chevron-right", class: "w-4 h-4 text-gray-400 flex-shrink-0") %>
+<% end %>

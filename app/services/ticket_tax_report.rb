@@ -37,10 +37,25 @@ class TicketTaxReport
   end
 
   def rows
-    @rows ||= sums.map do |(name, rate, jurisdiction), sum|
-      Row.new(name: name, rate_bps: rate, jurisdiction: jurisdiction, gross_cents: sum[:gross], exempt_cents: sum[:exempt],
-              taxable_cents: sum[:gross] - sum[:exempt], collected_cents: sum[:collected], refunded_cents: sum[:refunded])
-    end.sort_by { |row| [ row.name, row.rate_bps, row.jurisdiction.to_s ] }
+    @rows ||= sums.map { |(name, rate, jurisdiction), sum| row_for(name, rate, jurisdiction, sum) }
+                  .sort_by { |row| [ row.name, row.rate_bps, row.jurisdiction.to_s ] }
+  end
+
+  # The same rows, a month at a time: { first of the month => [Row] }, for a
+  # year or a run of returns read in one pass (SalesTaxReturns). The month is
+  # the sale's or the show's, by the basis.
+  def rows_by_month
+    @rows_by_month ||= monthly_sums.each_with_object({}) do |((month, name, rate, jurisdiction), sum), months|
+      (months[month] ||= []) << row_for(name, rate, jurisdiction, sum)
+    end.transform_values { |list| list.sort_by { |row| [ row.name, row.rate_bps, row.jurisdiction.to_s ] } }
+  end
+
+  # The tax collected in cash at the door, by tax name and month:
+  # { [first of the month, name] => cents }.
+  def cash_tax_cents_by_month
+    @cash_tax_cents_by_month ||= monthly_sums.each_with_object(Hash.new(0)) do |((month, name, _rate, _jurisdiction), sum), cash|
+      cash[[ month, name ]] += sum[:cash]
+    end
   end
 
   def total_net_cents
@@ -69,12 +84,24 @@ class TicketTaxReport
 
   private
 
+  def row_for(name, rate, jurisdiction, sum)
+    Row.new(name: name, rate_bps: rate, jurisdiction: jurisdiction, gross_cents: sum[:gross], exempt_cents: sum[:exempt],
+            taxable_cents: sum[:gross] - sum[:exempt], collected_cents: sum[:collected], refunded_cents: sum[:refunded])
+  end
+
   # { [name, rate_bps, jurisdiction] => { gross:, exempt:, collected:, refunded:, cash: } }
+  def sums
+    @sums ||= add_up(by_month: false)
+  end
+
+  # { [first of the month, name, rate_bps, jurisdiction] => the same sums }
+  def monthly_sums
+    @monthly_sums ||= add_up(by_month: true)
+  end
+
   # A refund's lines (reversal_of_id) carry negative amounts: they come off
   # gross and exempt, and their tax is what was given back.
-  def sums
-    return @sums if @sums
-
+  def add_up(by_month:)
     date_column = basis == "event" ? :event_date : :sale_date
     base = TaxLine.where(organization_id: @organization.id, remitter: "organization").where(date_column => from..to)
     scopes = []
@@ -90,18 +117,22 @@ class TicketTaxReport
                       .joins("JOIN course_registrations ON course_registrations.id = tax_lines.taxable_id")
                       .where(course_registrations: { status: %w[confirmed refunded] }), false ]
     end
-    @sums = Hash.new { |hash, key| hash[key] = { gross: 0, exempt: 0, collected: 0, refunded: 0, cash: 0 } }
+    month = "date_trunc('month', tax_lines.#{date_column})::date"
+    groups = [ "tax_lines.name", "tax_lines.rate_bps", "tax_lines.jurisdiction" ]
+    groups.unshift(month) if by_month
+    found = Hash.new { |hash, key| hash[key] = { gross: 0, exempt: 0, collected: 0, refunded: 0, cash: 0 } }
     scopes.each do |scope, has_orders|
       cash = has_orders ? "COALESCE(SUM(tax_lines.tax_cents) FILTER (WHERE ticket_orders.money_path = 'cash'), 0)" : "0"
-      scope.group("tax_lines.name", "tax_lines.rate_bps", "tax_lines.jurisdiction").pluck(
-        Arel.sql("tax_lines.name"), Arel.sql("tax_lines.rate_bps"), Arel.sql("tax_lines.jurisdiction"),
+      scope.group(*groups).pluck(
+        *groups.map { |column| Arel.sql(column) },
         Arel.sql("COALESCE(SUM(tax_lines.base_cents), 0)"),
         Arel.sql("COALESCE(SUM(tax_lines.base_cents) FILTER (WHERE tax_lines.exempt), 0)"),
         Arel.sql("COALESCE(SUM(tax_lines.tax_cents) FILTER (WHERE tax_lines.reversal_of_id IS NULL), 0)"),
         Arel.sql("COALESCE(SUM(tax_lines.tax_cents) FILTER (WHERE tax_lines.reversal_of_id IS NOT NULL), 0)"),
         Arel.sql(cash)
-      ).each do |name, rate, jurisdiction, gross, exempt, collected, refunded, in_cash|
-        sum = @sums[[ name, rate, jurisdiction ]]
+      ).each do |*key, gross, exempt, collected, refunded, in_cash|
+        key[0] = key[0].to_date if by_month
+        sum = found[key]
         sum[:gross] += gross.to_i
         sum[:exempt] += exempt.to_i
         sum[:collected] += collected.to_i
@@ -109,6 +140,6 @@ class TicketTaxReport
         sum[:cash] += in_cash.to_i
       end
     end
-    @sums
+    found
   end
 end

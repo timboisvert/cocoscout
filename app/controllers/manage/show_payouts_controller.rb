@@ -3,18 +3,7 @@
 module Manage
   class ShowPayoutsController < Manage::ManageController
     before_action :set_production
-    before_action :set_show_payout, only: [
-      :show, :update,
-      :calculate, :mark_paid, :reopen, :add_to_payout_run, :remove_from_run,
-      :save_override, :clear_override,
-      :apply_choice, :use_default,
-      :mark_line_item_paid, :unmark_line_item_paid,
-      :mark_all_offline, :send_payment_reminders,
-      :close_as_non_paying,
-      :add_line_item, :remove_line_item, :add_missing_cast,
-      :issue_advances, :reset_calculation,
-      :promote_guest
-    ]
+    before_action :set_show_payout, only: [ :show, :update, :calculate, :reopen, :add_to_payout_run, :remove_from_run, :save_override, :clear_override, :apply_choice, :use_default, :mark_line_item_paid, :unmark_line_item_paid, :remove_payout, :restore_payout, :mark_all_offline, :send_payment_reminders, :close_as_non_paying, :add_line_item, :remove_line_item, :add_missing_cast, :issue_advances, :reset_calculation, :promote_guest ]
 
     def show
       @is_third_party = @production.third_party?
@@ -100,11 +89,17 @@ module Manage
         @show_payout.update!(act_counts: submitted_act_counts)
       end
 
-      # Calculate payouts
+      # Calculate payouts. A line that's paid, or on a run that's been
+      # submitted (the standing "Waiting on bank info" run too), stands as it
+      # is; a changed amount becomes a correction line beside it, the way
+      # Settle up recalculates (SettlementPayer). Rebuilding those lines
+      # dropped their paid marks and took waiting payees off their run (Tim,
+      # 2026-11-30: a show from August read as $51 to pay again).
       result = PayoutCalculator.calculate(
         show: @show,
         rules: rules,
-        act_counts: @show_payout.act_counts
+        act_counts: @show_payout.act_counts,
+        keep: kept_payout_lines(@show_payout)
       )
 
       if result[:success]
@@ -202,15 +197,6 @@ module Manage
 
       redirect_to manage_money_show_payout_path(@show),
                   notice: "Calculation reset. You can now issue advances or recalculate when ready."
-    end
-    def mark_paid
-      if @show_payout.mark_paid!
-        redirect_to manage_money_show_payout_path(@show),
-                    notice: "Payout marked as paid."
-      else
-        redirect_to manage_money_show_payout_path(@show),
-                    alert: "Could not mark as paid."
-      end
     end
 
     # This event's customization, posted from the Customize modal: either one
@@ -366,6 +352,46 @@ module Manage
       line_item.unmark_as_already_paid!
       redirect_to back_to_path,
                   notice: "#{line_item.payee_name} no longer marked as paid."
+    end
+
+    # "Remove this payout" in a payee's ⋮ menu (Tim, 2026-11-30): the
+    # organization decides not to pay this person for this show. Their lines
+    # stay on the page as removed; a line on a payout run comes off it, and
+    # money a submitted run had set aside comes back as credit toward the
+    # next run. Paid lines are never touched.
+    def remove_payout
+      lines = @show_payout.line_items.where(id: params[:line_item_id].to_s.split(",").map(&:to_i))
+                          .includes(:payee, payout_contribution: %i[payout_batch payout_batch_item]).select(&:removable?)
+      if lines.empty? || lines.any? { |line| line.payout_contribution&.payout_batch_item&.paid? }
+        redirect_to back_to_path, alert: "This payout has been paid, so it can't be removed." and return
+      end
+
+      name = lines.first.payee_name
+      removed = lines.sum { |line| line.amount.to_d }
+      credit_cents = 0
+      ActiveRecord::Base.transaction do
+        lines.each do |line|
+          contribution = line.payout_contribution
+          line.remove!(Current.user)
+          credit_cents += PayoutRunRelease.release!(line, contribution, reason: "payout removed") if contribution
+        end
+      end
+
+      notice = "Removed #{name}'s payout of #{helpers.number_to_currency(removed)}."
+      notice += " #{helpers.number_to_currency(credit_cents / 100.0)} is now credit toward your next payout run." if credit_cents.positive?
+      redirect_to back_to_path, notice: notice
+    end
+
+    # "Put this payout back": owed again, at what it was.
+    def restore_payout
+      lines = @show_payout.line_items.where(id: params[:line_item_id].to_s.split(",").map(&:to_i)).select(&:removed?)
+      if lines.empty?
+        redirect_to back_to_path, alert: "This payout wasn't removed." and return
+      end
+
+      lines.each(&:restore!)
+      redirect_to back_to_path,
+                  notice: "#{lines.first.payee_name} is owed #{helpers.number_to_currency(lines.sum { |line| line.amount.to_d })} for this show again."
     end
 
     # The day's Settle up page records a line paid another way from its own
@@ -636,30 +662,10 @@ module Manage
       end
     end
 
-    # Pull a hand-paid line out of its payout run. Draft run: the contribution
-    # just goes away (no money moved). Funded run: the item shrinks (or drops),
-    # and the freed, already-funded money becomes a PayoutFundingCredit that
-    # reduces the org's next funding debit — no refunds, no fees. A paid item
-    # is never touched: that money already went out.
+    # Pull a hand-paid line out of its payout run (PayoutRunRelease): on a
+    # funded run the freed money becomes credit toward the next run.
     def release_from_run!(line_item, contribution)
-      item = contribution.payout_batch_item
-      batch = contribution.payout_batch
-      return if item.nil? || item.paid?
-
-      funded = batch.funding_status.present? && batch.status != "draft"
-      before_cents = item.amount_cents
-      contribution.destroy! # resettles the item (shrinks/drops) and re-totals the batch
-      after_cents = PayoutBatchItem.find_by(id: item.id)&.amount_cents.to_i
-      freed = before_cents - after_cents
-
-      if funded && freed.positive?
-        PayoutFundingCredit.create!(
-          organization: batch.organization, amount_cents: freed, source: line_item,
-          note: "#{line_item.payee_name} released from payout run ##{batch.id} — paid another way"
-        )
-      end
-      # A partially-paid run whose last waiting item was just released is done.
-      PayoutBatchService.finalize_status!(batch.reload) if batch.reload.status == "partially_paid"
+      PayoutRunRelease.release!(line_item, contribution, reason: "paid another way")
     end
 
     # A contract show whose money is a set of logged contract payments. Show what
@@ -821,12 +827,19 @@ module Manage
       if rules.dig("distribution", "method").to_s == "per_act" && show.act_based?
         payout.update!(act_counts: show.lineup_act_counts)
       end
-      result = payout.keeping_pay_choices { PayoutCalculator.calculate(show: show, rules: rules, act_counts: payout.act_counts) }
+      result = payout.keeping_pay_choices do
+        PayoutCalculator.calculate(show: show, rules: rules, act_counts: payout.act_counts, keep: kept_payout_lines(payout))
+      end
       if result[:success]
         "Payouts recalculated: #{helpers.number_to_currency(result[:total])} total."
       else
         "The payouts couldn't be recalculated (#{result[:error]}) — recalculate when you're ready."
       end
+    end
+
+    # The lines a recalculation leaves alone: paid, or on a submitted run.
+    def kept_payout_lines(payout)
+      payout.line_items.includes(payout_contribution: :payout_batch).select(&:paid_or_submitted?)
     end
 
     # A notice with the recalculation's outcome added, when there was one.
@@ -836,25 +849,6 @@ module Manage
 
     def show_date
       @show.date_and_time&.to_date || Date.current
-    end
-
-    # Convert indexed hash params (from dynamic form) to arrays of hashes
-    # e.g., { "0" => { "description" => "X", "amount" => "10" }, "1" => ... }
-    # becomes [{ "description" => "X", "amount" => 10.0 }, ...]
-    def convert_line_items_to_arrays(attrs)
-      %w[other_revenue_details expense_details].each do |field|
-        if attrs[field].is_a?(Hash) || attrs[field].is_a?(ActionController::Parameters)
-          items = attrs[field].values.map do |item|
-            next if item["description"].blank? && item["amount"].blank?
-            { "description" => item["description"].to_s, "amount" => item["amount"].to_f }
-          end.compact
-          attrs[field] = items.presence
-        elsif attrs[field].blank?
-          # Keep nil/empty as is - don't overwrite with empty array
-          attrs.delete(field)
-        end
-      end
-      attrs
     end
   end
 end

@@ -44,13 +44,6 @@
     end
     waiting << { key: "roles", text: "Add staffing roles to begin", action: { path: manage_staffing_house_roles_path } } if @house_role_count.zero?
 
-    # Regulars who match this week and can still be assigned: one line, and
-    # only while there are some. The ones already scheduled don't count (it
-    # used to say 3 when all three were on the schedule; Tim, 2026-11-09).
-    regulars_open = @regulars_enabled ? @regulars_matches.count(&:selectable?) : 0
-    if regulars_open.positive?
-      waiting << { key: "regulars", text: "#{pluralize(regulars_open, 'regular')} can be scheduled", action: { modal: "regulars-apply-modal" } }
-    end
     # A published week with nothing new to send can be sent again.
     if @shifts_by_day.any? && @week_finalized && @comms[:update].none?
       waiting << { key: "published", text: "Published", detail: "resend notifications", action: { modal: "confirm-resend-all" } }

@@ -46,8 +46,8 @@ class Organization < ApplicationRecord
   has_many :organization_staff_members, dependent: :destroy
   has_many :shifts, dependent: :destroy
   has_many :show_changes, dependent: :delete_all
+  has_many :date_changes, dependent: :delete_all
   has_many :staffing_finalizations, dependent: :destroy
-  has_many :scheduling_rules, dependent: :destroy
   has_many :staff_schedule_removals, dependent: :destroy
   has_many :staff_agreement_templates, dependent: :destroy
   # Taxes: the org's payer details (for 1099s) and the W-9s its staff gave it.
@@ -71,6 +71,10 @@ class Organization < ApplicationRecord
   has_many :journal_entries, dependent: :delete_all
   has_many :money_records, dependent: :destroy
   has_many :integrations, dependent: :destroy
+  # The API (plan: ~/.claude/plans/cocoscout-api.md).
+  has_many :api_keys, dependent: :destroy
+  has_many :webhook_endpoints, dependent: :destroy
+  has_many :website_forms, dependent: :destroy
   has_many :bills, dependent: :destroy
   # The invoices it wrote to anyone. A contract payment's invoice is a row in
   # the same table (Invoice, kind "contract") that reads everything from its
@@ -93,7 +97,12 @@ class Organization < ApplicationRecord
   # Mailing lists (V1.1): followers, their lists and segments, and emails to them.
   has_many :follower_emails, dependent: :destroy
   has_many :segments, dependent: :destroy
-  has_many :mailing_lists, dependent: :destroy
+  # Its own lists. A contractor's box at its checkout (MailingList#contractor)
+  # is not one of them (Tim, 2026-12-07: "It's not really our list, it's
+  # their list"): the people who tick it follow the contractor.
+  has_many :mailing_lists, -> { where(contractor_id: nil) }, dependent: :destroy
+  # The boxes its checkout offers for the contractors whose tickets it sells.
+  has_many :contractor_boxes, -> { where.not(contractor_id: nil) }, class_name: "MailingList", dependent: :destroy
   has_many :followers, dependent: :destroy
   has_many :balance_withdrawals, dependent: :delete_all
   has_many :balance_top_ups, dependent: :delete_all
@@ -115,10 +124,14 @@ class Organization < ApplicationRecord
   has_many :tax_rules, dependent: :delete_all
   has_many :tax_rates, dependent: :delete_all
   has_many :sales_tax_remittances, dependent: :delete_all
+  has_many :sales_tax_schedules, dependent: :delete_all
   has_and_belongs_to_many :people
   has_and_belongs_to_many :groups
 
   has_one_attached :logo
+  # A wide picture across the top of every newsletter, in place of the logo
+  # (Newsletters settings, Email look).
+  has_one_attached :email_banner
 
   # Talent pool mode determines how talent pools are organized
   # per_production: Each production has its own talent pool (can share between specific productions)
@@ -140,7 +153,10 @@ class Organization < ApplicationRecord
   # Modules that require the Pro tier. Everything else (Shows,
   # Casting, Auditions, Availability, basic Sign-ups, Messages, Contacts,
   # Documents, and Courses) is included on the Producer plan.
-  PAID_FEATURES = %i[money contracts staffing casting_table reports agreements ticketing services mailing_lists].freeze
+  # Newsletters (:mailing_lists) left this list with its step 3 (Tim,
+  # 2026-12-06): the section is on every plan, and the plan changes only
+  # what an email costs (FollowerEmailAllowance).
+  PAID_FEATURES = %i[money contracts staffing casting_table reports agreements ticketing services].freeze
 
   # Producer plan may schedule at most this many (non-canceled) shows/events per
   # calendar month, counting every event type including rehearsals.
@@ -302,10 +318,18 @@ class Organization < ApplicationRecord
 
   before_create :generate_invite_token
   # CocoScout's superadmins hear about every new organization (SuperadminNotices).
-  after_create_commit { SuperadminNotices.organization_created(self) }
+  # An organization made for a contractor (ContractLanding) arrives quietly:
+  # nobody chose to start it, so nobody is told it started.
+  after_create_commit { SuperadminNotices.organization_created(self) unless made_for_contractor? }
   # Someone who now runs an organization can connect the contracts they're
   # the contractor on to it: they're notified once (ContractConnections.offer!).
-  after_create_commit :offer_owner_their_contracts
+  after_create_commit :offer_owner_their_contracts, unless: :made_for_contractor?
+  # Every organization starts with the same few segments (SegmentStarters).
+  after_create_commit { SegmentStarters.ensure!(self) }
+
+  # Made by CocoScout for a contractor who ran no organization, so their
+  # contract had one to live in (ContractLanding).
+  def made_for_contractor? = made_for_contractor_at.present?
 
   def offer_owner_their_contracts
     ContractConnections.offer_all_for(owner)
@@ -352,20 +376,16 @@ class Organization < ApplicationRecord
     user&.superadmin? || manageable_by?(user)
   end
 
-  # ---- Mailing lists: the email look ---------------------------------------
+  # ---- Newsletters: the email look ------------------------------------------
 
-  EMAIL_ACCENTS = { "pink" => "#ec4899", "garnet" => "#7f1d1d", "navy" => "#1e3a8a", "black" => "#111827", "green" => "#047857" }.freeze
+  # The look of its emails to followers, where replies go, and its mailing
+  # address (EmailLook). The constants stay reachable as
+  # Organization::EMAIL_ACCENTS and the rest.
+  include EmailLook
 
-  # Buttons and the line under the logo in emails to followers.
-  def email_accent
-    email_accent_color.presence_in(EMAIL_ACCENTS.values) || EMAIL_ACCENTS["pink"]
-  end
-
-  # The postal address every marketing email carries (CAN-SPAM): the one
-  # set for emails, else the one on invoices.
-  def email_postal_address
-    email_mailing_address.presence || invoice_details_with_defaults["address"].to_s.split(/\r?\n/).map(&:strip).compact_blank.join(", ").presence
-  end
+  # Its own templates (Newsletters, Templates). The starters that come with
+  # CocoScout are NewsletterStarters.
+  has_many :newsletter_templates, dependent: :destroy
 
   # ---- Subscription / entitlements ------------------------------------------
 
@@ -442,6 +462,13 @@ class Organization < ApplicationRecord
       subscription_status.in?(%w[active trialing past_due]) || (subscription_canceled_at.present? && subscription_canceled_at >= first)
   end
 
+  # Ticketing is enabled: the organization has it and its box office is on.
+  # What a contract goes by when it offers "On CocoScout" (Tim, 2026-11-30:
+  # a contract never switches the box office on by itself).
+  def ticketing_enabled?
+    feature_available?(:ticketing) && ticketing_profile&.enabled? == true
+  end
+
   # Whether a given feature (symbol from PAID_FEATURES, or any free feature) is
   # available to this org. Free features and courses are always available.
   def feature_available?(feature)
@@ -451,10 +478,14 @@ class Organization < ApplicationRecord
   end
 
   # Non-canceled shows/events for the calendar month containing +date+.
+  # A date that follows another organization's contract isn't one of them:
+  # that organization scheduled it, and the Producer plan's allowance is for
+  # what this organization schedules itself (Dan Feltey's ten contract dates
+  # in January left him nothing of his own until June; audit, 2026-12-04).
   def events_in_month(date = Time.current)
     Show.where(production: productions)
         .where(date_and_time: date.beginning_of_month..date.end_of_month)
-        .where(canceled: false)
+        .where(canceled: false, linked_show_id: nil)
   end
 
   # True when a free org has already used its monthly event allowance for the
@@ -484,8 +515,29 @@ class Organization < ApplicationRecord
 
   # Active, schedulable productions that count toward the Producer plan limit
   # (courses and archived productions are excluded).
+  # A production that came from another organization's contract doesn't
+  # count (Tim, 2026-11-30): the one production is for what the
+  # organization starts itself, as the contract's dates already arrive past
+  # the monthly limit.
   def productions_counting_toward_limit
     productions.active.schedulable
+               .where.not(id: ContractConnection.connected.where(linked_organization_id: id).select(:linked_production_id))
+  end
+
+  # The active productions here that came from another organization's
+  # contract, which the plan's limits leave out (Billing's From contracts
+  # box; Tim, 2026-12-06): how many hold a course's sessions
+  # (CoursesWithYou), how many are any other production, and how many
+  # organizations wrote those contracts.
+  def from_contracts_counts
+    rows = ContractConnection.connected.where(linked_organization_id: id)
+                             .where(linked_production_id: productions.active.select(:id))
+                             .pluck(:linked_production_id, :contract_id, :organization_id)
+    course_contracts = CourseOffering.where(contract_id: rows.map(&:second)).distinct.pluck(:contract_id).to_set
+    course_rows, production_rows = rows.partition { |_production_id, contract_id, _organization_id| course_contracts.include?(contract_id) }
+    production_ids = production_rows.map(&:first).uniq
+    { productions: production_ids.size, courses: (course_rows.map(&:first).uniq - production_ids).size,
+      organizations: rows.map(&:third).uniq.size }
   end
 
   # True when a Producer-plan org has reached its production allowance. Paid

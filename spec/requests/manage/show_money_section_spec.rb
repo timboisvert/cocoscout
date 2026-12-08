@@ -14,10 +14,11 @@ RSpec.describe "Show page money section", type: :request do
   context "when the org is on a paid (Pro) plan" do
     let!(:org) { create(:organization, :pro, owner: owner) }
 
-    it "shows a Money box with a Pro badge and links to financials, payouts, and advances" do
+    it "shows a Money box, with no Pro badge on Pro, and links to financials, payouts, and advances" do
       get manage_show_path(production, show)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(">Money<").and include(">Pro<")
+      expect(response.body).to include(">Money<")
+      expect(response.body).not_to include(">Pro<")
       expect(response.body).to include(manage_money_show_financials_path(show))
       expect(response.body).to include(manage_money_show_payout_path(show))
     end

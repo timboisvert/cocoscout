@@ -6,7 +6,9 @@ module Manage
     # bonus / reimbursement / tips) per staff member; submitting builds a
     # PayoutBatch and pays everyone with a connected bank through Stripe Connect.
     class PayController < Manage::ManageController
-      before_action :ensure_org_owner_or_manager
+      # Paying people stays the owner's and managers': a Staffing role is
+      # hours and schedules (OrganizationAccess).
+      before_action :ensure_owner_or_manager_only
 
       def new
         all_members = payable_staff
@@ -82,7 +84,7 @@ module Manage
 
       # Server-side draft autosave of the whole pay form (opaque JSON blob).
       def save_draft
-        PayDraft.write(Current.organization, params[:draft].to_s)
+        PayDraft.write(Current.organization, params[:draft].to_s, rendered_at: params[:rendered].presence)
         head :no_content
       end
 
@@ -93,7 +95,7 @@ module Manage
       def create
         lines = parse_lines
         if lines.empty?
-          redirect_to manage_staffing_pay_path, alert: "Enter hours or an amount for at least one person." and return
+          redirect_to manage_staffing_pay_path, alert: [ "Enter hours or an amount for at least one person.", tips_left_off_sentence ].compact.join(" ") and return
         end
 
         # The pay date is the day the manager plans to fund & pay — it can't be
@@ -109,15 +111,25 @@ module Manage
         )
 
         if result.added.zero?
-          redirect_to manage_staffing_pay_path, alert: "Nothing to add — enter hours or an amount for at least one person." and return
+          redirect_to manage_staffing_pay_path, alert: [ "Nothing to add — enter hours or an amount for at least one person.", tips_left_off_sentence ].compact.join(" ") and return
         end
 
         PayDraft.clear(Current.organization)
         redirect_to manage_payout_batch_path(result.batch),
-                    notice: "Added #{helpers.pluralize(result.added, 'payee')} to your payout run. Fund and pay it when you're ready."
+                    notice: [ "Added #{helpers.pluralize(result.added, 'payee')} to your payout run. Fund and pay it when you're ready.", tips_left_off_sentence ].compact.join(" ")
       end
 
       private
+
+      # Said when a posted line still carried tips days from Settle up that
+      # are no longer waiting (PulledTips took them off): nobody is paid a
+      # day's tips twice, and the manager is told the total changed.
+      def tips_left_off_sentence
+        return if @tips_left_off.blank?
+
+        days = @tips_left_off.map(&:date).uniq.sort.map { |date| date.strftime("%b %-d") }
+        "Tips for #{days.to_sentence} were left off: they are already on a payout run, or that day is open again in Settle up."
+      end
 
       # All members, active AND inactive — the grid shows active/non-excluded by
       # default and keeps the rest revealable for one-off payments.
@@ -132,6 +144,9 @@ module Manage
       # rows with something to pay.
       def parse_lines
         rows = params[:lines].is_a?(ActionController::Parameters) ? params[:lines].to_unsafe_h : {}
+        # Every tips day a real date, and no day pulled from Settle up whose
+        # share is no longer waiting: it is already on a run (PulledTips).
+        rows, @tips_left_off = PulledTips.clean(rows, Current.organization)
         # Not scoped to active: inactive/excluded members can be revealed on the
         # grid for one-off payments, and their rows must survive the submit.
         members = Current.organization.organization_staff_members.where(id: rows.keys).index_by(&:id)

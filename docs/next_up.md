@@ -1,17 +1,9 @@
 # Next up
 
 The open items left from the October lists, gathered into one place on
-2026-11-20, when the spent docs were removed (each one is still in git history).
-The app roadmap stays in CLAUDE.md. Tick an item off by deleting it.
+2026-11-20 and gone through with Tim on 2026-11-22. The app roadmap stays in
+CLAUDE.md. Tick an item off by deleting it.
 
-## From the October running list
+- [ ] **Retire V1's `path-configuration.json` and `native_menu`** once no V1 installs remain. Check the versions in use in January (`mobile_app_analytics.md`).
 
-- [ ] **Contract people move.** The dry run found nothing on active contracts. Run the diagnostic block, then the move.
-- [ ] **Show time drift.** 55 shows started 11 to 60 minutes before their booking's event time (the list is in the 2026-10-19 chat). Decide which clock is right for each production, then run the fix block.
-- [ ] **Impersonate Dan Feltey and Andy Nash** and look at what they see on My → Payments, My Contracts, and Ticket Sales.
-- [ ] **Reports → Ticket Sales by Show:** count other sites too, as Attendance does.
-
-## From the V1.1 release checklist
-
-- [ ] **Add `/manage/*` to the universal links and app links** (production mode plan §8), so a manager's emailed link opens in the app.
-- [ ] **Retire V1's `path-configuration.json` and `native_menu`,** but only once no V1 installs remain (`mobile_app_analytics.md` shows the versions in use).
+Done or dropped on 2026-11-22: the contract people move (its dry run found nobody to move), Ticket Sales by Show counting other sites (it already does), impersonating Dan Feltey and Andy Nash (dropped), and the show time drift (none left out of step on 2026-11-22). The `/manage` app links went into 1.4 the same day, with the new app builds the sign-in work needs; V1's page rules changed once so V1 shows Manage in its own web view.

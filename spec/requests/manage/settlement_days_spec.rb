@@ -467,7 +467,7 @@ RSpec.describe "Manage::SettlementDays with a register", type: :request do
     # bartender's tips to house staff and the booth tech (Tim, 2026-11-11).
     expect(SettleUp.day(org, date).tips.hand_rows.map { |row| row[:cents] }).to eq([ 0 ])
     patch manage_check_register_money_settle_up_day_path(date.iso8601), params: { checked: "1" }
-    expect(flash[:alert]).to include("Say who gets the tips first")
+    expect(flash[:alert]).to include("choose who gets the tips. You can do that under Change the split.")
     expect(SettlementDay.find_by(organization: org, date: date)&.tip_shares.to_a).to be_blank
 
     patch manage_tips_money_settle_up_day_path(date.iso8601), params: { split: "even", checked: "1", shares: { bartender.id => { amount: "15.00", method: "payout" } } }
@@ -485,7 +485,7 @@ RSpec.describe "Manage::SettlementDays with a register", type: :request do
     expect(RegisterSalesTax.owed_total_cents(org)).to eq(1_000)
     expect(BooksReconciliation.check(org)).to be_empty
     get manage_ticket_taxes_path(period: date.strftime("%Y-%m"))
-    expect(response.body).to include("$10.00 collected at your register", "Lincoln Lodge")
+    expect(response.body).to include("Sales tax at your register", "Your register: Lincoln Lodge", "$10.00")
     expect(BooksTaxSummary.new(org, year: date.year).sales_tax[:register_cents]).to eq(1_000)
     expect(ChartOfAccounts.account(org, :tips_owed).natural_balance_cents).to eq(1_500)
     expect(ChartOfAccounts.account(org, :ticketing_fees).natural_balance_cents).to eq(330)
@@ -593,13 +593,26 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(response.body).to include(%(name="shares[#{miles.id}][from]" value="18:00"), %(name="shares[#{miles.id}][to]" value="22:00"))
     end
 
+    # Front of house also covering the bar is on the bar (Tim, 2026-11-21):
+    # a shift's extra roles count, in the one that shares the tips.
+    it "counts a shift that also covers bartender as on the bar" do
+      org.shifts.find_by!(starts_at: at(18), house_role: bartender).update!(starts_at: at(19))
+      org.shifts.find_by!(house_role: door).shift_additional_roles.create!(house_role: bartender)
+
+      get manage_money_settle_up_day_path(date.iso8601)
+      expect(response.body).not_to include("Nobody on the bar")
+      expect(response.body).to include(%(name="shares[#{pat.id}][amount]"))
+      patch manage_check_register_money_settle_up_day_path(date.iso8601), params: { checked: "1" }
+      expect(SettlementDay.find_by!(organization: org, date: date).register_checked_at).to be_present
+    end
+
     it "asks who gets a stretch with nobody on the bar, by stretch, and won't check the register until it's answered" do
       # Miles on from 7, not 6: nobody on the bar 6 to 7, $40 from 8 orders.
       org.shifts.find_by!(starts_at: at(18)).update!(starts_at: at(19))
       key = SquareSync.quarter_key(night.change(hour: 18))
 
       get manage_money_settle_up_day_path(date.iso8601)
-      expect(response.body).to include("Nobody on the bar 6 pm to 7 pm: $40.00 from 8 orders. Say who gets it under Change the split.")
+      expect(response.body).to include("Nobody on the bar 6 pm to 7 pm: $40.00 from 8 orders. Choose who gets it under Change the split.")
       expect(response.body).to include(%(name="unstaffed[#{key}]"), "The house keeps it", "Split between everyone listed")
       expect(response.body).not_to include("from the pool")
       # The tips are in the Square card, with one Looks right for both.
@@ -607,7 +620,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(response.body).to include("Tips <span class=\"text-xs text-gray-500\">who gets them, below</span>")
 
       patch manage_check_register_money_settle_up_day_path(date.iso8601), params: { checked: "1" }
-      expect(flash[:alert]).to include("Say who gets the tips rung up with nobody on the bar first")
+      expect(flash[:alert]).to include("choose who gets the tips that came in while nobody was on the bar")
       expect(SettlementDay.find_by(organization: org, date: date)&.register_checked_at).to be_nil
 
       # The house keeps it: the rows add up to $200, and settling books $40 as the house's.
@@ -731,9 +744,9 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(response.body).to include("3 people", "tips waiting from Settle up — $240.00 to pay through us", "Pull in tips")
       miles_share = record.tip_shares.find_by!(person: miles)
       member = org.organization_staff_members.find_by!(person: miles)
-      expect(response.body).to include(%(data-tips-waiting="#{ERB::Util.html_escape([ { id: miles_share.id, date: date.strftime("%b %-d"), amount: format("%.2f", miles_share.amount_cents / 100.0), method: "payout" } ].to_json)}"))
+      expect(response.body).to include(%(data-tips-waiting="#{ERB::Util.html_escape([ { id: miles_share.id, date: date.iso8601, amount: format("%.2f", miles_share.amount_cents / 100.0), method: "payout" } ].to_json)}"))
 
-      post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id => { tips: format("%.2f", miles_share.amount_cents / 100.0), tips_sheet: [ "#{date.strftime("%b %-d")}|#{format("%.2f", miles_share.amount_cents / 100.0)}" ], tip_share_ids: [ miles_share.id ] } } }
+      post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.id => { tips: format("%.2f", miles_share.amount_cents / 100.0), tips_sheet: [ "#{date.iso8601}|#{format("%.2f", miles_share.amount_cents / 100.0)}" ], tip_share_ids: [ miles_share.id ] } } }
       expect(response).to have_http_status(:redirect)
       expect(miles_share.reload.payout_contribution).to have_attributes(label: "Tips", amount_cents: miles_share.amount_cents)
       expect(miles_share.payout_contribution.payout_batch).to be_open
@@ -747,7 +760,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       earlier = SettlementDay.create!(organization: org, date: date - 1, status: "settled", settled_at: Time.current)
       line = miles_share.payout_contribution
       other_share = earlier.tip_shares.create!(person: miles, amount_cents: 1_500, method: "payout", source: "computed", payout_contribution: line)
-      line.update!(amount_cents: line.amount_cents + 1_500, worksheet: line.worksheet_entries + [ { "date" => other_share.day_label, "amount_cents" => 1_500 } ])
+      line.update!(amount_cents: line.amount_cents + 1_500, worksheet: line.worksheet_entries + [ { "date" => other_share.day_iso, "amount_cents" => 1_500 } ])
       line.payout_ledger_entries.update_all(amount_cents: line.amount_cents)
       line.payout_batch_item.settle_amount!
 
@@ -758,7 +771,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       expect(miles_share.reload.payout_contribution).to be_nil
       # Only this day's share came off: the other day's stays on the line, which is now just its amount.
       expect(other_share.reload.payout_contribution).to eq(line)
-      expect(line.reload).to have_attributes(amount_cents: 1_500, worksheet: [ { "date" => other_share.day_label, "amount_cents" => 1_500 } ])
+      expect(line.reload).to have_attributes(amount_cents: 1_500, worksheet: [ { "date" => other_share.day_iso, "amount_cents" => 1_500 } ])
       expect(line.payout_ledger_entries.pluck(:amount_cents)).to eq([ 1_500 ])
       expect(line.payout_batch_item.reload.amount_cents).to eq(1_500)
       expect(TipShare.waiting_for(org)).not_to include(miles_share)
@@ -801,8 +814,8 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
 
       # The week's pay goes on a run with both shares, and the run is submitted and paid.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: {
-        member.call(miles).id => { tips: "120.00", tips_sheet: [ "#{day_label}|120.00" ], tip_share_ids: [ miles_share.id ] },
-        member.call(camille).id => { tips: "120.00", tips_sheet: [ "#{day_label}|120.00" ], tip_share_ids: [ camille_share.id ] } } }
+        member.call(miles).id => { tips: "120.00", tips_sheet: [ "#{date.iso8601}|120.00" ], tip_share_ids: [ miles_share.id ] },
+        member.call(camille).id => { tips: "120.00", tips_sheet: [ "#{date.iso8601}|120.00" ], tip_share_ids: [ camille_share.id ] } } }
       first_run = PayoutBatch.current_open_draft(org)
       pay_out.call(first_run)
 
@@ -833,7 +846,7 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       get manage_staffing_pay_path
       body = CGI.unescapeHTML(response.body)
       expect(body).to include("tips waiting from Settle up — $40.00 to pay through us", "$40.00 in tips paid over on #{day_label} comes out of their next pay that covers it.",
-        %(data-comes-out-cents="4000"), { id: camille_share.id, date: day_label, amount: "40.00", method: "payout" }.to_json)
+        %(data-comes-out-cents="4000"), { id: camille_share.id, date: date.iso8601, amount: "40.00", method: "payout" }.to_json)
 
       # A pay too small to cover it is left whole.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: { member.call(miles).id => { bonus: "30.00" } } }
@@ -844,10 +857,10 @@ RSpec.describe "Manage::SettlementDays tips by the clock", type: :request do
       # The next one that covers it pays that much less, on a line of its own; Camille's difference rides her Tips line.
       post manage_create_staffing_pay_path, params: { payday: Date.current.iso8601, lines: {
         member.call(miles).id => { bonus: "100.00" },
-        member.call(camille).id => { tips: "40.00", tips_sheet: [ "#{day_label}|40.00" ], tip_share_ids: [ camille_share.id ] } } }
+        member.call(camille).id => { tips: "40.00", tips_sheet: [ "#{date.iso8601}|40.00" ], tip_share_ids: [ camille_share.id ] } } }
       expect(run.items.find_by(payee: miles).reload.amount_cents).to eq(3_000 + 10_000 - 4_000)
       expect(miles_share.reload.payout_contribution).to have_attributes(label: "Tips paid over", amount_cents: -4_000, category: "staffing",
-                                                                        worksheet: [ { "date" => day_label, "amount_cents" => -4_000 } ])
+                                                                        worksheet: [ { "date" => date.iso8601, "amount_cents" => -4_000 } ])
       expect(camille_share.reload.payout_contribution).to have_attributes(label: "Tips", amount_cents: 4_000)
       expect(TipShare.overpaid_for(org)).to be_empty
       get manage_money_settle_up_day_path(date.iso8601)
@@ -891,10 +904,10 @@ RSpec.describe "Manage::SettlementDays pays people", type: :request do
 
   it "asks how the production pays before the show can be confirmed, and remembers the answer for every show" do
     get manage_money_settle_up_day_path(date.iso8601)
-    expect(CGI.unescapeHTML(response.body)).to include("Pavlov has no payout calculation yet", "Say how it's paid", "Say how Pavlov pays its performers first")
+    expect(CGI.unescapeHTML(response.body)).to include("Pavlov has no payout calculation yet", "Choose how it's paid", "Choose how Pavlov pays its performers first")
 
     patch manage_check_show_money_settle_up_day_path(date.iso8601, show_id: show.id), params: { checked: "1" }
-    expect(flash[:alert]).to include("Say how Pavlov pays its performers first")
+    expect(flash[:alert]).to include("Choose how Pavlov pays its performers first")
     expect(show.reload.show_financials.data_confirmed).to be(false)
 
     patch manage_choose_calculation_money_settle_up_day_path(date.iso8601, show_id: show.id), params: { choice: "existing", payout_scheme_id: even_split.id, scope: "production" }
@@ -916,7 +929,7 @@ RSpec.describe "Manage::SettlementDays pays people", type: :request do
     other = create(:show, production: production, date_and_time: 1.day.ago.change(hour: 20))
     create(:show_financials, show: other, ticket_count: 10, ticket_revenue: 100.0, expenses: 0)
     get manage_money_settle_up_day_path(SettlementDay.day_for(org, other.date_and_time).iso8601)
-    expect(CGI.unescapeHTML(response.body)).to include("Pavlov asks which calculation each show uses", "Choose this show's calculation first")
+    expect(CGI.unescapeHTML(response.body)).to include("Pavlov picks a calculation for each show", "Choose this show's calculation first")
 
     patch manage_choose_calculation_money_settle_up_day_path(date.iso8601, show_id: show.id), params: { choice: "nobody" }
     expect(production.reload.pays_performers).to be(false)

@@ -47,9 +47,10 @@
                 <span class="font-medium text-pink-600 hover:text-pink-500">Upload a file</span>
                 <span class="pl-1">or drag and drop</span>
               </div>
-              <p class="mt-1 text-xs text-gray-500">PNG or JPG up to 10MB — portrait (3:4) looks best</p>
+              <% poster_spec = AssetSpec.for(Current.organization).find { |spec| spec.builtin == "poster" } %>
+              <p class="mt-1 text-xs text-gray-500"><%= poster_spec.description_line %> Up to <%= poster_spec.max_megabytes %> MB.</p>
             </div>
-            <input type="file" name="poster" accept="image/png,image/jpeg" id="poster-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            <input type="file" name="poster" accept="<%= poster_spec.content_types.join(',') %>" id="poster-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
           </label>
         </div>
       </div>

@@ -38,6 +38,32 @@ module NativeAppVersion
     user_agent.to_s.include?("CocoMenu/bar")
   end
 
+  # Builds with the app's own sign-in screens (sign-in plan phase 3) say
+  # "CocoAuth/1": they post to App::SignInController and show their own
+  # Welcome when signed out.
+  def native_sign_in?(user_agent)
+    user_agent.to_s.include?("CocoAuth/1")
+  end
+
+  # Builds whose door scanner beeps with the phone on silent and takes the
+  # door page's Sound switch say "CocoDoorSound/1" (Tim, 2026-11-27). Earlier
+  # installs beep only off silent and always, so the switch isn't offered
+  # there. Everywhere on the web the page makes the beep itself.
+  def door_sound?(user_agent)
+    nav(user_agent).nil? || user_agent.to_s.include?("CocoDoorSound/1")
+  end
+
+  # A page's Section row opens the phone's own menu in the app
+  # (bridge/sections_controller.js). iPhone builds before "CocoSections/2"
+  # could leave that menu's button behind in the web view, where it opened a
+  # contract's sections from Ticketing, Settle up and whatever came after
+  # (Tim, 2026-11-28), so they get the page's sheet, as a phone's browser
+  # does. Android never had the button: its page takes the tap.
+  def sections_menu?(user_agent)
+    ua = user_agent.to_s
+    nav(ua).nil? || ua.include?("Android") || ua.include?("CocoSections/2")
+  end
+
   # Production mode and the generation-2 menu: everywhere on the web, and in
   # app builds that draw it.
   def production_mode?(user_agent)

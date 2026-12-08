@@ -37,7 +37,7 @@
             <p class="text-sm text-amber-700 mt-3">They told us the IRS has put them on backup withholding. Talk to your accountant before paying them.</p>
           <% end %>
         <% elsif member.w9_status == :requested %>
-          <p class="text-sm text-gray-600 mt-0.5">Asked on <%= member.w9_requested_at.strftime("%B %-d, %Y") %>. We remind them weekly until they fill it in.</p>
+          <p class="text-sm text-gray-600 mt-0.5">Requested on <%= member.w9_requested_at.strftime("%B %-d, %Y") %>. We remind them weekly until they fill it in.</p>
         <% elsif member.w9_status == :exempt %>
           <p class="text-sm text-gray-600 mt-0.5">Marked as not needing a W-9.</p>
         <% elsif member.w9_status == :not_required %>
@@ -45,7 +45,7 @@
         <% elsif person.user.nil? %>
           <p class="text-sm text-gray-600 mt-0.5">They'll fill it in during onboarding, once they've set up their account.</p>
         <% else %>
-          <p class="text-sm text-gray-600 mt-0.5">Not asked yet.</p>
+          <p class="text-sm text-gray-600 mt-0.5">Not requested yet.</p>
         <% end %>
       </div>
       <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium flex-shrink-0 <%= pill[:classes] %>" title="<%= pill[:title] %>"><%= pill[:text] %></span>
@@ -63,12 +63,12 @@
         <% if member.needs_w9? && StaffW9Requester.requestable?(member) %>
           <% w9_preview = StaffW9Requester.preview(staff_member: member) %>
           <%= render "shared/button",
-                text: (member.w9_requested_at ? "Resend W-9 request" : "Ask for their W-9"),
+                text: (member.w9_requested_at ? "Resend W-9 request" : "Request their W-9"),
                 variant: "primary", size: "small", icon: "paper-airplane", type: :button,
                 data: {
                   action: "click->invite-preview#open",
                   "invite-path": manage_request_w9_staffing_tax_path(member, from: "staff"),
-                  "modal-title": "Ask for a W-9",
+                  "modal-title": "Request a W-9",
                   "to-name": person.name,
                   "to-email": w9_preview[:to_email],
                   "email-subject": w9_preview[:subject],
@@ -95,6 +95,12 @@
       <% end %>
     <% end %>
   </div>
+
+  <p class="text-sm text-gray-600">
+    1099s are created, sent, and filed in
+    <%= link_to "Money, under Taxes", manage_money_tax_1099s_path, class: "text-pink-600 hover:text-pink-700" %>,
+    with <%= member.display_name %>'s staff pay and show pay on one form.
+  </p>
 
   <%# Upload a W-9 the org already has — its own form, outside every other. %>
   <div id="<%= upload_cid %>" class="hidden fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm overflow-y-auto"

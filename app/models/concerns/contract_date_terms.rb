@@ -68,6 +68,16 @@ module ContractDateTerms
     booking["duration"].to_f.positive? ? booking["duration"].to_f : nil
   end
 
+  # The hours a date with an hourly rate is charged for: the event's own
+  # hours when it runs at its own time inside the booking, as signing bills
+  # them (SpaceRental#effective_duration_minutes), else the booking's.
+  def event_rate_hours(booking)
+    own = booking_show_times(booking)
+    return ((own[:ends_at] - own[:starts_at]) / 3600.0).round(2) if own&.dig(:ends_at)
+
+    booking_hours(booking)
+  end
+
   # What an hourly date costs: its own price for the whole date, or its hours
   # at its own rate or the deal's.
   def hourly_date_cost(event_type, terms, hours)
@@ -184,7 +194,77 @@ module ContractDateTerms
   # back) with each date's own fee on a per-event deal. A $0 date has no
   # payment; one upfront payment for every date adds the dates up.
   def billed_draft_payments
-    apply_date_terms_to_draft_payments(draft_payments)
+    apply_payment_plan_to_draft_payments(apply_date_terms_to_draft_payments(draft_payments))
+  end
+
+  # What the dates with their own rate will be charged (Tim, 2026-11-23: the
+  # review's Payments had "no mention of the fee for the rehearsals"). Those
+  # charges are billed from the shows when the contract is signed
+  # (#event_rate_service_lines, #bill_services!), so the draft's payments
+  # never had them. Shaped like draft payments, one per date, with the
+  # date's own price from Review the dates; a $0 date bills nothing, as at
+  # signing. "settlement" is "payout_deduction" when it comes out of what we
+  # pay them. The dates paid ahead in the deal's payments (ContractPaymentPlan)
+  # aren't charged on their own: #draft_prepaid_charges.
+  def draft_event_rate_charges
+    all_draft_event_rate_charges.reject { |c| c["settlement"] == ContractPaymentPlan::PREPAID }
+  end
+
+  # The rated dates' charges that are paid ahead, inside the plan's payments.
+  def draft_prepaid_charges
+    all_draft_event_rate_charges.select { |c| c["settlement"] == ContractPaymentPlan::PREPAID }
+  end
+
+  def all_draft_event_rate_charges
+    draft_bookings.filter_map do |booking|
+      event_type = booking["event_type"].presence || default_event_type
+      rate = event_rate_for_type(event_type)
+      next unless rate
+
+      starts_at = parse_term_time(booking["starts_at"])
+      next unless starts_at
+
+      terms = date_terms_for_booking(booking["starts_at"])
+      amount =
+        if rate["unit"] == "hourly"
+          hourly_date_cost(event_type, terms, event_rate_hours(booking))
+        else
+          (terms.key?("amount") ? terms["amount"] : rate["amount"]).to_f.round(2)
+        end
+      next unless amount.positive?
+
+      direction = rate["direction"].presence || "incoming"
+      deducted = direction == "incoming" && rate["settlement"] == "payout_deduction" && can_net_services_from_payout?
+      settlement = if rate_prepaid?(rate) then ContractPaymentPlan::PREPAID
+      elsif deducted then "payout_deduction"
+      else "direct"
+      end
+      { "description" => "#{EventTypes.labels[event_type] || event_type.to_s.titleize} — #{starts_at.strftime('%b %-d, %Y')}",
+        "amount" => amount, "due_date" => starts_at.to_date.iso8601, "direction" => direction,
+        "settlement" => settlement, "event_rate" => true }
+    end.sort_by { |c| c["due_date"] }
+  end
+
+  # One sentence per kind of rated date for the signed document, saying how
+  # its charges are paid: "Rehearsal charges ($1,100.00 in all) are taken out
+  # of the next payment to Abyssal Zone Collective." Drafts only: once signed,
+  # the charges are payment rows of their own.
+  def draft_event_rate_sentences
+    return [] unless status_draft?
+
+    draft_event_rate_charges.group_by { |c| [ c["description"].to_s.split(" — ").first, c["settlement"], c["direction"] ] }
+                            .map do |(name, settlement, direction), charges|
+      total = ActiveSupport::NumberHelper.number_to_currency(charges.sum { |c| c["amount"].to_f })
+      how =
+        if settlement == "payout_deduction"
+          "are taken out of the next payment to #{contractor_name}"
+        elsif direction == "outgoing"
+          "are paid to #{contractor_name} on the day of each #{name.downcase}"
+        else
+          "are due on the day of each #{name.downcase}"
+        end
+      "#{name} charges (#{total} in all) #{how}."
+    end
   end
 
   # own: { Date => that date's fee }, shares: { Date => our share }, from
@@ -208,7 +288,8 @@ module ContractDateTerms
     count ||= draft_bookings.size
     upfront = draft_payment_config["per_event_timing"] == "upfront"
     Array(payments).filter_map do |payment|
-      next payment if payment["extra"]
+      # A payment of the plan is a share of every date, never one date's fee.
+      next payment if payment["extra"] || payment["plan_part"]
 
       if upfront
         next payment unless payment["source"] == "Per event" && count.positive?

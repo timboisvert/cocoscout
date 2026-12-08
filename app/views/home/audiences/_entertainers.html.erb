@@ -1,0 +1,62 @@
+<%# Entertainers: one profile, and the week it is booked for across
+    every company. A made-up performer. %>
+<%
+  week = [
+    [ "Thu", "8:00", "The Friday Revue, rehearsal", "Velvet Room Cabaret", "Rehearsal" ],
+    [ "Fri", "8:00", "Late Show", "The Laugh Cellar", "Host · $75" ],
+    [ "Sat", "7:30", "Sketch Night", "Second Story Theater", "Cast · contract signed" ],
+    [ "Sun", "6:00", "Open mic sign-up opens", "Find a Mic", "Alert set" ]
+  ]
+%>
+<div class="grid gap-4 lg:grid-cols-2">
+  <figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Your profile</span><span>cocoscout.com/deemarlowe</span></figcaption>
+    <div class="p-6 flex flex-col gap-5">
+      <div class="flex items-center gap-4">
+        <div class="w-20 h-20 rounded-lg bg-pink-500 text-white flex items-center justify-center coustard-regular text-3xl shrink-0" aria-hidden="true">DM</div>
+        <div class="min-w-0">
+          <p class="coustard-regular text-2xl text-slate-900 leading-tight">Dee Marlowe</p>
+          <p class="text-slate-600">Comic and host · Chicago</p>
+        </div>
+      </div>
+      <ul class="flex flex-wrap gap-2">
+        <% [ "Stand-up", "Hosting", "Improv", "Singing" ].each do |skill| %>
+          <li class="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900"><%= skill %></li>
+        <% end %>
+      </ul>
+      <div class="rounded-xl bg-slate-900 text-white px-5 py-6 flex items-center gap-4">
+        <span class="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </span>
+        <span><span class="block font-semibold">Reel</span><span class="block text-sm text-slate-300">2:14</span></span>
+      </div>
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Credits</p>
+        <ul class="divide-y divide-slate-100 text-[15px] text-slate-900">
+          <% [ [ "Late Show, The Laugh Cellar", "Host" ], [ "City Fringe Festival", "Solo show" ], [ "The Friday Revue", "Featured act" ] ].each do |show, part| %>
+            <li class="py-2 flex justify-between gap-4"><span><%= show %></span><span class="text-slate-500 whitespace-nowrap"><%= part %></span></li>
+          <% end %>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Your week</span><span>Three companies</span></figcaption>
+    <ul class="divide-y divide-slate-100">
+      <% week.each do |day, time, what, where, status| %>
+        <li class="px-6 py-5 flex items-start gap-4">
+          <div class="w-14 shrink-0">
+            <p class="coustard-regular text-xl text-pink-500 leading-none"><%= day %></p>
+            <p class="mt-1 text-sm text-slate-500"><%= time %></p>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="font-bold text-slate-900"><%= what %></p>
+            <p class="text-[15px] text-slate-600"><%= where %></p>
+          </div>
+          <p class="text-sm font-semibold text-slate-700 text-right"><%= status %></p>
+        </li>
+      <% end %>
+    </ul>
+  </figure>
+</div>

@@ -1,0 +1,21 @@
+<%#
+  "Send a test", from the bar of the first two steps: to the manager by
+  default, to other addresses as well, always the draft as it is now.
+  Locals: email, step.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%= render "manage/mailing_lists/modal", id: "test-modal", title: "Send a test",
+      body: capture {
+        form_with(url: manage_follower_email_test_path(email), method: :post, id: "test-form", data: { turbo: false }) do
+          concat hidden_field_tag(:step, step, id: nil)
+          concat tag.label("Send it to", for: "test_addresses", class: "block text-sm font-medium text-gray-700 mb-1.5")
+          concat text_area_tag(:addresses, Current.user.email_address, id: "test_addresses", rows: 2, class: follower_input_class)
+          concat tag.p("Up to #{Manage::FollowerEmailsController::TEST_ADDRESSES} addresses, with a comma or a new line between them. It is the email as it is now, with a line saying it's a test. A test never uses email credits.", class: "text-xs text-gray-500 mt-1.5")
+          concat tag.label("A note for whoever reads it (optional)", for: "test_note", class: "block text-sm font-medium text-gray-700 mt-4 mb-1.5")
+          concat text_field_tag(:note, nil, id: "test_note", class: follower_input_class, placeholder: "Does the second paragraph read right?")
+        end
+      },
+      footer: capture {
+        concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+        concat render("shared/button", text: "Send the test", variant: "primary", size: "medium", type: :submit, form_id: "test-form")
+      } %>

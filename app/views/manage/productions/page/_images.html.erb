@@ -2,6 +2,9 @@
     image (16:9), each as the lists draw it, with the way to change them.
     Locals: page. %>
 <% production = page.production %>
+<%# A production whose dates follow a contract shows the shared set, which lives with the other organization's production. %>
+<% shared = page.followed_connections.first %>
+<% counted = shared&.contract&.production || production %>
 <section class="<%= ProductionPageHelper::CARD %>" data-production-images>
   <%= render "shared/section_heading", padding: "px-4 py-3", title_basis: "basis-24", title: "Images" do %>
     <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: edit_manage_production_path(production, anchor: "tab-1") %>
@@ -12,14 +15,14 @@
       <span class="text-xs text-gray-500">Poster</span>
     </div>
     <div class="flex flex-col gap-1">
-      <%= render "shared/wide_thumb", image: (production.wide_image.attached? ? production.safe_wide_image_variant(:small) : nil), name: production.name, width: "w-[142px]" %>
+      <%= render "shared/wide_thumb", image: production.shown_wide_image_variant(:small), name: production.name, width: "w-[142px]" %>
       <span class="text-xs text-gray-500">Wide image</span>
     </div>
   </div>
   <%# How much of the organization's list is here (AssetSpec; Tim, 2026-11-19). %>
-  <% counts = ProductionAssets.new(production).counts %>
+  <% counts = ProductionAssets.new(counted).counts %>
   <p class="px-4 pb-4 -mt-1 text-sm text-gray-600" data-production-asset-count>
-    <%= counts.done %> of <%= counts.total %> visual assets.
+    <%= counts.done %> of <%= counts.total %> visual assets<%= ", shared with #{shared.organization.name}" if shared %>.
     <%= counts.complete? ? "Everything required has been added." : "Still required: #{counts.missing_required.to_sentence(last_word_connector: ', and ', two_words_connector: ', and ')}." %>
   </p>
 </section>

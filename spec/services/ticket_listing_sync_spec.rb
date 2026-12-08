@@ -7,7 +7,9 @@ require "rails_helper"
 # codes, kept in step when the contract is amended without ever changing what
 # a buyer bought; or not on CocoScout, pointing where tickets are sold.
 RSpec.describe TicketListingSync do
-  let(:org) { create(:organization, :pro) }
+  # Ticketing is enabled (the box office is on): only then does a contract
+  # put its nights on CocoScout.
+  let(:org) { create(:organization, :pro).tap { |organization| TicketingProfile.for(organization).update!(enabled: true) } }
   let(:location) { create(:location, organization: org) }
   let(:nights) { [ 10.days.from_now.change(hour: 19, min: 30), 17.days.from_now.change(hour: 19, min: 30) ] }
   let(:rehearsal_at) { 8.days.from_now.change(hour: 18) }
@@ -93,10 +95,33 @@ RSpec.describe TicketListingSync do
     expect(ProductionTicketing.count).to eq(0)
   end
 
-  # Round 9 §3 (2026-10-06): "Put them on sale" means on sale when the contract takes effect.
-  it "puts the nights on sale right away when asked, opens the box office, and stamps the dates with the contract" do
+  # Tim, 2026-11-30: a contract never switches the box office on by itself.
+  # With ticketing not enabled its nights aren't set up on CocoScout at all.
+  it "leaves the box office closed, and sets nothing up, when ticketing isn't enabled" do
+    TicketingProfile.for(org).update!(enabled: false)
     contract = build_contract(cocoscout: "on_sale")
-    expect(TicketingProfile.for(org).enabled?).to be(false)
+    contract.activate!
+
+    expect(TicketingProfile.for(org).reload.enabled?).to be(false)
+    expect(ProductionTicketing.count).to eq(0)
+    expect(TicketListing.count).to eq(0)
+  end
+
+  # The organization doesn't require tickets to be entered: the contract says
+  # on CocoScout with none yet, and they're entered later in Ticketing.
+  it "marks the production as sold on CocoScout when the contract has no ticket tiers yet" do
+    contract = build_contract(cocoscout: "setup_only")
+    contract.update_draft_step(:ticketing, { "tiers" => [], "discounts" => [], "cocoscout" => "setup_only", "list_on_cocoscout" => true })
+    contract.activate!
+
+    expect(contract.production.reload.tickets_mode).to eq("cocoscout")
+    expect(ProductionTicketing.count).to eq(0)
+    expect(TicketListing.count).to eq(0)
+  end
+
+  # Round 9 §3 (2026-10-06): "Put them on sale" means on sale when the contract takes effect.
+  it "puts the nights on sale right away when asked, and stamps the dates with the contract" do
+    contract = build_contract(cocoscout: "on_sale")
     contract.activate!
 
     setup = setup_for(contract)
@@ -105,7 +130,6 @@ RSpec.describe TicketListingSync do
     expect(listings.map(&:status)).to eq(%w[on_sale on_sale])
     expect(listings.map(&:contract_id).uniq).to eq([ contract.id ])
     expect(listings.map(&:on_sale_at).uniq).to eq([ nil ]) # right away
-    expect(TicketingProfile.for(org).reload.enabled?).to be(true)
     expect(contract.production.reload.tickets_mode).to eq("cocoscout")
   end
 

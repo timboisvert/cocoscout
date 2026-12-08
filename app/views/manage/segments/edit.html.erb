@@ -1,0 +1,6 @@
+<% content_for :title, @segment.name.presence || "Segment" %>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "manage/segments/builder", segment: @segment, choices: @choices, following: @following, form_url: manage_segment_path(@segment), form_method: :patch,
+        title: @segment.name_was.presence || "Segment", cancel_path: manage_segment_path(@segment) %>
+</div>

@@ -1,0 +1,152 @@
+<%# Organization settings → Integrations → Connected tools and the API
+    (plan: ~/.claude/plans/cocoscout-api.md). Tools like Claude and ChatGPT
+    connect themselves through the MCP sign-in and are listed first; keys are
+    made here for each website or tool. Pro only: a free organization sees
+    what Pro adds. A new key is shown once, in the modal at the bottom. %>
+<%
+  pro = @organization.on_paid_plan?
+  row = "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
+  pill = ->(key) { key.write? ? "bg-pink-50 text-pink-700" : "bg-gray-100 text-gray-700" }
+  used = ->(key) { key.last_used_at ? "Used #{time_ago_in_words(key.last_used_at)} ago" : "Not used yet" }
+%>
+<section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+  <%= render "shared/section_heading", title: "Connected tools and the API",
+        intro: "Connect your website, your own tools, and tools like Claude and ChatGPT to #{@organization.name}." do %>
+    <% if pro %>
+      <div class="flex flex-wrap gap-2">
+        <%= render "shared/button", text: "Webhooks", variant: "secondary", size: "small", path: manage_organization_webhooks_path(@organization) %>
+        <%= render "shared/button", text: "Create a key", variant: "primary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "create-api-key" } %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if pro %>
+    <div class="px-6 py-5 space-y-6">
+      <div>
+        <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Claude, ChatGPT, and other tools that support MCP</div>
+        <% if @api_connections.any? %>
+          <div class="rounded-xl border border-gray-200 divide-y divide-gray-100">
+            <% @api_connections.each do |key| %>
+              <div class="<%= row %>">
+                <span class="inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-xs font-bold bg-gray-900 text-white">Mc</span>
+                <div class="min-w-0 flex-1 basis-40">
+                  <%= link_to key.name, manage_organization_api_key_path(@organization, key_id: key.id), class: "font-semibold text-gray-900 hover:text-pink-600" %>
+                  <div class="text-xs text-gray-500">Connected<%= " by #{key.created_by_user.person&.name || key.created_by_user.email_address}" if key.created_by_user %> on <%= key.created_at.strftime("%b %-d") %></div>
+                </div>
+                <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= pill.call(key) %>"><%= key.access_words %></span>
+                <span class="text-sm text-gray-500 sm:w-40 sm:text-right"><%= used.call(key) %></span>
+              </div>
+            <% end %>
+          </div>
+        <% else %>
+          <p class="text-sm text-gray-600">None connected. In Claude or ChatGPT, add a connector with <span class="font-mono text-gray-800">https://mcp.cocoscout.com</span> and sign in with your CocoScout account. <%= link_to "How to connect", developers_mcp_path, class: "text-pink-600 hover:text-pink-700 font-medium" %></p>
+        <% end %>
+      </div>
+
+      <div>
+        <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">API keys</div>
+        <% if @api_keys.any? %>
+          <div class="rounded-xl border border-gray-200 divide-y divide-gray-100">
+            <% @api_keys.each do |key| %>
+              <div class="<%= row %>">
+                <span class="inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-xs font-bold <%= key.test? ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600' %>">{ }</span>
+                <div class="min-w-0 flex-1 basis-40">
+                  <%= link_to key.name, manage_organization_api_key_path(@organization, key_id: key.id), class: "font-semibold text-gray-900 hover:text-pink-600" %>
+                  <% if key.test? %><span class="ml-1 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Test key</span><% end %>
+                  <div class="text-xs text-gray-500 font-mono truncate"><%= key.masked_token %><%= " · created by #{key.created_by_user.person&.name || key.created_by_user.email_address}" if key.created_by_user %></div>
+                </div>
+                <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= pill.call(key) %>"><%= key.access_words %></span>
+                <span class="text-sm text-gray-500 sm:w-40 sm:text-right"><%= used.call(key) %></span>
+              </div>
+            <% end %>
+          </div>
+        <% else %>
+          <p class="text-sm text-gray-600">No keys yet. Create one for each website or tool, so you can see what each did and revoke one without touching the others.</p>
+        <% end %>
+        <p class="text-xs text-gray-500 mt-2">
+          <%= link_to "API reference", developers_reference_path, class: "text-pink-600 hover:text-pink-700" %> ·
+          <%= link_to "Sell tickets on your website", developers_guide_path("sell-tickets-on-your-website"), class: "text-pink-600 hover:text-pink-700" %>
+          <% if @webhook_count.positive? %> · <%= pluralize(@webhook_count, "webhook") %> on<% end %>
+        </p>
+      </div>
+    </div>
+
+    <%# Create a key %>
+    <div id="create-api-key" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+         data-controller="modal" data-action="click->modal#closeOnBackdrop">
+      <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+        <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+          <h3 class="text-lg font-semibold text-white">Create a key</h3>
+          <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <%= form_with url: manage_organization_api_keys_path(@organization), scope: :api_key, method: :post, class: "px-6 py-5 space-y-4" do |f| %>
+          <div>
+            <%= f.label :name, "What it's for", class: "block text-sm font-medium text-gray-700 mb-1" %>
+            <%= f.text_field :name, required: true, maxlength: 80, placeholder: "Our website", class: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-pink-500" %>
+          </div>
+          <fieldset>
+            <legend class="block text-sm font-medium text-gray-700 mb-1">What it can do</legend>
+            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :access, "read", checked: true, class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read-only</span><span class="block text-gray-500">Look at shows, sales, orders, courses, and followers. Never change anything.</span></span></label>
+            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :access, "write", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Read and write</span><span class="block text-gray-500">Also sell tickets, issue comps, check people in, and add followers.</span></span></label>
+          </fieldset>
+          <fieldset>
+            <legend class="block text-sm font-medium text-gray-700 mb-1">Live or test</legend>
+            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :mode, "live", checked: true, class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Live</span><span class="block text-gray-500">Everything it does is real.</span></span></label>
+            <label class="flex items-start gap-2 py-1 text-sm"><%= f.radio_button :mode, "test", class: "mt-1 accent-pink-500" %><span><span class="font-medium text-gray-900">Test</span><span class="block text-gray-500">It reads your real shows, and anything it changes is undone right away. No emails go out.</span></span></label>
+          </fieldset>
+          <div class="flex justify-end gap-2 pt-2">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+            <%= render "shared/button", text: "Create key", variant: "primary", type: :submit %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <%# The new key, shown once. %>
+    <% if @new_api_key && flash[:new_api_token] %>
+      <div id="new-api-key" class="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+           data-controller="modal" data-action="click->modal#closeOnBackdrop">
+        <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+          <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+            <h3 class="text-lg font-semibold text-white">Your new key</h3>
+            <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="px-6 py-5 space-y-4 text-sm text-gray-700">
+            <p><span class="font-semibold text-gray-900"><%= @new_api_key.name %></span> can <%= @new_api_key.write? ? "read and write" : "read" %> <%= possessive(@organization.name) %> shows, tickets, courses, and followers<%= ", as a test key" if @new_api_key.test? %>.</p>
+            <div class="flex items-center gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2" data-controller="clipboard">
+              <input type="text" readonly value="<%= flash[:new_api_token] %>" data-clipboard-target="textField" aria-label="Your new key"
+                     class="min-w-0 flex-1 bg-transparent font-mono text-[13px] text-gray-900 border-0 p-0 focus:ring-0">
+              <%= render "shared/button", text: "Copy", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+            </div>
+            <p class="text-gray-600">Copy it now and keep it somewhere safe. CocoScout won't show it again. If it's lost, revoke it and create another.</p>
+          </div>
+          <div class="px-6 pb-5 flex justify-end">
+            <%= render "shared/button", text: "Done", variant: "primary", type: :button, data: { action: "click->modal#close" } %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  <% else %>
+    <div class="px-6 py-6 grid md:grid-cols-[1.4fr_1fr] gap-6 items-center">
+      <div>
+        <span class="inline-flex items-center rounded-full bg-pink-500 text-white text-xs font-bold px-2.5 py-1 mb-3">Pro</span>
+        <h3 class="text-lg font-semibold text-gray-900 mb-2">Connect <%= @organization.name %> to the rest of your tools.</h3>
+        <p class="text-sm text-gray-600 mb-4">With Pro, put a ticket card on your website, create API keys for your spreadsheets and your own tools, and use CocoScout from tools like Claude and ChatGPT. The API reference is open to everyone, so you can read it all first.</p>
+        <div class="flex flex-wrap gap-2">
+          <%= render "shared/button", text: "Go Pro", variant: "primary", size: "small", path: section_manage_organization_path(@organization, section: "billing") %>
+          <%= render "shared/button", text: "Read the API reference", variant: "secondary", size: "small", path: developers_reference_path %>
+        </div>
+      </div>
+      <ul class="rounded-xl bg-gray-50 border border-gray-200 p-4 text-sm space-y-2 text-gray-700">
+        <li>API keys for your website and tools</li>
+        <li>Webhooks when something sells</li>
+        <li>Claude, ChatGPT, and other tools that support MCP</li>
+      </ul>
+    </div>
+  <% end %>
+</section>

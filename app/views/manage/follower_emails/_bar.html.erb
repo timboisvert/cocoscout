@@ -1,0 +1,46 @@
+<%#
+  The bar across the top of the three steps of writing an email (the
+  redesign's pages 16, 18, and 20): the way back to Newsletters, the email's
+  name, the steps, whether it is saved, the preview, a test, and the way on.
+
+  Locals: email, step ("design", "to", or "review").
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  keys = Manage::FollowerEmailsController::STEPS
+  # A second send keeps its own audience, so it has no step to choose one.
+  keys = keys.reject { |key, _| key == "to" } if email.resend_of_id
+  index = keys.index { |key, _| key == step } || 0
+  path_to = ->(key) { manage_edit_follower_email_path(email, step: (key unless key == "design")) }
+  back = index.positive? ? keys[index - 1] : nil
+  ahead = keys[index + 1]
+%>
+<div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 border-b border-gray-200 pb-2.5 mb-4 <%= 'bg-white xl:mb-0 xl:px-5 xl:py-2.5' if step == 'design' %>" data-editor-bar>
+  <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 coustard-regular">
+    <%= link_to "Newsletters", manage_mailing_lists_path, class: "text-xl text-pink-600 underline hover:text-pink-700" %>
+    <span class="text-xl text-gray-400">/</span>
+    <span class="text-xl text-gray-900 truncate" data-email-editor-target="name" data-editor-name><%= email.subject.presence || "New email" %></span>
+  </div>
+  <div class="shrink-0">
+    <%= render "shared/wizard_steps", compact: true, current_index: index, steps: keys.map { |key, name| { name: name, path: path_to.(key) } } %>
+  </div>
+  <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:shrink-0 xl:justify-end">
+    <% if step == "design" %>
+      <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
+    <% elsif step == "to" %>
+      <span class="text-xs text-gray-500 mr-1" data-email-audience-target="status" aria-live="polite">Saved</span>
+    <% end %>
+    <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", type: :button,
+          data: { controller: "modal", action: "click->modal#open", modal_id: "preview-modal" } %>
+    <% unless step == "review" %>
+      <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
+            data: { controller: "modal", action: "#{'click->email-editor#saveNow ' if step == 'design'}click->modal#open", modal_id: "test-modal" } %>
+    <% end %>
+    <% if back %>
+      <%= render "shared/button", text: "Back", variant: "secondary", size: "small", path: path_to.(back.first), type: :link %>
+    <% end %>
+    <% if ahead %>
+      <%= render "shared/button", text: "Next: #{ahead.last}", variant: "primary", size: "small", path: path_to.(ahead.first), type: :link %>
+    <% end %>
+  </div>
+</div>

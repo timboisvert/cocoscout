@@ -4,7 +4,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%= render "shared/module_header", title: "Productions",
-        actions: current_user_is_global_manager? ? [ { icon: "calendar", text: "Add a Production", path: manage_productions_wizard_path } ] : [] %>
+        actions: module_change?(:productions) ? [ { icon: "calendar", text: "Add a Production", path: manage_productions_wizard_path } ] : [] %>
 
   <% archived_view = @status == "archived" %>
   <% status_param = archived_view ? "archived" : nil %>
@@ -40,6 +40,8 @@
       left, the production team's headshots on the right the way a casting row
       carries the cast, names on hover. A team-less production says so. %>
   <% type_words = { "in_house" => "First-party", "third_party" => "Contract", "course" => "Course" } %>
+  <%# A production whose dates follow a contract another organization wrote with this one. %>
+  <% followed = ContractConnection.connected.where(linked_production_id: @productions.map(&:id)).includes(:organization).group_by(&:linked_production_id) %>
   <% role_words = { "manager" => "production team manager", "viewer" => "production team viewer" } %>
   <div class="space-y-2">
     <% @productions.each do |production| %>
@@ -49,7 +51,11 @@
         contract_people = @contract_people_by_production[production.id] || []
         next_at = @next_show_by_production[production.id]
         details = []
-        details << type_words[production.production_type] if org_wide
+        if followed[production.id]
+          details << "Follows your contract with #{followed[production.id].map { |connection| connection.organization.name }.uniq.to_sentence}"
+        elsif org_wide
+          details << type_words[production.production_type]
+        end
         details << (next_at ? "Next date #{next_at.strftime('%b %-d')}" : "No upcoming dates")
         team_path = "#{edit_manage_production_path(production)}#tab-3"
       %>
@@ -141,6 +147,7 @@
     </div>
 <% else %>
     <%= render "shared/empty_state", icon: "calendar", title: "No productions yet", body: "A production is a show, a run, a festival, or a class with a cast and crew.",
-          actions: (current_user_is_global_manager? ? [ { text: "Create your first production", path: manage_productions_wizard_path } ] : []) %>
+          actions: (module_change?(:productions) ? [ { text: "Create your first production", path: manage_productions_wizard_path } ] : []) %>
 <% end %>
+<%= render "shared/own_production_way_in" %>
 </div>

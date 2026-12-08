@@ -4,8 +4,8 @@ module Manage
   # Visibility: who can see ticket sales without being a manager. On a
   # show's page it covers that date (or, by choice, every date of its
   # production); on a production's page it covers every date. The contractor
-  # whose contract includes the show sees it automatically, unless the
-  # contract says not; people from the production's team and cast can be
+  # whose contract includes the show always sees it (Tim, 2026-12-06: a
+  # contract can't switch that off); people from the production's team and cast can be
   # ticked; anyone on CocoScout can be found by search, or invited by email
   # when the search finds nobody. Revoking keeps the record, like door access.
   class TicketSalesViewersController < Manage::TicketingBaseController
@@ -57,14 +57,6 @@ module Manage
         accept_url: ticket_sales_invitation_url(token: viewer.invitation_token)
       }).send_template.deliver_later
       redirect_to path_for(:index), notice: "Invitation sent to #{email}."
-    end
-
-    # The contractor's automatic view, on or off for this contract.
-    def update_contract
-      contract = Current.organization.contracts.find(params[:contract_id])
-      contract.update!(shares_ticket_sales: params[:shares_ticket_sales] == "1")
-      who = contract.contractor&.person&.name || "The contractor"
-      redirect_to path_for(:index), notice: contract.shares_ticket_sales ? "#{who} sees the sales for their shows." : "#{who} no longer sees the sales."
     end
 
     def destroy

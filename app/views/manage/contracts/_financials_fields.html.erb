@@ -13,11 +13,22 @@
     bookings                  - array of booking hashes (need "starts_at")
     bookings_count            - Integer
     offline_payment_methods   - array of allowed offline methods
+    who_sells                 - the Tickets step's answer as the deal stores it:
+                                "org", "contractor", or "" (no tickets)
+    tickets_line              - that answer in words, for the line at the top
+    tickets_path              - optional: where "Change" goes (the Tickets step)
 %>
 <% booking_dates = bookings.map { |b| b["starts_at"] }.compact.sort %>
 <%# Each booking's date and event type, so the deal can leave out the kinds of
     event that carry their own rate (see "Other events on this contract"). %>
-<% booking_types = bookings.filter_map { |b| [ b["starts_at"], b["event_type"].presence || "show" ] if b["starts_at"] }.sort_by(&:first) %>
+<%# With each one's hours and, on a draft, the date's own price (Review the
+    dates), so a deal paid in a few payments can add up what they split. %>
+<% booking_types = bookings.filter_map do |b|
+     next unless b["starts_at"]
+     hours = (contract.event_rate_hours(b) rescue nil)
+     own = contract.status_draft? ? contract.date_terms_for_booking(b["starts_at"]).slice("amount", "total") : {}
+     [ b["starts_at"], b["event_type"].presence || "show", hours, own ]
+   end.sort_by(&:first) %>
 <div id="payments-app" data-controller="contract-payments"
      data-contract-payments-existing-value="<%= existing_payments.to_json %>"
      data-contract-payments-existing-structure-value="<%= existing_payment_structure %>"
@@ -31,42 +42,23 @@
       hidden panel would otherwise block submit with an unfocusable-control error. %>
   <%= form_with url: form_url, method: :post, local: true, html: { novalidate: true }, data: { action: "submit->contract-payments#preparePaymentsForSubmit" } do |form| %>
 
-  <%# Who holds the ticket money. Separate from how the deal settles — we might
-      sell the tickets on a deal that's simply a flat rental. %>
-  <div class="mb-6">
-    <h3 class="text-sm font-semibold text-gray-900 mb-1">Who sells the tickets?</h3>
-    <p class="text-xs text-gray-500 mb-3">Just who takes the ticket money. How the deal settles is the next question.</p>
-    <%# Default a brand-new contract to "We do". Once the step has been saved the
-        key is present (nil means an explicit "No tickets"), so we respect that. %>
-    <% who_sells = existing_payment_config.key?("who_sells_tickets") ? existing_payment_config["who_sells_tickets"].to_s : "org" %>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
-        <input type="radio" name="who_sells_tickets" value="org" class="mt-0.5 accent-pink-500" data-action="change->contract-payments#onWhoSellsChange" <%= "checked" if who_sells == "org" %>>
-        <span class="text-sm text-gray-700"><span class="font-medium text-gray-900">We do</span> — we set up ticketing and take the money</span>
-      </label>
-      <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
-        <input type="radio" name="who_sells_tickets" value="contractor" class="mt-0.5 accent-pink-500" data-action="change->contract-payments#onWhoSellsChange" <%= "checked" if who_sells == "contractor" %>>
-        <span class="text-sm text-gray-700"><span class="font-medium text-gray-900">They do</span> — they sell and report their sales</span>
-      </label>
-      <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
-        <input type="radio" name="who_sells_tickets" value="" class="mt-0.5 accent-pink-500" data-action="change->contract-payments#onWhoSellsChange" <%= "checked" if who_sells == "" %>>
-        <span class="text-sm text-gray-700"><span class="font-medium text-gray-900">No tickets</span> — this deal doesn't involve them</span>
-      </label>
-    </div>
-    <%# When they sell: where. Every page that lists these nights links there.
-        Shown only while "They do" is picked (contract-payments#syncTheySellLink). %>
-    <div class="mt-3 <%= 'hidden' unless who_sells == 'contractor' %>" data-contract-payments-target="theySellLink">
-      <label for="contractor_tickets_url" class="block text-xs font-medium text-gray-700 mb-1">Where people buy their tickets <span class="font-normal text-gray-500">(link, optional)</span></label>
-      <%= url_field_tag :contractor_tickets_url, existing_payment_config["contractor_tickets_url"], placeholder: "https://www.eventbrite.com/e/…",
-            class: "block w-full max-w-md px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
-    </div>
+  <%# Who sells is the Tickets step's question now (Tim, 2026-11-29). This
+      page carries its answer: one line with a way back, and a hidden field
+      the deal's arithmetic reads (a split pays whoever doesn't hold the
+      ticket money). %>
+  <input type="hidden" name="who_sells_tickets" value="<%= who_sells %>">
+  <div class="mb-6 flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+    <p class="text-sm text-gray-700 min-w-0"><span class="font-medium text-gray-900">Tickets:</span> <%= tickets_line %></p>
+    <% if local_assigns[:tickets_path] %>
+      <%= link_to "Change", tickets_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700 whitespace-nowrap" %>
+    <% end %>
   </div>
 
   <%# Payment Structure Selection %>
   <div class="mb-6">
     <h3 class="text-sm font-semibold text-gray-900 mb-1">How does the money work?</h3>
-    <p class="text-xs text-gray-500 mb-3">Split the ticket revenue with them, or a set fee either way — whoever sold the tickets.</p>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <p class="text-xs text-gray-500 mb-3"><%= who_sells == "org" ? "Split the ticket revenue with them, keep a set fee out of it, or charge a set amount." : (who_sells == "contractor" ? "Split the ticket revenue with them, or charge a set amount." : "A set amount, for the whole contract or for each date.") %></p>
+    <div class="grid grid-cols-1 <%= who_sells == "org" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3" %> gap-3">
       <button type="button" data-action="click->contract-payments#selectStructureBtn" data-structure="flat_fee"
               data-contract-payments-target="flatFeeBtn"
               class="bg-pink-500 text-white border-pink-500 border-2 rounded-xl p-4 text-center transition-all">
@@ -96,6 +88,20 @@
         </div>
         <div class="text-sm opacity-75 mt-1">Split by percentage</div>
       </button>
+
+      <%# Tickets minus our fee: its own card, and only when we sell the
+          tickets. Stored as a flat fee whose direction says so. %>
+      <% if who_sells == "org" %>
+        <button type="button" data-action="click->contract-payments#selectStructureBtn" data-structure="minus_fee"
+                data-contract-payments-target="minusFeeBtn"
+                class="bg-white text-gray-700 border-gray-300 hover:border-pink-400 border-2 rounded-xl p-4 text-center transition-all">
+          <div class="flex items-center justify-center gap-2 font-semibold">
+            <%= icon("ticket", class: "w-5 h-5") %>
+            Tickets Minus Fee
+          </div>
+          <div class="text-sm opacity-75 mt-1">We keep a set fee, they get the rest</div>
+        </button>
+      <% end %>
     </div>
     <p class="text-xs text-gray-500 mt-2">Whichever you pick, you can add extra one-off payments below.</p>
   </div>
@@ -104,23 +110,25 @@
   <div data-contract-payments-target="flatFeeConfig" class="bg-gray-50 rounded-xl p-5 mb-6 border border-gray-200">
     <h4 class="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
       <%= icon("banknotes", class: "w-4 h-4 text-pink-600") %>
-      Flat Fee Details
+      <span data-contract-payments-target="flatFeeTitle">Flat Fee Details</span>
     </h4>
     <div class="space-y-6 [&>div:not(:first-child)]:border-t [&>div:not(:first-child)]:border-gray-200 [&>div:not(:first-child)]:pt-6">
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1.5">Which way does the money go?</label>
-        <%= render "manage/contract_wizard/choice_cards",
-              name: "flat_fee_direction_choice", target: "flatFeeDirection",
-              selected: existing_payment_config["flat_fee_direction"].presence || "incoming",
-              action: "change->contract-payments#onFlatFeeDirectionChange",
-              options: [
-                { value: "incoming", title: "They pay us", help: "A fixed amount, whoever sold the tickets." },
-                { value: "outgoing", title: "We pay them", help: "A fixed guarantee, whatever the box office does." },
-                { value: "ticket_revenue_minus_fee", title: "They get the ticket revenue, minus our fee",
-                  help: "We sell, keep a set amount, and hand back the rest." }
-              ] %>
-        <div data-contract-payments-target="flatFeeTicketRevenueHint" class="hidden bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mt-3">
-          <p class="text-sm text-amber-800">We sell tickets and keep a fixed fee. They receive whatever ticket revenue remains after our deduction.</p>
+        <%# Tickets minus our fee has its own card, so this question is only
+            the two plain directions; the card puts the question away. %>
+        <div data-contract-payments-target="flatFeeDirectionRow">
+          <label class="block text-sm font-medium text-gray-700 mb-1.5">Which way does the money go?</label>
+          <%= render "manage/contract_wizard/choice_cards",
+                name: "flat_fee_direction_choice", target: "flatFeeDirection",
+                selected: existing_payment_config["flat_fee_direction"].presence || "incoming",
+                action: "change->contract-payments#onFlatFeeDirectionChange",
+                options: [
+                  { value: "incoming", title: "They pay us", help: "A fixed amount, whoever sold the tickets." },
+                  { value: "outgoing", title: "We pay them", help: "A fixed guarantee, whatever the box office does." }
+                ] %>
+        </div>
+        <div data-contract-payments-target="flatFeeTicketRevenueHint" class="hidden bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+          <p class="text-sm text-amber-800">We sell the tickets and keep a set fee. <%= contract.contractor_name.presence || "The contractor" %> receives whatever ticket revenue is left.</p>
         </div>
       </div>
 
@@ -252,13 +260,29 @@
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1.5">When is it paid?</label>
         <%= render "manage/contract_wizard/choice_cards",
-              name: "per_event_timing_choice", target: "perEventTiming", columns: 2,
+              name: "per_event_timing_choice", target: "perEventTiming", columns: 3,
               selected: existing_payment_config["per_event_timing"].presence || "per_event",
               action: "change->contract-payments#toggleUpfrontPayment",
               options: [
                 { value: "per_event", title: "Event by event", help: "One payment for each date." },
-                { value: "upfront", title: "All of it upfront", help: "A single payment covering the whole run." }
+                { value: "upfront", title: "All of it upfront", help: "A single payment covering the whole run." },
+                { value: "installments", title: "In a few payments", help: "On the dates you choose, each a share of the total." }
               ] %>
+      </div>
+
+      <%# In a few payments: a percent and a due date each (ContractPaymentPlan).
+          The rows are drawn by the controller; the last takes whatever is left. %>
+      <div data-contract-payments-target="perEventPlanConfig" class="hidden pl-6 border-l-2 border-pink-200 space-y-3">
+        <div data-contract-payments-target="perEventPlanRows" class="space-y-2"></div>
+        <p data-contract-payments-target="perEventPlanError" class="hidden text-sm text-red-600"></p>
+        <%= render "shared/button", text: "Add a payment", variant: "secondary", size: "small",
+              icon: "plus", type: :button,
+              data: { action: "click->contract-payments#addPlanRow" } %>
+        <p class="text-xs text-gray-500">
+          Each payment is its share of everything the dates come to:
+          <span data-contract-payments-target="perEventPlanTotal" class="font-semibold text-pink-600">$0.00</span>.
+          The last payment takes whatever is left, so they always add up. A date added or removed later changes the payments still to be made.
+        </p>
       </div>
 
       <%# Upfront payment details %>
@@ -332,10 +356,20 @@
 
   <%# Revenue Share Configuration %>
   <div data-contract-payments-target="revenueShareConfig" class="hidden bg-gray-50 rounded-xl p-5 mb-6 border border-gray-200">
-    <h4 class="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
+    <h4 class="text-sm font-semibold text-gray-900 mb-1 flex items-center gap-2">
       <%= icon("chart-pie", class: "w-4 h-4 text-pink-600") %>
       Revenue Share Details
     </h4>
+    <%# Which way a split pays follows who holds the ticket money; only a
+        contractor who sells reports sales, and only on a split. %>
+    <% counterparty = contract.contractor_name.presence || "the contractor" %>
+    <p class="text-xs text-gray-500 mb-4">
+      <% if who_sells == "contractor" %>
+        <%= counterparty.upcase_first %> sells the tickets, reports the sales for each date, and pays us our share.
+      <% else %>
+        We sell the tickets, so we hold the ticket money and pay <%= counterparty %> their share.
+      <% end %>
+    </p>
     <div class="space-y-6 [&>div:not(:first-child)]:border-t [&>div:not(:first-child)]:border-gray-200 [&>div:not(:first-child)]:pt-6">
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1.5">What are we splitting?</label>
@@ -426,7 +460,7 @@
   <%# Non-ticketed events on the same contract (rehearsals, meetings): part of
       the deal above, or their own rate — "they pay us $50 each rehearsal",
       taken out of their ticket share. Contract#normalize_event_rates saves it. %>
-  <% other_types = booking_types.map(&:last).uniq & EventTypes.non_revenue_event_types %>
+  <% other_types = booking_types.map { |_, type| type }.uniq & EventTypes.non_revenue_event_types %>
   <% if other_types.any? %>
     <% rates_by_type = Array(existing_payment_config["event_rates"]).index_by { |r| r["event_type"] } %>
     <% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
@@ -462,20 +496,26 @@
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-gray-700 mb-1">Amount</label>
-                  <input type="text" inputmode="decimal" name="event_rates[<%= type %>][amount]" value="<%= rate && format("%.2f", rate["amount"].to_f) %>" placeholder="50.00" class="<%= input_class %>">
+                  <input type="text" inputmode="decimal" name="event_rates[<%= type %>][amount]" value="<%= rate && format("%.2f", rate["amount"].to_f) %>" placeholder="50.00" class="<%= input_class %>"
+                         data-event-rate-amount data-action="input->contract-payments#onEventRatesChange">
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-gray-700 mb-1">Per</label>
-                  <select name="event_rates[<%= type %>][unit]" class="<%= input_class %>">
+                  <select name="event_rates[<%= type %>][unit]" class="<%= input_class %>" data-event-rate-unit data-action="change->contract-payments#onEventRatesChange">
                     <option value="per_event" <%= "selected" unless rate&.dig("unit") == "hourly" %>><%= label.downcase %></option>
                     <option value="hourly" <%= "selected" if rate&.dig("unit") == "hourly" %>>hour</option>
                   </select>
                 </div>
               </div>
               <div data-event-rate-settlement class="<%= "hidden" if rate&.dig("direction") == "outgoing" %> grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <% [ [ "payout_deduction", "Take it out of their ticket share", "Netted from what we pay them — no separate bill." ], [ "direct", "Bill it directly", "Its own payment on each #{label.downcase}'s date." ] ].each do |value, title, help| %>
-                  <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
-                    <input type="radio" name="event_rates[<%= type %>][settlement]" value="<%= value %>" <%= "checked" if (rate&.dig("settlement") || "payout_deduction") == value %> class="mt-0.5 accent-pink-500">
+                <%# "prepaid" is offered while the deal above is per event, paid
+                    in a few payments (the controller shows and hides it). %>
+                <% [ [ "payout_deduction", "Take it out of their ticket share", "Netted from what we pay them — no separate bill." ],
+                     [ "direct", "Bill it directly", "Its own payment on each #{label.downcase}'s date." ],
+                     [ "prepaid", "Pay it ahead with the events", "Added to the payments set above — nothing is billed on each #{label.downcase}'s date." ] ].each do |value, title, help| %>
+                  <label class="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors" <%= "data-event-rate-prepaid" if value == "prepaid" %>>
+                    <input type="radio" name="event_rates[<%= type %>][settlement]" value="<%= value %>" <%= "checked" if (rate&.dig("settlement") || "payout_deduction") == value %> class="mt-0.5 accent-pink-500"
+                           data-action="change->contract-payments#onEventRatesChange">
                     <span><span class="block text-sm font-medium text-gray-900"><%= title %></span><span class="block text-xs text-gray-500"><%= help %></span></span>
                   </label>
                 <% end %>
@@ -533,11 +573,8 @@
 
   <div class="flex justify-between">
     <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: back_path %>
-    <%# What's next depends on who's selling, so the label follows the choice,
-        unless the caller names the next screen (the wizard's Review the dates). %>
-    <div data-contract-payments-target="nextButton" <%= "data-fixed-label" if local_assigns[:next_label] %>>
-      <%= render "shared/button",
-            text: local_assigns[:next_label] || (contract.org_sells_tickets? ? "Next: Ticketing" : "Next: Services"),
+    <div data-contract-payments-target="nextButton" data-fixed-label>
+      <%= render "shared/button", text: local_assigns[:next_label] || "Next: Review the dates",
             variant: "primary", size: "medium", type: :submit %>
     </div>
   </div>

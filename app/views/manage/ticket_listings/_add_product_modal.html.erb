@@ -1,0 +1,138 @@
+<%# Add a product paid for outside an order, from the Products card on the
+    show's page (TicketProductAdds; Tim, 2026-12-08). Two ways in:
+    - Bought on another site: the buyer's name, the site (the same list Sold
+      elsewhere uses, with a line to name another), the product. It becomes
+      a "Paid elsewhere" order holding just the product.
+    - An order on this show: find it by name or code, then how the product
+      was paid for, in cash at the door or on another site.
+    Either way it's on the guest list and the door's To deliver list, and
+    nothing moves through CocoScout. product_add_controller turns off the
+    half not chosen, so its fields aren't sent.
+    Locals: id, listing, offers (TicketProductAdds.offers). %>
+<%
+  input = "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-colors"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  radio = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  card = "flex items-start gap-3 rounded-lg border border-gray-300 bg-white px-3 py-2.5 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
+  pill = "inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-700 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-700 has-[:checked]:font-medium"
+  sources = listing.organization.ticket_sources.hand_made.active.ordered.to_a
+  orders = listing.ticket_orders.paid_like.includes(:tickets).order(Arel.sql("LOWER(COALESCE(NULLIF(buyer_name, ''), 'zzzz')), id")).to_a
+  form_id = "#{id}-form"
+  site_field = lambda do |field_id|
+    capture do
+%>
+      <div data-product-add-target="site">
+        <label for="<%= field_id %>" class="<%= label %>">Site</label>
+        <%= select_tag :source_id, options_for_select(sources.map { |s| [ s.name, s.id ] } + [ [ "Another site…", "new" ] ], sources.first&.id || "new"),
+              id: field_id, class: input, data: { action: "change->product-add#siteChanged" } %>
+        <%= text_field_tag :new_source_name, nil, id: nil, placeholder: "The site, like Ticket Tailor", "aria-label": "The new site's name",
+              class: "#{input} mt-2 #{'hidden' if sources.any?}", data: { product_add_target: "newSite" } %>
+      </div>
+<%
+    end
+  end
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end justify-center sm:items-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[85vh]" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-5 sm:px-6 py-4 flex-shrink-0">
+      <h3 class="text-lg font-semibold text-white">Add a product</h3>
+      <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <%= form_with url: manage_ticket_listing_products_path(listing), method: :post, id: form_id, class: "flex flex-col min-h-0",
+          data: { controller: "product-add", turbo: false } do %>
+      <div class="px-5 sm:px-6 py-5 space-y-5 overflow-y-auto min-h-0">
+        <p class="text-sm text-gray-600">For a product paid for outside CocoScout, like a bottle bought with Ticket Tailor tickets. It goes on the door's To deliver list and into the show's financials. No money moves here.</p>
+
+        <fieldset>
+          <legend class="<%= label %>">Who is it for?</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="<%= card %>">
+              <%= radio_button_tag :for, "elsewhere", true, class: "#{radio} mt-0.5", data: { action: "change->product-add#modeChanged" } %>
+              <span><span class="block text-sm font-medium text-gray-900">Someone who bought on another site</span><span class="block text-xs text-gray-500">They have no order here.</span></span>
+            </label>
+            <label class="<%= card %>">
+              <%= radio_button_tag :for, "order", false, class: "#{radio} mt-0.5", data: { action: "change->product-add#modeChanged" } %>
+              <span><span class="block text-sm font-medium text-gray-900">An order on this show</span><span class="block text-xs text-gray-500">Find them by name or code.</span></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="space-y-4 disabled:hidden" data-product-add-target="elsewhere">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="<%= id %>-name" class="<%= label %>">Buyer's name</label>
+              <%= text_field_tag :buyer_name, nil, id: "#{id}-name", class: input, autocomplete: "off", required: true %>
+            </div>
+            <div>
+              <label for="<%= id %>-email" class="<%= label %>">Email <span class="font-normal text-gray-500">(optional)</span></label>
+              <%= email_field_tag :buyer_email, nil, id: "#{id}-email", class: input, autocomplete: "off" %>
+            </div>
+          </div>
+          <%= site_field.call("#{id}-site") %>
+        </fieldset>
+
+        <fieldset class="space-y-4 disabled:hidden" data-product-add-target="order" disabled>
+          <div>
+            <label for="<%= id %>-find" class="<%= label %>">Order</label>
+            <input type="search" id="<%= id %>-find" class="<%= input %>" placeholder="Name, email, or code" autocomplete="off"
+                   data-action="input->product-add#filter keydown.enter->product-add#keepOpen">
+            <ul class="mt-2 max-h-48 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-100">
+              <% orders.each do |order| %>
+                <% held = order.tickets.count { |t| Ticket::SOLD_STATUSES.include?(t.status) } %>
+                <li data-product-add-target="orderRow" data-search="<%= [ order.buyer_name, order.buyer_email, order.code ].compact_blank.join(' ').downcase %>">
+                  <label class="flex items-center gap-3 px-3 py-2 cursor-pointer has-[:checked]:bg-pink-50">
+                    <%= radio_button_tag :order_id, order.id, false, id: "#{id}-order-#{order.id}", class: radio, required: true %>
+                    <span class="min-w-0 flex-1 text-sm">
+                      <span class="font-medium text-gray-900"><%= order.buyer_name.presence || "No name" %></span>
+                      <span class="text-xs text-gray-500">· <%= order.code %><%= " · #{pluralize(held, 'ticket')}" if held.positive? %></span>
+                    </span>
+                  </label>
+                </li>
+              <% end %>
+              <li class="hidden px-3 py-2 text-sm text-gray-500" data-product-add-target="noMatch">Nobody by that name on this show. If they bought on another site, choose "Someone who bought on another site" above.</li>
+              <% if orders.empty? %><li class="px-3 py-2 text-sm text-gray-500">No orders on this show yet.</li><% end %>
+            </ul>
+          </div>
+          <fieldset>
+            <legend class="<%= label %>">How was it paid for?</legend>
+            <div class="flex flex-wrap gap-2">
+              <label class="<%= pill %>"><%= radio_button_tag :paid_on, "cash", true, id: "#{id}-paid-cash", class: radio, data: { action: "change->product-add#paidChanged" } %> Cash at the door</label>
+              <label class="<%= pill %>"><%= radio_button_tag :paid_on, "elsewhere", false, id: "#{id}-paid-elsewhere", class: radio, data: { action: "change->product-add#paidChanged" } %> On another site</label>
+            </div>
+          </fieldset>
+          <fieldset class="disabled:hidden" data-product-add-target="paidSite" disabled>
+            <%= site_field.call("#{id}-order-site") %>
+          </fieldset>
+        </fieldset>
+
+        <div class="grid grid-cols-[minmax(0,1fr)_5rem_7rem] gap-3">
+          <div>
+            <label for="<%= id %>-product" class="<%= label %>">Product</label>
+            <%= select_tag :product_id, options_for_select(offers.map { |o| [ "#{o.name} (#{ticket_price(o.price_cents)})", o.id, { "data-price-cents" => o.price_cents } ] }),
+                  id: "#{id}-product", class: input, data: { product_add_target: "product", action: "change->product-add#reprice" } %>
+          </div>
+          <div>
+            <label for="<%= id %>-quantity" class="<%= label %>">How many</label>
+            <%= number_field_tag :quantity, 1, id: "#{id}-quantity", min: 1, max: TicketProductAdds::MAX_QUANTITY, inputmode: "numeric", required: true,
+                  class: "#{input} tabular-nums text-right", data: { product_add_target: "quantity", action: "input->product-add#reprice" } %>
+          </div>
+          <div>
+            <label for="<%= id %>-amount" class="<%= label %>">They paid</label>
+            <div class="relative">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+              <%= number_field_tag :amount, (format("%.2f", offers.first.price_cents / 100.0) if offers.any?), id: "#{id}-amount", min: 0, step: "0.01", inputmode: "decimal",
+                    class: "#{input} pl-7 tabular-nums text-right", data: { product_add_target: "amount", action: "input->product-add#amountTyped" } %>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 sm:px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2 flex-shrink-0">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Add product", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

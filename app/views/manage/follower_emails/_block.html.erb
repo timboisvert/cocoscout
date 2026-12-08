@@ -1,0 +1,234 @@
+<%#
+  One block in the composer: its bar (drag handle, name, move up and down,
+  remove) and its own fields. The same card is drawn for a block the email
+  has and, with the id __ID__, inside the template "Add a block" copies.
+
+  Locals: block (the block's hash), choices (what its pickers offer: shows,
+  courses, lists, images, features, plans).
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  id = block["id"]
+  type = block["type"]
+  label, = EmailBlocks::LABELS.fetch(type)
+  name = ->(field) { "blocks[#{id}][#{field}]" }
+  dom = ->(field) { "b_#{id}_#{field}" }
+  input = follower_input_class
+  small = "block text-xs font-medium text-gray-600 mb-1"
+  icon = "inline-flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-800 cursor-pointer"
+  shows = choices[:shows] || []
+  show_name = ->(show) { "#{show.secondary_name.presence || show.production.name} · #{show.date_and_time.strftime('%a, %b %-d · %-l:%M %p')}" }
+%>
+<div class="rounded-lg border border-gray-200 bg-white" data-email-composer-target="block" data-block-id="<%= id %>" data-block-type="<%= type %>">
+  <div class="flex items-center gap-1.5 pl-2 pr-1.5 py-1.5 border-b border-gray-100 bg-gray-50 rounded-t-lg">
+    <span draggable="true" class="inline-flex h-7 w-6 items-center justify-center text-gray-400 hover:text-gray-700 cursor-grab" title="Drag to move" aria-hidden="true"
+          data-action="dragstart->email-composer#dragStart dragend->email-composer#dragEnd">
+      <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><circle cx="7" cy="5" r="1.5"/><circle cx="13" cy="5" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="15" r="1.5"/><circle cx="13" cy="15" r="1.5"/></svg>
+    </span>
+    <span class="text-sm font-semibold text-gray-900"><%= label %></span>
+    <span class="ml-auto flex items-center gap-0.5">
+      <button type="button" class="<%= icon %>" title="Move up" aria-label="Move this block up" data-action="click->email-composer#up">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
+      </button>
+      <button type="button" class="<%= icon %>" title="Move down" aria-label="Move this block down" data-action="click->email-composer#down">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </button>
+      <button type="button" class="<%= icon %>" title="Remove" aria-label="Remove this block" data-action="click->email-composer#remove">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </span>
+  </div>
+  <div class="p-3 space-y-3">
+    <%= hidden_field_tag "block_order[]", id, id: nil %>
+    <%= hidden_field_tag name.("type"), type, id: nil %>
+
+    <% picture = capture do %>
+      <%# A picture: kept on the email as it is chosen, and named here by its number. %>
+      <% attachment = (choices[:images] || {})[block["image_id"].to_i] %>
+      <div data-image-field>
+        <%= hidden_field_tag name.("image_id"), block["image_id"], id: nil, data: { image_id: true } %>
+        <div class="flex items-center gap-3">
+          <img src="<%= attachment ? url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) : '' %>" alt="" class="<%= 'hidden' unless attachment %> h-16 w-24 rounded-lg object-cover border border-gray-200" data-image-thumb>
+          <label class="inline-flex items-center gap-2 rounded border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
+            <span data-image-words><%= attachment ? "Change the picture" : "Choose a picture" %></span>
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="sr-only" data-action="change->email-composer#upload">
+          </label>
+        </div>
+        <p class="hidden text-xs text-red-600 mt-1" data-image-error></p>
+      </div>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('alt') %>">Describe the picture</label>
+        <%= text_field_tag name.("alt"), block["alt"], id: dom.("alt"), class: input, placeholder: "Read out to people who can't see it, and shown when pictures are switched off" %>
+      </div>
+    <% end %>
+
+    <% words = capture do %>
+      <%= hidden_field_tag name.("html"), block["html"], id: dom.("html") %>
+      <div class="[&_.trix-button-group--file-tools]:hidden">
+        <trix-editor input="<%= dom.('html') %>" class="trix-content block w-full bg-white border border-gray-300 rounded-lg min-h-[120px] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></trix-editor>
+      </div>
+    <% end %>
+
+    <% plan_only = capture do %>
+      <% if choices[:plans] %>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('plan') %>">Who reads this part</label>
+          <%= select_tag name.("plan"), options_for_select([ [ "Everyone", "" ], [ "Only readers on Producer", "producer" ], [ "Only readers on Pro", "pro" ] ], block["plan"].to_s), id: dom.("plan"), class: input %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% feature_link = capture do %>
+      <% if choices[:features] %>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('feature') %>">Or open a page in the reader's own organization</label>
+          <%= select_tag name.("feature"), options_for_select([ [ "No, use the address above", "" ] ] + choices[:features].map { |key, (words, _)| [ words, key ] }, block["feature"].to_s), id: dom.("feature"), class: input %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% case type %>
+    <% when "heading" %>
+      <%= text_field_tag name.("text"), block["text"], id: dom.("text"), class: input, placeholder: "A line in large type", "aria-label": "Heading" %>
+    <% when "text" %>
+      <%= words %>
+      <%= plan_only %>
+    <% when "image" %>
+      <%= picture %>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('url') %>">Where it goes when clicked (optional)</label>
+        <%= text_field_tag name.("url"), block["url"], id: dom.("url"), class: input, placeholder: "https://" %>
+      </div>
+    <% when "button" %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="<%= small %>" for="<%= dom.('label') %>">Words on the button</label>
+          <%= text_field_tag name.("label"), block["label"], id: dom.("label"), class: input, placeholder: "Get tickets" %>
+        </div>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('url') %>">Where it goes</label>
+          <%= text_field_tag name.("url"), block["url"], id: dom.("url"), class: input, placeholder: "https://" %>
+        </div>
+      </div>
+      <%= feature_link %>
+    <% when "show" %>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('show_id') %>">Which date</label>
+        <%= select_tag name.("show_id"), options_for_select([ [ "Choose a date", "" ] ] + shows.map { |show| [ show_name.(show), show.id ] }, block["show_id"]), id: dom.("show_id"), class: input %>
+        <p class="text-xs text-gray-500 mt-1">Its poster, tagline, description, date, and tickets button are filled in from the show, and they change here when they change on the show.</p>
+      </div>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('words') %>">A line of your own above it (optional)</label>
+        <%= text_field_tag name.("words"), block["words"], id: dom.("words"), class: input %>
+      </div>
+    <% when "shows" %>
+      <% upcoming = block["mode"] == "upcoming" %>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('heading') %>">Heading (optional)</label>
+        <%= text_field_tag name.("heading"), block["heading"], id: dom.("heading"), class: input, placeholder: "Coming up" %>
+      </div>
+      <div data-shows-mode>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-800">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <%= radio_button_tag name.("mode"), "pick", !upcoming, id: dom.("mode_pick"), class: "h-4 w-4 accent-pink-500", data: { action: "change->email-composer#showsMode" } %> Dates I pick
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <%= radio_button_tag name.("mode"), "upcoming", upcoming, id: dom.("mode_upcoming"), class: "h-4 w-4 accent-pink-500", data: { action: "change->email-composer#showsMode" } %> Everything in the next
+          </label>
+          <%= select_tag name.("days"), options_for_select(EmailBlocks::SHOWS_DAYS.map { |days| [ "#{days} days", days ] }, block["days"] || 30), id: dom.("days"), class: "rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500", "aria-label": "How far ahead" %>
+        </div>
+        <div class="<%= 'hidden' if upcoming %> mt-2 rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-56 overflow-y-auto" data-shows-pick>
+          <% if shows.empty? %><p class="px-3 py-2.5 text-sm text-gray-500">No upcoming dates.</p><% end %>
+          <% picked = Array(block["show_ids"]).map(&:to_i) %>
+          <% shows.each do |show| %>
+            <label class="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer">
+              <%= check_box_tag name.("show_ids][") , show.id, picked.include?(show.id), id: nil, class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <span class="min-w-0 flex-1 truncate text-gray-900"><%= show.secondary_name.presence || show.production.name %></span>
+              <span class="text-xs text-gray-500 whitespace-nowrap"><%= show.date_and_time.strftime("%a, %b %-d · %-l:%M %p") %></span>
+            </label>
+          <% end %>
+        </div>
+        <p class="<%= 'hidden' unless upcoming %> text-xs text-gray-500 mt-2" data-shows-upcoming>Every date in that time is listed as the email is sent, so one that is added later is in it.</p>
+      </div>
+    <% when "course" %>
+      <% courses = choices[:courses] || [] %>
+      <label class="<%= small %>" for="<%= dom.('course_offering_id') %>">Which course</label>
+      <%= select_tag name.("course_offering_id"), options_for_select([ [ courses.any? ? "Choose a course" : "No courses are open", "" ] ] + courses.map { |course| [ course.title, course.id ] }, block["course_offering_id"]), id: dom.("course_offering_id"), class: input %>
+    <% when "discount" %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="<%= small %>" for="<%= dom.('code') %>">The code</label>
+          <%= text_field_tag name.("code"), block["code"], id: dom.("code"), class: "#{input} uppercase", placeholder: "FRIENDS10" %>
+        </div>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('show_id') %>">For which date</label>
+          <%= select_tag name.("show_id"), options_for_select([ [ "Choose a date", "" ] ] + shows.map { |show| [ show_name.(show), show.id ] }, block["show_id"]), id: dom.("show_id"), class: input %>
+        </div>
+      </div>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('words') %>">What it does, in your words</label>
+        <%= text_field_tag name.("words"), block["words"], id: dom.("words"), class: input, placeholder: "10% off for our mailing list, this week only" %>
+      </div>
+      <p class="text-xs text-gray-500">Use a code you have made in Ticketing. The button opens the date with the code already applied.</p>
+    <% when "quote" %>
+      <%= text_area_tag name.("text"), block["text"], id: dom.("text"), rows: 2, class: input, placeholder: "What was said", "aria-label": "Quote" %>
+      <%= text_field_tag name.("by"), block["by"], id: dom.("by"), class: input, placeholder: "Who said it", "aria-label": "Who said it" %>
+    <% when "divider" %>
+      <p class="text-xs text-gray-500">A thin line between the block above and the block below.</p>
+    <% when "social" %>
+      <p class="text-xs text-gray-500">Your website and Instagram come from Newsletters settings. Add any others here.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <% { "facebook" => "Facebook", "tiktok" => "TikTok", "youtube" => "YouTube", "bluesky" => "Bluesky" }.each do |field, words_for| %>
+          <div>
+            <label class="<%= small %>" for="<%= dom.(field) %>"><%= words_for %></label>
+            <%= text_field_tag name.(field), block[field], id: dom.(field), class: input, placeholder: "https://" %>
+          </div>
+        <% end %>
+      </div>
+    <% when "follow" %>
+      <% lists = choices[:lists] || [] %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="<%= small %>" for="<%= dom.('list_id') %>">Which list it joins</label>
+          <%= select_tag name.("list_id"), options_for_select(lists.map { |list| [ list.name, list.id ] }, block["list_id"]), id: dom.("list_id"), class: input %>
+        </div>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('label') %>">Words on the button (optional)</label>
+          <%= text_field_tag name.("label"), block["label"], id: dom.("label"), class: input %>
+        </div>
+      </div>
+      <p class="text-xs text-gray-500">For a reader who was forwarded this email, or to offer a second list. It opens the list's sign-up page.</p>
+    <% when "masthead" %>
+      <label class="<%= small %>" for="<%= dom.('issue') %>">The line under the name (optional)</label>
+      <%= text_field_tag name.("issue"), block["issue"], id: dom.("issue"), class: input, placeholder: "December 2026" %>
+    <% when "feature" %>
+      <%= picture %>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('heading') %>">Heading</label>
+        <%= text_field_tag name.("heading"), block["heading"], id: dom.("heading"), class: input %>
+      </div>
+      <%= words %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="<%= small %>" for="<%= dom.('label') %>">Words on the button</label>
+          <%= text_field_tag name.("label"), block["label"], id: dom.("label"), class: input %>
+        </div>
+        <div>
+          <label class="<%= small %>" for="<%= dom.('url') %>">Where it goes</label>
+          <%= text_field_tag name.("url"), block["url"], id: dom.("url"), class: input, placeholder: "https://" %>
+        </div>
+      </div>
+      <%= feature_link %>
+      <%= plan_only %>
+    <% when "also_new" %>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('heading') %>">Heading</label>
+        <%= text_field_tag name.("heading"), block["heading"].presence || "Also new", id: dom.("heading"), class: input %>
+      </div>
+      <div>
+        <label class="<%= small %>" for="<%= dom.('items') %>">One thing per line</label>
+        <%= text_area_tag name.("items"), Array(block["items"]).join("\n"), id: dom.("items"), rows: 4, class: input %>
+      </div>
+    <% end %>
+  </div>
+</div>

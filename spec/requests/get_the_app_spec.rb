@@ -24,7 +24,7 @@ RSpec.describe "Get the app", type: :request do
       expect(body).to include(AppStores::APP_STORE_URL, AppStores::PLAY_STORE_URL)
       expect(body).to include("CocoScout in your pocket.")
       expect(body).to include(%(href="#{get_the_app_path}"))
-      expect(body).to include("now on iPhone and Android") # the hero line links down to it
+      expect(body).to include(%(<a href="#app")).and include("Now on iPhone and Android.") # the hero line links down to it
       expect(body).to include("app/home") # a real screenshot, not a drawing
     end
 
@@ -34,7 +34,7 @@ RSpec.describe "Get the app", type: :request do
       expect(response.body).to include("Now on iPhone and Android")
 
       get producers_path
-      expect(response.body.index('id="app"')).to be < response.body.index("Run your whole production in one place.")
+      expect(response.body.index('id="app"')).to be < response.body.index("Start producing your next show today.")
       expect(response.body).to include("For you and your team", "Production mode")
       expect(response.body).to include("app/production-casting") # production mode, as a real screenshot
     end

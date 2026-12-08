@@ -39,7 +39,8 @@ RSpec.describe "Short links", type: :request do
       get "/t/#{link.code}/#{suffix}"
       expect(response).to redirect_to("/tickets/starsandgarters/#{production.public_key}?date=#{suffix}")
       follow_redirect!
-      expect(response.body).to include("Saturday, October 17 · 7:30 PM")
+      # The date's tile: the full date, then the time (Tim, 2026-11-28).
+      expect(response.body).to include("data-only-date", "Saturday, October 17", "7:30 PM")
     end
   end
 

@@ -1,14 +1,30 @@
 <%# The ⋮ menu on one line of a payee's payout in a draft run: take it out
     (PayoutRunRemoval undoes each kind the way it went in), and for a contract
     payment whose ticket sales moved on since it went in, update it to the new
-    amount. Staff pay comes out per person. Nothing when there's nothing to do.
-    Locals: batch, contribution, item. %>
+    amount. Staff pay comes out per person. On a run that's paid except for
+    people waiting on a bank, a show payout, a contract payment, or a
+    person's staff pay can be taken back (PayoutRunRelease; Tim, 2026-11-30):
+    the money the run set aside becomes credit toward the next run, and the
+    payee stays owed. Nothing when
+    there's nothing to do. Locals: batch, contribution, item. %>
 <%
   c = contribution
   removable = PayoutRunRemoval.removable?(c)
   contract_share = c.source_type == "ContractPayment" && c.amount_cents.positive? && c.source
   sales_now = removable && contract_share ? ContractPaymentSyncService.current_amount(c.source) : nil
   sales_moved = sales_now && (sales_now - c.source.amount.to_f).abs >= 0.005
+  take_back_kind = removable ? nil : PayoutRunRelease.take_back_kind(c)
+  takeable = take_back_kind.present?
+  take_back_who = (c.description.presence if take_back_kind == :contract_payment) || item.payee&.name || "The payee"
+  take_back_text = take_back_kind == :staff_pay ? "Take #{take_back_who}'s staff pay back" : "Take back"
+  take_back_message = case take_back_kind
+  when :show_payout
+    "#{number_to_currency(c.amount_cents / 100.0)} for #{c.label} comes off this run and becomes credit toward your next payout run. #{take_back_who} is still owed it. To remove the payout altogether, open the show's payout page and choose Remove this payout."
+  when :contract_payment
+    "#{c.label} comes off this run, and the money this run set aside for it becomes credit toward your next payout run. #{take_back_who} is still owed it: the payment goes back to the contract, where it can be added to a run again or recorded as paid another way. Charges taken out of it on this run go back to owed."
+  when :staff_pay
+    "#{take_back_who}'s staff pay comes off this run, and the money this run set aside for it becomes credit toward your next payout run. #{take_back_who}'s hours go back to waiting, and bonuses, reimbursements, and tips go back into Pay People."
+  end
   menu_item_classes = "w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer bg-transparent border-0 text-left"
 %>
 <% if removable %>
@@ -38,5 +54,26 @@
         <% end %>
       <% end %>
     </div>
+  </div>
+<% end %>
+<% if takeable %>
+  <% take_back_id = "confirm-take-back-#{c.id}" %>
+  <div class="relative" data-controller="dropdown modal" data-dropdown-fixed-value="true">
+    <button type="button" data-action="click->dropdown#toggle" title="More actions" aria-label="More actions for <%= c.label %>"
+            class="p-1 text-gray-400 hover:text-gray-600 rounded-md border border-transparent hover:border-gray-300 bg-transparent transition-colors cursor-pointer">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"/>
+      </svg>
+    </button>
+    <div data-dropdown-target="menu" class="hidden absolute right-0 top-full mt-1 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+      <button type="button" class="<%= menu_item_classes %>" data-action="click->modal#open" data-modal-id="<%= take_back_id %>"
+              title="Take this money back from the run. <%= take_back_who %> stays owed.">
+        <%= icon("arrow-left", class: "w-4 h-4 text-gray-400") %><span><%= take_back_text %></span>
+      </button>
+    </div>
+    <%= render "shared/confirm_modal", id: take_back_id, title: "Take this money back?",
+          message: take_back_message,
+          confirm_text: "Take back",
+          url: manage_take_back_line_payout_batch_path(batch, c), method: :post %>
   </div>
 <% end %>

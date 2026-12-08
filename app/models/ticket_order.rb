@@ -23,7 +23,9 @@ class TicketOrder < ApplicationRecord
   # or at the door (TicketPassCredits): nothing charged then.
   # group: a block paid on a group invoice (TicketGroupBooking); the money is
   # the invoice's, so the order's money_path is external.
-  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass group].freeze
+  # elsewhere: sold and paid for outside CocoScout (another register or box
+  # office) and recorded through the API, with money_path "external".
+  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass group elsewhere].freeze
   # Paid standing at the door, by card: they're checked in the moment it's paid.
   DOOR_CARD_CHANNELS = %w[door_card door_tap].freeze
   MONEY_PATHS = %w[cocoscout external cash none].freeze
@@ -44,6 +46,8 @@ class TicketOrder < ApplicationRecord
   # The short link (cocoscout.com/t/CODE) that brought the buyer, if one did.
   belongs_to :short_link, optional: true
   belongs_to :user, optional: true
+  # Sold through the API (ApiKey), when it was.
+  belongs_to :api_key, optional: true
   # Who gave a comp from the show page.
   belongs_to :issued_by, class_name: "User", optional: true
   # The order these tickets were moved from (TicketOrderExchange).
@@ -98,7 +102,18 @@ class TicketOrder < ApplicationRecord
   def refund_policy_words
     return nil if money_path == "none" || total_cents.to_i.zero?
 
-    (RefundPolicy.from_snapshot(refund_policy) || RefundPolicy.for(ticket_listing)).words
+    buyer_refund_policy.words
+  end
+
+  # The policy this order was bought under (its snapshot), else today's.
+  def buyer_refund_policy
+    RefundPolicy.from_snapshot(refund_policy) || RefundPolicy.for(ticket_listing)
+  end
+
+  # False under "All sales are final": the confirmation never tells a buyer
+  # how to request a refund the policy just said there isn't (Tim, 2026-11-30).
+  def refund_requests?
+    buyer_refund_policy.kind != "none"
   end
 
   def hold_expired?(at = Time.current)

@@ -15,6 +15,7 @@ RSpec.describe "Contract wizard review step", type: :request do
 
   before do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    enable_ticketing(org)
     contract.update_draft_step(:payment_structure, "revenue_share")
     contract.update_draft_step(:payment_config, {
       "who_sells_tickets" => "org", "settlement_basis" => "revenue_share",
@@ -22,7 +23,7 @@ RSpec.describe "Contract wizard review step", type: :request do
       "accepted_payment_methods" => %w[online]
     })
     contract.update_draft_step(:ticketing, {
-      "tiers" => [ { "name" => "GA", "price" => 20 } ],
+      "tiers" => [ { "name" => "GA", "price" => 20 } ], "cocoscout" => "on_sale",
       "discounts" => [ { "code" => "FRIENDS", "amount" => 10, "amount_type" => "percent", "applies_to" => "all" } ]
     })
     contract.update_draft_step(:services, [
@@ -37,9 +38,13 @@ RSpec.describe "Contract wizard review step", type: :request do
     # The deal terms.
     expect(response.body).to include("The deal")
     expect(response.body).to include("we keep 30%, they keep 70%")
-    # Ticketing with the tier and the discount.
+    # Tickets, above the deal: where they're sold, the tier, and the discount.
     expect(response.body).to include("GA")
     expect(response.body).to include("FRIENDS")
+    expect(response.body).to include("these nights go on sale when the contract takes effect")
+    expect(response.body.index(">Tickets</h3>")).to be < response.body.index(">The deal</h3>")
+    # Who sells is the Tickets card's, not a row of the deal.
+    expect(response.body).not_to include("Who sells the tickets")
     # Services, priced.
     expect(response.body).to include("Technical services")
     expect(response.body).to include("Services (1)")

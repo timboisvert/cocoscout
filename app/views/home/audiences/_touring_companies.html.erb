@@ -1,0 +1,39 @@
+<%# Touring companies: the tour sheet. Each stop with its deal and where
+    its contract and its money stand. Made-up venues. %>
+<%
+  pills = { ok: "bg-emerald-100 text-emerald-800", wait: "bg-amber-100 text-amber-800", none: "bg-slate-100 text-slate-600" }
+  stops = [
+    [ "Thu, Mar 6",  "Milwaukee",   "Lakeside Playhouse",    "70% of ticket sales",          [ :ok, "Signed" ],              [ :ok, "Paid" ] ],
+    [ "Sat, Mar 8",  "Madison",     "Capitol Stage",         "$2,500 flat fee",           [ :ok, "Signed" ],              [ :ok, "Paid" ] ],
+    [ "Thu, Mar 13", "Minneapolis", "Northside Arts Center", "60%, $1,500 guaranteed",    [ :ok, "Signed" ],              [ :wait, "Due Mar 20" ] ],
+    [ "Sat, Mar 15", "Des Moines",  "Grand Avenue Theater",  "We rent the room for $900",    [ :wait, "Out for signature" ], [ :none, "Not yet" ] ],
+    [ "Fri, Mar 21", "Kansas City", "Union Hall",            "65% of ticket sales",          [ :none, "Draft" ],             [ :none, "Not yet" ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Spring tour</span><span>5 stops · 3 signed · 2 paid</span></figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[46rem] text-[15px] text-slate-900">
+      <thead>
+        <tr class="border-b border-slate-200 text-left text-sm text-slate-500">
+          <th class="px-5 py-3 font-semibold">Date</th>
+          <th class="px-4 py-3 font-semibold">Stop</th>
+          <th class="px-4 py-3 font-semibold">The deal</th>
+          <th class="px-4 py-3 font-semibold">Contract</th>
+          <th class="px-4 py-3 font-semibold">Money</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <% stops.each do |date, city, venue, deal, contract, money| %>
+          <tr>
+            <td class="px-5 py-4 whitespace-nowrap font-semibold"><%= date %></td>
+            <td class="px-4 py-4"><span class="block font-bold"><%= city %></span><span class="block text-sm text-slate-600"><%= venue %></span></td>
+            <td class="px-4 py-4"><%= deal %></td>
+            <td class="px-4 py-4"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap <%= pills[contract[0]] %>"><%= contract[1] %></span></td>
+            <td class="px-4 py-4"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap <%= pills[money[0]] %>"><%= money[1] %></span></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</figure>

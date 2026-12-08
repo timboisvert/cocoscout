@@ -6,6 +6,21 @@
 # newer ones put the subscription under parent.subscription_details, the
 # payment under payments, and a line's price under pricing.price_details.
 class BillingInvoiceSync
+  # A month's usage bill issued again, corrected (UsageRebill): the invoice
+  # says so, and which month, in its metadata.
+  REBILL_KIND = "usage_rebill"
+  # A Stripe invoice only moves forward. An event that arrives late (the
+  # draft's, after the bill was finalized and paid seconds later) is stale.
+  STATUS_ORDER = { "draft" => 0, "open" => 1, "paid" => 2, "uncollectible" => 2, "void" => 2 }.freeze
+
+  # The month a corrected usage bill covers, or nil for any other invoice.
+  def self.rebill_month(invoice)
+    metadata = plain(invoice)["metadata"] || {}
+    metadata["kind"] == REBILL_KIND ? Date.iso8601(metadata["month"].to_s).beginning_of_month : nil
+  rescue Date::Error
+    nil
+  end
+
   def self.sync!(invoice, organization: nil)
     # Read as a plain hash: the gem raises on fields newer API versions
     # removed (invoice.payment_intent, invoice.subscription).
@@ -14,6 +29,11 @@ class BillingInvoiceSync
     return nil unless organization
 
     record = BillingInvoice.find_or_initialize_by(stripe_invoice_id: invoice["id"])
+    return record if record.persisted? && STATUS_ORDER.fetch(invoice["status"].presence || "draft", 0) < STATUS_ORDER.fetch(record.status, 0)
+
+    # A corrected usage bill is made by hand, so Stripe's period is the day
+    # it was made; the month it covers is the one it names.
+    rebill = rebill_month(invoice)
     record.assign_attributes(
       organization: organization,
       stripe_subscription_id: subscription_id(invoice),
@@ -21,8 +41,8 @@ class BillingInvoiceSync
       number: invoice["number"],
       kind: kind_for(invoice, organization),
       status: invoice["status"].presence || "draft",
-      period_start: time(invoice["period_start"]),
-      period_end: time(invoice["period_end"]),
+      period_start: rebill ? rebill.in_time_zone.beginning_of_day : time(invoice["period_start"]),
+      period_end: rebill ? rebill.next_month.in_time_zone.beginning_of_day : time(invoice["period_end"]),
       amount_due_cents: invoice["amount_due"].to_i,
       amount_paid_cents: invoice["amount_paid"].to_i,
       amount_remaining_cents: invoice["amount_remaining"].to_i,
@@ -79,6 +99,7 @@ class BillingInvoiceSync
 
     error = plain(invoice)["last_finalization_error"]
     record.update!(failed_at: Time.current, failure_message: error.is_a?(Hash) && error["message"].presence || "The payment didn't go through.")
+    record
   end
 
   def self.plain(object)
@@ -115,6 +136,8 @@ class BillingInvoiceSync
 
   # Usage bills carry the metered prices; Pro bills the plan's.
   def self.kind_for(invoice, organization)
+    return "usage" if rebill_month(invoice)
+
     prices = price_ids(invoice)
     usage = [ SubscriptionPlan.staff_active_price_id, SubscriptionPlan.performer_active_price_id ].compact
     pro = [ SubscriptionPlan.monthly_price_id, SubscriptionPlan.annual_price_id ].compact

@@ -1,4 +1,5 @@
 import HotwireNative
+import SafariServices
 import UIKit
 import UserNotifications
 import WebKit
@@ -34,7 +35,8 @@ struct MenuPerson: Codable, Equatable {
 /// the top bar of every page (WebViewController), opening the menu. Picking from the
 /// menu replaces the screen (with iOS's cross-fade). The server sends the menu
 /// on every page load (MenuComponent); an empty menu means signed out, and
-/// the app shows just the sign-in screen, without Coco.
+/// the app shows its own sign-in screens over everything (SignInScreen),
+/// without Coco.
 @MainActor
 final class AppShell {
     static let shared = AppShell()
@@ -77,8 +79,20 @@ final class AppShell {
     private var pendingPath: String?
 
     func open(path: String) {
-        guard loadedSignedIn != nil else {
+        // Signed out, the sign-in screens are over everything: the page opens
+        // once someone has signed in (didSignIn), and the landing says what's
+        // waiting. The two links that never need an account (claiming an open
+        // role, and "can't make it") open in a browser sheet over it instead.
+        guard loadedSignedIn == true else {
+            if loadedSignedIn == false, Self.worksSignedOut(path) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self else { return }
+                    self.topViewController().present(SFSafariViewController(url: AppConfig.url(path)), animated: true)
+                }
+                return
+            }
             pendingPath = path
+            signInScreen?.model.waiting = Self.waitingWords(for: path)
             return
         }
         tabBarController.dismiss(animated: false)
@@ -205,13 +219,83 @@ final class AppShell {
 
     private func rebuild() {
         let signedIn = !menu.isEmpty
+        load(url: AppConfig.url("/start"), signedIn: signedIn)
+        if signedIn {
+            hideSignIn()
+        } else {
+            showSignIn()
+        }
+    }
+
+    private func load(url: URL, signedIn: Bool) {
         loadedSignedIn = signedIn
         // /my sends a signed-out person to sign in; signing in sends the menu.
-        tabBarController.load([HotwireTab(id: signedIn ? "main" : "start", title: "CocoScout", image: nil, url: AppConfig.url("/start"))])
+        tabBarController.load([HotwireTab(id: signedIn ? "main" : "start", title: "CocoScout", image: nil, url: url)])
         if #available(iOS 18.0, *) {
             tabBarController.isTabBarHidden = true
         } else {
             tabBarController.tabBar.isHidden = true
+        }
+    }
+
+    // MARK: Signing in
+
+    private var signInScreen: SignInViewController?
+
+    /// The app's own sign-in screens over everything. Shown after the window
+    /// is up: start() runs before there's a window to present from.
+    private func showSignIn() {
+        guard signInScreen == nil else { return }
+        let screen = SignInViewController { [weak self] landing in self?.didSignIn(landing: landing) }
+        screen.model.waiting = pendingPath.map(Self.waitingWords(for:))
+        signInScreen = screen
+        // The launch screen stays up until the sign-in screen is: presenting
+        // waits a turn, and the white page behind would otherwise show for a
+        // frame between them (Tim, 2026-11-23).
+        let uncover = LaunchBackdrop.cover(tabBarController)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.signInScreen === screen else { return uncover() }
+            self.tabBarController.dismiss(animated: false) {
+                self.tabBarController.present(screen, animated: false) { uncover() }
+            }
+        }
+    }
+
+    private func hideSignIn() {
+        guard let screen = signInScreen else { return }
+        signInScreen = nil
+        screen.dismiss(animated: true)
+    }
+
+    /// The sign-in screens started the web view's session: load where the
+    /// server sent them, signed in, without waiting for the first page's menu
+    /// to rebuild the screen a second time. A link that came in while signed
+    /// out opens on top.
+    func didSignIn(landing: URL) {
+        let account = signInScreen?.model.justSignedIn
+        load(url: landing, signedIn: true)
+        hideSignIn()
+        if let path = pendingPath {
+            pendingPath = nil
+            open(path: path)
+        }
+        // A code or password sign-in: offer Face ID for next time, once the
+        // first page is up (PasskeyOffer). Then, or without it, iPhone's
+        // "Allow notifications?" (PushRegistrar.askAfterSignIn).
+        if let account, PasskeyOffer.shouldOffer(after: account) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.signInScreen == nil else { return }
+                var offer: UIViewController?
+                offer = PasskeyOffer.controller(for: account) {
+                    offer?.dismiss(animated: false) { PushRegistrar.shared.askAfterSignIn() }
+                }
+                if let offer { self.topViewController().present(offer, animated: false) }
+            }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.signInScreen == nil else { return }
+                PushRegistrar.shared.askAfterSignIn()
+            }
         }
     }
 
@@ -230,6 +314,23 @@ final class AppShell {
         let signingIn = ["/welcome", "/signin", "/signup", "/signout", "/password", "/reset"]
         guard !home.contains(path), !signingIn.contains(where: { path.hasPrefix($0) }) else { return nil }
         return url.query.map { "\(path)?\($0)" } ?? path
+    }
+
+    /// Links whose pages work without an account (ClaimVacancyController,
+    /// VacancyController): the link itself says who it's for.
+    static func worksSignedOut(_ path: String) -> Bool {
+        path.hasPrefix("/claim/") || path.hasPrefix("/vacancy/")
+    }
+
+    /// What a link that came in while signed out is waiting to show, for the
+    /// landing: "A message is waiting for you".
+    static func waitingWords(for path: String) -> String {
+        if path.contains("/messages") { return "A message is waiting for you" }
+        if path.hasPrefix("/door") { return "The door is waiting for you" }
+        if path.hasPrefix("/manage") { return "Your organization is waiting for you" }
+        if path.hasPrefix("/my/payments") { return "Your payments are waiting for you" }
+        if path.hasPrefix("/my") { return "Your shows are waiting for you" }
+        return "The page you opened is waiting for you"
     }
 
     static func badgeText(_ count: Int) -> String? {

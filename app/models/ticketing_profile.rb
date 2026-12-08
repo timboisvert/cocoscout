@@ -37,6 +37,7 @@ class TicketingProfile < ApplicationRecord
   DOOR_HOURS_BEFORE = [ 1, 2, 3, 4, 6, 8, 12 ].freeze
   # Path words under /tickets that an org's slug must never shadow.
   RESERVED_SLUGS = %w[orders checkout embed embed-js v p go door api assets help admin pass-checkout my-pass].freeze
+  SLUG_FORMAT = /\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/
   # Who sees sales (Ticketing settings → Who sees sales), by role
   # (TicketSalesAccess): a production team manager sees everything (who's
   # coming by name, comps too), the numbers and the link, or nothing; a
@@ -46,10 +47,9 @@ class TicketingProfile < ApplicationRecord
   TEAM_MANAGER_SALES = %w[everything numbers nothing].freeze
   TEAM_VIEWER_SALES = %w[numbers nothing].freeze
   CAST_SALES = %w[production_cast show_cast nothing].freeze
-  # The comp rules (Ticketing settings → Comps): how many comps a date can
-  # give away in all, and how many of them its production team may give.
+  # The house limit (Ticketing settings → Comps; CompRules): none, or a
+  # number per show or per day across everything.
   COMPS_LIMITS = %w[unlimited fixed].freeze
-  TEAM_COMPS_LIMITS = %w[all fixed].freeze
 
   belongs_to :organization
   has_many :short_links, as: :target, dependent: :destroy
@@ -59,7 +59,7 @@ class TicketingProfile < ApplicationRecord
   normalizes :support_email, with: ->(e) { e.to_s.strip.downcase.presence }
 
   validates :slug, presence: true, uniqueness: { message: "is already another box office's address" },
-                   format: { with: /\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/,
+                   format: { with: SLUG_FORMAT,
                              message: "can use lowercase letters, numbers, and dashes" }
   validate :slug_not_reserved
   validate :slug_not_someone_elses_old_address
@@ -90,7 +90,8 @@ class TicketingProfile < ApplicationRecord
   validates :cast_sales, inclusion: { in: CAST_SALES }
   include CompRules
   validates :comps_limit, inclusion: { in: COMPS_LIMITS }
-  validates :team_comps_limit, inclusion: { in: TEAM_COMPS_LIMITS }
+  validates :house_comps_period, inclusion: { in: CompRules::HOUSE_PERIODS }
+  validates :team_comps_limit, :contract_comps_limit, inclusion: { in: CompRules::SIDE_LIMITS }
   validates :comps_per_show, :team_comps_per_show, :contract_comps_per_show, numericality: { only_integer: true, in: 0..10_000 }
 
   # What a production team role sees of its productions' sales.
@@ -160,6 +161,39 @@ class TicketingProfile < ApplicationRecord
     scope.where(slug: slug).or(scope.where("previous_slugs @> ?", [ slug ].to_json)).exists?
   end
 
+  # An address made from a name that no other organization has or had: the
+  # name in lowercase with dashes, and a number after it when it is taken.
+  # `except`: the profile asking, whose own addresses don't count as taken.
+  def self.address_from(name, except: nil)
+    base = name.to_s.parameterize.first(40).delete_suffix("-").presence || "box-office"
+    base = "#{base}-tickets" if RESERVED_SLUGS.include?(base) || base.length < 3
+    candidate = base
+    n = 1
+    while address_taken?(candidate, except: except)
+      n += 1
+      candidate = "#{base}-#{n}"
+    end
+    candidate
+  end
+
+  # The address its organization's name makes today (the name may have
+  # changed since the address was made).
+  def suggested_address = self.class.address_from(organization&.name, except: self)
+
+  # What stands in the way of this address for this page, as a sentence to
+  # show; nil when it can have it. The same rules the validations hold.
+  def address_problem(wanted)
+    wanted = wanted.to_s.strip.downcase
+    return "Enter an address." if wanted.blank?
+    unless wanted.match?(SLUG_FORMAT)
+      return "An address is 3 to 50 lowercase letters, numbers, and dashes, and it starts and ends with a letter or a number."
+    end
+    return "CocoScout uses that word for its own pages. Please choose another." if RESERVED_SLUGS.include?(wanted)
+    return "Another organization has that address. Please choose another." if self.class.address_taken?(wanted, except: self)
+
+    nil
+  end
+
   def prices_before_extras?
     price_display == "base"
   end
@@ -169,15 +203,7 @@ class TicketingProfile < ApplicationRecord
   def default_slug
     return if slug.present?
 
-    base = organization&.name.to_s.parameterize.first(40).delete_suffix("-").presence || "box-office"
-    base = "#{base}-tickets" if RESERVED_SLUGS.include?(base) || base.length < 3
-    candidate = base
-    n = 1
-    while self.class.address_taken?(candidate)
-      n += 1
-      candidate = "#{base}-#{n}"
-    end
-    self.slug = candidate
+    self.slug = self.class.address_from(organization&.name)
   end
 
   def slug_not_reserved

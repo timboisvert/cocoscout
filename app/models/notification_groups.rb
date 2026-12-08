@@ -35,11 +35,27 @@ module NotificationGroups
     Group.new("ticketing_sales", "Sales as they happen", "Each online sale, door sale, comp, and pass.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_reports", "Reports", "Daily summary, show day, after the show.", :ticketing, false, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_milestones", "Milestones", "Sales opened, almost sold out, sold out.", :ticketing, true, :plan, false, true, [], "Ticketing"),
-    Group.new("ticketing_money", "Money", "Refunds, disputes, withdrawals, canceled shows.", :ticketing, true, :plan, false, true, [], "Ticketing"),
+    Group.new("ticketing_money", "Money", "Refunds, disputes, withdrawals, canceled shows, and sales tax returns coming due.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     # CocoScout's superadmins only (SuperadminNotices; Tim, 2026-11-14: "I
     # get no notification when someone signs up for Pro"): a new organization,
     # and an organization starting to pay for Pro. Push and the list, never an
     # email. Only a superadmin sees its switch (Account settings).
+    # A new way into the account (SignIn::Connect; Tim, 2026-11-22): Apple or
+    # Google connected. Its email always goes on its own, so no switch for it.
+    Group.new("account", "Your account", "Apple or Google connected as a way to sign in.", :yours, true, nil, false, true, [], nil),
+    # The API (plan: ~/.claude/plans/cocoscout-api.md): a webhook that kept
+    # failing and was turned off, to whoever made it.
+    # A contract's mailing list (ContractMailingLists; Newsletters, step 1):
+    # the box offered, its words changed, a switch thrown, followers reached.
+    # Push and the list, never an email.
+    Group.new("followers", "Newsletters and followers", "Your mailing list offered at another organization's checkout, its words changed, and followers reached.", :yours, true, nil, false, true, [], nil),
+    Group.new("integrations", "Connected tools and the API", "A webhook that kept failing and was turned off.", :yours, true, nil, false, true, [], nil),
+    # The Scouting Report (newsletters plan, step 5): "a new issue is out",
+    # to the people who run organizations. Its switches are a card of their
+    # own in Account settings ("From CocoScout"), where its email is stopped
+    # and started too (users.scouting_report_stopped_at), so it is in no
+    # section the general list draws.
+    Group.new("scouting_report", "The Scouting Report", "News from CocoScout about new features.", :cocoscout, true, nil, false, true, [], nil),
     Group.new("platform", "New organizations and Pro", "An organization made, and an organization starting to pay for Pro. Superadmins only.", :platform, true, nil, false, true, [], nil)
   ].freeze
 
@@ -52,7 +68,9 @@ module NotificationGroups
   TEMPLATES = {
     # Casting and vacancies
     "casting_table_notification" => "casting", "show_canceled" => "casting", "show_moved" => "casting",
-    "vacancy_created" => "casting", "vacancy_filled" => "casting", "vacancy_reclaimed" => "casting",
+    "show_back_on" => "casting", "show_new_place" => "casting", "date_change_role_opened" => "casting", "date_change_cover_not_needed" => "casting",
+    "vacancy_created" => "casting", "vacancy_created_several" => "casting",
+    "vacancy_filled" => "casting", "vacancy_reclaimed" => "casting",
     "vacancy_invitation" => "casting", "request_agreement_signature" => "casting",
     "talent_left_production" => "casting",
     # Sign-ups and auditions
@@ -66,14 +84,24 @@ module NotificationGroups
     "shift_declined_manager" => "shifts", "shift_vacancy_invitation" => "shifts",
     "shift_vacancy_filled" => "shifts", "shift_vacancy_reclaimed" => "shifts",
     "shift_vacancy_covered_invitee" => "shifts",
-    "shift_canceled" => "shifts", "shift_moved" => "shifts",
+    "shift_canceled" => "shifts", "shift_moved" => "shifts", "shift_back_on" => "shifts", "shift_new_place" => "shifts", "date_change_shift_opened" => "shifts",
     "staff_shift_added" => "shifts", "staff_shift_changed" => "shifts", "staff_shift_removed" => "shifts",
     "shift_claim_confirmed" => "shifts", "staff_shift_reminder" => "shifts",
     "staff_hours_approved" => "pay",
     # Pay and Contracts, from senders that still go through messages
-    "staff_1099_ready" => "pay", "contract_person_added" => "contracts",
+    "staff_1099_ready" => "pay", "contract_person_added" => "contracts", "date_change_contract_moved" => "contracts",
+    # A receipt for a contract payment (InvoiceDelivery#send_receipt!): its
+    # email goes as before; in the app it is a notification, never a message
+    # (Tim, 2026-11-24).
+    "contract_payment_receipt" => "contracts",
     # Ticketing: the Tap to Pay launch (TapToPayLaunch), to everyone who can sell at a door that has it
-    "tap_to_pay_launch_message" => "ticketing_milestones"
+    "tap_to_pay_launch_message" => "ticketing_milestones",
+    # The Mics queue (Mics::NotificationService), to the hub's captains or,
+    # with none, CocoScout's superadmins: automated, so a notification and
+    # never a message (Tim, 2026-11-24). No group of its own; a captain has
+    # no switch for it.
+    "mic_submission_filed" => "platform", "mic_claim_filed" => "platform",
+    "mic_challenge_filed" => "platform", "mic_suggestion_filed" => "platform"
   }.freeze
   # Notices a manager can write or edit before sending (V1.1 plan §9,
   # option 3, Tim 2026-10-20): always a Notification, and also a Message
@@ -86,6 +114,7 @@ module NotificationGroups
     "staff_schedule_notification" => "shifts", "staff_schedule_changes" => "shifts", "staff_onboarding_invite" => "shifts",
     "staff_availability_confirm_request" => "shifts",
     "staff_w9_request" => "pay", "staff_w9_reminder" => "pay",
+    "performer_w9_request" => "pay", "performer_w9_reminder" => "pay",
     "payout_setup_reminder" => "pay", "payment_setup_reminder" => "pay",
     "group_member_added" => "invitations", "questionnaire_invitation" => "invitations",
     "contract_invoice" => "contracts", "contract_invoice_reminder" => "contracts"
@@ -107,7 +136,9 @@ module NotificationGroups
   # back (Tim, 2026-11-09: "stuff related to shifts ... should all be
   # emails. We might have been a little overzealous"): with almost nobody
   # on the app yet, a missed shift notice is a missed shift.
-  EMAILS_TOO = %w[show_canceled show_moved vacancy_invitation shift_vacancy_invitation
+  EMAILS_TOO = %w[show_canceled show_moved show_back_on show_new_place date_change_role_opened
+                  shift_back_on shift_new_place date_change_shift_opened
+                  vacancy_invitation shift_vacancy_invitation
                   shift_canceled shift_moved staff_shift_changed staff_shift_removed
                   staff_shift_added staff_schedule_notification staff_schedule_changes shift_claim_confirmed].freeze
   # EMAIL_AS_BEFORE: the email is the point, whatever the switch says. A tax
@@ -117,7 +148,8 @@ module NotificationGroups
   # availability requests are a manager's own send, drafted as an email on
   # their page; they stay as they are until those pages change.
   EMAIL_AS_BEFORE = %w[staff_1099_ready staff_onboarding_invite contract_invoice contract_invoice_reminder course_cancelled_registrant course_registration_confirmed
-                       staff_w9_request staff_w9_reminder staff_availability_confirm_request].freeze
+                       staff_w9_request staff_w9_reminder staff_availability_confirm_request
+                       performer_w9_request performer_w9_reminder].freeze
 
   # Notices whose words are the news and whose link goes to a page that
   # doesn't repeat them (Tim, 2026-11-09, on Hours approved: "all this detail

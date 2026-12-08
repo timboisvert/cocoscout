@@ -6,7 +6,9 @@ require "rails_helper"
 # its side is notified as tickets sell and comps are given (Tim, 2026-11-17):
 # person by person, counts only, never an email, and each person can switch
 # theirs off.
-RSpec.describe LinkedSaleNotices do
+# landing: false, so the spec makes the connection itself, into the
+# production it names.
+RSpec.describe LinkedSaleNotices, landing: false do
   let!(:owner) { create(:user) }
   let!(:venue) { create(:organization, :pro, owner: owner, name: "Stars and Garters") }
   let!(:location) { create(:location, organization: venue) }

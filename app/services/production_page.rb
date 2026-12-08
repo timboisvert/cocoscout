@@ -43,7 +43,9 @@ class ProductionPage
   end
 
   def pro_manager? = org_manager? && organization.on_paid_plan?
-  def manager? = org_manager? || user.manager_for_production?(production)
+  # A role with Home and productions to manage (OrganizationAccess) runs a
+  # production's page as its own team's managers do.
+  def manager? = org_manager? || user.manager_for_production?(production) || OrganizationAccess.allows?(user, organization, :productions, :manage)
 
   def course? = production.type_course?
   def contract_production? = production.type_third_party?
@@ -64,11 +66,31 @@ class ProductionPage
     end
   end
 
+  # A production whose dates follow contracts another organization wrote
+  # with this one says so, and with whom: Thea Anderson's two read
+  # "First-party production", with nothing to show they were connected
+  # (Tim, 2026-12-06: "How do I know that these are linked correctly?").
   def kind_words
     if course? then "Course"
     elsif contract_production? then "Contract production"
+    elsif followed_connections.any? then "Follows your #{'contract'.pluralize(followed_connections.size)} with #{followed_connections.map { |connection| connection.organization.name }.uniq.to_sentence}"
     else "First-party production"
     end
+  end
+
+  # The connected contracts whose dates are in this production
+  # (ContractConnection), for someone who reads those contracts here.
+  def followed_connections
+    @followed_connections ||= begin
+      readable = ContractToDos.contracts_in(user, organization).pluck(:id).to_set
+      ContractConnections.followed_in(production).select { |connection| readable.include?(connection.contract_id) }
+    end
+  end
+
+  # The connection of a course another organization runs here under a
+  # contract (CoursesWithYou), which has registrations, not tickets.
+  def course_connection
+    @course_connection ||= followed_connections.find { |connection| CoursesWithYou.course_contract?(connection.contract) }
   end
 
   # --- To do (the heading never says "Needs doing") -----------------------
@@ -175,7 +197,9 @@ class ProductionPage
   # --- Money --------------------------------------------------------------
 
   def money?
-    pro_manager? && organization.feature_available?(:money) && !course? && !contract_production?
+    # By use, not by plan (OpenSections): an organization that hasn't
+    # started Money has no Money box on its productions.
+    pro_manager? && OpenSections.started?(organization, :money) && !course? && !contract_production?
   end
 
   # A first-party production's money, all time (FinancialSummaryService).

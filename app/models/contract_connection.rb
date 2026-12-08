@@ -7,6 +7,10 @@
 # the contract's dates appear in that production (Show#linked_show), and the
 # contractor's organization sees their ticket sales, read-only.
 #
+#   placed     the contract is out for the contractor's signature and has
+#              a place in an organization made for them, so they read and
+#              sign it there; its dates arrive when it goes live
+#              (ContractLanding.place!)
 #   requested  waiting for the organization that wrote the contract
 #   connected  accepted: the dates and the numbers flow
 #   declined   they said no, with a note
@@ -14,8 +18,8 @@
 #   unlinked   either side ended it; the dates already there stay, as the
 #              contractor's own
 class ContractConnection < ApplicationRecord
-  STATUSES = %w[requested connected declined withdrawn unlinked].freeze
-  LIVE = %w[requested connected].freeze
+  STATUSES = %w[placed requested connected declined withdrawn unlinked].freeze
+  LIVE = %w[placed requested connected].freeze
   LATER_CONTRACTS = %w[ask production all].freeze
   # How long a request waits before the organization is reminded, once.
   REMIND_AFTER = 3.days
@@ -45,11 +49,18 @@ class ContractConnection < ApplicationRecord
   validate :production_is_theirs
   validate :has_somewhere_to_put_the_dates, on: :create
 
+  # A connected contract gives the contractor's organization its ticket
+  # page (ContractTicketPage): the page's address exists from here.
+  after_commit -> { ContractTicketPage.profile!(linked_organization) },
+               if: -> { saved_change_to_status? && connected? && linked_organization && ContractTicketPage.page?(linked_organization) }
+
   scope :live, -> { where(status: LIVE) }
   scope :connected, -> { where(status: "connected") }
   scope :requested, -> { where(status: "requested") }
+  scope :placed, -> { where(status: "placed") }
 
   def requested? = status == "requested"
+  def placed? = status == "placed"
   def connected? = status == "connected"
   def live? = status.in?(LIVE)
 
@@ -66,18 +77,6 @@ class ContractConnection < ApplicationRecord
   end
 
   def cast_level = (:numbers unless cast_sales == "nothing")
-
-  # What the organization chose for later contracts, said to the
-  # contractor's side (ContractConnections.standing_yes acts on it).
-  def later_contracts_words
-    seller = organization.name
-    case later_contracts
-    when "production"
-      "#{seller} has agreed to connect later contracts for #{contract.production&.name || 'this production'}. You can connect each one from My Contracts without waiting for approval."
-    when "all" then "#{seller} has agreed to connect every later contract with you. You can connect each one from My Contracts without waiting for approval."
-    else "#{seller} will be asked again for each later contract."
-    end
-  end
 
   private
 

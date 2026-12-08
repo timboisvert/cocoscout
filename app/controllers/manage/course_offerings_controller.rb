@@ -13,7 +13,7 @@ module Manage
       questionnaire update_questionnaire_settings
       change_review tell_change mark_change_told
       new_student create_student resend_confirmation
-      roster attendance save_attendance
+      roster attendance save_attendance offer_box
     ]
     # Production team viewers look; managers change things (Tim, 2026-10-17).
     before_action :ensure_user_is_manager, except: %i[index show roster attendance questionnaire]
@@ -25,6 +25,12 @@ module Manage
         .flat_map(&:course_offerings)
         .sort_by(&:created_at)
         .reverse
+      # Courses another organization runs with this one under a contract
+      # (CoursesWithYou; Tim, 2026-12-06): the page itself until there is a
+      # course of its own, a section at the top of this one after.
+      @courses_with_you = CoursesWithYou.contracts_for(Current.user, Current.organization).includes(:organization, :production).order(created_at: :desc).to_a
+      return redirect_to(manage_courses_with_you_path) if all_offerings.empty? && @courses_with_you.any?
+
       # Archived runs are hidden from the main list (collapsed section at the bottom).
       @archived_offerings = all_offerings.select(&:archived?)
       @course_offerings = all_offerings - @archived_offerings
@@ -224,10 +230,7 @@ module Manage
         person = Person.create!(name: name, email: email)
         person.organizations << Current.organization
 
-        user = User.create!(
-          email_address: email,
-          password: User.generate_secure_password
-        )
+        user = User.create_unclaimed!(email_address: email)
         person.update!(user: user)
 
         # Send invitation email
@@ -342,6 +345,21 @@ module Manage
     # Mark a run finished — it leaves the "Active courses" count and moves to the
     # Completed section. (Auto-applied by CourseOfferingCompletionJob once every
     # session has passed; this is the manual override.)
+    # The contractor's mailing list box on this run's sign-up page: this
+    # organization's switch, the run's own contract's, changed with no
+    # amendment. The contractor's side is notified (ContractMailingLists).
+    def offer_box
+      list = MailingList.course_contract_list(@course_offering)
+      back = manage_course_offering_path(@course_offering)
+      return redirect_to(back, alert: "That list isn't on this course's sign-up page.") unless list && list.id == params[:list_id].to_i
+
+      on = params[:offered] == "1"
+      ContractMailingLists.set_offered_for_course!(list, @course_offering, on)
+      who = list.contractor_display_name
+      redirect_to back, notice: on ? "The sign-up page offers #{helpers.possessive(who)} mailing list again. #{who} is notified." :
+                                     "The sign-up page no longer offers #{helpers.possessive(who)} mailing list. Nobody was taken off the list, and #{who} is notified."
+    end
+
     def mark_completed
       @course_offering.update!(status: :completed)
       redirect_to manage_course_offering_path(@course_offering), notice: "Course marked completed."

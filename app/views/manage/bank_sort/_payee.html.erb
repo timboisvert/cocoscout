@@ -14,7 +14,7 @@
   explain = case group.kind
   when "provider" then "Looks like payouts from a payment provider: the bank names the sender by your own name, and the reference starts with ST-."
   when "transfer" then "Money moved between your own accounts. It isn't income or spending; the books already know both sides."
-  when "deposit" then "Cash and checks you took to the bank. Usually door or bar cash; say what it is and every deposit is recorded that way."
+  when "deposit" then "Cash and checks you took to the bank. Usually door or bar cash. Choose what it is, and every deposit will be recorded that way."
   when "withdrawal" then "Cash taken out at the bank or an ATM."
   when "fee" then "What the bank charges you."
   when "check" then "The bank doesn't say who a check went to, so no rule can tell one from another. They come up one by one in part 2, where each is recorded with its number."
@@ -27,7 +27,7 @@
   answers = group.kind == "check" ? [] : [
     [ "record", "Record it, every time", "Money #{group.direction == 'in' ? 'in from' : 'out to'} this payee is always the same kind of thing." ],
     [ "ignore", "Ignore it, every time", "A transfer between your own accounts, or not the organization's money." ],
-    [ "varies", "It varies, no rule", "Leave these to record one by one. We won't ask about this payee again." ]
+    [ "varies", "It varies, no rule", "Leave these to record one by one. This payee won't come up again." ]
   ]
 %>
 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start" data-controller="bank-sort">
@@ -131,7 +131,7 @@
           <%= render "shared/button", text: "Ignore every check", variant: "secondary", size: "medium", type: :submit, name: "answer", value: "ignore_all" %>
           <%= render "shared/button", text: "Leave them, go on", variant: "primary", size: "medium", type: :submit, name: "answer", value: "skip" %>
         <% else %>
-          <%= render "shared/button", text: "Skip, ask me later", variant: "secondary", size: "medium", type: :submit, name: "answer", value: "skip", data: { bank_sort_target: "skip" } %>
+          <%= render "shared/button", text: "Skip for now", variant: "secondary", size: "medium", type: :submit, name: "answer", value: "skip", data: { bank_sort_target: "skip" } %>
           <%= render "shared/button", text: "Save the rule, #{pluralize(group.open.size, 'line')}, and go on", variant: "primary", size: "medium", type: :submit, data: { bank_sort_target: "submit", bank_sort_base_param: group.open.size, bank_sort_record_text_param: "Save the rule, {lines}, and go on", bank_sort_ignore_text_param: "Save the rule, {lines}, and go on", bank_sort_varies_text_param: "No rule, go on" } %>
         <% end %>
       </div>

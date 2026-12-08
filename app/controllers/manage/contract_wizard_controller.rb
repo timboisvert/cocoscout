@@ -4,6 +4,12 @@ module Manage
   class ContractWizardController < ManageController
     include CrossOrgPersonLookup
     before_action :set_contract, except: %i[new create_draft]
+    # A contract that's live is only in the wizard to have an amendment
+    # signed and sent: Prepare, Sign, and Send. Its other steps hold what was
+    # entered when the contract was first written, not the contract as it
+    # stands or the amendment (Tim, 2026-11-30: Review listed two old dates).
+    before_action :keep_live_contract_to_signing, except: %i[new create_draft resume prepare save_prepare sign save_sign
+                                                             send_step save_send link_signer unsign cancel]
 
     # Step 1: Choose the contractor. A GET must never mint a draft — Turbo
     # prefetches links on hover, so a create-on-GET here stamped out an identical
@@ -228,8 +234,8 @@ module Manage
       # The dates themselves, straight from the rules: Financials' Review the
       # dates shows them (the old "Review your schedule" step is gone).
       @contract.update_draft_step(:bookings, generate_bookings_from_rules(rules))
-      @contract.update_column(:wizard_step, [ 4, @contract.wizard_step ].max)
-      redirect_to manage_payments_contract_wizard_path(@contract)
+      @contract.update_column(:wizard_step, [ TICKETS_STEP, @contract.wizard_step ].max)
+      redirect_to manage_tickets_contract_wizard_path(@contract)
     end
 
     # The old "Review your schedule" step: the dates now show on Financials'
@@ -238,17 +244,57 @@ module Manage
       redirect_to manage_payments_contract_wizard_path(@contract)
     end
 
-    # Step 5: Ticketing — only reached when WE sell the tickets.
+    # Step 3: Tickets (Tim, 2026-11-29). One question, "Where do people get
+    # tickets for these nights?", before the money: on CocoScout (tiers,
+    # codes, when sales open, who sees them), sold somewhere else by us, sold
+    # by the contractor, or no tickets. Its answer decides which deals
+    # Financials offers. Every contract passes through it (3 was the old
+    # "Review your schedule" step's number, long gone).
+    TICKETS_STEP = 3
+
+    def tickets
+      @step = TICKETS_STEP
+      load_tickets_step
+    end
+
+    def save_tickets
+      answer = ContractTicketsAnswer.from_params(
+        answer: params[:tickets_answer], ticketing_json: params[:ticketing], open_sales: params[:open_sales],
+        url: params[:tickets_answer] == "contractor" ? params[:contractor_url] : params[:elsewhere_url]
+      )
+      if (problem = answer.problem(Current.organization))
+        @step = TICKETS_STEP
+        load_tickets_step(answer)
+        @tickets_problem = problem
+        flash.now[:alert] = problem
+        render :tickets, status: :unprocessable_content
+        return
+      end
+
+      # A different seller turns a split's payments the other way, so a deal
+      # saved before the change has to be saved again before it's used.
+      seller_changed = @contract.tickets_answered? && @contract.tickets_seller != answer.who_sells
+      config = answer.merge_into(@contract.draft_payment_config)
+      config["deal_needs_review"] = true if seller_changed && @contract.draft_data.key?("payment_structure")
+      @contract.draft_data = @contract.draft_data.merge("payment_config" => config, "ticketing" => answer.ticketing)
+      # The people on the contract always see how tickets are selling (Tim,
+      # 2026-12-06): nothing on this step switches it off.
+      @contract.shares_ticket_sales = true
+      # Whether its checkout offers the contractor's mailing list (on to start).
+      @contract.offers_mailing_list = params[:offers_mailing_list] != "0" if answer.cocoscout?
+      @contract.save!
+      @contract.update_column(:wizard_step, [ 4, @contract.wizard_step ].max)
+      redirect_to manage_payments_contract_wizard_path(@contract)
+    end
+
+    # The old Ticketing step, which came after Financials and only when we
+    # sold the tickets: an old link lands on Tickets.
     def ticketing
-      @step = 5
-      @existing_ticketing = @contract.draft_ticketing
+      redirect_to manage_tickets_contract_wizard_path(@contract)
     end
 
     def save_ticketing
-      ticketing_data = params[:ticketing].present? ? JSON.parse(params[:ticketing]) : {}
-      @contract.update_draft_step(:ticketing, ticketing_data)
-      @contract.update_column(:wizard_step, [ 6, @contract.wizard_step ].max)
-      redirect_to manage_tech_contract_wizard_path(@contract)
+      redirect_to manage_tickets_contract_wizard_path(@contract)
     end
 
     # Step 6: Services (optional) — draw from the org catalog, override price/qty.
@@ -279,9 +325,15 @@ module Manage
       end
     end
 
-    # Step 4: Financials — who sells the tickets, and how the deal settles.
+    # Step 4: Financials — how the deal settles. Who sells the tickets is the
+    # Tickets step's answer, carried here as one line.
     def payments
+      # The deals on offer depend on the Tickets answer, so it comes first.
+      return redirect_to(manage_tickets_contract_wizard_path(@contract)) unless tickets_step_done?
+
       @step = 4
+      @tickets_answer = @contract.tickets_answer
+      @deal_problem = @contract.deal_tickets_problem
       @existing_payments = @contract.draft_payments
       @existing_payment_structure = @contract.draft_payment_structure
       @existing_payment_config = @contract.draft_payment_config
@@ -295,13 +347,19 @@ module Manage
       payment_structure = params[:payment_structure].presence || "flat_fee"
       payment_config = params[:payment_config].present? ? JSON.parse(params[:payment_config]) : {}
 
-      # Who sells the tickets is its own question, independent of how the deal
-      # settles — we might sell the tickets on a deal that's a flat rental.
-      who_sells = params[:who_sells_tickets].presence
-      payment_config["who_sells_tickets"] = who_sells.in?(%w[org contractor]) ? who_sells : nil
-      # Where they sell, when they do: the link every page of these nights
-      # carries. Only kept while they sell; otherwise a leftover link goes.
-      payment_config["contractor_tickets_url"] = (TicketLink.recognize(params[:contractor_tickets_url])&.dig(:url) if who_sells == "contractor")
+      return redirect_to(manage_tickets_contract_wizard_path(@contract)) unless tickets_step_done?
+
+      # Who sells the tickets, and their link, are the Tickets step's: kept
+      # as that step stored them, whatever this form sent.
+      stored = @contract.draft_payment_config
+      payment_config.delete("deal_needs_review") # saving the deal is what settles it
+      payment_config["who_sells_tickets"] = stored["who_sells_tickets"]
+      payment_config["contractor_tickets_url"] = stored["contractor_tickets_url"]
+      # A split needs tickets, and tickets minus our fee needs us selling them.
+      if (problem = @contract.deal_tickets_problem(config: payment_config, structure: payment_structure))
+        return redirect_to(manage_payments_contract_wizard_path(@contract), alert: problem)
+      end
+
       payment_config["settlement_basis"] = settlement_basis_for(payment_structure, payment_config)
 
       # How they may pay us. Online is always allowed; the offline methods are
@@ -310,6 +368,8 @@ module Manage
       payment_config["accepted_payment_methods"] = [ "online" ] + offline
       # Non-ticketed events with their own rate (a rehearsal fee).
       payment_config["event_rates"] = Contract.normalize_event_rates(params[:event_rates] || {})
+      # Paid in a few payments: a date each, percents adding up to all of it.
+      payment_config["per_event_installments"] = Contract.normalize_plan_parts(payment_config["per_event_installments"])
       # Dates with terms of their own (Review the dates) keep them.
       payment_config["date_terms"] = @contract.draft_date_terms if @contract.draft_date_terms.any?
 
@@ -369,13 +429,8 @@ module Manage
     end
 
     def finish_review_dates
-      # Ticketing is its own step, and only when we're the ones selling.
-      @contract.update_column(:wizard_step, [ 5, @contract.wizard_step ].max)
-      if @contract.org_sells_tickets?
-        redirect_to manage_ticketing_contract_wizard_path(@contract)
-      else
-        redirect_to manage_tech_contract_wizard_path(@contract)
-      end
+      @contract.update_column(:wizard_step, [ 6, @contract.wizard_step ].max)
+      redirect_to manage_tech_contract_wizard_path(@contract)
     end
 
     # Step 7: Document upload (offline contracts only — e-sign generates its PDF).
@@ -417,8 +472,7 @@ module Manage
     # confirm the data is right, then continue into Prepare → Sign → Send.
     def review
       @step = 8
-      @valid_for_activation = @contract.valid_for_activation?
-      @validation_errors = @contract.errors.full_messages unless @valid_for_activation
+      check_activation
       @conflicts = contract_conflicts
     end
 
@@ -435,9 +489,16 @@ module Manage
 
       if @conflicts.any? && !override
         @step = 8
-        @valid_for_activation = @contract.valid_for_activation?
-        @validation_errors = @contract.errors.full_messages unless @valid_for_activation
+        check_activation
         flash.now[:alert] = "There's a scheduling conflict — choose how to handle it before continuing."
+        render :review, status: :unprocessable_content
+        return
+      end
+
+      # The Tickets step answered, and a deal that fits its answer.
+      if tickets_problems.any?
+        @step = 8
+        check_activation
         render :review, status: :unprocessable_content
         return
       end
@@ -456,7 +517,7 @@ module Manage
       @active_templates = @contract.organization.contract_templates.active.order(:name)
       @selected_template = @active_templates.find { |t| t.id == params[:template_id].to_i } ||
                            @contract.contract_template || @active_templates.first
-      @rendered_document = @selected_template ? @contract.render_document_for(@selected_template) : nil
+      @rendered_document = @selected_template ? @contract.document_to_sign(template: @selected_template) : nil
     end
 
     def save_prepare
@@ -478,7 +539,7 @@ module Manage
 
       @step = 10
       @contract.update_column(:wizard_step, [ 10, @contract.wizard_step ].max)
-      @rendered_document = @contract.render_signable_document
+      @rendered_document = @contract.document_to_sign
     end
 
     def save_sign
@@ -486,7 +547,7 @@ module Manage
 
       if signer_name.blank? || params[:agree] != "1"
         @step = 10
-        @rendered_document = @contract.render_signable_document
+        @rendered_document = @contract.document_to_sign
         flash.now[:alert] = "Type your name and confirm to sign."
         render :sign, status: :unprocessable_content
         return
@@ -500,7 +561,10 @@ module Manage
     # Step 11: Send — review what's going out, then send it for signature.
     def send_step
       return redirect_to manage_review_contract_wizard_path(@contract) unless @contract.signing_mode_esign?
-      return redirect_to manage_sign_contract_wizard_path(@contract) unless @contract.organization_signature
+      # Signed and not yet sent. Contract#organization_signature won't do: on
+      # an amendment nobody has signed yet it answers with the signature on
+      # the version before, and this page said "You've signed".
+      return redirect_to manage_sign_contract_wizard_path(@contract) unless @contract.signing_awaiting_send?
 
       @step = 11
       @contract.update_column(:wizard_step, [ 11, @contract.wizard_step ].max)
@@ -564,6 +628,14 @@ module Manage
     def activate
       @contract.allow_overlap = params[:allow_overlap] == "1"
 
+      if tickets_problems.any?
+        @step = 8
+        check_activation
+        @conflicts = contract_conflicts
+        render :review, status: :unprocessable_content
+        return
+      end
+
       if @contract.activate!
         redirect_to manage_contract_path(@contract), notice: "Contract activated successfully!"
       else
@@ -582,9 +654,10 @@ module Manage
     # first signing goes back to Review with the signature taken off.
     def unsign
       if @contract.amendment_pending?
+        signed = @contract.signing_awaiting_send?
         @contract.reopen_pending_amendment!
         redirect_to amend_review_manage_contract_path(@contract),
-                    notice: "Unsigned. Your changes are still here: change what you need, then stage and sign again."
+                    notice: "#{'Unsigned. ' if signed}Your changes are still here: change what you need, then apply and sign again."
       elsif @contract.unsign!
         @contract.update_column(:wizard_step, 8)
         redirect_to manage_review_contract_wizard_path(@contract), notice: "Unsigned. Change what you need, then sign again."
@@ -630,6 +703,78 @@ module Manage
 
     def set_contract
       @contract = Current.organization.contracts.find(params[:contract_id])
+    end
+
+    def keep_live_contract_to_signing
+      return if @contract.status_draft?
+
+      if @contract.amendment_pending?
+        redirect_to manage_sign_contract_wizard_path(@contract)
+      else
+        redirect_to manage_contract_path(@contract)
+      end
+    end
+
+    # The Tickets step is done when its question has an answer this
+    # organization can still give ("On CocoScout" goes when ticketing is no
+    # longer enabled).
+    def tickets_step_done?
+      @contract.tickets_answer.answered?
+    end
+
+    # What the Tickets step and the deal still need before the contract can
+    # go on: the question answered (and its tickets entered, where the
+    # organization requires them), and a deal that fits the answer.
+    def tickets_problems
+      @tickets_problems ||= [ @contract.tickets_answer.problem(Current.organization), @contract.deal_tickets_problem ].compact
+    end
+
+    # Review's list of what's missing: the contract's own checks, then the
+    # Tickets step's.
+    def check_activation
+      @contract_comps_words = contract_comps_words
+      valid = @contract.valid_for_activation?
+      @validation_errors = (valid ? [] : @contract.errors.full_messages) + tickets_problems
+      @valid_for_activation = @validation_errors.empty?
+    end
+
+    # Everything the Tickets screen shows. answer: what was just sent, when
+    # the step is shown again with a problem; otherwise what the contract
+    # stores, or, before it has an answer, a start from the production it's
+    # for (its own answer and its ticket tiers) or "On CocoScout".
+    def load_tickets_step(answer = nil)
+      organization = Current.organization
+      @offered = ContractTicketsAnswer.offered(organization)
+      @tickets = answer || @contract.tickets_answer
+      @tickets = suggested_tickets_answer unless @tickets.answered? || answer
+      @offers_mailing_list = params.key?(:offers_mailing_list) ? params[:offers_mailing_list] != "0" : @contract.offers_mailing_list
+      @tiers_required = organization.contracts_require_tickets?
+      @contract_comps_words = contract_comps_words
+    end
+
+    def contract_comps_words
+      ContractTicketsAnswer.contract_comps_words(Current.organization)
+    end
+
+    # A draft with no answer yet starts from its production's: an existing
+    # production that already says where its tickets are, with its ticket
+    # tiers when they're on CocoScout. A new production starts on CocoScout
+    # when ticketing is enabled, and with nothing chosen when it isn't.
+    def suggested_tickets_answer
+      production = linkable_productions.find_by(id: @contract.draft_data["link_production_id"])
+      enabled = Current.organization.ticketing_enabled?
+      mode = production&.tickets_mode
+      answer = if mode == "elsewhere" then "elsewhere"
+      elsif mode == "none" then "none"
+      elsif enabled then "cocoscout"
+      end
+      tiers = if answer == "cocoscout" && production&.production_ticketing
+        production.production_ticketing.ticket_tiers.active.reject(&:bundle_of_tier_id).map do |tier|
+          { "name" => tier.name, "price" => (tier.price_cents.to_i / 100.0), "quantity" => tier.quantity }
+        end
+      end
+      ContractTicketsAnswer.new(answer: answer, url: (production&.tickets_url if answer == "elsewhere"),
+                                tiers: tiers || [], discounts: [], open_sales: true)
     end
 
     # Proactive scheduling-conflict detection for the review step.
@@ -728,8 +873,9 @@ module Manage
       case step
       when PEOPLE_STEP then manage_people_contract_wizard_path(@contract)
       when 1, 2 then manage_bookings_contract_wizard_path(@contract)
-      when 3, 4 then manage_payments_contract_wizard_path(@contract)   # Financials
-      when 5 then manage_ticketing_contract_wizard_path(@contract)  # only when we sell
+      when TICKETS_STEP then manage_tickets_contract_wizard_path(@contract)
+      when 4 then manage_payments_contract_wizard_path(@contract)   # Financials
+      when 5 then manage_tickets_contract_wizard_path(@contract)    # the old Ticketing step
       when 6 then manage_tech_contract_wizard_path(@contract)       # Services
       when 7 then manage_documents_contract_wizard_path(@contract)
       when 8 then manage_review_contract_wizard_path(@contract)

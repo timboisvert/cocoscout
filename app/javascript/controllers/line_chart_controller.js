@@ -5,7 +5,9 @@ export default class extends Controller {
     static values = {
         data: Object,
         color: { type: String, default: "#ec4899" },
-        label: { type: String, default: "Count" }
+        label: { type: String, default: "Count" },
+        // The label for exactly one ("ticket" beside "tickets"); the label itself when not given.
+        singular: { type: String, default: "" }
     }
 
     async connect() {
@@ -53,7 +55,9 @@ export default class extends Controller {
                     borderWidth: 2,
                     fill: true,
                     tension: 0.3,
-                    pointRadius: 0,
+                    // A single day has no line to draw, so it shows as a point.
+                    pointRadius: values.length === 1 ? 4 : 0,
+                    pointBackgroundColor: this.colorValue,
                     pointHoverRadius: 6,
                     pointHoverBackgroundColor: this.colorValue,
                     pointHoverBorderColor: "#fff",
@@ -86,7 +90,8 @@ export default class extends Controller {
                                 return ""
                             },
                             label: (context) => {
-                                return `${context.parsed.y} ${this.labelValue.toLowerCase()}`
+                                const one = context.parsed.y === 1 && this.singularValue
+                                return `${context.parsed.y} ${(one ? this.singularValue : this.labelValue).toLowerCase()}`
                             }
                         }
                     }

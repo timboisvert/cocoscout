@@ -44,7 +44,8 @@ RSpec.describe Dev::ProdCopyScrubber do
       "content_templates.token_list" => "template variable names",
       "users.password_digest" => "handled on its own: everyone but the kept login",
       "w9_submissions.tin_type" => "says SSN or EIN, not the number",
-      "rpush_apps.password" => "rpush tables are emptied whole"
+      "rpush_apps.password" => "rpush tables are emptied whole",
+      "api_keys.token_last4" => "the last four characters Integrations shows; the key itself is only a digest"
     }
     suspicious = /token|secret|password|credential|api_key|\Atin|_tin\z|\Aein\z|ssn/
     missed = conn.tables.flat_map do |table|
@@ -52,6 +53,7 @@ RSpec.describe Dev::ProdCopyScrubber do
         key = "#{table}.#{col.name}"
         next unless col.name.match?(suspicious)
         next if col.type == :boolean || col.type == :datetime || col.type == :date
+        next if col.type == :integer && col.name.end_with?("_id") # a foreign key, like api_key_id
         next if col.name.match?(described_class::SECRET_COLUMN) || safe.key?(key)
         next if table.start_with?("rpush_", "solid_queue_") || described_class::EMPTIED_TABLES.include?(table)
 

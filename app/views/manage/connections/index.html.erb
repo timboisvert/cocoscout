@@ -1,7 +1,7 @@
 <%# Connections: other organizations' contracts connected to this one as the
     contractor's own organization (Manage::ConnectionsController). From the
     controller: @connections, newest first. %>
-<% content_for :title, "Connections" %>
+<% content_for :title, "Contracts" %>
 <%
   groups = [
     { field: "team_manager_sales", title: "Production team managers",
@@ -25,17 +25,27 @@
 %>
 <div class="w-full mb-10" data-controller="modal">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [], text: "Connections", links: [] } %>
+  <%
+    in_contracts = OpenSections.contracts_with(Current.organization).exists?
+    single = @single
+  %>
+  <%= render partial: "shared/top_menu", locals: {
+        breadcrumbs: (in_contracts ? [ [ "Contracts", manage_contracts_with_you_path ] ] : []),
+        text: (single ? "Your contract with #{@connections.first.organization.name}" : "Dates, ticket sales, and payments"), links: [] } %>
   <p class="text-sm text-gray-600 mb-6 max-w-3xl">
-    These are the other organizations on CocoScout that present your dates under a contract. Each connection brings
-    that organization's dates, along with how they're selling, into one of your productions.
+    <% if single %>
+      Where this contract's dates are in <%= Current.organization.name %>, who sees how they're selling, and where its payments are sent.
+    <% else %>
+      These are the other organizations on CocoScout that present your dates under a contract. Each contract brings
+      that organization's dates, along with how they're selling, into one of your productions.
+    <% end %>
   </p>
 
   <% if @connections.empty? %>
-    <p class="text-sm text-gray-600">No contract is connected to <%= Current.organization.name %> yet. If you're the contractor on a contract with another organization, you can connect it from My Contracts.</p>
+    <p class="text-sm text-gray-600">No contract is connected to <%= Current.organization.name %> yet. A contract another organization writes with you appears in Contracts.</p>
   <% end %>
 
-  <div class="space-y-8 max-w-4xl">
+  <div class="space-y-8">
     <% @connections.each do |connection| %>
       <%
         seller = connection.organization
@@ -47,14 +57,15 @@
         # After unlinking: the coming dates kept from this contract.
         kept = connection.status == "unlinked" ? LinkedDates.released_coming(connection).to_a : []
         badge = { "connected" => [ "Connected", "bg-green-100 text-green-700" ], "requested" => [ "Waiting for #{seller.name}", "bg-amber-100 text-amber-700" ],
-                  "unlinked" => [ "Unlinked", "bg-gray-100 text-gray-600" ] }[connection.status]
+                  "unlinked" => [ "No longer here", "bg-gray-100 text-gray-600" ] }[connection.status]
       %>
       <section class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-connection="<%= connection.status %>">
         <%= render "shared/section_heading", title: seller.name,
               intro: "Contract for #{connection.contract.production&.name || connection.contract.production_name} · #{pluralize(on_contract, 'date')}" do %>
           <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold <%= badge.last %>"><%= badge.first %></span>
-          <% if connection.connected? %>
-            <%= render "shared/button", text: "Unlink", variant: "secondary", size: "small", path: manage_unlinking_connection_path(connection) %>
+          <% if connection.connected? && ContractConnections.can_move?(Current.user, connection.contract) %>
+            <%= render "shared/button", text: "Move this contract", variant: "secondary", size: "small",
+                  path: my_connect_contract_production_path(connection.contract, move: 1) %>
           <% end %>
         <% end %>
 
@@ -121,15 +132,14 @@
                 <% end %>
               </dd>
             </div>
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4 px-6 py-3">
-              <dt class="text-gray-600">Later contracts</dt>
-              <dd class="text-gray-900 sm:text-right max-w-md"><%= connection.later_contracts_words %></dd>
-            </div>
           <% end %>
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4 px-6 py-3">
-            <dt class="text-gray-600">Requested by</dt>
+            <%# Not "Requested by": most contracts arrive in their
+                organization by themselves (ContractLanding), and nobody
+                requested anything. %>
+            <dt class="text-gray-600">Connected to this organization since</dt>
             <dd class="text-gray-900 sm:text-right">
-              <%= connection.requested_by.default_person&.name || connection.requested_by.people.first&.name || connection.requested_by.email_address %>, <%= connection.created_at.in_time_zone.strftime("%b %-d, %Y") %>
+              <%= (connection.answered_at || connection.created_at).in_time_zone.strftime("%b %-d, %Y") %>
             </dd>
           </div>
         </dl>
@@ -138,7 +148,7 @@
           <div class="border-t border-gray-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3" data-kept-dates>
             <p class="text-sm text-gray-700 max-w-xl">
               <%= pluralize(kept.size, "coming date") %> from this contract <%= kept.size == 1 ? "is" : "are" %> still in <%= connection.production_name %> as your own.
-              <%= kept.size == 1 ? "It no longer follows" : "They no longer follow" %> <%= seller.name %>, so check <%= kept.size == 1 ? "it" : "them" %> if <%= seller.name %> changes anything.
+              <%= kept.size == 1 ? "It no longer changes" : "They no longer change" %> with <%= possessive(seller.name) %> contract, so check <%= kept.size == 1 ? "it" : "them" %> if <%= seller.name %> changes anything.
             </p>
             <%= render "shared/button", text: "Remove #{kept.size == 1 ? 'it' : 'them'}", variant: "secondary", size: "small", type: :button,
                   data: { action: "click->modal#open", modal_id: remove_modal } %>
@@ -169,7 +179,7 @@
                 </li>
               <% end %>
             </ul>
-            <p class="text-xs text-gray-500 mt-2">If you choose "The same show", we'll keep your date and its cast, and set it to <%= possessive(seller.name) %> time and room. If anyone is cast, you'll be asked to notify them of the change.</p>
+            <p class="text-xs text-gray-500 mt-2">If you choose "The same show", we'll keep your date and its cast, and set it to <%= possessive(seller.name) %> time and room. If anyone is cast, you'll be prompted to notify them of the change.</p>
           </div>
         <% end %>
 

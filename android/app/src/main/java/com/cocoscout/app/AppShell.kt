@@ -24,7 +24,8 @@ import kotlinx.serialization.json.Json
 /**
  * The menu and who's signed in, as the server last sent them (MenuComponent
  * on every page load), and the moves the menu makes. An empty menu means
- * signed out, and the floating button hides. Mirrors ios/CocoScout/AppShell.swift.
+ * signed out: the app's own sign-in screens cover everything
+ * (signin/SignInOverlay) and Coco hides. Mirrors ios/CocoScout/AppShell.swift.
  */
 object AppShell {
     @Serializable
@@ -62,6 +63,17 @@ object AppShell {
             .putString(NAV_KEY, json.encodeToString(com.cocoscout.app.bridge.NavData.serializer(), cached))
             .apply()
     }
+
+    private val _signInHandedOff = MutableStateFlow(false)
+    /**
+     * The sign-in screens started the web view's session and loaded the
+     * landing page: they stay hidden while that page's menu is on its way,
+     * and come back only when a menu says signed out again.
+     */
+    val signInHandedOff: StateFlow<Boolean> = _signInHandedOff.asStateFlow()
+    private var handedOffAt = 0L
+    /** A link that came in while signed out opens after sign-in. */
+    private var pathAfterSignIn: String? = null
 
     private val _menuOpen = MutableStateFlow(false)
     /** The menu sheet is up: Coco in a page's toolbar opens it (MenuOverlay draws it). */
@@ -127,8 +139,16 @@ object AppShell {
 
     /** page: the address of the page that sent the menu. */
     fun update(menu: List<MenuItem>, person: MenuPerson?, page: String? = null) {
-        _state.value = State(menu, person)
         val signedIn = menu.isNotEmpty()
+        // The page that was showing when the sign-in screens handed off can
+        // still send its signed-out menu: not a sign-out.
+        if (!signedIn && _signInHandedOff.value && System.currentTimeMillis() - handedOffAt < 5_000) return
+        _state.value = State(menu, person)
+        if (signedIn) {
+            _signInHandedOff.value = false
+        } else if (shownSignedIn == true) {
+            com.cocoscout.app.signin.SignInFlow.reset()
+        }
         val justSignedIn = signedIn && shownSignedIn == false
         shownSignedIn = signedIn
         // Just signed in: start afresh on the page the server sent them to
@@ -149,6 +169,19 @@ object AppShell {
 
     /** A page on top of whatever's showing (a link back from Stripe, a tapped notification). */
     fun open(path: String) {
+        // Signed out, the sign-in screens are over everything: it opens after
+        // sign-in, and the landing says what's waiting. The two links that never
+        // need an account (claiming an open role, "can't make it") open in a
+        // browser tab over it instead.
+        if (!_state.value.signedIn && !_signInHandedOff.value) {
+            if (worksSignedOut(path)) {
+                activity?.let { com.cocoscout.app.routing.BrowserTab.open(it, AppConfig.url(path)) }
+                return
+            }
+            pathAfterSignIn = path
+            com.cocoscout.app.signin.SignInFlow.waiting = waitingWords(path)
+            return
+        }
         val navigator = activity?.currentNavigator
         if (navigator == null || !navigator.isReady() || !pageShown) {
             pendingPath = path
@@ -203,6 +236,50 @@ object AppShell {
     }
 
     /**
+     * The sign-in screens started the web view's session: start afresh on the
+     * page the server named (signin/SignInFlow), then any link that came in
+     * while signed out, on top.
+     */
+    fun didSignIn(landing: String) {
+        com.cocoscout.app.signin.SignInFlow.waiting = null
+        handedOffAt = System.currentTimeMillis()
+        _signInHandedOff.value = true
+        shownSignedIn = true
+        val navigator = activity?.currentNavigator ?: return
+        val after = pathAfterSignIn
+        pathAfterSignIn = null
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        handler.post {
+            // In place of the start page, so there's no back to it.
+            navigator.reset {
+                navigator.route(AppConfig.url(landing), VisitOptions(action = VisitAction.REPLACE))
+                after?.let { pendingPath = it }
+            }
+        }
+        // A code or password sign-in: offer the fingerprint for next time,
+        // once the first page is up (PasskeyOffer). Then, or without it,
+        // Android's "Allow notifications?" (askForNotificationsAfterSignIn).
+        val account = com.cocoscout.app.signin.SignInFlow.justSignedIn
+        val context = activity ?: return
+        if (com.cocoscout.app.signin.PasskeyOffer.shouldOffer(context, account)) {
+            com.cocoscout.app.signin.PasskeyOffer.askForNotificationsAfter = true
+            handler.postDelayed({ com.cocoscout.app.signin.PasskeyOffer.showing = account }, 1200)
+        } else {
+            handler.postDelayed({ askForNotificationsAfterSignIn() }, 1200)
+        }
+    }
+
+    /**
+     * Android's "Allow notifications?" once, right after someone signs in in
+     * the app (Tim, 2026-11-27: a fresh install never asked). The next page
+     * the app opens files the token.
+     */
+    fun askForNotificationsAfterSignIn() {
+        val activity = activity ?: return
+        activity.lifecycleScope.launch { com.cocoscout.app.push.PushRegistrar.askOnce(activity) }
+    }
+
+    /**
      * Ends the session on the server (with the web view's cookies), then
      * starts the app afresh, which lands on the welcome screen like opening
      * the app signed out does.
@@ -224,6 +301,7 @@ object AppShell {
                     connection.disconnect()
                 }
             }
+            _signInHandedOff.value = false
             update(emptyList(), null)
             startOver(null)
         }
@@ -238,6 +316,19 @@ object AppShell {
         val signingIn = listOf("/welcome", "/signin", "/signup", "/signout", "/password", "/reset")
         if (path in home || signingIn.any { path.startsWith(it) }) return null
         return uri.query?.let { "$path?$it" } ?: path
+    }
+
+    /** Links whose pages work without an account (ClaimVacancyController, VacancyController). */
+    fun worksSignedOut(path: String): Boolean = path.startsWith("/claim/") || path.startsWith("/vacancy/")
+
+    /** What a link that came in while signed out is waiting to show, for the landing. */
+    fun waitingWords(path: String): String = when {
+        "/messages" in path -> "A message is waiting for you"
+        path.startsWith("/door") -> "The door is waiting for you"
+        path.startsWith("/manage") -> "Your organization is waiting for you"
+        path.startsWith("/my/payments") -> "Your payments are waiting for you"
+        path.startsWith("/my") -> "Your shows are waiting for you"
+        else -> "The page you opened is waiting for you"
     }
 
     fun badgeText(count: Int): String? = when {

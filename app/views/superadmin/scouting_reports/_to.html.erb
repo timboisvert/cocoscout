@@ -1,0 +1,67 @@
+<%#
+  The composer's "To" section for The Scouting Report: who gets an issue,
+  picked by what their organization is and has used
+  (ScoutingReportAudience), with the count beside it changing as the
+  choices change (the composer saves, and the answer carries the count).
+
+  Locals: audience.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  targets = audience.targets
+  eyebrow = "px-5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  row = "flex items-center gap-3 px-5 py-2 text-sm cursor-pointer hover:bg-gray-50"
+  radio = "h-4 w-4 accent-pink-500"
+  left_out = audience.left_out
+%>
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-to>
+  <div class="flex items-center gap-3 px-5 py-3.5 border-b border-gray-200">
+    <h2 class="text-base font-semibold text-gray-900 flex-1">To</h2>
+    <span class="text-sm text-gray-600">Sends to <strong class="font-semibold text-gray-900 tabular-nums" data-email-composer-target="count"><%= audience.count_words %></strong></span>
+  </div>
+  <div class="divide-y divide-gray-100">
+    <div class="pb-2">
+      <div class="<%= eyebrow %>">Who</div>
+      <% ScoutingReportAudience::WHO.each do |key, words| %>
+        <label class="<%= row %>">
+          <%= radio_button_tag "audience[who]", key, targets["who"] == key, id: "audience_who_#{key}", class: radio %>
+          <span class="text-gray-900"><%= words %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="pb-2">
+      <div class="<%= eyebrow %>">Their organization's plan</div>
+      <% ScoutingReportAudience::PLANS.each do |key, words| %>
+        <label class="<%= row %>">
+          <%= radio_button_tag "audience[plan]", key, targets["plan"] == key, id: "audience_plan_#{key.presence || 'any'}", class: radio %>
+          <span class="text-gray-900"><%= words %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="pb-2">
+      <div class="<%= eyebrow %>">Contracts</div>
+      <% ScoutingReportAudience::CONTRACTS.each do |key, words| %>
+        <label class="<%= row %>">
+          <%= radio_button_tag "audience[contract]", key, targets["contract"] == key, id: "audience_contract_#{key.presence || 'any'}", class: radio %>
+          <span class="text-gray-900"><%= words %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="pb-3">
+      <div class="<%= eyebrow %>">What their organization has used</div>
+      <% ScoutingReportAudience::USAGE.each do |key, words| %>
+        <div class="flex items-center gap-3 px-5 py-1.5 text-sm">
+          <label for="audience_<%= key %>" class="flex-1 text-gray-900"><%= words %></label>
+          <%= select_tag "audience[#{key}]", options_for_select(ScoutingReportAudience::USAGE_CHOICES.map { |value, label| [ label, value ] }, targets[key]),
+                id: "audience_#{key}", class: "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-500">
+    One email per person, written for one of their organizations: the one they own, else the one that added a date most recently.
+    <% if left_out.any? %>
+      Left out now: <%= left_out.map { |words, people| "#{number_with_delimiter(people)} (#{words.sub(/\A[A-Z]/) { |letter| letter.downcase }})" }.to_sentence %>.
+    <% end %>
+  </p>
+</section>

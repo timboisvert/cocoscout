@@ -1,0 +1,61 @@
+<%#
+  What is chosen in one part of step 2, as small removable labels, drawn
+  again after every save. `part` is "to" (the segments, lists, and other
+  groups it is sent to), "people" (single followers added by name), or
+  "out" (everything left out). The labels for people and for what is left
+  out carry their own hidden fields, so the labels are what is saved.
+
+  Locals: email, audience, part.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  targets = email.targets || {}
+  chip = "inline-flex items-center gap-1.5 max-w-full rounded-full border border-pink-200 bg-pink-50 pl-3 pr-1.5 py-1 text-sm text-pink-900"
+  cross = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-pink-700 hover:bg-pink-200 cursor-pointer"
+  sizes = audience.parts.to_h { |name, ids| [ name, ids.size ] }
+  number = ->(count) { count ? tag.span("· #{number_with_delimiter(count)}", class: "text-pink-700/80 tabular-nums") : "".html_safe }
+  x = tag.svg(tag.path("stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2", d: "M6 18L18 6M6 6l12 12"), class: "w-3 h-3", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", "aria-hidden": "true")
+  people = @people || {}
+  lists = (@lists || []).index_by(&:id)
+  segments = (@segments || []).index_by(&:id)
+%>
+<% if part == "to" %>
+  <% chosen = [] %>
+  <% Array(targets["ready"]).each { |key| chosen << [ FollowerAudience::READY[key].first, sizes[FollowerAudience::READY[key].first], "to_ready_#{key}" ] if FollowerAudience::READY.key?(key) } %>
+  <% email.segment_ids.each { |id| chosen << [ segments[id].name, @segment_counts[id], "to_segment_#{id}" ] if segments[id] } %>
+  <% email.list_ids.each { |id| chosen << [ "#{lists[id].name} list", @list_counts[id].to_i, "to_list_#{id}" ] if lists[id] } %>
+  <% Array(targets["bought_production_ids"]).each do |id| %>
+    <% production = (@productions || []).find { |candidate| candidate.id == id.to_i } %>
+    <% chosen << [ "Bought tickets to #{production.name}", sizes["Bought tickets to #{production.name}"], "to_bought_#{id}" ] if production %>
+  <% end %>
+  <% chosen.each do |name, count, box| %>
+    <span class="<%= chip %>" data-chip="<%= box %>">
+      <span class="truncate"><%= name %></span> <%= number.(count) %>
+      <button type="button" class="<%= cross %>" aria-label="Take <%= name %> off" data-action="click->email-audience#untick" data-box="<%= box %>"><%= x %></button>
+    </span>
+  <% end %>
+  <% if chosen.empty? %><span class="text-sm text-gray-500" data-nothing-chosen>Nothing is chosen yet. Tick a segment or a list below.</span><% end %>
+<% elsif part == "people" %>
+  <% Array(targets["follower_ids"]).filter_map { |id| people[id.to_i] }.each do |follower| %>
+    <span class="<%= chip %>" data-chip="person_<%= follower.id %>">
+      <%= hidden_field_tag "follower_ids[]", follower.id, id: nil %>
+      <span class="truncate"><%= follower.display_name %></span>
+      <button type="button" class="<%= cross %>" aria-label="Take <%= follower.display_name %> off" data-action="click->email-audience#drop"><%= x %></button>
+    </span>
+  <% end %>
+<% else %>
+  <% out = [] %>
+  <% Array(targets["exclude_segment_ids"]).each { |id| out << [ segments[id.to_i].name, @segment_counts[id.to_i], "exclude_segment_ids[]", id ] if segments[id.to_i] } %>
+  <% Array(targets["exclude_list_ids"]).each { |id| out << [ "#{lists[id.to_i].name} list", @list_counts[id.to_i].to_i, "exclude_list_ids[]", id ] if lists[id.to_i] } %>
+  <% out << [ "Anyone who already has tickets to a show in this email", nil, "exclude_has_tickets", "1" ] if targets["exclude_has_tickets"] %>
+  <% out << [ "Anyone who got an email from you in the last #{audience.emailed_days} days", nil, "exclude_emailed_days", audience.emailed_days ] if audience.emailed_days %>
+  <% out << [ "Anyone who hasn't opened an email in six months", nil, "exclude_quiet", "1" ] if targets["exclude_quiet"] %>
+  <% Array(targets["exclude_follower_ids"]).filter_map { |id| people[id.to_i] }.each { |follower| out << [ follower.display_name, nil, "exclude_follower_ids[]", follower.id ] } %>
+  <% out.each do |name, count, field, value| %>
+    <span class="<%= chip %>" data-chip="<%= field.delete('[]') %>_<%= value %>">
+      <%= hidden_field_tag field, value, id: nil %>
+      <span class="truncate"><%= name %></span> <%= number.(count) %>
+      <button type="button" class="<%= cross %>" aria-label="Stop leaving out <%= name %>" data-action="click->email-audience#drop"><%= x %></button>
+    </span>
+  <% end %>
+<% end %>

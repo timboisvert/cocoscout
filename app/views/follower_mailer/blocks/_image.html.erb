@@ -1,0 +1,4 @@
+<div style="padding:10px 28px">
+  <% picture = image_tag(block[:url], alt: block[:alt], width: 544, style: "display:block;width:100%;max-width:544px;height:auto;border-radius:8px;border:0") %>
+  <%= block[:link].present? ? link_to(picture, block[:link]) : picture %>
+</div>

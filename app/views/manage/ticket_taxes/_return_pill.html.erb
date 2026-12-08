@@ -1,0 +1,17 @@
+<%# Where one return stands, as a small pill. Local: the_return
+    (SalesTaxReturns::Return). %>
+<%
+  words, tone = case the_return.state
+  when :paid then [ "Paid #{the_return.paid_on.strftime('%b %-d')}", "bg-green-100 text-green-800" ]
+  when :late
+    days = (the_return.today - the_return.due_on).to_i
+    [ "Was due #{pluralize(days, 'day')} ago", "bg-amber-100 text-amber-800" ]
+  when :upcoming then [ "Opens #{(the_return.period_end + 1).strftime('%B %-d')}", "bg-gray-100 text-gray-700" ]
+  else
+    if the_return.due_on.nil? then [ "No due date yet", "bg-gray-100 text-gray-700" ]
+    elsif the_return.days_until_due.zero? then [ "Due today", "bg-pink-100 text-pink-800" ]
+    else [ "Due in #{pluralize(the_return.days_until_due, 'day')}", "bg-pink-100 text-pink-800" ]
+    end
+  end
+%>
+<span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap <%= tone %>"><%= words %></span>

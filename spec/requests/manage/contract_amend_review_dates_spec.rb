@@ -41,7 +41,7 @@ RSpec.describe "Amend: Review the dates", type: :request do
     html = page
     expect(response).to have_http_status(:ok)
     expect(html).to include("Review the dates", "2 dates booked", "Fri, Nov 6", "2 hrs · Main Stage",
-                            "10% this show", "Usually 30% to us", "30% of ticket sales to us", "Next: Ticketing &amp; Services")
+                            "10% this show", "Usually 30% to us", "30% of ticket sales to us", "Next: Services")
   end
 
   it "changes one show's share, shows it on Confirm, and stamps it on the show" do

@@ -17,10 +17,113 @@ Rails.application.routes.draw do
   post "/webhooks/mailgun", to: "mailgun_webhooks#create", as: "mailgun_webhook"
   post "/webhooks/square", to: "square_webhooks#create", as: "square_webhook"
 
+  # Where a form on an organization's own website posts (WebsiteForm): its
+  # short key from ShortKeyService.
+  post    "/f/:code", to: "website_form_posts#create", as: "website_form_post"
+  match   "/f/:code", to: "website_form_posts#preflight", via: :options
+
+  # A newsletter's own counters (FollowerEmailTracking): its one-pixel
+  # picture, and each of its links on the way to where it goes.
+  get  "/e/o/:token",       to: "email_tracking#open",  as: "email_open"
+  get  "/e/c/:token/:link", to: "email_tracking#click", as: "email_click"
+
   # The unsubscribe link on every email to followers.
   get  "/followers/unsubscribe/:token",             to: "follower_unsubscribes#show",        as: "follower_unsubscribe"
   post "/followers/unsubscribe/:token",             to: "follower_unsubscribes#create"
   post "/followers/unsubscribe/:token/resubscribe", to: "follower_unsubscribes#resubscribe", as: "follower_resubscribe"
+  # Following from an organization's ticket page: the link in the one email
+  # that confirms the address (TicketPageFollow).
+  get  "/followers/confirm/:token",                 to: "ticket_page_follows#show",          as: "follow_confirm"
+  # A list's own sign-up page (FollowerSignup): the address behind an
+  # organization's QR code, the link for its profile, and the form on its
+  # own website. An address goes in, and the link in one email confirms it.
+  # Its key is the list's short code from ShortKeyService.
+  get  "/m/:code",                                  to: "follower_signups#show",             as: "mailing_list_signup"
+  post "/m/:code",                                  to: "follower_signups#create"
+  get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
+  # The page's address before the short codes (until 2026-12-07), which is
+  # still on profiles, printed QR codes, and forms on organizations' own
+  # websites: it goes on to /m/, and a form's post is still taken.
+  get  "/follow/:key",                              to: "follower_signups#moved",            as: "old_follow_signup"
+  post "/follow/:key",                              to: "follower_signups#create"
+
+  # The Scouting Report, CocoScout's own newsletter (newsletters plan, step
+  # 5), on the website: every sent issue, the link at an issue's foot that
+  # stops it (mail apps' one-click unsubscribe posts there), and the link
+  # that opens a feature inside the reader's own organization.
+  get  "/scouting-report",                     to: "scouting_reports#index",   as: "scouting_report"
+  get  "/scouting-report/stop/:token",         to: "scouting_reports#stop",    as: "scouting_report_stop", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token",         to: "scouting_reports#stopped", constraints: { token: %r{[^/]+} }
+  post "/scouting-report/stop/:token/back-on", to: "scouting_reports#back_on", as: "scouting_report_back_on", constraints: { token: %r{[^/]+} }
+  get  "/scouting-report/open/:feature",       to: "scouting_reports#open",    as: "scouting_report_open"
+  get  "/scouting-report/:issue",              to: "scouting_reports#show",    as: "scouting_report_issue"
+
+  # The MCP server at mcp.cocoscout.com: Claude, ChatGPT, and other tools
+  # use CocoScout through the API's own endpoints (Mcp::ServerController).
+  constraints(SubdomainConstraint.new("mcp")) do
+    get  "/.well-known/oauth-protected-resource(/*rest)", to: "mcp/server#resource_metadata", format: false
+    get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", format: false
+    post "/", to: "mcp/server#handle", as: "mcp_server"
+    post "/mcp", to: "mcp/server#handle"
+    match "/", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "/mcp", to: "mcp/server#not_allowed", via: %i[get delete]
+    match "*path", to: "mcp/server#not_found", via: :all
+  end
+
+  # The CocoScout API at api.cocoscout.com/v1 (plan: ~/.claude/plans/cocoscout-api.md).
+  # Reads for any key; writes for read-and-write keys. Everything is scoped to
+  # the key's organization (PublicApi::V1::BaseController).
+  constraints(SubdomainConstraint.new("api")) do
+    scope "v1", module: "public_api/v1", as: "public_api_v1", defaults: { format: :json } do
+      get "organization", to: "organization#show", as: :organization
+      resources :locations, only: %i[index show]
+      resources :productions, only: %i[index show create update]
+      # No changing or canceling a date: that happens in CocoScout, where the
+      # cast, staff, ticket buyers, and students are notified (Tim, 2026-11-26).
+      resources :shows, only: %i[index show create] do
+        member do
+          get :sales
+          put :sold_elsewhere
+          put :ticketing
+        end
+      end
+      resources :ticket_types, only: %i[create update destroy]
+      resources :orders, only: %i[index show create] do
+        member do
+          get :refund_quote
+          post :refunds
+          post :move
+        end
+      end
+      resources :tickets, only: %i[index show], param: :code do
+        member do
+          post :check_in
+          delete "check_in", action: :uncheck, as: :uncheck
+        end
+      end
+      resources :checkouts, only: %i[create show]
+      resources :comps, only: %i[create]
+      resources :passes, only: %i[index show]
+      resources :products, only: %i[index]
+      resources :discount_codes, only: %i[index show create update destroy]
+      resources :courses, only: %i[index show] do
+        member do
+          get :registrations
+          post :checkouts, action: :checkout
+        end
+      end
+      resources :mailing_lists, only: %i[index show]
+      resources :followers, only: %i[index show create] do
+        member { post :unsubscribe }
+      end
+      resources :webhook_endpoints, only: %i[index create destroy] do
+        member { post :test }
+      end
+    end
+    get "/", to: "public_api/v1/organization#home", defaults: { format: :json }
+    get "/v1", to: "public_api/v1/organization#home", defaults: { format: :json }
+    match "*path", to: "public_api/v1/organization#not_found", via: :all, defaults: { format: :json }
+  end
 
   # API (Hotwire Native mobile apps)
   namespace :api do
@@ -35,17 +138,40 @@ Rails.application.routes.draw do
   get "/for-performers", to: "home#new_performers", as: "performers"
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
+  # Every audience on one page, and a page written for each of them
+  # (MarketingAudiences::PAGES). Two of them keep the older addresses above.
+  get "/for", to: "home#who_its_for", as: "who_its_for"
+  get "/who-its-for", to: redirect("/for")
+  get "/for/:audience", to: "home#audience", as: "audience"
 
-  # Campaign page — cocoscout.com/sketchfest. Handed out at the festival, so
-  # it's deliberately not in the marketing nav.
-  get "/sketchfest", to: "home#sketchfest", as: "sketchfest"
-  # Printable/copyable QR code that points at /sketchfest, for flyers and decks.
-  get "/sketchfest/qr", to: "home#sketchfest_qr", as: "sketchfest_qr"
+  # Signing Claude, ChatGPT, and other MCP tools in (OauthController).
+  get  "/.well-known/oauth-authorization-server", to: "oauth#metadata", as: "oauth_metadata", format: false
+  post "/oauth/register",  to: "oauth#register",  as: "oauth_register"
+  get  "/oauth/authorize", to: "oauth#authorize", as: "oauth_authorize"
+  post "/oauth/authorize", to: "oauth#approve"
+  post "/oauth/token",     to: "oauth#token",     as: "oauth_token"
 
-  # Redirects from old /new paths
+  # CocoScout for Developers (plan: ~/.claude/plans/cocoscout-api.md): the
+  # overview, Claude and ChatGPT over MCP, the API reference (open to
+  # everyone), guides, and the files tools read.
+  get "/developers",                     to: "developers#index",     as: "developers"
+  get "/developers/mcp",                 to: "developers#mcp",       as: "developers_mcp"
+  get "/developers/reference(/:topic)",  to: "developers#reference", as: "developers_reference"
+  get "/developers/guides",              to: "developers#guides",    as: "developers_guides"
+  get "/developers/guides/:slug",        to: "developers#guide",     as: "developers_guide"
+  get "/developers/changelog",           to: "developers#changelog", as: "developers_changelog"
+  get "/developers/openapi.json",        to: "developers#openapi",   as: "developers_openapi", format: false
+  get "/developers/llms.txt",            to: "developers#llms",      as: "developers_llms", format: false
+
+  # The marketing site was reviewed under /new before it launched (Tim,
+  # 2026-12-05). Those addresses land on the real ones.
   get "/new", to: redirect("/")
-  get "/new/for-performers", to: redirect("/for-performers")
-  get "/new/for-producers", to: redirect("/for-producers")
+  get "/new/who-its-for", to: redirect("/for")
+  get "/new/*rest", to: redirect("/%{rest}")
+
+  # SketchFest is over (taken down 2026-11-22); its flyers' QR codes still
+  # point at /sketchfest, so they land on the home page.
+  get "/sketchfest(/*rest)", to: redirect("/")
 
   # Legacy route (can be removed later)
   get "home/index", to: redirect("/")
@@ -61,6 +187,29 @@ Rails.application.routes.draw do
 
   # Back into the iOS app from its secure sheet (Stripe bank setup).
   get "/app/return", to: "app_returns#show", as: "app_return"
+
+  # The apps' own sign-in screens (sign-in plan phase 3): JSON steps that
+  # start the web view's session (App::SignInController).
+  scope "/app/sign_in", controller: "app/sign_in", as: "app_sign_in" do
+    get  "nonce",      action: :nonce,      as: "nonce"
+    post "start_over", action: :start_over, as: "start_over"
+    post "identify",   action: :identify,   as: "identify"
+    post "password",   action: :password,   as: "password"
+    post "send_code",  action: :send_code,  as: "send_code"
+    post "code",       action: :code,       as: "code"
+    post "create",     action: :create,     as: "create"
+    post "provider",   action: :provider,   as: "provider"
+    post "exchange",   action: :exchange,   as: "exchange"
+    post "connect",    action: :connect,    as: "connect"
+    post "add_email",  action: :add_email,  as: "add_email"
+    get  "passkey_options", action: :passkey_options, as: "passkey_options"
+    post "passkey",    action: :passkey,    as: "passkey"
+  end
+
+  # The apps make a passkey for the account they're signed in to
+  # (App::PasskeysController).
+  get  "/app/passkeys/options", to: "app/passkeys#options", as: "app_passkey_options"
+  post "/app/passkeys",         to: "app/passkeys#create",  as: "app_passkeys"
 
   # The app's first screen when signed out (WelcomeController).
   get   "/welcome",       to: "welcome#show",         as: "welcome"
@@ -88,6 +237,21 @@ Rails.application.routes.draw do
   get   "/start",         to: "start#show",           as: "start"
   post  "/signin",        to: "auth#handle_signin",   as: "handle_signin"
   get   "/signout",       to: "auth#signout",         as: "signout"
+
+  # Continue with Apple and Continue with Google (sign-in plan phase 2;
+  # SignIn::ProvidersController). The fixed paths come before /auth/:provider.
+  get    "/auth/google/callback",     to: "sign_in/providers#google_callback",     as: "google_sign_in_callback"
+  post   "/auth/apple/callback",      to: "sign_in/providers#apple_callback",      as: "apple_sign_in_callback"
+  get    "/auth/apple/return",        to: "sign_in/providers#apple_return",        as: "apple_sign_in_return"
+  post   "/auth/apple/notifications", to: "sign_in/providers#apple_notifications", as: "apple_sign_in_notifications"
+  get    "/auth/app/:provider",       to: "sign_in/providers#app_start",           as: "app_sign_in_provider_start", constraints: { provider: /apple|google/ }
+  get    "/auth/continue",            to: "sign_in/providers#continue",            as: "sign_in_provider_continue"
+  post   "/auth/continue",            to: "sign_in/providers#handle_continue"
+  # Passkeys on /signin's email field (SignIn::PasskeysController).
+  get    "/auth/passkey/options",     to: "sign_in/passkeys#options",              as: "sign_in_passkey_options"
+  post   "/auth/passkey",             to: "sign_in/passkeys#create",               as: "sign_in_passkey"
+  post   "/auth/:provider",           to: "sign_in/providers#start",               as: "sign_in_provider", constraints: { provider: /apple|google/ }
+  delete "/auth/:provider",           to: "sign_in/providers#disconnect",          as: "disconnect_sign_in_provider", constraints: { provider: /apple|google/ }
   get   "/password",      to: "auth#password",        as: "password"
   post  "/password",      to: "auth#handle_password", as: "handle_password"
   get   "/reset/:token",  to: "auth#reset",           as: "reset"
@@ -246,6 +410,12 @@ Rails.application.routes.draw do
   get   "/account",                       to: "account#show",                as: "account"
   patch "/account",                       to: "account#update"
   patch "/account/email",                 to: "account#update_email",        as: "update_email_account"
+  # Choosing or changing the password, from the Account page's Sign-in
+  # methods. Not ".../password": the app's page rules treat a path ending in
+  # /password as the old forgot-password screen.
+  get   "/account/choose-password",       to: "account#choose_password",     as: "choose_password_account"
+  patch "/account/choose-password",       to: "account#update_password"
+  post  "/account/choose-password/code",  to: "account#send_password_code",  as: "password_code_account"
   get   "/account/profiles",              to: "account#profiles",            as: "account_profiles"
   post  "/account/profiles",              to: "account#create_profile",      as: "create_profile_account"
   post  "/account/profiles/:id/set_default", to: "account#set_default_profile", as: "set_default_profile_account"
@@ -259,6 +429,9 @@ Rails.application.routes.draw do
   delete "/account/sessions",             to: "account#sign_out_elsewhere",  as: "sign_out_elsewhere_account"
   post   "/account/deletion",             to: "account#request_deletion",    as: "request_deletion_account"
   delete "/account/deletion",             to: "account#cancel_deletion",     as: "cancel_deletion_account"
+  post   "/account/passkeys/options",     to: "account_passkeys#options",    as: "passkey_options_account"
+  post   "/account/passkeys",             to: "account_passkeys#create",     as: "passkeys_account"
+  delete "/account/passkeys/:id",         to: "account_passkeys#destroy",    as: "passkey_account"
 
   # Superadmin
   scope "/superadmin" do
@@ -325,7 +498,6 @@ Rails.application.routes.draw do
     post   "/messages/:message_id/subscriptions/:id/mark_unread", to: "superadmin#subscription_mark_unread", as: "subscription_mark_unread"
 
     # Rake Tasks
-    get    "/tasks",            to: "superadmin#tasks",               as: "tasks_monitor"
 
     # Promo Codes (Feature Credits)
     get    "/promo_codes",       to: "superadmin#promo_codes",         as: "promo_codes"
@@ -339,6 +511,28 @@ Rails.application.routes.draw do
     # extra follower emails organizations have bought (MailVolume).
     get    "/finances/email",          to: "superadmin/email_volume#index", as: "finances_email"
     patch  "/finances/email",          to: "superadmin/email_volume#update"
+    post   "/finances/email/packs/:id/give-back", to: "superadmin/email_volume#give_back", as: "finances_email_pack_give_back"
+    # Newsletters: emails waiting for a look, and organizations whose
+    # sending paused itself (NewsletterGuards).
+    get    "/newsletters",                 to: "superadmin/newsletters#index",     as: "newsletters_waiting"
+    post   "/newsletters/:id/let-send",    to: "superadmin/newsletters#let_send",  as: "newsletter_let_send"
+    post   "/newsletters/:id/send-back",   to: "superadmin/newsletters#send_back", as: "newsletter_send_back"
+    post   "/newsletters/resume/:organization_id", to: "superadmin/newsletters#resume", as: "newsletter_resume"
+    # The Scouting Report: CocoScout's own newsletter to the people who run
+    # organizations (newsletters plan, step 5). Written with the composer.
+    get    "/scouting-report",                 to: "superadmin/scouting_reports#index",      as: "superadmin_scouting_reports"
+    post   "/scouting-report",                 to: "superadmin/scouting_reports#create"
+    patch  "/scouting-report/address",         to: "superadmin/scouting_reports#address",    as: "superadmin_scouting_report_address"
+    get    "/scouting-report/:id",             to: "superadmin/scouting_reports#show",       as: "superadmin_scouting_report",            constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/edit",        to: "superadmin/scouting_reports#edit",       as: "edit_superadmin_scouting_report",       constraints: { id: /\d+/ }
+    patch  "/scouting-report/:id",             to: "superadmin/scouting_reports#update",     constraints: { id: /\d+/ }
+    delete "/scouting-report/:id",             to: "superadmin/scouting_reports#destroy",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/images",      to: "superadmin/scouting_reports#image",      as: "superadmin_scouting_report_images",     constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/preview",     to: "superadmin/scouting_reports#preview",    as: "superadmin_scouting_report_preview",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/test",        to: "superadmin/scouting_reports#test",       as: "superadmin_scouting_report_test",       constraints: { id: /\d+/ }
+    get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
+    post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -369,7 +563,6 @@ Rails.application.routes.draw do
     get    "/finances/courses/:course_offering_id", to: "superadmin#finances_course_detail", as: "finances_course_detail"
     post   "/finances/courses/:course_offering_id/pay", to: "superadmin#finances_record_payment", as: "finances_record_payment"
     delete "/finances/payments/:id", to: "superadmin#finances_delete_payment", as: "finances_delete_payment"
-    post   "/finances/payments/:id/mark_paid", to: "superadmin#finances_mark_payment_paid", as: "finances_mark_payment_paid"
 
     # Mics Finder moderation queues.
     get  "/mics",                             to: "superadmin/mics#index",              as: "mics_index"
@@ -397,6 +590,8 @@ Rails.application.routes.draw do
   # Pilot user setup (superadmins only)
 
   # Respond to an audition request
+  # Writing into a contract's thread, from either side of the contract.
+  post "/contracts/:contract_id/thread", to: "contract_threads#create", as: "contract_thread"
   get "/a/:token", to: "my/submit_audition_request#entry", as: "submit_audition_request"
 
   # Short URL for sign-up forms
@@ -412,6 +607,9 @@ Rails.application.routes.draw do
   scope "/tickets", as: "tickets" do
     # The widget a theater puts on its own website, and the pages it frames.
     get  "embed.js",                   to: "ticket_embeds#script",    as: "embed_script", format: false
+    get  "embed/:org/:event.json",     to: "ticket_embeds#feed",      as: "embed_feed", format: false, defaults: { format: "json" }
+    get  "embed/:org/:event/about.json", to: "ticket_embeds#about",   as: "embed_about", format: false, defaults: { format: "json" }
+    get  "embed/:org.json",            to: "ticket_embeds#about_all", as: "embed_about_all", format: false, defaults: { format: "json" }
     get  "embed/:org",                 to: "tickets#box_office",      as: "embed_box_office", defaults: { embed: "1" }
     get  "embed/:org/:event",          to: "tickets#event",           as: "embed_event", defaults: { embed: "1" }
     get  "orders/:token",              to: "ticket_orders#show",      as: "order"
@@ -451,7 +649,9 @@ Rails.application.routes.draw do
     get    "group/:token",             to: "ticket_groups#show",      as: "group"
     patch  "group/:token/names",       to: "ticket_groups#names",     as: "group_names"
     delete "waitlist/:token",          to: "ticket_waitlists#destroy"
-    get ":org",                       to: "tickets#box_office",      as: "box_office"
+    get  ":org",                       to: "tickets#box_office",      as: "box_office"
+    # The Follow box on an organization's ticket page (TicketPageFollow).
+    post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # The members page (advanced ticketing §2b): join, or sign in with an emailed code.
     get    ":org/members",             to: "ticket_members#show",     as: "members"
     post   ":org/members/join",        to: "ticket_members#join",     as: "members_join"
@@ -577,6 +777,12 @@ Rails.application.routes.draw do
     post   "/contracts/:id/assets/files",                to: "contract_assets#upload",    as: "contract_assets_upload"
     patch  "/contracts/:id/assets/text/:spec_id",        to: "contract_assets#save_text", as: "contract_assets_text"
     patch  "/contracts/:id/ask/:request_id/dismiss",     to: "contract_date_requests#dismiss",  as: "dismiss_contract_date_request"
+    # Every contract of theirs that lives nowhere yet, where each would go,
+    # and one button (My::ContractPlacementsController). Before the
+    # "/contracts/:id" routes, which would read "place" as an id.
+    get    "/contracts/place",                           to: "contract_placements#show",        as: "place_contracts"
+    post   "/contracts/place",                           to: "contract_placements#create"
+    patch  "/contracts/place/not_now",                   to: "contract_placements#not_now",     as: "place_contracts_not_now"
     # The contractor connects the contract to an organization of their own
     # (ContractConnections): what it does, which production, how the dates
     # line up, what the other side gets, then the request.
@@ -588,6 +794,9 @@ Rails.application.routes.draw do
     delete "/contracts/:id/connect",                     to: "contract_connections#withdraw"
     patch  "/contracts/:id/connect/dismiss",             to: "contract_connections#dismiss",    as: "dismiss_contract_connection"
     patch  "/contracts/:id/connect/not_now",             to: "contract_connections#not_now",    as: "contract_connection_not_now"
+    # One contract, on a page of its own (Tim, 2026-12-05). After every
+    # other /contracts/... address, "place" among them.
+    get    "/contracts/:id",                             to: "contracts#show",                  as: "contract", constraints: { id: /\d+/ }
 
     get    "/productions",                  to: "productions#index",        as: "productions"
     get    "/productions/:id",              to: "productions#show",         as: "production"
@@ -597,7 +806,6 @@ Rails.application.routes.draw do
       resources :production_messages, only: [ :create ]
     end
     get    "/productions/:production_id/messages", to: "messages#index", as: "production_messages_index"
-    get    "/productions/:production_id/emails/:id", to: "productions#email", as: "production_email"
     delete "/productions/:id/leave",        to: "productions#leave",        as: "leave_production"
 
     post   "/direct_messages",              to: "direct_messages#create",   as: "direct_messages"
@@ -715,7 +923,9 @@ Rails.application.routes.draw do
     get  "/onboarding/:organization_id",             to: "onboarding#show",        as: "onboarding"
     post "/onboarding/:organization_id/acknowledge", to: "onboarding#acknowledge", as: "acknowledge_onboarding"
     post "/staff-agreement/:organization_id/sign",   to: "staff_agreements#sign",   as: "sign_staff_agreement"
-    # The W-9 a staff member gives each org they work for.
+    # The W-9 someone gives each organization that pays them, and their page
+    # about the year with that organization (what it's paid them, the 1099 line).
+    get  "/tax-forms/:organization_id",              to: "tax_forms#year",         as: "tax_year"
     get  "/tax-forms/:organization_id/w9",           to: "tax_forms#w9",           as: "w9"
     post "/tax-forms/:organization_id/w9",           to: "tax_forms#submit_w9"
     get  "/tax-forms/:organization_id/w9/copy",      to: "tax_forms#w9_copy",      as: "w9_copy"
@@ -745,7 +955,6 @@ Rails.application.routes.draw do
   # Dismissible intro guides (shared/_intro_guide) — root-level because they
   # render on both the manage side and the talent dashboard.
   post "/guides/:key/dismiss", to: "guides#dismiss", as: "guide_dismiss", constraints: { key: /[a-z_]+/ }
-  post "/guides/:key/restore", to: "guides#restore", as: "guide_restore", constraints: { key: /[a-z_]+/ }
 
   namespace :manage do
     # A production team's view of its ticket sales (not under /manage/ticketing:
@@ -764,9 +973,9 @@ Rails.application.routes.draw do
     # the contractor's own organization (ContractConnections). Free, for
     # owners and managers.
     get   "/connections",                 to: "connections#index",       as: "connections"
+    # One contract's settings, opened from its card in Contracts.
+    get   "/connections/:id",             to: "connections#show"
     patch "/connections/:id",             to: "connections#update",      as: "connection"
-    get   "/connections/:id/unlink",      to: "connections#unlinking",   as: "unlinking_connection"
-    post  "/connections/:id/unlink",      to: "connections#unlink",      as: "unlink_connection"
     post  "/connections/:id/remove_dates", to: "connections#remove_dates", as: "connection_remove_dates"
     patch "/connections/:id/pay_to",      to: "connections#pay_to",      as: "connection_pay_to"
     patch "/connections/:id/notify",      to: "connections#notify",      as: "connection_notify"
@@ -856,14 +1065,39 @@ Rails.application.routes.draw do
     patch "/shows/:production_id/:id/cancel_show", to: "shows#cancel_show", as: "cancel_show"
     delete "/shows/:production_id/:id/delete_show", to: "shows#delete_show", as: "delete_show"
     patch "/shows/:production_id/:id/uncancel", to: "shows#uncancel", as: "uncancel_show"
-    post  "/shows/:production_id/:id/upload_poster", to: "shows#upload_poster", as: "upload_poster_show"
+    # Cancel or move this date (Tim, 2026-11-27): one flow for canceling,
+    # moving, deleting, and bringing back dates (DateChangesController).
+    get    "/shows/:production_id/:show_id/change",      to: "date_changes#new",           as: "new_date_change"
+    post   "/shows/:production_id/:show_id/change",      to: "date_changes#create",        as: "create_date_change"
+    get    "/shows/:production_id/:show_id/bring-back",  to: "date_changes#new_restore",   as: "new_date_restore"
+    delete "/shows/:production_id/:show_id/delete-date", to: "date_changes#destroy_dates", as: "delete_dates"
+    get    "/contracts/:contract_id/dates/:show_id/move", to: "date_changes#new_contract_move", as: "move_contract_date"
+    get    "/changes/:id",                to: "date_changes#show",          as: "date_change"
+    get    "/changes/:id/progress",       to: "date_changes#progress",      as: "date_change_progress"
+    get    "/changes/:id/dates",          to: "date_changes#dates",         as: "date_change_dates"
+    patch  "/changes/:id/dates",          to: "date_changes#save_dates"
+    get    "/changes/:id/when",           to: "date_changes#when_page",     as: "date_change_when"
+    patch  "/changes/:id/when",           to: "date_changes#save_when"
+    get    "/changes/:id/check",          to: "date_changes#check",         as: "date_change_check"
+    get    "/changes/:id/touches",        to: "date_changes#touches",       as: "date_change_touches"
+    patch  "/changes/:id/touches",        to: "date_changes#save_touches"
+    get    "/changes/:id/review",         to: "date_changes#review",        as: "date_change_review"
+    post   "/changes/:id/apply",          to: "date_changes#apply",         as: "apply_date_change"
+    get    "/changes/:id/restore",        to: "date_changes#restore",       as: "date_change_restore"
+    post   "/changes/:id/restore",        to: "date_changes#apply_restore", as: "apply_date_change_restore"
+    post   "/changes/:id/problems/:key/retry",   to: "date_changes#retry_problem",   as: "retry_date_change_problem"
+    post   "/changes/:id/problems/:key/resolve", to: "date_changes#resolve_problem", as: "resolve_date_change_problem"
+    # A show's own items from the organization's list of visual assets
+    # (ShowAssets), each held to its specification.
+    post   "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#upload",         as: "show_asset", constraints: { id: /\d+/, spec_id: /\d+/ }
+    patch  "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#save_text",      constraints: { id: /\d+/, spec_id: /\d+/ }
+    delete "/shows/:production_id/:id/assets/:spec_id",        to: "show_assets#remove",         constraints: { id: /\d+/, spec_id: /\d+/ }
+    post   "/shows/:production_id/:id/assets/:spec_id/series", to: "show_assets#copy_to_series", as: "show_asset_series", constraints: { id: /\d+/, spec_id: /\d+/ }
     post "/shows/:production_id/:id/link_show", to: "shows#link_show", as: "link_show"
     delete "/shows/:production_id/:id/unlink_show", to: "shows#unlink_show", as: "unlink_show"
     delete "/shows/:production_id/:id/delete_linkage", to: "shows#delete_linkage", as: "delete_linkage_show"
-    post "/shows/:production_id/:id/toggle_signup_based_casting", to: "shows#toggle_signup_based_casting", as: "toggle_signup_based_casting_show"
     patch "/shows/:production_id/:id/add_to_series", to: "shows#add_to_series", as: "add_to_series_show"
     post "/shows/:production_id/:id/link_into_series", to: "shows#link_into_series", as: "link_into_series_show"
-    post "/shows/:production_id/:id/toggle_attendance", to: "shows#toggle_attendance", as: "toggle_attendance_show"
     post "/shows/:production_id/:id/turn_casting_on", to: "shows#turn_casting_on", as: "turn_casting_on_show"
     get  "/shows/:production_id/:id/attendance", to: "shows#attendance", as: "attendance_show"
     patch "/shows/:production_id/:id/update_attendance", to: "shows#update_attendance", as: "update_attendance_show"
@@ -889,14 +1123,9 @@ Rails.application.routes.draw do
     post "/shows/:production_id/:show_id/roles/:id/execute_slot_change", to: "show_roles#execute_slot_change", as: "execute_slot_change_show_role"
 
     # Visual Assets (production-level)
-    get  "/shows/:production_id/visual_assets/new_poster", to: "visual_assets#new_poster", as: "new_poster_production_visual_asset"
-    post "/shows/:production_id/visual_assets/create_poster", to: "visual_assets#create_poster", as: "create_poster_production_visual_asset"
-    get  "/shows/:production_id/visual_assets/:id/edit_poster", to: "visual_assets#edit_poster", as: "edit_poster_production_visual_asset"
-    patch "/shows/:production_id/visual_assets/:id/update_poster", to: "visual_assets#update_poster", as: "update_poster_production_visual_asset"
     delete "/shows/:production_id/visual_assets/:id/destroy_poster", to: "visual_assets#destroy_poster", as: "destroy_poster_production_visual_asset"
     patch "/shows/:production_id/visual_assets/:id/set_primary_poster", to: "visual_assets#set_primary_poster", as: "set_primary_poster_production_visual_asset"
-    patch  "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#update_wide_image", as: "wide_image_production_visual_asset"
-    delete "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#remove_wide_image"
+    delete "/shows/:production_id/visual_assets/wide_image", to: "visual_assets#remove_wide_image", as: "wide_image_production_visual_asset"
     # The organization's list on a production (Tim, 2026-11-19): one upload
     # for any item, its written items, its own additional files, and the one
     # link that asks someone outside for them.
@@ -928,7 +1157,6 @@ Rails.application.routes.draw do
     # Sign-ups > Forms - production-level (new URL pattern: /manage/signups/forms/:production_id)
     get  "/signups/forms/:production_id", to: "sign_up_forms#index", as: "signups_forms"
     get  "/signups/forms/:production_id/archived", to: "sign_up_forms#archived", as: "signups_forms_archived"
-    get  "/signups/forms/:production_id/new", to: "sign_up_forms#new", as: "new_signups_form"
     post "/signups/forms/:production_id", to: "sign_up_forms#create", as: "create_signups_form"
 
     # Sign-ups > Forms > Wizard (must come before :id routes)
@@ -965,15 +1193,6 @@ Rails.application.routes.draw do
     patch "/signups/forms/:production_id/:id/apply_slot_changes", to: "sign_up_forms#apply_slot_changes", as: "apply_slot_changes_signups_form"
     get "/signups/forms/:production_id/:id/confirm_event_changes", to: "sign_up_forms#confirm_event_changes", as: "confirm_event_changes_signups_form"
     patch "/signups/forms/:production_id/:id/apply_event_changes", to: "sign_up_forms#apply_event_changes", as: "apply_event_changes_signups_form"
-    post "/signups/forms/:production_id/:id/create_slot", to: "sign_up_forms#create_slot", as: "create_slot_signups_form"
-    patch "/signups/forms/:production_id/:id/update_slot/:slot_id", to: "sign_up_forms#update_slot", as: "update_slot_signups_form"
-    delete "/signups/forms/:production_id/:id/destroy_slot/:slot_id", to: "sign_up_forms#destroy_slot", as: "destroy_slot_signups_form"
-    post "/signups/forms/:production_id/:id/reorder_slots", to: "sign_up_forms#reorder_slots", as: "reorder_slots_signups_form"
-    post "/signups/forms/:production_id/:id/generate_slots", to: "sign_up_forms#generate_slots", as: "generate_slots_signups_form"
-    patch "/signups/forms/:production_id/:id/toggle_slot_hold/:slot_id", to: "sign_up_forms#toggle_slot_hold", as: "toggle_slot_hold_signups_form"
-    get  "/signups/forms/:production_id/:id/holdouts", to: "sign_up_forms#holdouts", as: "holdouts_signups_form"
-    post "/signups/forms/:production_id/:id/create_holdout", to: "sign_up_forms#create_holdout", as: "create_holdout_signups_form"
-    delete "/signups/forms/:production_id/:id/destroy_holdout/:holdout_id", to: "sign_up_forms#destroy_holdout", as: "destroy_holdout_signups_form"
     post "/signups/forms/:production_id/:id/create_question", to: "sign_up_forms#create_question", as: "create_question_signups_form"
     patch "/signups/forms/:production_id/:id/update_question/:question_id", to: "sign_up_forms#update_question", as: "update_question_signups_form"
     delete "/signups/forms/:production_id/:id/destroy_question/:question_id", to: "sign_up_forms#destroy_question", as: "destroy_question_signups_form"
@@ -1034,8 +1253,6 @@ Rails.application.routes.draw do
     get "/signups/auditions/:production_id/:id/delete_confirm", to: "audition_cycles#delete_confirm", as: "delete_confirm_signups_auditions_cycle"
     patch "/signups/auditions/:production_id/:id/toggle_voting", to: "audition_cycles#toggle_voting", as: "toggle_voting_signups_auditions_cycle"
     get "/signups/auditions/:production_id/:id/settings", to: "auditions#settings", as: "settings_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/update_reviewers", to: "auditions#update_reviewers", as: "update_reviewers_signups_auditions_cycle"
-    patch "/signups/auditions/:production_id/:id/finalize_invitations", to: "auditions#finalize_invitations", as: "finalize_invitations_signups_auditions_cycle"
     get  "/signups/auditions/:production_id/:id/casting", to: "auditions#casting", as: "casting_signups_auditions_cycle"
     get  "/signups/auditions/:production_id/:id/casting/select", to: "auditions#casting_select", as: "casting_select_signups_auditions_cycle"
     post "/signups/auditions/:production_id/:id/add_to_cast_assignment", to: "auditions#add_to_cast_assignment", as: "add_to_cast_assignment_signups_auditions_cycle"
@@ -1049,7 +1266,6 @@ Rails.application.routes.draw do
     # Sign-ups > Auditions > Requests
     get  "/signups/auditions/:production_id/:cycle_id/requests", to: "audition_requests#index", as: "signups_auditions_cycle_requests"
     get  "/signups/auditions/:production_id/:cycle_id/requests/archived", to: "audition_requests#archived", as: "archived_signups_auditions_cycle_requests"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/new", to: "audition_requests#new", as: "new_signups_auditions_cycle_request"
     post "/signups/auditions/:production_id/:cycle_id/requests", to: "audition_requests#create", as: "create_signups_auditions_cycle_request"
     post "/signups/auditions/:production_id/:cycle_id/requests/confirm_bulk_archive", to: "audition_requests#confirm_bulk_archive", as: "confirm_bulk_archive_signups_auditions_cycle_requests"
     post "/signups/auditions/:production_id/:cycle_id/requests/bulk_archive", to: "audition_requests#bulk_archive", as: "bulk_archive_signups_auditions_cycle_requests"
@@ -1064,11 +1280,9 @@ Rails.application.routes.draw do
     patch "/signups/auditions/:production_id/:cycle_id/requests/:id/update_audition_session_availability", to: "audition_requests#update_audition_session_availability", as: "update_session_availability_signups_auditions_cycle_request"
     patch "/signups/auditions/:production_id/:cycle_id/requests/:id/update_show_availability", to: "audition_requests#update_show_availability", as: "update_show_availability_signups_auditions_cycle_request"
     post "/signups/auditions/:production_id/:cycle_id/requests/:id/cast_vote", to: "audition_requests#cast_vote", as: "cast_vote_signups_auditions_cycle_request"
-    get  "/signups/auditions/:production_id/:cycle_id/requests/:id/votes", to: "audition_requests#votes", as: "votes_signups_auditions_cycle_request"
 
     # Sign-ups > Auditions > Sessions
     get  "/signups/auditions/:production_id/:cycle_id/sessions", to: "audition_sessions#index", as: "signups_auditions_cycle_sessions"
-    get  "/signups/auditions/:production_id/:cycle_id/sessions/summary", to: "audition_sessions#summary", as: "signups_auditions_cycle_sessions_summary"
     get  "/signups/auditions/:production_id/:cycle_id/sessions/new", to: "audition_sessions#new", as: "new_signups_auditions_cycle_session"
     post "/signups/auditions/:production_id/:cycle_id/sessions/generate", to: "audition_sessions#generate", as: "generate_signups_auditions_cycle_sessions"
     post "/signups/auditions/:production_id/:cycle_id/sessions", to: "audition_sessions#create", as: "create_signups_auditions_cycle_session"
@@ -1100,7 +1314,6 @@ Rails.application.routes.draw do
     post "/casting/tables/new/members",  to: "casting_table_wizard#save_members", as: "casting_tables_save_members"
     get  "/casting/tables/new/review",   to: "casting_table_wizard#review", as: "casting_tables_review"
     post "/casting/tables/new/create",   to: "casting_table_wizard#create_table", as: "casting_tables_create"
-    delete "/casting/tables/new/cancel", to: "casting_table_wizard#cancel", as: "casting_tables_cancel"
 
     # Casting Table (individual)
     get "/casting/tables/:id",           to: "casting_tables#show", as: "casting_table"
@@ -1112,7 +1325,6 @@ Rails.application.routes.draw do
     delete "/casting/tables/:id/unassign", to: "casting_tables#unassign", as: "casting_table_unassign"
     get   "/casting/tables/:id/summary",   to: "casting_tables#summary", as: "casting_table_summary"
     post  "/casting/tables/:id/finalize",  to: "casting_tables#finalize", as: "casting_table_finalize"
-    post  "/casting/tables/:id/unfinalize", to: "casting_tables#unfinalize", as: "casting_table_unfinalize"
     post  "/casting/tables/:id/resend_notifications", to: "casting_tables#resend_notifications", as: "casting_table_resend_notifications"
 
     # Casting Table - Edit Members (separate tab)
@@ -1183,7 +1395,6 @@ Rails.application.routes.draw do
     # Casting > Availability (new URL pattern: /manage/casting/:production_id/availability)
     get  "/casting/:production_id/availability", to: "casting_availability#index", as: "casting_availability"
     get  "/casting/:production_id/availability/:id/show_modal", to: "casting_availability#show_modal", as: "show_modal_casting_availability"
-    patch "/casting/:production_id/availability/:id/update_show_availability", to: "casting_availability#update_show_availability", as: "update_show_availability_casting_availability"
 
     # Casting > Roles
     post "/casting/:production_id/roles", to: "roles#create", as: "create_casting_role"
@@ -1198,10 +1409,8 @@ Rails.application.routes.draw do
     post "/casting/:production_id/talent-pools/add_global_person", to: "talent_pools#add_global_person", as: "casting_talent_pool_add_global_person"
     post "/casting/:production_id/talent-pools/invite_to_pool", to: "talent_pools#invite_to_pool", as: "casting_talent_pool_invite_to_pool"
     post "/casting/:production_id/talent-pools/revoke_invitation", to: "talent_pools#revoke_invitation", as: "casting_talent_pool_revoke_invitation"
-    get  "/casting/:production_id/talent-pools/confirm-remove-person/:person_id", to: "talent_pools#confirm_remove_person", as: "casting_talent_pool_confirm_remove_person"
     post "/casting/:production_id/talent-pools/remove_person", to: "talent_pools#remove_person", as: "casting_talent_pool_remove_person"
     post "/casting/:production_id/talent-pools/add_group", to: "talent_pools#add_group", as: "casting_talent_pool_add_group"
-    get  "/casting/:production_id/talent-pools/confirm-remove-group/:group_id", to: "talent_pools#confirm_remove_group", as: "casting_talent_pool_confirm_remove_group"
     post "/casting/:production_id/talent-pools/remove_group", to: "talent_pools#remove_group", as: "casting_talent_pool_remove_group"
     get  "/casting/:production_id/talent-pools/upcoming_assignments/:id", to: "talent_pools#upcoming_assignments", as: "casting_talent_pool_upcoming_assignments"
     patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
@@ -1215,7 +1424,6 @@ Rails.application.routes.draw do
     post "/casting/:production_id/:show_id/remove_person_from_role", to: "casting#remove_person_from_role", as: "casting_show_remove_person"
     post "/casting/:production_id/:show_id/replace_assignment", to: "casting#replace_assignment", as: "casting_show_replace_assignment"
     post "/casting/:production_id/:show_id/create_vacancy", to: "casting#create_vacancy", as: "casting_show_create_vacancy"
-    post "/casting/:production_id/:show_id/finalize", to: "casting#finalize_casting", as: "casting_show_finalize"
     post "/casting/:production_id/:show_id/notify", to: "casting#notify_cast", as: "casting_show_notify"
     patch "/casting/:production_id/:show_id/reopen", to: "casting#reopen_casting", as: "casting_show_reopen"
     post "/casting/:production_id/:show_id/copy_cast_to_linked", to: "casting#copy_cast_to_linked", as: "casting_show_copy_to_linked"
@@ -1242,36 +1450,25 @@ Rails.application.routes.draw do
 
     # Contacts - unified people and groups listing
     get "/contacts",          to: "directory#index", as: "contacts"
-    patch "/contacts/group/:id/update_availability", to: "directory#update_group_availability",
-                                                      as: "update_group_availability"
 
     # Contacts - people (new URL pattern: /manage/contacts/people/:id)
-    get  "/contacts/people/new", to: "people#new", as: "new_contacts_person"
-    post "/contacts/people", to: "people#create", as: "create_contacts_person"
-    get  "/contacts/people/search_for_invite", to: "people#search_for_invite", as: "search_for_invite_contacts_people"
-    get  "/contacts/people/check_email", to: "people#check_email", as: "check_email_contacts_people"
-    get  "/contacts/people/:id", to: "people#show", as: "contacts_person"
+    get "/contacts/people/:id", to: "people#show", as: "contacts_person"
     patch "/contacts/people/:id", to: "people#update", as: "update_contacts_person"
-    post "/contacts/people/:id/add_to_cast", to: "people#add_to_cast", as: "add_to_cast_contacts_person"
-    post "/contacts/people/:id/remove_from_cast", to: "people#remove_from_cast", as: "remove_from_cast_contacts_person"
-    post "/contacts/people/:id/remove_from_organization", to: "people#remove_from_organization", as: "remove_from_organization_contacts_person"
-    patch "/contacts/people/:id/update_availability", to: "people#update_availability", as: "update_availability_contacts_person"
-    get  "/contacts/people/:id/availability_modal", to: "people#availability_modal", as: "availability_modal_contacts_person"
 
     # Contacts - groups (new URL pattern: /manage/contacts/groups/:id)
-    get  "/contacts/groups/:id", to: "groups#show", as: "contacts_group"
+    get "/contacts/groups/:id", to: "groups#show", as: "contacts_group"
     delete "/contacts/groups/:id", to: "groups#destroy", as: "destroy_contacts_group"
-    post "/contacts/groups/:id/remove_from_organization", to: "groups#remove_from_organization", as: "remove_from_organization_contacts_group"
-    patch "/contacts/groups/:id/update_availability", to: "groups#update_availability", as: "update_availability_contacts_group"
-    get "/contacts/groups/:id/availability_modal", to: "groups#availability_modal", as: "availability_modal_contacts_group"
 
-    resources :organizations do
+    resources :organizations, except: %i[edit] do
       collection do
         get :setup_guide
       end
       member do
         get :confirm_delete
         post :transfer_ownership
+        # Changing the time zone: what moves, and keep the clock or the moment.
+        get :time_zone
+        post :time_zone, action: :change_time_zone
         delete :remove_logo
         # Named settings sections, so a link never depends on tab position.
         get "section/:section", action: :show, as: :section
@@ -1289,7 +1486,24 @@ Rails.application.routes.draw do
     post   "organizations/:id/integrations/google_calendar/connect", to: "google_calendar#connect",    as: "connect_organization_google_calendar"
     patch  "organizations/:id/integrations/google_calendar",         to: "google_calendar#update"
     post   "organizations/:id/integrations/google_calendar/sync",    to: "google_calendar#sync",       as: "sync_organization_google_calendar"
+    # Organization settings → Integrations → Connected tools and the API.
+    post   "organizations/:id/integrations/keys",              to: "api_keys#create",  as: "organization_api_keys"
+    get    "organizations/:id/integrations/keys/:key_id",      to: "api_keys#show",    as: "organization_api_key"
+    delete "organizations/:id/integrations/keys/:key_id",      to: "api_keys#destroy"
+    get    "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#index",  as: "organization_webhooks"
+    post   "organizations/:id/integrations/webhooks",          to: "webhook_endpoints#create"
+    patch  "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#update", as: "organization_webhook"
+    delete "organizations/:id/integrations/webhooks/:endpoint_id", to: "webhook_endpoints#destroy"
+    post   "organizations/:id/integrations/webhooks/:endpoint_id/test", to: "webhook_endpoints#test", as: "test_organization_webhook"
     delete "organizations/:id/integrations/google_calendar",         to: "google_calendar#disconnect"
+    # Website forms (Tim, 2026-12-07): forms on the organization's own website.
+    get    "organizations/:id/integrations/forms",                      to: "website_forms#index",   as: "organization_website_forms"
+    post   "organizations/:id/integrations/forms",                      to: "website_forms#create"
+    get    "organizations/:id/integrations/forms/:form_id",             to: "website_forms#show",    as: "organization_website_form"
+    patch  "organizations/:id/integrations/forms/:form_id",             to: "website_forms#update"
+    delete "organizations/:id/integrations/forms/:form_id",             to: "website_forms#destroy"
+    patch  "organizations/:id/integrations/forms/:form_id/submissions/:submission_id", to: "website_forms#handle", as: "organization_website_form_submission"
+    delete "organizations/:id/integrations/forms/:form_id/submissions/:submission_id", to: "website_forms#destroy_submission"
     get    "integrations/google_calendar/callback",                  to: "google_calendar#callback",   as: "google_calendar_callback"
 
     # The organization's services (Organization settings → Services; Pro).
@@ -1343,14 +1557,11 @@ Rails.application.routes.draw do
       collection do
         get :search
         post :invite
-        post :check_profiles
         delete :revoke_invite
         delete :remove_member
       end
       member do
         get :permissions
-        patch :update_production_permission
-        patch :update_global_role
         patch :update_access
       end
     end
@@ -1370,7 +1581,6 @@ Rails.application.routes.draw do
     resources :people, except: %i[destroy edit] do
       collection do
         get :search_for_invite
-        get :check_email
       end
       member do
         # Used when adding a person to a cast from a person (or person-like) page
@@ -1393,10 +1603,9 @@ Rails.application.routes.draw do
 
     # Email logs are accessed through contacts (people/groups)
     scope "/contacts" do
-      get "/emails/:id", to: "email_logs#show", as: "contacts_email"
     end
 
-    resources :locations do
+    resources :locations, except: %i[new edit] do
       member do
         get :cannot_delete
         patch :archive
@@ -1431,7 +1640,7 @@ Rails.application.routes.draw do
       # Production documents & handbooks (rich text, per-audience sharing).
       # `share` = who can see it (visibility); `productions` = which productions
       # it belongs to (ownership) — two separate concerns.
-      resources :documents do
+      resources :documents, except: %i[new] do
         member do
           patch :share
           patch :productions
@@ -1441,45 +1650,11 @@ Rails.application.routes.draw do
 
       resources :shows, except: [ :new, :create ] do
         collection do
-          get :calendar
           get :recurring_series, to: "shows#recurring_series"
           post :preview_extend_series, to: "shows#preview_extend_series"
           post :extend_series, to: "shows#extend_series"
           post :preview_reschedule, to: "shows#preview_reschedule"
           post :reschedule_future, to: "shows#reschedule_future"
-        end
-        member do
-          get   :cancel, action: :cancel
-          patch :cancel_show
-          delete :delete_show
-          patch :uncancel
-          post :link_show
-          delete :unlink_show
-          delete :delete_linkage
-          post :toggle_signup_based_casting
-          post :toggle_attendance
-          get :attendance
-          patch :update_attendance
-          post :create_walkin
-          patch :transfer
-        end
-
-        # Show-specific custom roles
-        resources :show_roles, only: [ :index, :create, :update, :destroy ] do
-          collection do
-            post :reorder
-            post :copy_from_production
-            get :talent_pool_members
-            get :check_assignments
-            post :clear_assignments
-            post :toggle_custom_roles
-            get :migration_preview
-            post :execute_migration
-          end
-          member do
-            get :slot_change_preview
-            post :execute_slot_change
-          end
         end
       end
 
@@ -1491,12 +1666,6 @@ Rails.application.routes.draw do
     # staff list (people-first hub); the weekly schedule lives under /scheduling.
     get  "staffing",                              to: "staffing#index",                  as: "staffing_index"
     get  "staffing/scheduling",                   to: "staffing#scheduling",             as: "staffing_scheduling"
-    # Regulars — standing scheduling rules, reviewed and applied week by week.
-    post "staffing/scheduling/regulars",          to: "staffing/scheduling_rules#create",  as: "create_staffing_scheduling_rule"
-    post "staffing/scheduling/regulars/apply",    to: "staffing/scheduling_rules#apply",   as: "apply_staffing_scheduling_rules"
-    patch "staffing/scheduling/regulars/:id",     to: "staffing/scheduling_rules#update",  as: "update_staffing_scheduling_rule"
-    delete "staffing/scheduling/regulars/:id",    to: "staffing/scheduling_rules#destroy", as: "destroy_staffing_scheduling_rule"
-    get  "staffing/scheduling/regulars",          to: "staffing/scheduling_rules#index",   as: "staffing_scheduling_rules"
     get  "staffing/org-chart",                    to: "staffing#org_chart",              as: "staffing_org_chart"
     # Ticketing (Pro; superadmin-only while it's experimental).
     get   "ticketing",                            to: "ticketing#index",                 as: "ticketing"
@@ -1506,7 +1675,6 @@ Rails.application.routes.draw do
     patch "ticketing/settings/page/colors",       to: "ticketing_settings#update_page_colors", as: "ticketing_settings_page_colors"
     patch "ticketing/settings/tax",               to: "ticketing_settings#update_tax",   as: "ticketing_settings_tax"
     patch "ticketing/settings/refunds",           to: "ticketing_settings#update_refunds", as: "ticketing_settings_refunds"
-    post  "ticketing/settings/open",              to: "ticketing_settings#open_box_office", as: "ticketing_open_box_office"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
@@ -1590,6 +1758,8 @@ Rails.application.routes.draw do
     get    "ticketing/productions/:production_id", to: "production_ticketings#show",     as: "production_ticketing"
     get    "ticketing/productions/:production_id/settings(/:section)", to: "production_ticketings#edit", as: "edit_production_ticketing"
     patch  "ticketing/productions/:production_id/settings/:section", to: "production_ticketings#update", as: "update_production_ticketing"
+    # A contractor's box on a production's checkout: the seller's switch, with no amendment (ContractMailingLists).
+    patch  "ticketing/productions/:production_id/boxes/:list_id", to: "production_ticketings#offer_box", as: "production_ticketing_box"
     post   "ticketing/productions/:production_id/codes", to: "production_ticketings#create_code", as: "production_ticketing_codes"
     get    "ticketing/productions/:production_id/codes/export", to: "production_ticketings#export_codes", as: "production_ticketing_codes_export"
     post   "ticketing/productions/:production_id/codes/import", to: "production_ticketings#import_codes", as: "production_ticketing_codes_import"
@@ -1614,12 +1784,10 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#index",   as: "ticket_listing_visibility"
     post   "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#create"
     post   "ticketing/shows/:id/visibility/invite",  to: "ticket_sales_viewers#invite",  as: "ticket_listing_visibility_invite"
-    patch  "ticketing/shows/:id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "ticket_listing_visibility_contract"
     delete "ticketing/shows/:id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "ticket_listing_visibility_viewer"
     get    "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#index",  as: "production_ticketing_visibility"
     post   "ticketing/productions/:production_id/visibility",        to: "ticket_sales_viewers#create"
     post   "ticketing/productions/:production_id/visibility/invite", to: "ticket_sales_viewers#invite", as: "production_ticketing_visibility_invite"
-    patch  "ticketing/productions/:production_id/visibility/contracts/:contract_id", to: "ticket_sales_viewers#update_contract", as: "production_ticketing_visibility_contract"
     delete "ticketing/productions/:production_id/visibility/:viewer_id", to: "ticket_sales_viewers#destroy", as: "production_ticketing_visibility_viewer"
     post   "ticketing/shows/:id/comps",           to: "ticket_comps#create",             as: "ticket_listing_comps"
     post   "ticketing/shows/:id/comps/preview",   to: "ticket_comps#preview",            as: "ticket_listing_comps_preview"
@@ -1637,6 +1805,9 @@ Rails.application.routes.draw do
     patch  "ticketing/shows/:id/codes/:code_id",  to: "ticket_listings#update_code"
     post   "ticketing/shows/:id/refund-buyers",   to: "ticket_listings#cancel",          as: "ticket_listing_cancel"
     patch  "ticketing/shows/:id/outside-sales",   to: "ticket_listings#outside_sales",   as: "ticket_listing_outside_sales"
+    # A product paid for outside an order (a bottle bought on Ticket Tailor), added from the show's page (TicketProductAdds).
+    post   "ticketing/shows/:id/products",        to: "ticket_listings#add_product",     as: "ticket_listing_products"
+    delete "ticketing/shows/:id/products/:item_id", to: "ticket_listings#remove_product", as: "ticket_listing_product"
     # One ticket type on this date: on sale, marked sold out, or hidden.
     patch  "ticketing/shows/:id/tiers/:tier_id/availability", to: "ticket_listings#tier_availability", as: "ticket_listing_tier_availability"
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
@@ -1657,9 +1828,22 @@ Rails.application.routes.draw do
     post   "money/books/balance/withdraw",        to: "ticket_balance#withdraw",         as: "ticket_balance_withdraw"
     post   "money/books/balance/top-up",          to: "ticket_balance#top_up",           as: "ticket_balance_top_up"
     patch  "money/books/balance/auto-withdraw",   to: "ticket_balance#update_auto_withdraw", as: "ticket_balance_auto_withdraw"
-    get    "ticketing/taxes",                     to: "ticket_taxes#show",               as: "ticket_taxes"
-    post   "ticketing/taxes/paid",                to: "ticket_taxes#mark_paid",          as: "ticket_tax_remittances"
-    delete "ticketing/taxes/paid/:id",            to: "ticket_taxes#unmark_paid",        as: "ticket_tax_remittance"
+    # Sales tax lives under Money → Taxes (Tim, 2026-11-28): the page, each
+    # return's walk-through, and where each tax is paid. The helper names
+    # are the ones every link already used; the old Ticketing address forwards.
+    get    "money/taxes/sales-tax",                 to: "ticket_taxes#show",             as: "ticket_taxes"
+    post   "money/taxes/sales-tax/paid",            to: "ticket_taxes#mark_paid",        as: "ticket_tax_remittances"
+    delete "money/taxes/sales-tax/paid/:id",        to: "ticket_taxes#unmark_paid",      as: "ticket_tax_remittance"
+    get    "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#tax_return",       as: "ticket_tax_return", constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    post   "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#pay_return",       constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    delete "money/taxes/sales-tax/returns/:period", to: "ticket_taxes#unpay_return",     constraints: { period: /\d{4}(-(\d{2}|Q[1-4]))?/ }
+    post   "money/taxes/sales-tax/schedules",       to: "ticket_taxes#save_schedule",    as: "ticket_tax_schedules"
+    delete "money/taxes/sales-tax/schedules/:id",   to: "ticket_taxes#destroy_schedule", as: "ticket_tax_schedule"
+    get    "ticketing/taxes", to: redirect { |params, request|
+      format = params[:format].present? ? ".#{params[:format]}" : ""
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/sales-tax#{format}#{query}"
+    }
     # A date's seat map and its holds (advanced ticketing §1).
     get    "ticketing/shows/:id/seats",                    to: "ticket_seat_maps#show",         as: "ticket_listing_seats"
     post   "ticketing/shows/:id/seats/holds",              to: "ticket_seat_maps#create_hold",  as: "ticket_listing_seat_holds"
@@ -1698,9 +1882,7 @@ Rails.application.routes.draw do
     post  "staffing/scheduling/service-shifts",   to: "staffing#add_service_shifts",           as: "add_staffing_service_shifts"
     get  "staffing/house_roles",                  to: "staffing/house_roles#index",      as: "staffing_house_roles"
     get  "staffing/house_roles/editor",           to: "staffing/house_roles#editor",     as: "staffing_house_roles_editor"
-    get  "staffing/house_roles/new",              to: "staffing/house_roles#new",        as: "new_staffing_house_role"
     post "staffing/house_roles",                  to: "staffing/house_roles#create",     as: "create_staffing_house_role"
-    get  "staffing/house_roles/:id/edit",         to: "staffing/house_roles#edit",       as: "edit_staffing_house_role"
     patch  "staffing/house_roles/:id",            to: "staffing/house_roles#update",     as: "update_staffing_house_role"
     delete "staffing/house_roles/:id",            to: "staffing/house_roles#destroy",    as: "destroy_staffing_house_role"
 
@@ -1718,7 +1900,6 @@ Rails.application.routes.draw do
     get    "staffing/agreement-templates/:id/edit",    to: "staffing/agreement_templates#edit",    as: "edit_staffing_agreement_template"
     patch  "staffing/agreement-templates/:id",    to: "staffing/agreement_templates#update",  as: "staffing_agreement_template"
     delete "staffing/agreement-templates/:id",    to: "staffing/agreement_templates#destroy"
-    get    "staffing/agreement-templates/:id/preview", to: "staffing/agreement_templates#preview", as: "preview_staffing_agreement_template"
 
     get "staffing/staff",                        to: "staffing/staff#index",            as: "staffing_staff"
     # Gusto-style add-staff wizard (the primary "add a staff member" flow).
@@ -1748,7 +1929,6 @@ Rails.application.routes.draw do
     get    "staffing/staff/onboard/send",       to: "staffing/staff_wizard#send_step",    as: "send_staffing_staff_wizard"
     post   "staffing/staff/onboard/send",       to: "staffing/staff_wizard#save_send",    as: "save_send_staffing_staff_wizard"
     delete "staffing/staff/onboard/cancel",     to: "staffing/staff_wizard#cancel",       as: "cancel_staffing_staff_wizard"
-    get  "staffing/staff/new",                    to: "staffing/staff#new",              as: "new_staffing_staff"
     post "staffing/staff",                        to: "staffing/staff#create",           as: "create_staffing_staff"
     get  "staffing/staff/:id/edit",               to: "staffing/staff#edit",             as: "edit_staffing_staff"
     patch  "staffing/staff/:id",                  to: "staffing/staff#update",           as: "update_staffing_staff"
@@ -1756,23 +1936,20 @@ Rails.application.routes.draw do
     delete "staffing/staff/:id",                  to: "staffing/staff#destroy",          as: "destroy_staffing_staff"
     post   "staffing/staff/:id/reactivate",       to: "staffing/staff#reactivate",       as: "reactivate_staffing_staff"
 
-    # Taxes — W-9s from every staff member (they're all contractors), and the
-    # 1099s built from them. :id is the staff member.
+    # Staffing → Taxes: a W-9 from every staff member (they're all
+    # contractors). :id is the staff member. The 1099s built from them are in
+    # Money → Taxes (Manage::Tax1099sController), for everyone paid.
     get    "staffing/taxes",                      to: "staffing/taxes#index",            as: "staffing_taxes"
     post   "staffing/taxes/w9/request",           to: "staffing/taxes#request_w9s",      as: "request_w9s_staffing_taxes"
     post   "staffing/taxes/w9/:id/request",       to: "staffing/taxes#request_w9",       as: "request_w9_staffing_tax"
     get    "staffing/taxes/w9/:id",               to: "staffing/taxes#w9",               as: "w9_staffing_tax"
     post   "staffing/taxes/w9/:id/upload",        to: "staffing/taxes#upload_w9",        as: "upload_w9_staffing_tax"
-
-    # 1099-NECs — generate, review, deliver, and download for filing.
-    post   "staffing/taxes/1099s/generate",        to: "staffing/taxes#generate_1099s",  as: "generate_1099s_staffing_taxes"
-    get    "staffing/taxes/1099s.csv",             to: "staffing/taxes#iris_export",     as: "iris_export_staffing_taxes"
-    get    "staffing/taxes/1099s/:id",             to: "staffing/taxes#form_1099",       as: "form_1099_staffing_tax"
-    patch  "staffing/taxes/1099s/:id",             to: "staffing/taxes#update_1099",     as: "update_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/deliver",     to: "staffing/taxes#deliver_1099",    as: "deliver_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/mark_filed",  to: "staffing/taxes#mark_1099_filed", as: "mark_filed_1099_staffing_tax"
-    post   "staffing/taxes/1099s/:id/correct",     to: "staffing/taxes#correct_1099",    as: "correct_1099_staffing_tax"
-    delete "staffing/taxes/1099s/:id",             to: "staffing/taxes#void_1099",       as: "void_1099_staffing_tax"
+    # Where the 1099s' file and PDFs used to be.
+    get    "staffing/taxes/1099s",                to: redirect { |_params, request|
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/1099s#{'/irs-file.csv' if request.path.end_with?('.csv')}#{query}"
+    }
+    get    "staffing/taxes/1099s/:id",            to: redirect("/manage/money/taxes/1099s/forms/%{id}")
 
     # Shift CRUD + assignment lives at the staffing root (no longer scoped to /schedule).
     post   "staffing/shifts",                     to: "staffing/shifts#create",          as: "create_staffing_shift"
@@ -1782,7 +1959,6 @@ Rails.application.routes.draw do
     delete "staffing/shifts/:id/unassign/:person_id",
                                                   to: "staffing/shifts#unassign",        as: "unassign_staffing_shift"
     post   "staffing/shifts/:id/split",           to: "staffing/shifts#split",           as: "split_staffing_shift"
-    post   "staffing/shifts/:id/merge_with_next", to: "staffing/shifts#merge_with_next", as: "merge_with_next_staffing_shift"
     post   "staffing/shifts/:id/merge",           to: "staffing/shifts#merge",           as: "merge_staffing_shift"
     # A shift someone can't make: where the manager finds cover (ShiftVacancy).
     get    "staffing/vacancies/:id",              to: "staffing/vacancies#show",         as: "staffing_vacancy"
@@ -1820,7 +1996,42 @@ Rails.application.routes.draw do
     get  "money/books/statements/ledger", to: "books_statements#ledger", as: "money_statements_ledger"
     post "money/books/statements/lock", to: "books_statements#lock", as: "money_statements_lock"
     post "money/books/statements/unlock", to: "books_statements#unlock", as: "money_statements_unlock"
-    get  "money/books/taxes", to: "books_taxes#show", as: "money_taxes"
+    # Money → Taxes: the one place for every tax (Tim, 2026-11-28): the hub,
+    # then a page each for 1099s and W-9s, sales tax, and the year summary.
+    get  "money/taxes",      to: "taxes#index",      as: "money_taxes"
+    get  "money/taxes/year", to: "books_taxes#show", as: "money_tax_year"
+    # The year summary used to live at Money → Books → Taxes.
+    get  "money/books/taxes", to: redirect { |params, request|
+      format = params[:format].present? ? ".#{params[:format]}" : ""
+      query = request.query_string.present? ? "?#{request.query_string}" : ""
+      "/manage/money/taxes/year#{format}#{query}"
+    }
+    # 1099s and W-9s for everyone the organization paid (Manage::Tax1099sController).
+    # Its other routes go here, between these two comments.
+    get  "money/taxes/1099s",                   to: "tax1099s#index",  as: "money_tax_1099s"
+    get  "money/taxes/1099s/people/:person_id", to: "tax1099s#person", as: "money_tax_1099s_person"
+    # The year's 1099s: create the drafts, send the reviewed ones, mark the
+    # sent ones filed, and the one file to file from.
+    post   "money/taxes/1099s/create",        to: "tax1099s#create_forms",   as: "create_money_tax_1099s"
+    post   "money/taxes/1099s/send",          to: "tax1099s#deliver_ready",  as: "deliver_ready_money_tax_1099s"
+    post   "money/taxes/1099s/filed",         to: "tax1099s#mark_all_filed", as: "mark_all_filed_money_tax_1099s"
+    post   "money/taxes/1099s/w9-reminders",  to: "tax1099s#remind_w9s",     as: "remind_w9s_money_tax_1099s"
+    get    "money/taxes/1099s/irs-file",      to: "tax1099s#irs_file",       as: "irs_file_money_tax_1099s"
+    # One person: their W-9, and creating their 1099.
+    get    "money/taxes/1099s/people/:person_id/w9",         to: "tax1099s#w9",          as: "w9_money_tax_1099s_person"
+    post   "money/taxes/1099s/people/:person_id/w9-request", to: "tax1099s#request_w9",  as: "request_w9_money_tax_1099s_person"
+    post   "money/taxes/1099s/people/:person_id/create",     to: "tax1099s#create_form", as: "create_money_tax_1099s_person"
+    # One 1099 (:id): its two copies as PDFs, and its steps.
+    get    "money/taxes/1099s/forms/:id",                to: "tax1099s#form",           as: "money_tax_1099"
+    get    "money/taxes/1099s/forms/:id/recipient-copy", to: "tax1099s#recipient_copy", as: "recipient_copy_money_tax_1099"
+    patch  "money/taxes/1099s/forms/:id",                to: "tax1099s#update",         as: "update_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/review",         to: "tax1099s#review",         as: "review_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/send",           to: "tax1099s#deliver",        as: "deliver_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/mailed",         to: "tax1099s#mark_mailed",    as: "mark_mailed_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/filed",          to: "tax1099s#mark_filed",     as: "mark_filed_money_tax_1099"
+    post   "money/taxes/1099s/forms/:id/correct",        to: "tax1099s#correct",        as: "correct_money_tax_1099"
+    delete "money/taxes/1099s/forms/:id",                to: "tax1099s#void",           as: "void_money_tax_1099"
+    # End of the 1099s and W-9s routes.
     get  "money/files/:id", to: "money_files#show", as: "money_file"
     get  "money/books/bank", to: "bank_statements#show", as: "money_bank"
     post "money/books/bank", to: "bank_statements#create", as: "money_bank_import"
@@ -1838,7 +2049,6 @@ Rails.application.routes.draw do
     get    "money/books/bank/rules/export",  to: "bank_rules#export",  as: "export_money_bank_rules"
     post   "money/books/bank/rules/import",  to: "bank_rules#import",  as: "import_money_bank_rules"
     post   "money/books/bank/rules/apply",   to: "bank_rules#apply",   as: "apply_money_bank_rules"
-    post   "money/books/bank/rules/dismiss", to: "bank_rules#dismiss", as: "dismiss_money_bank_payee"
     post   "money/books/bank/rules",         to: "bank_rules#create"
     get    "money/books/bank/rules/:id/edit", to: "bank_rules#edit",   as: "edit_money_bank_rule"
     patch  "money/books/bank/rules/:id",     to: "bank_rules#update",  as: "money_bank_rule"
@@ -1875,6 +2085,7 @@ Rails.application.routes.draw do
     patch  "money/settings/notifications", to: "money_settings#update_notifications", as: "money_settings_notifications"
     patch  "money/settings/settle-up", to: "money_settings#update_settle_up", as: "money_settings_settle_up"
     patch  "money/settings/tips", to: "money_settings#update_tips", as: "money_settings_tips"
+    patch  "money/settings/payout-runs", to: "money_settings#update_payout_runs", as: "money_settings_payout_runs"
     patch  "money/settings/books", to: "money_settings#update_books", as: "money_settings_books"
     post   "money/settings/ticket-sources", to: "money_settings#create_ticket_source", as: "money_settings_ticket_sources"
     patch  "money/settings/ticket-sources/:id", to: "money_settings#update_ticket_source", as: "money_settings_ticket_source"
@@ -1892,7 +2103,6 @@ Rails.application.routes.draw do
     get "money/financials/:production_id", to: "money_financials#index", as: "money_production_financials"
     # Payout runs: pay everyone with a connected bank at once (Stripe Connect).
     get    "money/payout-runs",              to: "payout_batches#index",            as: "payout_batches"
-    patch  "money/payout-runs/schedule",     to: "payout_batches#update_schedule",  as: "payout_batch_schedule"
     post   "money/payout-runs/funding",      to: "payout_batches#connect_funding",  as: "connect_payout_funding"
     get    "money/payout-runs/funding/return", to: "payout_batches#funding_return", as: "payout_funding_return"
     delete "money/payout-runs/funding",      to: "payout_batches#remove_funding",   as: "remove_payout_funding"
@@ -1902,6 +2112,9 @@ Rails.application.routes.draw do
     post "money/payout-runs/:id/fund", to: "payout_batches#fund", as: "fund_payout_batch"
     post "money/payout-runs/:id/pay-now", to: "payout_batches#pay_now", as: "pay_now_payout_batch"
     post "money/payout-runs/:id/pay-remaining", to: "payout_batches#pay_remaining", as: "pay_remaining_payout_batch"
+    post "money/payout-runs/:id/pay-rest", to: "payout_batches#pay_rest", as: "pay_rest_payout_batch"
+    patch "money/payout-runs/:id/pay-order", to: "payout_batches#update_pay_order", as: "pay_order_payout_batch"
+    patch "money/payout-runs/:id/bank-day", to: "payout_batches#update_bank_day", as: "bank_day_payout_batch"
     post "money/payout-runs/:id/close-out", to: "payout_batches#close_out", as: "close_out_payout_batch"
     post "money/bank-setup-emails", to: "bank_setup_emails#create", as: "bank_setup_emails"
     # Dev-only escape hatch (the action 404s outside development).
@@ -1909,6 +2122,7 @@ Rails.application.routes.draw do
     delete "money/payout-runs/:id", to: "payout_batches#destroy"
     delete "money/payout-runs/:id/lines/:contribution_id", to: "payout_batches#remove_line", as: "remove_line_payout_batch"
     post "money/payout-runs/:id/lines/:contribution_id/refresh", to: "payout_batches#refresh_line", as: "refresh_line_payout_batch"
+    post "money/payout-runs/:id/lines/:contribution_id/take-back", to: "payout_batches#take_back_line", as: "take_back_line_payout_batch"
 
     # Incoming payments: the receivables mirror of Payouts. Money owed TO the org,
     # almost all of it from contracts. Detail route before :production_id so the
@@ -1960,18 +2174,13 @@ Rails.application.routes.draw do
     post "money/advances/:production_id/:id/mark_paid", to: "advances#mark_paid", as: "mark_paid_money_advance"
     delete "money/advances/:production_id/:id/mark_paid", to: "advances#unmark_paid", as: "unmark_paid_money_advance"
     # Advance waivers
-    post "money/advances/:production_id/waiver", to: "advances#create_waiver", as: "create_money_advance_waiver"
-    delete "money/advances/:production_id/waiver/:id", to: "advances#destroy_waiver", as: "destroy_money_advance_waiver"
 
     # Show financials - the main financial data view for a show
     get "money/shows/:id/financials", to: "show_financials#show", as: "money_show_financials"
     patch "money/shows/:id/financials", to: "show_financials#update", as: "update_money_show_financials"
-    post "money/shows/:id/financials/mark_non_revenue", to: "show_financials#mark_non_revenue", as: "mark_non_revenue_money_show_financials"
     post "money/shows/:id/financials/unmark_non_revenue", to: "show_financials#unmark_non_revenue", as: "unmark_non_revenue_money_show_financials"
 
     # Expense items - receipt management
-    post "money/expense_items/:id/upload_receipt", to: "expense_items#upload_receipt", as: "upload_receipt_expense_item"
-    delete "money/expense_items/:id/remove_receipt", to: "expense_items#remove_receipt", as: "remove_receipt_expense_item"
 
     # Payout calculations (PayoutScheme records — "payout calculations" to users).
     # Creating/editing goes through the wizard; the pages here list, show,
@@ -2026,45 +2235,155 @@ Rails.application.routes.draw do
     # and the dates another organization sells for it: read-only, and free.
     get    "/shared-followers",                               to: "shared_followers#index",         as: "shared_followers"
     get    "/shared-followers/:id/download",                  to: "shared_followers#download",      as: "shared_followers_download"
+    patch  "/shared-followers/:id/words",                     to: "shared_followers#update_words",  as: "shared_followers_words"
+    patch  "/shared-followers/:id/offer",                     to: "shared_followers#offer",         as: "shared_followers_offer"
     get    "/ticket-sales",                                   to: "sold_elsewhere#index",           as: "sold_elsewhere"
-    patch  "/mailing-lists/:id/contractor",                   to: "mailing_lists#update_contractor", as: "mailing_list_contractor"
-    get    "/mailing-lists",                                  to: "mailing_lists#index",            as: "mailing_lists"
-    post   "/mailing-lists",                                  to: "mailing_lists#create"
-    get    "/mailing-lists/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
-    patch  "/mailing-lists/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
-    patch  "/mailing-lists/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
-    post   "/mailing-lists/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
-    get    "/mailing-lists/segments/new",                     to: "segments#new",                   as: "new_segment"
-    get    "/mailing-lists/segments/count",                   to: "segments#count",                 as: "segments_count"
-    post   "/mailing-lists/segments",                         to: "segments#create",                as: "segments"
-    get    "/mailing-lists/segments/:id",                     to: "segments#show",                  as: "segment"
-    patch  "/mailing-lists/segments/:id",                     to: "segments#update"
-    delete "/mailing-lists/segments/:id",                     to: "segments#destroy"
-    get    "/mailing-lists/emails/new",                       to: "follower_emails#new",            as: "new_follower_email"
-    get    "/mailing-lists/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
-    get    "/mailing-lists/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
-    patch  "/mailing-lists/emails/:id",                       to: "follower_emails#update"
-    delete "/mailing-lists/emails/:id",                       to: "follower_emails#destroy"
-    get    "/mailing-lists/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
-    post   "/mailing-lists/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
-    post   "/mailing-lists/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
-    get    "/mailing-lists/:id",                              to: "mailing_lists#show",             as: "mailing_list"
-    patch  "/mailing-lists/:id",                              to: "mailing_lists#update"
-    patch  "/mailing-lists/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
-    post   "/mailing-lists/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
-    post   "/mailing-lists/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
-    post   "/mailing-lists/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
-    post   "/mailing-lists/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
-    post   "/mailing-lists/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
-    delete "/mailing-lists/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # "Your ticket page": the public page for dates under contract with
+    # other organizations, for an organization with no box office of its own
+    # (ContractTicketPage). On any plan.
+    get    "/ticket-page",                                    to: "ticket_pages#show",              as: "ticket_page"
+    patch  "/ticket-page",                                    to: "ticket_pages#update"
+    patch  "/ticket-page/colors",                             to: "ticket_pages#update_colors",     as: "ticket_page_colors"
+    patch  "/ticket-page/address",                            to: "ticket_pages#update_address",    as: "ticket_page_address"
+    get    "/ticket-page/address/check",                      to: "ticket_pages#check_address",     as: "ticket_page_address_check"
+    # The contracts other organizations have written with this one, in its
+    # own Contracts section (Tim, 2026-11-30): free, like the two above.
+    get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"
+    # One of them, on a page of its own (Tim, 2026-12-05).
+    get    "/contracts-with-you/:id",                         to: "contracts_with_you#show",        as: "contract_with_you"
+    # The courses another organization runs with this one under a contract
+    # (CoursesWithYou; Tim, 2026-12-06), and one run of one.
+    get    "/courses-with-you",                               to: "courses_with_you#index",         as: "courses_with_you"
+    get    "/courses-with-you/:id",                           to: "courses_with_you#show",          as: "course_with_you"
+    get    "/contract-income",                                to: "contract_income#index",          as: "contract_income"
+    # The first visit to an organization made for a contractor (ContractLanding).
+    get    "/welcome",                                        to: "welcome#show",                   as: "welcome"
+    # The way into a section's full version, on Pro (OpenSections).
+    post   "/sections/:feature/start",                        to: "open_sections#start",            as: "start_section"
+    # Newsletters (Tim, 2026-12-06: "Call the section Newsletters, not
+    # Mailing Lists"): the section's addresses are under /newsletters from
+    # its step 3. The route names keep "mailing_list", as the tables do.
+    patch  "/newsletters/:id/words",                        to: "mailing_lists#update_words",      as: "mailing_list_words"
+    get    "/newsletters",                                  to: "mailing_lists#index",            as: "mailing_lists"
+    post   "/newsletters",                                  to: "mailing_lists#create"
+    get    "/newsletters/settings/look/preview",            to: "mailing_list_settings#look_preview", as: "mailing_list_settings_look_preview"
+    get    "/newsletters/settings(/:section)",              to: "mailing_list_settings#show",     as: "mailing_list_settings"
+    patch  "/newsletters/settings/look",                    to: "mailing_list_settings#update_look", as: "mailing_list_settings_look"
+    patch  "/newsletters/settings/checkout",                to: "mailing_list_settings#update_checkout", as: "mailing_list_settings_checkout"
+    patch  "/newsletters/settings/contractors/:id",         to: "mailing_list_settings#update_contractor_box", as: "mailing_list_settings_contractor"
+    patch  "/newsletters/settings/replies",                 to: "mailing_list_settings#update_replies", as: "mailing_list_settings_replies"
+    post   "/newsletters/add-person",                       to: "mailing_lists#add_person",       as: "mailing_lists_add_person"
+    # Growing the list (newsletters plan, step 8): the sign-up page, the
+    # welcome email, and "Worth an email". Before /newsletters/:id.
+    get    "/newsletters/sign-up",                          to: "signup_pages#show",              as: "signup_page"
+    get    "/newsletters/sign-up/print",                    to: "signup_pages#print",             as: "signup_page_print"
+    get    "/newsletters/welcome",                          to: "welcome_emails#show",            as: "welcome_email"
+    patch  "/newsletters/welcome",                          to: "welcome_emails#update"
+    patch  "/newsletters/welcome/switch",                   to: "welcome_emails#switch",          as: "welcome_email_switch"
+    get    "/newsletters/welcome/preview",                  to: "welcome_emails#preview",         as: "welcome_email_preview"
+    post   "/newsletters/welcome/images",                   to: "welcome_emails#image",           as: "welcome_email_images"
+    post   "/newsletters/welcome/test",                     to: "welcome_emails#test",            as: "welcome_email_test"
+    post   "/newsletters/suggestions/dismiss",              to: "newsletter_suggestions#dismiss", as: "newsletter_suggestion_dismiss"
+    # The redesign (Tim, 2026-12-07, "Build them all"): the section's own
+    # pages. Home is /newsletters; these are its sub-pages.
+    get    "/newsletters/followers",                        to: "followers#index",                as: "newsletter_followers"
+    get    "/newsletters/credits",                          to: "email_packs#index",              as: "email_credits"
+    get    "/newsletters/templates",                        to: "newsletter_templates#index",     as: "newsletter_templates"
+    get    "/newsletters/templates/look",                   to: "newsletter_templates#look",      as: "newsletter_look"
+    # Templates and Your look (the redesign's pages 22 to 24). The look saves
+    # by itself; a starter is named by its key, an organization's own
+    # template by its number. Above /newsletters/templates/:id.
+    patch  "/newsletters/templates/look",                   to: "newsletter_templates#update_look"
+    get    "/newsletters/templates/look/preview",           to: "newsletter_templates#look_preview", as: "newsletter_look_preview"
+    post   "/newsletters/templates",                        to: "newsletter_templates#create"
+    post   "/newsletters/templates/starters/:key/use",      to: "newsletter_templates#use_starter",  as: "use_newsletter_starter"
+    post   "/newsletters/templates/starters/:key/copy",     to: "newsletter_templates#copy_starter", as: "copy_newsletter_starter"
+    get    "/newsletters/templates/:id",                    to: "newsletter_templates#show",      as: "newsletter_template", constraints: { id: /\d+/ }
+    patch  "/newsletters/templates/:id",                    to: "newsletter_templates#update",    constraints: { id: /\d+/ }
+    delete "/newsletters/templates/:id",                    to: "newsletter_templates#destroy",   constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/preview",            to: "newsletter_templates#preview",   as: "newsletter_template_preview", constraints: { id: /\d+/ }
+    # A template in the builder an email is written in.
+    get    "/newsletters/templates/:id/edit",               to: "newsletter_templates#edit",      as: "edit_newsletter_template", constraints: { id: /\d+/ }
+    get    "/newsletters/templates/:id/canvas",             to: "newsletter_templates#canvas",    as: "newsletter_template_canvas", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/images",             to: "newsletter_templates#image",     as: "newsletter_template_images", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/use",                to: "newsletter_templates#use",       as: "use_newsletter_template", constraints: { id: /\d+/ }
+    post   "/newsletters/templates/:id/copy",               to: "newsletter_templates#copy",      as: "copy_newsletter_template", constraints: { id: /\d+/ }
+    # "Save as a template", for any of the organization's emails.
+    post   "/newsletters/emails/:id/template",              to: "newsletter_templates#save_email", as: "follower_email_template"
+    # Buying emails (EmailPackPurchase): onto the bill on Pro, by card on
+    # the Producer plan.
+    post   "/newsletters/buy",                                to: "email_packs#create",             as: "email_packs"
+    post   "/newsletters/buy/intent",                         to: "email_packs#intent",             as: "email_pack_intent"
+    get    "/newsletters/buy/done",                           to: "email_packs#done",               as: "email_pack_done"
+    delete "/newsletters/buy/card",                           to: "email_packs#remove_card",        as: "email_pack_card"
+    get    "/newsletters/segments/new",                     to: "segments#new",                   as: "new_segment"
+    get    "/newsletters/segments/count",                   to: "segments#count",                 as: "segments_count"
+    post   "/newsletters/segments/count",                   to: "segments#count"
+    get    "/newsletters/segments/dates",                   to: "segments#dates",                 as: "segments_dates"
+    post   "/newsletters/segments/starters",                to: "segments#starters",              as: "segments_starters"
+    get    "/newsletters/segments",                         to: "segments#index",                 as: "segments"
+    post   "/newsletters/segments",                         to: "segments#create"
+    get    "/newsletters/segments/:id/edit",                to: "segments#edit",                  as: "edit_segment"
+    post   "/newsletters/segments/:id/duplicate",           to: "segments#duplicate",             as: "duplicate_segment"
+    get    "/newsletters/segments/:id",                     to: "segments#show",                  as: "segment"
+    patch  "/newsletters/segments/:id",                     to: "segments#update"
+    delete "/newsletters/segments/:id",                     to: "segments#destroy"
+    # A draft is made by a POST only (Tim, 2026-11-30): the browser fetches a
+    # link ahead of a click, so a GET that saved one left "Untitled" drafts
+    # nobody had started. The old address goes back to Newsletters.
+    get    "/newsletters/emails",                           to: "follower_emails#index",          as: "follower_emails"
+    post   "/newsletters/emails",                           to: "follower_emails#create"
+    get    "/newsletters/emails/new",                       to: redirect("/manage/newsletters/emails/start")
+    get    "/newsletters/emails/start",                     to: "follower_emails#start",          as: "follower_email_start"
+    get    "/newsletters/emails/compare",                   to: "follower_emails#compare",        as: "follower_emails_compare"
+    get    "/newsletters/emails/:id",                       to: "follower_emails#show",           as: "follower_email"
+    get    "/newsletters/emails/:id/edit",                  to: "follower_emails#edit",           as: "edit_follower_email"
+    patch  "/newsletters/emails/:id",                       to: "follower_emails#update"
+    delete "/newsletters/emails/:id",                       to: "follower_emails#destroy"
+    get    "/newsletters/emails/:id/preview",               to: "follower_emails#preview",        as: "follower_email_preview"
+    # The editor's own pieces: the email to write on, the preview window,
+    # who gets it (saved as it is chosen), a follower to add or leave out,
+    # and why one person is or isn't getting it.
+    get    "/newsletters/emails/:id/canvas",                to: "follower_emails#canvas",         as: "follower_email_canvas"
+    get    "/newsletters/emails/:id/preview-window",        to: "follower_emails#preview_window", as: "follower_email_preview_window"
+    patch  "/newsletters/emails/:id/audience",              to: "follower_emails#audience",       as: "follower_email_audience"
+    get    "/newsletters/emails/:id/people",                to: "follower_emails#people",         as: "follower_email_people"
+    get    "/newsletters/emails/:id/why",                   to: "follower_emails#why",            as: "follower_email_why"
+    post   "/newsletters/emails/:id/test",                  to: "follower_emails#test",           as: "follower_email_test"
+    post   "/newsletters/emails/:id/deliver",               to: "follower_emails#deliver",        as: "follower_email_deliver"
+    post   "/newsletters/emails/:id/take-back",             to: "follower_emails#take_back",      as: "follower_email_take_back"
+    post   "/newsletters/emails/:id/images",                to: "follower_emails#image",          as: "follower_email_images"
+    get    "/newsletters/emails/:id/check",                 to: "follower_emails#check",          as: "follower_email_check"
+    delete "/newsletters/emails/:id/blocks/:block_id",      to: "follower_emails#take_out",       as: "follower_email_take_out"
+    post   "/newsletters/emails/:id/unschedule",            to: "follower_emails#unschedule",     as: "follower_email_unschedule"
+    post   "/newsletters/emails/:id/resend",                to: "follower_emails#resend",         as: "follower_email_resend"
+    get    "/newsletters/emails/:id/recipients",            to: "follower_emails#recipients",     as: "follower_email_recipients"
+    # One follower's own page: every email they got, and what they did.
+    get    "/newsletters/growth",                           to: "followers#growth",               as: "follower_growth"
+    get    "/newsletters/followers/:id",                    to: "followers#show",                 as: "follower"
+    get    "/newsletters/:id",                              to: "mailing_lists#show",             as: "mailing_list"
+    patch  "/newsletters/:id",                              to: "mailing_lists#update"
+    patch  "/newsletters/:id/productions",                  to: "mailing_lists#update_productions", as: "mailing_list_productions"
+    post   "/newsletters/:id/archive",                      to: "mailing_lists#archive",          as: "archive_mailing_list"
+    post   "/newsletters/:id/unarchive",                    to: "mailing_lists#unarchive",        as: "unarchive_mailing_list"
+    post   "/newsletters/:id/export",                       to: "mailing_lists#export",           as: "export_mailing_list"
+    post   "/newsletters/:id/followers/check",              to: "list_followers#check",           as: "check_mailing_list_followers"
+    post   "/newsletters/:id/followers",                    to: "list_followers#create",          as: "mailing_list_followers"
+    delete "/newsletters/:id/followers/:follower_id",       to: "list_followers#destroy",         as: "mailing_list_follower"
+    # A spreadsheet of followers (FollowerUpload): the file, then its columns and the check (both on the GET), and the adding.
+    get    "/newsletters/:id/upload",                       to: "follower_uploads#new",           as: "mailing_list_upload"
+    post   "/newsletters/:id/upload",                       to: "follower_uploads#create"
+    post   "/newsletters/:id/upload/add",                   to: "follower_uploads#add",           as: "mailing_list_upload_add"
+    # The section's addresses before step 3: a saved link or an old
+    # notification still opens the same page.
+    get    "/mailing-lists(/*rest)",                          to: redirect { |params, request|
+      path = "/manage/newsletters#{"/#{params[:rest]}" if params[:rest].present?}"
+      request.query_string.present? ? "#{path}?#{request.query_string}" : path
+    }
 
     resources :contractors, path: "money/contractors" do
-      collection do
-        get :search
-      end
       member do
         post :invite
-        post :link_person
         # The add-a-person modal: preview what a person will be sent, then link
         # + send in one confirmed step.
         get  :preview_person
@@ -2086,24 +2405,23 @@ Rails.application.routes.draw do
                                               as: "contract_settings_invoices"
     # Which of the organization's services contracts offer, and their terms.
     patch  "contracts/settings/services",     to: "contract_settings#update_services", as: "contract_settings_services"
+    # Whether a contract that includes CocoScout Ticketing must carry its tickets.
+    patch  "contracts/settings/ticketing",    to: "contract_settings#update_ticketing", as: "contract_settings_ticketing"
     # Contract-document templates. The list is the "Templates" tab of Contract
     # Settings (contract_settings#show); this owns the form pages + mutations.
     # Pathed under "contracts/templates" so it never collides with a contract :id.
     resources :contract_templates, path: "contracts/templates",
-              only: %i[new create edit update destroy] do
-      member { get :preview }
-    end
+              only: %i[new create edit update destroy]
     # Sections are named, never positional — declared last so the specific
     # routes above win.
     get "contracts/settings/:section",     to: "contract_settings#show",           as: "contract_settings_section"
 
-    resources :contracts, path: "contracts" do
+    resources :contracts, path: "contracts", except: %i[new edit] do
       collection do
         get :all
         get :completed
       end
       member do
-        post :activate
         post :reopen
         get :cancel
         post :process_cancel
@@ -2123,12 +2441,10 @@ Rails.application.routes.draw do
         # The organization's "no" to a contractor's request about a date.
         post "date_requests/:request_id/keep", action: :keep_date_request, as: :keep_date_request
         # The contractor's request to connect the contract to their own
-        # organization: accept, decline, and later unlink (ContractConnections).
+        # organization: accept and decline, for a request made before contracts connected by
+        # themselves (ContractConnections).
         post "connection/accept", action: :accept_connection, as: :accept_connection
-        post "connection/tell", action: :tell_connection, as: :tell_connection
         post "connection/decline", action: :decline_connection, as: :decline_connection
-        post "connection/unlink", action: :unlink_connection, as: :unlink_connection
-        patch "connection/later_contracts", action: :update_connection_later_contracts, as: :connection_later_contracts
         patch "connection/images", action: :update_connection_images, as: :connection_images
         get "amend/dates", action: :amend_dates, as: :amend_dates
         get "amend/dates/review", action: :review_amend_dates, as: :review_amend_dates
@@ -2149,6 +2465,8 @@ Rails.application.routes.draw do
         get "amend/bookings", action: :amend_bookings, as: :amend_bookings
         post "amend/bookings", action: :save_amend_bookings, as: :save_amend_bookings
         get "amend/events", action: :amend_events, as: :amend_events
+        get "amend/tickets", action: :amend_tickets, as: :amend_tickets
+        post "amend/tickets", action: :save_amend_tickets, as: :save_amend_tickets
         get "amend/payments", action: :amend_payments, as: :amend_payments
         post "amend/payments", action: :save_amend_payments, as: :save_amend_payments
         # Financials' second screen: every date with its terms (Review the dates).
@@ -2164,7 +2482,7 @@ Rails.application.routes.draw do
       # managed from the Prepare step.
       resources :contract_appendixes, only: %i[create update destroy], path: "appendixes"
       resources :contract_documents, only: %i[create destroy], path: "documents"
-      resources :contract_payments, only: %i[create update destroy], path: "payments" do
+      resources :contract_payments, only: %i[update destroy], path: "payments" do
         member do
           post :mark_paid
           post :pay_offline
@@ -2174,9 +2492,9 @@ Rails.application.routes.draw do
           post :combine
           post :split
           patch :settlement
+          patch :change_amount
         end
       end
-      resources :space_rentals, only: %i[create update destroy], path: "rentals"
       # Native e-signature: revoke an outstanding request. (Sending happens in the
       # wizard's Prepare → Sign → Send steps.)
       resource :signature, only: %i[destroy], controller: "contract_signatures"
@@ -2204,6 +2522,9 @@ Rails.application.routes.draw do
     get   "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#review_dates", as: "review_dates_contract_wizard"
     patch "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#save_review_dates"
     post  "contracts/:contract_id/wizard/review_dates", to: "contract_wizard#finish_review_dates"
+    get  "contracts/:contract_id/wizard/tickets", to: "contract_wizard#tickets", as: "tickets_contract_wizard"
+    post "contracts/:contract_id/wizard/tickets", to: "contract_wizard#save_tickets"
+    # The old Ticketing step's address: lands on Tickets.
     get  "contracts/:contract_id/wizard/ticketing", to: "contract_wizard#ticketing", as: "ticketing_contract_wizard"
     post "contracts/:contract_id/wizard/ticketing", to: "contract_wizard#save_ticketing"
     get  "contracts/:contract_id/wizard/tech", to: "contract_wizard#tech", as: "tech_contract_wizard"
@@ -2249,7 +2570,6 @@ Rails.application.routes.draw do
     post "money/shows/:id/payouts/calculate", to: "show_payouts#calculate", as: "calculate_money_show_payout"
     post "money/shows/:id/payouts/add_to_run", to: "show_payouts#add_to_payout_run", as: "add_to_run_money_show_payout"
     post "money/shows/:id/payouts/promote_guest", to: "show_payouts#promote_guest", as: "promote_guest_money_show_payout"
-    post "money/shows/:id/payouts/mark_paid", to: "show_payouts#mark_paid", as: "mark_paid_money_show_payout"
     # Tonight's calculation: customize the amounts (override), pick a different
     # calculation for this show (and optionally its future shows), or go back
     # to the production's own.
@@ -2260,6 +2580,8 @@ Rails.application.routes.draw do
     post "money/shows/:id/payouts/line_items/:line_item_id/mark_paid", to: "show_payouts#mark_line_item_paid", as: "mark_line_item_paid_money_show_payout"
     delete "money/shows/:id/payouts/line_items/:line_item_id/mark_paid", to: "show_payouts#unmark_line_item_paid", as: "unmark_line_item_paid_money_show_payout"
     delete "money/shows/:id/payouts/line_items/:line_item_id/remove_from_run", to: "show_payouts#remove_from_run", as: "remove_line_item_from_run_money_show_payout"
+    post "money/shows/:id/payouts/line_items/:line_item_id/removed", to: "show_payouts#remove_payout", as: "remove_payout_money_show_payout"
+    delete "money/shows/:id/payouts/line_items/:line_item_id/removed", to: "show_payouts#restore_payout", as: "restore_payout_money_show_payout"
     post "money/shows/:id/payouts/mark_all_offline", to: "show_payouts#mark_all_offline", as: "mark_all_offline_money_show_payout"
     post "money/shows/:id/payouts/send_payment_reminders", to: "show_payouts#send_payment_reminders", as: "send_payment_reminders_money_show_payout"
     post "money/shows/:id/payouts/close_as_non_paying", to: "show_payouts#close_as_non_paying", as: "close_as_non_paying_money_show_payout"
@@ -2322,6 +2644,7 @@ Rails.application.routes.draw do
     delete "courses/:id",       to: "course_offerings#destroy",   as: "delete_course_offering"
     post "courses/:id/open",     to: "course_offerings#open_registration",  as: "open_course_offering"
     post "courses/:id/close",    to: "course_offerings#close_registration", as: "close_course_offering"
+    patch "courses/:id/boxes/:list_id", to: "course_offerings#offer_box", as: "course_offering_box"
     post "courses/:id/complete", to: "course_offerings#mark_completed",      as: "complete_course_offering"
     post "courses/:id/reopen",   to: "course_offerings#reopen",             as: "reopen_course_offering"
     post "courses/:id/archive",  to: "course_offerings#archive",            as: "archive_course_offering"
@@ -2361,13 +2684,10 @@ Rails.application.routes.draw do
     post "courses/:course_offering_id/payout/calculate",        to: "course_offering_payouts#calculate",               as: "course_offering_payout_calculate"
     post "courses/:course_offering_id/payout/recalculate",      to: "course_offering_payouts#recalculate",             as: "course_offering_payout_recalculate"
     patch "courses/:course_offering_id/payout/revenue_override", to: "course_offering_payouts#update_revenue_override", as: "course_offering_payout_revenue_override"
-    post "courses/:course_offering_id/payout/line_items",       to: "course_offering_payouts#add_line_item",           as: "course_offering_payout_add_line_item"
     post "courses/:course_offering_id/payout/pay_instructors",  to: "course_offering_payouts#pay_instructors",         as: "course_offering_payout_pay_instructors"
     post "courses/:course_offering_id/payout/add_to_run",       to: "course_offering_payouts#add_to_run",              as: "course_offering_payout_add_to_run"
-    delete "courses/:course_offering_id/payout/line_items/:line_item_id", to: "course_offering_payouts#remove_line_item", as: "course_offering_payout_remove_line_item"
     post "courses/:course_offering_id/payout/line_items/:line_item_id/mark_paid", to: "course_offering_payouts#mark_line_item_paid", as: "course_offering_payout_mark_line_item_paid"
 
-    resources :cast_assignment_stages, only: %i[create update destroy]
     # Note: auditions routes are now under signups/auditions
   end
 
@@ -2424,7 +2744,6 @@ Rails.application.routes.draw do
   # Profile routes with ID (for editing specific profiles)
   get    "/profile/:id", to: "profile#show", as: "edit_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id", to: "profile#update", as: "update_profile", constraints: { id: /\d+/ }
-  get    "/profile/:id/change-url", to: "profile#change_url", as: "change_url_profile", constraints: { id: /\d+/ }
   post   "/profile/:id/check-url-availability", to: "profile#check_url_availability", as: "check_url_availability_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/update-url", to: "profile#update_url", as: "update_url_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/change-email", to: "profile#change_email", as: "change_email_profile", constraints: { id: /\d+/ }
@@ -2447,7 +2766,6 @@ Rails.application.routes.draw do
   patch  "/groups/:id/update_member_notifications", to: "groups#update_member_notifications",
                                                     as: "update_member_notifications_group"
   patch  "/groups/:id/archive",       to: "groups#archive",    as: "archive_group"
-  patch  "/groups/:id/unarchive",     to: "groups#unarchive",  as: "unarchive_group"
 
   # Group invitations
   post "/groups/:group_id/invitations", to: "group_invitations#create", as: "group_invitations"

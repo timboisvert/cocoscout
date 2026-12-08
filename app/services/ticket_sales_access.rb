@@ -3,8 +3,8 @@
 # Who may see a show's ticket sales, and how much of them:
 #   - the theater's managers (they have the whole module);
 #   - the contractor of a contract that includes the show, and the people
-#     on that contract (ContractPerson), unless the contract says not
-#     (shares_ticket_sales);
+#     on that contract (ContractPerson): always, since 2026-12-06
+#     (shares_ticket_sales is true on every contract, with nothing to switch it off);
 #   - anyone the theater shared the show, or its whole production, with
 #     (TicketSalesViewer);
 #   - and, by the box office's Who sees sales settings (TicketingProfile),
@@ -80,50 +80,50 @@ class TicketSalesAccess
     team_level(user, production)
   end
 
-  # A production team manager's comps on one date, when Who sees sales gives
-  # them everything and the comp rules let the team give some:
-  #   date_left   what the date can still give away, whoever gives it (nil: no limit)
-  #   team_limit  the team's share of a date's comps (nil: all of them)
-  #   team_given  comps the production team has already given
-  #   left        what this manager can still give (nil: no limit)
-  # nil for everyone else, when comps are off, and once the date has started
-  # (Tim, 2026-10-17: no comps for a show that's already happened).
-  # The people on a contract that includes the date have a rule of their
-  # own (CompRules#contract_comps_per_show; Tim, 2026-11-17): none, or a
-  # number for the date shared between all of them: the contractor, the
-  # people added to the contract and, when the contract is connected to the
-  # contractor's own organization, that organization's owners and managers
-  # (LinkedTicketSales). For them team_limit is that number and team_given
-  # what their side has given; the production team's share doesn't apply.
+  # A side's comps on one date (CompRules), for a production team manager
+  # whom Who sees sales gives everything (:team), or the contract's side
+  # (:contract): the contractor, the people added to the contract and, when
+  # the contract is connected to the contractor's own organization, that
+  # organization's owners and managers (LinkedTicketSales).
+  #   date_left   what the house limit still allows (nil: no house limit)
+  #   team_limit  the side's own number, with any approved on request (nil: no limit)
+  #   team_given  comps the side has issued, on this date or, per day, on
+  #               all the production's shows that day
+  #   left        what they can still issue (nil: no limit)
+  #   per_day     the side's number counts the whole day
+  # nil for everyone else, when comps aren't allowed or the side doesn't
+  # issue them, and once the date has started (Tim, 2026-10-17).
   def self.comp_allowance(user, listing)
     return nil unless user && listing && open_for?(listing)
     return nil if listing.show.date_and_time <= Time.current
-    return nil if listing.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, listing.organization)
     return nil unless listing.effective_comps_enabled
 
-    if on_contract_for?(user, listing) || LinkedTicketSales.manages_for?(user, listing)
-      base = listing.effective_contract_comps
-      return nil unless base.positive?
-
-      # Comps approved on a request count on top (CompRequest).
-      extra = listing.approved_comp_extra(:contract)
-      limit = base + extra
-      date_left = listing.comps_left
-      given = contract_comps_given(listing)
-      left = [ date_left, [ limit - given, 0 ].max ].compact.min
-      return { date_left: date_left, team_limit: limit, team_given: given, left: left, contract: true, side: :contract, base: base, extra: extra }
+    side = if on_contract_for?(user, listing) || LinkedTicketSales.manages_for?(user, listing) then :contract
+    elsif team_role(user, listing.production) == "manager" && team_level(user, listing.production) == :full then :team
     end
+    return nil unless side
 
-    return nil unless team_role(user, listing.production) == "manager" && team_level(user, listing.production) == :full
-    return nil unless listing.effective_team_comps
+    rule = listing.comp_side_rules(side)
+    return nil unless rule.issues
 
     date_left = listing.comps_left
-    extra = listing.approved_comp_extra(:team)
-    base = (listing.effective_team_comps_per_show if listing.effective_team_comps_limit == "fixed")
-    team_limit = base && (base + extra)
-    team_given = team_comps_given(listing)
-    left = [ date_left, (team_limit && [ team_limit - team_given, 0 ].max) ].compact.min
-    { date_left: date_left, team_limit: team_limit, team_given: team_given, left: left, side: :team, base: base, extra: extra }
+    extra = listing.approved_comp_extra(side)
+    base = (rule.count if rule.limited?)
+    limit = base && (base + extra)
+    given = if rule.per_day?
+      ids = listing.same_day_listing_ids(production: true)
+      TicketListing.where(id: ids).includes(:show, :organization).sum { |each| side_comps_given(each, side) }
+    else
+      side_comps_given(listing, side)
+    end
+    left = [ date_left, (limit && [ limit - given, 0 ].max) ].compact.min
+    { date_left: date_left, team_limit: limit, team_given: given, left: left, side: side, contract: side == :contract,
+      base: base, extra: extra, per_day: rule.per_day? }
+  end
+
+  def self.side_comps_given(listing, side)
+    side == :contract ? contract_comps_given(listing) : team_comps_given(listing)
   end
 
   # Which comps someone issues from on this date: :contract (the people on
@@ -134,7 +134,7 @@ class TicketSalesAccess
   # left to issue can still change the comps it has (TicketComps).
   def self.comp_side(user, listing)
     return nil unless user && listing && open_for?(listing)
-    return nil if listing.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, listing.organization)
     return :contract if on_contract_for?(user, listing) || LinkedTicketSales.manages_for?(user, listing)
 
     :team if team_role(user, listing.production) == "manager" && team_level(user, listing.production) == :full
@@ -205,9 +205,23 @@ class TicketSalesAccess
 
   # The contracts whose contractor sees this show's sales automatically.
   def self.contracts_for(listing)
-    Contract.where(organization_id: listing.organization_id).where.not(status: %w[draft cancelled])
-            .includes(contractor: :person).select { |contract| contract.contract_shows.exists?(id: listing.show_id) }
+    including(Contract.where(organization_id: listing.organization_id).where.not(status: %w[draft cancelled])
+                      .includes(contractor: :person), listing.show)
   end
+
+  # The contracts among these that include a show (Contract#contract_shows).
+  # Only the ones that can are asked: the contract that booked the show's
+  # room, and the contracts on its production. Asking every live contract
+  # of an organization with ninety of them took thousands of queries per
+  # page (Tim, 2026-12-06).
+  def self.including(contracts, show)
+    return [] unless show
+
+    contracts.where("contracts.production_id = :production OR contracts.id IN (SELECT contract_id FROM space_rentals WHERE space_rentals.id = :rental)",
+                    production: show.production_id, rental: show.space_rental_id)
+             .select { |contract| contract.contract_shows.exists?(id: show.id) }
+  end
+  private_class_method :including
 
   # The contracts of a production whose contractor sees its shows' sales.
   def self.contracts_for_production(production)
@@ -245,7 +259,7 @@ class TicketSalesAccess
   def self.on_contract_for?(user, listing)
     return false unless user && listing
 
-    contract_show_ids(user).include?(listing.show_id)
+    including(sharing_contracts(user), listing.show).any?
   end
 
   # The live contracts the user is on (Contract.visible_to) that share their
@@ -267,8 +281,16 @@ class TicketSalesAccess
     role == "member" ? nil : role
   end
 
+  # The organization's managers, and anyone whose role on its team gives
+  # them Ticketing (OrganizationAccess): they work from Ticketing itself,
+  # not from a team's view of its sales.
+  def self.works_from_ticketing?(user, organization)
+    organization.manageable_by?(user) || OrganizationAccess.role_gives?(user, organization, :ticketing)
+  end
+  private_class_method :works_from_ticketing?
+
   def self.team_level(user, production)
-    return nil if production.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, production.organization)
 
     role = team_role(user, production)
     role && production.organization.ticketing_profile&.team_level(role)

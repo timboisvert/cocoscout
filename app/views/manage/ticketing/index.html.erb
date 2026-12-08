@@ -24,15 +24,18 @@
           { icon: "dollar-sign", text: "Deals", description: "Another show for less, offered at checkout", path: manage_ticket_offers_path },
           { icon: "shopping-bag", text: "Products", description: "Bottles and extras sold with tickets", path: manage_ticket_products_path },
           { icon: "banknotes", text: "Gift certificates", description: "A dollar value spent at checkout instead of a card", path: manage_ticket_gift_certificates_path },
-          { icon: "user-group", text: "Door", description: "Check people in and sell at the door", path: door_index_path, badge: d.tonight.size },
+          { icon: "user-group", text: "Work the door", description: "Check people in and sell at the door", path: door_index_path, badge: d.tonight.size },
           { icon: "cog", text: "Settings", description: "Box office, fees, tax, and door access", path: manage_ticketing_settings_path }
         ] %>
 
   <%# Dates another organization sells for this one, under a contract
       (LinkedDates): shown first, read-only, and never added to the numbers
       below. With them, a closed box office is a plain fact, not a prompt. %>
+  <% if !profile.enabled? && ContractTicketPage.page?(Current.organization) %>
+    <%= render "manage/ticket_pages/card", organization: Current.organization %>
+  <% end %>
   <% d.sold_elsewhere_productions.each do |production| %>
-    <%= render "manage/production_sales/sold_elsewhere_card", production: production %>
+    <%= render "manage/production_sales/sold_elsewhere_card", production: production, named: d.sold_elsewhere_productions.many? %>
   <% end %>
   <% if d.sold_elsewhere_productions.any? && !profile.enabled? %>
     <div class="mb-6 bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-own-box-office-closed>
@@ -76,7 +79,7 @@
       <% end %>
     </div>
     <% if series.values.sum.positive? %>
-      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="tickets">
+      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="tickets" data-line-chart-singular-value="ticket">
         <canvas data-line-chart-target="canvas"></canvas>
       </div>
     <% end %>

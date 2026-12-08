@@ -73,7 +73,7 @@ RSpec.describe "Manage ticketing settings", type: :request do
       org.update!(comped_indefinitely: false)
       sign_in(superadmin)
       get manage_ticketing_settings_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
     end
 
     it "puts Ticketing in the Pro nav for managers" do

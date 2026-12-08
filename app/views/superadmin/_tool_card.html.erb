@@ -1,6 +1,7 @@
 <%# Superadmin tool card (1/6-width panel).
     locals: title, subtitle, path, icon_bg (bg class), icon_color (text class),
-            icon_path (svg d) OR emoji %>
+            icon_path (svg d) OR emoji, count (things waiting for one of us;
+            shown as a pink number when above zero) %>
 <%= link_to path, class: "block" do %>
   <div class="border border-gray-200 rounded-lg overflow-hidden hover:border-pink-500 transition-all h-full">
     <div class="p-4">
@@ -14,10 +15,13 @@
             </svg>
           <% end %>
         </div>
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <h3 class="font-semibold text-gray-900"><%= title %></h3>
-          <p class="text-xs text-gray-500"><%= subtitle %></p>
+          <p class="text-xs <%= local_assigns[:count].to_i.positive? ? 'text-pink-700 font-medium' : 'text-gray-500' %>"><%= subtitle %></p>
         </div>
+        <% if local_assigns[:count].to_i.positive? %>
+          <span class="flex-shrink-0 inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-full bg-pink-500 text-white text-xs font-bold tabular-nums" data-tool-card-count><%= number_with_delimiter(count) %></span>
+        <% end %>
       </div>
     </div>
   </div>

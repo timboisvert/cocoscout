@@ -1,0 +1,45 @@
+<%# One course another organization runs with this one under a contract
+    (CoursesWithYou): who takes the registrations, then each run with when
+    it meets, where registration stands, and how many have registered. The
+    shape of the ticket sales card (manage/production_sales/sold_elsewhere_card),
+    for a course. A run opens its own page.
+    Locals: contract, runs (CoursesWithYou::Run), margin (optional). %>
+<%
+  runner = contract.organization
+  name = ContractsPage.title_for(contract)
+  zone = Time.find_zone(runner.time_zone.presence) || Time.zone
+  when_words = lambda do |run|
+    first = run.first_at&.in_time_zone(zone)
+    last = run.last_at&.in_time_zone(zone)
+    if first.nil? then "No sessions set"
+    elsif run.sessions.one? then first.strftime("%a, %b %-d, %Y, %-l:%M %p")
+    else "#{pluralize(run.sessions.size, 'session')}, #{first.strftime('%b %-d')} to #{last.strftime('%b %-d, %Y')}"
+    end
+  end
+%>
+<section class="bg-white border border-pink-200 rounded-lg overflow-hidden <%= local_assigns.fetch(:margin, 'mb-6') %>" data-course-with-you="<%= contract.id %>">
+  <%= render "shared/section_heading", padding: "px-4 py-3", title: "#{name}, run with #{runner.name}",
+        intro: "#{runner.name} takes the registrations for #{name}, under your contract. Prices, registrations, and refunds are theirs." do %>
+    <%= render "shared/button", text: "View the contract", variant: "secondary", size: "small", path: manage_contract_with_you_path(contract) %>
+  <% end %>
+  <% if runs.any? %>
+    <ul class="divide-y divide-gray-100">
+      <% runs.each do |run| %>
+        <li>
+          <%= link_to manage_course_with_you_path(run.offering), class: "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-sm hover:bg-gray-50", data: { course_run: run.offering.id } do %>
+            <span class="min-w-0">
+              <span class="block text-gray-900"><%= when_words.call(run) %></span>
+              <span class="block text-xs text-gray-500"><%= run.status_words %> · <%= run.offering.formatted_price %> per person</span>
+            </span>
+            <span class="flex items-center gap-2 flex-shrink-0">
+              <span class="text-gray-700 tabular-nums"><%= run.registered_words || "Registrations aren't shared" %></span>
+              <%= icon("chevron-right", class: "w-4 h-4 text-gray-400") %>
+            </span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="px-4 py-3 text-sm text-gray-600"><%= runner.name %> hasn't opened a run of this course yet.</p>
+  <% end %>
+</section>

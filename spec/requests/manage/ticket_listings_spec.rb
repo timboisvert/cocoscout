@@ -110,6 +110,44 @@ RSpec.describe "Manage ticket listings", type: :request do
       expect(response.body).to include("On sale").and include("of 60")
     end
 
+    # Tim, 2026-12-08: a date's type was replaced, the 4 on Ticket Tailor
+    # saved on the old one were out of sight in the window, and 7 typed on
+    # the new one made 11.
+    it "keeps a retired type's tickets sold elsewhere in the window, so they can be seen and changed" do
+      listing.update!(status: "on_sale")
+      tailor = org.ticket_sources.create!(name: "Ticket Tailor")
+      old = listing.ticket_tiers.create!(name: "General for 1", price_cents: 1_500, quantity: 60)
+      TicketOutsideSales.record!(listing, { tailor.id => { old.id.to_s => { "tickets" => "4", "amount" => "60" } } })
+
+      # Retired with nothing bought here: it is kept, with its 4, not deleted with them.
+      old.retire!
+      expect(old.reload.archived_at).to be_present
+      expect(listing.inventory.outside_sold).to eq(4)
+
+      get manage_ticket_listing_path(listing)
+      window = Nokogiri::HTML(response.body).at_css("#outside-sales-modal")
+      line = window.at_css("[data-retired-type]")
+      expect(line.text.squish).to include("Ticket Tailor", "General for 1 no longer sold")
+      expect(line.at_css("input[name='sales[#{tailor.id}][#{old.id}][tickets]']")["value"]).to eq("4")
+      # A new site gets no line for a type that is no longer sold.
+      expect(window.at_css("input[name='sales[new][#{old.id}][tickets]']")).to be_nil
+      # The table by ticket type lists it, since its 4 count.
+      expect(response.body).to include("General for 1 (no longer sold)")
+
+      # A form that doesn't name the retired type leaves its numbers alone.
+      patch manage_ticket_listing_outside_sales_path(listing), params: { sales: { tailor.id.to_s => { general.id.to_s => { tickets: "7", amount: "105" } } } }
+      expect(listing.reload.inventory.outside_sold).to eq(11)
+
+      # Cleared in the window, the 4 go, and the site's line in the show's financials follows.
+      patch manage_ticket_listing_outside_sales_path(listing),
+            params: { sales: { tailor.id.to_s => { general.id.to_s => { tickets: "7", amount: "105" }, old.id.to_s => { tickets: "", amount: "" } } } }
+      expect(flash[:notice]).to eq("7 tickets sold elsewhere, off this show's seats.")
+      expect(listing.ticket_outside_sales.where(ticket_tier: old)).to be_empty
+      expect(friday.show_financials.ticket_sales_lines.find_by(ticket_source: tailor).attributes.values_at("tickets_sold", "amount")).to eq([ 7, 105.to_d ])
+      get manage_ticket_listing_path(listing)
+      expect(Nokogiri::HTML(response.body).at_css("#outside-sales-modal [data-retired-type]")).to be_nil
+    end
+
     it "records tickets sold on other sites by ticket type, takes those seats here, and says why" do
       listing.update!(status: "on_sale")
       vip = listing.ticket_tiers.create!(name: "VIP", price_cents: 3_500, quantity: 10)

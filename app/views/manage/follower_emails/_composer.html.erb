@@ -1,0 +1,131 @@
+<%#
+  The composer (newsletters plan, step 4): the email as a list of blocks on
+  the left, saved as it is typed, and the email exactly as a reader gets it
+  on the right, always current. An organization's newsletter, its welcome
+  email, and CocoScout's own Scouting Report are all written here.
+
+  Locals:
+    email        the FollowerEmail being written
+    save_url     where the form saves (PATCH; answers JSON to the autosave)
+    preview_url  the email as a reader gets it (takes dark, and follower_id
+                 where readers are passed)
+    image_url    where a picture for a block is kept (POST)
+    choices      what the blocks' pickers offer (see _block)
+    to           the "To" section's HTML, or nil for an email with no audience
+    actions      the buttons under the blocks
+    from_name    the sender's name on the inbox line
+    readers      optional, The Scouting Report's alone: who the preview can
+                 be read as, [[name, id, first name], ...]. Passing it draws
+                 the "Read as" menu; the welcome email has none.
+    no_reader    the menu's first choice, the preview as it opens (default
+                 "You")
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  fill_ins = EmailFillIns.for(email)
+  kinds = EmailBlocks.kinds_for(email)
+  blocks = email.content_blocks.map { |block| block.except("legacy") }
+  readers = local_assigns[:readers] || []
+  no_reader = local_assigns[:no_reader] || "You"
+%>
+<div class="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start" data-controller="email-composer"
+     data-email-composer-save-url-value="<%= save_url %>" data-email-composer-preview-url-value="<%= preview_url %>"
+     data-email-composer-image-url-value="<%= image_url %>"
+     data-action="trix-file-accept->email-composer#noFiles">
+  <%= form_with url: save_url, method: :patch, id: "follower-email-form", data: { turbo: false, email_composer_target: "form", action: "input->email-composer#changed change->email-composer#changed trix-change->email-composer#changed focusin->email-composer#focused dragover->email-composer#dragOver drop->email-composer#drop submit->email-composer#submitting" },
+        class: "xl:col-span-3 space-y-4" do %>
+    <%= to if local_assigns[:to].present? %>
+
+    <section class="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
+      <div>
+        <label for="follower_email_subject" class="block text-sm font-medium text-gray-700 mb-1.5">Subject</label>
+        <%= text_field_tag "follower_email[subject]", email.subject, id: "follower_email_subject", class: follower_input_class, data: { email_composer_target: "subject" } %>
+      </div>
+      <div>
+        <label for="follower_email_preheader" class="block text-sm font-medium text-gray-700 mb-1.5">Preview line</label>
+        <%= text_field_tag "follower_email[preheader]", email.preheader, id: "follower_email_preheader", class: follower_input_class, placeholder: "Shown after the subject in most inboxes", data: { email_composer_target: "preheader" } %>
+      </div>
+      <%# The fill-in picker: a name, and the word to use when it's missing. %>
+      <div class="rounded-lg bg-gray-50 border border-gray-200 px-3.5 py-3">
+        <div class="flex flex-wrap items-end gap-2">
+          <div>
+            <label for="fill-in-name" class="block text-xs font-medium text-gray-600 mb-1">Put in each reader's own</label>
+            <select id="fill-in-name" class="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500" data-email-composer-target="fillName" data-action="change->email-composer#fillChosen">
+              <% fill_ins.each do |key, (words, missing)| %>
+                <option value="<%= key %>" data-missing="<%= missing %>"><%= words %></option>
+              <% end %>
+            </select>
+          </div>
+          <div>
+            <label for="fill-in-missing" class="block text-xs font-medium text-gray-600 mb-1">When we don't know it, write</label>
+            <input type="text" id="fill-in-missing" value="<%= fill_ins.values.first&.last %>" class="w-36 rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500" data-email-composer-target="fillMissing">
+          </div>
+          <%= render "shared/button", text: "Put it in", variant: "secondary", size: "small", type: :button, data: { action: "click->email-composer#insertFill" } %>
+        </div>
+        <p class="text-xs text-gray-500 mt-2">It goes where you were last typing: the subject, the preview line, or any block's words.</p>
+      </div>
+    </section>
+
+    <div class="space-y-3" data-email-composer-target="list">
+      <% blocks.each do |block| %>
+        <%= render "manage/follower_emails/block", block: block, choices: choices %>
+      <% end %>
+    </div>
+    <p class="<%= 'hidden' if blocks.any? %> rounded-lg border border-dashed border-gray-300 bg-white px-4 py-6 text-center text-sm text-gray-500" data-email-composer-target="empty">This email has no blocks yet. Add one below.</p>
+
+    <section class="bg-white rounded-lg border border-gray-200 p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2.5">Add a block</div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <% kinds.each do |kind| %>
+          <% words, line = EmailBlocks::LABELS.fetch(kind) %>
+          <button type="button" class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-left hover:border-pink-300 hover:bg-pink-50 transition-colors cursor-pointer" data-action="click->email-composer#add" data-kind="<%= kind %>">
+            <span class="block text-sm font-semibold text-gray-900"><%= words %></span>
+            <span class="block text-xs text-gray-500 leading-snug"><%= line %></span>
+          </button>
+        <% end %>
+      </div>
+    </section>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <%= actions %>
+      <span class="text-xs text-gray-500" data-email-composer-target="status" aria-live="polite">Saved</span>
+    </div>
+  <% end %>
+
+  <section class="xl:col-span-2 space-y-2 xl:sticky xl:top-4">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-preview-bar>
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Preview</span>
+      <%# A computer or a phone, and the Dark mode switch. %>
+      <%= render "manage/follower_emails/preview_controls", stimulus: "email-composer", id: "composer-preview-dark" %>
+      <%# Who the preview is read as: only where the email differs by more than a first name (The Scouting Report). %>
+      <% if readers.any? %>
+        <div class="ml-auto flex items-center gap-2" data-preview-reader>
+          <label for="composer-preview-reader" class="text-xs font-medium text-gray-700">Read as</label>
+          <select id="composer-preview-reader" class="max-w-[16rem] rounded-full border border-gray-300 bg-white px-2.5 py-1 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-pink-500" data-email-composer-target="reader" data-action="change->email-composer#reader">
+            <option value="" data-first=""><%= no_reader %></option>
+            <% readers.each do |name, id, first| %>
+              <option value="<%= id %>" data-first="<%= first %>"><%= name %></option>
+            <% end %>
+          </select>
+        </div>
+      <% end %>
+    </div>
+    <%# The inbox line: who it is from, the subject, and the preview line, as an inbox shows them. %>
+    <div class="rounded-lg border border-gray-200 bg-white px-3.5 py-2.5" data-inbox-line>
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">In the inbox</div>
+      <div class="text-sm font-semibold text-gray-900 truncate"><%= from_name %></div>
+      <div class="text-sm truncate"><span class="font-medium text-gray-900" data-email-composer-target="inboxSubject"></span> <span class="text-gray-500" data-email-composer-target="inboxPreheader"></span></div>
+    </div>
+    <div class="rounded-xl bg-gray-100 p-3 sm:p-4">
+      <iframe src="<%= preview_url %>" title="Email preview" class="block mx-auto w-full h-[680px] bg-white rounded-lg border border-gray-200" data-email-composer-target="preview"></iframe>
+    </div>
+    <p class="text-xs text-gray-500">Dark mode is a close guess: each mail app darkens an email its own way.</p>
+  </section>
+
+  <%# One of each block, blank, for "Add a block" to copy. %>
+  <% kinds.each do |kind| %>
+    <template data-email-composer-target="template" data-kind="<%= kind %>">
+      <%= render "manage/follower_emails/block", block: { "id" => "__ID__", "type" => kind }, choices: choices %>
+    </template>
+  <% end %>
+</div>

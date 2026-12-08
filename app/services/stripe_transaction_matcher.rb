@@ -82,6 +82,10 @@ class StripeTransactionMatcher
       if (invoice = BillingInvoice.find_by(stripe_payment_intent_id: pi))
         return [ "billing", invoice, invoice.amount_due_cents ]
       end
+      # A pack of emails for Newsletters, paid by card (EmailPackPurchase).
+      if (pack = FollowerEmailBlock.find_by(stripe_payment_intent_id: pi))
+        return [ "email_pack", pack, pack.price_cents ]
+      end
     end
     if refs["invoice"].present? && (invoice = BillingInvoice.find_by(stripe_invoice_id: refs["invoice"]))
       return [ "billing", invoice, invoice.amount_due_cents ]
@@ -100,6 +104,9 @@ class StripeTransactionMatcher
                    (refs["payment_intent"].present? && CourseRegistration.find_by(stripe_payment_intent_id: refs["payment_intent"], status: "refunded"))
     if registration
       return [ "course_refund", registration, -(registration.amount_cents + registration.tax_cents.to_i) ]
+    end
+    if (pack = FollowerEmailBlock.find_by(stripe_refund_id: row.source_id))
+      return [ "email_pack_refund", pack, -pack.price_cents ]
     end
     # A bill given back (a refund or a credit note refunding it): can be
     # partial, so its amount isn't checked.

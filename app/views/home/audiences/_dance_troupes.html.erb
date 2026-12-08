@@ -1,0 +1,32 @@
+<%# Dance troupes: one rehearsal week, each call with who is out.
+    Made-up dancers and pieces. %>
+<%
+  days = [
+    [ "Mon", "6:00 to 9:00", "Full company", "Tidewater", nil ],
+    [ "Tue", "6:00 to 8:00", "Quartet", "Four Corners", [ "Ana R." ] ],
+    [ "Wed", "No rehearsal", nil, nil, nil ],
+    [ "Thu", "6:00 to 9:00", "Full company", "Tidewater", [ "Jo K.", "Mina S." ] ],
+    [ "Fri", "5:30 to 7:30", "Duet", "Ember", nil ],
+    [ "Sat", "10:00 to 4:00", "Full company", "Tech run", [ "Jo K." ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>The week of March 3</span><span>5 rehearsals · 3 with someone out</span></figcaption>
+  <div class="p-4 grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+    <% days.each do |day, time, who, piece, out| %>
+      <div class="rounded-xl border <%= who ? "border-slate-200 bg-[#f9f9f7]" : "border-dashed border-slate-300" %> p-4 flex flex-col gap-1.5">
+        <p class="coustard-regular text-xl text-pink-500 leading-none"><%= day %></p>
+        <p class="text-sm font-semibold text-slate-900"><%= time %></p>
+        <% if who %>
+          <p class="mt-1 font-bold text-slate-900 leading-snug"><%= piece %></p>
+          <p class="text-sm text-slate-600"><%= who %></p>
+          <% if out %>
+            <p class="mt-auto pt-2 text-xs font-semibold text-amber-800"><span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5"><%= out.size %> out</span> <span class="block mt-1 font-normal text-slate-600"><%= out.to_sentence %></span></p>
+          <% else %>
+            <p class="mt-auto pt-2"><span class="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-semibold">Everyone in</span></p>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</figure>

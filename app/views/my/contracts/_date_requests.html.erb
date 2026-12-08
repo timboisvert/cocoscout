@@ -1,6 +1,6 @@
-<%# My Contracts, on a contract's card: what the contractor has requested about
+<%# On a contract's own page (my/contracts/_contract): what the contractor has requested about
     its dates (ContractDateRequests) and where each request stands, then the
-    way to ask. Rows of the card's to-do strip.
+    way to ask. Rows of its Dates section.
 
     Locals:
       contract — the contract (the viewer is its contractor)
@@ -13,7 +13,7 @@
 <% requests.each do |request| %>
   <%# One that simply ran out (the date passed) has nothing to say. %>
   <% next if request.status == "void" && request.superseded_words.nil? %>
-  <div class="flex items-start justify-between gap-3 px-5 py-3" data-date-request="<%= request.status %>">
+  <div class="flex items-start justify-between gap-3 px-4 py-3" data-date-request="<%= request.status %>">
     <div class="min-w-0 flex items-start gap-2 text-sm text-gray-700">
       <%= icon("calendar", class: "w-4 h-4 text-pink-500 flex-shrink-0 mt-0.5") %>
       <div class="min-w-0">
@@ -53,7 +53,7 @@
 
 <% if can_ask %>
 <%# On a phone the words go above the button: side by side they were cut to "Need …". %>
-<div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-5 py-3">
+<div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-4 py-3">
   <span class="min-w-0 flex items-center gap-2 text-sm text-gray-700">
     <%= icon("calendar", class: "w-4 h-4 text-pink-500 flex-shrink-0") %>
     <span>Need a date moved, canceled, or added?</span>

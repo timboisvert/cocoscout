@@ -50,6 +50,11 @@ development:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Newsletters: each segment's daily record, who joined and who left since
+  # the day before (SegmentRecord).
+  segment_daily_record:
+    class: SegmentDailyRecordJob
+    schedule: every day at 3:40am
   stripe_balance_import:
     class: StripeBalanceImportJob
     schedule: every hour at minute 20
@@ -61,6 +66,9 @@ development:
     schedule: at 3am every day
   pro_comp_ending:
     class: ProCompEndingJob
+    schedule: at 10am every day
+  pro_renewal_reminder:
+    class: ProRenewalReminderJob
     schedule: at 10am every day
   platform_reconciliation:
     class: PlatformReconciliationJob
@@ -126,6 +134,23 @@ development:
     class: CourseRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # A newsletter held for a look and still waiting the next morning: the
+  # superadmins are notified again, once each morning until it is handled.
+  newsletter_waiting_reminder:
+    class: NewsletterWaitingReminderJob
+    schedule: at 8am every day America/Chicago
+
+  # Newsletters set to send at a time: each goes when its time comes.
+  follower_email_schedule:
+    class: FollowerEmailScheduleJob
+    schedule: every minute
+
+  # A spreadsheet of followers that was uploaded and never finished is
+  # removed a day later.
+  follower_upload_cleanup:
+    class: FollowerUploadCleanupJob
+    schedule: at 4am every day America/Chicago
+
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.
   invoice_reminders:
@@ -139,6 +164,10 @@ development:
   production_ticketing_dates:
     class: ProductionTicketingDatesJob
     schedule: every hour
+
+  api_housekeeping:
+    class: ApiHousekeepingJob
+    schedule: at 4:20am every day America/Chicago
 
 production:
   mics_signup_alert_scheduler:
@@ -196,6 +225,11 @@ production:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Newsletters: each segment's daily record, who joined and who left since
+  # the day before (SegmentRecord).
+  segment_daily_record:
+    class: SegmentDailyRecordJob
+    schedule: every day at 3:40am
   stripe_balance_import:
     class: StripeBalanceImportJob
     schedule: every hour at minute 20
@@ -207,6 +241,9 @@ production:
     schedule: at 3am every day
   pro_comp_ending:
     class: ProCompEndingJob
+    schedule: at 10am every day
+  pro_renewal_reminder:
+    class: ProRenewalReminderJob
     schedule: at 10am every day
   platform_reconciliation:
     class: PlatformReconciliationJob
@@ -230,6 +267,12 @@ production:
     class: RetryParkedPayoutsJob
     schedule: at 6:15am every day
 
+  # Payout runs paying from the CocoScout balance: whoever it now covers,
+  # each morning after the night's ticket money is released.
+  payout_balance_waves:
+    class: PayoutBalanceWavesJob
+    schedule: at 8am every day America/Chicago
+
   # Chases unsigned contracts and expires the ones past their deadline.
   contract_signature_reminders:
     class: ContractSignatureRemindersJob
@@ -250,6 +293,17 @@ production:
   w9_reminders:
     class: W9RemindersJob
     schedule: at 10am every day
+
+  performer_w9_sweep:
+    class: PerformerW9SweepJob
+    schedule: at 10:15am every day
+
+  # A sales tax return coming due, or due today, for organizations that
+  # entered where the tax is paid and left reminders on: a notification to
+  # their managers.
+  sales_tax_reminders:
+    class: SalesTaxRemindersJob
+    schedule: at 9:30am every day
 
   # Ticket checkouts nobody paid for: their seat holds lapse after ten minutes.
   expire_ticket_holds:
@@ -326,6 +380,23 @@ production:
     class: CourseRemindersJob
     schedule: at 10am every day America/Chicago
 
+  # A newsletter held for a look and still waiting the next morning: the
+  # superadmins are notified again, once each morning until it is handled.
+  newsletter_waiting_reminder:
+    class: NewsletterWaitingReminderJob
+    schedule: at 8am every day America/Chicago
+
+  # Newsletters set to send at a time: each goes when its time comes.
+  follower_email_schedule:
+    class: FollowerEmailScheduleJob
+    schedule: every minute
+
+  # A spreadsheet of followers that was uploaded and never finished is
+  # removed a day later.
+  follower_upload_cleanup:
+    class: FollowerUploadCleanupJob
+    schedule: at 4am every day America/Chicago
+
   # Invoices set to remind by themselves: three days before they're due, and
   # once when they're overdue.
   invoice_reminders:
@@ -341,3 +412,9 @@ production:
   production_ticketing_dates:
     class: ProductionTicketingDatesJob
     schedule: every hour
+
+  # The API: request logs, Idempotency-Keys, unused sign-in codes, and old
+  # webhook deliveries (ApiHousekeepingJob).
+  api_housekeeping:
+    class: ApiHousekeepingJob
+    schedule: at 4:20am every day America/Chicago

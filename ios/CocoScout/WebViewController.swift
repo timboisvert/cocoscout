@@ -1,4 +1,5 @@
 import HotwireNative
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -164,10 +165,39 @@ final class WebViewController: HotwireWebViewController {
         navigationController?.setNavigationBarHidden(hidesBar, animated: animated)
     }
 
+    /// Every screen shares one web view. A Section button another screen
+    /// left in it (SectionsComponent) goes the moment this one is given it.
+    override func visitableDidActivateWebView(_ webView: WKWebView) {
+        super.visitableDidActivateWebView(webView)
+        SectionButton.clear(from: webView.scrollView, keeping: self)
+    }
+
+    // MARK: When the page can't load (PageFailureScreen)
+
+    /// Hotwire adds its failure screen as a child of the page that failed,
+    /// and only takes it away from its own Try again. A page can fail a
+    /// second time without that (it's visited again when it comes back in
+    /// front), so the one before goes first: never two, one over the other.
+    override func addChild(_ child: UIViewController) {
+        if child is UIHostingController<AnyView> { removeFailureScreens() }
+        super.addChild(child)
+    }
+
+    /// And a page that has rendered has nothing to say sorry for: one that
+    /// loaded on coming back in front would otherwise stay covered.
+    private func removeFailureScreens() {
+        var count: Int
+        repeat {
+            count = children.count
+            removeErrorViewController()
+        } while children.count < count
+    }
+
     /// Hotwire puts the page's <title> in navigationItem.title once it renders;
     /// show it in the left-hand label instead.
     override func visitableDidRender() {
         super.visitableDidRender()
+        removeFailureScreens()
         // A page can turn out to be sign-in after a redirect (/my, signed out).
         if navigationController?.topViewController === self {
             navigationController?.setNavigationBarHidden(hidesBar, animated: false)
@@ -183,9 +213,11 @@ final class WebViewController: HotwireWebViewController {
         // Narrower beside a back button, and for Coco on the right. The title
         // is cut with "…" before the bar runs out of room: past that, iOS 26
         // folds the icons on the right into its "more" button (measured on a
-        // 402pt-wide iPhone).
+        // 402pt-wide iPhone). Without a back button the title has about
+        // 185pt before Messages: 120 let "My Tasks & Availability" run to
+        // 228pt and fold Notifications and Coco away (Tim, 2026-11-27).
         let hasBackButton = navigationController?.viewControllers.first !== self
-        let taken: CGFloat = (hasBackButton ? 225 : 120) + (showsMenuButton ? MenuButton.size + 10 : 0)
+        let taken: CGFloat = (hasBackButton ? 225 : 170) + (showsMenuButton ? MenuButton.size + 10 : 0)
         let width = min(titleLabel.intrinsicContentSize.width, view.bounds.width - taken)
         titleWidth.constant = ceil(width)
     }

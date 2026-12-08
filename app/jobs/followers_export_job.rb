@@ -3,7 +3,9 @@
 require "csv"
 
 # A spreadsheet of one list's followers, with their status, emailed to the
-# manager who asked (FollowerNoticeMailer#export_ready).
+# manager who asked (FollowerNoticeMailer#export_ready). People who follow
+# only through another organization's ticket sales are left out: they are
+# for use on CocoScout (Follower.downloadable).
 class FollowersExportJob < ApplicationJob
   queue_as :default
 
@@ -22,7 +24,7 @@ class FollowersExportJob < ApplicationJob
   private
 
   def list_csv(list)
-    followers = list.followers.includes(follower_sources: %i[production added_by_person]).order(:email).to_a
+    followers = list.followers.downloadable.includes(follower_sources: %i[production added_by_person]).order(:email).to_a
     csv = CSV.generate do |out|
       out << [ "Name", "Email", "Status", "Where they came from", "Since" ]
       followers.each do |follower|

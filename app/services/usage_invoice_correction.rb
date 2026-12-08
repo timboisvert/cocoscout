@@ -16,7 +16,10 @@ class UsageInvoiceCorrection
   # back as the plan, apart from the usage.
   PRO_PLAN_PREFIX = "Pro plan,"
 
-  def self.apply!(record)
+  # replacing: the bill is the month issued again (UsageRebill), drafted
+  # while the bill it replaces is still to be given back, so it isn't a
+  # second bill for the month.
+  def self.apply!(record, replacing: false)
     return unless record&.kind == "usage" && record.status == "draft"
 
     organization = record.organization
@@ -28,10 +31,11 @@ class UsageInvoiceCorrection
     expected = staff * StaffBillingService::PER_ACTIVE_STAFF_CENTS + performers * PerformerBillingService::PER_ACTIVE_PERFORMER_CENTS
     # A month bills once. A second bill for it (a second usage subscription)
     # is corrected to nothing, never topped up to the month again.
-    expected = 0 if record.duplicate? || !organization.bills_usage_in?(month)
+    duplicate = !replacing && record.duplicate?
+    expected = 0 if duplicate || !organization.bills_usage_in?(month)
     on_bill = record.lines.sum { |line| line["amount_cents"].to_i }
     difference = expected - on_bill
-    unless record.duplicate?
+    unless duplicate
       add_pro_plan!(record, organization, month)
       if organization.bills_usage_in?(month)
         add_bank_debit_fee!(record, organization, month)
@@ -90,7 +94,7 @@ class UsageInvoiceCorrection
     emails = blocks.sum(:emails)
     Stripe::InvoiceItem.create(
       { customer: organization.stripe_customer_id, invoice: record.stripe_invoice_id, currency: "usd", amount: cents,
-        description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} extra emails to followers, bought in #{month.strftime('%B %Y')}",
+        description: "#{ActiveSupport::NumberHelper.number_to_delimited(emails)} email credits for Newsletters, purchased in #{month.strftime('%B %Y')}",
         metadata: { kind: "follower_email_blocks", organization_id: organization.id, month: month.iso8601, emails: emails } },
       { idempotency_key: "follower-email-blocks-#{record.stripe_invoice_id}-#{cents}" }
     )

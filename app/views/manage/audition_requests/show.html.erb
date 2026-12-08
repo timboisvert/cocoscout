@@ -188,11 +188,11 @@
             </div>
             <%= render "manage/audition_requests/decide_modal", id: "decide-cast-#{@audition_request.id}", decision: "cast",
                   draft: @decision_drafts["cast"], title: "Add #{who} to the talent pool?",
-                  intro: "#{@requestable.name} will be added to #{possessive(@production.name)} talent pool and sent this email. You can change the words before it goes.",
+                  intro: "#{@requestable.name} will be added to #{possessive(@production.name)} talent pool and sent this email. You can change the text before it goes.",
                   confirm_text: "Add and send" %>
             <%= render "manage/audition_requests/decide_modal", id: "decide-rejected-#{@audition_request.id}", decision: "rejected",
                   draft: @decision_drafts["rejected"], title: "Let #{who} know?",
-                  intro: "#{@requestable.name} will be sent this email saying they weren't chosen this time. You can change the words before it goes.",
+                  intro: "#{@requestable.name} will be sent this email saying they weren't chosen this time. You can change the text before it goes.",
                   confirm_text: "Send" %>
           <% end %>
         <% end %>
@@ -249,7 +249,7 @@
         <% if @answers&.any? %>
           <%= render "manage/audition_requests/answers", answers: @answers %>
         <% else %>
-          <p class="text-sm text-gray-400 italic">No questions asked</p>
+          <p class="text-sm text-gray-400 italic">This form had no questions</p>
         <% end %>
 
         <% if current_user_can_manage?(@production) && @audition_cycle.active %>

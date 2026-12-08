@@ -8,7 +8,7 @@ module Manage
     # Performer pay and agreements are Pro, and Pro is the organization's
     # managers' — a production's own manager (a producer) doesn't get them.
     # Archiving is the organization's call too: a production's own producer can't shelve it.
-    before_action :ensure_org_owner_or_manager, only: %i[agreement_status send_agreement_reminders update_pay update_no_revenue update_services archive unarchive destroy confirm_delete]
+    before_action :ensure_owner_or_manager_only, only: %i[agreement_status send_agreement_reminders update_pay update_no_revenue update_services archive unarchive destroy confirm_delete]
 
     def index
       @filter = params[:filter] || "all"
@@ -474,7 +474,7 @@ module Manage
     # Note: cast_talent_pool_ids and show_upcoming_event_types are processed
     # before this method is called to convert arrays to JSON strings
     def production_params
-      permitted = %i[name logo description notes contact_email public_key public_profile_enabled content_note_text
+      permitted = %i[name tagline logo description notes contact_email public_key public_profile_enabled content_note_text
                      show_cast_members show_upcoming_events show_upcoming_events_mode
                      show_upcoming_event_types cast_talent_pool_ids
                      auto_create_event_pages auto_create_event_pages_mode event_visibility_overrides]

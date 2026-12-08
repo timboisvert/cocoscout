@@ -25,6 +25,9 @@
   <%= render "shared/wizard_steps", steps: wizard_steps, current_index: current_index %>
 
   <div class="max-w-2xl mx-auto mt-8">
+    <%# A production whose dates follow a contract: this date is their own. %>
+    <% followed = ContractConnections.followed_in(@production) %>
+    <%= render "manage/show_wizard/contract_note", production: @production, connections: followed if followed.any? %>
     <!-- Step Content -->
     <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-6 sm:p-8">
       <%= yield %>

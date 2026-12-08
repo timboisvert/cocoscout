@@ -14,6 +14,10 @@
 <% end %>
 
 <div class="mx-auto max-w-lg">
+  <% if @order.paid? && embed? %>
+    <%# to_json escapes <, >, and & (Rails), so it is safe as a script value. %>
+    <% content_for :cocoscout_paid, { type: "cocoscout:paid", order_code: @order.code, tickets: tickets.size }.to_json.html_safe %>
+  <% end %>
   <% if @order.paid? %>
     <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">You're going!</h1>
   <% elsif waiting %>
@@ -71,7 +75,12 @@
         <div class="rounded-xl border border-gray-200 bg-white p-4 text-center">
           <div class="text-xs text-gray-500">Ticket <%= index + 1 %> of <%= tickets.size %> · <%= ticket.ticket_tier.name %></div>
           <% if ticket.seat_label %><div class="mt-1 text-base font-semibold text-gray-900"><%= ticket.seat_label %></div><% end %>
-          <div class="mx-auto mt-3 w-40"><%= ticket_qr_svg(ticket) %></div>
+          <%# A door scanner reads dark on white, so in the checkout sheet (a dark one too) the code keeps its own white. %>
+          <% if sheet? %>
+            <div class="mx-auto mt-3 w-44 rounded-lg p-2" style="background: #ffffff" data-ticket-qr><%= ticket_qr_svg(ticket) %></div>
+          <% else %>
+            <div class="mx-auto mt-3 w-40"><%= ticket_qr_svg(ticket) %></div>
+          <% end %>
           <% if ticket.checked_in? %><div class="mt-2 text-xs font-medium text-gray-500">Checked in</div><% end %>
         </div>
       <% end %>
@@ -124,7 +133,9 @@
       <div class="mt-6 rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-700">
         <div class="font-semibold text-gray-900">Refund policy</div>
         <p class="mt-1"><%= refund_words %></p>
-        <p class="page-text mt-2 text-gray-600">To ask for a refund, reply to your confirmation email.</p>
+        <% if @order.refund_requests? %>
+          <p class="page-text mt-2 text-gray-600">To request a refund, reply to your confirmation email.</p>
+        <% end %>
       </div>
     <% end %>
 

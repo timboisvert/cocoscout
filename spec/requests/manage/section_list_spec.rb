@@ -41,7 +41,7 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     list = doc.at_css("nav[data-section-list]")
     expect(headings(list)).to eq([ "Box office", "Money", "Emails and sharing" ])
     expect(list.css("a").map { |a| a.text.squish }).to eq(
-      [ "Basic info", "Door", "Pages", "Fees and taxes", "Comps", "Refunds", "Notifications and emails", "Sales visibility" ]
+      [ "Basic info", "Door", "Pages", "Rooms and seating", "Fees and taxes", "Comps", "Refunds", "Notifications and emails", "Sales visibility" ]
     )
     sheet = doc.at_css("#settings-sections-sheet")
     expect(sheet.css("a").map { |a| a.text.squish }).to eq(list.css("a").map { |a| a.text.squish })
@@ -63,16 +63,20 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     expect(tabs.css("[data-tabs-target='panel']").size).to eq(lines.size)
   end
 
-  it "gives a show's settings the same list, with Linked Events under Details" do
+  # A show's Settings use the production's groups in the production's order
+  # (ShowSettingsHelper; Tim, 2026-12-01: "The left navs are so different").
+  it "gives a show's settings the same list, in the production's groups and order" do
     show = create(:show, production: production)
     get manage_edit_show_path(production, show)
     list = doc.at_css("nav[data-section-list]")
+    expect(headings(list)).to eq(%w[Details People Business Public] & headings(list))
     expect(headings(list).first).to eq("Details")
     names = list.css("button").map { |b| b.text.squish.delete_suffix(" Pro") }
-    expect(names.first(4)).to eq([ "Basic Information", "Schedule", "Location", "Linked Events" ])
+    expect(names.first(5)).to eq([ "Basic Information", "Schedule", "Location", "Visual Assets", "Linked Events" ])
+    expect(names).to include("Casting", "Public Listing")
+    expect(names).not_to include("Casting & Visibility")
     expect(names.last).to eq("Danger Zone")
-    linked = list.css("button").find { |b| b.text.squish == "Linked Events" }
-    expect(linked["data-index"].to_i).to eq(names.size - 2)
+    expect(list.css("button").map { |b| b["data-index"].to_i }).to eq((0...names.size).to_a)
   end
 
   # In the app the Section row opens the phone's own menu
@@ -88,5 +92,24 @@ RSpec.describe "A settings page's sections down the side", type: :request do
     expect(items.first["data-section-group"]).to eq("Details")
     expect(items.last["data-section-danger"]).to eq("true")
     expect(items.last["data-section-group"]).to be_nil
+  end
+
+  # iPhone builds before "CocoSections/2" could leave the menu's button in
+  # the web view, over every page that came after (Tim, 2026-11-28). They
+  # keep the page's sheet.
+  it "keeps the sheet for iPhone app builds that could leave the menu's button behind" do
+    released = "CocoScout/1.4.2 (31; nav 2) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) " \
+               "AppleWebKit/605.1.15 Hotwire Native iOS; Turbo Native iOS; bridge-components: [form menu sections]"
+    picker = lambda do |user_agent|
+      get edit_manage_production_path(production), headers: { "User-Agent" => user_agent }
+      Nokogiri::HTML(response.body).at_css("[data-production-edit-sections] [data-section-picker]")
+    end
+
+    old_build = picker.(released)
+    expect(old_build["data-controller"]).to be_nil
+    expect(old_build.at_css("button[data-modal-id='production-edit-sections-sheet']")).to be_present
+
+    expect(picker.(released.sub("CocoDoorSound/1", "CocoDoorSound/1 CocoSections/2"))["data-controller"]).to eq("bridge--sections")
+    expect(picker.(released.sub("iPhone; CPU iPhone OS 18_0 like Mac OS X", "Linux; Android 14").gsub("iOS", "Android"))["data-controller"]).to eq("bridge--sections")
   end
 end

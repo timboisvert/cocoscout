@@ -25,8 +25,8 @@ module Manage
     SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell", "seating" => "What you sell",
                         "fees" => "Money", "comps" => "Money", "refunds" => "Money", "page" => "Buyers' pages" }.freeze
 
-    before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code destroy_code export_codes import_codes cancel
-                                           change_review tell_change mark_change_told outside_sales tier_availability]
+    before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
+                                           change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
     before_action :set_settings_section, only: %i[edit update]
 
     # Productions first: every production selling tickets, by its next date.
@@ -50,6 +50,9 @@ module Manage
       @guest_orders = guest_orders(@guest_filter, @query)
       @waitlist_count = @listing.waitlist_entries.live.count
       @group_count = @listing.group_bookings.live.count
+      # Who bought each product, for its row on the Products card.
+      @product_buyers = @listing.ticket_order_items.sold.includes(:ticket_order, :ticket_source).order(:id).group_by(&:name)
+      @product_offers = TicketProductAdds.offers(@listing)
     end
 
     # Everyone holding tickets, as a spreadsheet.
@@ -124,6 +127,49 @@ module Manage
                   notice: total.positive? ? "#{helpers.pluralize(total, 'ticket')} sold elsewhere, off this show's seats." : "No tickets sold elsewhere."
     rescue ActiveRecord::RecordInvalid => e
       redirect_to manage_ticket_listing_path(@listing), alert: e.record.errors.full_messages.to_sentence
+    end
+
+    # A product paid for outside an order: added to one of the show's orders,
+    # or for a buyer from another site, under their name (TicketProductAdds).
+    def add_product
+      org = Current.organization
+      for_order = params[:for] == "order"
+      paid_on = for_order ? params[:paid_on].to_s : "elsewhere"
+      source = nil
+      if paid_on == "elsewhere"
+        new_name = params[:new_source_name].to_s.squish
+        source = if params[:source_id] == "new" && new_name.present?
+          found = org.ticket_sources.hand_made.find_by("LOWER(name) = ?", new_name.downcase) || org.ticket_sources.create!(name: new_name, position: org.ticket_sources.count)
+          found.restore! if found.archived?
+          found
+        elsif params[:source_id].present? && params[:source_id] != "new"
+          org.ticket_sources.hand_made.active.find_by(id: params[:source_id])
+        end
+      end
+      order = (@listing.ticket_orders.paid_like.find_by(id: params[:order_id]) if for_order)
+      if for_order && order.nil?
+        return redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: "Choose whose order it goes on."
+      end
+
+      amount = params[:amount].to_s.strip
+      item = TicketProductAdds.add!(listing: @listing, product_id: params[:product_id], quantity: params[:quantity], paid_on: paid_on, by: Current.user,
+                                    order: order, source: source, amount_cents: (TicketOutsideSales.dollars_to_cents(amount) if amount.present?),
+                                    buyer_name: params[:buyer_name], buyer_email: params[:buyer_email])
+      who = item.ticket_order.buyer_name.presence || "their order"
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), notice: "#{item.label} added for #{who}. It's on the door's To deliver list."
+    rescue TicketProductAdds::Error => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.message
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.record.errors.full_messages.to_sentence
+    end
+
+    def remove_product
+      item = @listing.ticket_order_items.find(params[:item_id])
+      TicketProductAdds.remove!(item)
+      redirect_to params[:return_to].to_s.start_with?("/manage/ticketing/") ? params[:return_to] : manage_ticket_listing_path(@listing, anchor: "products"),
+                  notice: "#{item.label} removed."
+    rescue TicketProductAdds::Error => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.message
     end
 
     def update
@@ -231,7 +277,7 @@ module Manage
         { refund_policy: nil, refund_window_hours: nil, refund_fees: nil, refund_policy_note: nil }
       end
       @listing.update!(attrs)
-      notice = @listing.refund_policy.present? ? "Saved. This date has its own refund policy." : "Saved. This date follows the refund policy above it."
+      notice = @listing.refund_policy.present? ? "Saved. This date has its own refund policy." : "Saved. This date uses the refund policy above it."
       redirect_to settings_path("refunds"), notice: notice
     end
 
@@ -242,12 +288,21 @@ module Manage
       redirect_to settings_path("codes"), notice: own ? "This date uses its own codes; #{name} don't work on it." : "This date uses #{name} codes."
     end
 
-    # Who sees the code beside the ticket link (TicketDiscountCode::SHARED_WITH).
+    # A code's row: who sees it beside the ticket link (the select, on its
+    # own), or Edit's modal with every field of Add (Tim, 2026-11-24).
     def update_code
       code = @listing.ticket_discount_codes.find(params[:code_id])
-      shared_with = params[:shared_with].to_s.presence_in(TicketDiscountCode::SHARED_WITH)
-      code.update!(shared_with: shared_with) if shared_with
-      redirect_to settings_path("codes"), notice: "#{code.code} is shared with #{code.shared_with_words}."
+      if params[:ticket_discount_code].present?
+        if code.update(code_params)
+          redirect_to settings_path("codes"), notice: "Saved #{code.code}."
+        else
+          redirect_to settings_path("codes"), alert: code.errors.full_messages.to_sentence
+        end
+      else
+        shared_with = params[:shared_with].to_s.presence_in(TicketDiscountCode::SHARED_WITH)
+        code.update!(shared_with: shared_with) if shared_with
+        redirect_to settings_path("codes"), notice: "#{code.code} is shared with #{code.shared_with_words}."
+      end
     end
 
     # Codes that have been used are switched off, never deleted: orders keep
@@ -325,7 +380,9 @@ module Manage
       when "in" then orders.select { |o| held_tickets(o).any?(&:checked_in?) }
       when "comps" then orders.select { |o| o.channel == "comp" && held_tickets(o).any? }
       when "refunded" then orders.select { |o| o.status.in?(%w[refunded partially_refunded exchanged]) }
-      else orders.select { |o| held_tickets(o).any? }
+      # Everyone holding tickets, and anyone holding only a product (a bottle
+      # bought on another site, added from this page).
+      else orders.select { |o| held_tickets(o).any? || o.ticket_order_items.any?(&:sold?) }
       end
     end
 
@@ -357,7 +414,7 @@ module Manage
       own = raw[:own_comps] == "1"
       @listing.update!(CompRules.attributes_from(raw, own: own).merge(own_comps: own))
       CompRequest.close_turned_off!(@listing.organization)
-      notice = own ? "Saved. This date has its own comp rules: #{@listing.comp_rules_words}." : "Saved. This date follows #{@listing.comp_rules_source == :production ? "#{helpers.possessive(@listing.production.name)} comp rules" : "your box office's comp rules"}."
+      notice = own ? "Saved. This date has its own comp rules. #{@listing.comp_rules_words(contracted: helpers.comp_contracted?(@listing.production, listing: @listing), names: helpers.comp_side_names(@listing.production, listing: @listing), on_date: true)}" : "Saved. This date uses #{@listing.comp_rules_source == :production ? "#{helpers.possessive(@listing.production.name)} comp rules" : "your box office's comp rules"}."
       redirect_to settings_path("comps"), notice: notice
     end
 
@@ -381,7 +438,7 @@ module Manage
 
     def listing_params
       permitted = params.require(:ticket_listing).permit(
-        :title, :description, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
+        :title, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
         :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id,
         ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at _destroy]
       )
@@ -400,7 +457,7 @@ module Manage
       permitted.merge!(fee_mode: nil, cash_tax: nil, price_display: nil) if raw[:own_fees] == "0"
       permitted.merge!(max_per_order: nil, low_stock_threshold: nil) if raw[:own_orders] == "0"
       permitted.merge!(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
-      permitted.merge!(title: nil, description: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
+      permitted.merge!(title: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
       if raw[:own_colors] == "0"
         permitted.merge!(HasPageColors.attributes_from(nil))
       elsif raw[:page_colors]
@@ -440,7 +497,7 @@ module Manage
     end
 
     def code_params
-      TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(:code, :kind, :amount, :max_uses, :shared_with))
+      TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
     end
   end
 end

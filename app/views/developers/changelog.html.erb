@@ -1,0 +1,63 @@
+<% content_for :title, "Changelog: CocoScout for Developers" %>
+<%= render layout: "developers/frame", locals: { active: :changelog } do %>
+  <section class="w-full px-6 py-14 sm:py-16 bg-white">
+    <div class="max-w-3xl mx-auto">
+      <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Changelog</p>
+      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-8">What changed, by date.</h1>
+      <p class="text-slate-600 mb-8">v1 only ever gains fields and endpoints. Anything that would break waits for v2.</p>
+      <div class="border-l-2 border-pink-200 pl-6 space-y-8">
+        <div>
+          <div class="text-sm font-semibold text-pink-600">December 7, 2026</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">Mailing lists are in Newsletters</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>In CocoScout the section is called Newsletters, and it is on every plan. Nothing in the API changes: mailing_lists, followers, and add_follower keep their names and addresses.</li>
+          </ul>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-pink-600">December 1, 2026</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">A show says the words it goes by</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>A show's tagline, description and poster_url, added yesterday, are now the ones it goes by: the date's own, or its production's when it has none. You no longer fall back yourself.</li>
+            <li>A show has own: which of tagline, description, and poster are the date's own.</li>
+            <li>The dates in about.json and in the box office's one file read the same way, title included, each with its own list.</li>
+            <li>A date's own tagline and description are set on the show, so a date that isn't on the box office can have them too.</li>
+          </ul>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-pink-600">November 30, 2026</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">Your website in step with CocoScout</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>Productions have a tagline: the one line under the name. It's read and written with the name and description.</li>
+            <li>Each show's ticket page has a public about.json beside it, with its name, tagline, description and poster, for your own site to show.</li>
+            <li>The box office has one public file with every announced show in it (/tickets/embed/your-box-office.json), so a site reads all of its shows in one request. Each show lists the codes of the short links that lead to it.</li>
+            <li>A date can have its own tagline, beside its own title and description. A show has tagline, description and poster_url: the date's own, null where it uses the production's.</li>
+            <li>The show.changed webhook is also sent when a date's own poster, title, tagline or description changes (changed says which).</li>
+            <li>about.json and the box office's one file list each coming date under dates, with what it has of its own.</li>
+            <li>The production.changed webhook is sent when a production's name, tagline, description or main poster changes, so a site can rebuild itself.</li>
+          </ul>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-pink-600">November 30, 2026</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">Ticket widgets, smallest first</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>embed.js has seven widgets: your own link, a button, a single show card, a dates list, one date's tickets, the full picker, and the whole box office. The single show card is the default; data-view="card" is now full, and still works.</li>
+            <li>The small widgets are drawn in your page, in your font, with words you can change. Any widget can take its own page colors (data-button-color, data-background-color, data-heading-color, data-text-color), which its checkout wears too, and CSS custom properties fine-tune the small ones.</li>
+            <li>A show's embed_html is the single show card for that date, productions have an embed_html of their own, and ?embed_view= on either picks another widget.</li>
+            <li>Shows have embed_key, the date as data-date writes it.</li>
+          </ul>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-pink-600">v1</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">The CocoScout API</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>Shows, sales, orders, tickets, passes, products, discount codes, courses, mailing lists, and followers.</li>
+            <li>Checkouts, sales paid elsewhere, comps, check-in, followers, codes, new dates, ticket types, refunds, and moves.</li>
+            <li>Webhooks, test keys, and safe retries with Idempotency-Key.</li>
+            <li>The MCP server for Claude, ChatGPT, and other tools that support MCP.</li>
+            <li>The ticket card for your own website, with cocoscout:paid and CocoScout.checkout().</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+<% end %>

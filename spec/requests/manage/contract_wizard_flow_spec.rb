@@ -22,7 +22,9 @@ RSpec.describe "Manage::ContractWizard reordered flow", type: :request do
   before { post handle_signin_path, params: { email_address: owner.email_address, password: password } }
 
   it "renders each step of the new flow" do
+    answer_tickets(contract)
     { bookings: :manage_bookings_contract_wizard_path,
+      tickets: :manage_tickets_contract_wizard_path,
       deal: :manage_payments_contract_wizard_path,
       dates: :manage_review_dates_contract_wizard_path,
       services: :manage_tech_contract_wizard_path,
@@ -33,10 +35,14 @@ RSpec.describe "Manage::ContractWizard reordered flow", type: :request do
     end
   end
 
-  it "the financials step is titled 'Financials' and asks who sells, with Review the dates next" do
+  it "the financials step is titled 'Financials' and carries the Tickets answer as one line, with Review the dates next" do
+    answer_tickets(contract, "contractor")
     get manage_payments_contract_wizard_path(contract)
     expect(response.body).to include("Financials")
-    expect(response.body).to include("Who sells the tickets?")
+    # Who sells is the Tickets step's question: here it's a line with a way back.
+    expect(response.body).not_to include("Who sells the tickets?")
+    expect(response.body).to include("Tickets:</span> #{ERB::Util.html_escape(contract.contractor_name)} sells them.")
+    expect(response.body).to include(%(href="#{manage_tickets_contract_wizard_path(contract)}"))
     expect(response.body).to include("Next: Review the dates")
   end
 
@@ -64,9 +70,13 @@ RSpec.describe "Manage::ContractWizard reordered flow", type: :request do
     expect(response.body).to include(%(name="services[0][settlement]" value="direct"))
   end
 
-  it "reorders the redirect chain: schedule → financials → review the dates → services → documents → review" do
+  it "reorders the redirect chain: schedule → tickets → financials → review the dates → services → documents → review" do
     # the old schedule preview just lands on the deal
     get manage_schedule_preview_contract_wizard_path(contract)
+    expect(response).to redirect_to(manage_payments_contract_wizard_path(contract))
+
+    # tickets → the deal
+    post manage_tickets_contract_wizard_path(contract), params: { tickets_answer: "none" }
     expect(response).to redirect_to(manage_payments_contract_wizard_path(contract))
 
     # the deal → its dates
@@ -74,7 +84,7 @@ RSpec.describe "Manage::ContractWizard reordered flow", type: :request do
          params: { payments: [].to_json, payment_structure: "flat_fee", payment_config: {}.to_json }
     expect(response).to redirect_to(manage_review_dates_contract_wizard_path(contract))
 
-    # the dates → services (nobody's selling tickets here, so Ticketing is skipped)
+    # the dates → services
     post manage_review_dates_contract_wizard_path(contract)
     expect(response).to redirect_to(manage_tech_contract_wizard_path(contract))
 
@@ -83,55 +93,39 @@ RSpec.describe "Manage::ContractWizard reordered flow", type: :request do
     expect(response).to redirect_to(manage_documents_contract_wizard_path(contract))
   end
 
-  describe "the Ticketing step" do
-    def choose_who_sells(who)
-      post manage_payments_contract_wizard_path(contract), params: {
-        payments: [].to_json, payment_structure: "flat_fee", payment_config: {}.to_json,
-        who_sells_tickets: who
-      }
+  describe "the Tickets step" do
+    it "comes before Financials: a draft with no answer is sent to it from Financials" do
+      get manage_payments_contract_wizard_path(contract)
+      expect(response).to redirect_to(manage_tickets_contract_wizard_path(contract))
+
+      post manage_payments_contract_wizard_path(contract),
+           params: { payments: [].to_json, payment_structure: "flat_fee", payment_config: {}.to_json }
+      expect(response).to redirect_to(manage_tickets_contract_wizard_path(contract))
     end
 
-    it "slots in between Financials and Services when we're the ones selling" do
-      choose_who_sells("org")
-      post manage_review_dates_contract_wizard_path(contract)
-
-      expect(response).to redirect_to(manage_ticketing_contract_wizard_path(contract))
-      expect(contract.reload).to be_org_sells_tickets
-
-      # ...and leads on to Services.
-      post manage_ticketing_contract_wizard_path(contract), params: { ticketing: {}.to_json }
-      expect(response).to redirect_to(manage_tech_contract_wizard_path(contract))
-    end
-
-    it "is skipped entirely when they sell, or when there are no tickets" do
-      choose_who_sells("contractor")
-      post manage_review_dates_contract_wizard_path(contract)
-      expect(response).to redirect_to(manage_tech_contract_wizard_path(contract))
-
-      choose_who_sells("")
-      post manage_review_dates_contract_wizard_path(contract)
-      expect(response).to redirect_to(manage_tech_contract_wizard_path(contract))
-    end
-
-    it "only appears in the step strip once we're selling" do
+    it "is in the step strip of every contract, whoever sells the tickets" do
       # The step bar's label, not the sidebar's Ticketing item.
-      step_label = /whitespace-nowrap [^"]*"\s*>Ticketing</
-      choose_who_sells("contractor")
-      get manage_payments_contract_wizard_path(contract)
-      expect(response.body).not_to match(step_label)
-
-      choose_who_sells("org")
-      get manage_payments_contract_wizard_path(contract)
-      expect(response.body).to match(step_label)
+      step_label = /whitespace-nowrap [^"]*"\s*>Tickets</
+      %w[contractor none elsewhere].each do |answer|
+        answer_tickets(contract, answer)
+        get manage_payments_contract_wizard_path(contract)
+        expect(response.body).to match(step_label), "expected the Tickets step with #{answer}"
+        expect(response.body).not_to match(/whitespace-nowrap [^"]*"\s*>Ticketing</)
+      end
     end
 
-    it "is no longer folded into the Financials step" do
-      choose_who_sells("org")
+    it "lands an old Ticketing step address on Tickets" do
+      get manage_ticketing_contract_wizard_path(contract)
+      expect(response).to redirect_to(manage_tickets_contract_wizard_path(contract))
+    end
+
+    it "is not folded into the Financials step" do
+      answer_tickets(contract, "elsewhere")
 
       get manage_payments_contract_wizard_path(contract)
 
-      # The tier fields live on their own step now.
-      expect(response.body).not_to include("Ticket Tiers")
+      expect(response.body).not_to include("Ticket tiers")
+      expect(response.body).not_to include(%(type="radio" name="who_sells_tickets"))
     end
   end
 end

@@ -7,7 +7,9 @@ require "rails_helper"
 # 2026-11-17). The contractor chooses. The payment still rides the paying
 # organization's one payout run; when the run pays, the money moves from
 # one balance to the other, with no bank transfer.
-RSpec.describe "Contract payments into the contractor's organization's balance" do
+# landing: false, so the spec makes the connection itself, into the
+# production it names.
+RSpec.describe "Contract payments into the contractor's organization's balance", landing: false do
   include ActiveJob::TestHelper
 
   # The organization that wrote the contract and pays.
@@ -79,9 +81,10 @@ RSpec.describe "Contract payments into the contractor's organization's balance" 
       expect(paying.call).to be_empty
     end
 
-    it "stops when the connection ends" do
+    it "stops when the contract moves to another organization of the contractor's" do
       choose_balance!
-      ContractConnections.unlink!(connection, user: user)
+      elsewhere = create(:organization, owner: user, name: "Another Company")
+      ContractConnections.move!(contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem")
       expect(ContractConnections.pay_target(contract.reload)).to be_nil
     end
   end

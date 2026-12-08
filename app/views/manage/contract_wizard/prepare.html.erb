@@ -52,7 +52,12 @@
     <%= render "manage/contracts/appendixes_editor", contract: @contract, return_to: "prepare" %>
 
     <div class="mt-8 flex justify-between">
-      <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: manage_review_contract_wizard_path(@contract) %>
+      <%# An amendment has no Review step here: its changes are on its own pages. %>
+      <% if @contract.status_draft? %>
+        <%= render "shared/button", text: "Back", variant: "secondary", size: "medium", icon: "arrow-left", path: manage_review_contract_wizard_path(@contract) %>
+      <% else %>
+        <span></span>
+      <% end %>
       <%= form_with url: manage_prepare_contract_wizard_path(@contract), method: :post, local: true do %>
         <input type="hidden" name="contract_template_id" value="<%= @selected_template&.id %>">
         <%= render "shared/button", text: "This is the contract — continue to sign", variant: "primary", size: "medium", icon: "arrow-right", type: :submit %>

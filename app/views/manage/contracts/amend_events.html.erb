@@ -75,10 +75,8 @@
                   <% end %>
                   <% if event[:type] == :new %>
                     <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">New</span>
-                    <% if event[:event_type].present? %>
-                      <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700"><%= EventTypes.labels[event[:event_type]] || event[:event_type].titleize %></span>
-                    <% end %>
                   <% end %>
+                  <%= render "manage/contracts/event_type_badges", event_types: event[:event_types] %>
                 </div>
                 <div class="text-sm text-gray-500">
                   <% if event[:event_starts_at] %>
@@ -127,6 +125,7 @@
               <div>
                 <div class="font-medium text-gray-900">
                   <%= rental.space_name %>
+                  <%= render "manage/contracts/event_type_badges", event_types: rental.shows.map(&:event_type) %>
                 </div>
                 <div class="text-sm text-gray-500">
                   <%= rental.starts_at.strftime("%l:%M %p").strip %> - <%= rental.ends_at.strftime("%l:%M %p").strip %>
@@ -142,6 +141,6 @@
         here we only review them. %>
     <div class="flex items-center justify-between pt-4 border-t border-gray-200">
       <%= render "shared/button", text: "Back: Events", variant: "secondary", size: "medium", icon: "arrow-left", path: amend_bookings_manage_contract_path(@contract) %>
-      <%= render "shared/button", text: "Next: Financials", variant: "primary", size: "medium", path: amend_payments_manage_contract_path(@contract) %>
+      <%= render "shared/button", text: "Next: Tickets", variant: "primary", size: "medium", path: amend_tickets_manage_contract_path(@contract) %>
     </div>
 <% end %>

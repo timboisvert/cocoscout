@@ -4,11 +4,16 @@
 # When we sell the tickets and the contract says "on CocoScout", the
 # production's ticketing setup (ProductionTicketing) takes the contract's
 # ticket types (price and seats), its discount codes, and its ticketed nights
-# as dates; on "put them on sale" the nights go on sale (and the organization's
-# box office opens if it wasn't), on "set it up" they wait for the manager to
-# turn the production on. When tickets aren't on CocoScout (we sell them
-# elsewhere, or they sell), the production points at the link instead. Runs
-# when the contract is activated and again whenever it's amended.
+# as dates; with sales set to open the nights go on sale, otherwise they wait
+# for the manager to turn the production on. When tickets aren't on CocoScout
+# (we sell them elsewhere, or they sell), the production points at the link
+# instead. Runs when the contract is activated and again whenever it's amended.
+#
+# Only while ticketing is enabled for the organization (its box office is
+# on): a contract never switches the box office on by itself (Tim,
+# 2026-11-30). A contract on CocoScout with no ticket tiers yet (the
+# organization doesn't require them) only marks the production as sold on
+# CocoScout; its tickets are entered in Ticketing.
 #
 # Manners: a manager's own setup is never overwritten. A setup that already
 # covers the nights (all performances, or their event type) is left matching
@@ -50,7 +55,10 @@ class TicketListingSync
     end
 
     tiers = contract_tiers
-    return nil if tiers.empty?
+    if tiers.empty?
+      production.update!(tickets_mode: "cocoscout", tickets_url: nil) unless production.tickets_mode == "cocoscout"
+      return nil
+    end
 
     # Fresh: the contract's production may hold a copy loaded before a
     # manager switched the setup on.
@@ -62,7 +70,6 @@ class TicketListingSync
       sync_codes(setup)
       setup.update!(enabled: true) if @contract.cocoscout_ticketing_mode == "on_sale" && !setup.enabled?
       production.update!(tickets_mode: "cocoscout", tickets_url: nil)
-      TicketingProfile.for(@organization).update!(enabled: true) if setup.enabled?
     end
     ProductionTicketingSync.sync_all!(setup)
     ProductionTicketingDates.switch!(setup, on: true) if setup.enabled?
@@ -74,7 +81,7 @@ class TicketListingSync
   def enabled?
     @contract.org_sells_tickets? &&
       @contract.cocoscout_ticketing_mode != "none" &&
-      @organization&.feature_available?(:ticketing)
+      @organization&.ticketing_enabled? == true
   end
 
   private

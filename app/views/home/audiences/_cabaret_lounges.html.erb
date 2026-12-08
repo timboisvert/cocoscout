@@ -1,0 +1,35 @@
+<%# Cabaret lounges: a month of Thursday shows, each booked from the
+    regulars, and how the room is selling. Made-up performers. The table
+    count is [tables]. %>
+<%
+  weeks = [
+    [ "Thu, Mar 6",  "Host: Lola Fontaine", [ [ "Miss Vera Vale", "Burlesque" ], [ "The Moonlight Trio", "Jazz" ], [ "Dante Cruz", "Magic" ] ], "18 of 18 tables" ],
+    [ "Thu, Mar 13", "Host: Lola Fontaine", [ [ "Ruby Sinclair", "Drag" ], [ "Hazel Wynn", "Vocals" ], [ "Dante Cruz", "Magic" ] ], "14 of 18 tables" ],
+    [ "Thu, Mar 20", "Host: Felix Hart",    [ [ "Miss Vera Vale", "Burlesque" ], [ "Ruby Sinclair", "Drag" ], nil ], "9 of 18 tables" ],
+    [ "Thu, Mar 27", "Host: Lola Fontaine", [ [ "Hazel Wynn", "Vocals" ], nil, nil ], "3 of 18 tables" ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>March, Thursday nights</span><span>4 shows · 3 spots to fill</span></figcaption>
+  <div class="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <% weeks.each do |date, host, acts, tables| %>
+      <div class="rounded-xl border border-slate-200 bg-[#f9f9f7] p-5 flex flex-col gap-2">
+        <p class="coustard-regular text-xl text-pink-500 leading-none"><%= date %></p>
+        <p class="text-sm font-semibold text-slate-900"><%= host %></p>
+        <ul class="mt-1 flex flex-col gap-2">
+          <% acts.each do |act| %>
+            <% if act %>
+              <li class="rounded-lg bg-white border border-slate-200 px-3 py-2">
+                <span class="block font-bold text-slate-900 leading-snug"><%= act[0] %></span>
+                <span class="block text-sm text-slate-600"><%= act[1] %> · confirmed</span>
+              </li>
+            <% else %>
+              <li class="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-semibold text-slate-500">Open spot</li>
+            <% end %>
+          <% end %>
+        </ul>
+        <p class="mt-auto pt-2 text-sm text-slate-600"><span class="font-bold text-slate-900"><%= tables %></span> reserved</p>
+      </div>
+    <% end %>
+  </div>
+</figure>

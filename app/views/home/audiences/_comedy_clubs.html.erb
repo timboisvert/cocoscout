@@ -1,0 +1,38 @@
+<%# Comedy clubs: tonight's two shows, each spot with its comic and its
+    pay, and ticket sales so far. Made-up comics. %>
+<%
+  shows = [
+    [ "8:00 show", [ [ "Host", "Ray Dunn", "$50" ], [ "Guest spot", "Kiki Alvarez", "$25" ], [ "Feature", "Marcus Bell", "$100" ], [ "Headliner", "Jo Whitfield", "60% of ticket sales" ] ] ],
+    [ "10:30 show", [ [ "Host", "Ray Dunn", "$50" ], [ "Guest spot", "Open", nil ], [ "Feature", "Marcus Bell", "$100" ], [ "Headliner", "Jo Whitfield", "60% of ticket sales" ] ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Friday night</span><span>Two shows</span></figcaption>
+  <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+    <% shows.each do |title, spots| %>
+      <div class="p-6">
+        <p class="coustard-regular text-2xl text-slate-900"><%= title %></p>
+        <ul class="mt-3 divide-y divide-slate-100">
+          <% spots.each do |spot, comic, pay| %>
+            <li class="py-3 flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <p class="text-xs font-bold uppercase tracking-wide text-slate-500"><%= spot %></p>
+                <p class="font-bold <%= pay ? "text-slate-900" : "text-slate-500" %>"><%= comic %></p>
+              </div>
+              <% if pay %>
+                <p class="text-[15px] font-semibold text-slate-900 whitespace-nowrap"><%= pay %></p>
+              <% else %>
+                <p class="rounded-full bg-amber-100 text-amber-800 px-2.5 py-1 text-xs font-semibold whitespace-nowrap">Needs a comic</p>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+  </div>
+  <div class="border-t border-slate-200 bg-slate-900 text-white grid sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/15">
+    <% [ [ "Tickets sold tonight", "142" ], [ "Ticket sales so far", "$2,840" ], [ "Headliner's 60%", "$1,704" ] ].each do |label, figure| %>
+      <div class="px-5 py-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-300"><%= label %></p><p class="coustard-regular text-2xl"><%= figure %></p></div>
+    <% end %>
+  </div>
+</figure>

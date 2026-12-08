@@ -16,9 +16,10 @@ module Manage
     TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
 
     before_action :ensure_reports_access
-    # Buyers' emails and phones are the theater's to see, never a
-    # production-team member's.
-    before_action -> { redirect_to(manage_reports_path, notice: "Only the theater's managers can see buyers.") unless reports_org_wide? }, only: :ticket_buyers
+    # Buyers' emails and phones are the organization's to see: its managers
+    # and whoever's role gives them Ticketing (they see the orders anyway),
+    # never a production-team member, and not a role that only reads Reports.
+    before_action -> { redirect_to(manage_reports_path, notice: "Only the organization's managers can see buyers.") unless sees_buyers? }, only: :ticket_buyers
 
     # Landing-page catalog. Each report links to a built page.
     REPORT_CATALOG = [
@@ -340,7 +341,13 @@ module Manage
     # True when the user should see every production in the org (owner/manager or
     # superadmin). False for production-team members, who get a scoped view.
     def reports_org_wide?
-      Current.user&.superadmin? || organization&.manageable_by?(Current.user)
+      Current.user&.superadmin? || organization&.manageable_by?(Current.user) ||
+        OrganizationAccess.role_gives?(Current.user, organization, :reports)
+    end
+
+    def sees_buyers?
+      Current.user&.superadmin? || organization&.manageable_by?(Current.user) ||
+        OrganizationAccess.role_gives?(Current.user, organization, :ticketing)
     end
 
     # IDs of productions in this org the current user has a direct role on.

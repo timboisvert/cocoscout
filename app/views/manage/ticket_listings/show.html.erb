@@ -19,14 +19,14 @@
   }
   # Comps and Sold elsewhere are tiles in the numbers (Tim, 2026-10-06), each opening its modal.
   actions = [
-    ({ text: "Door", description: "Scan tickets and sell at the door", path: door_path(@listing), icon: icons[:door] } if live && @listing.status != "draft"),
+    ({ text: "Work the door", description: "Scan tickets and sell at the door", path: door_path(@listing), icon: icons[:door] } if live && @listing.status != "draft"),
     { text: "Orders", description: "Every order for this show", path: manage_ticket_orders_path(listing_id: @listing.id), icon: icons[:orders] },
     ({ text: "Waitlist", description: (@waitlist_count.positive? ? "#{pluralize(@waitlist_count, 'party')} waiting for seats" : "Who's waiting for seats"), path: manage_ticket_listing_waitlist_path(@listing), icon: icons[:orders] } if @listing.production_ticketing&.waitlist? || @waitlist_count.positive?),
     ({ text: "Seat map", description: "Every seat: free, sold, or held; hold house seats", path: manage_ticket_listing_seats_path(@listing), icon: icons[:eye] } if @listing.seated?),
     ({ text: "Groups", description: (@group_count.positive? ? "#{pluralize(@group_count, 'group')} holding seats" : "Blocks of seats on an invoice"), path: manage_ticket_listing_groups_path(@listing), icon: icons[:orders] } if upcoming),
     { text: "Settings", description: "Prices, seats, sales window, page, and image", path: manage_edit_ticket_listing_path(@listing), icon: icons[:cog] },
     { text: "Visibility", description: "Who can see this show's sales", path: manage_ticket_listing_visibility_path(@listing), icon: icons[:share] },
-    ({ text: "Cancel this show", description: "In Shows & Events, with refunds for buyers", path: manage_cancel_show_form_path(@listing.production, show), icon: icons[:cancel], tone: :muted } if @listing.status != "canceled" && !show.canceled && upcoming)
+    ({ text: "Cancel or move this show", description: "Refunds or emails the buyers, and notifies everyone else", path: manage_new_date_change_path(@listing.production, show), icon: icons[:cancel], tone: :muted } if @listing.status != "canceled" && !show.canceled && upcoming)
   ]
 %>
 
@@ -102,7 +102,10 @@
                      elsif comps_open && comps_left then "Issued free · issue #{comps_left} more"
                      end
       %>
-      <%= render "shared/ticketing/show_numbers", stats: @stats, comps_modal: ("comps-modal" if comps_open), comps_note: comps_note, outside_modal: ("outside-sales-modal" if live) %>
+      <% can_add_product = @listing.status != "canceled" && !show.canceled && @product_offers.any? %>
+      <%= render "shared/ticketing/show_numbers", stats: @stats, comps_modal: ("comps-modal" if comps_open), comps_note: comps_note, outside_modal: ("outside-sales-modal" if live),
+            product_buyers: @product_buyers, add_product_modal: ("add-product-modal" if can_add_product) %>
+      <%= render "manage/ticket_listings/add_product_modal", id: "add-product-modal", listing: @listing, offers: @product_offers if can_add_product %>
 
       <div id="guests" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
@@ -171,8 +174,8 @@
       menu, and the Door a thumb away (the existing /door page; tonight it's
       the way in). Only the status: how many are sold is in the tiles above
       (Tim, 2026-11-06). %>
-  <% door_action = actions.compact.find { |a| a[:text] == "Door" } %>
-  <% menu_items = actions.compact.reject { |a| a[:text] == "Door" }.map { |a| { text: a[:text], path: a[:path], icon: Array(a[:icon]).join(" ") } } %>
+  <% door_action = actions.compact.find { |a| a[:text] == "Work the door" } %>
+  <% menu_items = actions.compact.reject { |a| a[:text] == "Work the door" }.map { |a| { text: a[:text], path: a[:path], icon: Array(a[:icon]).join(" ") } } %>
   <div class="sm:hidden h-24" aria-hidden="true"></div>
   <%# The frosted white is on a layer behind the bar's content, not on the
       bar: a blur on the bar itself would hold the ⋯ sheet inside it, with
@@ -183,7 +186,7 @@
     </span>
     <%= render "shared/action_menu", id: "ticket-listing-#{@listing.id}-actions", items: menu_items, title: "This show" %>
     <% if door_action %>
-      <%= render "shared/button", text: door_phase.in?(%i[presale door]) ? "Open the Door" : "Door", variant: "primary", size: "medium", path: door_action[:path], icon: "qr-code" %>
+      <%= render "shared/button", text: door_phase.in?(%i[presale door]) ? "Open the Door" : "Work the door", variant: "primary", size: "medium", path: door_action[:path], icon: "qr-code" %>
     <% end %>
   </div>
 </div>

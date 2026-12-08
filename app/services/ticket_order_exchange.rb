@@ -169,6 +169,11 @@ class TicketOrderExchange
     WaitlistOfferJob.perform_later(listing.id) if listing.waitlist_entries.live.exists?
     TicketingMilestones.check!(target)
     TicketOrderMailer.moved(exchange).deliver_later if email_them && order.buyer_email.present?
+    # The webhook reads its own copy of the order: reloading the caller's
+    # would drop tickets it already loaded (a date change counts them after).
+    Webhooks.safely("order.moved") do
+      Webhooks.publish(order.organization, "order.moved") { { from_order: Api::Presenters.order(TicketOrder.find(order.id)), to_order: Api::Presenters.order(exchange.to_order) } }
+    end
     exchange
   rescue Ticketing::Inventory::SoldOut
     raise Error, "#{target.display_title} on #{target.show.date_and_time.strftime('%a %b %-d')} doesn't have that many seats left."
@@ -251,6 +256,9 @@ class TicketOrderExchange
       end
       TicketOrderRefund.reverse_tax!(order, TicketOrderItem.where(id: item.id), taxable_type: "TicketOrderItem")
       item.update!(status: "exchanged")
+      # One added from the show's page was paid outside the order: it moves, its money doesn't.
+      next 0 if item.paid_outside?
+
       item.price_cents - item.tax_lines.select { |l| l.included && l.reversal_of_id.nil? }.sum(&:tax_cents)
     end
   end

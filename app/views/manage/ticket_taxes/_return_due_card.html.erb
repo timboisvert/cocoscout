@@ -1,0 +1,22 @@
+<%# One return's due date and amount, tinted by where it stands. Local:
+    the_return (SalesTaxReturns::Return). %>
+<%
+  r = the_return
+  paid = r.paid?
+  money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
+%>
+<section class="rounded-xl border px-5 py-4 <%= paid ? 'bg-green-50 border-green-200' : (r.late? ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200') %>">
+  <div class="text-sm font-medium <%= paid ? 'text-green-800' : (r.late? ? 'text-amber-800' : 'text-gray-600') %>">
+    <% if paid %>Paid
+    <% elsif r.due_on.nil? %>No due date entered
+    <% elsif r.late? %>Was due <%= r.due_on.strftime("%B %-d") %>
+    <% else %>Due <%= r.due_on.strftime("%A, %B %-d") %>
+    <% end %>
+  </div>
+  <div class="text-3xl font-bold tabular-nums text-gray-900 mt-1"><%= money.call(paid ? r.paid_cents : r.to_pay_cents) %></div>
+  <% if r.late? %>
+    <p class="text-xs text-gray-600 mt-1"><%= pluralize((r.today - r.due_on).to_i, "day") %> ago. The agency may add a late charge; its site shows the final amount.</p>
+  <% elsif !paid && r.due_on && !r.upcoming? %>
+    <p class="text-xs text-gray-600 mt-1"><%= r.days_until_due.zero? ? "That is today." : "In #{pluralize(r.days_until_due, 'day')}." %></p>
+  <% end %>
+</section>

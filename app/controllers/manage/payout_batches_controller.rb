@@ -83,6 +83,10 @@ module Manage
     def show
       @batch = organization.payout_batches.find(params[:id])
       @items = @batch.items.includes(:payee, payout_contributions: :source).order(:created_at).to_a
+      # A run that pays from the CocoScout balance first lists its payees in
+      # the order it pays them, so a saved Pay order shows here (Tim, 2026-11-22).
+      @balance_first = PayoutBatchService.balance_first?(@batch)
+      @items = PayoutPayOrder.sort(@batch, @items) if @balance_first
 
       # Every dollar on the run, by payee state (paid / ready / waiting on bank /
       # returned) — the boxes up top, and the list filter below.
@@ -115,6 +119,16 @@ module Manage
       else
         []
       end
+      # Balance first: who the balance pays now, and who waits (the box's
+      # words, and the Pay order window).
+      @awaiting_balance = @batch.status == "funding" && @batch.funding_status == "awaiting_balance"
+      @balance_plan = PayoutBatchService.balance_preview(@batch, @items) if @balance_first && (@batch.open? || @awaiting_balance)
+      @covered_ids = @balance_plan ? @balance_plan[:now].to_set(&:id) : Set.new
+      @waiting_ids = @balance_plan ? @balance_plan[:later].to_set(&:id) : Set.new
+      # Each payee's place in the pay order, numbered on the list. The balance
+      # skips a payee it can't cover and goes on to smaller ones, so the two
+      # groups' numbers can interleave (3 waits while 4 is covered).
+      @pay_rank = @balance_plan ? PayoutPayOrder.sort(@batch, @balance_plan[:now] + @balance_plan[:later]).each_with_index.to_h { |item, i| [ item.id, i + 1 ] } : {}
       # Unpaid items whose payee has since become payable (connected a bank, or
       # a failed transfer worth retrying) — what "Pay remaining" would send.
       @payable_remaining_items = if @batch.status == "partially_paid" && (@batch.funding_status == "succeeded" || @batch.skips_funding?)
@@ -181,10 +195,63 @@ module Manage
       end
 
       PayoutBatchService.fund!(batch, method: "ach")
-      redirect_to manage_payout_batch_path(batch),
-                  notice: "Funding started — everyone in this run gets paid once it clears."
+      redirect_to manage_payout_batch_path(batch), notice: fund_notice(batch.reload)
     rescue PayoutBatchService::Error => e
       redirect_to manage_payout_batch_path(batch), alert: e.message
+    end
+
+    # A run paying from the balance: the bank pays everyone left, now.
+    def pay_rest
+      batch = organization.payout_batches.find(params[:id])
+      unless batch.status == "funding" && batch.funding_status == "awaiting_balance"
+        redirect_to(manage_payout_batch_path(batch), alert: "This run isn't waiting on your balance.") and return
+      end
+
+      PayoutBatchService.advance_from_balance!(batch, bank: true)
+      redirect_to manage_payout_batch_path(batch), notice: fund_notice(batch.reload)
+    rescue PayoutBatchService::Error => e
+      redirect_to manage_payout_batch_path(batch), alert: e.message
+    end
+
+    # A run paying from the balance: move the day the bank pays the rest,
+    # when the forecast shows waiting longer would save the debit. Any day
+    # from tomorrow to two weeks out; the bank pays on that day's morning.
+    def update_bank_day
+      batch = organization.payout_batches.find(params[:id])
+      unless batch.awaiting_balance?
+        redirect_to(manage_payout_batch_path(batch), alert: "This run isn't waiting on your balance.") and return
+      end
+
+      zone = ActiveSupport::TimeZone[organization.time_zone] || Time.zone
+      today = Time.current.in_time_zone(zone).to_date
+      day = Date.iso8601(params[:date].to_s)
+      unless day > today && day <= today + 14
+        redirect_to(manage_payout_batch_path(batch), alert: "Choose a day from tomorrow to two weeks from now.") and return
+      end
+
+      batch.update!(bank_due_at: day.in_time_zone(zone))
+      redirect_to manage_payout_batch_path(batch), notice: "Your bank pays whoever is left on #{day.strftime('%A, %B %-d')}."
+    rescue Date::Error
+      redirect_to manage_payout_batch_path(batch), alert: "Choose a day from tomorrow to two weeks from now."
+    end
+
+    # The run's own pay order (PayoutPayOrder), from its Pay order window:
+    # the groups in order, and the people in order within them. reset: back
+    # to the organization's default.
+    def update_pay_order
+      batch = organization.payout_batches.find(params[:id])
+      unless batch.open? || (batch.status == "funding" && batch.funding_status == "awaiting_balance")
+        redirect_to(manage_payout_batch_path(batch), alert: "This run's people are already paid.") and return
+      end
+
+      if params[:reset].present?
+        batch.update!(pay_order: {})
+      else
+        keys = batch.items.map { |item| PayoutPayOrder.payee_key(item) }
+        batch.update!(pay_order: { "groups" => PayoutPayOrder.clean_groups(params[:groups]),
+                                   "payees" => Array(params[:payees]).map(&:to_s) & keys })
+      end
+      redirect_to manage_payout_batch_path(batch), notice: "Pay order saved."
     end
 
     # LEGACY: pay a pre-fold course-kind run (skips_funding?) — the money is
@@ -242,6 +309,30 @@ module Manage
       else
         redirect_to manage_payout_batches_path, notice: result.notice
       end
+    end
+
+    # "Take back" on a run that's waiting on a payee's bank (Tim, 2026-11-30):
+    # a show payout, a contract payment, or a person's staff pay comes off the
+    # run, and the money the run set aside for it becomes credit toward the
+    # next run. They stay owed (PayoutRunRelease).
+    def take_back_line
+      batch = organization.payout_batches.find(params[:id])
+      contribution = batch.payout_contributions.find(params[:contribution_id])
+      kind = PayoutRunRelease.take_back_kind(contribution)
+      unless kind
+        redirect_to manage_payout_batch_path(batch), alert: "Only pay that's still waiting on this run can be taken back." and return
+      end
+
+      # A contract payment names the contractor, not the person linked to them.
+      payee = (contribution.description.presence if kind == :contract_payment) || contribution.payee&.try(:name) || "The payee"
+      what = kind == :staff_pay ? "#{payee}'s staff pay" : contribution.label
+      credit_cents = PayoutRunRelease.take_back!(contribution)
+      notice = "Took #{what} back from this run."
+      notice += " #{helpers.number_to_currency(credit_cents / 100.0)} is now credit toward your next payout run." if credit_cents.positive?
+      notice += kind == :staff_pay ? " #{payee}'s hours and amounts are back in Pay People." : " #{payee} is still owed it."
+      redirect_to (PayoutBatch.exists?(batch.id) ? manage_payout_batch_path(batch) : manage_payout_batches_path), notice: notice
+    rescue PayoutRunRelease::Error => e
+      redirect_to manage_payout_batch_path(batch), alert: e.message
     end
 
     # A contract payment whose ticket sales moved on since it went in: out and
@@ -318,27 +409,27 @@ module Manage
                   notice: "Funding source removed.")
     end
 
-    # Set the org's automatic payout cadence (manual / weekly / monthly).
-    def update_schedule
-      schedule = params[:payout_schedule].to_s
-      day = case schedule
-      when "weekly"  then params[:weekly_day]
-      when "monthly" then params[:monthly_day]
-      end
+    private
 
-      if organization.update(
-        payout_schedule: schedule,
-        payout_schedule_day: day.presence,
-        payout_funding_method: params[:payout_funding_method].presence || organization.payout_funding_method
-      )
-        redirect_to manage_payout_batches_path, notice: "Payout schedule updated."
+    # What just happened when a run was paid: who the balance paid, and when
+    # the rest are paid.
+    def fund_notice(batch)
+      from_balance = batch.items.where(paid_from_balance: true)
+      rest = batch.items.where(status: PayoutBatch::RETRYABLE_ITEM_STATUSES)
+      paid_words = "Paid #{helpers.pluralize(from_balance.count, 'payee')} from your CocoScout balance."
+      if batch.funding_status == "awaiting_balance"
+        due = batch.bank_due_at&.in_time_zone(organization.time_zone)
+        "#{from_balance.any? ? "#{paid_words} " : ''}#{from_balance.any? ? "The other #{rest.count}" : 'Everyone'} " \
+          "#{rest.count == 1 || from_balance.none? ? 'is' : 'are'} paid as ticket money clears, " \
+          "or from your bank on #{due&.strftime('%B %-d') || 'their due date'}."
+      elsif batch.funded_at.blank?
+        "#{from_balance.any? ? "#{paid_words} " : ''}#{from_balance.any? ? 'The rest are' : 'Everyone in this run is'} paid when your bank debit clears."
+      elsif rest.any?
+        "Paid everyone with a connected bank. The #{helpers.pluralize(rest.count, 'payee')} without one are paid once they connect."
       else
-        redirect_to manage_payout_batches_path,
-                    alert: "Couldn't update schedule: #{organization.errors.full_messages.to_sentence}"
+        "Everyone in this run is paid."
       end
     end
-
-    private
 
     # Only allow a same-app relative path as the post-funding redirect target,
     # so ?return_to= can't be used as an open redirect.

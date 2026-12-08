@@ -1,4 +1,4 @@
-<% content_for :title, "Taxes #{@year}" %>
+<% content_for :title, "Year summary #{@year}" %>
 <%
   money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
   s = @summary
@@ -9,19 +9,19 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: books_breadcrumbs,
-    text: "Taxes",
-    links: [ { text: "CSV", path: manage_money_taxes_path(base.merge(format: :csv)), data: { turbo: false } } ]
+    breadcrumbs: [ [ "Money", manage_money_index_path ], [ "Taxes", manage_money_taxes_path ] ],
+    text: "Year summary",
+    links: [ { text: "CSV", path: manage_money_tax_year_path(base.merge(format: :csv)), data: { turbo: false } } ]
   } %>
 <div>
-  <p class="max-w-3xl text-sm text-gray-600 mb-4">One year, summarized the way the forms ask. Nothing is filed from here; this is what you or your accountant copy from.</p>
+  <p class="max-w-3xl text-sm text-gray-600 mb-4">One year, summarized the way the forms lay it out. Nothing is filed from here; this is what you or your accountant copy from.</p>
 
   <div class="mb-5">
     <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
       { partial: "shared/filters/dropdown_filter", locals: { label: "Year", name: "year", selected: @year.to_s, options: @years.map { |y| { value: y, text: y.to_s } }, extra_url_params: base.except(:year) } },
       { label: "Count money", filters: [
-        { text: "When it moved", path: manage_money_taxes_path(year: @year), active: s.basis == :cash },
-        { text: "When earned", path: manage_money_taxes_path(year: @year, basis: "accrual"), active: s.basis == :accrual }
+        { text: "When it moved", path: manage_money_tax_year_path(year: @year), active: s.basis == :cash },
+        { text: "When earned", path: manage_money_tax_year_path(year: @year, basis: "accrual"), active: s.basis == :accrual }
       ] }
     ] %>
   </div>
@@ -66,7 +66,7 @@
     </section>
     <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
       <%= render "shared/section_heading", padding: "px-5 py-3", title: "Forms and fees" do %>
-        <%= link_to "Staffing → Taxes", manage_staffing_taxes_path(tax_year: @year), class: "text-xs text-pink-600 hover:text-pink-700" %>
+        <%= link_to "1099s and W-9s", manage_money_tax_1099s_path(tax_year: @year), class: "text-xs text-pink-600 hover:text-pink-700" %>
       <% end %>
       <ul class="divide-y divide-gray-100 text-sm">
         <li class="flex items-center justify-between px-5 py-2"><span class="min-w-0"><span class="text-gray-900">1099-NECs for <%= @year %></span><span class="block text-xs text-gray-500"><%= forms[:count].zero? ? "None yet; the threshold is #{money.call(forms[:threshold_cents])}" : "#{forms[:delivered]} sent, #{forms[:filed]} filed" %></span></span><span class="tabular-nums"><%= money.call(forms[:total_cents]) %></span></li>

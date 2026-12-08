@@ -50,6 +50,14 @@ class CourseOffering < ApplicationRecord
   before_validation :generate_short_code, on: :create
   after_create :ensure_instructor_role
   after_commit :provision_stripe_resources_if_needed, on: %i[create update]
+  # A run under a contract that opens offers the contractor's mailing list
+  # on its sign-up page: the list is made here if there isn't one
+  # (ContractMailingLists; Newsletters, step 1, item 7).
+  # The save that opens the run, or ties an open run to a contract, is
+  # remembered until the commit: a later save in the same transaction would
+  # hide what changed.
+  after_save { @opened_under_contract ||= contract_id.present? && open? && (saved_change_to_status? || saved_change_to_contract_id?) }
+  after_commit :offer_contractors_mailing_list, on: %i[create update], if: -> { @opened_under_contract }
 
   scope :active, -> { where(status: %w[open closed]) }
   scope :accepting, -> { open }
@@ -69,6 +77,11 @@ class CourseOffering < ApplicationRecord
 
   def formatted_price
     format_cents(price_cents)
+  end
+
+  # What someone registering now pays.
+  def formatted_current_price
+    format_cents(current_price_cents)
   end
 
   def formatted_early_bird_price
@@ -165,6 +178,13 @@ class CourseOffering < ApplicationRecord
   # --- Instructors ---
 
   private
+
+  def offer_contractors_mailing_list
+    @opened_under_contract = false
+    ContractMailingLists.ensure!(contract) if contract
+  rescue StandardError => e
+    Rails.logger.error("[CourseOffering] #{id} offer mailing list: #{e.class}: #{e.message}")
+  end
 
   def generate_short_code
     return if short_code.present?

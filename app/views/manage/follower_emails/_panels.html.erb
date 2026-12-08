@@ -1,0 +1,357 @@
+<%#
+  The settings of each kind of block, one template per kind. The editor
+  (email_editor_controller.js) copies the selected block's template into the
+  panel on the right (a sheet below xl) and fills it from the block.
+
+  How a setting is tied to the block, with no code of its own:
+    data-field="name"    an input, select, or textarea holding block[name]
+    data-array="name"    tick boxes whose ticked values are block[name]
+    data-choice="name"   a group of data-value buttons, one pressed
+    data-html="name"     words with bold, italic, and links, for block[name]
+    data-when="name=v"   shown only while block[name] is v
+    data-unless="name=v" hidden only while block[name] is v
+    data-present="name"  shown only while block[name] is set
+  So a new setting is: an input here, its cleaning in
+  EmailBlocks.clean_fields, and its use in EmailBlockViews and the block's
+  email template.
+
+  A template in the builder (local `template`) gets the parts only a
+  template has, each a field of the block as NewsletterTemplateBuilder
+  flattens it: a text block's "marks", a show block's "pick", and a
+  several-shows block's rule ("which", "rule_days", "kind",
+  "contractor_id", "skip", "limit").
+
+  Locals: email, choices (shows, courses, lists; for a template also
+  contractors), template.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  input = follower_input_class
+  small = "block text-xs font-medium text-gray-600 mb-1"
+  note = "text-xs text-gray-500 leading-snug"
+  check = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  shows = choices[:shows] || []
+  title_of = ->(show) { show.secondary_name.presence || show.production.name }
+  day = ->(show) { show.date_and_time.strftime("%A, %B %-d at %-l:%M %p") }
+  productions = shows.map(&:production).uniq
+  press = ->(name, pairs) {
+    tag.div(data: { choice: name }) do
+      render "shared/filters/filter_bar", bare: true, no_container: true,
+             filter_groups: [ { filters: pairs.map { |value, words| { text: words, path: "#", active: false, data: { action: "email-editor#choose", value: value } } } } ]
+    end
+  }
+  date_options = ->(blank) {
+    safe_join([ tag.option(blank, value: "") ] + shows.map { |show|
+      tag.option("#{title_of.(show)} on #{day.(show)}", value: show.id, data: { summary: "#{title_of.(show)} on #{day.(show)}" })
+    })
+  }
+  kinds = EmailBlocks.kinds_for(email)
+  template = local_assigns[:template]
+%>
+
+<% if kinds.include?("heading") %>
+  <template data-email-editor-target="panel" data-kind="heading">
+    <div>
+      <label class="<%= small %>">The heading</label>
+      <input type="text" class="<%= input %>" data-field="text" placeholder="A line in large type" maxlength="200">
+    </div>
+    <p class="<%= note %> hidden xl:block">You can also type it on the email itself.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("text") %>
+  <template data-email-editor-target="panel" data-kind="text">
+    <% if template %>
+      <div>
+        <label class="flex items-start gap-2 text-sm text-gray-900 cursor-pointer"><input type="checkbox" value="spot" class="<%= check %> mt-0.5" data-array="marks"> <span>A marked spot for words you write each time</span></label>
+        <p class="<%= note %> mt-1.5">An email started from this template has the spot empty, and can't be sent until you write in it. The words here aren't kept while it is a marked spot.</p>
+      </div>
+    <% end %>
+    <p class="<%= note %> hidden xl:block">Type on the <%= template ? "template" : "email" %> itself. Select some words to mark them or to make them a link.</p>
+    <div class="xl:hidden">
+      <label class="<%= small %>">Your words</label>
+      <div contenteditable="true" data-html="html" role="textbox" aria-multiline="true" aria-label="Your words"
+           class="min-h-[160px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 [&_p]:mb-3 [&_a]:text-pink-600 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"></div>
+    </div>
+    <div>
+      <div class="<%= small %>">Mark the selected words</div>
+      <div class="flex flex-wrap gap-1.5">
+        <% [ [ "Bold", "bold" ], [ "Italic", "italic" ], [ "A list", "insertUnorderedList" ] ].each do |words, command| %>
+          <%= render "shared/button", text: words, variant: "secondary", size: "xs", type: :button,
+                data: { action: "mousedown->email-editor#keep click->email-editor#format", command: command } %>
+        <% end %>
+      </div>
+    </div>
+    <div data-link>
+      <label class="<%= small %>">Make the selected words a link</label>
+      <div class="flex items-center gap-2">
+        <input type="text" class="<%= input %>" placeholder="https://" data-fill aria-label="Where the link goes">
+        <%= render "shared/button", text: "Add", variant: "secondary", size: "small", type: :button, data: { action: "click->email-editor#link" } %>
+      </div>
+      <button type="button" class="mt-1.5 text-xs text-gray-500 hover:text-gray-700 underline cursor-pointer" data-action="mousedown->email-editor#keep click->email-editor#unlink">Take the link off the selected words</button>
+    </div>
+    <p class="<%= note %>">For a reader's first name, use “Put in a name” beside the subject.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("image") %>
+  <template data-email-editor-target="panel" data-kind="image">
+    <div data-image-field>
+      <img src="" alt="" class="hidden mb-2 w-full max-h-40 rounded-lg object-cover border border-gray-200" data-image-thumb>
+      <label class="inline-flex items-center gap-2 rounded border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
+        <span data-image-words>Choose a picture</span>
+        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="sr-only" data-action="change->email-editor#upload">
+      </label>
+      <p class="hidden text-xs text-red-600 mt-1" data-image-error></p>
+    </div>
+    <div>
+      <label class="<%= small %>">Describe the picture</label>
+      <input type="text" class="<%= input %>" data-field="alt" maxlength="250">
+      <p class="<%= note %> mt-1">Read out to people who can't see it, and shown when pictures are switched off.</p>
+    </div>
+    <div>
+      <label class="<%= small %>">Where it goes when clicked (optional)</label>
+      <input type="text" class="<%= input %>" data-field="url" placeholder="https://">
+    </div>
+  </template>
+<% end %>
+
+<% if kinds.include?("button") %>
+  <template data-email-editor-target="panel" data-kind="button">
+    <div>
+      <label class="<%= small %>">The button says</label>
+      <input type="text" class="<%= input %>" data-field="label" placeholder="Get tickets" maxlength="60">
+    </div>
+    <div>
+      <label class="<%= small %>">Where it goes</label>
+      <input type="text" class="<%= input %>" data-field="url" placeholder="https://">
+    </div>
+  </template>
+<% end %>
+
+<% if kinds.include?("show") %>
+  <template data-email-editor-target="panel" data-kind="show">
+    <% if template %>
+      <div>
+        <div class="<%= small %>">Which date it is about</div>
+        <%= press.("pick", NewsletterTemplateBuilder::PICKS) %>
+        <p class="<%= note %> mt-1.5">You choose the date each time you start an email from this template. It is shown here with one of today's.</p>
+      </div>
+    <% elsif shows.empty? %>
+      <p class="text-sm text-gray-600">There are no dates coming up to choose. Add a date to a production, and it is listed here.</p>
+    <% end %>
+    <div class="<%= 'hidden' if template %>">
+      <label class="<%= small %>">Show</label>
+      <select class="<%= input %>" data-production-select>
+        <option value="">Choose a show</option>
+        <% productions.each do |production| %><option value="<%= production.id %>"><%= production.name %></option><% end %>
+      </select>
+    </div>
+    <div class="<%= 'hidden' if template %>">
+      <label class="<%= small %>">Date</label>
+      <select class="<%= input %>" data-field="show_id">
+        <option value="">Choose a date</option>
+        <% shows.each do |show| %>
+          <option value="<%= show.id %>" data-production="<%= show.production_id %>" data-summary="<%= title_of.(show) %> on <%= day.(show) %>"><%= day.(show) %><%= " · #{show.secondary_name}" if show.secondary_name.present? %></option>
+        <% end %>
+      </select>
+    </div>
+    <div>
+      <div class="<%= small %>">Layout</div>
+      <%= press.("layout", EmailBlocks::SHOW_LAYOUTS) %>
+    </div>
+    <div>
+      <div class="<%= small %>">Show in it</div>
+      <div class="space-y-1.5">
+        <% EmailBlocks::SHOW_PARTS.each do |key, words| %>
+          <label class="flex items-center gap-2 text-sm text-gray-900 cursor-pointer"><input type="checkbox" value="<%= key %>" class="<%= check %>" data-array="parts"> <%= words %></label>
+        <% end %>
+      </div>
+      <p class="<%= note %> mt-1.5">The price and the seats left are counted as the email goes out, not as you write it.</p>
+    </div>
+    <div>
+      <label class="<%= small %>">The button says</label>
+      <input type="text" class="<%= input %>" data-field="button" placeholder="Buy tickets" maxlength="60">
+    </div>
+    <div>
+      <label class="<%= small %>">A line of your own above it (optional)</label>
+      <input type="text" class="<%= input %>" data-field="words" maxlength="600">
+    </div>
+    <div class="xl:hidden">
+      <label class="<%= small %>">The description, for this email only (optional)</label>
+      <textarea rows="4" class="<%= input %>" data-field="description" placeholder="Leave it empty to use the show's own."></textarea>
+    </div>
+    <div class="hidden rounded-lg bg-gray-50 border border-gray-200 px-3 py-2.5" data-present="description">
+      <p class="text-xs text-gray-700">The description was changed for this email.</p>
+      <div class="mt-1.5"><%= render "shared/button", text: "Use the show's own again", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-editor#clear", field: "description" } %></div>
+    </div>
+    <p class="<%= note %>">The poster, the words, and the price come from the show. Change the description here and it changes in this email only.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("shows") %>
+  <template data-email-editor-target="panel" data-kind="shows">
+    <div>
+      <label class="<%= small %>">Heading (optional)</label>
+      <input type="text" class="<%= input %>" data-field="heading" placeholder="Coming up" maxlength="120">
+    </div>
+    <% if template %>
+      <div>
+        <label class="<%= small %>">Which shows</label>
+        <select class="<%= input %>" data-field="which">
+          <% EmailShowsRule::WHICH.each do |key, words| %><option value="<%= key %>"><%= words %></option><% end %>
+        </select>
+      </div>
+      <div data-when="which=kind">
+        <label class="<%= small %>">The kind of show</label>
+        <select class="<%= input %>" data-field="kind">
+          <option value="">Choose a kind</option>
+          <% ProductionGenres.keys.each do |key| %><option value="<%= key %>"><%= key == "other" ? "Other kinds of show" : ProductionGenres.label(key) %></option><% end %>
+        </select>
+      </div>
+      <div data-when="which=contractor">
+        <label class="<%= small %>">The contractor</label>
+        <% contractors = choices[:contractors] || [] %>
+        <select class="<%= input %>" data-field="contractor_id">
+          <option value="">Choose a contractor</option>
+          <% contractors.each do |contractor| %><option value="<%= contractor.id %>"><%= contractor.name %></option><% end %>
+        </select>
+        <% if contractors.empty? %><p class="<%= note %> mt-1.5">You have no contractors yet. One is listed here once you have a contract.</p><% end %>
+      </div>
+      <div data-unless="which=pick" class="space-y-3.5">
+        <div>
+          <label class="<%= small %>">Coming up in the next</label>
+          <select class="<%= input %>" data-field="rule_days">
+            <% EmailShowsRule::DAYS.each do |days| %><option value="<%= days %>"><%= days %> days</option><% end %>
+          </select>
+        </div>
+        <div>
+          <div class="<%= small %>">Leave out</div>
+          <div class="space-y-1.5">
+            <label class="flex items-center gap-2 text-sm text-gray-900 cursor-pointer"><input type="checkbox" value="sold_out" class="<%= check %>" data-array="skip"> Dates that are sold out</label>
+            <label class="flex items-center gap-2 text-sm text-gray-900 cursor-pointer"><input type="checkbox" value="not_on_sale" class="<%= check %>" data-array="skip"> Dates not on sale yet</label>
+          </div>
+        </div>
+        <div>
+          <label class="<%= small %>">At most</label>
+          <select class="<%= input %>" data-field="limit">
+            <% EmailShowsRule::LIMITS.each do |limit| %><option value="<%= limit %>"><%= limit %> dates</option><% end %>
+          </select>
+        </div>
+        <p class="<%= note %>">The dates are found on the day an email is started from this template, so the lineup is current each time.</p>
+      </div>
+      <p class="<%= note %>" data-when="which=pick">You tick the dates each time you start an email from this template.</p>
+    <% end %>
+    <div>
+      <div class="<%= small %>">Layout</div>
+      <%= press.("layout", EmailShowsRule::LAYOUTS) %>
+    </div>
+    <div class="<%= 'hidden' if template %>">
+      <div class="<%= small %>">Which dates</div>
+      <%= press.("mode", { "pick" => "Dates I pick", "upcoming" => "Everything coming up" }) %>
+    </div>
+    <% unless template %>
+    <div data-when="mode=upcoming">
+      <label class="<%= small %>">How far ahead</label>
+      <select class="<%= input %>" data-field="days">
+        <% EmailBlocks::SHOWS_DAYS.each do |days| %><option value="<%= days %>">The next <%= days %> days</option><% end %>
+      </select>
+      <p class="<%= note %> mt-1.5">Every date in that time is listed as the email goes out, so one that is added later is in it.</p>
+    </div>
+    <div data-when="mode=pick">
+      <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-72 overflow-y-auto">
+        <% if shows.empty? %><p class="px-3 py-2.5 text-sm text-gray-500">There are no dates coming up.</p><% end %>
+        <% shows.each do |show| %>
+          <label class="flex items-start gap-2.5 px-3 py-2 text-sm cursor-pointer">
+            <input type="checkbox" value="<%= show.id %>" class="<%= check %> mt-0.5" data-array="show_ids">
+            <span class="min-w-0"><span class="block text-gray-900 truncate"><%= title_of.(show) %></span><span class="block text-xs text-gray-500"><%= day.(show) %></span></span>
+          </label>
+        <% end %>
+      </div>
+    </div>
+    <% end %>
+  </template>
+<% end %>
+
+<% if kinds.include?("course") %>
+  <template data-email-editor-target="panel" data-kind="course">
+    <% courses = choices[:courses] || [] %>
+    <div>
+      <label class="<%= small %>">Which course</label>
+      <select class="<%= input %>" data-field="course_offering_id">
+        <option value=""><%= courses.any? ? "Choose a course" : "No courses are open" %></option>
+        <% courses.each do |course| %><option value="<%= course.id %>"><%= course.title %></option><% end %>
+      </select>
+    </div>
+    <p class="<%= note %>">Its name, dates, price, and sign-up button come from the course.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("discount") %>
+  <template data-email-editor-target="panel" data-kind="discount">
+    <div>
+      <label class="<%= small %>">The code</label>
+      <input type="text" class="<%= input %> uppercase" data-field="code" placeholder="FRIENDS10" maxlength="40">
+    </div>
+    <% if template %>
+      <p class="<%= note %>">You choose the date the code is for in each email started from this template.</p>
+    <% else %>
+      <div>
+        <label class="<%= small %>">For which date</label>
+        <select class="<%= input %>" data-field="show_id"><%= date_options.("Choose a date") %></select>
+      </div>
+    <% end %>
+    <div>
+      <label class="<%= small %>">What it does, in your words</label>
+      <input type="text" class="<%= input %>" data-field="words" placeholder="10% off for our mailing list, this week only" maxlength="300">
+    </div>
+    <p class="<%= note %>">Use a code you have made in Ticketing. The button opens the date with the code already applied.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("quote") %>
+  <template data-email-editor-target="panel" data-kind="quote">
+    <div>
+      <label class="<%= small %>">What was said</label>
+      <textarea rows="3" class="<%= input %>" data-field="text" maxlength="600"></textarea>
+    </div>
+    <div>
+      <label class="<%= small %>">By</label>
+      <input type="text" class="<%= input %>" data-field="by" maxlength="120">
+    </div>
+  </template>
+<% end %>
+
+<% if kinds.include?("divider") %>
+  <template data-email-editor-target="panel" data-kind="divider">
+    <p class="<%= note %>">A thin line between the block above and the block below.</p>
+  </template>
+<% end %>
+
+<% if kinds.include?("social") %>
+  <template data-email-editor-target="panel" data-kind="social">
+    <p class="<%= note %>">Your website and Instagram come from Newsletters settings. Add any others here.</p>
+    <% { "facebook" => "Facebook", "tiktok" => "TikTok", "youtube" => "YouTube", "bluesky" => "Bluesky" }.each do |field, words| %>
+      <div>
+        <label class="<%= small %>"><%= words %></label>
+        <input type="text" class="<%= input %>" data-field="<%= field %>" placeholder="https://">
+      </div>
+    <% end %>
+  </template>
+<% end %>
+
+<% if kinds.include?("follow") %>
+  <template data-email-editor-target="panel" data-kind="follow">
+    <div>
+      <label class="<%= small %>">Which list it joins</label>
+      <select class="<%= input %>" data-field="list_id">
+        <% (choices[:lists] || []).each do |list| %><option value="<%= list.id %>"><%= list.name %></option><% end %>
+      </select>
+    </div>
+    <div>
+      <label class="<%= small %>">The button says (optional)</label>
+      <input type="text" class="<%= input %>" data-field="label" maxlength="60">
+    </div>
+    <p class="<%= note %>">For a reader who was forwarded this email, or to offer a second list. It opens the list's sign-up page.</p>
+  </template>
+<% end %>

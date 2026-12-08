@@ -1,0 +1,22 @@
+<%# The sign-up band that closes each public marketing page, with Coco at
+    its right edge (Tim, 2026-12-03: "crazy that we don't see Coco anywhere").
+    Locals: heading; body; first (optional [text, path] for the pink
+    button; "Start free" as a producer unless given); second (optional
+    [text, path] for the outline button; Enterprise by email unless given). %>
+<% first_text, first_path = local_assigns.fetch(:first, [ "Start free", signup_path(intent: "producer") ]) %>
+<% second_text, second_path = local_assigns.fetch(:second, [ "Talk to us about Enterprise", "mailto:hello@cocoscout.com" ]) %>
+<section class="w-full bg-slate-900 text-white overflow-hidden">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-end gap-x-12">
+    <div class="flex-[999_1_32rem] min-w-0 self-start py-14 sm:py-20">
+      <h2 class="max-w-4xl text-3xl sm:text-5xl coustard-regular leading-[1.15]"><%= heading %></h2>
+      <p class="mt-4 max-w-2xl text-lg text-slate-300 leading-relaxed"><%= body %></p>
+      <div class="mt-7 flex flex-col sm:flex-row gap-3">
+        <%= link_to first_text, first_path,
+              class: "inline-flex justify-center items-center px-8 py-3 rounded bg-pink-500 text-white font-semibold hover:bg-pink-600 transition" %>
+        <%= link_to second_text, second_path,
+              class: "inline-flex justify-center items-center px-8 py-3 rounded border border-slate-500 text-white font-medium hover:bg-white/10 transition" %>
+      </div>
+    </div>
+    <%= image_tag "/cocoscout-small.png", alt: "", width: 512, height: 545, class: "block w-44 sm:w-60 max-w-[60%] h-auto" %>
+  </div>
+</section>

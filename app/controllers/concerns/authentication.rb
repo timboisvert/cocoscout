@@ -33,6 +33,12 @@ module Authentication
   end
 
   def request_authentication
+    # A page's JSON fetch (a poll after the session ended) gets a 401, not a
+    # redirect it would follow to the sign-in page as JSON, which has no
+    # JSON to give (Sentry, AuthController#signin MissingTemplate; Tim,
+    # 2026-11-27).
+    return head(:unauthorized) if request.format.json?
+
     session[:return_to_after_authenticating] = return_to_after_authenticating_url
     # The app opens on its welcome screen, not straight onto the form.
     redirect_to request.user_agent.to_s.include?("Turbo Native") ? welcome_path : signin_path
@@ -72,7 +78,39 @@ module Authentication
       return producer_intent_landing_path(plan: plan, interval: interval)
     end
 
-    last_mode_path(user)
+    first_visit_path_for(user) || contract_to_place_path_for(user) || last_mode_path(user)
+  end
+
+  # Someone who runs an organization has a live contract that lives nowhere
+  # yet, and has never been asked where it should go: this sign-in opens
+  # their own organization's Contracts page, in production mode, with every
+  # such contract and one button at the top, once
+  # (ContractLanding.unplaced_contract_for; My::ContractPlacementsController).
+  # It was the four connect steps, once per contract, sign-in after sign-in.
+  def contract_to_place_path_for(user)
+    contract = ContractLanding.unplaced_contract_for(user)
+    home = contract && ContractLanding.homes_for(user)[contract.id]
+    return nil unless home
+
+    asked = ContractLanding.unplaced_contracts_for(user).select { |unplaced| unplaced.connect_offered_at.nil? }
+    Contract.where(id: asked.map(&:id)).update_all(connect_offered_at: Time.current)
+    session[:current_organization_id] = {} unless session[:current_organization_id].is_a?(Hash)
+    session[:current_organization_id][user.id.to_s] = home
+    manage_contracts_with_you_path
+  end
+
+  # An organization was made for this person so their contract had one to
+  # live in (ContractLanding), and they haven't opened it: this sign-in
+  # opens its first-visit page, once (Tim, 2026-11-30: no notice is sent;
+  # "they'll see it when they log in next"). nil otherwise, and on a V1
+  # install, which has no production mode.
+  def first_visit_path_for(user)
+    organization = ContractLanding.unopened_organization_for(user)
+    return nil unless organization && NativeAppVersion.production_mode?(request.user_agent)
+
+    session[:current_organization_id] = {} unless session[:current_organization_id].is_a?(Hash)
+    session[:current_organization_id][user.id.to_s] = organization.id
+    manage_welcome_path
   end
 
   # The mode this person last used: production mode (/manage) or My. V1
@@ -100,8 +138,11 @@ module Authentication
     end
   end
 
-  def start_new_session_for(user)
-    user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
+  # sign_in_method: how this device got in (password, code, reset_link, and
+  # later apple, google, passkey), for the Account page's list of devices.
+  def start_new_session_for(user, sign_in_method: nil)
+    user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip,
+                          sign_in_method: sign_in_method).tap do |session|
       Current.session = session
       cookies.signed.permanent[:session_id] = { value: session.id, httponly: true, same_site: :lax }
     end

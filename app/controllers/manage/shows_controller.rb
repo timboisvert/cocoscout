@@ -4,7 +4,7 @@ module Manage
   class ShowsController < Manage::ManageController
     before_action :set_production, except: [ :org_index, :org_calendar ]
     before_action :check_production_access, except: [ :org_index, :org_calendar ]
-    before_action :set_show, only: %i[show edit update destroy cancel cancel_show delete_show uncancel link_show unlink_show transfer transfer_select transfer_preview toggle_signup_based_casting toggle_attendance turn_casting_on attendance update_attendance create_walkin add_to_series link_into_series confirm_time_change apply_time_change upload_poster]
+    before_action :set_show, only: %i[ show edit update destroy cancel cancel_show delete_show uncancel link_show unlink_show transfer transfer_select transfer_preview turn_casting_on attendance update_attendance create_walkin add_to_series link_into_series confirm_time_change apply_time_change ]
     before_action :ensure_user_is_manager, except: %i[index show recurring_series org_index org_calendar]
 
     # Org-level shows index (moved from org_shows_controller)
@@ -494,20 +494,6 @@ module Manage
                                              :recurrence_pattern, :recurrence_start_datetime,
                                              :recurrence_end_date, :recurrence_end_type, :recurrence_custom_end_date)
 
-          # Handle poster and wide image removal for all events in the group
-          if update_params[:remove_poster] == "1"
-            @show.recurrence_group.each do |show|
-              show.poster.purge if show.poster.attached?
-            end
-          end
-          if update_params[:remove_wide_image] == "1"
-            @show.recurrence_group.each do |show|
-              show.wide_image.purge if show.wide_image.attached?
-            end
-          end
-          update_params.delete(:remove_poster)
-          update_params.delete(:remove_wide_image)
-
           updated_count = 0
 
           @show.recurrence_group.each do |show|
@@ -533,12 +519,6 @@ module Manage
         # Keep the show in its recurrence group even if date/time changes.
         # Users can remove a show from the series explicitly if needed.
 
-        # Handle poster and wide image removal
-        @show.poster.purge if update_params[:remove_poster] == "1" && @show.poster.attached?
-        update_params.delete(:remove_poster)
-        @show.wide_image.purge if update_params[:remove_wide_image] == "1" && @show.wide_image.attached?
-        update_params.delete(:remove_wide_image)
-
         # If the date/time is changing AND existing sign-up registrations are tied to
         # this show, divert to a confirm screen so the manager picks how to handle them.
         # Skip the diversion when applying a previously-confirmed change.
@@ -560,40 +540,6 @@ module Manage
                       status: :see_other
         else
           render :edit, status: :unprocessable_content
-        end
-      end
-    end
-
-    # Attach a poster to either this single show or the show's production.
-    # Triggered from the Upload Poster modal on the show page.
-    def upload_poster
-      file = params[:file]
-      scope = params[:scope].presence_in(%w[show production]) || "show"
-
-      if file.blank?
-        redirect_to manage_show_path(@production, @show), alert: "Please choose an image to upload." and return
-      end
-
-      unless file.content_type.to_s.start_with?("image/")
-        redirect_to manage_show_path(@production, @show), alert: "Poster must be an image file." and return
-      end
-
-      if scope == "show"
-        @show.poster.attach(file)
-        if @show.save
-          redirect_to manage_show_path(@production, @show), notice: "Poster uploaded for this event."
-        else
-          redirect_to manage_show_path(@production, @show), alert: @show.errors.full_messages.to_sentence.presence || "Could not save poster."
-        end
-      else
-        # Create a Production-level Poster and mark it primary. Existing per-show
-        # posters are intentionally left in place — uploading a production-wide
-        # poster shouldn't surprise-wipe individual customizations.
-        poster = @production.posters.new(image: file, name: file.original_filename.to_s, is_primary: true)
-        if poster.save
-          redirect_to manage_show_path(@production, @show), notice: "Poster uploaded for the entire production."
-        else
-          redirect_to manage_show_path(@production, @show), alert: poster.errors.full_messages.to_sentence.presence || "Could not save poster."
         end
       end
     end
@@ -772,7 +718,10 @@ module Manage
     end
 
     def cancel
-      # Shows the cancel/delete options page
+      # A date still on goes to Cancel or move this date (Tim, 2026-11-27);
+      # this page stays for a date canceled before it, whose buyers may still
+      # need refunding.
+      return redirect_to(manage_new_date_change_path(@production, @show)) unless @show.canceled?
 
       # Who'll be notified next, for each way of canceling: the cast and staff
       # of exactly the occurrences it takes, dates still to come.
@@ -812,9 +761,10 @@ module Manage
       if scope == "all" && @show.recurring?
         # Cancel all occurrences in the recurrence group
         shows_to_cancel = @show.recurrence_group.where(canceled: false).to_a
-        count = @show.recurrence_group.update_all(canceled: true)
-        # update_all skips the show's own callbacks: record what was canceled here.
-        shows_to_cancel.each { |show| ShowChanges.record_cancel(show) }
+        # One at a time, so each date's own callbacks run (sign-ups close,
+        # Google Calendar, linked copies, date requests, ShowChanges).
+        shows_to_cancel.each { |show| show.update!(canceled: true) }
+        count = shows_to_cancel.size
         dropped = drop_contract_payments_for(shows_to_cancel)
         refunding = cancel_ticket_sales_for(shows_to_cancel)
         students = tell_course_students_for(shows_to_cancel)
@@ -827,10 +777,8 @@ module Manage
         shows_to_cancel = @show.recurrence_group
                                .where("date_and_time >= ?", @show.date_and_time)
                                .where(canceled: false).to_a
-        count = @show.recurrence_group
-                     .where("date_and_time >= ?", @show.date_and_time)
-                     .update_all(canceled: true)
-        shows_to_cancel.each { |show| ShowChanges.record_cancel(show) }
+        shows_to_cancel.each { |show| show.update!(canceled: true) }
+        count = shows_to_cancel.size
         dropped = drop_contract_payments_for(shows_to_cancel)
         refunding = cancel_ticket_sales_for(shows_to_cancel)
         students = tell_course_students_for(shows_to_cancel)
@@ -925,6 +873,12 @@ module Manage
       # it. Cancel it instead, and the cancel screen refunds them. Abandoned
       # checkouts and comps given back don't count; they go with it.
       shows_in_scope = scope.in?(%w[all this_and_future]) && @show.recurring? ? @show.recurrence_group.to_a : [ @show ]
+      blockers = ShowChangePlan::Delete.blockers(shows_in_scope)
+      if blockers.any?
+        return redirect_to(manage_new_date_change_path(@production, @show, kind: "cancel"),
+                           alert: "#{shows_in_scope.one? ? 'This date' : 'These dates'} can't be deleted: #{blockers.to_sentence}. Cancel #{shows_in_scope.one? ? 'it' : 'them'} instead.",
+                           status: :see_other)
+      end
       if TicketListing.where(show_id: shows_in_scope.map(&:id)).any?(&:worth_keeping?)
         return redirect_to(manage_cancel_show_form_path(@production, @show),
                            alert: "Tickets were sold for #{shows_in_scope.one? ? 'this date' : 'one of these dates'}, so it can't be deleted. Cancel it instead, and its buyers are refunded.",
@@ -972,8 +926,7 @@ module Manage
       # went through) leaves every date, and its payments, as they were.
       ActiveRecord::Base.transaction do
         dropped = drop_contract_payments_for(shows)
-        ContractPayment.where(show_id: shows.map(&:id)).update_all(show_id: nil)
-        Show.without_contract_payment_sync { shows.each(&:destroy!) }
+        ShowChangePlan::Delete.delete!(shows)
         dropped
       end
     end
@@ -984,16 +937,19 @@ module Manage
 
       if scope == "all" && @show.recurring?
         # Uncancel all canceled occurrences in the recurrence group
-        count = @show.recurrence_group.where(canceled: true).update_all(canceled: false)
+        # One at a time, so each date's own callbacks run (sign-ups reopen,
+        # Google Calendar, linked copies, and its cancel notice closes).
+        shows = @show.recurrence_group.where(canceled: true).to_a
+        shows.each { |show| show.update!(canceled: false) }
+        count = shows.size
         redirect_to manage_production_shows_path(@production),
                     notice: "Successfully uncanceled #{count} #{event_label.pluralize.downcase}",
                     status: :see_other
       elsif scope == "this_and_future" && @show.recurring?
         # Uncancel this and all future canceled occurrences
-        count = @show.recurrence_group
-                     .where("date_and_time >= ?", @show.date_and_time)
-                     .where(canceled: true)
-                     .update_all(canceled: false)
+        shows = @show.recurrence_group.where("date_and_time >= ?", @show.date_and_time).where(canceled: true).to_a
+        shows.each { |show| show.update!(canceled: false) }
+        count = shows.size
         redirect_to manage_production_shows_path(@production),
                     notice: "Successfully uncanceled #{count} #{event_label.pluralize.downcase}",
                     status: :see_other
@@ -1228,32 +1184,6 @@ module Manage
       end
     end
 
-    def toggle_signup_based_casting
-      enabled = params[:enabled] == "true" || params[:enabled] == true
-
-      if enabled
-        result = @show.enable_signup_based_casting!
-        if result[:success]
-          flash[:notice] = "Sign-up based casting enabled. #{result[:synced_count]} attendee(s) synced from sign-ups."
-        else
-          flash[:alert] = result[:error] || "Failed to enable sign-up based casting"
-        end
-      else
-        result = @show.disable_signup_based_casting!
-        if result[:success]
-          flash[:notice] = "Sign-up based casting disabled."
-        else
-          flash[:alert] = result[:error] || "Failed to disable sign-up based casting"
-        end
-      end
-
-      respond_to do |format|
-        format.html { redirect_to manage_edit_show_path(@production, @show) }
-        format.turbo_stream { redirect_to manage_edit_show_path(@production, @show) }
-        format.json { render json: { success: result[:success], enabled: enabled } }
-      end
-    end
-
     # Add a show to an existing recurring series
     def add_to_series
       recurrence_group_id = params[:recurrence_group_id]
@@ -1308,17 +1238,6 @@ module Manage
       redirect_to manage_show_path(@production, @show),
                   notice: "Linked #{shows.length} #{@show.event_type.downcase.pluralize} into a recurring series.",
                   status: :see_other
-    end
-
-    def toggle_attendance
-      enabled = params[:enabled] == "true" || params[:enabled] == true
-      @show.update!(attendance_enabled: enabled)
-
-      respond_to do |format|
-        format.html { redirect_to manage_edit_show_path(@production, @show) }
-        format.turbo_stream { redirect_to manage_edit_show_path(@production, @show) }
-        format.json { render json: { success: true, enabled: enabled } }
-      end
     end
 
     # "Turn casting on", from the one line a casting-off date's page shows
@@ -1464,10 +1383,7 @@ module Manage
 
       # Send invitation if person doesn't have a user account yet
       unless person.user
-        user = User.create!(
-          email_address: person.email,
-          password: User.generate_secure_password
-        )
+        user = User.create_unclaimed!(email_address: person.email)
         person.update!(user: user)
 
         person_invitation = PersonInvitation.create!(
@@ -1562,41 +1478,58 @@ module Manage
         return
       end
 
+      # Rebuilding deletes the dates it replaces. One that people count on
+      # (tickets, cast, staff, sign-ups, money) can't be deleted: it moves in
+      # place instead, through Cancel or move this date (Tim, 2026-11-27).
+      blockers = ShowChangePlan::Delete.blockers(plan[:removing])
+      if blockers.any?
+        first = plan[:removing].min_by(&:date_and_time)
+        redirect_to manage_new_date_change_path(@production, first, kind: "move"),
+                    alert: "These dates have #{blockers.to_sentence}, so they can't be deleted and made again. Move them instead: choose this date and the ones after it."
+        return
+      end
+
       template = plan[:series].last
       call_time_lead = template.call_time_enabled? && template.call_time && template.date_and_time ? (template.date_and_time - template.call_time) : nil
 
-      # Contract payments point at shows by FK and the financials cascade would
-      # re-link a payment to the show being deleted (see Show.without_contract_
-      # payment_sync). Detach first; the rebuilt run re-links them by due date.
-      ContractPayment.where(show_id: plan[:removing].map(&:id)).update_all(show_id: nil)
-      Show.without_contract_payment_sync { plan[:removing].each(&:destroy!) }
-
       created_count = 0
-      plan[:dates].each do |datetime|
-        show = @production.shows.new(
-          event_type: template.event_type,
-          secondary_name: template.secondary_name,
-          duration_minutes: template.duration_minutes,
-          location_id: template.location_id,
-          location_space_id: template.location_space_id,
-          is_online: template.is_online,
-          online_location_info: template.online_location_info,
-          casting_enabled: Show.casting_default_for(@production, template.event_type, like: template),
-          casting_source: template.casting_source,
-          casting_mode: template.casting_mode,
-          public_profile_visible: template.public_profile_visible,
-          call_time_enabled: template.call_time_enabled,
-          call_time: call_time_lead && (datetime - call_time_lead),
-          date_and_time: datetime,
-          recurrence_group_id: @recurrence_group_id,
-          recurrence_pattern: plan[:pattern]
-        )
-        created_count += 1 if show.save
+      # All or nothing: a date that won't go, or won't be made, leaves the
+      # series as it was.
+      ActiveRecord::Base.transaction do
+        # Contract payments point at shows by FK and the financials cascade would
+        # re-link a payment to the show being deleted (see Show.without_contract_
+        # payment_sync). Detach first; the rebuilt run re-links them by due date.
+        ShowChangePlan::Delete.delete!(plan[:removing]) if plan[:removing].any?
+
+        plan[:dates].each do |datetime|
+          show = @production.shows.new(
+            event_type: template.event_type,
+            secondary_name: template.secondary_name,
+            duration_minutes: template.duration_minutes,
+            location_id: template.location_id,
+            location_space_id: template.location_space_id,
+            is_online: template.is_online,
+            online_location_info: template.online_location_info,
+            casting_enabled: Show.casting_default_for(@production, template.event_type, like: template),
+            casting_source: template.casting_source,
+            casting_mode: template.casting_mode,
+            public_profile_visible: template.public_profile_visible,
+            call_time_enabled: template.call_time_enabled,
+            call_time: call_time_lead && (datetime - call_time_lead),
+            date_and_time: datetime,
+            recurrence_group_id: @recurrence_group_id,
+            recurrence_pattern: plan[:pattern]
+          )
+          show.save!
+          created_count += 1
+        end
       end
 
       phrase = helpers.series_pattern_phrase(plan[:pattern], Show.new(date_and_time: plan[:from]))
       redirect_to manage_production_shows_path(@production),
                   notice: "Schedule changed from #{plan[:from].strftime('%b %-d')}: #{plan[:removing].length} #{'event'.pluralize(plan[:removing].length)} replaced with #{created_count}, #{phrase.downcase} at #{plan[:from].strftime('%-I:%M %p')}."
+    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotDestroyed => e
+      redirect_to manage_production_shows_path(@production), alert: "The schedule couldn't change, so nothing did: #{e.message}"
     end
 
     private
@@ -1742,16 +1675,31 @@ module Manage
     def show_params
       # No production_id: it let an update move a show into another org's
       # production. Moving a show between productions is the Transfer flow.
-      permitted = params.require(:show).permit(:event_type, :secondary_name, :date_and_time, :duration_minutes, :poster, :remove_poster, :wide_image, :remove_wide_image, :location_id, :location_space_id,
+      # No poster or wide image: a show's own pictures go through
+      # Manage::ShowAssetsController, which holds them to the organization's
+      # specification.
+      permitted = params.require(:show).permit(:event_type, :secondary_name, :date_and_time, :duration_minutes, :location_id, :location_space_id,
                                                :event_frequency, :recurrence_pattern, :recurrence_end_date, :recurrence_end_type, :recurrence_start_datetime, :recurrence_custom_end_date,
                                                :recurrence_edit_scope, :recurrence_group_id, :casting_enabled, :casting_source, :casting_mode, :is_online, :online_location_info,
                                                :public_profile_visible, :use_custom_roles, :call_time, :call_time_enabled, :attendance_enabled, :notes,
+                                               :tagline, :description,
                                                :tickets_override, :tickets_mode, :tickets_url, :content_note_text, content_note_keys: [],
                                                access_services_attributes: %i[id service detail _destroy])
 
-      # The Tickets tab is Ticketing (Pro), the organization's managers': a
+      # Basic Information's own tagline and description: a switch that is
+      # off sends its "0" and no words, and the date goes back to the
+      # production's.
+      permitted[:tagline] = nil if params[:show][:own_tagline] == "0"
+      permitted[:description] = nil if params[:show][:own_description] == "0"
+
+      # A date that follows another organization's contract date: what kind
+      # of event it is, its name, and its words come with the contract
+      # (Tim, 2026-12-06). Its notes and casting are the contractor's.
+      permitted = permitted.except(:event_type, :secondary_name, :tagline, :description) if @show&.follows_contract?
+
+      # The Tickets tab is Ticketing (Pro), for whoever runs it: a
       # producer's save leaves where this date's tickets are alone.
-      unless Current.user&.superadmin? || Current.organization.manageable_by?(Current.user)
+      unless OrganizationAccess.allows?(Current.user, Current.organization, :ticketing, :manage)
         permitted = permitted.except(:tickets_override, :tickets_mode, :tickets_url)
       end
 

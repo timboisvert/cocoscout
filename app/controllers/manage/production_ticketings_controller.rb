@@ -87,9 +87,24 @@ module Manage
       redirect_to section_path(@section), alert: e.record.errors.full_messages.to_sentence
     end
 
+    # A contractor's box on this production's checkout: this organization's
+    # switch, changed with no amendment. The contractor's side is notified
+    # (ContractMailingLists).
+    def offer_box
+      list = MailingList.contract_lists(@production).find_by(id: params[:list_id])
+      back = manage_edit_production_ticketing_path(@production, section: "boxes")
+      return redirect_to(back, alert: "That list isn't on #{@production.name}'s checkout.") unless list
+
+      on = params[:offered] == "1"
+      ContractMailingLists.set_offered!(list, @production, on)
+      who = list.contractor_display_name
+      redirect_to back, notice: on ? "#{@production.name}'s checkout offers #{helpers.possessive(who)} mailing list again. #{who} is notified." :
+                                     "#{@production.name}'s checkout no longer offers #{helpers.possessive(who)} mailing list. Nobody was taken off the list, and #{who} is notified."
+    end
+
     def create_code
       code = Current.organization.ticket_discount_codes.new(
-        production: @production, **TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(:code, :kind, :amount, :max_uses, :shared_with))
+        production: @production, **code_attributes
       )
       if code.save
         redirect_to section_path("codes"), notice: "#{code.code} works for every date of #{@production.name}."
@@ -116,15 +131,28 @@ module Manage
       redirect_to section_path("codes"), (result.ok? ? :notice : :alert) => result.summary
     end
 
-    # Who sees the code beside the ticket link (TicketDiscountCode::SHARED_WITH).
+    # A code's row: who sees it beside the ticket link (the select, on its
+    # own), or Edit's modal with every field of Add (Tim, 2026-11-24).
     def update_code
       code = Current.organization.ticket_discount_codes.where(production: @production).find(params[:code_id])
-      shared_with = params[:shared_with].to_s.presence_in(TicketDiscountCode::SHARED_WITH)
-      code.update!(shared_with: shared_with) if shared_with
-      redirect_to section_path("codes"), notice: "#{code.code} is shared with #{code.shared_with_words}."
+      if params[:ticket_discount_code].present?
+        if code.update(code_attributes)
+          redirect_to section_path("codes"), notice: "Saved #{code.code}."
+        else
+          redirect_to section_path("codes"), alert: code.errors.full_messages.to_sentence
+        end
+      else
+        shared_with = params[:shared_with].to_s.presence_in(TicketDiscountCode::SHARED_WITH)
+        code.update!(shared_with: shared_with) if shared_with
+        redirect_to section_path("codes"), notice: "#{code.code} is shared with #{code.shared_with_words}."
+      end
     end
 
     private
+
+    def code_attributes
+      TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
+    end
 
     # Which dates, and when their sales open and close.
     def update_dates
@@ -281,7 +309,7 @@ module Manage
         { refund_policy: nil, refund_window_hours: nil, refund_fees: nil, refund_policy_note: nil }
       end
       @setup.update!(attrs)
-      notice = @setup.refund_policy.present? ? "Saved. #{@production.name} has its own refund policy." : "Saved. #{@production.name} follows your box office's refund policy."
+      notice = @setup.refund_policy.present? ? "Saved. #{@production.name} has its own refund policy." : "Saved. #{@production.name} uses your box office's refund policy."
       redirect_to section_path("refunds"), notice: notice
     end
 
@@ -308,7 +336,7 @@ module Manage
       own = raw[:own_comps] == "1"
       @setup.update!(CompRules.attributes_from(raw, own: own).merge(own_comps: own))
       CompRequest.close_turned_off!(@production.organization)
-      notice = own ? "Saved. #{@production.name} has its own comp rules: #{@setup.comp_rules_words}." : "Saved. #{@production.name} follows your box office's comp rules."
+      notice = own ? "Saved. #{@production.name} has its own comp rules. #{@setup.comp_rules_words(contracted: helpers.comp_contracted?(@production), names: helpers.comp_side_names(@production))}" : "Saved. #{@production.name} uses your box office's comp rules."
       redirect_to section_path("comps"), notice: notice
     end
 

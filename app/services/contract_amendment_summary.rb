@@ -57,6 +57,7 @@ class ContractAmendmentSummary
     out << fee_line(old, new)
     out << settlement_line(old, new)
     out << guarantee_line(old, new)
+    out << timing_line(old, new)
     out << structure_line
     out.compact
   end
@@ -91,6 +92,35 @@ class ContractAmendmentSummary
     return if now.zero? || was == now
 
     was.positive? ? "The fee goes from #{money(was)} to #{money(now)}." : "A fee of #{money(now)} is added."
+  end
+
+  # When a per-event deal's fees are paid: event by event, all upfront, or in
+  # a few payments on set dates (ContractPaymentPlan), with any kind of date
+  # that's paid ahead in them.
+  def timing_line(old, new)
+    structure = amendment[:payment_structure].presence || contract.draft_payment_structure
+    return unless structure.to_s == "per_event"
+
+    was, now = [ old, new ].map { |cfg| per_event_timing_words(cfg) }
+    return if was == now
+
+    "The events are paid #{now}."
+  end
+
+  def per_event_timing_words(cfg)
+    case cfg["per_event_timing"]
+    when "upfront" then "all upfront"
+    when ContractPaymentPlan::PLAN_TIMING
+      parts = Contract.normalize_plan_parts(cfg["per_event_installments"])
+      return "event by event" if parts.empty?
+
+      each = parts.map { |part| "#{part['percent'].to_f.round(2).to_s.sub(/\.0\z/, '')}% by #{Date.iso8601(part['due_date']).strftime('%b %-d, %Y')}" }
+      ahead = Array(cfg["event_rates"]).select { |r| r["settlement"] == ContractPaymentPlan::PREPAID && r["direction"] != "outgoing" && cfg["per_event_direction"] != "outgoing" }
+                                       .map { |r| (EventTypes.labels[r["event_type"]] || r["event_type"].to_s.titleize).pluralize.downcase }
+      words = "in #{parts.size} #{'payment'.pluralize(parts.size)}: #{each.to_sentence}"
+      ahead.any? ? "#{words}, with the #{ahead.to_sentence} paid ahead in them" : words
+    else "event by event"
+    end
   end
 
   def settlement_line(old, new)

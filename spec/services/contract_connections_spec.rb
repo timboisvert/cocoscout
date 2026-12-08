@@ -5,7 +5,7 @@ require "rails_helper"
 # One show, two organizations: a contract connected to the contractor's own
 # organization. The request and its answers, the dates that arrive and
 # follow, and what happens to dates that were already there.
-RSpec.describe ContractConnections do
+RSpec.describe ContractConnections, landing: false do
   # The organization that wrote the contract.
   let!(:owner) { create(:user) }
   let!(:owner_person) { create(:person, user: owner) }
@@ -48,8 +48,14 @@ RSpec.describe ContractConnections do
     described_class.request!(**{ contract: contract, user: user, organization: theirs, production: their_production }.merge(options))
   end
 
+  # Connecting is immediate (Tim, 2026-11-30).
   def connect!(**options)
-    described_class.accept!(request!(**options), user: owner, later_contracts: "production")
+    request!(**options)
+  end
+
+  # A request from before that, still waiting for the other organization.
+  def waiting!
+    contract.connections.create!(organization: venue, linked_organization: theirs, linked_production: their_production, requested_by: user)
   end
 
   describe "who can request" do
@@ -75,13 +81,12 @@ RSpec.describe ContractConnections do
   end
 
   describe ".request!" do
-    it "waits for the other organization, which is notified" do
+    it "connects at once: there is no request for the other organization to answer, and nobody is notified" do
       connection = nil
-      expect { connection = request!(note: "Connecting so my team can see sales.") }.to change(owner.notifications, :count).by(1)
+      expect { connection = request! }.to change(owner.notifications, :count).by(0).and change(user.notifications, :count).by(0)
 
-      expect(connection).to have_attributes(status: "requested", organization: venue, linked_organization: theirs, linked_production: their_production)
-      expect(owner.notifications.last.title).to include("requests to connect The Holly Problem")
-      expect(their_production.shows).to be_empty
+      expect(connection).to have_attributes(status: "connected", organization: venue, linked_organization: theirs, linked_production: their_production)
+      expect(their_production.shows.map(&:linked_show)).to contain_exactly(first_show, second_show)
     end
 
     it "allows one live connection per contract" do
@@ -90,7 +95,8 @@ RSpec.describe ContractConnections do
     end
 
     it "can be taken back, with the unopened notification about it" do
-      connection = request!
+      connection = waiting!
+      ContractConnectionNotices.requested(connection)
       described_class.withdraw!(connection, user: user)
 
       expect(connection.reload.status).to eq("withdrawn")
@@ -101,7 +107,7 @@ RSpec.describe ContractConnections do
 
   describe ".decline!" do
     it "says no with a note, and changes nothing of theirs" do
-      connection = request!
+      connection = waiting!
       expect { described_class.decline!(connection, user: owner, note: "Mid-season, let's talk after.") }.to change(user.notifications, :count).by(1)
 
       expect(connection.reload).to have_attributes(status: "declined", answer_note: "Mid-season, let's talk after.")
@@ -137,9 +143,9 @@ RSpec.describe ContractConnections do
 
     it "puts every date on the contract into their production, following it" do
       connection = nil
-      expect { connection = connect! }.to change(user.notifications, :count).by(1)
+      expect { connection = connect! }.not_to change(user.notifications, :count)
 
-      expect(connection.reload).to have_attributes(status: "connected", later_contracts: "production", answered_by: owner)
+      expect(connection.reload).to have_attributes(status: "connected")
       arrived = their_production.shows.order(:date_and_time)
       expect(arrived.map(&:linked_show)).to eq([ first_show, second_show ])
       expect(arrived.map(&:date_and_time)).to eq([ first_night, second_night ])
@@ -155,7 +161,9 @@ RSpec.describe ContractConnections do
       expect(connection.linked_production.shows.count).to eq(2)
     end
 
-    it "lets every date arrive on the free plan, past its six a month, and still counts them" do
+    # They counted until 2026-12-04: Dan Feltey's ten contract dates in
+    # January left him nothing of his own to schedule until June.
+    it "lets every date arrive on the Producer plan, past its six a month, without using up the six" do
       free = create(:organization, owner: user, name: "Free Holly")
       free_production = create(:production, organization: free)
       6.times { |i| booked!(first_night + (i + 2).days) }
@@ -163,9 +171,9 @@ RSpec.describe ContractConnections do
       described_class.accept!(request!(organization: free, production: free_production), user: owner)
 
       expect(free_production.shows.count).to eq(8)
+      expect(free.events_in_month(first_night).count).to eq(0)
       own = free_production.shows.new(date_and_time: first_night + 12.hours, duration_minutes: 60, is_online: true)
-      expect(own).not_to be_valid
-      expect(own.errors.full_messages.to_sentence).to include("free plan limit")
+      expect(own).to be_valid
     end
   end
 
@@ -293,12 +301,41 @@ RSpec.describe ContractConnections do
     end
   end
 
-  describe ".unlink!" do
-    it "leaves the dates as their own, in their own record of the venue, and stops following" do
-      connection = connect!
-      expect { described_class.unlink!(connection, user: owner) }.to change(user.notifications, :count).by(1)
+  describe ".move!" do
+    let!(:elsewhere) { create(:organization, owner: user, name: "Another Company") }
 
-      expect(connection.reload.status).to eq("unlinked")
+    def move!(**options)
+      described_class.move!(**{ contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem" }.merge(options))
+    end
+
+    it "is for the contractor who runs another organization, and never to where the contract already is" do
+      expect(described_class.can_move?(user, contract)).to be(false)
+      connect!
+      expect(described_class.move_targets(user, contract)).to contain_exactly(elsewhere)
+      expect(described_class.can_move?(owner, contract)).to be(false)
+      expect { move!(organization: theirs, production: their_production, new_production_name: nil) }.to raise_error(described_class::NotAllowed)
+      expect { move!(user: owner) }.to raise_error(described_class::NotAllowed)
+    end
+
+    it "connects the other organization in the same step, and tells nobody" do
+      connection = connect!
+      moved = nil
+      expect { moved = move! }.to change(Notification, :count).by(0)
+
+      expect(connection.reload).to have_attributes(status: "unlinked", ended_by: user)
+      expect(connection.dismissed_at).to be_present
+      expect(moved).to be_connected
+      expect(moved.linked_organization).to eq(elsewhere)
+      expect(contract.connections.connected).to contain_exactly(moved)
+      expect(LinkedDates.following_for(moved).count).to eq(2)
+      expect(OpenSections.contracts_with(elsewhere)).to contain_exactly(contract)
+      expect(OpenSections.contracts_with(theirs)).to be_empty
+    end
+
+    it "leaves the dates where they were as that organization's own, in its own record of the venue, and they stop following" do
+      connect!
+      move!
+
       kept = their_production.shows.order(:date_and_time)
       expect(kept.map(&:linked_show_id)).to eq([ nil, nil ])
       expect(kept.first.location).to have_attributes(organization: theirs, name: "Main room")
@@ -312,7 +349,7 @@ RSpec.describe ContractConnections do
       role = create(:role, production: their_production)
       followed.show_person_role_assignments.create!(role: role, assignable: create(:person))
 
-      described_class.unlink!(connection, user: user, remove_coming: true)
+      move!(remove_coming: true)
 
       # The one with someone cast stays, marked; the other is gone.
       expect(followed.reload).to have_attributes(linked_show_id: nil, released_connection_id: connection.id)
@@ -320,30 +357,20 @@ RSpec.describe ContractConnections do
       expect(LinkedDates.released_coming(connection)).to contain_exactly(followed)
     end
 
-    it "keeps every date when the other organization unlinks, and lets the contractor's side remove the coming ones later" do
-      connection = connect!
-      described_class.unlink!(connection, user: owner, remove_coming: true)
-      expect(their_production.shows.count).to eq(2)
-
-      expect(LinkedDates.remove_released!(connection)).to eq([ 2, 0 ])
-      expect(their_production.shows.count).to eq(0)
-    end
-
-    it "takes the mark off again when the contract is connected again" do
-      first = connect!
-      described_class.unlink!(first, user: user)
+    it "takes the mark off again when the contract moves back" do
+      connect!
+      move!
       kept = their_production.shows.find_by!(date_and_time: first_show.date_and_time)
-      again = described_class.request!(contract: contract, user: user, organization: theirs, production: their_production,
-                                       date_answers: LinkedDates.answers_from(contract, their_production, pair: { first_show.id.to_s => kept.id.to_s }, call: {}, join: {}))
-      described_class.accept!(again, user: owner)
+      move!(organization: theirs, production: their_production, new_production_name: nil,
+            date_answers: LinkedDates.answers_from(contract, their_production, pair: { first_show.id.to_s => kept.id.to_s }, call: {}, join: {}))
 
       expect(kept.reload).to have_attributes(linked_show_id: first_show.id, released_connection_id: nil)
     end
 
-    it "notifies the other organization when the contractor's side ends it" do
-      connection = connect!
-      expect { described_class.unlink!(connection, user: user) }.to change(owner.notifications, :count).by(1)
-      expect(owner.notifications.last.title).to include("unlinked the contract")
+    it "notifies the other organization only that its payments go to the contractor's bank again, when they went into the balance it left" do
+      connect!.update!(pay_into_balance: true)
+      expect { move! }.to change(owner.notifications, :count).by(1)
+      expect(owner.notifications.last.title).to include("bank again")
     end
   end
 
@@ -362,45 +389,12 @@ RSpec.describe ContractConnections do
       described_class.request!(contract: later, user: user, organization: theirs, production: their_production)
     end
 
-    it "connects without waiting for approval when they chose to connect later contracts for the production, and they're notified" do
+    it "connects a later contract at once, as every contract does" do
       connect!
-      later = later_contract
+      connection = request_later!(later_contract)
 
-      connection = nil
-      expect { connection = request_later!(later) }.to change(owner.notifications, :count).by(1)
-      expect(connection).to have_attributes(status: "connected", later_contracts: "production", answered_by: owner)
-      expect(owner.notifications.last.title).to include("connected the contract")
-      expect(user.notifications.where(kind: "contract_connection_accepted").count).to eq(1)
+      expect(connection).to be_connected
       expect(LinkedDates.following_for(connection).count).to eq(1)
-    end
-
-    it "still waits when the later contract is for another production of theirs" do
-      connect!
-      other = create(:production, organization: venue, production_type: "third_party", name: "Another Show")
-
-      expect(request_later!(later_contract(for_production: other)).status).to eq("requested")
-    end
-
-    it "covers any production when they chose every later contract" do
-      connect!.update!(later_contracts: "all")
-      other = create(:production, organization: venue, production_type: "third_party", name: "Another Show")
-
-      expect(request_later!(later_contract(for_production: other)).status).to eq("connected")
-    end
-
-    it "waits when they chose to be asked each time, when the first was unlinked, and for another organization of the contractor's" do
-      first = connect!
-      later = later_contract
-      first.update!(later_contracts: "ask")
-      expect(described_class.standing_yes(later, organization: theirs)).to be_nil
-
-      first.update!(later_contracts: "all")
-      elsewhere = create(:organization, :pro, owner: user, name: "Another Company")
-      expect(described_class.standing_yes(later, organization: elsewhere)).to be_nil
-      expect(described_class.standing_yes(later, organization: theirs)).to eq(first)
-
-      described_class.unlink!(first, user: owner)
-      expect(described_class.standing_yes(later, organization: theirs)).to be_nil
     end
   end
 
@@ -441,22 +435,6 @@ RSpec.describe ContractConnections do
     end
   end
 
-  describe ".tell!" do
-    it "lets the organization notify the contractor once that the contract can be connected" do
-      expect(described_class.can_tell?(contract)).to be(true)
-      expect { described_class.tell!(contract, user: owner) }.to change(user.notifications, :count).by(1)
-      expect(user.notifications.last.title).to eq("Stars and Garters invites you to link your production to their contract")
-      expect(contract.reload).to have_attributes(connect_told_by_id: owner.id)
-      expect(described_class.can_tell?(contract)).to be(false)
-      expect { described_class.tell!(contract, user: owner) }.not_to change(user.notifications, :count)
-    end
-
-    it "isn't offered for a contractor who can't sign in, or once a connection has been requested" do
-      request!
-      expect(described_class.can_tell?(contract)).to be(false)
-    end
-  end
-
   describe "whose images the ticket page shows (LinkedArt)" do
     # A fresh file each time: an attached one has been read to its end.
     def png = { io: StringIO.new(Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")), filename: "wide.png", content_type: "image/png" }
@@ -474,11 +452,12 @@ RSpec.describe ContractConnections do
       expect(image).to have_attributes(owner: :partner, kind: :wide, from: "The Holly Problem")
       expect(TicketListing.find(listing.id).effective_description.to_plain_text).to eq("The show's own words.")
 
-      # The seller keeps its own, and it all goes back when the connection ends.
+      # The seller keeps its own, and it all goes back when the contract moves to a production with none.
       connection.update!(use_own_images: true)
       expect(Show.find(first_show.id).ticket_page_image).to be_nil
       connection.update!(use_own_images: false)
-      described_class.unlink!(connection, user: owner)
+      elsewhere = create(:organization, owner: user, name: "Another Company")
+      described_class.move!(contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem")
       expect(Show.find(first_show.id).ticket_page_image).to be_nil
       expect(TicketListing.find(listing.id).effective_description.to_plain_text).to eq("The venue's words.")
     end
@@ -492,30 +471,9 @@ RSpec.describe ContractConnections do
     end
   end
 
-  describe ".choose_later_contracts!" do
-    it "is one answer for the contractor: asking each time on one contract takes back the yes given on another" do
-      first = connect!
-      first.update!(later_contracts: "all")
-      later = create(:contract, :active, organization: venue, production: production, contractor: contractor,
-                                         contractor_name: contractor.name, contractor_email: contractor.email)
-      second = described_class.request!(contract: later, user: user, organization: theirs, production: their_production)
-      expect(second.status).to eq("connected")
-
-      described_class.choose_later_contracts!(second, "ask")
-      expect(first.reload.later_contracts).to eq("ask")
-
-      described_class.choose_later_contracts!(second, "all")
-      expect(first.reload.later_contracts).to eq("all")
-
-      # Narrowing one to its production narrows the other from "every one" too.
-      described_class.choose_later_contracts!(second, "production")
-      expect(first.reload.later_contracts).to eq("production")
-    end
-  end
-
   describe ".sweep!" do
     it "reminds the other organization once, after three days without an answer" do
-      connection = request!
+      connection = waiting!
       expect { described_class.sweep!(now: 2.days.from_now) }.not_to change(owner.notifications, :count)
       expect { described_class.sweep!(now: 4.days.from_now) }.to change(owner.notifications, :count).by(1)
       expect(owner.notifications.last.title).to include("still waiting")

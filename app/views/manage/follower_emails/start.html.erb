@@ -1,0 +1,151 @@
+<% content_for :title, "New email" %>
+<%#
+  Newsletters → New email (the redesign's page 15): where an email starts.
+  A small row of suggestions (NewsletterSuggestions), the dates coming up to
+  tick, and the templates (FollowerEmailStarts.templates). Nothing is saved
+  until one is chosen. From the controller: @list and @segment (who it
+  starts aimed at), @upcoming_shows with @facts (EmailShowFacts per date),
+  @recent_shows, @suggestions, @templates, and @sent.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  aim = { list_id: @list&.id, segment_id: @segment&.id }.compact
+  genres = @upcoming_shows.map { |show| show.production.genre }.compact.uniq
+                          .sort_by { |genre| ProductionGenres.label(genre).to_s }
+  title_of = ->(show) { show.secondary_name.presence || show.production.name }
+  show_options = ->(shows) { shows.map { |show| [ "#{title_of.(show)} on #{show.date_and_time.strftime('%A, %B %-d at %-l:%M %p')}", show.id ] } }
+  pills = { on_sale: "bg-green-50 text-green-700", sold_out: "bg-amber-50 text-amber-700" }
+  accent = Current.organization.email_accent
+  filter_groups = []
+  if genres.size > 1
+    filter_groups << { label: "Kind", filters: [ { text: "Everything", path: "#", active: true, data: { action: "email-start#kind", email_start_target: "kind", kind: "" } } ] +
+      genres.map { |genre| { text: ProductionGenres.label(genre), path: "#", active: false, data: { action: "email-start#kind", email_start_target: "kind", kind: genre } } } }
+  end
+  filter_groups << { label: "When", filters: Manage::FollowerEmailsController::START_WITHIN.map { |days, words|
+    { text: words, path: "#", active: days == Manage::FollowerEmailsController::START_WITHIN_DEFAULT,
+      data: { action: "email-start#within", email_start_target: "within", days: days.to_s } } } }
+%>
+<div class="w-full pb-10" data-controller="email-start" data-email-start-days-value="<%= Manage::FollowerEmailsController::START_WITHIN_DEFAULT %>">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "New email" %>
+  <% if @list || @segment %>
+    <p class="text-sm text-gray-600 -mt-1 mb-4" data-start-aim>This email starts aimed at <%= (@list || @segment).name %>. You can change who gets it once you are writing.</p>
+  <% end %>
+
+  <% if @suggestions.any? %>
+    <%# Suggestions, kept small: one fact about a show each. Clicking one ticks that show below. %>
+    <div class="flex flex-wrap items-center gap-2 mb-4" data-worth-an-email>
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mr-1">Might be worth an email</span>
+      <% @suggestions.each do |row| %>
+        <%= render "shared/button", text: row.headline, variant: "secondary", size: "xs", type: :button, classes: "rounded-full !whitespace-normal text-left",
+              data: { action: "click->email-start#suggest", show_id: row.show_id, key: row.key, suggestion: row.key } %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+    <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false, starts: "shows" }, class: "lg:col-span-2 bg-white rounded-lg border border-gray-200 overflow-hidden" do %>
+      <% aim.each do |field, value| %><%= hidden_field_tag field, value, id: nil %><% end %>
+      <%= hidden_field_tag :suggestion_key, nil, id: nil, data: { email_start_target: "key" } %>
+      <%= render "shared/section_heading", title: "Start from your upcoming shows", intro: "Tick the dates this email is about." %>
+      <% if @upcoming_shows.any? %>
+        <div class="px-6 py-3 border-b border-gray-100">
+          <%= render "shared/filters/filter_bar", bare: true, no_container: true, filter_groups: filter_groups %>
+        </div>
+        <div class="divide-y divide-gray-100" data-start-shows>
+          <% @upcoming_shows.each do |show| %>
+            <% facts = @facts[show] %>
+            <% days = ((show.date_and_time.to_date - Date.current).to_i) %>
+            <label class="flex items-center gap-3 px-6 py-2.5 cursor-pointer hover:bg-gray-50 transition-colors" data-email-start-target="row"
+                   data-show-id="<%= show.id %>" data-genre="<%= show.production.genre %>" data-days="<%= days %>">
+              <%= check_box_tag "show_ids[]", show.id, false, id: "start_show_#{show.id}", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500",
+                    data: { email_start_target: "check", action: "change->email-start#count" } %>
+              <%= render "shared/production_image", production: show.production, width: "w-9", fallback_aspect: "poster", initials_class: "text-xs", classes: "flex-shrink-0" %>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold text-gray-900 truncate"><%= title_of.(show) %></span>
+                <span class="block text-xs text-gray-500 truncate"><%= show.date_and_time.strftime("%A, %B %-d at %-l:%M %p") %><%= " · #{facts.seats_words}" if facts.seats_words %></span>
+              </span>
+              <% unless facts.state == :none %>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap <%= pills.fetch(facts.state, 'bg-gray-100 text-gray-600') %>"><%= facts.state_words %></span>
+              <% end %>
+            </label>
+          <% end %>
+          <p class="hidden px-6 py-5 text-sm text-gray-500" data-email-start-target="none">No dates match. Try another kind, or look further ahead.</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-3 bg-gray-50 border-t border-gray-200">
+          <span class="text-sm text-gray-600" data-email-start-target="words">No dates ticked</span>
+          <%= render "shared/button", text: "Start the email with these", variant: "primary", size: "small", type: :submit, disabled: true, data: { email_start_target: "button" } %>
+        </div>
+      <% else %>
+        <div class="p-4"><%= render "shared/empty_state", icon: "calendar", compact: true, title: "No upcoming dates",
+              body: "Once a production has dates to come, they are listed here to tick. Until then, start from a template." %></div>
+      <% end %>
+    <% end %>
+
+    <div class="space-y-5">
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-templates>
+        <%= render "shared/section_heading", title: "Or start from a template", title_basis: "basis-40" do %>
+          <%= render "shared/button", text: "All templates", variant: "secondary", size: "small", path: manage_newsletter_templates_path %>
+        <% end %>
+        <div class="grid grid-cols-2 gap-3 p-4">
+          <% @templates.each do |template| %>
+            <% shows = template.wants == :recent ? @recent_shows : @upcoming_shows %>
+            <% next if template.wants && shows.empty? %>
+            <% card = capture do %>
+              <%= render "manage/follower_emails/start_sketch", sketch: template.sketch, accent: accent %>
+              <span class="block mt-2 text-sm font-semibold text-gray-900"><%= template.name %></span>
+              <span class="block text-xs text-gray-500"><%= template.source %></span>
+            <% end %>
+            <% tile = "block w-full text-left rounded-lg p-1.5 -m-1.5 hover:bg-pink-50 focus:outline-none focus:ring-2 focus:ring-pink-500 transition-colors cursor-pointer" %>
+            <% if template.wants %>
+              <button type="button" class="<%= tile %>" title="<%= template.line %>" data-template="<%= template.key %>"
+                      data-controller="modal" data-action="click->email-start#pickDate click->modal#open" data-modal-id="template-<%= template.key %>-modal"><%= card %></button>
+            <% else %>
+              <%= form_with url: template.url, method: :post, data: { turbo: false, template: template.key } do %>
+                <% template.params.merge(aim).each do |field, value| %><%= hidden_field_tag field, value, id: nil %><% end %>
+                <button type="submit" class="<%= tile %>" title="<%= template.line %>"><%= card %></button>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+      </section>
+
+      <% if @sent.any? %>
+        <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-start-from-sent>
+          <%= render "shared/section_heading", title: "Or start from one you sent", intro: "Its words, pictures, and audience, as a new draft." %>
+          <div class="divide-y divide-gray-100 max-h-72 overflow-y-auto">
+            <% @sent.each do |email| %>
+              <div class="flex items-center gap-3 px-6 py-2.5">
+                <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900 truncate"><%= email.subject %></span><span class="block text-xs text-gray-500">Sent <%= email.sent_at&.strftime("%B %-d, %Y") %></span></span>
+                <%= form_with url: manage_follower_emails_path, method: :post, data: { turbo: false }, class: "inline" do %>
+                  <%= hidden_field_tag :from_id, email.id, id: nil %>
+                  <%= render "shared/button", text: "Use it", variant: "secondary", size: "small", type: :submit %>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </section>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<%# A template about one date requests the date first. %>
+<% @templates.select(&:wants).each do |template| %>
+  <% shows = template.wants == :recent ? @recent_shows : @upcoming_shows %>
+  <% next if shows.empty? %>
+  <% form_id = "template-#{template.key}-form" %>
+  <%= render "manage/mailing_lists/modal", id: "template-#{template.key}-modal", title: template.name,
+        body: capture {
+          form_with(url: template.url, method: :post, id: form_id, data: { turbo: false, template: template.key }) do
+            template.params.merge(aim).each { |field, value| concat hidden_field_tag(field, value, id: nil) }
+            concat tag.p(template.line, class: "text-sm text-gray-600 mb-4")
+            concat tag.label("Which date is it about?", for: "#{form_id}-show", class: "block text-sm font-medium text-gray-700 mb-1.5")
+            concat select_tag(:show_id, options_for_select(show_options.(shows)), id: "#{form_id}-show", class: follower_input_class, data: { template_date: template.wants })
+          end
+        },
+        footer: capture {
+          concat render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
+          concat render("shared/button", text: "Start the email", variant: "primary", size: "medium", type: :submit, form_id: form_id)
+        } %>
+<% end %>

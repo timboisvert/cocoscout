@@ -6,7 +6,9 @@ require "rails_helper"
 # a contractor brings get the contractor's visibility on My and nothing more.
 # The Contractor stays the one party that signs and is paid. Nobody here is
 # a production team member, and nothing of the organization's is theirs.
-RSpec.describe "Contract people", type: :request do
+# landing: false keeps the contract on My (it lives in no organization of
+# the contractor's), which is the page this is about.
+RSpec.describe "Contract people", type: :request, landing: false do
   include ActiveJob::TestHelper
 
   let(:password) { "Password123!" }
@@ -55,16 +57,17 @@ RSpec.describe "Contract people", type: :request do
 
   it "shows a contract person the contract on My Contracts, with the money going to the contractor" do
     sign_in(priya)
-    get my_contracts_path
+    get my_contract_path(contract)
     expect(response).to have_http_status(:ok)
     html = response.body.gsub(/\s+/, " ")
-    expect(html).to include("Carded LLC", "Payments go to Carded LLC", "Coming to Carded LLC")
-    expect(html).not_to include("Connect your bank", "Report sales", "Coming to you")
+    # Every payment with where it stands, in the contractor's name (Tim, 2026-11-22).
+    expect(html).to include("Carded LLC", "Payments go to Carded LLC", "What this contract pays Carded LLC", "What Carded LLC pays Stars &amp; Garters")
+    expect(html).not_to include("Connect your bank", "Report sales", "What this contract pays you", "See these in My Payments")
 
     sign_in(dan)
-    get my_contracts_path
-    expect(response.body).to include("Coming to you")
-    expect(response.body).not_to include("Payments go to")
+    get my_contract_path(contract)
+    expect(response.body).to include("What this contract pays you", "See these in My Payments", "Paid to you", "Still to come")
+    expect(response.body).not_to include("Payments go to Carded LLC")
   end
 
   it "lists the date in My shows & events as theirs by contract, and reads the deal their way on its page" do
@@ -120,7 +123,7 @@ RSpec.describe "Contract people", type: :request do
 
   it "issues comps from a pasted list on the date's Tickets page, the whole list or none" do
     listing = open_box_office
-    TicketingProfile.for(org).update!(contract_comps_per_show: 3)
+    TicketingProfile.for(org).update!(contract_comps_own: true, contract_comps: true, contract_comps_per_show: 3)
     general = listing.ticket_tiers.first
     sign_in(priya)
     get my_show_tickets_path(listing.show)
@@ -157,7 +160,7 @@ RSpec.describe "Contract people", type: :request do
       .not_to(change { Ticket.where(ticket_listing_id: listing.id).count })
 
     # The box office allows three per date, between everyone on the contract.
-    TicketingProfile.for(org).update!(contract_comps_per_show: 3)
+    TicketingProfile.for(org).update!(contract_comps_own: true, contract_comps: true, contract_comps_per_show: 3)
     get my_show_tickets_path(listing.show)
     expect(response.body).to include(my_show_ticket_comps_path(listing.show))
     expect(Nokogiri::HTML(response.body).at_css("[data-comps-box]")&.text.to_s.squish).to match(/Issue comps.*For this date\s*3\s*Shared by everyone on the contract.*Issued\s*0.*Left to issue\s*3/)
@@ -193,7 +196,7 @@ RSpec.describe "Contract people", type: :request do
   # Tim, 2026-11-17: the side that issued a comp can change the guest's name or take it back; it doesn't matter who on it did.
   it "lets them edit and remove a comp the contract's side issued, never the organization's own or a sale" do
     listing = open_box_office
-    TicketingProfile.for(org).update!(contract_comps_per_show: 3)
+    TicketingProfile.for(org).update!(contract_comps_own: true, contract_comps: true, contract_comps_per_show: 3)
     tier = listing.ticket_tiers.first
     sign_in(priya)
     post my_show_ticket_comps_path(listing.show), params: { name: "Abe Comp", quantity: "2", tier_id: tier.id }
@@ -275,7 +278,7 @@ RSpec.describe "Contract people", type: :request do
 
   it "keeps a comp whose guest has already checked in" do
     listing = open_box_office
-    TicketingProfile.for(org).update!(contract_comps_per_show: 3)
+    TicketingProfile.for(org).update!(contract_comps_own: true, contract_comps: true, contract_comps_per_show: 3)
     sign_in(priya)
     post my_show_ticket_comps_path(listing.show), params: { name: "Early Bird", quantity: "1", tier_id: listing.ticket_tiers.first.id }
     comp = listing.ticket_orders.find_by!(buyer_name: "Early Bird")
@@ -316,7 +319,7 @@ RSpec.describe "Contract people", type: :request do
     expect(response.body).to include("with Priya Nair")
 
     get manage_contract_path(contract)
-    expect(CGI.unescapeHTML(response.body)).to include("On this contract", "Priya Nair", "Change who's on it", amend_people_manage_contract_path(contract))
+    expect(CGI.unescapeHTML(response.body)).to include("Also on it", "Priya Nair", "Change who's on it", amend_people_manage_contract_path(contract))
 
     # The production's Team tab says the contractor's side isn't on it, and where they are.
     get edit_manage_production_path(production)
@@ -377,15 +380,17 @@ RSpec.describe "Contract people", type: :request do
     expect(response).to redirect_to(my_shows_path)
   end
 
-  it "orders a contract for a phone: money and what to do next before payments, details and terms last (V1.1 plan §4)" do
+  # Design B (Tim, 2026-11-22): on a phone, dates and money first, then
+  # messages and who to reach, documents, and the deal last.
+  it "orders a contract for a phone: dates and money first, who to reach next, the deal last" do
     sign_in(owner)
     get manage_contract_path(contract)
     doc = Nokogiri::HTML(response.body)
     order_of = ->(title) { doc.css("h2, h3").find { |h| h.text.squish == title }&.ancestors("div")&.find { |d| d["class"].to_s.match?(/max-lg:order-\d+/) }&.[]("class")&.[](/max-lg:order-(\d+)/, 1).to_i }
-    expect(order_of.("Financial Summary")).to be < order_of.("Payments")
-    expect(order_of.("Payments")).to be < order_of.("Space Bookings")
-    expect(order_of.("Space Bookings")).to be < order_of.("Documents")
-    expect(order_of.("Documents")).to be < order_of.("Contractor Information")
+    expect(order_of.("Dates and money")).to be < order_of.("Messages")
+    expect(order_of.("Messages")).to be < order_of.("Who's on it")
+    expect(order_of.("Who's on it")).to be < order_of.("Documents")
+    expect(order_of.("Documents")).to be < order_of.("Contract Terms")
     expect(doc.css(".max-lg\\:contents").size).to eq(2)
   end
 end

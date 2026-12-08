@@ -103,15 +103,34 @@ class BillingInvoice < ApplicationRecord
 
   # Usage bills that bill a month another bill already carries (an org with
   # two usage subscriptions gets one bill from each): every live usage bill
-  # for an org and month after the first.
+  # for an org and month after the first. A bill given back in full carries
+  # nothing, so the corrected bill that replaces it (UsageRebill) is the
+  # month's bill, not a second one.
   def self.duplicate_ids
-    where(kind: "usage").where.not(status: "void").order(:id).to_a
+    where(kind: "usage").where.not(status: "void").order(:id).to_a.reject(&:given_back_in_full?)
                         .group_by { |bill| [ bill.organization_id, bill.covered_month ] }
                         .flat_map { |(_, month), bills| month ? bills.drop(1).map(&:id) : [] }
   end
 
   def duplicate?
     self.class.duplicate_ids.include?(id)
+  end
+
+  # A paid bill with everything it charged gone back: its money refunded and
+  # any credit it used returned.
+  def given_back_in_full?
+    back = credit_notes_cents + balance_credited_cents
+    status == "paid" && back.positive? && back >= amount_paid_cents + balance_applied_cents
+  end
+
+  # The earlier bill this one replaces: a usage bill for the same month that
+  # was given back in full so the month could be billed again, corrected
+  # (UsageRebill).
+  def replaces
+    return nil unless kind == "usage" && !given_back_in_full? && (month = covered_month)
+
+    organization.billing_invoices.where(kind: "usage").where("id < ?", id).order(:id)
+                .select { |bill| bill.covered_month == month && bill.given_back_in_full? }.last
   end
 
   # Refunded to the card or bank it was paid from: Stripe's refund lines.
@@ -185,5 +204,13 @@ class BillingInvoice < ApplicationRecord
 
   def failed?
     status == "uncollectible" || (status == "open" && failed_at.present?)
+  end
+
+  # A payment failed and no other one is on its way, so the organization
+  # still has this bill to pay. A bank debit tried after the failure keeps
+  # failed_at while it is processing; telling the organization to pay then
+  # would have it pay twice.
+  def to_pay_after_failure?
+    failed? && payment_status != "processing"
   end
 end

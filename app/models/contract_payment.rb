@@ -12,6 +12,8 @@ class ContractPayment < ApplicationRecord
   # reopened (ContractSettlementCorrection): the difference, as a payment of
   # its own beside the one that stays as it was paid.
   belongs_to :correction_of, class_name: "ContractPayment", optional: true
+  # Who last changed what's owed by hand (change_amount!).
+  belongs_to :amount_changed_by, class_name: "User", optional: true
   has_many :corrections, class_name: "ContractPayment", foreign_key: :correction_of_id, dependent: :nullify, inverse_of: :correction_of
 
   # Its invoice, once anyone has opened it (Invoice.for!). The invoice
@@ -54,7 +56,9 @@ class ContractPayment < ApplicationRecord
   # Ways a payment is settled without any money arriving: a charge netted out
   # of their share on a payout run, a share that went toward what they owed,
   # a course's settlement paid inside its course payout.
-  NETTED_PAYMENT_METHODS = %w[payout_deduction offset course_payout].freeze
+  NETTED_PAYMENT_METHODS = %w[payout_deduction offset course_payout set_to_zero].freeze
+  # Settled at $0 by a manager: nothing was paid and nothing is owed.
+  SET_TO_ZERO = "set_to_zero"
 
   # Paid with money that actually arrived (a pay link, or recorded by hand),
   # as opposed to settled by netting. A charge deducted from a payout is
@@ -77,7 +81,7 @@ class ContractPayment < ApplicationRecord
   # Whoever paid gets a receipt, however the money arrived: online, or
   # recorded by hand. Netting it out of their payout isn't a payment from them.
   after_commit -> { ContractPaymentReceiptJob.perform_later(id) }, on: :update,
-               if: -> { saved_change_to_status?(to: "paid") && direction_incoming? && payment_method != "payout_deduction" }
+               if: -> { saved_change_to_status?(to: "paid") && direction_incoming? && !payment_method.in?(%w[payout_deduction set_to_zero]) }
   before_destroy -> { invoice&.void!("Removed from the contract") }
 
   scope :upcoming, -> { status_pending.where("due_date >= ?", Date.current).order(:due_date) }
@@ -189,7 +193,21 @@ class ContractPayment < ApplicationRecord
   def combinable?
     status_pending? && settlement_method == "direct" && !amount_tbd? &&
       !auto_shortfall? && !revenue_share? && !in_payout_run? &&
-      stripe_checkout_session_id.blank?
+      stripe_checkout_session_id.blank? && !plan_part?
+  end
+
+  # --- A deal paid in a few payments --------------------------------------
+  # One of the dated payments a per-event deal is split into
+  # (ContractPaymentPlan): a share of every date's fee, not one date's. Marked
+  # by a { "kind" => "plan", "part" => 2 } component, which carries no money
+  # of its own. Contract#settle_payment_plan! keeps its amount true, so it
+  # never folds a service in and is never combined by hand.
+  def plan_part
+    Array(components).find { |c| c["kind"] == "plan" }&.dig("part")
+  end
+
+  def plan_part?
+    plan_part.present?
   end
 
   # Fold other pending payments into this one. Their folded services move over
@@ -315,6 +333,47 @@ class ContractPayment < ApplicationRecord
       show&.date_and_time
     end
     last_night ? last_night > Time.current : (due_date.present? && due_date > Date.current)
+  end
+
+  # Where an outgoing payment stands, said to the person it pays (Tim,
+  # 2026-11-22), the same on My Contracts and My Payments: key, words, and a
+  # tone for its chip. Nil for an incoming or cancelled payment.
+  PayeeStage = Data.define(:key, :words, :tone) do
+    def paid? = %i[deposited sent by_hand paid into_balance].include?(key)
+    def on_its_way? = key == :on_its_way
+  end
+
+  def payee_stage(today = Date.current)
+    return nil unless direction_outgoing? && !status_cancelled?
+
+    day = ->(date) { date&.strftime("%b %-d") }
+    item = payout_contribution&.payout_batch_item
+    return PayeeStage.new(:returned, "Returned by the bank", :returned) if item&.returned?
+
+    if status_paid?
+      if payment_method.in?(OFFLINE_PAYOUT_METHODS)
+        how = { "check" => "check", "cash" => "cash", "other" => "another way" }.fetch(payment_method, payment_method.titleize)
+        return PayeeStage.new(:by_hand, [ "Paid by #{how}", day.(paid_date) ].compact.join(" "), :neutral)
+      end
+      return PayeeStage.new(:into_balance, "Paid into #{item.payee.name}", :balance) if item&.payee.is_a?(Organization)
+
+      case item&.deposit_stage(today)
+      when :deposited then return PayeeStage.new(:deposited, "Deposited #{day.(item.deposited_at)}", :deposited)
+      when :on_its_way then return PayeeStage.new(:on_its_way, "On its way, about #{day.(item.expected_deposit_date)}", :on_its_way)
+      when :sent then return PayeeStage.new(:sent, "Sent #{day.(item.paid_at)}", :deposited)
+      end
+      return PayeeStage.new(:paid, [ "Paid", day.(paid_date) ].compact.join(" "), :deposited)
+    end
+
+    if item
+      batch = item.payout_batch
+      return PayeeStage.new(:on_its_way, "On its way", :on_its_way) unless batch.open?
+
+      return PayeeStage.new(:on_run, [ "On the", day.(batch.payday), "payout run" ].compact.join(" "), :approved)
+    end
+    return PayeeStage.new(:after_show, "After the show", :neutral) if settles_after_show? || awaiting_amount?
+
+    PayeeStage.new(:due, due_date ? "Due #{day.(due_date)}" : "Scheduled", :neutral)
   end
 
   # Whether this payment has been added to a payout run.
@@ -569,6 +628,7 @@ class ContractPayment < ApplicationRecord
       case payment_method
       when "online" then "Paid online"
       when "payout_deduction" then "Deducted from payout"
+      when SET_TO_ZERO then "Set to $0"
       end
   end
 
@@ -607,6 +667,54 @@ class ContractPayment < ApplicationRecord
       attrs[:amount_tbd] = false
     end
     update!(attrs)
+  end
+
+  # --- Changing what's owed --------------------------------------------------
+  #
+  # A manager changes what they owe us and leaves a note (Tim, 2026-11-22):
+  # less, or $0 when the organization won't collect it at all, like the last
+  # $24.00 of a rehearsal no share was left to cover. At $0 the payment is
+  # settled with nothing paid: no longer overdue, the pay link stops, its
+  # invoice is voided, and the books drop what it would have earned
+  # (BooksOutsidePoster posts nothing for $0). Any other amount is what's
+  # owed from now on. Changing it back from $0 makes it owed again.
+  # Returns false with errors when the amount isn't a number of $0 or more.
+  def change_amount!(amount:, note:, by:)
+    value = BigDecimal(amount.to_s.delete(",$ "), exception: false)
+    if value.nil? || value.negative?
+      errors.add(:amount, "must be $0.00 or more")
+      return false
+    end
+
+    value = value.round(2)
+    transaction do
+      attrs = { amount_change_note: note.to_s.strip.presence, amount_changed_at: Time.current, amount_changed_by: by }
+      # The amount it was before anyone changed it, kept through later changes.
+      attrs[:amount_before_change] = amount_before_change || self.amount
+      if value.zero?
+        attrs.merge!(amount: 0, amount_tbd: false, status: :paid, paid_date: Date.current, payment_method: SET_TO_ZERO, reference_number: nil)
+      else
+        attrs.merge!(amount: value, amount_tbd: false)
+        attrs.merge!(status: :pending, paid_date: nil, payment_method: nil) if set_to_zero?
+      end
+      update!(attrs)
+      invoice&.void!("Set to $0") if value.zero?
+    end
+    true
+  end
+
+  # Settled at $0 by a manager: nothing more is owed.
+  def set_to_zero?
+    status_paid? && payment_method == SET_TO_ZERO
+  end
+
+  # Money they owe us that a manager may change (change_amount!): still owed
+  # and paid directly, or already set to $0. A charge waiting to come out of
+  # their share settles with the share instead.
+  def amount_changeable?
+    return false unless direction_incoming?
+
+    set_to_zero? || (status_pending? && !amount_tbd? && !deduct_from_payout? && !in_payout_run?)
   end
 
   # Display helpers

@@ -44,8 +44,10 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       CocoScoutLedgerEntry.create!(entry_type: "payout_to_bank", amount_cents: -5_000, occurred_at: 2.days.ago)
       late = BillingInvoice.create!(organization: organization, stripe_invoice_id: "in_late", kind: "usage", status: "open", amount_due_cents: 4_200,
                                     amount_remaining_cents: 4_200, finalized_at: 10.days.ago, created_at: 10.days.ago, period_start: 40.days.ago)
+      # Paid now, not an hour ago: in the first hour of a month, an hour ago
+      # is last month, and the page opens on this month's profit.
       BillingInvoice.create!(organization: organization, stripe_invoice_id: "in_paid", kind: "pro", status: "paid", amount_due_cents: 2_000,
-                             amount_paid_cents: 2_000, finalized_at: 1.hour.ago, paid_at: 1.hour.ago)
+                             amount_paid_cents: 2_000, finalized_at: Time.current, paid_at: Time.current)
 
       get finances_path
       body = response.body
@@ -374,20 +376,6 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
 
       delete finances_delete_payment_path(id: payout.id)
       expect(response).to redirect_to(finances_org_courses_path(org_id: organization.id))
-    end
-  end
-
-  describe "POST /superadmin/finances/payments/:id/mark_paid" do
-    before { sign_in_as_superadmin }
-
-    it "marks a pending payment as paid" do
-      payout = create(:org_payout, :pending, organization: organization, course_offering: course_offering)
-
-      post finances_mark_payment_paid_path(id: payout.id)
-      payout.reload
-      expect(payout.status).to eq("paid")
-      expect(payout.paid_at).to be_present
-      expect(payout.paid_by_user).to eq(superadmin_user)
     end
   end
 end

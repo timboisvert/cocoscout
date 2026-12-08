@@ -71,6 +71,52 @@ RSpec.describe TaxForm1099, type: :model do
       expect(forms.first.deliverable?).to be(false)
     end
 
+    # Tim, 2026-11-28: creating used to draft a 1099 for everyone paid
+    # anything. Only the people at or over the year's line get one now.
+    def earned(cents_by_person)
+      allow(Tax::YearEarnings).to receive(:for).and_return(cents_by_person.to_h do |id, cents|
+        [ id, Tax::YearEarnings::Result.new(person_id: id, paid_cents: cents, reimbursement_cents: 0, onchain_cents: cents,
+                                            offline_cents: 0, onchain_return_cents: 0) ]
+      end)
+    end
+
+    it "drafts nothing for someone under the year's line, unless a manager creates theirs anyway" do
+      earned(person.id => 1_999_99)
+      expect(described_class.generate_for_year!(organization: org, tax_year: 2026)).to be_empty
+      expect(org.tax_form_1099s.count).to eq(0)
+
+      forms = described_class.generate_for_year!(organization: org, tax_year: 2026, person_id: person.id, anyway: true)
+      expect(forms.map(&:nec_box1_cents)).to eq([ 1_999_99 ])
+      # Below the line by choice, so the line doesn't hold it back.
+      expect(forms.first.deliverable?).to be(true)
+    end
+
+    it "drafts nothing for a corporation, and creates one person's without anyone else's" do
+      w9.update!(tax_classification: "llc", llc_tax_class: "S")
+      other = create(:person, name: "Olive Other")
+      earned(person.id => 5_000_00, other.id => 6_000_00)
+
+      forms = described_class.generate_for_year!(organization: org, tax_year: 2026, person_id: person.id)
+      expect(forms).to be_empty
+
+      forms = described_class.generate_for_year!(organization: org, tax_year: 2026, person_id: other.id)
+      expect(forms.map(&:person_id)).to eq([ other.id ])
+      expect(org.tax_form_1099s.pluck(:person_id)).to eq([ other.id ])
+    end
+
+    it "creates a new draft after one was voided, and sends a reviewed one back to review when its amount changes" do
+      earned(person.id => 5_000_00)
+      described_class.generate_for_year!(organization: org, tax_year: 2026).first.void!
+      form = described_class.generate_for_year!(organization: org, tax_year: 2026).first
+      expect(form.status).to eq("draft")
+      expect(org.tax_form_1099s.where(status: "void").count).to eq(1)
+
+      form.mark_ready!
+      earned(person.id => 5_500_00)
+      described_class.generate_for_year!(organization: org, tax_year: 2026)
+      expect(form.reload).to have_attributes(status: "draft", nec_box1_cents: 5_500_00)
+    end
+
     it "refuses to run when payer details are incomplete" do
       tax_setting.update!(ein: nil, ein_last4: nil)
       expect {
@@ -103,7 +149,7 @@ RSpec.describe TaxForm1099, type: :model do
     expect(renderer_c.filename).to include("Copy C")
   end
 
-  it "exports IRIS-shaped CSV rows" do
+  it "exports IRIS-shaped CSV rows, with the payer's whole EIN and the recipient's whole tax ID" do
     form = create(:tax_form_1099, organization: org, person: person, w9_submission: w9,
                   nec_box1_cents: 4_200_00, status: "ready")
     csv = Tax::IrisExport.new([ form ]).to_csv
@@ -111,5 +157,36 @@ RSpec.describe TaxForm1099, type: :model do
     expect(csv).to include("1099-NEC")
     expect(csv).to include("4200.00")
     expect(csv).to include(form.payer_name)
+    # A masked EIN is a file the IRS can't take (found 2026-11-28).
+    row = CSV.parse(csv, headers: true).first
+    expect(row["PayerEIN"]).to eq("123456789")
+    expect(row["RecipientTINType"]).to eq("SSN")
+    expect(row["RecipientTIN"]).to eq(w9.tin)
+    expect(csv).not_to include("*****")
+  end
+
+  describe "how it goes out" do
+    it "is sent electronically only with the W-9's consent, and mailed on paper otherwise" do
+      w9.update!(e_delivery_consented_at: Time.current)
+      consented = create(:tax_form_1099, organization: org, person: person, w9_submission: w9, status: "ready", recipient_e_delivery_consented: true)
+      paper = create(:tax_form_1099, organization: org, person: person, w9_submission: w9, status: "ready", recipient_e_delivery_consented: false)
+      no_w9 = create(:tax_form_1099, organization: org, person: person, w9_submission: nil, recipient_tin_last4: "0000")
+
+      expect(consented).to have_attributes(electronic_delivery?: true, stage: :ready_to_send)
+      expect(paper).to have_attributes(electronic_delivery?: false, stage: :ready_to_mail)
+      expect(no_w9).to have_attributes(deliverable?: false, stage: :waiting_on_w9)
+
+      consented.mark_delivered!
+      paper.mark_delivered!
+      expect([ consented.stage, paper.stage ]).to eq(%i[sent mailed])
+    end
+  end
+
+  it "knows a corporation from its W-9" do
+    expect(build(:w9_submission, tax_classification: "c_corporation")).to be_corporation
+    expect(build(:w9_submission, tax_classification: "s_corporation")).to be_corporation
+    expect(build(:w9_submission, tax_classification: "llc", llc_tax_class: "C")).to be_corporation
+    expect(build(:w9_submission, tax_classification: "llc", llc_tax_class: "P")).not_to be_corporation
+    expect(build(:w9_submission, tax_classification: "individual")).not_to be_corporation
   end
 end

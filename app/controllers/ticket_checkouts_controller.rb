@@ -255,7 +255,7 @@ class TicketCheckoutsController < ApplicationController
     @purchase = @order.ticket_purchase
     @ticketing_profile = TicketingProfile.for(@listing.organization)
     # Checkout wears the date's page colors, as its ticket page does.
-    @page_colors = PageColors.for(@ticketing_profile, @listing.production_ticketing, @listing)
+    @page_colors = with_embed_colors(PageColors.for(@ticketing_profile, @listing.production_ticketing, @listing))
     use_time_zone_of(@listing.organization)
   end
 
@@ -326,8 +326,9 @@ class TicketCheckoutsController < ApplicationController
   end
   helper_method :superadmin_viewer?
 
-  # A closed box office can be tried by the organization's own managers.
+  # A closed box office can be tried by the organization's own managers,
+  # and by anyone whose role gives them Ticketing.
   def preview_viewer?(organization)
-    authenticated? && (Current.user&.superadmin? || organization&.manageable_by?(Current.user))
+    authenticated? && organization.present? && OrganizationAccess.allows?(Current.user, organization, :ticketing)
   end
 end

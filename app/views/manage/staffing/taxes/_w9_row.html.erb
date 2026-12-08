@@ -1,12 +1,12 @@
 <%# One staff member's W-9 on the Taxes page, styled like the staff hub rows.
-    Asking several at once goes through the "Ask for W-9s" modal, which shows
+    Requesting several at once goes through the "Request W-9s" modal, which shows
     who gets it and the draft first. Local: member. %>
 <% person = member.person %>
 <% headshot = person.respond_to?(:safe_headshot_variant) ? person.safe_headshot_variant(:thumb) : nil %>
 <% pill = w9_pill(member) %>
 <% w9 = member.current_w9 %>
-<div class="flex items-center gap-3 px-3 py-2.5">
-  <%= link_to manage_edit_staffing_staff_path(member), class: "flex items-center gap-3 flex-1 min-w-0 group" do %>
+<div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+  <%= link_to manage_edit_staffing_staff_path(member), class: "flex items-center gap-3 flex-1 min-w-0 basis-48 group" do %>
     <% if headshot %>
       <%= image_tag headshot, alt: person.name, class: "w-9 h-9 rounded-lg object-cover flex-shrink-0" %>
     <% else %>
@@ -18,7 +18,7 @@
         <% if w9 %>
           Signed <%= w9.signed_at.strftime("%b %-d, %Y") %> · <%= w9.masked_tin %> · <%= w9.classification_label %><%= " · uploaded" if w9.uploaded? %>
         <% elsif member.w9_status == :requested %>
-          Asked <%= member.w9_requested_at.strftime("%b %-d") %><% if member.w9_last_reminded_at && member.w9_last_reminded_at > member.w9_requested_at + 1.minute %> · reminded <%= member.w9_last_reminded_at.strftime("%b %-d") %><% end %>
+          Requested <%= member.w9_requested_at.strftime("%b %-d") %><% if member.w9_last_reminded_at && member.w9_last_reminded_at > member.w9_requested_at + 1.minute %> · reminded <%= member.w9_last_reminded_at.strftime("%b %-d") %><% end %>
         <% else %>
           <%= member.title.presence || person.email %>
         <% end %>
@@ -29,17 +29,17 @@
   <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium flex-shrink-0 <%= pill[:classes] %>"
         title="<%= pill[:title] %>"><%= pill[:text] %></span>
 
-  <div class="w-24 flex-shrink-0 flex justify-end">
+  <div class="w-24 flex-shrink-0 flex justify-end max-sm:ml-auto">
     <% if w9 %>
       <%= render "shared/button", text: "View W-9", variant: "outline", size: "xs", type: :link,
             path: manage_w9_staffing_tax_path(member), target: "_blank", rel: "noopener" %>
     <% elsif member.needs_w9? && StaffW9Requester.requestable?(member) %>
       <% preview = StaffW9Requester.preview(staff_member: member) %>
-      <%= render "shared/button", text: (member.w9_requested_at ? "Resend" : "Ask"), variant: "outline-pink", size: "xs", type: :button,
+      <%= render "shared/button", text: (member.w9_requested_at ? "Resend" : "Request"), variant: "outline-pink", size: "xs", type: :button,
             data: {
               action: "click->invite-preview#open",
               "invite-path": manage_request_w9_staffing_tax_path(member),
-              "modal-title": "Ask for a W-9",
+              "modal-title": "Request a W-9",
               "to-name": person.name,
               "to-email": preview[:to_email],
               "email-subject": preview[:subject],

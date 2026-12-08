@@ -1,0 +1,31 @@
+<%# What a person does on the organization's team (OrganizationAccess):
+    Manager, or one or more roles, each a line to tick. Used on the
+    invitation sheet and on a person's access sheet; it sits inside a
+    team-access controller, which unticks the roles when Manager is ticked.
+    Fields: access[manager] = "1", access[roles][] = each role's key.
+    Locals: manager (true when they're a manager), roles (the keys they hold). %>
+<% manager = local_assigns[:manager] || false %>
+<% roles = Array(local_assigns[:roles]) %>
+<% box = "h-4 w-4 mt-0.5 flex-shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+<% row = "flex items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5 cursor-pointer hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:disabled]:opacity-50 has-[:disabled]:cursor-default" %>
+<div class="space-y-2" data-role-choices>
+  <label class="<%= row %>">
+    <input type="checkbox" name="access[manager]" value="1" <%= "checked" if manager %> class="<%= box %>"
+           data-team-access-target="manager" data-action="change->team-access#pickManager">
+    <span class="min-w-0">
+      <span class="block text-sm font-medium text-gray-900">Manager</span>
+      <span class="block text-sm text-gray-600"><%= OrganizationAccess::TEMPLATES.dig("manager", :blurb) %></span>
+    </span>
+  </label>
+  <% OrganizationAccess::ROLE_KEYS.each do |key| %>
+    <label class="<%= row %>">
+      <input type="checkbox" name="access[roles][]" value="<%= key %>" <%= "checked" if !manager && roles.include?(key) %> <%= "disabled" if manager %> class="<%= box %>"
+             data-team-access-target="role" data-action="change->team-access#pickRole">
+      <span class="min-w-0">
+        <span class="block text-sm font-medium text-gray-900"><%= OrganizationAccess::TEMPLATES.dig(key, :label) %></span>
+        <span class="block text-sm text-gray-600"><%= OrganizationAccess::TEMPLATES.dig(key, :blurb) %></span>
+      </span>
+    </label>
+  <% end %>
+  <p class="text-xs text-gray-500">With nothing ticked, they can read shows, casting, sign-ups, courses, documents, and contacts, and change nothing.</p>
+</div>

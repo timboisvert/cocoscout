@@ -1,0 +1,49 @@
+<%# Performance venues: a long weekend in the building, room by room.
+    Made-up bookings. The app books shows and rentals into rooms and catches
+    double bookings; it has no by-room screen like this one. %>
+<%
+  tones = { house: "bg-pink-50 border-pink-200", visiting: "bg-slate-900 border-slate-900 text-white", rental: "bg-amber-50 border-amber-200", hold: "border-dashed border-slate-300 text-slate-500" }
+  days = [ "Thu", "Fri", "Sat", "Sun" ]
+  rooms = [
+    [ "Main Stage", [ [ :visiting, "Twelfth Night", "Visiting · 60/40 split" ], [ :visiting, "Twelfth Night", "Visiting · 60/40 split" ], [ :visiting, "Twelfth Night", "Visiting · 60/40 split" ], [ :rental, "Private rental", "$1,200" ] ] ],
+    [ "Black Box",  [ [ :hold, "Hold", "Improv festival" ], [ :house, "Late Night Revue", "House show" ], [ :house, "Late Night Revue", "House show" ], nil ] ],
+    [ "Lobby Bar",  [ [ :house, "Open mic", "House show" ], nil, [ :rental, "Wedding reception", "Rental · $800" ], [ :house, "Jazz brunch", "House show" ] ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+    <span>This weekend</span>
+    <span class="flex flex-wrap gap-x-4 gap-y-1 normal-case tracking-normal font-semibold">
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-pink-200"></span>House show</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-900"></span>Visiting production</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-200"></span>Rental</span>
+    </span>
+  </figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[46rem] table-fixed text-[15px] text-slate-900 border-separate border-spacing-2 p-3">
+      <thead>
+        <tr class="text-left text-sm">
+          <th class="w-28 px-2 py-1"></th>
+          <% days.each do |day| %><th class="px-2 py-1 coustard-regular text-lg text-pink-500 font-normal"><%= day %></th><% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% rooms.each do |room, bookings| %>
+          <tr>
+            <th class="px-2 py-3 align-top text-left font-bold"><%= room %></th>
+            <% bookings.each do |booking| %>
+              <% if booking %>
+                <td class="rounded-xl border px-3.5 py-3 align-top <%= tones[booking[0]] %>">
+                  <span class="block font-bold leading-snug"><%= booking[1] %></span>
+                  <span class="block text-sm <%= booking[0] == :visiting ? "text-slate-300" : "text-slate-600" %>"><%= booking[2] %></span>
+                </td>
+              <% else %>
+                <td class="px-3.5 py-3 align-top text-sm text-slate-400">Dark</td>
+              <% end %>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</figure>

@@ -36,6 +36,7 @@ class HandPaidPayouts
     ShowPayoutLineItem.joins(show_payout: { show: :production })
                       .where(productions: { organization_id: organization.id })
                       .where(manually_paid: true)
+                      .not_removed # a removed line is nobody's pay, and has no ledger row on purpose
                       .where("NOT #{ON_THE_LEDGER}")
   end
 

@@ -88,6 +88,13 @@ class UsageOverbilling
     else
       "Usage for #{row.month.strftime('%B %Y')} corrected to paid work: #{row.staff} staff and #{row.performers} performers"
     end
+    # The same, as the refund email tells the organization.
+    reason = if row.duplicate
+      "#{row.month.strftime('%B %Y')} was billed twice, and this was the second bill. We're sorry for the extra charge."
+    else
+      "The bill charged for more than the people you paid in #{row.month.strftime('%B %Y')}: " \
+        "it should have counted #{row.staff} staff and #{row.performers} #{UsageRules.by_payment?(row.month) ? 'others' : 'performers'}."
+    end
     if row.invoice.collecting?
       return nil if how == "refund"
 
@@ -98,6 +105,7 @@ class UsageOverbilling
         { idempotency_key: "usage-overbilled-balance-#{row.invoice.stripe_invoice_id}-#{cents}" }
       )
       row.invoice.increment!(:balance_credited_cents, cents)
+      BillingRefundEmailJob.perform_later(row.invoice.id, 0, cents, reason)
       return result
     end
     params = {
@@ -109,6 +117,7 @@ class UsageOverbilling
     params[how == "refund" ? :refund_amount : :credit_amount] = cents
     note = Stripe::CreditNote.create(params, { idempotency_key: "usage-overbilled-#{row.invoice.stripe_invoice_id}-#{cents}" })
     row.invoice.increment!(:credit_notes_cents, cents)
+    BillingRefundEmailJob.perform_later(row.invoice.id, how == "refund" ? cents : 0, how == "refund" ? 0 : cents, reason)
     note
   end
 end

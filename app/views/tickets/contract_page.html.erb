@@ -1,0 +1,40 @@
+<%# An organization's ticket page when it has no box office of its own
+    (ContractTicketPage; Newsletters, step 2): its name, welcome line, wide
+    image, and colors, then a card for each show or course under contract
+    with another organization, soonest first (tickets/contract_page_card).
+    The page sells nothing itself.
+    From the controller: @ticketing_profile, @organization, @cards,
+    @follow_state. %>
+<% content_for :title, "Tickets · #{@organization.name}" %>
+<% content_for :head do %>
+  <meta name="description" content="<%= @ticketing_profile.welcome_line.presence || "Upcoming shows and tickets from #{@organization.name}." %>">
+  <meta property="og:title" content="Tickets · <%= @organization.name %>">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="<%= tickets_box_office_url(org: @ticketing_profile.slug) %>">
+  <% if (og = @ticketing_profile.safe_wide_image_variant(:display)) %><meta property="og:image" content="<%= url_for(og) %>"><% end %>
+<% end %>
+<% wide = @ticketing_profile.safe_wide_image_variant(:display) %>
+
+<section class="<%= wide ? 'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_20rem] gap-6 items-center' : '' %>">
+  <div>
+    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @organization.name %></h1>
+    <% if @ticketing_profile.welcome_line.present? %>
+      <p class="page-text text-base sm:text-lg text-gray-600 mt-2 max-w-xl"><%= @ticketing_profile.welcome_line %></p>
+    <% end %>
+  </div>
+  <% if wide %>
+    <%= image_tag wide, alt: "", class: "w-full h-auto rounded-2xl" %>
+  <% end %>
+</section>
+
+<% if @cards.empty? %>
+  <p class="page-text mt-6 rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-sm text-gray-600" data-nothing-on-sale>No shows on sale right now. Check back soon.</p>
+<% else %>
+  <div class="mt-8 space-y-5">
+    <% @cards.each do |card| %>
+      <%= render "tickets/contract_page_card", card: card %>
+    <% end %>
+  </div>
+<% end %>
+
+<%= render "ticket_page_follows/box", profile: @ticketing_profile, state: @follow_state %>

@@ -4,6 +4,12 @@ class ShowPayoutLineItem < ApplicationRecord
   belongs_to :show_payout
   belongs_to :payee, polymorphic: true, optional: true  # Person or Group (optional for guests)
   belongs_to :manually_paid_by, class_name: "User", optional: true
+  # Removed (Tim, 2026-11-30: "people who are never gonna put their info in...
+  # stars and garters should be able to just choose to take that back"): the
+  # organization decided this line won't be paid. The line stays, at nothing
+  # owed and settled, so it leaves every "to pay" list and a recalculation
+  # keeps it; removed_amount is what it was, for putting it back.
+  belongs_to :removed_by, class_name: "User", optional: true
 
   has_one :show, through: :show_payout
   has_one :production, through: :show_payout
@@ -38,7 +44,7 @@ class ShowPayoutLineItem < ApplicationRecord
   # marker for a line paid through a payout run and "n/a" for $0 lines — both are
   # stored, never hand-picked. MANUAL_PAYMENT_METHODS is what a manager can choose
   # when recording an offline payment.
-  PAYMENT_METHODS = %w[cash check zelle venmo other historical n/a stripe].freeze
+  PAYMENT_METHODS = %w[cash check zelle venmo other historical n/a stripe removed].freeze
   MANUAL_PAYMENT_METHODS = %w[cash check zelle venmo other historical].freeze
 
   # Payout statuses for tracking payment state
@@ -95,6 +101,50 @@ class ShowPayoutLineItem < ApplicationRecord
   scope :individual_allocations, -> { where(is_individual_allocation: true) }
   scope :guests, -> { where(is_guest: true) }
 
+  scope :not_removed, -> { where(removed_at: nil) }
+
+  def removed? = removed_at.present?
+
+  # Can the organization decide not to pay this line? Not once it's paid, and
+  # not a correction or a line an advance was taken out of.
+  def removable?
+    !paid? && !correction? && amount.to_d.positive? && advance_deduction.to_d.zero?
+  end
+
+  # Nothing is owed on this line any more. Its earning comes off the payee's
+  # ledger (and so the books); taking it off a payout run is the caller's
+  # (PayoutRunRelease), after this, so the run settles to the new balance.
+  def remove!(by_user)
+    return false unless removable?
+
+    now = Time.current
+    transaction do
+      update!(removed_at: now, removed_by: by_user, removed_amount: amount, amount: 0,
+              manually_paid: true, manually_paid_at: now, manually_paid_by: by_user,
+              payment_method: "removed", paid_at: now)
+      sync_earning_ledger_entry!
+      sync_payout_ledger_entry!
+      show_payout.recalculate_total!
+    end
+    true
+  end
+
+  # Owed again, at what it was.
+  def restore!
+    return false unless removed?
+
+    transaction do
+      show_payout.revert_to_awaiting_payout! if show_payout.paid?
+      update!(amount: removed_amount, removed_at: nil, removed_by: nil, removed_amount: nil,
+              manually_paid: false, manually_paid_at: nil, manually_paid_by: nil,
+              payment_method: nil, payment_notes: nil, paid_at: nil)
+      sync_earning_ledger_entry!
+      sync_payout_ledger_entry!
+      show_payout.recalculate_total!
+    end
+    true
+  end
+
   def mark_as_already_paid!(by_user, method: nil, notes: nil, paid_on: nil)
     paid_time = paid_on.present? ? (Date.parse(paid_on.to_s).noon rescue Time.current) : Time.current
     update!(
@@ -144,6 +194,8 @@ class ShowPayoutLineItem < ApplicationRecord
   end
 
   def unmark_as_already_paid!
+    return restore! if removed?
+
     # If payout was marked as paid, revert it to awaiting_payout
     if show_payout.paid?
       show_payout.revert_to_awaiting_payout!
@@ -216,6 +268,8 @@ class ShowPayoutLineItem < ApplicationRecord
 
     org = show_payout&.production&.organization
     return unless org
+    # A removed line earns nothing: no row, not a row of zero.
+    return PayoutLedgerEntry.unpost!(source: self, entry_type: "earning") if removed?
 
     PayoutLedgerEntry.post!(
       organization: org,
@@ -241,7 +295,7 @@ class ShowPayoutLineItem < ApplicationRecord
     org = show_payout&.production&.organization
     return unless org
 
-    if paid? && (manually_paid? || payout_contribution.nil?)
+    if paid? && !removed? && (manually_paid? || payout_contribution.nil?)
       PayoutLedgerEntry.post!(
         organization: org,
         payee: payee,
@@ -282,6 +336,7 @@ class ShowPayoutLineItem < ApplicationRecord
     when "historical" then "Historical"
     when "n/a" then "N/A"
     when "other" then "Other"
+    when "removed" then "Removed"
     when "stripe" then "CocoScout" # paid through a payout run — provider isn't user-facing
     else payment_method.titleize
     end

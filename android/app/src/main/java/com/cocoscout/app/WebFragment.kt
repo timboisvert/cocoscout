@@ -5,6 +5,8 @@ import android.view.View
 import androidx.core.net.toUri
 import android.view.ViewGroup
 import androidx.core.view.updateLayoutParams
+import com.cocoscout.app.offline.PageFailure
+import dev.hotwire.core.turbo.errors.VisitError
 import dev.hotwire.navigation.destinations.HotwireDestinationDeepLink
 import dev.hotwire.navigation.fragments.HotwireWebFragment
 
@@ -41,6 +43,23 @@ open class WebFragment : HotwireWebFragment() {
         // A page can turn out to be sign-in after a redirect (/my, signed out).
         updateToolbar(location)
         AppShell.pageRendered()
+    }
+
+    /**
+     * A page that can't load: Coco and plain words, in place of Hotwire's
+     * "Error loading page" (offline/PageFailureScreen). Try again loads the
+     * page afresh, as pulling down on the screen does.
+     */
+    override fun createErrorView(error: VisitError): View =
+        PageFailure.view(requireContext(), error, inFront = { navigator.currentDestination === this }) { refresh(displayProgress = false) }
+
+    /**
+     * Turbo had a copy of the page from before and showed that while it
+     * fetched the page; the fetch failed. Hotwire would leave the old copy
+     * up, looking live. Say the page didn't load, as the iOS app does.
+     */
+    override fun onVisitErrorReceivedWithCachedSnapshotAvailable(location: String, error: VisitError) {
+        onVisitErrorReceived(location, error)
     }
 
     /**

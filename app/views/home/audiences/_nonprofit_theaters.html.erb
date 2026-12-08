@@ -1,0 +1,60 @@
+<%# Nonprofit theaters: the statement of activities, the whole theater
+    first and a column for each production. Sample figures. Donations and
+    season subscriptions are lines in it: [donations] [subscriptions]. %>
+<%
+  columns = [ "Whole theater", "A Christmas Carol", "Twelfth Night", "New Works Festival" ]
+  income = [
+    [ "Ticket sales",         [ "148,200", "71,400", "34,150", "18,900" ] ],
+    [ "Donations",            [ "61,450",  "9,800",  "5,200",  "3,350" ] ],
+    [ "Season subscriptions", [ "38,900",  "", "", "" ] ],
+    [ "Classes",              [ "12,300",  "", "", "" ] ]
+  ]
+  expenses = [
+    [ "Payroll",              [ "96,400",  "", "", "" ] ],
+    [ "Artist fees",          [ "58,700",  "24,600", "18,300", "15,800" ] ],
+    [ "Production costs",     [ "41,250",  "19,700", "12,450", "9,100" ] ],
+    [ "Rent and utilities",   [ "33,600",  "", "", "" ] ]
+  ]
+  cell = "px-4 py-2.5 text-right tabular-nums whitespace-nowrap"
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Statement of activities</span><span>Season to date · sample figures</span></figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[44rem] text-[15px] text-slate-900">
+      <thead>
+        <tr class="border-b border-slate-200 text-sm">
+          <th class="px-5 py-3 text-left font-semibold text-slate-500"></th>
+          <% columns.each_with_index do |column, index| %>
+            <th class="<%= cell %> font-bold <%= index.zero? ? "bg-pink-50 text-pink-700" : "text-slate-600" %>"><%= column %></th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% [ [ "Income", income, [ "260,850", "81,200", "39,350", "22,250" ] ], [ "Expenses", expenses, [ "229,950", "44,300", "30,750", "24,900" ] ] ].each do |label, rows, totals| %>
+          <tr><th colspan="5" class="px-5 pt-4 pb-1 text-left text-xs font-bold uppercase tracking-wide text-slate-500"><%= label %></th></tr>
+          <% rows.each do |name, figures| %>
+            <tr class="border-b border-slate-100">
+              <th class="px-5 py-2.5 text-left font-normal"><%= name %></th>
+              <% figures.each_with_index do |figure, index| %>
+                <td class="<%= cell %> <%= "bg-pink-50/60" if index.zero? %>"><%= figure.presence ? "$#{figure}" : "" %></td>
+              <% end %>
+            </tr>
+          <% end %>
+          <tr class="border-b border-slate-200 font-bold">
+            <th class="px-5 py-2.5 text-left">Total <%= label.downcase %></th>
+            <% totals.each_with_index do |total, index| %>
+              <td class="<%= cell %> <%= "bg-pink-50/60" if index.zero? %>">$<%= total %></td>
+            <% end %>
+          </tr>
+        <% end %>
+        <tr class="font-bold text-base">
+          <th class="px-5 py-3.5 text-left">What is left</th>
+          <td class="<%= cell %> bg-pink-50 text-pink-700">$30,900</td>
+          <td class="<%= cell %>">$36,900</td>
+          <td class="<%= cell %>">$8,600</td>
+          <td class="<%= cell %> text-slate-500">($2,650)</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</figure>

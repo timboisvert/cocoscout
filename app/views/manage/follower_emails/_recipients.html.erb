@@ -1,0 +1,54 @@
+<%#
+  Each reader's own line on a sent email's page (FollowerEmailReport):
+  delivered, opened, clicked, bought, bounced, unsubscribed. Searchable, and
+  downloadable for the organization's own followers only.
+  Locals: report, email. NOTE: keep ERB tags out of this comment.
+%>
+<%
+  tones = { bounced: "bg-amber-50 text-amber-700", complained: "bg-amber-50 text-amber-700", clicked: "bg-pink-50 text-pink-700",
+            opened: "bg-green-50 text-green-700", delivered: "bg-gray-100 text-gray-700", sent: "bg-gray-100 text-gray-600",
+            skipped: "bg-gray-100 text-gray-600", waiting: "bg-gray-100 text-gray-600" }
+  here = ->(extra) { manage_follower_email_path(email, { q: report.query.presence, show: (report.show unless report.show == "all") }.merge(extra).compact) }
+%>
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" id="recipients" data-recipients>
+  <%= render "shared/section_heading", title: "Who got it", intro: "One line per reader" do %>
+    <%= render "shared/button", text: "Download", variant: "secondary", size: "small", path: manage_follower_email_recipients_path(email, format: :csv, show: (report.show unless report.show == "all"), q: report.query.presence) %>
+  <% end %>
+  <%= form_with url: manage_follower_email_path(email, anchor: "recipients"), method: :get, data: { turbo_action: "replace" }, class: "flex flex-wrap items-center gap-2 px-6 py-3 border-b border-gray-100" do %>
+    <%= text_field_tag :q, report.query, placeholder: "Search by name or address", class: "#{follower_input_class} sm:max-w-xs", "aria-label": "Search readers" %>
+    <%= select_tag :show, options_for_select(FollowerEmailReport::SHOWS.map { |key, words| [ words, key ] }, report.show), class: "rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pink-500", "aria-label": "Which readers", onchange: "this.form.requestSubmit()" %>
+    <%= render "shared/button", text: "Search", variant: "secondary", size: "small", type: :submit %>
+    <span class="ml-auto text-xs text-gray-500 tabular-nums"><%= pluralize(number_with_delimiter(report.total), "reader") %></span>
+  <% end %>
+  <% if report.lines.any? %>
+    <div class="divide-y divide-gray-100">
+      <% report.lines.each do |line| %>
+        <%= link_to manage_follower_path(line.follower), class: "flex items-center gap-3 px-6 py-2.5 text-sm hover:bg-gray-50 transition-colors", data: { reader: line.state } do %>
+          <span class="min-w-0 flex-1">
+            <span class="block font-medium text-gray-900 truncate"><%= line.follower.display_name %></span>
+            <% if line.follower.name.present? %><span class="block text-xs text-gray-500 truncate"><%= line.follower.shown_email %></span><% end %>
+          </span>
+          <% if line.bought_tickets.positive? %>
+            <span class="inline-flex items-center rounded-full bg-pink-500 px-2 py-0.5 text-[11px] font-medium text-white">Bought <%= pluralize(line.bought_tickets, "ticket") %></span>
+          <% end %>
+          <% if line.unsubscribed %>
+            <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">Unsubscribed</span>
+          <% end %>
+          <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium <%= tones.fetch(line.state) %>"><%= FollowerEmailReport.state_words(line) %></span>
+        <% end %>
+      <% end %>
+    </div>
+    <% if report.pages > 1 %>
+      <div class="flex items-center justify-between px-6 py-3 border-t border-gray-100 text-sm">
+        <%= report.page > 1 ? render("shared/button", text: "Earlier", variant: "secondary", size: "xs", path: here.(page: report.page - 1, anchor: "recipients")) : tag.span("") %>
+        <span class="text-xs text-gray-500">Page <%= report.page %> of <%= report.pages %></span>
+        <%= report.page < report.pages ? render("shared/button", text: "More", variant: "secondary", size: "xs", path: here.(page: report.page + 1, anchor: "recipients")) : tag.span("") %>
+      </div>
+    <% end %>
+  <% else %>
+    <p class="px-6 py-5 text-sm text-gray-500"><%= report.query.present? || report.show != "all" ? "Nobody matches." : "Nobody yet." %></p>
+  <% end %>
+  <% if report.left_out_of_download.positive? %>
+    <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100" data-download-leaves-out>The download leaves out <%= pluralize(number_with_delimiter(report.left_out_of_download), "reader") %> who came to you through another organization's ticket sales. Their addresses stay on CocoScout.</p>
+  <% end %>
+</section>

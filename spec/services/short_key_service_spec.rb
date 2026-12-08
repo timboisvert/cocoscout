@@ -141,6 +141,44 @@ RSpec.describe ShortKeyService do
     end
   end
 
+  # cocoscout.com/m/K7M2P: a mailing list's sign-up page (Tim, 2026-12-07).
+  describe "a mailing list's key" do
+    let(:org) { create(:organization, name: "Stars & Garters") }
+    let(:list) { org.mailing_lists.create!(name: "Kids shows", kind: "group") }
+
+    it "is five characters under /m/, found in either case, and made once" do
+      expect(list.short_code).to be_nil
+      code = list.short_code!
+      expect(code).to match(/\A[A-Z0-9]{5}\z/)
+      expect(list.reload.short_code).to eq(code)
+      expect(list.short_code!).to eq(code)
+      expect(described_class.find_by_key(type: :mailing_list, key: code.downcase)).to eq(list)
+      expect(described_class.generate(type: :mailing_list)).not_to eq(code)
+    end
+
+    it "keeps the key another request wrote first" do
+      stale = MailingList.find(list.id)
+      code = list.short_code!
+      expect(stale.short_code!).to eq(code)
+      expect(stale).not_to be_changed
+    end
+
+    it "is counted and listed with the other kinds, under its organization" do
+      code = list.short_code!
+      stats = described_class.statistics
+      expect(stats[:mailing_list]).to include(used: 1, path_prefix: "/m/", model: "MailingList", column: :short_code)
+      expect(stats[:combined][:total_used]).to eq(described_class::KEY_TYPES.keys.sum { |type| stats[type][:used] })
+
+      key = described_class.all_keys(type: :mailing_list).sole
+      expect(key).to include(key: code, type: :mailing_list, path: "/m/#{code}", name: "Kids shows", status: "active",
+                             organization_id: org.id, organization_name: "Stars & Garters", production_id: nil)
+      expect(described_class.all_keys.map { |k| k[:path] }).to include("/m/#{code}")
+
+      list.update!(archived_at: Time.current)
+      expect(described_class.all_keys(type: :mailing_list).sole).to include(active: false, status: "inactive")
+    end
+  end
+
   describe ".health_check" do
     it "returns healthy status when capacity is low" do
       health = described_class.health_check

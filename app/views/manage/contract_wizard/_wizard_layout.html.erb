@@ -1,21 +1,23 @@
-<% content_for :title, "Create Contract - #{local_assigns[:step_name] || 'Setup'}" %>
+<%# A live contract is here to have an amendment signed and sent. %>
+<% amending_contract = defined?(@contract) && @contract.persisted? && !@contract.status_draft? %>
+<% content_for :title, "#{amending_contract ? 'Amend Contract' : 'Create Contract'} - #{local_assigns[:step_name] || 'Setup'}" %>
 
 <div class="w-full mb-10">
-  <%= render partial: "shared/notice", locals: { notice: notice } %>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Contracts", manage_contracts_path]
-    ],
-    text: "New Contract",
+    breadcrumbs: amending_contract ?
+      [ ["Contracts", manage_contracts_path], [@contract.production_name.presence || @contract.contractor_name, manage_contract_path(@contract)] ] :
+      [ ["Contracts", manage_contracts_path] ],
+    text: amending_contract ? "Amendment" : "New Contract",
     links: []
   } %>
 
   <%
-    # Settlement-first flow. Schedule merges bookings + preview (internal steps 2 &
-    # 3 both read as "Schedule"); Financials comes before everything downstream;
-    # Ticketing only appears once we're the ones selling; e-sign contracts skip the
-    # Documents (upload) step since they generate their PDF.
+    # The schedule, then Tickets (where people get tickets for these nights:
+    # every contract passes through it, and its answer decides which deals
+    # Financials offers), then the money. E-sign contracts skip the Documents
+    # (upload) step since they generate their PDF.
     persisted = defined?(@contract) && @contract.persisted?
     esign = persisted && @contract.signing_mode_esign?
     # The data-collection steps, in order.
@@ -25,15 +27,25 @@
       # Who's on the contract (its own step, after About: Tim, 2026-10-16); 12 is its own number, placed here.
       { num: 12, name: "People", path: persisted ? manage_people_contract_wizard_path(@contract) : nil },
       { num: 2, name: "Schedule", path: persisted ? manage_bookings_contract_wizard_path(@contract) : nil },
+      { num: 3, name: "Tickets", path: persisted ? manage_tickets_contract_wizard_path(@contract) : nil },
       { num: 4, name: "Financials", path: persisted ? manage_payments_contract_wizard_path(@contract) : nil }
     ]
-    data_steps << { num: 5, name: "Ticketing", path: manage_ticketing_contract_wizard_path(@contract) } if persisted && @contract.org_sells_tickets?
     data_steps << { num: 6, name: "Services", path: persisted ? manage_tech_contract_wizard_path(@contract) : nil }
     data_steps << { num: 7, name: "Documents", path: persisted ? manage_documents_contract_wizard_path(@contract) : nil } unless esign
     data_steps << { num: 8, name: esign ? "Review" : "Review", path: persisted ? manage_review_contract_wizard_path(@contract) : nil }
 
     # 9, 10 and 11 only: People is step 12, and it belongs to the data phase.
-    if esign && [ 9, 10, 11 ].include?(@step)
+    if amending_contract
+      # An amendment's changes were made on its own pages, so there's no
+      # "Set up" to go back to here: those steps hold the contract as it
+      # was first written.
+      wizard_steps = [
+        { name: "Prepare", path: manage_prepare_contract_wizard_path(@contract) },
+        { name: "Sign", path: manage_sign_contract_wizard_path(@contract) },
+        { name: "Send", path: manage_send_contract_wizard_path(@contract) }
+      ]
+      current_index = { 9 => 0, 10 => 1, 11 => 2 }[@step] || 0
+    elsif esign && [ 9, 10, 11 ].include?(@step)
       # Document phase (Prepare/Sign/Send): the whole data journey compresses into a
       # single clickable "Set up" group, followed by the three document steps.
       wizard_steps = [
@@ -44,8 +56,8 @@
       ]
       current_index = { 9 => 1, 10 => 2, 11 => 3 }[@step] || 0
     else
-      # Data phase: the collection steps, expanded. (Normalize schedule-preview 3→2.)
-      current_step = @step == 3 ? 2 : @step
+      # Data phase: the collection steps, expanded.
+      current_step = @step
       wizard_steps = data_steps
       current_index = wizard_steps.index { |s| s[:num] == current_step } || 0
     end

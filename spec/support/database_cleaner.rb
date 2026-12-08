@@ -29,6 +29,9 @@ def seed_content_templates
   templates = [
     { key: "auth_welcome", name: "Welcome Email", subject: "Welcome to CocoScout", body: "Hello {{ recipient_name }}", category: "authentication", channel: "email" },
     { key: "auth_password_reset", name: "Password Reset", subject: "Reset", body: "Reset: {{ reset_url }}", category: "authentication", channel: "email" },
+    { key: "auth_sign_in_code", name: "Sign-in code", subject: "{{code}} is your CocoScout code", body: "Code: {{code}} for {{lifetime}}", category: "auth", channel: "email" },
+    { key: "auth_method_connected", name: "Apple or Google connected", subject: "{{provider}} now signs you in to CocoScout", push_body: "{{provider}} now signs you in to CocoScout.", body: "<p>Hi {{first_name}}, {{provider}} ({{provider_email}}) is connected. {{password_line}} <a href=\"{{account_url}}\">Account</a></p>", category: "auth", channel: "both" },
+    { key: "auth_passkey_added", name: "Passkey added", subject: "A passkey now signs you in to CocoScout", push_body: "A passkey now signs you in to CocoScout.", body: "<p>Hi {{first_name}}, a passkey ({{passkey_name}}) was added. <a href=\"{{account_url}}\">Account</a></p>", category: "auth", channel: "both" },
     { key: "person_invitation", name: "Person Invitation", subject: "You've been invited to join {{organization_name}} on CocoScout", body: "<p>{{organization_name}} is using CocoScout. <a href=\"{{setup_url}}\">Set Up Your Account</a></p>", category: "invitations", channel: "email" },
     { key: "contract_person_added", name: "Added to a Contract", subject: "{{organization_name}} added you to a contract", body: "<p>{{organization_name}} has set you up on a contract in CocoScout. <a href=\"{{contracts_url}}\">View your contracts</a>.</p>", category: "invitations", channel: "message" },
     { key: "group_invitation", name: "Group Invitation", subject: "Group Invite", body: "Join group", category: "invitations", channel: "email" },
@@ -134,12 +137,25 @@ def seed_content_templates
       body: "<p>The debit for {{total}} to {{people_count}} was declined.</p><p><a href=\"{{payout_run_url}}\">View</a></p>",
       category: "payments", channel: "both" },
     # The payout run's lifecycle notices to the organization's chosen people
-    # (db/migrate/20261027100100_add_payout_run_lifecycle_templates.rb).
+    # (spec/fixtures/migrations/20261027100100_add_payout_run_lifecycle_templates.rb).
     { key: "payout_run_submitted", name: "Payout Run Submitted",
       subject: "Payout run submitted{{#funded}} and funded{{/funded}} — {{total}} to {{people_count}}",
       body: "<p>Hi {{recipient_name}},</p><p>A {{run_kind}} run was submitted{{#funded}} and funded{{/funded}}: {{total}} to {{people_count}}.</p>" \
             "{{payee_lines}}<p>Expected {{expected_window}}</p><p><a href=\"{{payout_run_url}}\">View the payout run</a></p>",
       category: "payments", channel: "both" },
+    { key: "payout_run_submitted_from_balance", name: "Payout Run Submitted, Paid From Balance",
+      subject: "Payout run submitted: {{paid_count}} paid from your balance",
+      body: "<p>{{paid_count}} ({{paid_total}}) paid now.{{#waiting_on_balance}} {{waiting_count}} wait until {{bank_date}}.{{/waiting_on_balance}}" \
+            "{{#waiting_on_bank}} {{waiting_count}} wait on the bank.{{/waiting_on_bank}}</p><p><a href=\"{{payout_run_url}}\">View</a></p>",
+      category: "payments", channel: "both" },
+    { key: "payout_rest_funding_failed", name: "Payout Rest Funding Failed",
+      subject: "The bank debit for the rest of your payout run didn't go through",
+      body: "<p>{{paid_count}} stay paid; {{waiting_count}} ({{waiting_total}}) wait.</p><p><a href=\"{{payout_run_url}}\">View</a></p>",
+      category: "payments", channel: "both" },
+    { key: "payout_run_more_paid", name: "Payout Run, More Paid From Balance",
+      subject: "{{paid_count}} paid from your CocoScout balance",
+      body: "<p>Paid {{paid_names}} ({{paid_total}}).</p><p>{{next_words}}</p><p><a href=\"{{payout_run_url}}\">View</a></p>",
+      category: "payments", channel: "message" },
     { key: "payout_run_funded", name: "Payout Run Funded",
       subject: "Your {{total}} payout run is funded — payments are going out",
       body: "<p>Expected {{expected_window}}</p><p><a href=\"{{payout_run_url}}\">View</a></p>",
@@ -169,8 +185,8 @@ def seed_content_templates
     { key: "shift_vacancy_filled", name: "Shift covered", subject: "{{covering_subject}}", push_body: "{{covering_subject}}",
       body: "<p>{{covering_words}}</p><p><a href=\"{{link_url}}\">{{link_text}}</a></p>",
       category: "staffing", channel: "both" },
-    { key: "shift_vacancy_covered_invitee", name: "Shift covered (others asked)", subject: "The {{role_name}} shift on {{shift_date}} has been covered", push_body: "The {{role_name}} shift on {{shift_date}} has been covered",
-      body: "<p>Hi {{recipient_name}}, the <strong>{{role_name}}</strong> shift on <strong>{{shift_time}}</strong> that {{organization_name}} asked you about has been covered and is no longer available.</p><p>There's nothing you need to do.</p>",
+    { key: "shift_vacancy_covered_invitee", name: "Shift covered (others invited)", subject: "The {{role_name}} shift on {{shift_date}} has been covered", push_body: "The {{role_name}} shift on {{shift_date}} has been covered",
+      body: "<p>Hi {{recipient_name}}, the <strong>{{role_name}}</strong> shift on <strong>{{shift_time}}</strong> that {{organization_name}} invited you to cover has been covered and is no longer available.</p><p>There's nothing you need to do.</p>",
       category: "staffing", channel: "message" },
     { key: "shift_claim_confirmed", name: "Cover shift claimed (staff)", subject: "You've got the {{role_label}} shift on {{shift_day}}",
       push_body: "You've got the {{role_label}} shift, {{shift_date_short}}: {{shift_hours}}",
@@ -239,10 +255,15 @@ def seed_content_templates
   ContractPeopleTemplates.ensure!(overwrite: true)
   TapToPayTemplates.ensure!(overwrite: true)
   FollowerTemplates.ensure!(overwrite: true)
+  ScoutingReportTemplates.ensure!(overwrite: true)
   InvoiceTemplates.ensure!(overwrite: true)
   BooksTemplates.ensure!(overwrite: true)
   SuperadminTemplates.ensure!(overwrite: true)
   ContractDateRequestTemplates.ensure!(overwrite: true)
+  WebsiteFormTemplates.ensure!(overwrite: true)
   ContractConnectionTemplates.ensure!(overwrite: true)
   CompRequestTemplates.ensure!(overwrite: true)
+  VacancyTemplates.ensure!(overwrite: true)
+  DateChangeTemplates.ensure!(overwrite: true)
+  SalesTaxTemplates.ensure!(overwrite: true)
 end

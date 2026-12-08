@@ -1,287 +1,387 @@
 <% content_for :title, "Sales tax" %>
 <%
-  r = @report
   org = Current.organization
-  select_class = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
-  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
-  money = ->(cents) { number_to_currency(cents / 100.0) }
-  period_label = @period[:label]
-  report_params = { period: @period[:key], basis: r.basis, kind: r.kind }
+  money = ->(cents) { cents.negative? ? "−#{number_to_currency(-cents / 100.0)}" : number_to_currency(cents / 100.0) }
+  page_params = { year: (@year == Date.current.year ? nil : @year), basis: (@basis == "sale" ? nil : @basis) }.compact
   settings_link = manage_ticketing_settings_section_path(section: "tax")
   set_aside_on = SalesTaxSetAside.on?(org)
-  # Paid status for a row: a remittance for exactly this period (which can be
-  # undone here), or one covering a longer period that includes it.
-  paid_for = lambda do |row|
-    matching = @remittances.select { |rem| rem.tax_name == row.name && rem.rate_bps == row.rate_bps }
-    matching.find { |rem| rem.exact?(@period[:from], @period[:to], basis: r.basis) } ||
-      matching.find { |rem| rem.covers?(@period[:from], @period[:to], basis: r.basis) }
+  # The register's sales tax can join a named tax's return while no schedule
+  # has it yet.
+  register_tax = @taxes.find(&:register_only?)
+  register_offered = register_tax.present? && !register_tax.scheduled?
+  modal_ids = @taxes.each_with_index.to_h { |tax, index| [ tax.name, "tax-schedule-#{index}" ] }
+  unpaid_cents = @unpaid.sum(&:to_pay_cents)
+  unpaid_parts = [
+    [ @unpaid.sum { |r| r.lines.select(&:tax?).sum(&:to_pay_cents) }, "on what CocoScout sold" ],
+    [ @unpaid.sum { |r| r.lines.select { |l| l.kind == :register }.sum(&:to_pay_cents) }, "at your register" ],
+    [ @unpaid.sum { |r| r.lines.select { |l| l.kind == :outside }.sum(&:to_pay_cents) }, "on tickets other sites sold" ]
+  ].reject { |cents, _| cents.zero? }.map { |cents, words| "#{money.call(cents)} #{words}" }
+  # A month's paid status for one rate of a tax with no schedule: a payment
+  # for exactly that month (which can be undone here), or one covering a
+  # longer period that includes it.
+  paid_for = lambda do |tax_name, rate_bps, from, to|
+    matching = @remittances.select { |rem| rem.tax_name == tax_name && rem.rate_bps == rate_bps }
+    matching.find { |rem| rem.exact?(from, to, basis: @basis) } || matching.find { |rem| rem.covers?(from, to, basis: @basis) }
   end
   modals = []
+  links = [ { text: "Download CSV", color: "white", path: manage_ticket_taxes_path(format: :csv, year: @year, **page_params.slice(:basis)), data: { turbo: false } } ]
 %>
 
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ],
-    text: "Sales tax",
-    links: [ { text: "Download CSV", path: manage_ticket_taxes_path(format: :csv, **report_params), data: { turbo: false } } ]
-  } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: sales_tax_breadcrumbs, text: "Sales tax", links: links } %>
 
-  <div class="max-w-4xl space-y-6">
-    <%# What's set aside for the government right now. %>
-    <% if set_aside_on %>
-      <div class="rounded-xl border px-5 py-4 <%= @set_aside_cents.positive? ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200' %>">
-        <div class="text-sm text-gray-600">Set aside for sales tax</div>
-        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= money.call(@set_aside_cents) %></div>
+  <div class="space-y-6">
+    <p class="text-sm text-gray-600 max-w-3xl">CocoScout collects the tax and keeps it with your money. Your organization files each return and pays the government. This page shows which returns are due, walks you through each one, and keeps the record once it is paid.</p>
+
+    <%# ---- Where things stand ---- %>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="rounded-xl border px-4 sm:px-5 py-4 <%= @to_file.any? ? 'bg-pink-50 border-pink-200' : 'bg-white border-gray-200' %>">
+        <div class="text-sm font-medium <%= @to_file.any? ? 'text-pink-800' : 'text-gray-600' %>">To file now</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5"><%= pluralize(@to_file.size, "return") %></div>
         <p class="text-xs text-gray-600 mt-1">
-          Kept in your CocoScout balance, out of reach of payout runs and withdrawals, until you mark its period paid below.
-          Tax on a show's tickets joins once the show has happened; before that the whole sale is held for the show.
-          Set aside since <%= org.sales_tax_set_aside_since.strftime("%B %-d, %Y") %>.
-        </p>
-        <% if @set_aside_months.any? %>
-          <ul class="mt-2 text-sm text-gray-700 flex flex-wrap gap-x-4 gap-y-1">
-            <% @set_aside_months.each do |month, cents| %>
-              <li><%= month.strftime("%B %Y") %>: <span class="tabular-nums font-medium text-gray-900"><%= money.call(cents) %></span></li>
-            <% end %>
-          </ul>
-        <% end %>
-        <p class="text-xs text-gray-500 mt-2"><%= link_to "Change this in Ticketing settings", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %></p>
-      </div>
-    <% else %>
-      <div class="rounded-xl border border-gray-200 bg-white px-5 py-4">
-        <div class="text-sm font-medium text-gray-900">Sales tax isn't set aside</div>
-        <p class="text-sm text-gray-600 mt-1">The tax you collect is spendable like the rest of your balance, so keep enough back to pay it. To have CocoScout hold it apart, turn on "Keep sales tax set aside" in <%= link_to "Ticketing settings", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
-      </div>
-    <% end %>
-
-    <%= form_with url: manage_ticket_taxes_path, method: :get, class: "flex flex-wrap items-end gap-3", data: { controller: "auto-submit" } do %>
-      <div>
-        <label for="period" class="block text-sm font-medium text-gray-700 mb-1.5">Period</label>
-        <%= select_tag :period, options_for_select(@periods.map { |p| [ p[:label], p[:key] ] }, @period[:key]),
-              class: select_class, data: { action: "change->auto-submit#submit" } %>
-      </div>
-      <div>
-        <label for="kind" class="block text-sm font-medium text-gray-700 mb-1.5">Money</label>
-        <%= select_tag :kind, options_for_select([ [ "Tickets and courses", "all" ], [ "Tickets", "tickets" ], [ "Courses", "courses" ] ], r.kind),
-              class: select_class, data: { action: "change->auto-submit#submit" } %>
-      </div>
-      <div>
-        <label for="basis" class="block text-sm font-medium text-gray-700 mb-1.5">Count each sale by</label>
-        <%= select_tag :basis, options_for_select([ [ "The day it sold", "sale" ], [ "The day of the show or course", "event" ] ], r.basis),
-              class: select_class, data: { action: "change->auto-submit#submit" } %>
-      </div>
-    <% end %>
-
-    <%
-      entries = r.rows.each_with_index.map do |row, index|
-        paid = paid_for.call(row)
-        if paid&.exact?(@period[:from], @period[:to], basis: r.basis)
-          modal_id = "tax-paid-undo-#{paid.id}"
-          modals << [ :undo, modal_id, row, paid ]
-          [ row, :paid, paid, modal_id ]
-        elsif paid
-          [ row, :covered, paid, nil ]
-        else
-          modal_id = "tax-paid-#{index}"
-          modals << [ :pay, modal_id, row, nil ]
-          [ row, :unpaid, nil, modal_id ]
-        end
-      end
-    %>
-    <% unpaid_cents = entries.select { |_, state| state == :unpaid }.sum { |row, *| row.net_cents } %>
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-semibold text-gray-900">
-          <% if entries.any? && entries.none? { |_, state| state == :unpaid } %>
-            <%= period_label %>: <%= money.call(r.total_net_cents) %> collected, marked paid
+          <% if (first = @to_file.first) %>
+            <%= first.period_label %>, <%= money.call(first.to_pay_cents) %><%= first.due_on ? ", #{first.late? ? 'was due' : 'due'} #{first.due_on.strftime('%B %-d')}" : "" %><%= ", and #{@to_file.size - 1} more" if @to_file.size > 1 %>
           <% else %>
-            <%= period_label %>: <%= money.call(unpaid_cents) %> to pay
+            Nothing is waiting to be filed.
           <% end %>
-        </h2>
-        <p class="text-sm text-gray-600 mt-1">Tax CocoScout collected on your <%= { "tickets" => "tickets and products", "courses" => "course registrations" }.fetch(r.kind, "tickets, products, and course registrations") %>. Your organization sends it to the government. When you have, mark it paid.</p>
+        </p>
       </div>
-      <% if entries.any? %>
-        <%# Phones: one card per tax, the amount to pay and its status. %>
-        <ul class="sm:hidden divide-y divide-gray-100">
-          <% entries.each do |row, state, paid, modal_id| %>
-            <li class="px-4 py-4">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <div class="text-sm font-medium text-gray-900"><%= row.name %> <span class="font-normal text-gray-500"><%= row.rate_label %></span></div>
-                  <div class="text-xs text-gray-600 mt-1">Taxable <%= money.call(row.taxable_cents) %> of <%= money.call(row.gross_cents) %> · collected <%= money.call(row.collected_cents) %><%= " · refunded #{money.call(-row.refunded_cents)}" if row.refunded_cents.nonzero? %></div>
-                </div>
-                <div class="text-right">
-                  <div class="text-xs text-gray-500">To pay</div>
-                  <div class="text-base font-semibold tabular-nums text-gray-900"><%= money.call(row.net_cents) %></div>
-                </div>
+      <div class="rounded-xl border border-gray-200 bg-white px-4 sm:px-5 py-4">
+        <div class="text-sm font-medium text-gray-600">Collected in <%= @year %>, not paid yet</div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= money.call(unpaid_cents) %></div>
+        <p class="text-xs text-gray-600 mt-1"><%= unpaid_parts.any? ? unpaid_parts.to_sentence : "Nothing is owed for #{@year}." %></p>
+      </div>
+      <div class="rounded-xl border px-4 sm:px-5 py-4 <%= set_aside_on && @set_aside_cents.positive? ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200' %>">
+        <% if set_aside_on %>
+          <div class="text-sm font-medium <%= @set_aside_cents.positive? ? 'text-amber-800' : 'text-gray-600' %>">Set aside today</div>
+          <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= money.call(@set_aside_cents) %></div>
+          <p class="text-xs text-gray-600 mt-1">Held in your CocoScout balance, out of reach of payout runs and withdrawals, until a return is marked paid. <%= link_to "Change this", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %></p>
+        <% else %>
+          <div class="text-sm font-medium text-gray-600">Sales tax isn't set aside</div>
+          <p class="text-xs text-gray-600 mt-1">The tax you collect is spendable like the rest of your balance, so keep enough back to pay it. To have CocoScout hold it apart, turn on "Keep sales tax set aside" in <%= link_to "Sales tax settings", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
+        <% end %>
+      </div>
+      <div class="rounded-xl border px-4 sm:px-5 py-4 <%= @paid_in_year_cents.positive? ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200' %>">
+        <div class="text-sm font-medium <%= @paid_in_year_cents.positive? ? 'text-green-800' : 'text-gray-600' %>">Paid to the government in <%= @year %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= money.call(@paid_in_year_cents) %></div>
+        <p class="text-xs text-gray-600 mt-1"><%= @paid_in_year_cents.positive? ? "What you recorded as paid in #{@year}." : "No return is marked paid in #{@year} yet." %></p>
+      </div>
+    </div>
+
+    <%# ---- Returns to file, in the order they are due ---- %>
+    <section>
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2">
+        <h2 class="text-lg font-semibold text-gray-900">Returns to file</h2>
+        <p class="text-sm text-gray-600"><%= @taxes.any?(&:scheduled?) ? "In the order they are due, from the schedule you entered. Each one opens a walk-through." : "A return gets a due date and a walk-through once you enter where its tax is paid." %></p>
+      </div>
+      <% listed = @to_file + @upcoming %>
+      <% if listed.any? %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-100">
+          <% listed.each do |r| %>
+            <% reminder_on = r.schedule&.reminder? && r.due_on ? [ r.due_on - r.schedule.reminder_days_before, r.period_end + 1 ].max : nil %>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 sm:px-5 py-4" data-sales-tax-return="<%= r.period_key %>">
+              <div class="w-16 flex-shrink-0 text-center rounded-lg border py-2 <%= r.late? ? 'bg-amber-50 border-amber-200' : (r.upcoming? || r.due_on.nil? ? 'bg-gray-50 border-gray-200' : 'bg-pink-50 border-pink-200') %>">
+                <% if r.due_on %>
+                  <div class="text-[11px] font-bold uppercase tracking-wide <%= r.late? ? 'text-amber-800' : (r.upcoming? ? 'text-gray-600' : 'text-pink-800') %>"><%= r.due_on.strftime("%b") %></div>
+                  <div class="text-xl font-bold leading-tight text-gray-900"><%= r.due_on.day %></div>
+                <% else %>
+                  <div class="text-[11px] font-bold uppercase tracking-wide text-gray-600 py-1.5">No date</div>
+                <% end %>
               </div>
-              <div class="mt-3"><%= render "manage/ticket_taxes/paid_status", state: state, paid: paid, modal_id: modal_id %></div>
+              <div class="flex-1 min-w-[14rem]">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[15px] font-semibold text-gray-900"><%= r.tax_name %>, <%= r.period_label %></span>
+                  <%= render "manage/ticket_taxes/return_pill", the_return: r %>
+                </div>
+                <p class="text-sm text-gray-600 mt-1">
+                  <% if r.schedule %>
+                    Paid to <%= r.agency_name %>. On <%= money.call(r.sales_cents) %> of sales<%= r.upcoming? ? ", so far" : "" %>.
+                    <% if r.upcoming? && reminder_on && reminder_on <= r.due_on %>A notification goes to your managers on <%= reminder_on.strftime("%B %-d") %>.<% end %>
+                  <% else %>
+                    On <%= money.call(r.sales_cents) %> of sales<%= r.upcoming? ? ", so far" : "" %>. Enter where this tax is paid to get its due date, a reminder, and a walk-through.
+                  <% end %>
+                </p>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-gray-500"><%= r.upcoming? ? "To pay, so far" : "To pay" %></div>
+                <div class="text-lg font-bold tabular-nums text-gray-900"><%= money.call(r.to_pay_cents) %></div>
+              </div>
+              <div class="max-sm:basis-full">
+                <% if r.schedule.nil? %>
+                  <%= render "shared/button", text: "Enter where it is paid", variant: "primary", size: "medium", type: :button, classes: "max-sm:w-full",
+                        data: { controller: "modal", action: "click->modal#open", modal_id: modal_ids[r.tax_name] } %>
+                <% elsif r.upcoming? %>
+                  <%= render "shared/button", text: "File and pay", variant: "secondary", size: "medium", type: :button, disabled: true, classes: "max-sm:w-full" %>
+                <% else %>
+                  <%= render "shared/button", text: "File and pay", variant: "primary", size: "medium", classes: "max-sm:w-full",
+                        path: manage_ticket_tax_return_path(period: r.period_key, tax: r.tax_name) %>
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <%= render "shared/empty_state", icon: "check", title: "Nothing to file right now",
+              body: (@taxes.any? ? "A return appears here once a period with taxed sales ends." : "A return appears here once you collect a sales tax. Set one up in Sales tax settings."),
+              actions: (@taxes.any? ? [] : [ { text: "Sales tax settings", path: settings_link } ]) %>
+      <% end %>
+    </section>
+
+    <%# ---- Your taxes: where each is paid, entered once ---- %>
+    <% if @taxes.any? %>
+      <section>
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2">
+          <h2 class="text-lg font-semibold text-gray-900">Your taxes</h2>
+          <p class="text-sm text-gray-600">You enter each tax once: who it is paid to, how often, and when it is due. Everything above comes from that.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <% @taxes.each do |tax| %>
+            <% schedule = tax.schedule %>
+            <div class="rounded-xl border px-5 py-4 <%= schedule ? 'bg-white border-gray-200' : 'bg-amber-50 border-amber-200' %>" data-sales-tax-card="<%= tax.name %>">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-[15px] font-semibold text-gray-900"><%= tax.title %></h3>
+                <% if schedule %>
+                  <div class="flex items-center gap-1">
+                    <% remove_id = "#{modal_ids[tax.name]}-remove" %>
+                    <%= render "shared/button", text: "Remove", variant: "ghost", size: "small", type: :button,
+                          data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
+                    <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button,
+                          data: { controller: "modal", action: "click->modal#open", modal_id: modal_ids[tax.name] } %>
+                    <% modals << [ :remove, remove_id, schedule ] %>
+                  </div>
+                <% end %>
+              </div>
+              <% if schedule %>
+                <dl class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 text-sm">
+                  <div><dt class="text-xs text-gray-500">Collected on</dt><dd class="text-gray-900 mt-0.5"><%= tax.collected_on.any? ? tax.collected_on.to_sentence.upcase_first : "Nothing yet" %></dd></div>
+                  <div><dt class="text-xs text-gray-500">Paid to</dt><dd class="text-gray-900 mt-0.5"><%= schedule.agency_name %></dd></div>
+                  <div class="min-w-0"><dt class="text-xs text-gray-500">Where you file</dt><dd class="text-gray-900 mt-0.5 truncate"><% if schedule.filing_url.present? %><%= link_to schedule.filing_url, schedule.filing_url, target: "_blank", rel: "noopener noreferrer", class: "text-pink-600 hover:text-pink-700 underline" %><% else %>Not entered<% end %></dd></div>
+                  <div><dt class="text-xs text-gray-500">Your account number</dt><dd class="text-gray-900 mt-0.5"><%= schedule.account_number.presence || "Not entered" %></dd></div>
+                  <div><dt class="text-xs text-gray-500">How often</dt><dd class="text-gray-900 mt-0.5"><%= schedule.frequency_label %></dd></div>
+                  <div><dt class="text-xs text-gray-500">Due</dt><dd class="text-gray-900 mt-0.5"><%= schedule.due_words %></dd></div>
+                  <div><dt class="text-xs text-gray-500">Reminder</dt><dd class="text-gray-900 mt-0.5"><%= schedule.reminder? ? "A notification #{pluralize(schedule.reminder_days_before, 'day')} before, and on the due day" : "Off" %></dd></div>
+                  <% unless tax.register_only? %>
+                    <div><dt class="text-xs text-gray-500">Counts each sale by</dt><dd class="text-gray-900 mt-0.5"><%= schedule.basis == "event" ? "The day of the show or class" : "The day it sold" %></dd></div>
+                  <% end %>
+                </dl>
+              <% else %>
+                <p class="mt-2 text-sm text-gray-700">
+                  <% if tax.collected_on.any? %>Collected on <%= tax.collected_on.to_sentence %>. <% end %>CocoScout doesn't know who this tax is paid to or when. Enter that once to get each return's due date, a reminder, and a walk-through.<% unless tax.register_only? %> Until then, mark each month paid in the table below.<% end %>
+                </p>
+                <div class="mt-3">
+                  <%= render "shared/button", text: "Enter where it is paid", variant: "primary", size: "medium", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: modal_ids[tax.name] } %>
+                </div>
+              <% end %>
+            </div>
+            <% modals << [ :schedule, modal_ids[tax.name], tax ] %>
+          <% end %>
+        </div>
+        <p class="mt-3 text-sm text-gray-600">To collect a different tax, or change a rate, go to <%= link_to "Sales tax settings", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %>. CocoScout doesn't decide which taxes apply to you.</p>
+      </section>
+    <% end %>
+
+    <%# ---- The year, month by month ---- %>
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900"><%= @year %>, month by month</h2>
+        <p class="text-sm text-gray-600 mt-1">The numbers a return requests: sales, exempt sales, taxable sales, and the tax collected.</p>
+        <div class="mt-3">
+          <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
+            { partial: "shared/filters/dropdown_filter", locals: { label: "Year", name: "year", selected: @year.to_s, options: @years.map { |y| { value: y, text: y.to_s } }, extra_url_params: page_params.except(:year) } },
+            { label: "Count each sale by", filters: [
+              { text: "The day it sold", path: manage_ticket_taxes_path(**page_params.except(:basis)), active: @basis == "sale" },
+              { text: "The day of the show or class", path: manage_ticket_taxes_path(**page_params.merge(basis: "event")), active: @basis == "event" }
+            ] }
+          ] %>
+        </div>
+      </div>
+
+      <% if @months.any? %>
+        <%# What each row's Return cell says: the return it is part of (a tax with a
+            schedule), or Mark paid for the month (a tax without one). %>
+        <%
+          month_rows = @months.map do |first, taxes|
+            last = first.end_of_month
+            entries = taxes.flat_map do |tax, lines, the_return|
+              lines.each_with_index.map do |line, index|
+                status = if tax.scheduled?
+                  index.zero? ? [ :return, the_return, lines.size ] : [ :spanned ]
+                elsif line.tax?
+                  paid = paid_for.call(tax.name, line.rate_bps, first, last)
+                  if paid&.exact?(first, last, basis: @basis)
+                    modal_id = "tax-paid-undo-#{paid.id}-#{first.strftime('%Y%m')}"
+                    modals << [ :undo, modal_id, tax.name, paid ]
+                    [ :paid, paid, modal_id ]
+                  elsif paid
+                    [ :covered, paid, nil ]
+                  else
+                    modal_id = "tax-paid-#{first.strftime('%Y%m')}-#{modals.size}"
+                    modals << [ :pay, modal_id, tax, line, first, last ]
+                    [ :unpaid, nil, modal_id ]
+                  end
+                else
+                  [ :none ]
+                end
+                [ tax, line, status ]
+              end
+            end
+            [ first, entries ]
+          end
+        %>
+
+        <%# Phones: one card per month. %>
+        <ul class="sm:hidden divide-y divide-gray-100">
+          <% month_rows.each do |first, entries| %>
+            <li class="px-4 py-4">
+              <div class="flex items-baseline justify-between gap-3">
+                <div class="text-[15px] font-semibold text-gray-900"><%= first.strftime("%B") %><% if first == Date.current.beginning_of_month %> <span class="text-xs font-normal text-gray-500">so far</span><% end %></div>
+                <div class="text-base font-semibold tabular-nums text-gray-900"><%= money.call(entries.sum { |_, line, _| line.to_pay_cents }) %></div>
+              </div>
+              <% entries.each do |tax, line, status| %>
+                <div class="mt-3">
+                  <div class="text-sm font-medium text-gray-900"><%= line.label %><% if line.note %> <span class="font-normal text-gray-500">· <%= line.note %></span><% end %></div>
+                  <div class="text-xs text-gray-600 mt-1">Sales <%= money.call(line.sales_cents) %> · exempt <%= money.call(line.exempt_cents) %> · collected <%= money.call(line.collected_cents) %><%= " · refunded #{money.call(-line.refunded_cents)}" if line.refunded_cents.nonzero? %> · to pay <%= money.call(line.to_pay_cents) %></div>
+                  <% case status.first %>
+                  <% when :return %>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                      <%= render "manage/ticket_taxes/return_pill", the_return: status[1] %>
+                      <% unless status[1].upcoming? %>
+                        <%= link_to (status[1].paid? ? "See the return" : "File and pay"), manage_ticket_tax_return_path(period: status[1].period_key, tax: tax.name), class: "text-sm text-pink-600 hover:text-pink-700 underline" %>
+                      <% end %>
+                    </div>
+                  <% when :paid, :covered, :unpaid %>
+                    <div class="mt-2"><%= render "manage/ticket_taxes/paid_status", state: status[0], paid: status[1], modal_id: status[2] %></div>
+                  <% end %>
+                </div>
+              <% end %>
             </li>
           <% end %>
         </ul>
+
         <div class="hidden sm:block overflow-x-auto">
           <table class="min-w-full text-sm">
             <thead class="bg-gray-50 text-xs text-gray-500">
               <tr>
-                <th class="px-6 py-2 text-left font-medium">Tax</th>
-                <th class="px-3 py-2 text-right font-medium">Gross receipts</th>
-                <th class="px-3 py-2 text-right font-medium">Exempt</th>
-                <th class="px-3 py-2 text-right font-medium">Taxable</th>
-                <th class="px-3 py-2 text-right font-medium">Collected</th>
-                <th class="px-3 py-2 text-right font-medium">Refunded</th>
-                <th class="px-3 py-2 text-right font-medium">To pay</th>
-                <th class="px-6 py-2 text-right font-medium">Paid</th>
+                <th scope="col" class="px-6 py-2 text-left font-medium">Month</th>
+                <th scope="col" class="px-3 py-2 text-left font-medium">Tax</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Sales</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Exempt</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Taxable</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Tax collected</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">Refunded</th>
+                <th scope="col" class="px-3 py-2 text-right font-medium">To pay</th>
+                <th scope="col" class="px-6 py-2 text-right font-medium">Return</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
-              <% entries.each do |row, state, paid, modal_id| %>
-                <tr>
-                  <td class="px-6 py-3 text-gray-900"><%= row.name %> <span class="text-gray-500"><%= row.rate_label %></span></td>
-                  <td class="px-3 py-3 text-right tabular-nums"><%= money.call(row.gross_cents) %></td>
-                  <td class="px-3 py-3 text-right tabular-nums"><%= money.call(row.exempt_cents) %></td>
-                  <td class="px-3 py-3 text-right tabular-nums"><%= money.call(row.taxable_cents) %></td>
-                  <td class="px-3 py-3 text-right tabular-nums"><%= money.call(row.collected_cents) %></td>
-                  <td class="px-3 py-3 text-right tabular-nums"><%= money.call(row.refunded_cents) %></td>
-                  <td class="px-3 py-3 text-right tabular-nums font-semibold text-gray-900"><%= money.call(row.net_cents) %></td>
-                  <td class="px-6 py-3 text-right whitespace-nowrap"><%= render "manage/ticket_taxes/paid_status", state: state, paid: paid, modal_id: modal_id %></td>
-                </tr>
+              <% month_rows.each do |first, entries| %>
+                <% entries.each_with_index do |(tax, line, status), index| %>
+                  <tr>
+                    <% if index.zero? %>
+                      <th scope="row" rowspan="<%= entries.size %>" class="px-6 py-3 text-left align-top font-semibold text-gray-900">
+                        <%= first.strftime("%B") %>
+                        <% if first == Date.current.beginning_of_month %><span class="block text-xs font-normal text-gray-500 mt-0.5">So far</span><% end %>
+                      </th>
+                    <% end %>
+                    <td class="px-3 py-3 text-gray-900"><%= line.label %><% if line.note %><span class="block text-xs text-gray-500 mt-0.5"><%= line.note %></span><% end %></td>
+                    <td class="px-3 py-3 text-right tabular-nums"><%= money.call(line.sales_cents) %></td>
+                    <td class="px-3 py-3 text-right tabular-nums"><%= money.call(line.exempt_cents) %></td>
+                    <td class="px-3 py-3 text-right tabular-nums"><%= money.call(line.taxable_cents) %></td>
+                    <td class="px-3 py-3 text-right tabular-nums"><%= money.call(line.collected_cents) %></td>
+                    <td class="px-3 py-3 text-right tabular-nums"><%= money.call(line.refunded_cents) %></td>
+                    <td class="px-3 py-3 text-right tabular-nums font-semibold text-gray-900"><%= money.call(line.to_pay_cents) %></td>
+                    <% case status.first %>
+                    <% when :return %>
+                      <td rowspan="<%= status[2] %>" class="px-6 py-3 text-right align-top whitespace-nowrap">
+                        <%= render "manage/ticket_taxes/return_pill", the_return: status[1] %>
+                        <% unless status[1].upcoming? %>
+                          <div class="mt-1.5"><%= link_to (status[1].paid? ? "See the return" : "File and pay"), manage_ticket_tax_return_path(period: status[1].period_key, tax: tax.name), class: "text-sm text-pink-600 hover:text-pink-700 underline" %></div>
+                        <% end %>
+                        <% unless status[1].period.frequency == "monthly" %><div class="text-xs text-gray-500 mt-1">Part of <%= status[1].period_label %></div><% end %>
+                      </td>
+                    <% when :spanned %>
+                    <% when :paid, :covered, :unpaid %>
+                      <td class="px-6 py-3 text-right whitespace-nowrap"><%= render "manage/ticket_taxes/paid_status", state: status[0], paid: status[1], modal_id: status[2] %></td>
+                    <% else %>
+                      <td class="px-6 py-3 text-right text-xs text-gray-500">In your bank</td>
+                    <% end %>
+                  </tr>
+                <% end %>
               <% end %>
             </tbody>
           </table>
         </div>
-        <% if r.cash_tax_cents.nonzero? %>
-          <p class="px-6 py-3 border-t border-gray-100 text-xs text-gray-600">Includes <%= money.call(r.cash_tax_cents) %> of tax on cash sales at the door. That's in your cash box already, so it's never set aside here.</p>
+
+        <% lines_in_year = month_rows.flat_map { |_, entries| entries.map { |_, line, _| line } } %>
+        <% if @cash_cents.nonzero? %>
+          <p class="px-4 sm:px-6 py-3 border-t border-gray-100 text-xs text-gray-600">Includes <%= money.call(@cash_cents) %> of tax on cash sales at the door. That's in your cash box already, so it's never set aside here.</p>
+        <% end %>
+        <% if lines_in_year.any? { |line| line.kind == :register } %>
+          <p class="px-4 sm:px-6 py-3 border-t border-gray-100 text-xs text-gray-600">Your register's sales tax arrives in your bank with the register's deposits, so it is not set aside here, and it counts once its day is settled. <%= link_to "Settle up", manage_money_settle_up_path, class: "text-pink-600 hover:text-pink-700 underline" %></p>
         <% end %>
       <% else %>
-        <p class="px-6 py-5 text-sm text-gray-500">No taxed sales in <%= period_label %>.</p>
+        <p class="px-4 sm:px-6 py-5 text-sm text-gray-500">No taxed sales in <%= @year %>.</p>
       <% end %>
-    </div>
+      <% if @months.any? { |_, taxes| taxes.any? { |_, lines, _| lines.any? { |line| line.kind == :outside } } } || @outside_sources_unset %>
+        <p class="px-4 sm:px-6 py-3 border-t border-gray-100 text-xs text-gray-600">
+          Tickets other sites sold: a site that pays you the tax with the ticket money (Ticket Tailor, say) has its tax here. That money is in your bank, not set aside here, and it is carved out of each sale at your ticket tax rate, by show date. A site that pays the tax itself has nothing here.
+          <% if @outside_sources_unset %>Some of your ticket sources have not said who pays their tax yet.<% end %>
+          <%= link_to "Ticket sources", manage_money_settings_section_path(section: "ticket_sources"), class: "text-pink-600 hover:text-pink-700 underline" %>
+        </p>
+      <% end %>
+    </section>
 
-    <%# Tax on tickets other sites sold, where the organization owes it. %>
-    <% if @outside_rows.any? || @outside_sources_unset %>
-      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="text-lg font-semibold text-gray-900"><%= period_label %>: <%= money.call(@outside_rows.sum(&:tax_cents)) %> owed on tickets other sites sold</h2>
-          <p class="text-sm text-gray-600 mt-1">Sites that pay you the tax with the ticket money (Ticket Tailor, say). It is in your bank, not set aside here, and it is carved out of each sale at your ticket tax rate, by show date. A site that pays the tax itself (Eventbrite in Chicago) is left out. <%= link_to "Which is which: Money settings", manage_money_settings_section_path(section: "ticket_sources"), class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
-        </div>
-        <% if @outside_rows.any? %>
-          <ul class="divide-y divide-gray-100">
-            <% @outside_rows.each do |row| %>
-              <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3 text-sm"><span class="flex-1 min-w-[10rem] text-gray-900"><%= row.source.name %> <span class="text-gray-500">· <%= pluralize(row.shows, "show") %></span></span><span class="text-gray-600">Arrived <span class="tabular-nums"><%= money.call(row.sales_cents) %></span></span><span class="font-semibold tabular-nums text-gray-900">Tax <%= money.call(row.tax_cents) %></span></li>
-            <% end %>
-          </ul>
-        <% else %>
-          <p class="px-6 py-4 text-sm text-gray-500">Nothing owed this period. <% if @outside_sources_unset %>Some of your ticket sources have not said who pays their tax yet.<% end %></p>
-        <% end %>
+    <%# ---- Returns you have filed ---- %>
+    <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Returns you have filed</h2>
+        <p class="text-sm text-gray-600 mt-1">Each period you marked paid, with the date, the amount, and the agency's confirmation number.</p>
       </div>
-    <% end %>
-
-    <%# Sales tax the register collected, on days that are settled. %>
-    <% if @register_rows.any? %>
-      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="text-lg font-semibold text-gray-900"><%= period_label %>: <%= money.call(@register_rows.sum(&:tax_cents)) %> collected at your register</h2>
-          <p class="text-sm text-gray-600 mt-1">Sales tax your register charged on what it sold. It arrives in your bank with the register's deposits, not set aside here, and it counts once its day is settled. <%= link_to "Settle up", manage_money_settle_up_path, class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
-        </div>
+      <% if @remittances.any? %>
         <ul class="divide-y divide-gray-100">
-          <% @register_rows.each do |row| %>
-            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3 text-sm"><span class="flex-1 min-w-[10rem] text-gray-900"><%= row.name %> <span class="text-gray-500">· <%= pluralize(row.days, "day") %></span></span><span class="text-gray-600">Sold <span class="tabular-nums"><%= money.call(row.sales_cents) %></span></span><span class="font-semibold tabular-nums text-gray-900">Tax <%= money.call(row.tax_cents) %></span></li>
+          <% @remittances.each do |paid| %>
+            <% undo_id = "filed-undo-#{paid.id}" %>
+            <% modals << [ :undo, undo_id, paid.tax_name, paid ] %>
+            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-3 text-sm" data-sales-tax-filed="<%= paid.id %>">
+              <span class="flex-1 min-w-[12rem] text-gray-900">
+                <span class="font-medium"><%= paid.tax_name %>, <%= sales_tax_period_label(paid.period_start, paid.period_end) %></span>
+                <span class="block text-xs text-gray-500 mt-0.5">Paid <%= paid.paid_on.strftime("%B %-d, %Y") %><%= " · confirmation #{paid.reference}" if paid.reference.present? %></span>
+              </span>
+              <span class="tabular-nums font-semibold text-gray-900"><%= money.call(paid.amount_cents) %></span>
+              <%= render "shared/button", text: "Undo", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: undo_id } %>
+            </li>
           <% end %>
         </ul>
-      </div>
-    <% end %>
-
-    <%# How filing works: CocoScout collects, the organization files and pays. %>
-    <div class="bg-white border border-gray-200 rounded-xl px-6 py-5">
-      <h2 class="text-lg font-semibold text-gray-900">How to file and pay</h2>
-      <p class="text-sm text-gray-600 mt-1">CocoScout collects the tax at checkout and keeps it with your money. It doesn't file returns or pay the government for you: your organization does.</p>
-      <ol class="mt-3 list-decimal pl-5 space-y-2 text-sm text-gray-700">
-        <li><span class="font-medium text-gray-900">Find out which tax you owe.</span> Admission tickets are often taxed differently from products, and many cities exempt live performances in smaller rooms. Your accountant can tell you which applies, and the rate to enter in <%= link_to "Ticketing settings", settings_link, class: "text-pink-600 hover:text-pink-700 underline" %>.</li>
-        <li><span class="font-medium text-gray-900">Register with the tax agency</span> to get an account number, if you don't have one yet.</li>
-        <li><span class="font-medium text-gray-900">File each period's return</span> with the numbers above: gross receipts, exempt receipts, taxable receipts, and tax collected. Pick the period, and whether your agency counts a sale by the day it sold or the day of the show. Download the CSV for your accountant.</li>
-        <li><span class="font-medium text-gray-900">Pay it</span> from your organization's bank account.</li>
-        <li><span class="font-medium text-gray-900">Mark the period paid here.</span> The tax set aside for it becomes available again: withdraw it to your bank to cover the payment, or let your next payout run spend it.</li>
-      </ol>
-    </div>
-
-    <% if @chicago %>
-      <div class="bg-white border border-gray-200 rounded-xl px-6 py-5">
-        <h2 class="text-lg font-semibold text-gray-900">In Chicago</h2>
-        <% if @ticket_tax.percent == "10.25" %>
-          <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-gray-700">
-            Your tickets are taxed at 10.25%. That's Chicago's sales tax rate, not its amusement tax. If your shows are live performances in a small room, your tickets may owe no amusement tax at all. Check with your accountant before your next return.
-          </div>
-        <% end %>
-        <dl class="mt-3 space-y-4 text-sm">
-          <div>
-            <dt class="font-medium text-gray-900">City of Chicago Amusement Tax</dt>
-            <dd class="text-gray-700 mt-0.5">9% of admission charges. Live cultural performances (theater, comedy, music, dance) in a space that holds 1,500 people or fewer are exempt. Paid monthly, by the 15th of the following month, and filed online. <%= link_to "City of Chicago: Amusement Tax (7510)", "https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/amusement_tax.html", target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700 underline" %></dd>
-          </div>
-          <div>
-            <dt class="font-medium text-gray-900">Cook County Amusement Tax</dt>
-            <dd class="text-gray-700 mt-0.5">Live theatrical and musical performances in a space that holds 750 people or fewer are exempt. Returns are due the 20th of each month. <%= link_to "Cook County: Amusement Tax", "https://www.cookcountyil.gov/service/amusement-tax", target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700 underline" %></dd>
-          </div>
-          <div>
-            <dt class="font-medium text-gray-900">Products you sell</dt>
-            <dd class="text-gray-700 mt-0.5">Things like bottles usually carry sales tax, filed with the Illinois Department of Revenue. Alcohol has its own taxes too. <%= link_to "MyTax Illinois", "https://mytax.illinois.gov/", target: "_blank", rel: "noopener", class: "text-pink-600 hover:text-pink-700 underline" %></dd>
-          </div>
-        </dl>
-        <p class="text-xs text-gray-500 mt-4">Checked October 2026. Rules change, so confirm with the city, the county, or your accountant.</p>
-      </div>
-    <% end %>
+      <% else %>
+        <p class="px-4 sm:px-6 py-5 text-sm text-gray-500">None yet. Each return you mark paid stays here.</p>
+      <% end %>
+    </section>
   </div>
 
-  <%# The modals live outside the table, and outside any form. %>
-  <% modals.each do |kind, modal_id, row, paid| %>
-    <% if kind == :undo %>
+  <%# The modals live outside the tables, and outside any form. %>
+  <% modals.each do |kind, modal_id, *rest| %>
+    <% case kind %>
+    <% when :schedule %>
+      <%= render "manage/ticket_taxes/schedule_modal", id: modal_id, tax: rest[0], register_offered: register_offered, page_params: page_params %>
+    <% when :remove %>
+      <%= render "shared/confirm_modal", id: modal_id,
+            title: "Remove where #{rest[0].tax_name} is paid?",
+            message: "Its returns stop having due dates and reminders. Nothing you marked paid changes, and you can enter it again.",
+            confirm_text: "Remove",
+            url: manage_ticket_tax_schedule_path(rest[0], **page_params), method: :delete %>
+    <% when :undo %>
       <%= render "shared/confirm_modal", id: modal_id,
             title: "Undo marking it paid?",
-            message: "#{row.name} for #{sales_tax_period_label(paid.period_start, paid.period_end)} goes back to unpaid, and its tax is set aside again.",
+            message: "#{rest[0]} for #{sales_tax_period_label(rest[1].period_start, rest[1].period_end)} goes back to unpaid, and its tax is set aside again.",
             confirm_text: "Undo",
-            url: manage_ticket_tax_remittance_path(paid, **report_params), method: :delete %>
-    <% else %>
-      <div id="<%= modal_id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-           data-controller="modal" data-action="click->modal#closeOnBackdrop">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
-          <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
-            <h3 class="text-lg font-semibold text-white">Mark <%= period_label %> paid</h3>
-            <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-            </button>
-          </div>
-          <%= form_with url: manage_ticket_tax_remittances_path(**report_params), method: :post, scope: :remittance do |f| %>
-            <%= f.hidden_field :tax_name, value: row.name %>
-            <%= f.hidden_field :rate_bps, value: row.rate_bps %>
-            <%= f.hidden_field :basis, value: r.basis %>
-            <%= f.hidden_field :period_start, value: @period[:from] %>
-            <%= f.hidden_field :period_end, value: @period[:to] %>
-            <div class="px-6 py-5 space-y-4">
-              <p class="text-sm text-gray-600"><%= row.name %> <%= row.rate_label %>, counted by <%= r.basis == "event" ? "the day of the show" : "the day it sold" %>. Once it's marked paid, its tax is no longer set aside.</p>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label for="<%= modal_id %>-amount" class="block text-sm font-medium text-gray-700 mb-1.5">Amount you paid</label>
-                  <div class="relative">
-                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
-                    <%= f.text_field :amount, value: format("%.2f", [ row.net_cents, 0 ].max / 100.0), id: "#{modal_id}-amount", inputmode: "decimal", class: "#{input_class} pl-7" %>
-                  </div>
-                </div>
-                <div>
-                  <label for="<%= modal_id %>-paid-on" class="block text-sm font-medium text-gray-700 mb-1.5">Paid on</label>
-                  <%= f.date_field :paid_on, value: Date.current, id: "#{modal_id}-paid-on", class: input_class %>
-                </div>
-              </div>
-              <div>
-                <label for="<%= modal_id %>-reference" class="block text-sm font-medium text-gray-700 mb-1.5">Confirmation number <span class="font-normal text-gray-500">(optional)</span></label>
-                <%= f.text_field :reference, id: "#{modal_id}-reference", class: input_class %>
-              </div>
-            </div>
-            <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
-              <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
-              <%= render "shared/button", text: "Mark paid", variant: "primary", size: "medium", type: :submit %>
-            </div>
-          <% end %>
-        </div>
-      </div>
+            url: manage_ticket_tax_remittance_path(rest[1], **page_params), method: :delete %>
+    <% when :pay %>
+      <% tax, line, first, last = rest %>
+      <%= render "manage/ticket_taxes/mark_paid_modal", modal_id: modal_id, tax_name: tax.name, rate_label: "#{format('%g', line.rate_bps / 100.0)}%",
+            rate_bps: line.rate_bps, basis: @basis, from: first, to: last, to_pay_cents: line.to_pay_cents, page_params: page_params %>
     <% end %>
   <% end %>
 </div>

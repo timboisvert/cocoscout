@@ -1,0 +1,19 @@
+<p>The CocoScout API gives your own tools what your box office, courses, and Newsletters hold: shows and what's on sale, orders and tickets, courses and students, followers. With a read-and-write key it sells tickets, issues comps, checks people in, and adds followers. It's plain JSON over HTTPS.</p>
+<h2 class="text-xl font-bold text-slate-900 pt-4">Your first call</h2>
+<p>Create a key in CocoScout under Organization settings → Integrations, then:</p>
+<%= render "developers/code", lang: "shell", code: <<~'CODE'
+curl https://api.cocoscout.com/v1/organization \
+  -H "Authorization: Bearer cs_live_…"
+CODE
+%>
+<h2 class="text-xl font-bold text-slate-900 pt-4">How it's shaped</h2>
+<ul class="list-disc pl-5 space-y-2">
+  <li>Money is whole cents, always named: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">price_cents: 2000</code>.</li>
+  <li>Times are ISO 8601 in your organization's time zone: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">2026-12-05T20:00:00-06:00</code>.</li>
+  <li>Lists come as <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">{ data, has_more, next }</code>. See <%= link_to "Lists and paging", developers_reference_path(topic: "paging"), class: "text-pink-600" %>.</li>
+  <li>Errors come as <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">{ error: { type, message } }</code>, in plain sentences. See <%= link_to "Errors", developers_reference_path(topic: "errors"), class: "text-pink-600" %>.</li>
+  <li><code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">/v1</code> only ever gains fields. Anything that would break waits for <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">/v2</code>.</li>
+  <li>Buyers always pay on CocoScout's own checkout page. To sell a ticket, start a <%= link_to "checkout", developers_reference_path(topic: "checkouts"), class: "text-pink-600" %> and send the buyer to its link.</li>
+</ul>
+<h2 class="text-xl font-bold text-slate-900 pt-4">Tools that read the whole API</h2>
+<p><%= link_to "openapi.json", developers_openapi_path, class: "text-pink-600" %> describes every endpoint for code generators, and <%= link_to "llms.txt", developers_llms_path, class: "text-pink-600" %> describes it in one plain file. To use CocoScout from Claude or ChatGPT without code, see <%= link_to "Claude and ChatGPT", developers_mcp_path, class: "text-pink-600" %>.</p>

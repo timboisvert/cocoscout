@@ -28,23 +28,27 @@ There are TWO levels of management pages:
 1. **V1 (iOS)**: the app as it is today (see `ios/app_store_submission.md`). Submitted 2026-10-15, approved for the App Store 2026-10-28 (https://apps.apple.com/app/cocoscout/id6821995221). Android V1 live on Google Play since 2026-10-20. The open items left from V1 and V1.1 are in `docs/next_up.md`.
 2. **Android, V1 feature set** (from 2026-10-16): the same app on Android, in `android/` in this repo, using the same server pieces (menu, form, door scanner, push, app links, account deletion).
 3. **V1.1 (renamed 2026-10-19, was V2)**: production mode on mobile web and in the app, plus the new navigation (enter and exit production mode from the account menu, the organization on a pink band in the top left, the floating sidebar). The plan is locked (2026-10-14): `docs/production_mode_v2_plan.md`; built on branch `v1.1` and finished 2026-10-21 (its §10 is the log; the Android and iOS passes are done). Merged and deployed 2026-10-28 after both app reviews passed; its two leftover items are in `docs/next_up.md`. It must give each app build its own path-configuration address and a user-agent version marker, so its server changes can't reach V1 installs.
-4. **V1.2 (was V1.1)**: Tap to Pay at the door (`ios/tap_to_pay.md`). Apple granted the publishing entitlement on 2026-11-10 (Case-ID 22828656; it covers every later version, so it is never requested again), the same day iPhone 1.1.4 went live. The 1.2 build carries the entitlement in its App Store configuration and registers Tap to Pay in every build; both apps say 1.2. Left, all in that file's "The grant, and shipping 1.2": Tim ticks the capability on the App ID, the tag `ios-v1.2`, a real tap in the TestFlight build, the review notes and videos, App Review, then the launch email. Tim kept the names on 2026-11-10: Tap to Pay is 1.2, Books stays 1.3.
+4. **V1.2 (was V1.1)**: Tap to Pay at the door (`ios/tap_to_pay.md`). Apple granted the publishing entitlement on 2026-11-10 (Case-ID 22828656; it covers every later version, so it is never requested again), the same day iPhone 1.1.4 went live. The 1.2 build carries the entitlement in its App Store configuration and registers Tap to Pay in every build; both apps say 1.2. **Shipped and launched**: approved in both stores, Tap to Pay offered to organizations, and Apple's launch email sent (Tim, confirmed 2026-11-22). Nothing is left on 1.2; never ask about it. Tim kept the names on 2026-11-10: Tap to Pay is 1.2, Books stays 1.3.
 5. **V1.3 (set 2026-10-29; live 2026-11-11): Books, replacing QuickBooks.** Merged into main (18a0c193), deployed and the books backfill posted for every organization on 2026-11-11; Settle up starts on Nov 1 for organizations that existed then. It also carries the Google Calendar integration (Organization settings → Integrations), switched off in production until its two client values are set. What it shipped: the rest of the Books plan (stages C to F; the plan is `docs/books_v1_3_plan.md` in git history): money in and out by show and production, all the organization's money in one view, bills and invoices, recording outside income and spending, an accountant's view with period lock and export, tax summaries. Plain words; the double-entry engine stays underneath.
-6. **V1.4 (set 2026-10-29): Advanced ticketing.** Reserved, mixed and general admission seating by room, seasons and memberships, group sales on invoices (built on 1.3's invoices), pricing rules, waitlists, door hardware, and accessibility. Plans: `~/.claude/plans/cocoscout-advanced-ticketing.md` and `~/.claude/plans/cocoscout-accessibility.md`. PDF tickets already shipped (da676ed1). Free-tier pieces (rooms rework, accessibility profiles) can land earlier. **Also in 1.4 (Tim, 2026-11-04): Eventbrite publishing.** The organization connects it like Square, ticketing lists shows there at three levels, both sites sell one pool of seats, and every sale there comes back (`docs/eventbrite_sync_plan.md`). It is part of 1.4 and no longer held (Tim, 2026-11-18): it waited for V1.3, which went live on 2026-11-11. Nothing of it is built yet.
-7. **V1.5 (set 2026-10-29): Integrations and imports.** A one-time mass import for organizations switching from Ticket Tailor or Eventbrite (events, orders, buyers, upcoming tickets that still scan at our door); Square sales into show financials and Books; outside sellers such as discount sites; an open API and webhooks; website widgets, calendar feeds and search listings.
-8. **V1.6 (set 2026-10-29): Audience retention.** Patron records and donations (campaigns, thank-you letters, tax receipts), a buyer's own My tickets with wallet passes and transfers, buyer self-service date swaps, gift cards, and emails that bring people back (announcements, abandoned checkouts).
+6. **V1.4 (re-set 2026-11-22): Sign-in, payouts, and taxes.** Tim renumbered on 2026-11-22: what was 1.4 (advanced ticketing) is 1.5, and 1.4 is now three pieces built on one branch, `v1.4`: the sign-in plan (`~/.claude/plans/cocoscout-sign-in.md`: one sign-in screen that starts with the email address, 6-digit email codes, Apple and Google sign-in, native sign-in screens in both apps, passkeys last), the payout changes, and the tax changes. The payout and tax work each have their own session. **Merged into main and deployed 2026-11-22** (merge cb040f26, after a clean one-pass migration run on a fresh production copy); the `v1.4` branch and worktree were removed. Shipped: the email-first sign-in (phases 0 and 1), payout runs that pay from the CocoScout balance first, W-9s and 1099s for performers and contractors, the organization time zone change, the contract thread, and contract payments on My Contracts and My Payments. Left from the sign-in plan: Apple and Google on the web (phase 2, waiting on Tim's Apple Developer and Google Cloud setup, listed in the plan). The native sign-in screens (phase 3) and passkeys (phase 4) were built on main on 2026-11-22 and ship with the next app builds; real passkeys and Apple and Google sign-in are only tried on a device against production.
+7. **V1.5 (was V1.4 until 2026-11-22): Advanced ticketing.** Reserved, mixed and general admission seating by room, seasons and memberships, group sales on invoices (built on 1.3's invoices), pricing rules, waitlists, door hardware, and accessibility. Added 2026-12-05 (Tim: "we'll attack those this week"), as steps 10 to 12 of the plan: multi-person table seating (a party books a whole table), donations (moved up from 1.7; not started on any branch), and season subscriptions (built on `v1.5`; finish and check against the new marketing pages, which already describe all three as live). Plans: `~/.claude/plans/cocoscout-advanced-ticketing.md` and `~/.claude/plans/cocoscout-accessibility.md`. PDF tickets already shipped (da676ed1). Free-tier pieces (rooms rework, accessibility profiles) can land earlier. Built on branch `v1.5` (named `v1.4` until 2026-11-22, so its commits, comments, and plans written before then say "1.4").
+8. **V1.6 (was V1.5 until 2026-11-22): Integrations and imports.** A one-time mass import for organizations switching from Ticket Tailor or Eventbrite (events, orders, buyers, upcoming tickets that still scan at our door); Eventbrite kept in sync from one shared pool of seats; Square sales into show financials and Books; outside sellers such as discount sites; an open API and webhooks; website widgets, calendar feeds and search listings.
+9. **V1.7 (was V1.6 until 2026-11-22): Audience retention.** Patron records (donations moved to 1.5 on 2026-12-05; campaigns and thank-you letters stay here, built on them), a buyer's own My tickets with wallet passes and transfers, buyer self-service date swaps, gift cards, and emails that bring people back (announcements, abandoned checkouts).
 
-Partner pages for 1.3 to 1.6 (landscape letter, one per release): https://claude.ai/artifact/CmapxyHabkThsMyQUjoLUh
+**The CocoScout API (branch `api`, built 2026-11-25 to 26, not merged).** For a customer who wants to sell and track from their own tools. An organization API at api.cocoscout.com/v1 (Pro, keys per tool, read or read-and-write, live or test), webhooks, the MCP server at mcp.cocoscout.com for Claude, ChatGPT, and other tools that support MCP (with its sign-in at /oauth), the ticket card for organizations' own websites, cocoscout.com/developers with an open API reference, and "Connect your tools" on the marketing pages. Plan and build log: `~/.claude/plans/cocoscout-api.md`. Marketing talks about tools, never "AI" (Tim, 2026-11-25).
 
-Ideas for 1.5 and 1.6, recorded to flesh out later: `~/.claude/plans/cocoscout-v1-5-integrations.md` and `~/.claude/plans/cocoscout-v1-6-audience-retention.md`.
+Partner pages (landscape letter, one per release), written before the 2026-11-22 renumbering, so its 1.4, 1.5, and 1.6 are now 1.5, 1.6, and 1.7: https://claude.ai/artifact/CmapxyHabkThsMyQUjoLUh
 
-### Branches (Tim, 2026-10-29)
+Ideas for 1.6 and 1.7, recorded to flesh out later: `~/.claude/plans/cocoscout-v1-6-integrations.md` and `~/.claude/plans/cocoscout-v1-7-audience-retention.md`.
+
+### Branches (Tim, 2026-10-29; renumbered 2026-11-22)
 - **`main` stays free for bug fixes.** Fixes are committed to main and deployed from it, as today. No release work lands on main.
-- **Each release has its own branch:** `v1.4` now (later `v1.5`, `v1.6`), cut from main. Two can be worked at once, depending on the cycles available. `v1.3` was merged and its branch and worktree removed on 2026-11-11.
-- **Each release branch lives in its own worktree:** `.claude/worktrees/v1.4`. The shared checkout at `/Users/tim/Code/CocoScout` always stays on `main`, so Tim's localhost keeps serving main. To see a release, run its dev server from its worktree.
+- **Each release has its own branch**, cut from main: `v1.5` (advanced ticketing) now, later `v1.6` and `v1.7`. Two can be worked at once, depending on the cycles available. `v1.3` was merged and its branch and worktree removed on 2026-11-11; `v1.4` on 2026-11-22.
+- **Each release branch lives in its own worktree:** `.claude/worktrees/v1.5`. The API is on `api` in `.claude/worktrees/api` (test database 18). The shared checkout at `/Users/tim/Code/CocoScout` always stays on `main`, so Tim's localhost keeps serving main. To see a release, run its dev server from its worktree.
+- **When several sessions share a worktree or the main checkout**, commit by explicit path (`git commit -m "…" -- path1 path2`), never `git add` and then commit.
 - **Merge `main` into each release branch often**, so fixes reach it and the final merge is small.
 - **A release merges into `main`** when it's done and Tim says ship it, the way V1.1 did on 2026-10-28.
-- **1.4 builds on 1.3** (group invoices use 1.3's invoices), which is on main now: merging `main` into `v1.4` brings it.
+- **1.5 builds on 1.3** (group invoices use 1.3's invoices), which is on main now: merging `main` into `v1.5` brings it.
 - **A migration that runs app code goes after every table that code reads.** 1.3's rehearsal on a fresh production copy stopped on one that didn't (2026-11-11). Before a release merges, run all its migrations in one pass on a fresh copy (`bin/seed_dev_from_prod` does).
 
 ---
@@ -295,6 +299,30 @@ Many confirmation modals are hand-rolled (`fixed inset-0` overlays, `<dialog>`,
 the same standard. When enforcing this app-wide, audit ALL modal-defining views
 (grep `fixed inset-0`, `<dialog`, `data-controller=".*modal"`) — a
 `turbo_confirm`-only sweep misses every already-in-page modal.
+
+## Team roles: who can open what
+
+A person on an organization's team is the owner, a manager (everything), or
+holds one or more roles (Box office, Marketing, Bookkeeper, ...) set in
+Organization settings → People. `OrganizationAccess` is the one rule: each
+role gives each section none, view, or manage, and several roles give the
+most any of them gives.
+
+- **Every controller under `app/controllers/manage/` is named in
+  `OrganizationAccess::MODULE_BY_CONTROLLER` (its section) or in
+  `UNSECTIONED` (with the reason).** `spec/models/organization_access_spec.rb`
+  fails on a new controller that is in neither.
+- `ensure_user_is_manager`, `ensure_user_is_global_manager`, and
+  `ensure_org_owner_or_manager` all let a role in on a page of a section it
+  gives. For what must stay the owner's and managers' whatever role someone
+  holds (people, billing, archiving a production, paying staff), use
+  `ensure_owner_or_manager_only`.
+- In views, `current_user_can_manage?` follows the role on the current
+  page. For another section's button, ask `module_change?(:ticketing)` or
+  `module_access?(:mailing_lists)`. Never a bare
+  `organization.manageable_by?(Current.user)` for something a role should
+  reach.
+- Never build a second permission system; add a section or a role there.
 
 ## Routes
 

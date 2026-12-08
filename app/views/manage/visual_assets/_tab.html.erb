@@ -11,8 +11,12 @@
   request = nil if request&.turned_off?
   primary = production.primary_poster
   other_posters = production.posters.reject(&:is_primary)
+  # A date's own file for one of the organization's own sizes (ShowAsset):
+  # { show id => ["EventBrite", ...] }.
+  own_other_images = ShowAsset.where(show_id: production.shows.select(:id)).joins(:file_attachment).includes(:asset_spec)
+                              .group_by(&:show_id).transform_values { |rows| rows.map { |row| row.asset_spec.name } }
   own_images = production.shows.includes(poster_attachment: :blob, wide_image_attachment: :blob)
-                         .select { |show| show.poster.attached? || show.wide_image.attached? }.sort_by(&:date_and_time)
+                         .select { |show| show.poster.attached? || show.wide_image.attached? || own_other_images.key?(show.id) }.sort_by(&:date_and_time)
   upcoming_own = own_images.select { |show| show.date_and_time >= Time.current.beginning_of_day }
   basic_tab = production_edit_tab(production, :basic)
   input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
@@ -76,6 +80,7 @@
                   Not here yet. <%= spec.description_line %>
                 <% end %>
                 <% if spec.used_for.present? %><span class="block">For <%= spec.used_for.sub(/\A./, &:downcase) %>.</span><% end %>
+                <% if spec.guidance.present? %><span class="block" data-asset-guidance><%= spec.guidance %></span><% end %>
               </p>
               <p class="hidden text-sm font-medium text-red-700 mt-1" role="alert" data-asset-upload-target="error"></p>
             </div>
@@ -153,10 +158,12 @@
                   <p class="text-xs text-gray-500 mt-1">
                     <%= item.uploaded_words.presence&.then { |words| "#{words}." } %>
                     <%= "This is the production's description." if spec.builtin == "description" %>
+                    <%= "This is the production's tagline." if spec.builtin == "tagline" %>
                   </p>
                 <% else %>
                   <p class="text-sm text-gray-500">Not written yet. <%= spec.description_line %></p>
                 <% end %>
+                <% if spec.purpose_line %><p class="text-xs text-gray-500 mt-1" data-asset-guidance><%= spec.purpose_line %></p><% end %>
               </div>
               <% if can_manage %>
                 <div class="flex flex-wrap gap-2">
@@ -254,9 +261,9 @@
   <%# Shows that use their own images: counted and pointed to, not shown. %>
   <%
     own_images_line = if own_images.empty?
-      "None. Every show and event uses the poster and wide image above. To give one its own (a special guest night, say), open it and use its Visual Assets tab."
+      "None. Every show and event uses the images above. To give one its own (a special guest night, say), open it and use its Visual Assets tab."
     else
-      "#{own_images.one? ? '1 show or event uses its own poster or wide image' : "#{own_images.size} shows and events use their own posters or wide images"} instead of these" \
+      "#{own_images.one? ? '1 show or event uses an image of its own' : "#{own_images.size} shows and events use images of their own"} instead of these" \
         "#{" (#{upcoming_own.size} still to come)" if upcoming_own.size != own_images.size}. You change them on each one's Visual Assets tab."
     end
   %>
@@ -270,8 +277,8 @@
           <% own_images.each do |show| %>
             <li class="py-2 flex flex-wrap items-baseline justify-between gap-2">
               <%= link_to "#{show.date_and_time.strftime('%a %b %-d, %Y · %-l:%M %p')}#{" · #{show.secondary_name}" if show.secondary_name.present?}",
-                    manage_edit_show_path(production, show, tab: 4), class: "text-gray-900 hover:text-pink-600" %>
-              <span class="text-xs text-gray-500"><%= [ ("own poster" if show.poster.attached?), ("own wide image" if show.wide_image.attached?) ].compact.join(" and ").capitalize %></span>
+                    manage_edit_show_path(production, show, tab: show_edit_tab(show, :visual_assets)), class: "text-gray-900 hover:text-pink-600" %>
+              <span class="text-xs text-gray-500">Own <%= [ ("poster" if show.poster.attached?), ("wide image" if show.wide_image.attached?), *own_other_images[show.id] ].compact.to_sentence %></span>
             </li>
           <% end %>
         </ul>

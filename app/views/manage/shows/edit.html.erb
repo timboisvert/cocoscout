@@ -4,32 +4,30 @@
   location_spaces_map = Current.organization.locations.pickable(@show.location_id).includes(:location_spaces).each_with_object({}) { |l, h| h[l.id] = l.several_rooms? ? l.location_spaces.map { |s| { id: s.id, name: s.name } } : [] }
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   when_words = @show.date_and_time.strftime("%a, %b %-d · %-l:%M %p")
-  # Each section, the heading it sits under in the side list and the phone's
-  # sheet (SectionNavHelper#section_groups), and whether it has fields to save (Linked Events and the Danger
-  # Zone act through their own buttons and modals).
-  edit_tabs = [
-    { label: "Basic Information", group: "Details", partial: "tab_details" },
-    { label: "Schedule", group: "Details", partial: "tab_schedule" },
-    { label: "Location", group: "Details", partial: "tab_location" },
-    { label: "Casting & Visibility", group: "Public", partial: "tab_visibility" },
-    { label: "Visual Assets", group: "Public", partial: "tab_media" },
-    { label: "Tickets", group: "Business", partial: "tab_tickets", pro: true, locked: !@production.organization.feature_available?(:ticketing) },
-    # What this show needs (after-V1 #6): Pro and the managers', and no tab at
-    # all otherwise. Sits at ProductionsHelper::SHOW_SERVICES_TAB.
-    ({ label: "Services", group: "Business", partial: "tab_services", pro: true } if @production.organization.services_available_to?(Current.user)),
-    # 1.4's Accessibility sits after Services so every tab before it keeps its
-    # number (SHOW_SERVICES_TAB, the tab-5 anchors); the side list still shows
-    # it under Details.
-    { label: "Accessibility", group: "Details", partial: "tab_access" },
-    { label: "Linked Events", group: "Details", partial: "tab_linked", save: false },
-    { label: "Danger Zone", partial: "tab_danger", danger: true, save: false }
-  ].compact
+  # The sections, in order (ShowSettingsHelper#show_edit_tabs): the same
+  # groups, in the same order, as a production's Settings. Each section's
+  # partial, and whether it has fields to save: Visual Assets saves each
+  # item on its own (ShowAssets), and Linked Events and the Danger Zone act
+  # through their own buttons and modals.
+  tab_partials = { basic: "tab_details", schedule: "tab_schedule", location: "tab_location", visual_assets: "tab_media", linked: "tab_linked", accessibility: "tab_access",
+                   casting: "tab_casting", tickets: "tab_tickets", services: "tab_services", public_listing: "tab_public_listing",
+                   danger_zone: "tab_danger" }
+  edit_tabs = show_edit_tabs(@show).map do |key|
+    { key: key, label: ShowSettingsHelper::SHOW_TAB_LABELS.fetch(key), group: ShowSettingsHelper::SHOW_TAB_GROUPS[key], partial: tab_partials.fetch(key),
+      pro: key.in?(%i[tickets services]), locked: key == :tickets && !@production.organization.feature_available?(:ticketing),
+      save: !key.in?(%i[visual_assets linked danger_zone]), danger: key == :danger_zone }
+  end
   # A date that follows another organization's contract date (LinkedDates):
-  # its time, place, tickets and whether it exists are theirs. Those tabs
-  # stay where they are and say so.
+  # its time, place, tickets and whether it exists are theirs. Those
+  # sections stay where they are and say so.
   if @show.follows_contract?
     edit_tabs.each do |tab|
-      next unless tab[:partial].in?(%w[tab_schedule tab_location tab_tickets tab_danger])
+      # What it is called, its words, and its images come with the contract
+      # too (Tim, 2026-12-06: "Only casting and notes"): Basic Information
+      # shows them and keeps the notes; Visual Assets is the show's shared set.
+      tab.merge!(partial: "tab_details_contract") if tab[:key] == :basic
+      tab.merge!(partial: "tab_media_contract", save: false) if tab[:key] == :visual_assets
+      next unless tab[:key].in?(%i[schedule location tickets danger_zone])
 
       tab.merge!(partial: "tab_follows_contract", save: false, locked: false, danger: false)
     end
@@ -55,12 +53,14 @@
       <% series = @show.recurrence_group.order(:date_and_time) %>
       <div class="mb-5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm text-pink-900">
-          <span class="font-semibold">One of <%= pluralize(series.count, "event") %> in a series</span>,
-          <%= series.first.date_and_time.strftime("%b %-d") %> to <%= series.last.date_and_time.strftime("%b %-d, %Y") %>.
-          Saving changes only this one unless you switch this on.
+          <% series_from = series.first.date_and_time %>
+          <% series_to = series.last.date_and_time %>
+          This is one of <%= pluralize(series.count, "event") %> in a series that runs from
+          <%= series_from.strftime(series_from.year == series_to.year ? "%B %-d" : "%B %-d, %Y") %> to <%= series_to.strftime("%B %-d, %Y") %>.
+          Your changes are saved to this event only.
         </div>
         <div class="flex items-center gap-2 text-sm font-medium text-pink-900">
-          <span>Save to all <%= series.count %></span>
+          <span>Save changes to all <%= series.count %> events</span>
           <%= render "shared/toggle_switch", form: form, field: :recurrence_edit_scope, checked: false, checked_value: "all", unchecked_value: "this" %>
         </div>
       </div>
@@ -98,6 +98,7 @@
   <%= render "manage/shows/edit/move_modal" %>
   <%= render "manage/shows/edit/location_modal" %>
   <%= render "manage/shows/edit/danger_modals" %>
+  <%= render "manage/shows/edit/media_modals" %>
 </div>
 
 <%# Turbo frame for the recurring series modal %>

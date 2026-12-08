@@ -41,6 +41,13 @@
       <div class="bg-white rounded-lg border border-gray-200 p-5">
         <h3 class="font-semibold text-gray-900 mb-3">How it works</h3>
         <ul class="space-y-2 text-sm text-gray-600 list-disc pl-5">
+          <% if PayoutRulesBuilder.pool_method?(@payout_scheme.distribution_method) %>
+            <% if @payout_scheme.splits_products? %>
+              <li>The show's <span class="font-medium text-gray-900">ticket revenue and other revenue</span>, products included, are split.</li>
+            <% else %>
+              <li>Only the show's <span class="font-medium text-gray-900">ticket revenue</span> is split. Products and other revenue stay with the organization.</li>
+            <% end %>
+          <% end %>
           <% @payout_scheme.allocation_steps.each do |step| %>
             <% case step["type"] %>
             <% when "flat" %>
@@ -49,9 +56,9 @@
               <% if step["person_id"].present? %>
                 <% person = Person.find_by(id: step["person_id"]) %>
                 <% label = step["label"].presence || person&.name || "Person ##{step['person_id']}" %>
-                <li><span class="font-medium text-gray-900"><%= label %></span> gets <span class="font-medium text-gray-900"><%= step["value"] %>%</span> of revenue.</li>
+                <li><span class="font-medium text-gray-900"><%= label %></span> gets <span class="font-medium text-gray-900"><%= step["value"] %>%</span> of <%= @payout_scheme.splits_products? ? "tickets and products" : "ticket revenue" %>.</li>
               <% else %>
-                <li>The house keeps <span class="font-medium text-gray-900"><%= step["value"] %>%</span> of revenue.</li>
+                <li>The house keeps <span class="font-medium text-gray-900"><%= step["value"] %>%</span> of <%= @payout_scheme.splits_products? ? "tickets and products" : "ticket revenue" %>.</li>
               <% end %>
             <% when "expenses_first" %>
               <li>Expenses are covered before anyone is paid.</li>

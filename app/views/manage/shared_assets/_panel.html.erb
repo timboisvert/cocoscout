@@ -1,0 +1,46 @@
+<%# The one set of images and details a contracted show has (Tim,
+    2026-12-06: "One shared set"), as the contractor's own production and
+    its dates show it: what the other organization's list holds, what is
+    still missing, and the way to the page where it is added (the page the
+    request link opens; My::ContractAssetsController). In place of a
+    production's or a date's own Visual Assets fields.
+    Locals: connection (the ContractConnection whose contract's production holds the set), date (optional: true on a date's settings). %>
+<%
+  contract = connection.contract
+  theirs = contract.organization
+  source = contract.production
+  assets = source && ProductionAssets.new(source)
+  counts = assets&.counts
+  last = source&.shows&.maximum(:date_and_time)
+  open = source && (last.nil? || last >= Time.current.beginning_of_day)
+%>
+<div class="rounded-lg border border-gray-200 bg-white overflow-hidden max-w-3xl" data-shared-assets="<%= contract.id %>">
+  <%= render "shared/section_heading", padding: "px-4 py-3", title: "Images and details, shared with #{theirs.name}",
+        intro: "#{local_assigns[:date] ? 'This date uses' : "#{source&.name || 'This show'} has"} one set of images and words, and #{theirs.name} uses the same set to announce and sell it. What you add is what both of you show." do %>
+    <% if open %>
+      <%= render "shared/button", text: (counts&.complete? ? "Open images and details" : "Add images and details"), variant: (counts&.complete? ? "secondary" : "primary"), size: "small",
+            path: my_contract_assets_path(contract) %>
+    <% end %>
+  <% end %>
+  <% if assets %>
+    <ul class="divide-y divide-gray-100">
+      <% assets.items.each do |item| %>
+        <li class="flex items-center gap-3 px-4 py-2.5 text-sm" data-shared-asset="<%= item.spec.name %>">
+          <% if item.spec.image? && item.preview %>
+            <%= image_tag item.preview, alt: item.spec.name, class: "h-10 w-auto max-w-[72px] rounded border border-gray-200 object-contain bg-white flex-shrink-0" %>
+          <% end %>
+          <span class="min-w-0 flex-1">
+            <span class="block text-gray-900"><%= item.spec.name %><% unless item.spec.required? %> <span class="text-xs text-gray-500">optional</span><% end %></span>
+            <% if item.spec.text? && item.text.present? %><span class="block text-xs text-gray-600 line-clamp-2"><%= item.text %></span><% end %>
+          </span>
+          <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium flex-shrink-0 <%= item.present? ? 'bg-green-100 text-green-700' : (item.spec.required? ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600') %>"><%= item.present? ? "Added" : (item.spec.required? ? "Still required" : "Not added") %></span>
+        </li>
+      <% end %>
+    </ul>
+    <% unless open %>
+      <p class="px-4 py-3 text-sm text-gray-600 border-t border-gray-100"><%= source.name %> has had its last date, so its images and details are closed.</p>
+    <% end %>
+  <% else %>
+    <p class="px-4 py-3 text-sm text-gray-600">This contract has no show to add images and details to.</p>
+  <% end %>
+</div>

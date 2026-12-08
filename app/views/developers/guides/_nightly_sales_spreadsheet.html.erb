@@ -1,0 +1,26 @@
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">1</span>Create a read-only key</h2>
+<p>In Organization settings → Integrations, create a key named for the sheet, with Read-only. It can look and never change anything.</p>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">2</span>Pull every show's numbers</h2>
+<p>Each morning, list the shows you care about, then each one's sales.</p>
+<%= render "developers/code", lang: "http", label: "Requests", code: <<~'CODE'
+GET /v1/shows?from=2026-12-01&to=2026-12-31
+GET /v1/shows/4812/sales
+{ "sold": 42, "comps": 6, "sold_elsewhere": 4, "checked_in": 0, "gross_cents": 98700, … }
+CODE
+%>
+<h2 class="text-2xl font-bold text-slate-900 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none">3</span>Write a row per show</h2>
+<p>In Google Sheets, an Apps Script on a daily trigger can call the API with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">UrlFetchApp</code> and write the rows. Keep the key in the script's properties, not in a cell.</p>
+<%= render "developers/code", lang: "js", label: "Google Apps Script", code: <<~'CODE'
+const KEY = PropertiesService.getScriptProperties().getProperty("COCOSCOUT_KEY");
+function api(path) {
+  const res = UrlFetchApp.fetch("https://api.cocoscout.com/v1" + path, { headers: { Authorization: "Bearer " + KEY } });
+  return JSON.parse(res.getContentText());
+}
+function refresh() {
+  const shows = api("/shows?from=all&limit=200").data;
+  const rows = shows.map(s => { const n = api("/shows/" + s.id + "/sales");
+    return [s.starts_at, s.production.name, n.sold, n.comps, n.checked_in, n.gross_cents / 100]; });
+  SpreadsheetApp.getActive().getSheetByName("Sales").getRange(2, 1, rows.length, 6).setValues(rows);
+}
+CODE
+%>

@@ -1,0 +1,385 @@
+<% content_for :title, "1099s and W-9s" %>
+<%
+  roster = @roster
+  totals = roster.totals
+  whole = ->(cents) { number_to_currency(cents / 100, precision: 0) }
+  line = whole.call(roster.threshold_cents)
+  close_from = whole.call(roster.close_from_cents)
+  payer_ready = @tax_setting&.complete?
+  due = @due_date.strftime("%B %-d, %Y")
+  next_year = @tax_year + 1
+
+  # The whole year, whatever the "Paid as" filter shows below.
+  needs_all = roster.needs
+  missing = needs_all.reject(&:w9?)
+  to_remind = missing.select(&:requestable?)
+  forms = needs_all.filter_map(&:form)
+  without_form = needs_all.select { |row| row.form.nil? }
+  stages = forms.map(&:stage).tally
+  stage_count = ->(*names) { names.sum { |name| stages[name].to_i } }
+  has_forms = forms.any?
+  gone_out = stage_count.call(:sent, :mailed, :filed)
+  to_mail = needs_all.select { |row| row.form&.stage == :ready_to_mail }
+  to_send = needs_all.select { |row| row.form&.stage == :ready_to_send }
+  next_review = needs_all.select { |row| row.form&.stage == :to_review }.min_by { |row| row.display_name.to_s.downcase }
+  in_file = stage_count.call(:ready_to_send, :ready_to_mail, :sent, :mailed, :filed)
+
+  names = ->(rows) { rows.map(&:display_name).to_sentence }
+  base = { tax_year: @tax_year }
+  tile = ->(tint, on) { on ? tint : "bg-white border-gray-200" }
+%>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Money", manage_money_index_path ], [ "Taxes", manage_money_taxes_path ] ],
+    text: "1099s and W-9s",
+    links: [ { text: "Tax settings", path: manage_staffing_settings_section_path(section: "taxes"), icon: "cog", color: "white", type: :button } ]
+  } %>
+
+  <p class="text-sm text-gray-600 max-w-3xl mb-4">
+    Everyone your organization paid in <%= @tax_year %>, on one list. A 1099 goes to each person paid <%= line %> or more in the year,
+    with staff pay, show pay, contract payments, and class pay counted together. The <%= @tax_year %> 1099s are due to each person and to the IRS by
+    <span class="font-medium text-gray-900"><%= due %></span>.
+  </p>
+
+  <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
+    { partial: "shared/filters/dropdown_filter", locals: { label: "Tax year", name: "tax_year", selected: @tax_year.to_s,
+                                                          options: @tax_years.map { |y| { value: y, text: y.to_s } },
+                                                          extra_url_params: { paid_as: @paid_as } } }
+  ] %>
+
+  <%# ---- Where the year stands: each box wears its state's color while it holds something ---- %>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6" data-tax-tiles>
+    <% if @year_closed && has_forms %>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-pink-50 border-pink-200', stage_count.call(:to_review).positive?) %>">
+        <div class="text-xs font-semibold text-gray-700">To review</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= stage_count.call(:to_review) %></div>
+        <div class="text-xs text-gray-600 mt-0.5">Check the amount, then mark it reviewed</div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-amber-50 border-amber-200', stage_count.call(:waiting_on_w9).positive?) %>">
+        <div class="text-xs font-semibold text-gray-700">Waiting on a W-9</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= stage_count.call(:waiting_on_w9) %></div>
+        <div class="text-xs text-gray-600 mt-0.5">A 1099 can't go out without one</div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-blue-50 border-blue-200', stage_count.call(:ready_to_send, :ready_to_mail).positive?) %>">
+        <div class="text-xs font-semibold text-gray-700">Reviewed, ready to go out</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= stage_count.call(:ready_to_send, :ready_to_mail) %></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= to_mail.any? ? "#{pluralize(to_mail.size, 'copy')} to mail on paper" : "Each goes out by email and notification" %></div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-green-50 border-green-200', gone_out.positive?) %>">
+        <div class="text-xs font-semibold text-gray-700">Sent</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= gone_out %> <span class="text-sm font-medium text-gray-600">of <%= forms.size %></span></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= stage_count.call(:filed).positive? ? "#{stage_count.call(:filed)} filed with the IRS" : "None filed with the IRS yet" %></div>
+      </div>
+    <% else %>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-pink-50 border-pink-200', totals[:need].positive?) %>">
+        <div class="text-xs font-semibold text-gray-700"><%= @year_closed ? "Need a 1099" : "Need a 1099 so far" %></div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= totals[:need] %> <span class="text-sm font-medium text-gray-600"><%= "person".pluralize(totals[:need]) %></span></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= whole.call(totals[:need_cents]) %> paid</div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-amber-50 border-amber-200', missing.any?) %>">
+        <div class="text-xs font-semibold text-gray-700">Missing a W-9</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= missing.size %> <span class="text-sm font-medium text-gray-600">of the <%= totals[:need] %></span></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= missing.any? ? "A 1099 can't go out without one" : "Every W-9 that's needed is on file" %></div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 <%= tile.call('bg-blue-50 border-blue-200', totals[:close].positive? && !@year_closed) %>">
+        <div class="text-xs font-semibold text-gray-700"><%= @year_closed ? "Ended close to #{line}" : "Close to #{line}" %></div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= totals[:close] %> <span class="text-sm font-medium text-gray-600"><%= "person".pluralize(totals[:close]) %></span></div>
+        <div class="text-xs text-gray-600 mt-0.5">Paid <%= close_from %> or more, under <%= line %></div>
+      </div>
+      <div class="rounded-xl border px-4 py-3 bg-white border-gray-200">
+        <div class="text-xs font-semibold text-gray-700">No 1099 needed</div>
+        <div class="text-2xl font-bold text-gray-900 mt-0.5 tabular-nums"><%= roster.none.size %> <span class="text-sm font-medium text-gray-600"><%= "person".pluralize(roster.none.size) %></span></div>
+        <div class="text-xs text-gray-600 mt-0.5">Paid less than <%= close_from %><%= ", or a corporation" if roster.none.any? { |row| row.none_reason == :corporation } %></div>
+      </div>
+    <% end %>
+  </div>
+
+  <%# ---- To do: W-9s while the year runs; review, send, and file once it's over ---- %>
+  <% if roster.rows.any? %>
+    <div class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6 mb-6" data-tax-todo>
+      <h2 class="text-lg font-semibold text-gray-900 mb-3">To do</h2>
+      <ul class="divide-y divide-gray-100">
+        <%# Payer details %>
+        <li class="flex flex-wrap items-start gap-3 py-3 first:pt-0">
+          <%= render "manage/tax1099s/check", state: (payer_ready ? :done : :now) %>
+          <div class="flex-1 min-w-0 basis-56">
+            <p class="text-sm font-medium text-gray-900">Your payer details</p>
+            <% if payer_ready %>
+              <p class="text-sm text-gray-600 mt-0.5"><%= @tax_setting.legal_name %>, EIN <%= @tax_setting.masked_ein %>. These go on every 1099.</p>
+            <% else %>
+              <p class="text-sm text-gray-600 mt-0.5">Your organization's legal name, EIN, and address go on every 1099.</p>
+            <% end %>
+          </div>
+          <% unless payer_ready %>
+            <%= render "shared/button", text: "Add payer details", variant: "primary", size: "small", classes: "max-sm:w-full",
+                  path: manage_staffing_settings_section_path(section: "taxes") %>
+          <% end %>
+        </li>
+
+        <%# W-9s from the people who need a 1099 %>
+        <% if needs_all.any? %>
+          <% requested = missing.select(&:w9_requested_at) %>
+          <% not_yet = missing.reject(&:w9_requested_at).select(&:requestable?) %>
+          <% no_way = missing.reject(&:w9_requested_at).reject(&:requestable?) %>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= render "manage/tax1099s/check", state: (missing.empty? ? :done : :now) %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">W-9s from the <%= pluralize(needs_all.size, "person") %> who <%= needs_all.one? ? "needs" : "need" %> a 1099</p>
+              <% if missing.empty? %>
+                <p class="text-sm text-gray-600 mt-0.5"><%= needs_all.one? ? "It is" : "All #{needs_all.size} are" %> on file.</p>
+              <% else %>
+                <p class="text-sm text-gray-600 mt-0.5">
+                  <%= needs_all.size - missing.size %> of <%= needs_all.size %> <%= needs_all.size - missing.size == 1 ? "is" : "are" %> on file.
+                  <% if requested.any? %><%= names.call(requested) %> <%= requested.one? ? "has" : "have" %> been requested.<% end %>
+                  <% if not_yet.any? %><%= names.call(not_yet) %> <%= not_yet.one? ? "has" : "have" %> not been requested yet.<% end %>
+                  <% if no_way.any? %><%= names.call(no_way) %> <%= no_way.one? ? "has" : "have" %> no way to be requested through CocoScout: no account here, or marked in Staffing as not needing a W-9.<% end %>
+                </p>
+              <% end %>
+            </div>
+            <% if to_remind.any? %>
+              <% cid = "remind-w9s" %>
+              <%= render "shared/button", text: "Send a reminder now", variant: (@year_closed && has_forms ? "secondary" : "primary"), size: "small", type: :button, classes: "max-sm:w-full",
+                    data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+              <%= render "shared/confirm_modal", id: cid,
+                    title: "Request #{to_remind.one? ? 'this W-9' : "these #{to_remind.size} W-9s"} now?",
+                    message: "#{names.call(to_remind)} #{to_remind.one? ? 'gets' : 'each get'} the W-9 request by email and notification, with a link to fill the W-9 in on CocoScout.",
+                    confirm_text: "Send #{to_remind.one? ? 'it' : 'them'}",
+                    url: manage_remind_w9s_money_tax_1099s_path, method: :post, params: base %>
+            <% end %>
+          </li>
+        <% end %>
+
+        <% if !@year_closed %>
+          <%# What comes once the year is over. %>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= render "manage/tax1099s/check", state: :later %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">Create and review the 1099s</p>
+              <p class="text-sm text-gray-600 mt-0.5">From January 1, <%= next_year %>, once the year's last payments are in. Only the people paid <%= line %> or more get one.</p>
+            </div>
+          </li>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= render "manage/tax1099s/check", state: :later %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">Send each person their copy</p>
+              <p class="text-sm text-gray-600 mt-0.5">By <%= due %>, by email and notification. It stays on the person's My Payments page. Anyone who didn't agree to get it electronically gets a printed copy in the mail.</p>
+            </div>
+          </li>
+          <li class="flex flex-wrap items-start gap-3 py-3 last:pb-0">
+            <%= render "manage/tax1099s/check", state: :later %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">File with the IRS</p>
+              <p class="text-sm text-gray-600 mt-0.5">By <%= due %>. CocoScout doesn't file for you: you download one file with every 1099's details, file them on the IRS's site, and mark them as filed here.</p>
+            </div>
+          </li>
+        <% else %>
+          <%# Create and review %>
+          <% reviewable = forms.count(&:deliverable?) %>
+          <% reviewed = forms.count { |f| f.deliverable? && f.stage != :to_review } %>
+          <% create_done = without_form.empty? && has_forms && stage_count.call(:to_review).zero? %>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= render "manage/tax1099s/check", state: (create_done ? :done : (needs_all.any? ? :now : :later)) %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">
+                <% if has_forms %>Review the 1099s: <%= reviewed %> of <%= reviewable %> done<% else %>Create and review the 1099s<% end %>
+              </p>
+              <p class="text-sm text-gray-600 mt-0.5">
+                <% if needs_all.empty? %>
+                  Nobody was paid <%= line %> or more in <%= @tax_year %>, so no 1099 is needed.
+                <% elsif without_form.any? %>
+                  <%= pluralize(without_form.size, "person") %> <%= without_form.one? ? "needs" : "need" %> a 1099 that hasn't been created yet. Creating makes a draft for each, from the year's payments and the W-9 on file.
+                <% elsif next_review %>
+                  Each one opens with every payment behind its amount. <%= names.call(needs_all.select { |row| row.form&.stage == :to_review }) %> <%= stage_count.call(:to_review) == 1 ? "is" : "are" %> left.
+                <% else %>
+                  Every 1099 that can be reviewed has been.
+                <% end %>
+                <% if stage_count.call(:waiting_on_w9).positive? %>
+                  <%= names.call(needs_all.select { |row| row.form&.stage == :waiting_on_w9 }) %> can't be reviewed until the W-9 is in.
+                <% end %>
+              </p>
+            </div>
+            <% if without_form.any? && payer_ready %>
+              <% cid = "create-1099s" %>
+              <%= render "shared/button", text: "Create the 1099s", variant: "primary", size: "small", type: :button, classes: "max-sm:w-full",
+                    data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+              <%= render "shared/confirm_modal", id: cid,
+                    title: "Create the #{@tax_year} 1099s?",
+                    message: "A draft is made for #{names.call(without_form)}: everyone paid #{line} or more who doesn't have one yet. Nothing is sent. A draft that already exists keeps its adjustment, and its amount and W-9 details are brought up to date.",
+                    confirm_text: "Create the drafts",
+                    url: manage_create_money_tax_1099s_path, method: :post, params: base %>
+            <% elsif without_form.any? %>
+              <span class="text-xs text-gray-600 max-sm:basis-full">Add your payer details first.</span>
+            <% elsif next_review %>
+              <%= render "shared/button", text: "Review #{next_review.display_name}'s 1099", variant: "primary", size: "small", classes: "max-sm:w-full",
+                    path: manage_money_tax_1099s_person_path(next_review.person.id, tax_year: @tax_year) %>
+            <% end %>
+          </li>
+
+          <%# Send %>
+          <li class="flex flex-wrap items-start gap-3 py-3">
+            <%= render "manage/tax1099s/check", state: (has_forms && gone_out == forms.size ? :done : (to_send.any? || to_mail.any? ? :now : :later)) %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">Send each person their copy<%= ": #{gone_out} of #{forms.size} sent" if has_forms %></p>
+              <p class="text-sm text-gray-600 mt-0.5">
+                By <%= due %>.
+                <% if to_send.any? %><%= pluralize(to_send.size, "reviewed 1099") %> <%= to_send.one? ? "is" : "are" %> ready to go out by email and notification.<% end %>
+                <% if to_mail.any? %><%= names.call(to_mail) %> didn't agree to get the 1099 electronically: print <%= to_mail.one? ? "the copy" : "each copy" %>, mail it, and mark it as mailed on <%= to_mail.one? ? "that person's" : "each person's" %> page.<% end %>
+                <% if has_forms && to_send.empty? && to_mail.empty? && gone_out < forms.size %>A 1099 can go out once it is reviewed.<% end %>
+              </p>
+            </div>
+            <% if to_send.any? %>
+              <% cid = "send-ready-1099s" %>
+              <%= render "shared/button", text: "Send the #{to_send.size} that #{to_send.one? ? 'is' : 'are'} ready", variant: (next_review || without_form.any? ? "secondary" : "primary"), size: "small", type: :button, classes: "max-sm:w-full",
+                    data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+              <%= render "shared/confirm_modal", id: cid,
+                    title: "Send #{to_send.one? ? 'this 1099' : "these #{to_send.size} 1099s"}?",
+                    message: "#{names.call(to_send)} #{to_send.one? ? 'gets' : 'each get'} an email and a notification with a link to the #{@tax_year} 1099 on My Payments. A 1099 that has gone out can't be edited, only corrected.",
+                    confirm_text: "Send #{to_send.one? ? 'it' : 'them'}",
+                    url: manage_deliver_ready_money_tax_1099s_path, method: :post, params: base %>
+            <% end %>
+          </li>
+
+          <%# File %>
+          <% to_file = stage_count.call(:sent, :mailed) %>
+          <li class="flex flex-wrap items-start gap-3 py-3 last:pb-0">
+            <%= render "manage/tax1099s/check", state: (has_forms && stage_count.call(:filed) == forms.size ? :done : (to_file.positive? ? :now : :later)) %>
+            <div class="flex-1 min-w-0 basis-56">
+              <p class="text-sm font-medium text-gray-900">File with the IRS<%= ": #{stage_count.call(:filed)} of #{forms.size} filed" if has_forms %></p>
+              <p class="text-sm text-gray-600 mt-0.5">
+                By <%= due %>. CocoScout doesn't file for you. Download one file with every reviewed 1099's details, full tax ID numbers included, file them on
+                <a href="https://www.irs.gov/filing/e-file-forms-1099-with-iris" target="_blank" rel="noopener" class="text-pink-600 hover:text-pink-700">the IRS's site for 1099s (the IRS calls it IRIS)</a>,
+                then mark them as filed here.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2 max-sm:basis-full">
+              <% if in_file.positive? %>
+                <%= render "shared/button", text: "Download the file", variant: "secondary", size: "small", classes: "max-sm:flex-1",
+                      path: manage_irs_file_money_tax_1099s_path(format: :csv, tax_year: @tax_year), data: { turbo: false } %>
+              <% end %>
+              <% if to_file.positive? %>
+                <% fid = "mark-all-filed" %>
+                <%= render "shared/button", text: "Mark #{to_file == 1 ? 'it' : "all #{to_file}"} as filed", variant: "secondary", size: "small", type: :button, classes: "max-sm:flex-1",
+                      data: { controller: "modal", action: "click->modal#open", modal_id: fid } %>
+                <%= render "manage/tax1099s/mark_filed_modal", id: fid, url: manage_mark_all_filed_money_tax_1099s_path(tax_year: @tax_year),
+                      intro: "This marks the #{pluralize(to_file, '1099')} that #{to_file == 1 ? 'has' : 'have'} gone out as filed. Only do this once they are filed on the IRS's site." %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%# ---- The people ---- %>
+  <% if roster.rows.empty? %>
+    <%= render "shared/empty_state", icon: "document", title: "Nobody was paid in #{@tax_year}",
+          body: "People appear here once your organization pays them: staff pay, show pay, contract payments, and class pay." %>
+  <% else %>
+    <%= render "shared/filters/filter_bar", bare: true, filter_groups: [
+      { label: "Paid as", filters: [
+        { text: "Everyone", path: manage_money_tax_1099s_path(base), active: @paid_as.nil? }
+      ] + Tax::YearRoster::KINDS.map { |kind, words|
+        { text: words[:label], path: manage_money_tax_1099s_path(base.merge(paid_as: kind)), active: @paid_as == kind }
+      } }
+    ] %>
+    <% if @paid_as %>
+      <p class="text-xs text-gray-600 -mt-2 mb-4">Showing people paid as <%= Tax::YearRoster::KINDS.dig(@paid_as, :label).downcase %>. Each amount is still everything that person was paid, since it all goes on one 1099.</p>
+    <% end %>
+
+    <%# Needs a 1099 %>
+    <section class="mb-8" data-tax-group="needs">
+      <div class="flex flex-wrap items-center gap-2 mb-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-600">Needs a 1099</h3>
+        <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-pink-100 text-pink-700 text-[11px] font-medium"><%= @needs.size %></span>
+        <span class="text-xs text-gray-600">Paid <%= line %> or more in <%= @tax_year %>. Missing W-9s come first.</span>
+      </div>
+      <% if @needs.any? %>
+        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white divide-y divide-gray-100">
+          <% @needs.each do |row| %>
+            <%= render "manage/tax1099s/row", row: row, tax_year: @tax_year, headshot: true %>
+          <% end %>
+        </div>
+      <% else %>
+        <div class="bg-gray-50 border border-dashed border-gray-300 rounded-lg p-5 text-sm text-gray-600">
+          <%= @paid_as ? "Nobody paid as #{Tax::YearRoster::KINDS.dig(@paid_as, :label).downcase} has" : "Nobody has" %> been paid <%= line %> or more in <%= @tax_year %>.
+        </div>
+      <% end %>
+    </section>
+
+    <%# Close %>
+    <% if @close.any? %>
+      <% shown, folded = @close.first(5), @close.drop(5) %>
+      <section class="mb-8" data-tax-group="close">
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-600"><%= @year_closed ? "Ended close to #{line}" : "Close to #{line}" %></h3>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-medium"><%= @close.size %></span>
+          <span class="text-xs text-gray-600">
+            <% if @year_closed %>
+              Paid <%= close_from %> or more, but under <%= line %>, so no 1099 is needed.
+            <% else %>
+              A 1099 is needed only if the rest of the year's pay takes them to <%= line %>.
+              <% if @tax_year == Time.current.year %>A W-9 is requested automatically from performers and contract people at <%= whole.call(PerformerW9Requester::REQUEST_AT_CENTS) %>.<% end %>
+            <% end %>
+          </span>
+        </div>
+        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white divide-y divide-gray-100">
+          <% shown.each do |row| %>
+            <%= render "manage/tax1099s/row", row: row, tax_year: @tax_year, headshot: true %>
+          <% end %>
+          <% if folded.any? %>
+            <details class="group/fold">
+              <summary class="cursor-pointer select-none px-3 py-3 text-sm font-medium text-pink-600 hover:text-pink-700">
+                <%= pluralize(folded.size, "more person", plural: "more people") %> paid <%= whole.call(folded.last.total_cents) %> to <%= whole.call(folded.first.total_cents) %>
+              </summary>
+              <div class="divide-y divide-gray-100 border-t border-gray-100">
+                <% folded.each do |row| %>
+                  <%= render "manage/tax1099s/row", row: row, tax_year: @tax_year, headshot: false %>
+                <% end %>
+              </div>
+            </details>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+
+    <%# No 1099 needed %>
+    <% corporations, under = @none.partition { |row| row.none_reason == :corporation } %>
+    <% if @none.any? %>
+      <section data-tax-group="none">
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-600">No 1099 needed</h3>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-medium"><%= @none.size %></span>
+        </div>
+        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white divide-y divide-gray-100">
+          <% if corporations.any? %>
+            <details>
+              <summary class="cursor-pointer select-none px-3 py-3 text-sm font-medium text-gray-900 hover:text-pink-600">
+                <%= pluralize(corporations.size, "corporation") %> paid <%= line %> or more
+                <span class="font-normal text-gray-600">· The W-9 says corporation, and payments to a corporation generally go on no 1099. A 1099 can still be created from the person's page.</span>
+              </summary>
+              <div class="divide-y divide-gray-100 border-t border-gray-100">
+                <% corporations.each do |row| %>
+                  <%= render "manage/tax1099s/row", row: row, tax_year: @tax_year, headshot: false %>
+                <% end %>
+              </div>
+            </details>
+          <% end %>
+          <% if under.any? %>
+            <details>
+              <summary class="cursor-pointer select-none px-3 py-3 text-sm font-medium text-gray-900 hover:text-pink-600">
+                <%= pluralize(under.size, "person") %> paid less than <%= close_from %>
+              </summary>
+              <div class="divide-y divide-gray-100 border-t border-gray-100">
+                <% under.each do |row| %>
+                  <%= render "manage/tax1099s/row", row: row, tax_year: @tax_year, headshot: false %>
+                <% end %>
+              </div>
+            </details>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  <% end %>
+</div>

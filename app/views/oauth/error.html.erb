@@ -1,0 +1,4 @@
+<% content_for :title, "Couldn't connect" %>
+<%= render layout: "shared/auth/shell", locals: { title: "Couldn't connect", lede: @message, legal: false } do %>
+  <%= render "shared/button", text: "Go to CocoScout", variant: "secondary", path: root_path, classes: "w-full justify-center" %>
+<% end %>

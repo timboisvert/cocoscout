@@ -1,0 +1,114 @@
+<%# Superadmin, The Scouting Report (Superadmin::ScoutingReportsController):
+    every issue, by where it stands, and CocoScout's own mailing address.
+    From the controller: @drafts, @scheduled, @sent (issues), @opened and
+    @clicked (copies per issue), and @postal_address. %>
+<% content_for :title, ScoutingReport::NAME %>
+<%
+  zone = Superadmin::ScoutingReportsController::ZONE
+  at = ->(time) { time.in_time_zone(zone).strftime("%b %-d, %Y at %-l:%M %p") }
+  title = ->(email) { email.subject.presence || "No subject yet" }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ] ], text: ScoutingReport::NAME, links: [] } %>
+
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <p class="text-sm text-gray-600 max-w-3xl">
+      <%= ScoutingReport::TAGLINE %>: CocoScout's own newsletter to the people who run organizations. Each reader gets one copy, written for
+      their organization, and every sent issue is kept at <%= link_to "cocoscout.com/scouting-report", scouting_report_path, class: "text-pink-600 hover:text-pink-700 font-medium" %>.
+      An issue uses none of any organization's emails.
+    </p>
+    <%= form_with url: superadmin_scouting_reports_path, method: :post, data: { turbo: false } do %>
+      <%= render "shared/button", text: "New issue", variant: "primary", size: "medium", type: :submit %>
+    <% end %>
+  </div>
+
+  <% unless @postal_address %>
+    <div class="mt-5" data-needs-address>
+      <%= render "shared/alert_panel", eyebrow: "Before the first issue",
+            headline: "Enter CocoScout's mailing address.",
+            body: "Every copy carries it at its foot, and an issue can't be sent until it is entered below." %>
+    </div>
+  <% end %>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-drafts>
+    <%= render "shared/section_heading", title: "Drafts", intro: "Nothing here has gone to anyone." %>
+    <% if @drafts.empty? %>
+      <p class="px-6 py-6 text-sm text-gray-600">No drafts. Start one with New issue.</p>
+    <% end %>
+    <div class="divide-y divide-gray-100">
+      <% @drafts.each do |email| %>
+        <%= link_to edit_superadmin_scouting_report_path(email), class: "flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3.5 hover:bg-gray-50", data: { issue: email.id } do %>
+          <span class="min-w-0 flex-1 font-medium text-gray-900 truncate"><%= title.(email) %></span>
+          <% if email.sent_back_at.present? %><span class="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">Did not send</span><% end %>
+          <span class="text-sm text-gray-500">Changed <%= at.(email.updated_at) %></span>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+
+  <% if @scheduled.any? %>
+    <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-scheduled>
+      <%= render "shared/section_heading", title: "Scheduled", intro: "Each goes at its time, to whoever its choices match then." %>
+      <div class="divide-y divide-gray-100">
+        <% @scheduled.each do |email| %>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3.5" data-issue="<%= email.id %>">
+            <span class="min-w-0 flex-1 font-medium text-gray-900 truncate"><%= title.(email) %></span>
+            <span class="text-sm text-gray-600">Sends <%= at.(email.scheduled_at) %> Central</span>
+            <%= render "shared/button", text: "Back to drafts", variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "unschedule-#{email.id}" } %>
+          </div>
+          <%= render "shared/confirm_modal", id: "unschedule-#{email.id}", title: "Take this issue back to drafts?",
+                message: "It won't send at its time. Nothing has gone to anyone.", confirm_text: "Back to drafts",
+                url: superadmin_scouting_report_unschedule_path(email), method: :post %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-sent>
+    <%= render "shared/section_heading", title: "Sent", intro: "Opens are approximate: some mail apps fetch an email's pictures whether or not anyone reads it." %>
+    <% if @sent.empty? %>
+      <p class="px-6 py-6 text-sm text-gray-600">No issue has been sent yet.</p>
+    <% else %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+              <th class="px-6 py-2.5">Issue</th>
+              <th class="px-3 py-2.5">Sent</th>
+              <th class="px-3 py-2.5 text-right">People</th>
+              <th class="px-3 py-2.5 text-right">Opened</th>
+              <th class="px-6 py-2.5 text-right">Clicked</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% @sent.each do |email| %>
+              <tr data-issue="<%= email.id %>">
+                <td class="px-6 py-3">
+                  <%= link_to title.(email), superadmin_scouting_report_path(email), class: "font-medium text-gray-900 hover:text-pink-600" %>
+                  <% if email.status == "sending" %><span class="ml-2 text-xs text-gray-500">Sending now</span><% end %>
+                </td>
+                <td class="px-3 py-3 text-gray-600 whitespace-nowrap"><%= at.(email.sent_at) %></td>
+                <td class="px-3 py-3 text-right tabular-nums"><%= number_with_delimiter(email.recipient_count) %></td>
+                <td class="px-3 py-3 text-right tabular-nums"><%= number_with_delimiter(@opened[email.id].to_i) %></td>
+                <td class="px-6 py-3 text-right tabular-nums"><%= number_with_delimiter(@clicked[email.id].to_i) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-lg overflow-hidden" data-address>
+    <%= render "shared/section_heading", title: "CocoScout's mailing address", intro: "The law asks for a postal address on every email like this. It is printed at the foot of each copy." %>
+    <%= form_with url: superadmin_scouting_report_address_path, method: :patch, data: { turbo: false }, class: "px-6 py-5 space-y-3" do %>
+      <label for="postal_address" class="block text-sm font-medium text-gray-700">Mailing address</label>
+      <%= text_field_tag :postal_address, @postal_address, id: "postal_address", class: follower_input_class, autocomplete: "off", placeholder: "Street, city, state, and ZIP code" %>
+      <div>
+        <%= render "shared/button", text: "Save address", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

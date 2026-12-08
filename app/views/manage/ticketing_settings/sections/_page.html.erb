@@ -10,7 +10,7 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="landing-page">
   <div class="px-6 py-4 border-b border-gray-200">
     <h2 class="text-lg font-semibold text-gray-900">Landing page</h2>
-    <p class="text-sm text-gray-600 mt-1">What people see at your box office link<% if profile.enabled? %>, <%= link_to tickets_box_office_url(org: profile.slug), tickets_box_office_url(org: profile.slug), class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %><% end %>. The shows on it come from your dates on sale.</p>
+    <p class="text-sm text-gray-600 mt-1">What people see at your box office link<% if profile.enabled? %>, <% short_url = short_link_url(code: ShortLink.canonical_for!(profile).code) %><%= link_to short_url.sub(%r{\Ahttps?://(www\.)?}, ""), short_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %><% end %>. The shows on it come from your dates on sale.</p>
   </div>
   <%= form_with model: profile, url: manage_ticketing_settings_page_path, method: :patch do |f| %>
     <div class="px-6 py-5 space-y-6">
@@ -56,6 +56,12 @@
       <%= f.file_field :wide_image, accept: HasWideImage::WIDE_IMAGE_TYPES.join(","), class: "mt-2 block text-sm text-gray-700" %>
       <p class="text-xs text-gray-500 mt-1">A photo of your space or your season, 16:9, JPG, PNG, or WebP up to 10 MB. Shown whole, never cropped.</p>
     </div>
+
+    <%# Dates under contract with other organizations, among this box
+        office's own (ContractTicketPage): only for an organization that has some. %>
+    <% if (contract_choices = ContractTicketPage.choices(profile)).any? %>
+      <%= render "manage/ticket_pages/contract_dates_fields", profile: profile, choices: contract_choices %>
+    <% end %>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>

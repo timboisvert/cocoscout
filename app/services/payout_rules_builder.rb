@@ -17,7 +17,10 @@
 #                         (per_act may also carry "role_amounts" => [{name:, amount:}] and
 #                          "role_stacking" => both|role_only|higher|flat|table, plus role_with_acts_amount /
 #                          role_with_acts_tiers for the last two — see PayoutScheme) },
-#     "performer_overrides" => { "Person_<id>" | "Group_<id>" | "guest_<assignment_id>" => { flat_amount:, … } } }
+#     "performer_overrides" => { "Person_<id>" | "Group_<id>" | "guest_<assignment_id>" => { flat_amount:, … } },
+#     "revenue_source" => "tickets" | "tickets_and_products" }
+#   (revenue_source: what a pool method splits. Tickets only unless it says
+#   "tickets_and_products"; see PayoutScheme#revenue_source.)
 #   (performer_overrides are keyed like ShowPayout.act_key; older rules keyed a
 #   person by bare id, which PayoutCalculator still reads — for a Person only.)
 class PayoutRulesBuilder
@@ -25,6 +28,7 @@ class PayoutRulesBuilder
   # Only these split a pool of the night's money, so only they have a
   # "before performers are paid" (house / expenses / someone's cut) step.
   POOL_METHODS = %w[equal shares].freeze
+  REVENUE_SOURCES = %w[tickets tickets_and_products].freeze
 
   class << self
     def build(params)
@@ -35,8 +39,15 @@ class PayoutRulesBuilder
       {
         "allocation" => build_allocation(method, p),
         "distribution" => build_distribution(method, p),
-        "performer_overrides" => build_performer_overrides(p[:performer_overrides])
+        "performer_overrides" => build_performer_overrides(p[:performer_overrides]),
+        "revenue_source" => revenue_source(p[:revenue_source])
       }
+    end
+
+    # Tickets only unless "tickets_and_products" was chosen (Tim, 2026-12-07:
+    # a 50% house take was taking half of the products too).
+    def revenue_source(value)
+      value.to_s == "tickets_and_products" ? "tickets_and_products" : "tickets"
     end
 
     # Tonight's changes on top of the calculation the show already has. The
@@ -67,7 +78,8 @@ class PayoutRulesBuilder
         base["performer_overrides"] || {}
       end
 
-      { "allocation" => allocation, "distribution" => distribution, "performer_overrides" => overrides }
+      { "allocation" => allocation, "distribution" => distribution, "performer_overrides" => overrides,
+        "revenue_source" => revenue_source(base["revenue_source"]) }
     end
 
     # "Pay everyone the same amount" for one event: the calculation's rules with

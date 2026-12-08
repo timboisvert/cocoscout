@@ -1,0 +1,50 @@
+<%#
+  The right side of step 2: the number that will get the email, the sum
+  that makes it (FollowerAudience#arithmetic, the same code that picks the
+  real recipients), and what it takes of the email credits. Drawn again
+  after every save.
+
+  Locals: email, audience, allowance.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  count = audience.recipient_count
+  lines = audience.arithmetic
+  left = allowance.left
+  short = count > left
+  share = left.positive? ? [ (count * 100.0 / left).round, 100 ].min : (count.positive? ? 100 : 0)
+%>
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-audience-sum>
+  <div class="px-6 pt-5 pb-4 border-b border-gray-200">
+    <div class="text-4xl font-bold text-gray-900 tabular-nums leading-none" data-audience-count><%= number_with_delimiter(count) %></div>
+    <div class="text-sm text-gray-600 mt-1"><%= count == 1 ? "person" : "people" %> will get it</div>
+  </div>
+  <% if lines.size > 1 %>
+    <dl class="px-6 py-3 text-sm">
+      <% lines.each do |line| %>
+        <% total = line.kind == :total %>
+        <div class="flex items-baseline justify-between gap-4 py-1.5 <%= 'border-t border-gray-200 mt-1.5 pt-2.5 font-semibold text-gray-900' if total %>" data-sum-line="<%= line.kind %>">
+          <dt class="<%= total ? '' : (line.count.negative? || line.kind == :out ? 'text-gray-600' : 'text-gray-900') %> min-w-0"><%= line.words %></dt>
+          <dd class="tabular-nums whitespace-nowrap <%= 'text-gray-600' if !total && (line.count.negative? || line.kind == :out) %>"><%= line.count.negative? ? "−#{number_with_delimiter(line.count.abs)}" : number_with_delimiter(line.count) %></dd>
+        </div>
+      <% end %>
+    </dl>
+  <% else %>
+    <p class="px-6 py-4 text-sm text-gray-600">Tick a segment or a list, or add someone by name, and the sum shows here.</p>
+  <% end %>
+</section>
+
+<section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-audience-credits>
+  <%= render "shared/section_heading", title: "Email credits" %>
+  <div class="px-6 py-4">
+    <% if short %>
+      <p class="text-sm text-gray-900">This needs <%= number_with_delimiter(count) %> email credits, and you have <%= number_with_delimiter(left) %>. You can purchase more on the last step, before it sends.</p>
+    <% else %>
+      <p class="text-sm text-gray-900">This uses <%= number_with_delimiter(count) %> of your <%= pluralize(number_with_delimiter(left), "email credit") %>.</p>
+    <% end %>
+    <div class="mt-2.5 h-2 rounded-full bg-gray-100 overflow-hidden" role="img" aria-label="<%= share %> percent of your email credits">
+      <div class="h-full rounded-full <%= short ? 'bg-amber-500' : 'bg-pink-500' %>" style="width: <%= share %>%"></div>
+    </div>
+    <p class="text-xs text-gray-500 mt-2">One credit sends one email to one person.</p>
+  </div>
+</section>

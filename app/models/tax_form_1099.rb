@@ -75,29 +75,47 @@ class TaxForm1099 < ApplicationRecord
     [ payer_address_line1, payer_address_line2 ].compact_blank + [ "#{payer_city}, #{payer_state} #{payer_zip}" ]
   end
 
-  # Build a set of drafts for a tax year from computed earnings. Idempotent —
-  # a member who already has a form for the year keeps that form (its amount
-  # is refreshed IF the form is still editable). Corrected/void/delivered/filed
-  # forms are left alone: a correction is a new form.
-  def self.generate_for_year!(organization:, tax_year:, generated_by: nil)
+  # Build the year's drafts from computed earnings: one for everyone paid at
+  # or over the year's line whose W-9 doesn't say corporation (Tim,
+  # 2026-11-28: creating used to draft one for everyone paid anything, 148 of
+  # them where 8 were needed). Idempotent: a person who already has a form
+  # for the year keeps it (its amount and W-9 snapshot are refreshed IF the
+  # form is still editable). Corrected/void/delivered/filed forms are left
+  # alone: a correction is a new form.
+  #
+  # person_id: only that person. anyway: true creates theirs even below the
+  # line or for a corporation ("Create a 1099 anyway" on the person's page).
+  def self.generate_for_year!(organization:, tax_year:, generated_by: nil, person_id: nil, anyway: false)
     payer = organization.tax_setting
     raise ArgumentError, "add your payer details before generating 1099s" unless payer&.complete?
 
+    # Everyone the organization paid personally this year: staff, performers,
+    # contract people and instructors (Tim, 2026-11-22), each with their
+    # current W-9 here, whoever they were paid as.
     earnings = Tax::YearEarnings.for(organization, tax_year)
-    members = organization.organization_staff_members.where(person_id: earnings.keys)
-                          .includes(:person, :w9_submissions)
+    earnings = earnings.slice(person_id.to_i) if person_id
+    people = Person.where(id: earnings.keys).index_by(&:id)
+    staff_names = organization.organization_staff_members.where(person_id: earnings.keys).index_by(&:person_id)
+    w9s = current_w9s(organization, earnings.keys)
+    line_cents = threshold_cents(tax_year)
 
     generated = []
-    members.each do |member|
-      result = earnings[member.person_id]
-      next if result.nil? || result.net_cents <= 0
+    earnings.each do |id, result|
+      person = people[id]
+      next if person.nil? || result.net_cents <= 0
 
-      form = organization.tax_form_1099s.find_or_initialize_by(person_id: member.person_id, tax_year: tax_year, corrects_id: nil)
-      form.nec_box1_cents = result.net_cents
-      form.generated_by ||= generated_by
+      w9 = w9s[id]
+      name = staff_names[id]&.display_name || person.name
+      # A voided draft doesn't stand in the way of a new one.
+      form = organization.tax_form_1099s.where(person_id: id, tax_year: tax_year, corrects_id: nil).where.not(status: "void").order(:id).last ||
+             organization.tax_form_1099s.new(person_id: id, tax_year: tax_year)
 
       if form.new_record?
-        snapshot_recipient_from(form, member)
+        next unless anyway || (result.net_cents >= line_cents && !w9&.corporation?)
+
+        form.nec_box1_cents = result.net_cents
+        form.generated_by ||= generated_by
+        snapshot_recipient_from(form, w9: w9, name: name)
         snapshot_payer_from(form, payer)
         form.status = "draft"
         form.save!
@@ -105,7 +123,11 @@ class TaxForm1099 < ApplicationRecord
       elsif form.editable?
         # Refresh amount and W-9 snapshot for drafts still being tuned; leave
         # anything delivered/filed frozen.
-        snapshot_recipient_from(form, member) if member.current_w9&.id != form.w9_submission_id
+        form.nec_box1_cents = result.net_cents
+        form.generated_by ||= generated_by
+        snapshot_recipient_from(form, w9: w9, name: name) if w9 && form.recipient_snapshot_stale?(w9)
+        # A reviewed form whose amount or W-9 changed is reviewed again.
+        form.status = "draft" if form.status == "ready" && (form.changed & %w[nec_box1_cents w9_submission_id recipient_e_delivery_consented]).any?
         form.save! if form.changed?
         generated << form
       end
@@ -113,8 +135,12 @@ class TaxForm1099 < ApplicationRecord
     generated
   end
 
-  def self.snapshot_recipient_from(form, member)
-    w9 = member.current_w9
+  # { person_id => their current W-9 at this organization }.
+  def self.current_w9s(organization, person_ids)
+    organization.w9_submissions.current.where(person_id: person_ids).order(:signed_at).index_by(&:person_id)
+  end
+
+  def self.snapshot_recipient_from(form, w9:, name:)
     if w9
       form.assign_attributes(
         w9_submission: w9,
@@ -135,7 +161,7 @@ class TaxForm1099 < ApplicationRecord
       # way, but the payer will see it needs a W-9.
       form.assign_attributes(
         w9_submission: nil,
-        recipient_name: member.display_name,
+        recipient_name: name,
         recipient_tin_type: "ssn",
         recipient_tin_last4: "0000",
         recipient_address_line1: "—",
@@ -160,10 +186,37 @@ class TaxForm1099 < ApplicationRecord
     )
   end
 
-  # True when the form has enough real data to actually deliver:
-  # a W-9 with a real TIN, and the amount at/above the threshold.
+  # True when the form has enough real data to go out: a W-9 with a real TIN.
+  # (A form below the year's line exists only because a manager chose to
+  # create it, so the line doesn't hold it back.)
   def deliverable?
-    w9_submission_id.present? && recipient_tin_last4 != "0000" && !under_threshold?
+    w9_submission_id.present? && recipient_tin_last4 != "0000"
+  end
+
+  # The recipient agreed on their W-9 to get their 1099 electronically. Without
+  # that, the copy is never emailed: it is printed and mailed (Tim, 2026-11-28).
+  def electronic_delivery?
+    deliverable? && recipient_e_delivery_consented?
+  end
+
+  # The W-9 this draft was built from is no longer the person's current one,
+  # or says something different about delivery.
+  def recipient_snapshot_stale?(w9)
+    w9.id != w9_submission_id || w9.e_delivery_consented? != recipient_e_delivery_consented?
+  end
+
+  # Where the form stands, for the Taxes pages:
+  # :waiting_on_w9, :to_review, :ready_to_send, :ready_to_mail, :sent,
+  # :mailed, :filed, :corrected, or :void.
+  def stage
+    case status
+    when "draft" then deliverable? ? :to_review : :waiting_on_w9
+    when "ready" then electronic_delivery? ? :ready_to_send : :ready_to_mail
+    when "delivered" then recipient_e_delivery_consented? ? :sent : :mailed
+    when "filed" then :filed
+    when "corrected" then :corrected
+    else :void
+    end
   end
 
   # Mark this form ready to send. Doesn't send anything; queues it into the

@@ -1,0 +1,45 @@
+<%# One person on the 1099s and W-9s list. The whole row opens their page.
+    Locals: row (Tax::YearRoster::Row), tax_year, headshot (true draws their
+    picture; the long folded lists leave it out). %>
+<% person = row.person %>
+<% headshot = local_assigns[:headshot] && person.respond_to?(:safe_headshot_variant) ? person.safe_headshot_variant(:thumb) : nil %>
+<% w9_state = tax_w9_state(row, tax_year: tax_year) %>
+<%= link_to manage_money_tax_1099s_person_path(person.id, tax_year: tax_year),
+      class: "flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-3 py-2.5 hover:bg-gray-50 transition group", data: { tax_row: row.group } do %>
+  <% if local_assigns[:headshot] %>
+    <% if headshot %>
+      <%= image_tag headshot, alt: row.display_name, class: "w-9 h-9 rounded-lg object-cover flex-shrink-0" %>
+    <% else %>
+      <div class="w-9 h-9 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs flex-shrink-0"><%= person.initials %></div>
+    <% end %>
+  <% end %>
+  <div class="flex-1 min-w-0 basis-48">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-sm font-medium text-gray-900 group-hover:text-pink-600"><%= row.display_name %></span>
+      <% row.kinds.each do |kind| %>
+        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-700"><%= Tax::YearRoster::KINDS.dig(kind, :tag) %></span>
+      <% end %>
+      <% if row.corporation? %>
+        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-700">Corporation</span>
+      <% end %>
+    </div>
+    <div class="text-xs text-gray-600 mt-0.5">
+      <%= tax_kind_breakdown(row) %>
+      <% if row.reimbursement_cents.positive? %> · <%= tax_money(row.reimbursement_cents) %> reimbursed, not counted<% end %>
+      <% if row.form&.adjustment_cents.to_i.nonzero? %> · <%= tax_money(row.form.adjustment_cents) %> adjustment<% end %>
+    </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-1.5 max-sm:basis-full max-sm:order-last">
+    <% if row.form %>
+      <% stage = tax_form_stage(row.form) %>
+      <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium <%= stage[:classes] %>"><%= stage[:text] %></span>
+    <% end %>
+    <% unless row.form && row.w9? %>
+      <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium <%= w9_state[:classes] %>"><%= w9_state[:text] %></span>
+    <% end %>
+  </div>
+  <div class="w-24 text-right text-sm font-semibold text-gray-900 tabular-nums flex-shrink-0">
+    <%= tax_money(row.form ? row.form.reported_box1_cents : row.total_cents) %>
+  </div>
+  <svg class="w-4 h-4 text-gray-400 flex-shrink-0 max-sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+<% end %>

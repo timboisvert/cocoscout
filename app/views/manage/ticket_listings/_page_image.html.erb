@@ -6,7 +6,7 @@
   show = listing.show
   image, page_image = ticket_page_image(listing)
   has_wide = page_image&.wide?
-  media_path = manage_edit_show_path(listing.production, show, tab: 4)
+  media_path = manage_edit_show_path(listing.production, show, tab: show_edit_tab(show, :visual_assets))
   assets_path = edit_manage_production_path(listing.production, tab: 1)
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">

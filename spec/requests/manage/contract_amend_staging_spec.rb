@@ -107,6 +107,72 @@ RSpec.describe "Amendments are staged until signed", type: :request do
     end
   end
 
+  # Tim, 2026-11-30: six new dates staged, and the Sign step showed the
+  # contract without them, Review listed dates from when the contract was
+  # first written, and the Send step said "You've signed" before he had.
+  describe "signing a staged amendment" do
+    let(:new_night) { 3.weeks.from_now.change(hour: 20) }
+    let(:new_night_words) { new_night.strftime("%b %-d, %Y") }
+
+    before do
+      template.update!(content: "<p>For {{contractor_name}}</p>{{license_schedule}}")
+      stage_changes!
+      post apply_amendments_manage_contract_path(contract), params: { requires_signature: "1" }
+    end
+
+    it "shows the new dates on the Sign step" do
+      get manage_sign_contract_wizard_path(contract)
+
+      expect(response.body).to include(new_night_words)
+    end
+
+    it "keeps the new dates in the document both parties sign" do
+      post manage_sign_contract_wizard_path(contract), params: { signer_name: "Tim", agree: "1" }
+
+      version = contract.reload.current_version
+      expect(version.version_number).to eq(2)
+      expect(version.content_snapshot).to include(new_night_words)
+      expect(version.organization_signature.content_snapshot).to include(new_night_words)
+      expect(contract.amendment_pending?).to be(true)
+    end
+
+    it "signs the same version again rather than leaving the amendment behind" do
+      2.times { post manage_sign_contract_wizard_path(contract), params: { signer_name: "Tim", agree: "1" } }
+
+      expect(contract.reload.contract_versions.count).to eq(2)
+      expect(contract.amendment_pending?).to be(true)
+    end
+
+    it "sends you to Sign, not Send, until you've signed" do
+      get manage_send_contract_wizard_path(contract)
+      expect(response).to redirect_to(manage_sign_contract_wizard_path(contract))
+
+      get manage_resume_contract_wizard_path(contract)
+      follow_redirect! while response.redirect?
+      expect(request.path).to eq(manage_sign_contract_wizard_path(contract))
+
+      post manage_sign_contract_wizard_path(contract), params: { signer_name: "Tim", agree: "1" }
+      get manage_send_contract_wizard_path(contract)
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "keeps the steps from when the contract was first written out of reach" do
+      get manage_review_contract_wizard_path(contract)
+      expect(response).to redirect_to(manage_sign_contract_wizard_path(contract))
+
+      get manage_bookings_contract_wizard_path(contract)
+      expect(response).to redirect_to(manage_sign_contract_wizard_path(contract))
+    end
+
+    it "goes back to the amendment's review with the changes kept" do
+      post manage_unsign_contract_wizard_path(contract)
+
+      expect(response).to redirect_to(amend_review_manage_contract_path(contract))
+      expect(contract.reload.amend_data["new_bookings"].size).to eq(1)
+      expect(contract.amendment_pending?).to be(false)
+    end
+  end
+
   describe "when it's an internal correction" do
     it "takes effect immediately, no signature involved" do
       stage_changes!

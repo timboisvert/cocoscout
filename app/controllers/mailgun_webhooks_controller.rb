@@ -61,13 +61,37 @@ class MailgunWebhooksController < ApplicationController
       delivery&.update!(status: "bounced", failed_at: Time.current, error: data.dig("delivery-status", "message").to_s.first(500).presence)
       EmailSuppression.suppress!(recipient, reason: "bounced", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "bounced", updated_at: Time.current)
+      NewsletterGuards.check_rates!(delivery.follower_email) if organizations_copy?(delivery)
     when "complained"
       delivery&.update!(status: "complained")
       EmailSuppression.suppress!(recipient, reason: "complained", source: "mailgun") if recipient.present?
       Follower.where(email: recipient, status: "subscribed").update_all(status: "complained", updated_at: Time.current)
+      stop_scouting_report(delivery)
+      NewsletterGuards.check_rates!(delivery.follower_email) if organizations_copy?(delivery)
     when "unsubscribed"
       delivery&.follower&.unsubscribe!
+      stop_scouting_report(delivery)
+    when "opened", "clicked"
+      # CocoScout counts opens and clicks itself (FollowerEmailTracking), and
+      # Mailgun's own tracking is off. Should it ever be on, its events only
+      # fill in a copy we hadn't seen opened: they never add to a count.
+      FollowerEmailDelivery.where(id: delivery.id, opened_at: nil).update_all(opened_at: Time.current) if delivery
     end
+  end
+
+  # An organization's own copy to a follower. A copy of The Scouting Report
+  # goes to a user and belongs to no organization, so no organization's
+  # bounce and complaint rates are checked for it.
+  def organizations_copy?(delivery)
+    delivery.present? && delivery.follower_id.present? && delivery.follower_email&.organization_id.present?
+  end
+
+  # A reader of The Scouting Report who marked it as spam or unsubscribed
+  # through their mail app stops getting it.
+  def stop_scouting_report(delivery)
+    return unless delivery&.user_id && delivery.follower_id.nil?
+
+    User.where(id: delivery.user_id, scouting_report_stopped_at: nil).update_all(scouting_report_stopped_at: Time.current)
   end
 
   def find_delivery(data)

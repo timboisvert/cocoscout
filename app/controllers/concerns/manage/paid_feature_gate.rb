@@ -22,7 +22,6 @@ module Manage
       "manage/show_payouts" => :money,
       "manage/show_financials" => :money,
       "manage/production_expenses" => :money,
-      "manage/expense_items" => :money,
       "manage/contracts" => :contracts,
       "manage/contract_settings" => :contracts,
       "manage/contract_templates" => :contracts,
@@ -31,7 +30,6 @@ module Manage
       "manage/contract_wizard" => :contracts,
       "manage/contract_documents" => :contracts,
       "manage/contract_appendixes" => :contracts,
-      "manage/space_rentals" => :contracts,
       "manage/contractors" => :contracts,
       "manage/payout_calculations" => :money,
       "manage/payout_calculation_wizard" => :money,
@@ -63,6 +61,9 @@ module Manage
       # Services a show needs (Organization settings → Services)
       "manage/house_services" => :services,
       "manage/books" => :money,
+      # Money → Taxes: the hub, and 1099s and W-9s for everyone paid.
+      "manage/taxes" => :money,
+      "manage/tax1099s" => :money,
       "manage/settlement_days" => :money,
       "manage/ticket_outside_sales" => :money,
       "manage/money_records" => :money,
@@ -73,12 +74,20 @@ module Manage
       "manage/ticket_waitlists" => :ticketing,
       "manage/ticket_group_bookings" => :ticketing,
       "manage/seat_charts" => :ticketing, "manage/ticket_seat_maps" => :ticketing, "manage/ticket_memberships" => :ticketing,
-      # Mailing lists
+      # Newsletters: on every plan (Organization::PAID_FEATURES), and here
+      # so the section stays its managers' (MANAGER_ONLY_FEATURES).
       "manage/mailing_lists" => :mailing_lists,
       "manage/mailing_list_settings" => :mailing_lists,
       "manage/list_followers" => :mailing_lists,
       "manage/segments" => :mailing_lists,
-      "manage/follower_emails" => :mailing_lists
+      "manage/follower_emails" => :mailing_lists,
+      "manage/email_packs" => :mailing_lists,
+      "manage/followers" => :mailing_lists,
+      "manage/signup_pages" => :mailing_lists,
+      "manage/follower_uploads" => :mailing_lists,
+      "manage/welcome_emails" => :mailing_lists,
+      "manage/newsletter_suggestions" => :mailing_lists,
+      "manage/newsletter_templates" => :mailing_lists
     }.freeze
 
     # Pro modules are for the organization's owners and managers (Tim,
@@ -89,13 +98,18 @@ module Manage
     MANAGER_ONLY_FEATURES = %i[money contracts reports agreements staffing ticketing services mailing_lists].freeze
 
     # What every Pro plan includes, shown as reinforcement on each upgrade screen.
+    # What Pro changes about Newsletters: only the price (Tim, 2026-12-06).
+    def self.newsletters_on_pro
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} email credits, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included"
+    end
+
     PRO_INCLUDES = [
       "Unlimited productions and shows/events",
       "Money: financials, payouts, contracts & advances",
       "Books: all your money in one place, bills, invoices, and statements for your accountant",
-      "Ticketing: your own box office, 50¢ a paid ticket",
+      "Ticketing: your own box office, 50¢ per paid ticket",
       "Staffing and Casting Tables",
-      "Mailing lists: email your followers and see what each email sold",
+      "Newsletters at $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} per #{ActiveSupport::NumberHelper.number_to_delimited(FollowerEmailBlock::EMAILS)} email credits, with #{FollowerEmailAllowance::INCLUDED_PER_MONTH} per month included",
       "Company-wide Reports",
       "Everything in Producer, with no monthly limits"
     ].freeze
@@ -114,12 +128,12 @@ module Manage
         name: "Ticketing",
         icon: "ticketing",
         headline: "Sell your own tickets, and let the money do the rest",
-        subhead: "Your box office page, checkout, and the door, for 50¢ a paid ticket. Ticket money fills in your financials and pays your people.",
+        subhead: "Your box office page, checkout, and the door, for 50¢ per paid ticket. Ticket money fills in your financials and pays your people.",
         description: "Ticketing is CocoScout as the box office. Set a production up once and every date goes on sale; buyers get QR tickets; your team checks them in on a phone. Each sale lands in your CocoScout balance, fills in the show's financials, and is there to pay performers, staff and contractors on the next payout run.",
         capabilities: [
           { title: "Your own box office", body: "One page for every show you sell, a short link and QR code for posters, and a widget for your own website." },
-          { title: "50¢ a paid ticket", body: "Card processing passed through at cost, charged once per order. Buyers pay the fees or you absorb them; free tickets and comps are free." },
-          { title: "The door on a phone", body: "Scan tickets, find people by name, check whole parties in, sell at the door for cash or card." },
+          { title: "50¢ per paid ticket", body: "Card processing passed through at cost, charged once per order. Buyers pay the fees or you absorb them; free tickets and comps are free." },
+          { title: "Work the door with your phone", body: "Scan tickets, find people by name, check whole parties in, sell at the door for cash or card." },
           { title: "Money that does the work", body: "Sales fill in each show's financials, settle revenue shares, and pay your people from the balance, no bank debit to wait on." }
         ],
         outcome: "Sell the tickets, run the door, and pay everyone from the same money, without another platform in the middle."
@@ -206,23 +220,9 @@ module Manage
           { title: "Reusable agreement templates", body: "Write your terms once with merge fields for production, performer, and date, and reuse them across every production." },
           { title: "Online e-signatures", body: "Performers review and sign in-app; each signature is snapshotted with a timestamp for your records." },
           { title: "Manual or automatic sending", body: "Send on your schedule, or have the agreement go out the moment someone is added to a talent pool." },
-          { title: "Signed / awaiting / not-sent roster", body: "See at a glance who has signed, who's been asked, and who still needs it — and resend in a click." }
+          { title: "Signed / awaiting / not-sent roster", body: "See at a glance who has signed, who's been sent it, and who still needs it — and resend in a click." }
         ],
         outcome: "Cast with confidence, knowing everyone has agreed to your terms in writing."
-      },
-      mailing_lists: {
-        name: "Mailing Lists",
-        icon: "mail",
-        headline: "Fill the next show from the last one",
-        subhead: "Ticket buyers join your list at checkout, and every email shows what it sold.",
-        description: "Mailing Lists keeps everyone who asked to hear from you in one place: ticket buyers from checkout, and anyone you add. Email them in your own look, pick people by what they've bought, and share a producer's followers with them.",
-        capabilities: [
-          { title: "Lists that fill themselves", body: "A box at checkout adds buyers to your list, and to a producer's list on their shows." },
-          { title: "Segments from real sales", body: "Regulars, people who haven't been back, a producer's crowd who've never seen your shows: kept current by themselves." },
-          { title: "Emails in your look", body: "Your logo and color, shows with a Buy tickets button, and one-click unsubscribe." },
-          { title: "Tickets sold per email", body: "Every email shows the tickets and money it brought in." }
-        ],
-        outcome: "Every show makes the next one easier to sell."
       }
     }.freeze
 
@@ -238,32 +238,61 @@ module Manage
       FEATURE_BY_CONTROLLER[controller_path]
     end
 
+    # Every section opens on every plan (Tim, 2026-11-30: no Pro walls;
+    # OpenSections). The plan decides whether the organization can start
+    # things in a section, not whether the section opens:
+    #
+    #   on Pro           the section, as always
+    #   not on Pro, GET  what other organizations have with this one there
+    #                    (the tickets they sell for it, the followers they
+    #                    share), or the section's own page saying what it is
+    #                    and what Pro adds
+    #   not on Pro, a change or JSON   refused, as before (402)
+    #
+    # The sections that are the organization's managers' stay theirs on
+    # either plan (MANAGER_ONLY_FEATURES).
     def require_paid_feature!
       feature = required_paid_feature
       return if feature.nil?
       return if Current.organization.nil?
-      # Gate by the organization's plan for everyone — superadmins included — so
-      # what's locked in the nav is actually locked. Superadmins who need a paid
-      # feature can comp the org to Pro.
-      if Current.organization.feature_available?(feature)
-        return unless MANAGER_ONLY_FEATURES.include?(feature)
-        return if Current.user&.superadmin? || Current.organization.manageable_by?(Current.user)
-        # Access by module (OrganizationAccess): a bookkeeper, accountant or
-        # box office gets the parts of Pro their grid gives them.
-        return if OrganizationAccess.governed?(Current.user, Current.organization)
 
-        return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.")
+      organization = Current.organization
+      # Access by module (OrganizationAccess): a bookkeeper, accountant or
+      # box office gets the parts their grid gives them.
+      theirs = !MANAGER_ONLY_FEATURES.include?(feature) || Current.user&.superadmin? ||
+               organization.manageable_by?(Current.user) || OrganizationAccess.governed?(Current.user, organization)
+      # Decided by the organization's plan for everyone, superadmins
+      # included, so what a plan doesn't have is really not there.
+      # Superadmins who need a Pro feature can comp the organization.
+      if organization.feature_available?(feature)
+        return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless theirs
+        # On Pro a section shows by use (Tim, 2026-12-04): until the
+        # organization starts using it, its front page opens as what others
+        # have with it, or as what the section is, with the way in. Every
+        # other page of the section, and every change, goes through: doing
+        # something there is using it.
+        return unless section_front?(feature) && !OpenSections.started?(organization, feature)
+
+        return redirect_to(from_others_path(feature)) if from_others_path(feature)
+
+        @open_feature = feature
+        @open_copy = OpenSections.copy_for(feature)
+        show_manage_sidebar
+        return render(template: "manage/open_sections/nothing_yet")
       end
 
-      # A Pro part opens read-only on the free plan when a connected
-      # contract gives it something to show (Tim, 2026-11-17): the followers
-      # another organization shares, and the dates it sells.
-      if request.get? && request.format.html? && Current.organization.manageable_by?(Current.user)
-        if feature == :mailing_lists && SharedFollowers.lists_for_organization(Current.organization).exists?
-          return redirect_to(manage_shared_followers_path)
-        elsif feature == :ticketing && TicketingDashboard.new(Current.organization).sold_elsewhere_productions.any?
-          return redirect_to(manage_sold_elsewhere_path)
+      # It used this section on Pro and isn't on Pro now: its own things
+      # are there to read (Tim, 2026-12-04). Reading goes through, under a
+      # line that says so; a change, a new thing, or a set-up wizard is
+      # sent back with the reason.
+      if theirs && !request.format.json? && OpenSections.left_pro?(organization, feature)
+        if reading_request?
+          @read_only_section = feature
+          return
         end
+
+        return redirect_back(fallback_location: OpenSections.front_path(feature),
+                             notice: "#{OpenSections.copy_for(feature)[:name]} is read-only until #{organization.name} is on Pro again.")
       end
 
       respond_to do |format|
@@ -271,11 +300,55 @@ module Manage
           render json: { error: "upgrade_required", feature: feature }, status: :payment_required
         end
         format.html do
-          @paywall_feature = feature
-          @paywall = FEATURE_DETAILS[feature] || { name: feature.to_s.humanize, tagline: "", bullets: [] }
-          render template: "manage/billing/feature_paywall", status: :payment_required
+          next redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless theirs
+
+          # A HEAD is routed like a GET and reads like one.
+          reading = request.get? || request.head?
+          if reading && (path = from_others_path(feature))
+            next redirect_to(path)
+          end
+
+          @open_feature = feature
+          @open_copy = OpenSections.copy_for(feature)
+          # This runs before the callbacks that give a page its side list
+          # (the page came up bare on eighteen screens; audit, 2026-12-04).
+          show_manage_sidebar
+          render template: "manage/open_sections/nothing_yet", status: (reading ? :ok : :payment_required)
         end
         format.any { redirect_to org_billing_tab_path }
+      end
+    end
+
+    # The page the side list opens for each by-use section.
+    SECTION_FRONTS = {
+      ticketing: "manage/ticketing#index", mailing_lists: "manage/mailing_lists#index", staffing: "manage/staffing#index",
+      money: "manage/money#index", contracts: "manage/contracts#index", reports: "manage/reports#index"
+    }.freeze
+
+    # Looking at something, not making or changing it.
+    def reading_request?
+      (request.get? || request.head?) && !action_name.in?(%w[new edit]) && !controller_path.end_with?("_wizard")
+    end
+
+    def section_front?(feature)
+      request.get? && request.format.html? && SECTION_FRONTS[feature] == "#{controller_path}##{action_name}"
+    end
+
+    # Where a section opens while the organization hasn't started using it
+    # (the Producer plan, and Pro before its way in is pressed) and another
+    # organization has something with it there (OpenSections.from_others?):
+    # a page of its own outside the Pro module, read-only where the thing is
+    # theirs.
+    def from_others_path(feature)
+      # Their own contracts that live nowhere have their card here.
+      return manage_contracts_with_you_path if feature == :contracts && ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
+      return nil unless OpenSections.from_others?(Current.organization, feature)
+
+      case feature
+      when :ticketing then manage_sold_elsewhere_path
+      when :mailing_lists then manage_newsletter_followers_path
+      when :contracts then manage_contracts_with_you_path
+      when :money then manage_contract_income_path
       end
     end
 
@@ -297,16 +370,35 @@ module Manage
       end
       return if level == "manage"
       return if level == "view" && (request.get? || request.head?)
+      # A role is for the organization and a production's team is for one
+      # production: where the role stops short, someone on this production's
+      # own team keeps what that team gives them (the page's own checks go
+      # on to decide, as they do for a team member with no role).
+      return if production_team_reaches_here?(mod)
 
       notice = if level == "none"
-        "That part of CocoScout isn't open to you. Ask one of your organization's managers."
+        "That part of CocoScout isn't open to you. One of your organization's managers can give you access."
       else
-        "You can look at that but not change it. Ask one of your organization's managers."
+        "You can look at that but not change it. One of your organization's managers can change it, or give you access."
       end
       respond_to do |format|
         format.json { render json: { error: "forbidden", module: mod, level: level }, status: :forbidden }
         format.any { redirect_to(level == "none" ? manage_path : (request.referer.presence || manage_path), notice: notice) }
       end
+    end
+
+    # True on a production's own page in a free section when this person is
+    # on that production's team: a manager for anything, a viewer to look.
+    def production_team_reaches_here?(mod)
+      return false unless OrganizationAccess::FREE_MODULES.include?(mod)
+
+      production_id = controller_path == "manage/productions" ? params[:id] : params[:production_id]
+      return false unless production_id.to_s.match?(/\A\d+\z/)
+
+      team_role = Current.user.production_permissions
+                         .joins(:production).where(productions: { organization_id: Current.organization.id })
+                         .find_by(production_id: production_id)&.role
+      team_role == "manager" || (team_role == "viewer" && (request.get? || request.head?))
     end
 
     # Canonical billing location: the org's "Billing & Plan" tab (index 4).

@@ -113,6 +113,7 @@ RSpec.describe "Contract wizard: People step", type: :request do
       { "person_id" => athena.id, "email" => "athena@example.com", "name" => "Athena Rae" },
       { "user_id" => 0, "name" => "Gone", "role" => "manager" }
     ]))
+    answer_tickets(contract.reload) # the Tickets step, which activation waits on
 
     expect { post manage_activate_contract_wizard_path(contract) }.to have_enqueued_mail(Manage::TeamMailer, :contract_invite).twice
     expect(TeamInvitation.find_by(email: "athena@example.com", contract: contract).person).to eq(athena)
@@ -140,8 +141,10 @@ RSpec.describe "Contract wizard: People step", type: :request do
     expect(response).to redirect_to(my_contracts_path)
     sam = User.find_by(email_address: "sam@brightlights.org")
     expect(contract.contract_people.joins(:person).where(people: { user_id: sam.id })).to exist
-    expect(OrganizationRole.where(user: sam)).to be_empty
-    expect(ProductionPermission.where(user: sam)).to be_empty
+    # Never on the team of the organization that wrote the contract. In the
+    # contractor's own organization they are a viewer (ContractLanding.add_viewers!).
+    expect(OrganizationRole.where(user: sam, organization: contract.organization)).to be_empty
+    expect(ProductionPermission.where(user: sam, production: contract.organization.productions)).to be_empty
     expect(invitation.reload.accepted_at).to be_present
   end
 end

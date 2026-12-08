@@ -14,6 +14,11 @@
     { icon: "archive", text: "Past Contracts", description: "View completed contracts", path: completed_manage_contracts_path },
     { icon: "cog", text: "Settings", description: "Services catalog & defaults", path: manage_contract_settings_path }
   ]
+  # The contracts other organizations have written with this one sit beside
+  # the ones it wrote (Tim, 2026-11-30), only when there are some.
+  if OpenSections.contracts_with(Current.organization).exists? || ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
+    contracts_actions << { icon: "clipboard-list", text: "Contracts with you", description: "The contracts other organizations wrote with you", path: manage_contracts_with_you_path }
+  end
 %>
 
 <div class="w-full mb-10">

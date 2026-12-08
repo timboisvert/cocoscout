@@ -1,0 +1,131 @@
+<% content_for :title, @form.name %>
+<%# Organization settings → Integrations → Website forms → one form (Tim,
+    2026-12-07): the address its <form action> points at, how to set it up,
+    every submission (newest first, to read and mark done), and its settings. %>
+<%
+  snippet = <<~HTML
+    <form action="#{@form.post_url}" method="POST">
+      <input type="hidden" name="_subject" value="New #{@form.name.downcase}">
+      <input type="hidden" name="_next" value="https://#{@form.website || 'example.com'}/thanks">
+      <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off">
+
+      <input type="text" name="name" required>
+      <input type="email" name="email" required>
+      <textarea name="message"></textarea>
+      <button type="submit">Send</button>
+    </form>
+  HTML
+%>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Organizations", manage_organizations_path ], [ @organization.name, manage_organization_path(@organization) ],
+                   [ "Integrations", section_manage_organization_path(@organization, section: "integrations") ],
+                   [ "Website forms", manage_organization_website_forms_path(@organization) ] ],
+    text: @form.name,
+    links: []
+  } %>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Submissions",
+          intro: @total.zero? ? nil : "#{pluralize(@total, 'submission')}, newest first. Each one was also emailed to #{@form.recipients.to_sentence}." %>
+    <% if @submissions.empty? %>
+      <p class="px-6 py-5 text-sm text-gray-600">None yet. Once your form posts to the address below, each submission shows here and goes by email to <%= @form.recipients.to_sentence %>.</p>
+    <% else %>
+      <ul class="divide-y divide-gray-100">
+        <% @submissions.each do |submission| %>
+          <li id="submission-<%= submission.id %>">
+            <details class="group" <%= "open" if @submissions.size == 1 %>>
+              <summary class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 cursor-pointer list-none hover:bg-gray-50 <%= 'opacity-60' if submission.handled? %>">
+                <div class="min-w-0 flex-1 basis-56">
+                  <div class="flex items-center gap-2">
+                    <span class="font-semibold text-gray-900 truncate"><%= submission.from_label %></span>
+                    <% if submission.handled? %>
+                      <span class="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Done</span>
+                    <% end %>
+                  </div>
+                  <div class="text-sm text-gray-600 truncate"><%= submission.preview %></div>
+                </div>
+                <span class="text-sm text-gray-500 sm:w-40 sm:text-right"><%= submission.created_at.strftime("%b %-d, %-l:%M %P") %></span>
+                <svg class="w-4 h-4 text-gray-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </summary>
+              <div class="px-6 pb-5 pt-1 space-y-4">
+                <dl class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm">
+                  <% submission.fields.each do |name, value| %>
+                    <div class="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-x-4 gap-y-0.5 px-4 py-2.5">
+                      <dt class="text-gray-500"><%= WebsiteFormSubmission.label(name) %></dt>
+                      <dd class="text-gray-900 whitespace-pre-line break-words"><%= value %></dd>
+                    </div>
+                  <% end %>
+                </dl>
+                <div class="flex flex-wrap items-center gap-2">
+                  <% if submission.email.present? %>
+                    <%= link_to "mailto:#{submission.email}?subject=#{ERB::Util.url_encode("Re: #{submission.subject.presence || @form.name}")}" do %>
+                      <%= render "shared/button", text: "Reply", variant: "primary", size: "small" %>
+                    <% end %>
+                  <% end %>
+                  <%= form_with url: manage_organization_website_form_submission_path(@organization, form_id: @form.id, submission_id: submission.id), method: :patch, data: { turbo_action: "replace" } do %>
+                    <%= hidden_field_tag :done, submission.handled? ? "0" : "1" %>
+                    <%= render "shared/button", text: submission.handled? ? "Mark to do" : "Mark done", variant: "secondary", size: "small", type: :submit %>
+                  <% end %>
+                  <%= render "shared/button", text: "Delete", variant: "secondary", size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "delete-submission-#{submission.id}" } %>
+                  <span class="text-xs text-gray-500 ml-auto">
+                    <% if submission.page_url.present? %>Sent from <%= submission.page_url.sub(%r{\Ahttps?://}, "").truncate(60) %><% end %>
+                  </span>
+                </div>
+              </div>
+            </details>
+            <%= render "shared/confirm_modal", id: "delete-submission-#{submission.id}", title: "Delete this submission?",
+                  message: "#{ERB::Util.h(submission.from_label)}'s submission is deleted from CocoScout. The email that already went out is not affected.", confirm_text: "Delete",
+                  url: manage_organization_website_form_submission_path(@organization, form_id: @form.id, submission_id: submission.id), method: :delete %>
+          </li>
+        <% end %>
+      </ul>
+      <% if @total > @submissions.size %>
+        <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">Showing the newest <%= @submissions.size %>.</p>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Connect your form",
+          intro: "Put this address in your form's action, with method POST. Every field with a name is kept, in the order the form sends it, so you can add or change fields on your website without changing anything here." %>
+    <div class="px-6 py-5 space-y-5">
+      <div class="flex items-center gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2" data-controller="clipboard">
+        <input type="text" readonly value="<%= @form.post_url %>" data-clipboard-target="textField" aria-label="The form's address" class="min-w-0 flex-1 bg-transparent font-mono text-sm text-gray-900 border-0 p-0 focus:ring-0">
+        <%= render "shared/button", text: "Copy", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+      </div>
+      <div>
+        <div class="text-sm font-medium text-gray-900 mb-2">An example</div>
+        <pre class="rounded-lg bg-gray-900 text-gray-100 text-xs leading-relaxed p-4 overflow-x-auto"><code><%= snippet %></code></pre>
+      </div>
+      <div>
+        <div class="text-sm font-medium text-gray-900 mb-2">Hidden fields it understands</div>
+        <p class="text-sm text-gray-600 mb-2">They are the same ones FormSubmit uses, so a form moving from FormSubmit only needs its action changed. They are never kept as answers.</p>
+        <dl class="rounded-lg border border-gray-200 divide-y divide-gray-100 text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-x-4 px-4 py-2.5"><dt class="font-mono text-gray-900">_subject</dt><dd class="text-gray-600">The email's subject line. Without it, the subject is the form's name.</dd></div>
+          <div class="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-x-4 px-4 py-2.5"><dt class="font-mono text-gray-900">_next</dt><dd class="text-gray-600">The page to go to after sending, such as a thank-you page on your website. Without it, CocoScout shows a short thank-you page with a link back.</dd></div>
+          <div class="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-x-4 px-4 py-2.5"><dt class="font-mono text-gray-900">_replyto</dt><dd class="text-gray-600">The address replies go to. Without it, a field named email is used.</dd></div>
+          <div class="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-x-4 px-4 py-2.5"><dt class="font-mono text-gray-900">_honey</dt><dd class="text-gray-600">A hidden field that people never fill in. When something is in it, the post came from a bot and is dropped.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Settings" %>
+    <%= form_with url: manage_organization_website_form_path(@organization, form_id: @form.id), scope: :website_form, method: :patch, data: { turbo_action: "replace" }, class: "px-6 py-5 space-y-4" do |f| %>
+      <%= render "manage/website_forms/fields", f: f, form: @form %>
+      <div class="flex flex-wrap items-center gap-2 pt-2">
+        <%= render "shared/button", text: "Save", variant: "primary", type: :submit %>
+        <%= render "shared/button", text: "Remove this form", variant: "secondary", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "remove-website-form" } %>
+      </div>
+    <% end %>
+  </section>
+</div>
+
+<%= render "shared/confirm_modal", id: "remove-website-form", title: "Remove #{@form.name}?",
+      message: "Its address stops taking posts, so the form on your website stops working until it points somewhere else. Its #{pluralize(@total, 'submission')} are deleted too.", confirm_text: "Remove",
+      url: manage_organization_website_form_path(@organization, form_id: @form.id), method: :delete %>

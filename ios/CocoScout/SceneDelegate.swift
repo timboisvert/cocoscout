@@ -65,7 +65,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let components: [BridgeComponent.Type] = [FormComponent.self, MenuComponent.self, DoorScannerComponent.self, PushComponent.self,
                                                   TapToPayComponent.self,
                                                   // The Section row's menu (1.3). Older installs keep the page's sheet.
-                                                  SectionsComponent.self]
+                                                  SectionsComponent.self,
+                                                  // Add a passkey on the Account page (sign-in plan phase 4).
+                                                  PasskeyComponent.self]
         Hotwire.registerBridgeComponents(components)
         Hotwire.registerRouteDecisionHandlers([
             OpenInSafariRouteDecisionHandler(),
@@ -85,6 +87,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Hotwire.config.backButtonDisplayMode = .minimal
         Hotwire.config.showDoneButtonOnModals = true
         Hotwire.config.defaultViewController = { url in WebViewController(url: url) }
+        // A page that can't load: Coco and plain words, in place of Hotwire's
+        // "Error loading page" (Offline/PageFailureScreen).
+        Connectivity.shared.start()
+        Hotwire.config.makeCustomErrorView = { error, handler in PageFailureScreen(error: error, handler: handler) }
         #if DEBUG
         Hotwire.config.debugLoggingEnabled = true
         #endif

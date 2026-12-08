@@ -105,14 +105,15 @@ module Manage
       end
     end
 
-    # The box office's comp rules (CompRules): on at all, how many a date can
-    # give away, and the production team's share of them.
+    # The box office's comp rules (CompRules): allowed at all, the house
+    # limit, what productions may issue, and contracts' own default.
     def update_comps
       raw = params.require(:ticketing_profile).permit(*CompRules::PARAMS)
-      if ticketing_profile.update(CompRules.attributes_from(raw))
+      if ticketing_profile.update(CompRules.attributes_from(raw, house: true))
         # Requests waiting from a side that may no longer request close (CompRequest).
         CompRequest.close_turned_off!(ticketing_profile.organization)
-        redirect_to section_path("comps"), notice: "Saved. #{ticketing_profile.comp_rules_words.upcase_first}."
+        words = ticketing_profile.comp_rules_words(names: { team: "productions", contract: "productions on a contract" })
+        redirect_to section_path("comps"), notice: "Saved. #{words}"
       else
         @section = "comps"
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
@@ -125,6 +126,8 @@ module Manage
     def update_page
       attrs = params.require(:ticketing_profile).permit(:box_office_layout, :welcome_line, :show_address, :wide_image)
       attrs[:welcome_line] = attrs[:welcome_line].to_s.squish.presence if attrs.key?(:welcome_line)
+      # Dates under contract with other organizations: the switch, and a tick per show.
+      attrs.merge!(Manage::TicketPagesController.contract_dates_attributes(ticketing_profile, params))
       ticketing_profile.wide_image.purge_later if params[:remove_wide_image] == "1" && ticketing_profile.wide_image.attached?
       if ticketing_profile.update(attrs)
         redirect_to section_path("page"), notice: "Landing page saved."
@@ -143,18 +146,6 @@ module Manage
       else
         redirect_to section_path("page"), alert: ticketing_profile.errors.full_messages.to_sentence
       end
-    end
-
-    def open_box_office
-      ticketing_profile.update!(enabled: true)
-      notice = "Your box office is open. Buyers can find your shows at your box office link."
-      # The end of a new organization's onboarding says how to turn on Tap to Pay on iPhone (Apple 3.4).
-      if TapToPay.available_for?(Current.organization)
-        notice += " To take cards at the door on an iPhone, open the CocoScout app and choose Tap to Pay on iPhone in the menu."
-      elsif TapToPay.offered_to?(Current.organization)
-        notice += " To take cards at the door on an iPhone, turn on Tap to Pay on iPhone in Ticketing settings, on the Door tab."
-      end
-      redirect_to manage_ticketing_path, notice: notice
     end
 
     def update

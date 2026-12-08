@@ -57,7 +57,12 @@ class TicketDoor
     changed = Ticket.where(id: ticket.id, status: "valid")
                     .update_all(status: "checked_in", checked_in_at: Time.current, checked_in_by_id: @user&.id, updated_at: Time.current)
     ticket.reload
-    return result(:admitted, ticket, "Admitted — #{ticket.type_label}") if changed == 1
+    if changed == 1
+      Webhooks.safely("ticket.checked_in") do
+        Webhooks.publish(@listing.organization, "ticket.checked_in") { { ticket: Api::Presenters.ticket(ticket) } }
+      end
+      return result(:admitted, ticket, "Admitted — #{ticket.type_label}")
+    end
 
     case ticket.status
     when "checked_in"

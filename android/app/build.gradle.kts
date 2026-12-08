@@ -30,8 +30,8 @@ android {
         // Hotwire Native Android needs Android 9 or later.
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.2"
+        versionCode = 16
+        versionName = "1.4.4"
         buildConfigField("String", "BASE_URL", "\"https://cocoscout.com\"")
     }
 
@@ -135,6 +135,12 @@ dependencies {
     // request (NoClassDefFoundError: okhttp3/internal/Util). OkHttp 5's own
     // okhttp-tls has the same API.
     implementation(libs.okhttp.tls)
+
+    // The app's own sign-in screens (signin/): Credential Manager offers saved
+    // passwords and the phone's Google accounts; Google's library reads its ID token.
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services)
+    implementation(libs.googleid)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

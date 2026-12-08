@@ -18,7 +18,6 @@ class Production < ApplicationRecord
   has_many :asset_requests, dependent: :destroy
   has_many :shows, dependent: :destroy
   has_many :ticket_discount_codes, dependent: :destroy
-  has_many :scheduling_rules, dependent: :destroy
   # What every show of it needs (Services tab; see ShowServices).
   has_many :production_service_needs, dependent: :destroy
   has_many :event_linkages, dependent: :destroy
@@ -263,6 +262,7 @@ class Production < ApplicationRecord
   scope :non_contract, -> { where.not(production_type: "third_party") }
 
   validates :name, presence: true
+  validates :tagline, length: { maximum: 150 }
   validates :genre, inclusion: { in: -> { ProductionGenres.keys } }, allow_nil: true
   validates :contact_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
   validates :public_key, uniqueness: true, allow_nil: true
@@ -271,16 +271,23 @@ class Production < ApplicationRecord
   validate :public_key_not_reserved
   validate :public_key_change_frequency
   validate :within_free_production_limit, on: :create
+  # Set while a production is being made to hold another organization's
+  # contract dates (LinkedDates.create_production!): it doesn't count toward
+  # the Producer plan's one production.
+  attr_accessor :from_contract
 
   # Callbacks
   before_validation :generate_public_key, on: :create
   before_validation :downcase_public_key
+  before_validation { self.tagline = tagline.to_s.squish.presence }
   before_save :track_public_key_change
+  before_save :note_description_change
   after_create :create_default_talent_pool
 
   # Cache invalidation
   after_commit :invalidate_caches
   after_commit :resync_auto_named_shows, on: :update, if: :saved_change_to_name?
+  after_commit :publish_details_change, on: :update
 
   # Each production has exactly one talent pool
   # This is the canonical way to access it
@@ -402,7 +409,27 @@ class Production < ApplicationRecord
   # none. Productions are pictured by their poster (3:4) and wide image
   # (16:9); there are no logos.
   def safe_poster_variant(variant_name)
-    primary_poster&.safe_image_variant(variant_name)
+    primary_poster&.safe_image_variant(variant_name) || art_lender&.primary_poster&.safe_image_variant(variant_name)
+  end
+
+  # A production whose dates follow a contract another organization wrote
+  # shows that organization's production's pictures and words where it has
+  # none of its own (Tim, 2026-12-06: "none of the posters came over";
+  # one shared set, read through, never copied). The other direction, the
+  # contractor's own pictures on the seller's ticket pages, is LinkedArt.
+  # Nil for every other production; asked once per record.
+  def art_lender
+    return @art_lender if defined?(@art_lender)
+
+    @art_lender = ContractConnection.connected.where(linked_production_id: id).order(:created_at)
+                                    .includes(contract: :production).first&.contract&.production
+  end
+
+  # The wide image to show: its own, else the lender's.
+  def shown_wide_image_variant(variant_name)
+    return safe_wide_image_variant(variant_name) if wide_image.attached?
+
+    art_lender&.wide_image&.attached? ? art_lender.safe_wide_image_variant(variant_name) : nil
   end
 
   def invalidate_caches
@@ -414,6 +441,30 @@ class Production < ApplicationRecord
     # The cache key is: ["production_roles_count_v1", id, roles.maximum(:updated_at)]
     # Since we can't predict the timestamp, we need a different approach
     # Touch updated_at to invalidate via cache key versioning
+  end
+
+  # production.changed: the name, tagline, description, or poster an
+  # organization's own website shows for this production is different now, so
+  # the website can rebuild itself with the new one (Tim, 2026-11-30). poster:
+  # true when a Poster says its picture changed (Poster#publish_production_change).
+  def publish_details_change(poster: false)
+    changed = saved_changes.keys & %w[name tagline]
+    changed << "description" if @description_changed
+    changed << "poster" if poster
+    @description_changed = false
+    return if changed.empty?
+
+    Webhooks.safely("production.changed") do
+      TimeZones.use(organization&.time_zone || TimeZones.default) do
+        Webhooks.publish(organization, "production.changed") { { production: Api::Presenters.production(self), changed: changed } }
+      end
+    end
+  end
+
+  # The description is its own record, saved after this one, so whether this
+  # save changes it is asked here, while it still knows.
+  def note_description_change
+    @description_changed = association(:rich_text_description).loaded? && rich_text_description&.changed? || false
   end
 
   # Cache key for public profile - used for HTTP caching and fragment caching
@@ -797,6 +848,7 @@ class Production < ApplicationRecord
   # schedulable productions. Courses and archived productions don't count.
   # Controllers catch this earlier for a friendlier upgrade prompt.
   def within_free_production_limit
+    return if from_contract
     return if type_course?
     return if archived?
     return if organization.nil?

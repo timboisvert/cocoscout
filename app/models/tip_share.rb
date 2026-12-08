@@ -94,4 +94,9 @@ class TipShare < ApplicationRecord
   def payout? = method == "payout"
   def cash? = method == "cash"
   def day_label = settlement_day.date.strftime("%b %-d")
+  # The day as a payout run's worksheet keeps it: a real date, year included.
+  # A worksheet kept day_label once ("Nov 18"), which the Pay People date box
+  # couldn't show and which reads as the wrong year after New Year (Tim,
+  # 2026-11-28).
+  def day_iso = settlement_day.date.iso8601
 end

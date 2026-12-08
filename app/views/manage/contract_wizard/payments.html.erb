@@ -1,11 +1,20 @@
 <%= render layout: "manage/contract_wizard/wizard_layout", locals: { step_name: "Financials" } do %>
   <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular">Financials</h2>
-  <p class="text-gray-600 mb-6">Who sells the tickets, and how does the money work?</p>
+  <p class="text-gray-600 mb-6">How does the money work?</p>
+
+  <%# The deal saved earlier no longer fits the Tickets answer: say so here,
+      where it gets chosen again. %>
+  <% if @deal_problem %>
+    <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><%= @deal_problem %></div>
+  <% end %>
 
   <%= render "manage/contracts/financials_fields",
         contract: @contract,
         form_url: manage_payments_contract_wizard_path(@contract),
-        back_path: manage_bookings_contract_wizard_path(@contract),
+        back_path: manage_tickets_contract_wizard_path(@contract),
+        who_sells: @tickets_answer.who_sells.to_s,
+        tickets_line: @tickets_answer.line(@contract.contractor_name),
+        tickets_path: manage_tickets_contract_wizard_path(@contract),
         existing_payments: @existing_payments,
         existing_payment_structure: @existing_payment_structure,
         existing_payment_config: @existing_payment_config,

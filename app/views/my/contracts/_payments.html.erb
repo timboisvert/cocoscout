@@ -1,0 +1,93 @@
+<%#
+  A contract's money on its own page (Tim, 2026-11-22): what it has paid,
+  what's on its way and still to come, every payment with where it stands
+  (ContractPayment#payee_stage), and what's owed to the organization with how
+  each is settled. Every line is worded by ContractorPaymentLines, for the
+  person it pays, or, for someone on the contract it doesn't pay, in the
+  contractor's name: a payment says what is taken out of it (Tim,
+  2026-12-05: "50% to you minus $50 for Booth Tech"), and its amount is
+  what moves once that is out.
+
+  Locals: contract, payee (true when it pays this viewer), lines
+  (ContractorPaymentLines, optional), embedded (true inside another card,
+  which has its own heading: the Money page's contract by contract)
+%>
+<%
+  lines = local_assigns[:lines] || ContractorPaymentLines.new(contract, who: payee ? "you" : (contract.contractor_name.presence || "the contractor"))
+  embedded = local_assigns[:embedded] == true
+  org_name = contract.organization&.name.presence || "The organization"
+  who = lines.who
+  to_them = lines.paid_to
+  by_them = lines.paid_by
+  tone_class = { neutral: "bg-gray-100 text-gray-700", approved: "bg-emerald-100 text-emerald-800", on_its_way: "bg-blue-100 text-blue-800",
+                 deposited: "bg-green-100 text-green-700", balance: "bg-purple-100 text-purple-800", returned: "bg-orange-100 text-orange-800" }
+  # No bank yet (the page's banner says so): the foot must not say the
+  # payments go to one.
+  needs_bank = payee && @needs_bank
+  any_by_hand = to_them.any? { |line| line.stage.key == :by_hand }
+  into_balance = to_them.find { |line| line.stage.key == :into_balance }&.stage
+%>
+<% if to_them.any? || by_them.any? %>
+  <<%= embedded ? "div" : "section" %> class="<%= embedded ? 'border-t border-gray-100' : 'bg-white border border-gray-200 rounded-lg overflow-hidden' %>" data-contract-payments>
+    <% unless embedded %>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "Payments" do %>
+        <% if payee && to_them.any? %><%= link_to "See these in My Payments", my_payments_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %><% end %>
+      <% end %>
+    <% end %>
+    <% if to_them.any? %>
+      <div class="grid grid-cols-3 divide-x divide-gray-100 border-b border-gray-100">
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">Paid to <%= who %></div><div class="text-base font-bold text-gray-900 tabular-nums"><%= number_to_currency(lines.paid_total) %></div></div>
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">On its way</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= number_to_currency(lines.on_its_way_total) %></div></div>
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">Still to come</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= lines.coming_unknown? ? "To be worked out" : number_to_currency(lines.coming_total) %></div></div>
+      </div>
+      <h3 class="px-4 pt-3 pb-1 text-sm font-semibold text-gray-900">What this contract pays <%= who %></h3>
+      <ul class="divide-y divide-gray-50">
+        <% to_them.each do |line| %>
+          <li class="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1 px-4 py-2.5" data-contract-payment-row>
+            <span class="w-20 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= ContractorPaymentLines.day_words(line.payment.due_date) %></span>
+            <span class="flex-1 min-w-0 text-sm text-gray-900">
+              <%= line.words %>
+              <% if line.note %><span class="block text-xs text-gray-500 mt-0.5"><%= line.note %></span><% end %>
+            </span>
+            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium flex-shrink-0 <%= tone_class.fetch(line.stage.tone) %>"><%= line.stage.words %></span>
+            <span class="min-w-28 text-right text-sm text-gray-900 tabular-nums whitespace-nowrap flex-shrink-0"><%= line.amount_words %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <% if by_them.any? %>
+      <h3 class="px-4 pt-3 pb-1 text-sm font-semibold text-gray-900 <%= 'border-t border-gray-100 mt-1' if to_them.any? %>"><%= payee ? "What you pay #{org_name}" : "What #{who} pays #{org_name}" %></h3>
+      <ul class="divide-y divide-gray-50">
+        <% by_them.each do |line| %>
+          <li class="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1 px-4 py-2.5" data-contract-charge-row>
+            <span class="w-20 text-xs text-gray-500 flex-shrink-0 pt-0.5"><%= ContractorPaymentLines.day_words(line.payment.due_date) %></span>
+            <span class="flex-1 min-w-0 text-sm text-gray-900">
+              <%= line.words %>
+              <% if line.note %><span class="block text-xs text-gray-500 mt-0.5"><%= line.note %></span><% end %>
+            </span>
+            <%# Any payment of theirs that can be paid here can be paid ahead of its date. %>
+            <% if payee && line.payment.collectable_online? %>
+              <%= link_to "Pay now", pay_contract_path(token: line.payment.payment_token!), class: "text-sm font-medium text-pink-600 hover:text-pink-700 flex-shrink-0" %>
+            <% end %>
+            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium flex-shrink-0 bg-gray-100 text-gray-700"><%= line.settled %></span>
+            <span class="min-w-28 text-right text-sm text-gray-900 tabular-nums whitespace-nowrap flex-shrink-0"><%= line.amount_words %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <%# Inside another card, that card's own foot says where the payments go. %>
+    <% if to_them.any? && !embedded %>
+      <p class="px-4 py-3 mt-1 text-xs text-gray-600 bg-gray-50 border-t border-gray-100">
+        <% if into_balance %>
+          Payments go into <%= possessive(into_balance.words.delete_prefix("Paid into ")) %> balance on CocoScout.
+        <% elsif payee %>
+          <%= needs_bank ? "Payments sent through CocoScout will go to your bank account once you connect one." : "Payments sent through CocoScout go to your bank account." %><%= " Pay handed to you by check or cash shows here once #{org_name} records it." if any_by_hand %>
+        <% else %>
+          Payments go to <%= who %>. You're on this contract to see its dates, ticket sales, and terms.
+        <% end %>
+      </p>
+    <% end %>
+  </<%= embedded ? "div" : "section" %>>
+<% end %>

@@ -1,0 +1,50 @@
+<%# Repertory companies: the casting table. Every actor down the side,
+    every production across the top. Made-up company. %>
+<%
+  shows = [ [ "Hamlet", "Thu, Sat" ], [ "Twelfth Night", "Tonight" ], [ "The Seagull", "Sun" ] ]
+  company = [
+    [ "Alma Reyes",    [ "Gertrude", "Olivia", "Arkadina" ] ],
+    [ "Ben Okafor",    [ "Hamlet", "Sebastian", nil ] ],
+    [ "Clara Voss",    [ "Ophelia", "Viola", "Nina" ] ],
+    [ "Dev Malhotra",  [ "Claudius", :out, "Trigorin" ] ],
+    [ "Elise Tran",    [ nil, "Maria", "Masha" ] ],
+    [ "Frank Liddell", [ "Polonius", "Sir Toby", "Sorin" ] ]
+  ]
+%>
+<figure class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <figcaption class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"><span>Spring repertory</span><span>6 actors · 3 productions</span></figcaption>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[40rem] text-[15px] text-slate-900">
+      <thead>
+        <tr class="border-b border-slate-200 text-left">
+          <th class="px-5 py-3 text-sm font-semibold text-slate-500">The company</th>
+          <% shows.each do |show, dates| %>
+            <th class="px-4 py-3 <%= "bg-pink-50" if dates == "Tonight" %>">
+              <span class="block font-bold"><%= show %></span>
+              <span class="block text-xs font-semibold <%= dates == "Tonight" ? "text-pink-700" : "text-slate-500" %>"><%= dates %></span>
+            </th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <% company.each do |actor, roles| %>
+          <tr>
+            <th class="px-5 py-3 text-left font-bold whitespace-nowrap"><%= actor %></th>
+            <% roles.each_with_index do |role, index| %>
+              <td class="px-4 py-3 <%= "bg-pink-50/60" if index == 1 %>">
+                <% if role == :out %>
+                  <span class="block text-slate-500 line-through">Malvolio</span>
+                  <span class="inline-flex mt-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap">Out tonight · cover invited</span>
+                <% elsif role %>
+                  <%= role %>
+                <% else %>
+                  <span class="text-slate-400">Not in this one</span>
+                <% end %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</figure>

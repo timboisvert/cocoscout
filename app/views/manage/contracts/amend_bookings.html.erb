@@ -44,6 +44,7 @@
               <div>
                 <div class="font-medium text-gray-900">
                   <%= rental.space_name %>
+                  <%= render "manage/contracts/event_type_badges", event_types: rental.shows.map(&:event_type) %>
                 </div>
                 <div class="text-sm text-gray-500">
                   <%= rental.starts_at.strftime("%l:%M %p").strip %> - <%= rental.ends_at.strftime("%l:%M %p").strip %>
@@ -63,7 +64,7 @@
           </div>
           <div data-disclosure-target="content" class="<%= 'hidden' unless staged %> mt-3 ml-15">
             <%= render "manage/contracts/night_times_fields", rental: rental, prefix: "moved[#{rental.id}]", times: staged %>
-            <p class="text-xs text-gray-500 mt-3">The same event, so its ticket buyers keep their tickets (Ticketing asks you to tell them about a new show time), and its cast and staffing stay.</p>
+            <p class="text-xs text-gray-500 mt-3">The same event, so its ticket buyers keep their tickets (Ticketing prompts you to tell them about a new show time), and its cast and staffing stay.</p>
           </div>
           </div>
         <% end %>

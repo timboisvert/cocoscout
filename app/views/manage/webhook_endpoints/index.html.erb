@@ -1,0 +1,112 @@
+<% content_for :title, "Webhooks" %>
+<%# Organization settings → Integrations → Webhooks (plan:
+    ~/.claude/plans/cocoscout-api.md): where events go, their secrets, and
+    how the last deliveries went. %>
+<% pro = @organization.on_paid_plan? %>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Organizations", manage_organizations_path ], [ @organization.name, manage_organization_path(@organization) ],
+                   [ "Integrations", section_manage_organization_path(@organization, section: "integrations") ] ],
+    text: "Webhooks",
+    links: []
+  } %>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Where events go",
+          intro: "CocoScout sends a signed POST to each address when something happens. #{link_to('How to check the signature', developers_reference_path(topic: 'webhooks'), class: 'text-pink-600 hover:text-pink-700')}".html_safe do %>
+      <% if pro %>
+        <%= render "shared/button", text: "Add a webhook", variant: "primary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "add-webhook" } %>
+      <% end %>
+    <% end %>
+    <% if @endpoints.empty? %>
+      <p class="px-6 py-5 text-sm text-gray-600">None yet. Add the address of a server that should hear about sales, refunds, check-ins, and followers as they happen.</p>
+    <% else %>
+      <ul class="divide-y divide-gray-100">
+        <% @endpoints.each do |endpoint| %>
+          <li class="px-6 py-4 space-y-2">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span class="font-mono text-sm text-gray-900 break-all min-w-0 flex-1 basis-64"><%= endpoint.url %></span>
+              <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= endpoint.disabled? ? 'bg-amber-50 text-amber-800' : 'bg-green-50 text-green-700' %>"><%= endpoint.disabled? ? "Off" : "On" %></span>
+              <div class="flex flex-wrap gap-2">
+                <% if pro %>
+                  <%= button_to "Send a test event", manage_test_organization_webhook_path(@organization, endpoint_id: endpoint.id), method: :post, form_class: "inline", class: "text-sm text-pink-600 hover:text-pink-700 font-medium cursor-pointer" %>
+                  <%= button_to endpoint.disabled? ? "Turn on" : "Turn off", manage_organization_webhook_path(@organization, endpoint_id: endpoint.id), method: :patch, params: { enabled: endpoint.disabled? ? "1" : "0" }, form_class: "inline", class: "text-sm text-gray-600 hover:text-gray-900 cursor-pointer" %>
+                <% end %>
+                <button type="button" class="text-sm text-gray-600 hover:text-gray-900 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="remove-webhook-<%= endpoint.id %>">Remove</button>
+              </div>
+            </div>
+            <div class="text-xs text-gray-500"><%= endpoint.events.presence&.join(", ") || "Every event" %><%= " · #{endpoint.description}" if endpoint.description %><%= " · turned off after #{endpoint.failure_count} failures in a row" if endpoint.disabled? && endpoint.failure_count.positive? %></div>
+            <details class="text-xs <%= 'open' if @new_secret_endpoint == endpoint %>" <%= "open" if @new_secret_endpoint == endpoint %>>
+              <summary class="cursor-pointer text-gray-600">Signing secret</summary>
+              <div class="mt-2 flex items-center gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2" data-controller="clipboard">
+                <input type="text" readonly value="<%= endpoint.secret %>" data-clipboard-target="textField" aria-label="Signing secret" class="min-w-0 flex-1 bg-transparent font-mono text-xs text-gray-900 border-0 p-0 focus:ring-0">
+                <%= render "shared/button", text: "Copy", variant: "secondary", size: "small", type: :button, data: { action: "click->clipboard#copy", clipboard_target: "button" } %>
+              </div>
+            </details>
+            <%= render "shared/confirm_modal", id: "remove-webhook-#{endpoint.id}", title: "Remove this webhook?",
+                  message: "CocoScout stops sending events to #{ERB::Util.h(endpoint.url)}.", confirm_text: "Remove",
+                  url: manage_organization_webhook_path(@organization, endpoint_id: endpoint.id), method: :delete %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Recent deliveries", intro: "The last 50. A failed delivery is tried again for about three days." %>
+    <% if @deliveries.empty? %>
+      <p class="px-6 py-5 text-sm text-gray-500">Nothing sent yet.</p>
+    <% else %>
+      <ul class="divide-y divide-gray-100 text-sm">
+        <% @deliveries.each do |delivery| %>
+          <li class="px-6 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-0.5">
+            <span class="font-mono text-xs text-gray-900 w-40"><%= delivery.event %></span>
+            <span class="text-xs text-gray-500 min-w-0 flex-1 basis-48 truncate"><%= delivery.webhook_endpoint.url %></span>
+            <span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= { 'delivered' => 'bg-green-50 text-green-700', 'failed' => 'bg-amber-50 text-amber-800' }.fetch(delivery.status, 'bg-gray-100 text-gray-700') %>">
+              <%= { "delivered" => "Delivered", "failed" => "Failed", "pending" => (delivery.attempts.zero? ? "Sending" : "Trying again") }[delivery.status] %><%= " · #{delivery.response_status}" if delivery.response_status.to_i.positive? %>
+            </span>
+            <span class="text-xs text-gray-500 sm:w-36 sm:text-right"><%= delivery.created_at.strftime("%b %-d, %-l:%M %P") %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+</div>
+
+<% if pro %>
+  <div id="add-webhook" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+       data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 overflow-hidden max-h-[90vh] overflow-y-auto" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Add a webhook</h3>
+        <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <%= form_with url: manage_organization_webhooks_path(@organization), scope: :webhook_endpoint, method: :post, class: "px-6 py-5 space-y-4" do |f| %>
+        <div>
+          <%= f.label :url, "Address", class: "block text-sm font-medium text-gray-700 mb-1" %>
+          <%= f.url_field :url, required: true, placeholder: "https://example.com/cocoscout", class: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-pink-500" %>
+        </div>
+        <div>
+          <%= f.label :description, "What it's for (optional)", class: "block text-sm font-medium text-gray-700 mb-1" %>
+          <%= f.text_field :description, maxlength: 200, placeholder: "Sales spreadsheet", class: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-pink-500" %>
+        </div>
+        <fieldset>
+          <legend class="block text-sm font-medium text-gray-700 mb-1">Events <span class="font-normal text-gray-500">(none chosen means every event)</span></legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+            <% WebhookEndpoint::EVENTS.each do |event| %>
+              <label class="flex items-center gap-2 text-sm py-0.5"><%= check_box_tag "webhook_endpoint[events][]", event, false, id: "webhook-event-#{event.tr('.', '-')}", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %><span class="font-mono text-xs"><%= event %></span></label>
+            <% end %>
+          </div>
+        </fieldset>
+        <div class="flex justify-end gap-2 pt-2">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Add webhook", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

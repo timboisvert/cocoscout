@@ -1,5 +1,20 @@
 <%# Location: a venue and room, or online. Mirrors the wizard's Location
     step. Locals: form, input_class, location_spaces_map. %>
+<% if @show.space_rental_id && (contract = show_contract(@show)) %>
+  <%# A contract date: the room is the booking's, and it moves with the
+      date through the contract (date_changes#new_contract_move). %>
+  <%= render layout: "manage/shows/edit/card", locals: { title: "Where" } do %>
+    <div class="flex flex-wrap items-center justify-between gap-4" data-show-contract-room>
+      <div>
+        <p class="text-sm font-medium text-gray-900"><%= [ @show.location&.name, @show.location_space&.name ].compact.join(" · ").presence || "No place yet" %></p>
+        <p class="text-sm text-gray-600">Booked by the contract with <%= contract.contractor_name %>. A different room is part of moving the date.</p>
+      </div>
+      <% unless @show.canceled? %>
+        <%= render "shared/button", text: "Move this date", variant: "secondary", size: "small", path: manage_move_contract_date_path(contract.id, @show) %>
+      <% end %>
+    </div>
+  <% end %>
+<% else %>
 <%= render layout: "manage/shows/edit/card", locals: { title: "Where" } do %>
   <%= form.hidden_field :is_online, value: @show.is_online, data: { "location-modal-target": "isOnlineField" } %>
 
@@ -40,4 +55,5 @@
       </a>
     </div>
   </div>
+<% end %>
 <% end %>

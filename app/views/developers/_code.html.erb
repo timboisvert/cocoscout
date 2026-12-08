@@ -1,0 +1,22 @@
+<%# A code sample on the developer pages: a bar with what it is and a Copy
+    button, then the code, colored by DevelopersHelper#highlight_code. Long
+    lines wrap instead of running off the side.
+      code:   the code, as plain text
+      lang:   json, http, shell, js, html (anything else is left plain)
+      label:  what it is ("Request", "curl", "JavaScript"); defaults by lang
+      meta:   optional text at the right of the bar ("201")
+      tall:   true caps the height and scrolls (long responses)
+      frame:  extra classes on the outer box %>
+<% lang = local_assigns[:lang].to_s
+   label = local_assigns[:label].presence || { "json" => "JSON", "http" => "Request", "shell" => "curl", "js" => "JavaScript", "html" => "HTML" }[lang] || "Code"
+   code = local_assigns[:code].to_s.chomp %>
+<div class="min-w-0 rounded-xl bg-slate-900 text-slate-100 ring-1 ring-slate-900/10 overflow-hidden <%= local_assigns[:frame] %>" data-controller="copy-text" data-copy-text-text-value="<%= code %>">
+  <div class="flex items-center justify-between gap-3 pl-4 pr-2 py-1.5 bg-slate-800 border-b border-white/5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="font-mono text-xs text-slate-400 truncate"><%= label %></span>
+      <% if local_assigns[:meta].present? %><span class="font-mono text-xs text-emerald-300"><%= local_assigns[:meta] %></span><% end %>
+    </div>
+    <%= render "shared/button", text: "Copy", variant: "secondary", size: "xs", type: :button, data: { action: "click->copy-text#copy" } %>
+  </div>
+  <pre class="px-4 py-3.5 sm:px-5 sm:py-4 text-[13px] leading-6 font-mono whitespace-pre-wrap [overflow-wrap:anywhere] <%= 'max-h-[28rem] overflow-y-auto' if local_assigns[:tall] %>"><%= highlight_code(code, lang) %></pre>
+</div>

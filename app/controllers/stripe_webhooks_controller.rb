@@ -71,6 +71,10 @@ class StripeWebhooksController < ApplicationController
         handle_course_registration_payment(intent, event.type)
       elsif intent.metadata&.[]("type") == "balance_top_up"
         handle_balance_top_up(intent, event.type)
+      elsif intent.metadata&.[]("type") == EmailPackPurchase::KIND
+        # Emails for Newsletters paid by card: the pack is added if the page
+        # that took the card never came back (idempotent).
+        EmailPackPurchase.settle!(intent) if event.type == "payment_intent.succeeded"
       else
         handle_payout_funding(intent, event.type)
       end
@@ -271,7 +275,8 @@ class StripeWebhooksController < ApplicationController
     # A usage bill Stripe just drafted is corrected to the people CocoScout
     # paid, before Stripe finalizes and charges it. A Stripe error here
     # answers 500, and Stripe keeps the draft until it goes through.
-    UsageInvoiceCorrection.apply!(record) if event_type == "invoice.created"
+    # (A bill issued again by UsageRebill gets its lines there.)
+    UsageInvoiceCorrection.apply!(record) if event_type == "invoice.created" && BillingInvoiceSync.rebill_month(invoice).nil?
     # The owner hears about each bill when it's issued, and gets a receipt
     # when it's paid.
     return unless record
@@ -279,6 +284,12 @@ class StripeWebhooksController < ApplicationController
     BillingInvoiceEmailJob.perform_later(record.id, "bill") if event_type == "invoice.finalized"
     BillingInvoiceRefreshJob.set(wait: 2.hours).perform_later(record.id) if event_type == "invoice.finalized" && record.status == "open"
     BillingInvoiceEmailJob.perform_later(record.id, "receipt") if event_type == "invoice.paid"
+    # A payment that didn't go through is emailed too (Stripe's own emails
+    # are off). Not a new subscription's first payment: the person is at the
+    # checkout, watching it fail.
+    if event_type == "invoice.payment_failed" && invoice.to_hash[:billing_reason] != "subscription_create"
+      BillingInvoiceEmailJob.perform_later(record.id, "failed")
+    end
   end
 
   def handle_invoice_event(invoice)

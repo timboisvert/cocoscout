@@ -8,9 +8,15 @@
   production = page.production
   tickets_tab = edit_manage_production_path(production, tab: production_tickets_tab(production))
 %>
+<%# A course another organization runs with this one under a contract has no tickets: its runs and who has registered (CoursesWithYou). %>
+<% if (course_connection = page.course_connection) %>
+  <%= render "manage/courses_with_you/card", contract: course_connection.contract, runs: CoursesWithYou.runs(course_connection.contract), margin: "" %>
+<% else %>
 <%# Dates that follow another organization's contract: that organization sells them (LinkedTicketSales). %>
 <%= render "manage/production_sales/sold_elsewhere_card", production: production, margin: "" %>
-<% if page.team_sales_level %>
+<% end %>
+<% if page.course_connection %>
+<% elsif page.team_sales_level %>
   <%= render "manage/production_sales/production_card", production: production, level: page.team_sales_level, margin: "" %>
 <% elsif page.tickets_box? && production.tickets_mode == "cocoscout" %>
   <%

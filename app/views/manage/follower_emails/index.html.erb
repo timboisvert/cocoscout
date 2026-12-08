@@ -1,0 +1,118 @@
+<% content_for :title, "Emails" %>
+<%
+  n = ->(number) { number_with_delimiter(number) }
+  head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  cell = "px-3 py-3 text-sm tabular-nums text-gray-900"
+  here = ->(**options) { manage_follower_emails_path(**{ show: @show }.merge(options).compact) }
+  # Where a row goes: a draft opens in the editor, anything else on its own page.
+  open_path = ->(email) { email.draft? ? manage_edit_follower_email_path(email) : manage_follower_email_path(email) }
+  pill = lambda do |email|
+    words, tone =
+      if email.draft? then [ (email.held_at ? "Waiting for a look" : "Draft"), "bg-amber-50 text-amber-700" ]
+      elsif email.scheduled? then [ "Scheduled", "border border-pink-200 bg-pink-50 text-pink-700" ]
+      elsif email.status == "sending" then [ "Sending", "bg-gray-100 text-gray-700" ]
+      end
+    words ? tag.span(words, class: "inline-flex flex-shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium #{tone}") : nil
+  end
+  whenever = lambda do |email|
+    if email.draft? then "Edited #{time_ago_in_words(email.updated_at)} ago"
+    elsif email.scheduled? then "Sends #{newsletter_time(email.scheduled_at)}"
+    else newsletter_day(email.sent_at)
+    end
+  end
+  links = [ { text: "New email", path: manage_follower_email_start_path } ]
+  links << { text: "Compare", path: manage_follower_emails_compare_path, color: "white" } if @counts["sent"] > 1
+  any = @counts.values.sum.positive?
+%>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Emails", links: links %>
+  <%= render "manage/mailing_lists/sections", active: "emails" %>
+
+  <% if any %>
+    <%= render "shared/filters/filter_bar",
+          toggle_label: "Filters",
+          filter_groups: [
+            { label: "Show", filters: [
+              { text: "All", path: here.(show: nil, page: nil), active: @show.nil? },
+              { text: "Sent#{" (#{n.(@counts['sent'])})" if @counts['sent'].positive?}", path: here.(show: "sent", page: nil), active: @show == "sent" },
+              { text: "Scheduled#{" (#{n.(@counts['scheduled'])})" if @counts['scheduled'].positive?}", path: here.(show: "scheduled", page: nil), active: @show == "scheduled" },
+              { text: "Drafts#{" (#{n.(@counts['drafts'])})" if @counts['drafts'].positive?}", path: here.(show: "drafts", page: nil), active: @show == "drafts" }
+            ] }
+          ] %>
+  <% end %>
+
+  <% if @emails.any? %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-emails>
+      <%# A table from sm up; on a phone, one row per email. %>
+      <div class="hidden sm:block overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th scope="col" class="<%= head %> text-left pl-6">Email</th>
+              <th scope="col" class="<%= head %> text-left">When</th>
+              <th scope="col" class="<%= head %> text-right">To</th>
+              <th scope="col" class="<%= head %> text-right">Opened</th>
+              <th scope="col" class="<%= head %> text-right">Clicked</th>
+              <th scope="col" class="<%= head %> text-right pr-6">Tickets</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% @emails.each do |email| %>
+              <% row = @rows[email.id] %>
+              <tr class="hover:bg-gray-50" data-email-row="<%= email.status %>">
+                <td class="px-3 py-3 pl-6 text-sm">
+                  <span class="flex items-center gap-2 min-w-0">
+                    <%= link_to email.subject.presence || "Untitled", open_path.(email), class: "font-semibold text-gray-900 hover:text-pink-600 truncate" %>
+                    <%= pill.(email) %>
+                    <% if email.resend_of_id %><span class="text-xs text-gray-500 flex-shrink-0">A second send</span><% end %>
+                  </span>
+                </td>
+                <td class="<%= cell %> text-left text-gray-600 whitespace-nowrap"><%= whenever.(email) %></td>
+                <td class="<%= cell %> text-right"><%= row ? n.(row[:sent]) : (@would_send.key?(email.id) ? n.(@would_send[email.id]) : "") %></td>
+                <td class="<%= cell %> text-right"><%= newsletter_percent(row[:open_rate]) if row %></td>
+                <td class="<%= cell %> text-right"><%= newsletter_percent(row[:click_rate]) if row %></td>
+                <td class="<%= cell %> text-right pr-6 font-semibold"><%= n.(row[:tickets]) if row %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <div class="sm:hidden divide-y divide-gray-100">
+        <% @emails.each do |email| %>
+          <% row = @rows[email.id] %>
+          <%= link_to open_path.(email), class: "block px-4 py-3 hover:bg-gray-50" do %>
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="font-semibold text-gray-900 truncate"><%= email.subject.presence || "Untitled" %></span>
+              <%= pill.(email) %>
+            </span>
+            <span class="block text-xs text-gray-500">
+              <%= whenever.(email) %><% if row %> · to <%= n.(row[:sent]) %> · <%= newsletter_percent(row[:open_rate]) %> opened · <%= pluralize(n.(row[:tickets]), "ticket") %><% elsif @would_send.key?(email.id) %> · to <%= n.(@would_send[email.id]) %> today<% end %>
+            </span>
+          <% end %>
+        <% end %>
+      </div>
+    </section>
+    <% if @would_send.any? %>
+      <p class="mt-2 text-xs text-gray-500">A scheduled email goes to whoever is on its lists when it sends. The number beside it is how many people that is today.</p>
+    <% end %>
+    <% if @pages > 1 %>
+      <div class="mt-3 flex items-center justify-between text-xs text-gray-500">
+        <span><%= pluralize(n.(@total), "email") %></span>
+        <span class="flex items-center gap-3">
+          <% if @page > 1 %><%= render "shared/button", text: "Newer", variant: "secondary", size: "xs", path: here.(page: @page - 1) %><% end %>
+          <span>Page <%= @page %> of <%= @pages %></span>
+          <% if @page < @pages %><%= render "shared/button", text: "Older", variant: "secondary", size: "xs", path: here.(page: @page + 1) %><% end %>
+        </span>
+      </div>
+    <% end %>
+  <% elsif any %>
+    <%= render "shared/empty_state", icon: "inbox",
+          title: { "sent" => "No emails sent yet", "scheduled" => "No emails are scheduled", "drafts" => "No drafts" }.fetch(@show.to_s, "No emails"),
+          actions: [ { text: "See all emails", path: manage_follower_emails_path, variant: "secondary" } ] %>
+  <% else %>
+    <%= render "shared/empty_state", icon: "inbox", title: "No emails yet",
+          body: "Every email you write is listed here: drafts, scheduled emails, and the ones you have sent, each with what it did.",
+          actions: [ { text: "New email", path: manage_follower_email_start_path } ] %>
+  <% end %>
+</div>

@@ -14,31 +14,32 @@ RSpec.describe "Manage paid-feature gate", type: :request do
 
     it "shows a feature-specific paywall for paid modules" do
       get manage_money_index_path
-      expect(response).to have_http_status(:payment_required)
-      expect(response.body).to include("Money &amp; Payments")
+      expect(response).to be_an_open_section_page("money")
+      # The side list's name for it, not the upgrade modal's "Money & Payments".
+      expect(response.body).not_to include("Money &amp; Payments")
 
       get manage_staffing_index_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
       expect(response.body).to include("Staffing")
 
       get manage_reports_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
       expect(response.body).to include("Reports")
     end
 
     it "leaves auditions & sign-ups open on the free plan" do
       get manage_signups_all_auditions_path
-      expect(response).not_to have_http_status(:payment_required)
+      expect(response).not_to be_an_open_section_page
     end
 
     it "gates Contracts as its own feature rather than as part of Money" do
       get manage_contracts_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
       expect(response.body).to include("Contracts")
       expect(response.body).not_to include("Money &amp; Payments")
 
       get manage_contract_settings_path
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
 
       get manage_billing_upgrade_path(feature: "contracts")
       expect(response).to have_http_status(:ok)
@@ -61,23 +62,21 @@ RSpec.describe "Manage paid-feature gate", type: :request do
 
     # The gate maps controllers, so every controller that touches a Pro
     # module's data has to be in the map — including the small nested ones
-    # (a contract's rentals and appendixes, Money's expenses and receipts).
+    # (a contract's appendixes, Money's expenses).
     it "gates the nested Contracts and Money controllers too" do
       production = create(:production, organization: organization, production_type: "third_party")
       contract = create(:contract, :active, organization: organization, production: production)
 
-      post manage_contract_space_rentals_path(contract), params: { space_rental: { starts_at: 1.week.from_now } }
-      expect(response).to have_http_status(:payment_required)
-      expect(contract.space_rentals.count).to eq(0)
-
+      # It has a contract of its own, so it was on Pro once: Contracts is
+      # read-only for it (OpenSections.left_pro?), and the change is sent
+      # back with the reason.
       post manage_contract_contract_appendixes_path(contract), params: { contract_appendix: { heading: "Extra", body: "x" } }
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to have_http_status(:found)
+      expect(flash[:notice]).to include("Contracts is read-only")
+      expect(contract.contract_appendixes.count).to eq(0)
 
       get manage_money_financials_production_expenses_path(production)
-      expect(response).to have_http_status(:payment_required)
-
-      post manage_upload_receipt_expense_item_path(1), as: :json
-      expect(response).to have_http_status(:payment_required)
+      expect(response).to be_an_open_section_page
     end
 
     # Performer agreements ride on the productions controller (a free module),
@@ -162,16 +161,19 @@ RSpec.describe "Manage paid-feature gate", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "still says Pro on Pro surfaces, without a padlock" do
+    # An organization already on Pro is offered nothing by a "Pro" pill, so
+    # it sees none (Tim, 2026-12-06, on the audit of the "of your own" lines).
+    it "shows Pro surfaces with no Pro pill and no padlock" do
       production = create(:production, organization: organization)
       get edit_manage_production_path(production)
       body = response.body
-      expect(body).to include(">Pro</span>")
+      expect(body).not_to include(">Pro</span>")
       expect(body).not_to include('aria-label="Pro feature"><path') # no lock in the tab strip
       expect(body).to include("Agreement settings")
 
       get section_manage_organization_path(organization, section: "agreements")
-      expect(response.body).to match(/Agreements<\/span>\s*<span[^>]*>Pro<\/span>/m)
+      expect(response.body).to include("Agreements")
+      expect(response.body).not_to match(/Agreements<\/span>\s*<span[^>]*>Pro<\/span>/m)
       expect(response.body).to include("New Template")
     end
   end

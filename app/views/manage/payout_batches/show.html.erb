@@ -54,6 +54,7 @@
         note: @breakdown[:paid][:count].positive? ? "#{pluralize(@breakdown[:paid][:count], 'payee')} · #{balance_lines.any? ? 'paid' : 'transferred'}" : "nobody yet" },
       { state: :ready,    label: in_flight ? "Paying" : "Ready to pay", cents: @breakdown[:ready][:cents], count: @breakdown[:ready][:count], color: in_flight ? "text-amber-700" : "text-pink-600", ring: in_flight ? "ring-amber-300" : "ring-pink-300", tint: in_flight ? "bg-amber-50 border-amber-200" : "bg-pink-50 border-pink-200",
         note: if @breakdown[:ready][:count].zero? then "nobody waiting on you"
+              elsif @awaiting_balance then "#{pluralize(@breakdown[:ready][:count], 'payee')} · paid as your balance clears"
               elsif in_flight then "#{pluralize(@breakdown[:ready][:count], 'payee')} · goes out once funding clears"
               elsif @batch.open? then "#{pluralize(@breakdown[:ready][:count], 'payee')} · #{ready_word}, fund the run to pay"
               else "#{pluralize(@breakdown[:ready][:count], 'payee')} · #{ready_word}, pay remaining"
@@ -96,7 +97,9 @@
         what to do next, then the run's particulars. ---- %>
     <aside class="space-y-6 lg:order-2">
       <%# Next step — one card, whichever applies. %>
-      <% if @batch.status == "funding" %>
+      <% if @awaiting_balance %>
+        <%= render "manage/payout_batches/awaiting_balance_box", batch: @batch, items: @items %>
+      <% elsif @batch.status == "funding" %>
         <div class="rounded-lg border border-amber-200 bg-amber-50 p-5">
           <h2 class="text-sm font-semibold text-amber-900">Funding in progress</h2>
           <p class="text-sm text-amber-800 mt-1">We're collecting the funds for this run. Payouts to each payee go out automatically once it clears.</p>
@@ -198,106 +201,7 @@
           </div>
         </div>
       <% elsif @batch.open? && @items.any? %>
-        <%
-          # Course sales and collected contract money on this run are already in
-          # CocoScout's balance — the bank debit covers only the remainder.
-          held_cents = @batch.held_cents(@items)
-          fundable_cents = [ @batch.total_cents - held_cents, 0 ].max
-          # Available funding credit shrinks the debit further — say so up
-          # front, or the smaller bank charge reads as a mistake.
-          fund_credit_cents = PayoutFundingCredit.available_cents(Current.organization)
-          fund_credit_applied = [ fund_credit_cents, fundable_cents ].min
-          fund_debit_cents = fundable_cents - fund_credit_applied
-          # Then the CocoScout balance (tickets, classes, contract money) —
-          # PayoutBatchService.fund! spends it the same way.
-          fund_balance_applied = [ CocoScoutBalance.available_cents(Current.organization), fund_debit_cents ].min
-          fund_debit_cents -= fund_balance_applied
-        %>
-        <% if fund_debit_cents.zero? %>
-          <%# Nothing to debit: held money (and any credit) covers the whole
-              run — one click sends it. %>
-          <div class="rounded-lg border border-pink-200 bg-pink-50 p-5">
-            <h2 class="text-sm font-semibold text-gray-900">
-              Ready to send <%= number_to_currency(@batch.total_cents / 100.0) %>
-            </h2>
-            <p class="text-xs text-gray-600 mt-1">CocoScout is already holding this money for you — no bank debit. <%= send_words %></p>
-            <% if fund_balance_applied.positive? %>
-              <p class="text-xs text-gray-600 mt-1">Paid from your CocoScout balance: <%= number_to_currency(fund_balance_applied / 100.0) %>.</p>
-            <% end %>
-            <% if @breakdown[:waiting][:count].positive? %>
-              <p class="text-xs text-gray-600 mt-1">The <%= number_to_currency(@breakdown[:waiting][:cents] / 100.0) %> for payees without a connected bank stays on this run until they connect.</p>
-            <% end %>
-            <div class="mt-3">
-              <% pay_now_cid = "confirm-pay-now-batch" %>
-              <%= render "shared/button", text: "Pay now", variant: "primary", size: "medium", type: :button,
-                    data: { controller: "modal", action: "click->modal#open", modal_id: pay_now_cid } %>
-              <%= render "shared/confirm_modal", id: pay_now_cid,
-                    title: "Send this money now?",
-                    message: "Send #{number_to_currency(@breakdown[:ready][:cents] / 100.0)} straight from the money CocoScout holds for you? No bank debit.",
-                    confirm_text: "Pay now",
-                    url: manage_fund_payout_batch_path(@batch),
-                    method: :post %>
-            </div>
-          </div>
-        <% else %>
-          <div class="rounded-lg border border-pink-200 bg-pink-50 p-5">
-            <h2 class="text-sm font-semibold text-gray-900">
-              <% if @breakdown[:ready][:count].positive? %>
-                Ready to pay <%= pluralize(@breakdown[:ready][:count], "payee") %> · <%= number_to_currency(@breakdown[:ready][:cents] / 100.0) %>
-              <% else %>
-                Fund this run · <%= number_to_currency(@batch.total_cents / 100.0) %>
-              <% end %>
-            </h2>
-            <p class="text-xs text-gray-600 mt-1">We debit your bank via ACH, then pay each payee to their connected bank.</p>
-            <% if fund_debit_cents.positive? && (note = bank_debit_note(Current.organization)) %>
-              <p class="text-xs text-gray-600 mt-1"><%= note %></p>
-            <% end %>
-            <% if held_cents.positive? %>
-              <p class="text-xs text-gray-600 mt-1">CocoScout already holds <%= number_to_currency(held_cents / 100.0) %> of this run (course sales &amp; collected contract money) — your bank is debited only <%= number_to_currency(fund_debit_cents / 100.0) %>.</p>
-            <% end %>
-            <% if fund_balance_applied.positive? %>
-              <p class="text-xs text-gray-600 mt-1">Paid from your CocoScout balance: <%= number_to_currency(fund_balance_applied / 100.0) %> · bank debit: <%= number_to_currency(fund_debit_cents / 100.0) %>.</p>
-            <% end %>
-            <% if @breakdown[:waiting][:count].positive? %>
-              <p class="text-xs text-gray-600 mt-1">The full <%= number_to_currency(@batch.total_cents / 100.0) %> is funded up front; the <%= number_to_currency(@breakdown[:waiting][:cents] / 100.0) %> for payees without a bank waits on this run until they connect.</p>
-            <% end %>
-            <% earliest, latest = estimated_deposit_window %>
-            <p class="text-xs font-medium text-gray-800 mt-2">
-              Fund &amp; pay today → most payees see deposits by <%= l(latest, format: :long) %>
-              <span class="font-normal text-gray-400">(≈2–4 business days — an estimate)</span>
-            </p>
-            <div class="mt-3">
-              <% if Current.organization.funding_payment_method_id.present? %>
-                <% fund_pay_cid = "confirm-fund-pay-batch" %>
-                <%= render "shared/button", text: "Fund & pay", variant: "primary", size: "medium", type: :button,
-                      data: { controller: "modal", action: "click->modal#open", modal_id: fund_pay_cid } %>
-                <%
-                  fund_message = if fund_balance_applied.positive?
-                    "We'll pay #{number_to_currency(fund_balance_applied / 100.0)} from your CocoScout balance and debit #{number_to_currency(fund_debit_cents / 100.0)} from your bank."
-                  elsif held_cents.positive? && fund_credit_applied.positive?
-                    "CocoScout already holds #{number_to_currency(held_cents / 100.0)} of it; we'll apply your #{number_to_currency(fund_credit_applied / 100.0)} funding credit and debit #{number_to_currency(fund_debit_cents / 100.0)} from your bank."
-                  elsif held_cents.positive?
-                    "CocoScout already holds #{number_to_currency(held_cents / 100.0)} of it — we'll debit only #{number_to_currency(fund_debit_cents / 100.0)} from your bank."
-                  elsif fund_credit_applied.positive?
-                    "We'll apply your #{number_to_currency(fund_credit_applied / 100.0)} funding credit and debit #{number_to_currency(fund_debit_cents / 100.0)} from your bank."
-                  else
-                    "We'll debit #{number_to_currency(@batch.total_cents / 100.0)} from your bank."
-                  end
-                  fund_message = [ fund_message, bank_debit_note(Current.organization) ].compact.join(" ") if fund_debit_cents.positive?
-                %>
-                <%= render "shared/confirm_modal", id: fund_pay_cid,
-                      title: "Fund and pay this payout run?",
-                      message: fund_message,
-                      confirm_text: "Fund & pay",
-                      url: manage_fund_payout_batch_path(@batch),
-                      method: :post %>
-              <% else %>
-                <%= render "shared/button", text: "Connect a bank account first", variant: "primary", size: "small",
-                      path: manage_connect_payout_funding_path(return_to: manage_payout_batch_path(@batch)), method: :post, form: { data: { turbo: false } } %>
-              <% end %>
-            </div>
-          </div>
-        <% end %>
+        <%= render "manage/payout_batches/pay_box", batch: @batch, items: @items, breakdown: @breakdown, plan: @balance_plan, balance_first: @balance_first %>
       <% end %>
 
       <%# Who's holding it up, by name — and when we'll try them again. %>
@@ -459,106 +363,73 @@
           </h3>
           <span class="text-sm font-semibold text-gray-900 tabular-nums"><%= number_to_currency(@visible_items.sum(&:amount_cents) / 100.0) %></span>
         </div>
-        <div class="divide-y divide-gray-100">
-          <% if @visible_items.empty? %>
-            <div class="px-5 py-8 text-center text-sm text-gray-500">No payments in this state.</div>
+        <% if @visible_items.empty? %>
+          <div class="px-5 py-8 text-center text-sm text-gray-500">No payments in this state.</div>
+        <% elsif @balance_plan && (@covered_ids.any? || @waiting_ids.any?) %>
+          <%# A balance-first run, in pay order (PayoutPayOrder), split by how far
+              the balance reaches today. Each group says its state once in its
+              header, so the rows carry no badge (Tim, 2026-11-22). %>
+          <% covered = @visible_items.select { |i| @covered_ids.include?(i.id) } %>
+          <% waiting = @visible_items.select { |i| @waiting_ids.include?(i.id) } %>
+          <% others = @visible_items - covered - waiting %>
+          <% if covered.any? %>
+            <div class="px-4 sm:px-5 py-2.5 bg-green-50 border-b border-green-100 flex items-center justify-between gap-3 text-sm font-medium text-green-800" data-balance-covers>
+              <span class="flex items-center gap-2">
+                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span>Your CocoScout balance covers these now <span class="font-normal text-green-700">· <%= pluralize(covered.size, "payee") %></span></span>
+              </span>
+              <span class="tabular-nums"><%= number_to_currency(covered.sum(&:amount_cents) / 100.0) %></span>
+            </div>
+            <div class="divide-y divide-gray-100">
+              <% covered.each do |item| %>
+                <%= render "manage/payout_batches/payee_item", item: item, batch: @batch, rank: @pay_rank[item.id], show_badge: false %>
+              <% end %>
+            </div>
           <% end %>
-          <% @visible_items.each do |item| %>
-            <% contributions = item.payout_contributions.to_a %>
-            <% if contributions.any? %>
-              <%# Click a payee to expand what they're being paid for. %>
-              <details class="group">
-                <%# On a phone the name gets the room: its count sits under it and
-                    the badge under the amount (names were cut to "An…"). %>
-                <summary class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 cursor-pointer list-none hover:bg-gray-50">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <svg class="w-4 h-4 text-gray-400 transition-transform group-open:rotate-90 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    <div class="min-w-0 sm:flex sm:items-center sm:gap-2">
-                      <%# The balance tag sits under the name: beside it, it took the
-                          name's room and the name was cut to "Co…". %>
-                      <div class="min-w-0">
-                        <div class="text-gray-900 truncate"><%= item.payee&.name %></div>
-                        <% if item.partner_organization? %><span class="inline-flex items-center rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700 mt-0.5" data-into-balance>Into their CocoScout balance</span><% end %>
-                      </div>
-                      <div class="text-xs text-gray-400 flex-shrink-0"><%= pluralize(contributions.size, "item") %></div>
-                    </div>
-                  </div>
-                  <div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3 flex-shrink-0">
-                    <span class="font-semibold text-gray-900 tabular-nums"><%= number_to_currency(item.amount_cents / 100.0) %></span>
-                    <%= render "manage/payout_batches/item_state_badge", item: item, batch: @batch %>
-                  </div>
-                </summary>
-                <% if item.error.present? %>
-                  <div class="px-5 pb-2 pl-11 text-xs text-red-600"><%= item.error %></div>
-                <% end %>
-                <div class="bg-gray-50 border-t border-gray-100 px-4 sm:px-5 py-1.5 pl-10 sm:pl-11">
-                  <% contributions.each do |c| %>
-                    <% source_path = payout_contribution_source_path(c) %>
-                    <% worksheet = c.worksheet_entries %>
-                    <div class="py-1.5 text-sm">
-                      <div class="flex items-center justify-between gap-4">
-                        <% if worksheet.any? %>
-                          <%# Trace tips/cash-tips back to the days they came from. %>
-                          <details class="group/ws min-w-0">
-                            <summary class="flex items-center gap-1.5 min-w-0 cursor-pointer list-none <%= c.excluded_from_payout ? "text-gray-400" : "text-gray-600" %> hover:text-pink-600">
-                              <svg class="w-3.5 h-3.5 flex-shrink-0 text-gray-300 transition-transform group-open/ws:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                              <span class="truncate"><%= c.label %></span>
-                              <span class="text-[11px] text-gray-400 flex-shrink-0"><%= pluralize(worksheet.size, "day") %></span>
-                            </summary>
-                            <div class="mt-1 ml-5 space-y-0.5">
-                              <% worksheet.each do |w| %>
-                                <div class="flex items-center justify-between gap-4 text-xs text-gray-500">
-                                  <span><%= w["date"].present? ? l(Date.parse(w["date"]), format: :long) : "No date" %></span>
-                                  <span class="tabular-nums"><%= number_to_currency(w["amount_cents"].to_i / 100.0) %></span>
-                                </div>
-                              <% end %>
-                            </div>
-                          </details>
-                        <% elsif source_path %>
-                          <%# Trace back to what created this payment (show, advance, contract, course). %>
-                          <%= link_to source_path, class: "group/trace flex items-center gap-1.5 min-w-0 text-gray-600 hover:text-pink-600" do %>
-                            <span class="truncate group-hover/trace:underline"><%= c.label %></span>
-                            <svg class="w-3.5 h-3.5 flex-shrink-0 text-gray-300 group-hover/trace:text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                          <% end %>
-                        <% else %>
-                          <span class="<%= c.excluded_from_payout ? "text-gray-400" : "text-gray-600" %> truncate"><%= c.label %></span>
-                        <% end %>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                          <% if c.excluded_from_payout %>
-                            <span class="text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">Recorded · not paid</span>
-                            <span class="text-gray-400 tabular-nums"><%= number_to_currency(c.amount_cents / 100.0) %></span>
-                          <% else %>
-                            <span class="text-gray-800 tabular-nums"><%= number_to_currency(c.amount_cents / 100.0) %></span>
-                          <% end %>
-                          <%= render "manage/payout_batches/line_menu", batch: @batch, contribution: c, item: item %>
-                        </div>
-                      </div>
-                      <% if c.moved_from_batch %>
-                        <div class="text-[11px] text-gray-400">
-                          from <%= link_to "#{c.moved_from_batch.kind_label} · #{c.moved_from_batch.created_at.strftime('%b %-d, %Y')}", manage_payout_batch_path(c.moved_from_batch), class: "underline hover:text-gray-600" %>
-                        </div>
-                      <% end %>
-                    </div>
-                  <% end %>
-                </div>
-              </details>
-            <% else %>
-              <div class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4">
-                <div class="min-w-0">
-                  <span class="text-gray-900"><%= item.payee&.name %></span>
-                  <% if item.partner_organization? %><span class="inline-flex items-center rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700 ml-1" data-into-balance>Into their CocoScout balance</span><% end %>
-                  <% if item.error.present? %>
-                    <div class="text-xs text-red-600 mt-0.5"><%= item.error %></div>
-                  <% end %>
-                </div>
-                <div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3 flex-shrink-0">
-                  <span class="font-semibold text-gray-900 tabular-nums"><%= number_to_currency(item.amount_cents / 100.0) %></span>
-                  <%= render "manage/payout_batches/item_state_badge", item: item, batch: @batch %>
-                </div>
-              </div>
+          <% if waiting.any? %>
+            <%# Why the rest wait: every one of them needs more than is left. %>
+            <% left = @balance_plan[:left].to_i %>
+            <p class="px-4 sm:px-5 py-2 border-t border-dashed border-gray-300 text-xs text-gray-500" data-balance-left>
+              <% if @covered_ids.any? %>
+                <%= number_to_currency(left / 100.0) %> is left in your CocoScout balance after these, less than any payee below needs.
+              <% elsif left.positive? %>
+                Your CocoScout balance has <%= number_to_currency(left / 100.0) %>, less than any payee below needs.
+              <% else %>
+                Your CocoScout balance is empty right now.
+              <% end %>
+            </p>
+            <div class="px-4 sm:px-5 py-2.5 bg-gray-50 border-y border-gray-200 flex items-center justify-between gap-3 text-sm font-medium text-gray-600" data-balance-waits>
+              <span class="flex items-center gap-2">
+                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Waits for more balance or your bank <span class="font-normal text-gray-500">· <%= pluralize(waiting.size, "payee") %></span></span>
+              </span>
+              <span class="tabular-nums"><%= number_to_currency(waiting.sum(&:amount_cents) / 100.0) %></span>
+            </div>
+            <div class="divide-y divide-gray-100">
+              <% waiting.each do |item| %>
+                <%= render "manage/payout_batches/payee_item", item: item, batch: @batch, rank: @pay_rank[item.id], show_badge: false, muted: true %>
+              <% end %>
+            </div>
+          <% end %>
+          <% if others.any? %>
+            <div class="px-4 sm:px-5 py-2.5 bg-gray-50 border-y border-gray-200 flex items-center justify-between gap-3 text-sm font-medium text-gray-600">
+              <%# Paid when that's all they are (a run waiting on the balance, after its first payees). %>
+              <span><%= others.all? { |i| PayoutBatch.item_state(i) == :paid } ? "Paid" : "Other payees" %> <span class="font-normal text-gray-500">· <%= pluralize(others.size, "payee") %></span></span>
+              <span class="tabular-nums"><%= number_to_currency(others.sum(&:amount_cents) / 100.0) %></span>
+            </div>
+            <div class="divide-y divide-gray-100">
+              <% others.each do |item| %>
+                <%= render "manage/payout_batches/payee_item", item: item, batch: @batch, rank: nil, show_badge: true %>
+              <% end %>
+            </div>
+          <% end %>
+        <% else %>
+          <div class="divide-y divide-gray-100">
+            <% @visible_items.each do |item| %>
+              <%= render "manage/payout_batches/payee_item", item: item, batch: @batch, rank: nil, show_badge: true, waiting_on_balance: @awaiting_balance && @waiting_ids.include?(item.id) %>
             <% end %>
-          <% end %>
-        </div>
+          </div>
+        <% end %>
       </div>
 
       <%# Discard lives quietly at the very bottom — a draft run that hasn't been funded. %>

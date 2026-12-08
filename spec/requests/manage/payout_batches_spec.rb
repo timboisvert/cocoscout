@@ -47,17 +47,6 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     end
   end
 
-  it "saves a weekly payout schedule" do
-    patch manage_payout_batch_schedule_path, params: {
-      payout_schedule: "weekly", weekly_day: "5", payout_funding_method: "card"
-    }
-    org.reload
-    expect(org.payout_schedule).to eq("weekly")
-    expect(org.payout_schedule_day).to eq(5)
-    expect(org.payout_funding_method).to eq("card")
-    expect(response).to redirect_to(manage_payout_batches_path)
-  end
-
   it "previews who is ready vs waiting on bank setup" do
     get manage_new_payout_batch_path
     expect(response).to have_http_status(:ok)
@@ -100,6 +89,8 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
 
   describe "a run with someone still waiting on a bank" do
     before do
+      # Nothing in the balance, and the bank pays the rest at once.
+      org.update!(payout_waits_on_balance: false)
       allow(Stripe::PaymentIntent).to receive(:create).and_return(double("pi", id: "pi_1", status: "succeeded", amount: 5000))
       allow(Stripe::Transfer).to receive(:create).and_return(double("tr", id: "tr_1"))
     end
@@ -156,8 +147,11 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
 
       get manage_payout_batch_path(batch, state: :waiting)
       expect(response.body).to include("Nobank Ned")
-      # Rita's payment row is filtered out (her name still appears nowhere else on a draft run).
-      expect(response.body).not_to include("Ready Rita")
+      # Rita's payment row is filtered out: outside the Pay order window, her
+      # name appears nowhere else on a draft run.
+      page = Nokogiri::HTML(response.body)
+      page.css("#pay-order-#{batch.id}").each(&:remove)
+      expect(page.text).not_to include("Ready Rita")
     end
 
     it "lists what each run is waiting on in the runs index" do
@@ -187,7 +181,7 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
       allow(Stripe::PaymentIntent).to receive(:create).and_return(double("pi", id: "pi_1", status: "succeeded", amount: 5000))
       allow(Stripe::PaymentIntent).to receive(:retrieve).and_return(double("pi", amount: 5000, latest_charge: "py_1"))
       allow(Stripe::Transfer).to receive(:create).and_return(double("tr", id: "tr_1"))
-      org.update!(payout_notification_user_ids: [ owner.id ])
+      org.update!(payout_notification_user_ids: [ owner.id ], payout_waits_on_balance: false)
       ActionMailer::Base.deliveries.clear
     end
 
@@ -254,6 +248,6 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     post handle_signin_path, params: { email_address: free_owner.email_address, password: password }
 
     get manage_payout_batches_path
-    expect(response).to have_http_status(:payment_required)
+    expect(response).to be_an_open_section_page
   end
 end

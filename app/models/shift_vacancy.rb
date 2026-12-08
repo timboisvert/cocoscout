@@ -67,7 +67,7 @@ class ShiftVacancy < ApplicationRecord
     true
   end
 
-  # A manager put someone on the shift by hand (the picker, a Regulars apply)
+  # A manager put someone on the shift by hand (the picker)
   # while a vacancy was open: that covers the oldest one. Called by the
   # places that assign, never a callback: a merge copies rows across and
   # must not count as cover.

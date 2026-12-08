@@ -17,6 +17,6 @@
         <%= icon(glyph, class: "w-4 h-4 text-gray-400") %> <%= label %>
       <% end %>
     <% end %>
-    <p class="px-3 pt-1.5 pb-1 text-[11px] text-gray-400 border-t border-gray-100 mt-1">For this date only.<%= " Bundles of it follow it." if listing.ticket_tiers.any? { |t| t.bundle_of_tier_id == row.tier.id } %></p>
+    <p class="px-3 pt-1.5 pb-1 text-[11px] text-gray-400 border-t border-gray-100 mt-1">For this date only.<%= " Bundles of it change with it." if listing.ticket_tiers.any? { |t| t.bundle_of_tier_id == row.tier.id } %></p>
   </div>
 </div>

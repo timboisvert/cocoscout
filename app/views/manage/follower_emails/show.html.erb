@@ -1,76 +1,246 @@
 <% content_for :title, @email.subject %>
 <%
-  delivered = @counts["delivered"].to_i
-  sent_out = @counts.except("queued", "skipped", "failed").values.sum
+  n = ->(number) { number_with_delimiter(number) }
+  report = @report
+  went = report.went
   bounced = @counts["bounced"].to_i
   complained = @counts["complained"].to_i
   waiting = @counts["sent"].to_i
-  tile = ->(value, label, tone) {
-    tones = { green: "bg-green-50 border-green-200 text-green-700", pink: "bg-pink-50 border-pink-200 text-pink-700",
-              amber: "bg-amber-50 border-amber-200 text-amber-700", plain: "bg-white border-gray-200 text-gray-900" }
-    klass = tones.fetch(value.to_s.delete("$,").to_f.positive? ? tone : :plain)
-    tag.div(class: "rounded-lg border px-4 py-3 #{klass}") { concat tag.div(value, class: "text-2xl font-bold tabular-nums"); concat tag.div(label, class: "text-xs text-gray-600") }
-  }
+  skipped = @counts["skipped"].to_i
+  buyers = report.bought.size
+  card = "bg-white rounded-lg border border-gray-200"
+  eyebrow = "text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  cell = "px-3 py-3 text-sm text-gray-900"
+
+  # What it used, in email credits: the included ones, and the ones bought.
+  used = @email.recipient_count.to_i
+  paid = @email.paid_emails_used.to_i
+  credits_words =
+    if used.zero? then nil
+    elsif paid.zero? then "This email used #{email_credits_count(used)}, #{used == 1 ? 'included' : 'all of them included'} in your plan."
+    elsif paid >= used then "This email used #{email_credits_count(used)} that you purchased#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
+    else "This email used #{email_credits_count(used)}: #{n.(used - paid)} included in your plan, and #{n.(paid)} that you purchased#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
+    end
+
+  # The groups under "Who got it". A group can be saved as a segment when
+  # it is one of the four the segment builder reads (`did`).
+  groups = [ [ "all", "Everyone" ], [ "opened", "Opened" ], [ "clicked", "Clicked" ], [ "bought", "Bought" ], [ "unopened", "Didn't open" ], [ "bounced", "Bounced" ] ]
+  groups << [ "unsubscribed", "Stopped following" ] if @group_counts["unsubscribed"].positive? || report.show == "unsubscribed"
+  segment_did = { "opened" => "opened", "clicked" => "clicked", "bought" => "bought", "unopened" => "not_opened" }[report.show]
+  can_resend = @email.sent? && @email.resend_of_id.nil? && report.unopened.positive?
+  here = ->(**options) { manage_follower_email_path(@email, { q: report.query.presence, show: (report.show unless report.show == "all") }.merge(options).compact.merge(anchor: "recipients")) }
+  happened = lambda do |line|
+    words = line.state == :delivered ? "Delivered, not opened" : FollowerEmailReport.state_words(line)
+    words += ", and bought #{pluralize(line.bought_tickets, 'ticket')}" if line.bought_tickets.positive?
+    words += ", then stopped following" if line.unsubscribed
+    words
+  end
+  places = @click_map.places
 %>
 
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Mailing lists", manage_mailing_lists_path ] ], text: @email.subject %>
-  <p class="text-sm text-gray-600 -mt-1 mb-5">
-    <%= @email.status == "sending" ? "Sending since" : "Sent" %> <%= @email.sent_at&.strftime("%b %-d at %-l:%M %p") %>
-    <% if @email.sent_by %>by <%= @email.sent_by.person&.name || @email.sent_by.email_address %><% end %>,
-    to <%= (@email.lists.map { |l| "#{l.name} list" } + @email.segments.map(&:name)).to_sentence %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Emails", manage_follower_emails_path ] ], text: @email.subject %>
+  <p class="text-sm text-gray-600 -mt-1 mb-5" data-sent-line>
+    <%= @email.status == "sending" ? "Sending since" : "Sent" %> <%= newsletter_time(@email.sent_at) %><% if @email.sent_by %> by <%= @email.sent_by.person&.name || @email.sent_by.email_address %><% end %>
+    · To <%= @email.audience.parts.map(&:first).to_sentence.presence || "your followers" %>
+    <% if @email.resend_of %> · A second send of <%= link_to @email.resend_of.subject, manage_follower_email_path(@email.resend_of), class: "font-medium text-gray-900 underline hover:text-pink-600" %><% end %>
   </p>
 
-  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5" data-sent-tiles>
-    <%= tile.call(number_with_delimiter(delivered), "Delivered", :green) %>
-    <%= tile.call(number_with_delimiter(@sales[:tickets]), "Tickets sold from it", :pink) %>
-    <%= tile.call(follower_money(@sales[:cents]), "In ticket sales", :pink) %>
-    <%= tile.call(number_with_delimiter(@unsubscribed), "Unsubscribed", :amber) %>
-    <%= tile.call(number_with_delimiter(bounced + complained), "Bounced or marked as spam", :amber) %>
+  <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-2" data-sent-tiles>
+    <div class="<%= card %> px-4 py-3.5 col-span-2 lg:col-span-1">
+      <div class="<%= eyebrow %>">Sent to</div>
+      <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(went) %></div>
+      <div class="mt-0.5 text-xs text-gray-600"><%= n.(report.delivered) %> delivered<%= ", #{n.(waiting)} on the way" if waiting.positive? %></div>
+    </div>
+    <div class="<%= card %> px-4 py-3.5">
+      <div class="<%= eyebrow %>">Opened</div>
+      <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= newsletter_percent(report.open_rate) %></div>
+      <div class="mt-0.5 text-xs text-gray-600">about <%= pluralize(n.(report.opened), "person") %></div>
+    </div>
+    <div class="<%= card %> px-4 py-3.5">
+      <div class="<%= eyebrow %>">Clicked</div>
+      <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= newsletter_percent(report.click_rate) %></div>
+      <div class="mt-0.5 text-xs text-gray-600"><%= pluralize(n.(report.clicked), "person") %></div>
+    </div>
+    <div class="<%= card %> px-4 py-3.5">
+      <div class="<%= eyebrow %>">Tickets sold</div>
+      <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(@sales[:tickets]) %></div>
+      <div class="mt-0.5 text-xs text-gray-600"><%= follower_money(@sales[:cents]) %> · <%= pluralize(n.(buyers), "buyer") %></div>
+    </div>
+    <div class="<%= card %> px-4 py-3.5">
+      <div class="<%= eyebrow %>">Stopped following</div>
+      <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(@unsubscribed) %></div>
+      <div class="mt-0.5 text-xs text-gray-600"><%= n.(bounced) %> bounced<%= ", #{n.(complained)} marked it as spam" if complained.positive? %></div>
+    </div>
   </div>
+  <p class="text-xs text-gray-500 mb-5">
+    <span data-opens-approximate>Opens are approximate: some mail apps fetch an email's pictures without anyone reading it, and others never fetch them. Clicks are exact.</span>
+    <% if credits_words %><span data-cost-line><%= credits_words %></span><% end %>
+    <% if skipped.positive? %><span><%= pluralize(n.(skipped), "person") %> <%= skipped == 1 ? "was" : "were" %> left out after unsubscribing.</span><% end %>
+  </p>
 
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
-    <section class="lg:col-span-3 bg-white rounded-lg border border-gray-200 overflow-hidden">
-      <%= render "shared/section_heading", title: "Sales from this email", intro: "Tickets bought after someone followed one of its links" %>
-      <% if @sales_rows.any? %>
-        <div class="divide-y divide-gray-100">
-          <% @sales_rows.each do |row| %>
-            <div class="flex items-center gap-3 px-6 py-3 text-sm">
-              <span class="min-w-0 flex-1"><span class="block font-semibold text-gray-900 truncate"><%= row[:show].secondary_name.presence || row[:show].production.name %></span><span class="block text-xs text-gray-500"><%= row[:show].date_and_time.strftime("%a, %b %-d · %-l:%M %p") %></span></span>
-              <span class="w-20 text-right tabular-nums"><%= pluralize(row[:tickets], "ticket") %></span>
-              <span class="w-20 text-right tabular-nums"><%= follower_money(row[:cents]) %></span>
+    <%# Where people clicked: the email itself with each link's count, from
+        md up; on a phone, the links as a list. %>
+    <section class="<%= card %> overflow-hidden order-2 lg:order-none lg:col-span-2 lg:row-span-2 min-w-0" data-links>
+      <%= render "shared/section_heading", title: "Where people clicked", intro: (places.any? ? "Each link's clicks, in the place the reader saw it" : nil) %>
+      <% if places.empty? %>
+        <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "No links counted",
+              body: "Links are counted in emails sent from December 2026 on. One sent before then shows its sales only." %></div>
+      <% else %>
+        <% if @click_map.html %>
+          <div class="hidden md:block p-4 bg-gray-50" data-click-map>
+            <iframe srcdoc="<%= @click_map.html %>" title="The email, with each link's clicks beside it" sandbox="allow-popups allow-popups-to-escape-sandbox"
+                    class="w-full h-[760px] bg-white rounded-lg border border-gray-200" loading="lazy"></iframe>
+          </div>
+          <% if @click_map.undrawn.any? %>
+            <div class="hidden md:block border-t border-gray-100" data-undrawn-links>
+              <p class="px-6 pt-3 text-xs text-gray-500">The email is drawn as it would be written today. These links were in it when it was sent, and are not in the drawing above.</p>
+              <%= render "manage/follower_emails/links", places: @click_map.undrawn %>
             </div>
           <% end %>
-          <div class="flex items-center gap-3 px-6 py-3 text-sm bg-gray-50 font-semibold">
-            <span class="flex-1">All</span>
-            <span class="w-20 text-right tabular-nums"><%= pluralize(@sales[:tickets], "ticket") %></span>
-            <span class="w-20 text-right tabular-nums"><%= follower_money(@sales[:cents]) %></span>
-          </div>
+          <div class="md:hidden"><%= render "manage/follower_emails/links", places: places %></div>
+        <% else %>
+          <p class="px-6 pt-3 text-xs text-gray-500" data-click-map-missing>This email could not be drawn here, so its links are listed.</p>
+          <%= render "manage/follower_emails/links", places: places %>
+        <% end %>
+      <% end %>
+    </section>
+
+    <section class="<%= card %> overflow-hidden order-1 lg:order-none lg:col-span-3 min-w-0" data-sales>
+      <%= render "shared/section_heading", title: "Tickets it sold", intro: "Paid orders that started from a link in this email, at the organization that sells the tickets" %>
+      <% if @sales_rows.any? %>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th scope="col" class="<%= head %> text-left pl-6">Show</th>
+                <th scope="col" class="<%= head %> text-right">Buyers</th>
+                <th scope="col" class="<%= head %> text-right">Tickets</th>
+                <th scope="col" class="<%= head %> text-right pr-6">Sales</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% @sales_rows.each do |row| %>
+                <tr>
+                  <td class="<%= cell %> pl-6">
+                    <span class="font-semibold"><%= row[:show].secondary_name.presence || row[:show].production.name %></span>
+                    <span class="text-gray-600">· <%= row[:show].date_and_time.strftime("%A, %B %-d") %></span>
+                    <% if row[:seller] %><span class="block text-xs text-gray-500">sold by <%= row[:seller].name %></span><% end %>
+                  </td>
+                  <td class="<%= cell %> text-right tabular-nums"><%= n.(row[:buyers]) %></td>
+                  <td class="<%= cell %> text-right tabular-nums"><%= n.(row[:tickets]) %></td>
+                  <td class="<%= cell %> text-right tabular-nums pr-6"><%= follower_money(row[:cents]) %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
         </div>
       <% else %>
         <div class="p-4"><%= render "shared/empty_state", icon: "ticket", compact: true, title: "No tickets from it yet",
               body: "A sale counts here when someone buys after following one of its Buy tickets links." %></div>
       <% end %>
+      <% if @sold_elsewhere %>
+        <p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100" data-sold-elsewhere>Tickets for a date in this email are sold somewhere else, so its sales aren't counted here.</p>
+      <% end %>
     </section>
 
-    <aside class="lg:col-span-2 space-y-4">
-      <section class="bg-white rounded-lg border border-gray-200 p-5">
-        <h3 class="font-semibold text-gray-900 mb-3">Who it reached</h3>
-        <dl class="text-sm divide-y divide-gray-100">
-          <div class="flex py-2"><dt class="flex-1 text-gray-600">Sent</dt><dd class="tabular-nums"><%= number_with_delimiter(sent_out) %></dd></div>
-          <div class="flex py-2"><dt class="flex-1 text-gray-600">Delivered</dt><dd class="tabular-nums"><%= number_with_delimiter(delivered) %></dd></div>
-          <div class="flex py-2"><dt class="flex-1 text-gray-600">Bounced</dt><dd class="tabular-nums"><%= number_with_delimiter(bounced) %></dd></div>
-          <% if complained.positive? %><div class="flex py-2"><dt class="flex-1 text-gray-600">Marked as spam</dt><dd class="tabular-nums"><%= number_with_delimiter(complained) %></dd></div><% end %>
-          <% if waiting.positive? %><div class="flex py-2"><dt class="flex-1 text-gray-600">Still on its way</dt><dd class="tabular-nums"><%= number_with_delimiter(waiting) %></dd></div><% end %>
-          <% if @counts["skipped"].to_i.positive? %><div class="flex py-2"><dt class="flex-1 text-gray-600">Left out after they unsubscribed</dt><dd class="tabular-nums"><%= number_with_delimiter(@counts["skipped"]) %></dd></div><% end %>
-        </dl>
-        <p class="text-xs text-gray-500 mt-3">Addresses that bounce are never emailed again by anyone on CocoScout.</p>
-      </section>
-      <section class="bg-white rounded-lg border border-gray-200 p-5">
-        <h3 class="font-semibold text-gray-900 mb-3">The email</h3>
-        <iframe src="<%= manage_follower_email_preview_path(@email) %>" title="The email" class="w-full h-96 bg-white rounded-lg border border-gray-200" loading="lazy"></iframe>
-      </section>
-    </aside>
+    <%# A phone has the most common next move right under the clicks. %>
+    <% if can_resend %>
+      <div class="order-2 sm:hidden" data-resend-phone>
+        <%= render "shared/button", text: "Send again to the #{n.(report.unopened)} who didn't open", variant: "secondary", size: "medium", classes: "w-full",
+              path: manage_follower_email_resend_path(@email), method: :post, form: { data: { turbo: false } } %>
+      </div>
+    <% end %>
+
+    <section class="<%= card %> overflow-hidden order-3 lg:order-none lg:col-span-3 min-w-0" id="recipients" data-recipients>
+      <%= render "shared/section_heading", title: "Who got it", title_basis: "basis-24" do %>
+        <% if segment_did && report.total.positive? %>
+          <%= render "shared/button", text: "Make a segment from these people", variant: "secondary", size: "small",
+                path: manage_new_segment_path(from_email: @email.id, did: segment_did) %>
+        <% end %>
+        <% if report.show == "unopened" && can_resend %>
+          <%= render "shared/button", text: "Send again to them", variant: "primary", size: "small",
+                path: manage_follower_email_resend_path(@email), method: :post, form: { data: { turbo: false } } %>
+        <% end %>
+      <% end %>
+      <div class="px-6 pt-3" data-reader-groups>
+        <%= render "shared/filters/filter_bar", bare: true, no_container: true,
+              filter_groups: [ { filters: groups.map { |key, words|
+                { text: "#{words} #{n.(@group_counts[key])}", path: here.(show: (key unless key == "all"), page: nil), active: report.show == key }
+              } } ] %>
+        <% unless segment_did %>
+          <p class="mt-2 text-xs text-gray-500">Choose a group to save it as a segment. The people who didn't open the email can be sent it again.</p>
+        <% end %>
+      </div>
+      <%= form_with url: manage_follower_email_path(@email, anchor: "recipients"), method: :get, data: { turbo_action: "replace" }, class: "flex flex-wrap items-center gap-2 px-6 py-3 border-b border-gray-100" do %>
+        <%= hidden_field_tag :show, report.show unless report.show == "all" %>
+        <%= text_field_tag :q, report.query, placeholder: "Search by name or address", class: "#{follower_input_class} sm:max-w-xs", "aria-label": "Search readers" %>
+        <%= render "shared/button", text: "Search", variant: "secondary", size: "small", type: :submit %>
+        <span class="ml-auto text-xs text-gray-500 tabular-nums"><%= pluralize(n.(report.total), "reader") %></span>
+      <% end %>
+      <% if report.lines.any? %>
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th scope="col" class="<%= head %> text-left pl-6">Name</th>
+                <th scope="col" class="<%= head %> text-left">What happened</th>
+                <th scope="col" class="<%= head %> text-left pr-6">Last opened an email</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% report.lines.each do |line| %>
+                <% last_opened = @last_opened[line.follower.id] %>
+                <tr class="hover:bg-gray-50" data-reader="<%= line.state %>">
+                  <td class="<%= cell %> pl-6">
+                    <%= link_to line.follower.display_name, manage_follower_path(line.follower), class: "font-semibold text-gray-900 hover:text-pink-600" %>
+                    <% if line.follower.name.present? %><span class="block text-xs text-gray-500"><%= line.follower.shown_email %></span><% end %>
+                  </td>
+                  <td class="<%= cell %> text-gray-700"><%= happened.(line) %></td>
+                  <td class="<%= cell %> text-gray-600 pr-6 whitespace-nowrap"><%= last_opened ? newsletter_day(last_opened) : "Never" %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+        <div class="sm:hidden divide-y divide-gray-100">
+          <% report.lines.each do |line| %>
+            <%= link_to manage_follower_path(line.follower), class: "block px-4 py-3 hover:bg-gray-50" do %>
+              <span class="block font-semibold text-gray-900 truncate"><%= line.follower.display_name %></span>
+              <span class="block text-xs text-gray-500"><%= happened.(line) %></span>
+            <% end %>
+          <% end %>
+        </div>
+        <% if report.pages > 1 %>
+          <div class="flex items-center justify-between px-6 py-3 border-t border-gray-100 text-sm">
+            <%= report.page > 1 ? render("shared/button", text: "Earlier", variant: "secondary", size: "xs", path: here.(page: report.page - 1)) : tag.span("") %>
+            <span class="text-xs text-gray-500">Page <%= report.page %> of <%= report.pages %></span>
+            <%= report.page < report.pages ? render("shared/button", text: "More", variant: "secondary", size: "xs", path: here.(page: report.page + 1)) : tag.span("") %>
+          </div>
+        <% end %>
+      <% else %>
+        <p class="px-6 py-5 text-sm text-gray-500"><%= report.query.present? || report.show != "all" ? "Nobody matches." : "Nobody yet." %></p>
+      <% end %>
+      <div class="px-6 py-3 border-t border-gray-100 text-xs text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <%= render "shared/button", text: "Download as a spreadsheet", icon: "download", variant: "secondary", size: "xs",
+              path: manage_follower_email_recipients_path(@email, format: :csv, show: (report.show unless report.show == "all"), q: report.query.presence) %>
+        <% if report.left_out_of_download.positive? %>
+          <span data-download-leaves-out>The download leaves out <%= pluralize(n.(report.left_out_of_download), "reader") %> who came to you through another organization's ticket sales. Their addresses stay on CocoScout.</span>
+        <% end %>
+        <span>Addresses that bounce are never emailed again by anyone on CocoScout.</span>
+      </div>
+    </section>
+  </div>
+
+  <%# Nothing sits beside the title (Tim, 2026-12-07): the other things to
+      do with a sent email are light buttons at the foot (2026-12-08). %>
+  <div class="mt-6 flex flex-wrap items-center justify-end gap-2 text-sm" data-more-with-this-email>
+    <span class="text-gray-500">More with this email</span>
+    <%= render "shared/button", text: "Start a new email from this one", variant: "secondary", size: "small", path: manage_follower_emails_path(from_id: @email.id), data: { turbo_method: :post } %>
+    <%= render "shared/button", text: "Save it as a template", variant: "secondary", size: "small", path: manage_follower_email_template_path(@email), data: { turbo_method: :post } %>
+    <%= render "shared/button", text: "Compare it with another email", variant: "secondary", size: "small", path: manage_follower_emails_compare_path %>
   </div>
 </div>

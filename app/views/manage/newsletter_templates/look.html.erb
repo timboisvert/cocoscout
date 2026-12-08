@@ -1,0 +1,217 @@
+<%#
+  Your look (the Newsletters redesign, page 23): every choice down the left
+  in cards, and a real sample email on the right, drawn again on every
+  change. It saves by itself (newsletter_look_controller): there is no Save
+  button. One look per organization.
+%>
+<% content_for :title, "Your look" %>
+<%
+  organization = @organization
+  accent = organization.email_accent
+  page_color = organization.email_page
+  top = organization.email_header_style.to_s.presence_in(EmailLook::EMAIL_HEADER_STYLES) || "logo"
+  align = organization.email_header_alignment
+  has_logo = organization.logo.attached? && organization.logo.variable?
+  has_banner = organization.email_banner.attached? && organization.email_banner.variable?
+  # A choice drawn the way the filter bar draws one: pink when it is chosen.
+  choice = "cursor-pointer px-3 py-1.5 rounded text-xs font-medium transition bg-gray-100 text-gray-700 hover:bg-gray-200 " \
+           "has-[:checked]:bg-pink-500 has-[:checked]:text-white has-[:checked]:hover:bg-pink-500 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500 has-[:focus-visible]:ring-offset-1"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  hex_class = "block w-28 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 font-mono focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  well_class = "h-10 w-12 flex-shrink-0 cursor-pointer rounded-lg border border-gray-300 bg-white p-1"
+  checkbox = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  fonts = EmailLook::EMAIL_FONTS.map { |key, (words, _)| [ words, key ] }
+%>
+
+<div class="w-full pb-10" data-controller="newsletter-look"
+     data-newsletter-look-url-value="<%= manage_newsletter_look_path %>"
+     data-newsletter-look-preview-value="<%= manage_newsletter_look_preview_path %>">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu",
+        breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Templates", manage_newsletter_templates_path ] ],
+        text: "Your look",
+        extra_buttons: tag.span("Saved", class: "self-center text-sm text-gray-500", data: { newsletter_look_target: "saved" }, aria: { live: "polite" }) %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] gap-5 items-start">
+    <%= form_with url: manage_newsletter_look_path, method: :patch, multipart: true, class: "space-y-5 min-w-0",
+          data: { newsletter_look_target: "form", action: "input->newsletter-look#changed change->newsletter-look#changed submit->newsletter-look#submit" } do %>
+
+      <p class="hidden text-sm text-red-600" data-newsletter-look-target="error" role="alert"></p>
+
+      <%# --- The top of each email --- %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <%= render "shared/section_heading", title: "The top of each email" %>
+        <div class="p-6 space-y-4">
+          <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="What is at the top">
+            <% [ [ "logo", "Logo" ], [ "banner", "A banner" ], [ "name", "Your name in type" ] ].each do |value, words| %>
+              <label class="<%= choice %>"><%= radio_button_tag "organization[email_header_style]", value, top == value, class: "sr-only", id: "look_top_#{value}" %><%= words %></label>
+            <% end %>
+          </div>
+
+          <div class="<%= 'hidden' unless top == 'logo' %> space-y-2" data-newsletter-look-target="logoRow">
+            <div class="flex flex-wrap items-center gap-3">
+              <%= image_tag (has_logo ? organization.logo.variant(resize_to_limit: [ 160, 160 ]) : "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="), alt: "",
+                    class: "#{'hidden' unless has_logo} w-12 h-12 rounded-lg object-cover border border-gray-200", data: { newsletter_look_target: "logo" } %>
+              <span class="<%= 'hidden' if has_logo %> w-12 h-12 rounded-lg flex items-center justify-center text-white font-extrabold" style="background-color: <%= accent %>" data-newsletter-look-target="letters"><%= organization.initials %></span>
+              <%= render "shared/button", text: (has_logo ? "Change the logo" : "Add a logo"), variant: "secondary", size: "small", type: :button, data: { action: "click->newsletter-look#chooseLogo" } %>
+            </div>
+            <p class="text-xs text-gray-500">This is your organization's logo, the same one as everywhere on CocoScout. Without one, emails show its two letters on your color.</p>
+          </div>
+
+          <div class="<%= 'hidden' unless top == 'banner' %> space-y-2" data-newsletter-look-target="bannerRow">
+            <div class="flex flex-wrap items-center gap-3">
+              <%= image_tag (has_banner ? organization.email_banner.variant(resize_to_limit: [ 480, 240 ]) : "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="), alt: "",
+                    class: "#{'hidden' unless has_banner} h-12 w-auto max-w-[200px] rounded-lg object-cover border border-gray-200", data: { newsletter_look_target: "banner" } %>
+              <%= render "shared/button", text: (has_banner ? "Change the banner" : "Choose a banner"), variant: "secondary", size: "small", type: :button, data: { action: "click->newsletter-look#chooseBanner" } %>
+            </div>
+            <p class="text-xs text-gray-500">A banner runs the full width of the email: 1200 pixels wide and about 400 tall looks sharp everywhere.<%= " Until you choose one, your logo stays at the top." unless has_banner %></p>
+          </div>
+
+          <p class="<%= 'hidden' unless top == 'name' %> text-xs text-gray-500" data-newsletter-look-target="nameRow">
+            <%= organization.name %> is written across the top in your headings lettering and your color.
+          </p>
+
+          <div class="<%= 'hidden' if top == 'banner' %> flex flex-wrap items-center gap-x-3 gap-y-1.5" data-newsletter-look-target="alignRow">
+            <span class="text-sm font-medium text-gray-700">Where it sits</span>
+            <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="Where the top sits">
+              <% [ [ "left", "Left" ], [ "center", "Centered" ] ].each do |value, words| %>
+                <label class="<%= choice %>"><%= radio_button_tag "organization[email_header_align]", value, align == value, class: "sr-only", id: "look_align_#{value}" %><%= words %></label>
+              <% end %>
+            </div>
+          </div>
+
+          <%= file_field_tag "organization[logo]", accept: "image/png,image/jpeg,image/webp", class: "hidden", id: "look_logo", data: { newsletter_look_target: "logoInput" }, aria: { label: "Logo" } %>
+          <%= file_field_tag "organization[email_banner]", accept: "image/png,image/jpeg,image/webp", class: "hidden", id: "look_banner", data: { newsletter_look_target: "bannerInput" }, aria: { label: "Banner" } %>
+        </div>
+      </section>
+
+      <%# --- Colors --- %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <%= render "shared/section_heading", title: "Colors", title_basis: "basis-24" do %>
+          <% if @ticket_colors %>
+            <%= render "shared/button", text: "Take them from your ticket page", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->newsletter-look#ticketColors", accent: @ticket_colors.button, page: @ticket_colors.background } %>
+          <% end %>
+        <% end %>
+        <div class="p-6 space-y-4">
+          <div>
+            <label for="look_accent" class="<%= label %>">Buttons and lines</label>
+            <div class="flex flex-wrap items-center gap-3">
+              <input type="color" id="look_accent" name="organization[email_accent_color]" value="<%= accent %>" class="<%= well_class %>"
+                     data-newsletter-look-target="well" data-key="accent">
+              <input type="text" value="<%= accent.upcase %>" maxlength="7" spellcheck="false" autocapitalize="none" aria-label="Buttons and lines as a hex color"
+                     class="<%= hex_class %>" data-newsletter-look-target="hex" data-hex-for="accent">
+              <div class="flex items-center gap-2" aria-label="Quick picks">
+                <% EmailLook::EMAIL_ACCENTS.each do |name, hex| %>
+                  <button type="button" title="<%= name.capitalize %>" aria-label="<%= name.capitalize %>"
+                          class="w-6 h-6 rounded-full ring-offset-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 <%= 'ring-2 ring-gray-900' if accent == hex %>"
+                          style="background-color: <%= hex %>" data-newsletter-look-target="pick" data-color="<%= hex %>" data-action="click->newsletter-look#pick"></button>
+                <% end %>
+              </div>
+            </div>
+            <p class="text-xs text-gray-500 mt-1.5">Buttons, links, and the line under the top of the email take this color.</p>
+          </div>
+          <div>
+            <label for="look_page" class="<%= label %>">Page</label>
+            <div class="flex flex-wrap items-center gap-3">
+              <input type="color" id="look_page" name="organization[email_page_color]" value="<%= page_color %>" class="<%= well_class %>"
+                     data-newsletter-look-target="well" data-key="page">
+              <input type="text" value="<%= page_color.upcase %>" maxlength="7" spellcheck="false" autocapitalize="none" aria-label="Page as a hex color"
+                     class="<%= hex_class %>" data-newsletter-look-target="hex" data-hex-for="page">
+            </div>
+            <p class="text-xs text-gray-500 mt-1.5">The page is the color behind your email, as it is behind the boxes on a ticket page. The email itself stays white, with dark words, so it is always easy to read.</p>
+          </div>
+          <%# The check on the colors: it speaks only when words would be hard to read. %>
+          <div class="<%= 'hidden' if @check.empty? %> flex items-start gap-2 text-sm text-amber-700" data-newsletter-look-target="check" role="status">
+            <svg class="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m0 3.75h.008M10.34 3.94 2.7 17.25A1.9 1.9 0 0 0 4.36 20.1h15.28a1.9 1.9 0 0 0 1.66-2.85L13.66 3.94a1.9 1.9 0 0 0-3.32 0Z"/></svg>
+            <span data-words><%= @check.join(" ") %></span>
+          </div>
+        </div>
+      </section>
+
+      <%# --- Lettering and buttons --- %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <%= render "shared/section_heading", title: "Lettering and buttons" %>
+        <div class="p-6 space-y-4">
+          <div class="grid grid-cols-1 gap-4">
+            <div>
+              <label for="look_heading_font" class="<%= label %>">Headings</label>
+              <%= select_tag "organization[email_heading_font]", options_for_select([ [ "The same as your words", "" ] ] + fonts, organization.email_heading_font_key.to_s), id: "look_heading_font", class: follower_input_class %>
+            </div>
+            <div>
+              <label for="look_font" class="<%= label %>">Words</label>
+              <%= select_tag "organization[email_font]", options_for_select(fonts, organization.email_font_key), id: "look_font", class: follower_input_class %>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500">This is lettering every mail app already has, so your email looks the same for everyone. An email cannot bring lettering of its own.</p>
+          <div>
+            <span class="<%= label %>">Buttons</span>
+            <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="The shape of buttons">
+              <% EmailLook::EMAIL_BUTTON_SHAPES.each do |value, words| %>
+                <label class="<%= choice %>"><%= radio_button_tag "organization[email_button_shape]", value, organization.email_button_shape_key == value, class: "sr-only", id: "look_shape_#{value}" %><%= words %></label>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <%# --- The foot of each email --- %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <%= render "shared/section_heading", title: "The foot of each email" %>
+        <div class="p-6 space-y-4">
+          <div>
+            <label for="look_footer_line" class="<%= label %>">A line of your own</label>
+            <%= text_field_tag "organization[email_footer_line]", organization.email_footer_line, id: "look_footer_line", maxlength: 200, class: follower_input_class, placeholder: "Chicago's home for weird, wonderful comedy" %>
+          </div>
+          <div>
+            <%= hidden_field_tag "organization[email_footer_links]", "0", id: nil %>
+            <label class="inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+              <%= check_box_tag "organization[email_footer_links]", "1", organization.email_footer_links, id: "look_footer_links", class: checkbox %>
+              Your website and social pages
+            </label>
+            <div class="<%= 'hidden' unless organization.email_footer_links %> grid grid-cols-1 gap-4 mt-3" data-newsletter-look-target="linkFields">
+              <div>
+                <label for="look_website" class="<%= label %>">Website</label>
+                <%= text_field_tag "organization[email_website_url]", organization.email_website_url, id: "look_website", class: follower_input_class, placeholder: "https://", inputmode: "url", autocapitalize: "none" %>
+              </div>
+              <div>
+                <label for="look_instagram" class="<%= label %>">Instagram</label>
+                <%= text_field_tag "organization[email_instagram]", organization.email_instagram, id: "look_instagram", class: follower_input_class, placeholder: "@yourhandle", autocapitalize: "none" %>
+              </div>
+            </div>
+          </div>
+          <% if @ticket_page %>
+            <div>
+              <%= hidden_field_tag "organization[email_footer_tickets]", "0", id: nil %>
+              <label class="inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+                <%= check_box_tag "organization[email_footer_tickets]", "1", organization.email_footer_tickets, id: "look_footer_tickets", class: checkbox %>
+                "Every date, with tickets" and the link to your ticket page
+              </label>
+            </div>
+          <% end %>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-gray-500">Your mailing address and the unsubscribe link are always there.</p>
+            <%= render "shared/button", text: "Change your mailing address", variant: "secondary", size: "xs", path: manage_mailing_list_settings_path(section: "replies") %>
+          </div>
+        </div>
+      </section>
+    <% end %>
+
+    <%# --- A sample email in your look --- %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden min-w-0 lg:sticky lg:top-4" data-look-sample>
+      <%= render "shared/section_heading", title: "A sample email in your look", intro: "It shows one of everything, and it is drawn again each time you change something.", title_basis: "basis-40" do %>
+        <%# A computer or a phone, and the Dark mode switch: the composer's own controls. %>
+        <%= render "manage/follower_emails/preview_controls", stimulus: "newsletter-look", id: "look-preview-dark" %>
+      <% end %>
+      <div class="p-4">
+        <div class="rounded-xl bg-gray-100 p-3 transition-colors" data-newsletter-look-target="stage">
+          <iframe src="<%= manage_newsletter_look_preview_path %>" title="A sample email in your look"
+                  class="block w-full mx-auto h-[760px] bg-white rounded-lg border border-gray-200" data-newsletter-look-target="frame"></iframe>
+        </div>
+        <p class="hidden text-xs text-gray-500 mt-3" data-newsletter-look-target="darkNote">
+          Mail apps recolor an email in dark mode, and each one does it in its own way. This is roughly how yours looks in one of them.
+        </p>
+      </div>
+    </section>
+  </div>
+</div>

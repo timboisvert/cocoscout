@@ -1,0 +1,53 @@
+<% content_for :title, "#{@production.name} tickets" %>
+<%# One date's tickets on the organization's own page (embed.js
+    data-view="tickets"; Tim, 2026-11-30, after the ticket widget on a
+    comedy club's site): no show name and no date rail, since the page
+    around it says which show; each ticket type with its price and what's
+    added to it, the − / + of the full picker, the total, and Checkout,
+    which opens checkout over that page with the seats held (or in a new
+    tab, with data-checkout="page"). A line above says which date: the
+    widget's data-heading in its place, or nothing when that's empty. %>
+<% starts = @listing.show.date_and_time %>
+<% if sheet? %>
+  <%# The checkout sheet (embed.js, Tim 2026-11-30): what a ticket button on
+      the organization's page opens over it. No show name: the buyer clicked
+      it on that show's own page (Tim, 2026-11-30). The chosen date in the same tile the ticket page uses
+      (weekday, day, and month, with the full date, time, and room); no
+      poster and no other dates. A button for the whole show (no date named)
+      gets the rail of dates with that tile under it as the date chosen, and
+      choosing a date stays in the sheet with its rail (rail=1). %>
+  <% rail = params[:rail] == "1" || !@dated %>
+  <% picker = TicketDatePicker.new(rail ? @listings : [ @listing ], selected: @listing) %>
+  <%
+    sheet_link = lambda do |listing, **extra|
+      tickets_embed_event_path(org: @ticketing_profile.slug, event: rail ? @production.ticket_page_key : listing.slug,
+                               date: (listing.slug if rail), rail: ("1" if rail), sheet: "1",
+                               checkout: params[:checkout].presence, **extra, **embed_color_params)
+    end
+  %>
+  <div class="space-y-3">
+    <%# Room on the right for the sheet's close button. %>
+    <div class="pr-10" data-sheet-top>
+      <% if rail %>
+        <%= render "tickets/date_picker", picker: picker, date_link: ->(listing) { sheet_link.call(listing, code: @code) }, card: true %>
+      <% else %>
+        <%= render "tickets/date_picker/chosen", slot: picker.selected_slot, card: true, only: true %>
+      <% end %>
+    </div>
+    <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+          profile: @ticketing_profile, checkout_page: params[:checkout] == "page", price_lines: true, flat: true,
+          submit_label: params[:label].presence || "Checkout", code_url: sheet_link.call(@listing) %>
+  </div>
+<% else %>
+<% heading = params.key?(:heading) ? params[:heading].to_s : "#{starts.strftime('%A, %B %-d')} · #{starts.strftime('%-l:%M %p')}" %>
+<div class="space-y-2">
+  <% if heading.present? %>
+    <div class="px-1 text-sm font-semibold text-gray-900 page-heading" data-one-date-heading><%= heading %></div>
+  <% end %>
+  <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+        profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page", price_lines: true,
+        submit_label: params[:label].presence || "Checkout",
+        code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "tickets", label: params[:label].presence,
+                                           heading: params[:heading], checkout: params[:checkout].presence, **embed_color_params) %>
+</div>
+<% end %>

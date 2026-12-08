@@ -123,7 +123,7 @@
           <span class="sm:w-52 flex-shrink-0 text-sm font-medium text-gray-900"><%= show.date_and_time.strftime("%a, %b %-d · %-l:%M %p") %></span>
           <span class="flex-1 text-sm text-gray-700"><%= changes.to_sentence %></span>
           <span class="flex-shrink-0">
-            <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: manage_edit_show_path(production, show, tab: show_services_tab) %>
+            <%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: manage_edit_show_path(production, show, tab: show_edit_tab(show, :services)) %>
           </span>
         </div>
       <% end %>

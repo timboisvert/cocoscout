@@ -19,13 +19,45 @@ class Rack::Attack
   # browsing a few headshot-heavy pages burned the whole 5-minute budget on
   # images and then 429'd on plain page loads.
   throttle("req/ip", limit: 300, period: 5.minutes) do |req|
-    req.ip unless req.path.start_with?("/assets", "/rails/active_storage")
+    req.ip unless req.path.start_with?("/assets", "/rails/active_storage") || api_host?(req)
+  end
+
+  # The API and the MCP server (plan: ~/.claude/plans/cocoscout-api.md) are
+  # counted per key: 120 requests a minute, 30 of them writes. A server
+  # syncing for a busy organization uses a sliver of that. The per-address
+  # ceiling here only catches floods without a key.
+  def self.api_host?(req)
+    req.host.to_s.start_with?("api.", "mcp.")
+  end
+
+  def self.api_key_bucket(req)
+    token = req.get_header("HTTP_AUTHORIZATION").to_s[/\ABearer\s+(\S+)/i, 1]
+    token.present? ? OpenSSL::Digest::SHA256.hexdigest(token)[0, 24] : nil
+  end
+
+  throttle("api/key", limit: 120, period: 1.minute) do |req|
+    api_key_bucket(req) if api_host?(req)
+  end
+  throttle("api/key/writes", limit: 30, period: 1.minute) do |req|
+    api_key_bucket(req) if req.host.to_s.start_with?("api.") && !req.get? && !req.head?
+  end
+  throttle("api/ip", limit: 600, period: 1.minute) do |req|
+    req.ip if api_host?(req)
   end
 
   # Auth endpoints: brute-force and bot-signup protection. The iOS app's
   # sign-in checks a password just the same.
   throttle("auth/ip", limit: 10, period: 1.minute) do |req|
-    req.ip if req.post? && [ "/signin", "/signup", "/api/v1/sessions" ].include?(req.path)
+    req.ip if req.post? && [ "/signin", "/signup", "/api/v1/sessions", "/auth/continue", "/app/sign_in/identify",
+                             "/app/sign_in/password", "/app/sign_in/code", "/app/sign_in/connect" ].include?(req.path)
+  end
+
+  # Continue with Apple or Google: each start leaves for the provider, so a
+  # person only makes a few (SignIn::ProvidersController).
+  throttle("auth/providers/ip", limit: 20, period: 1.minute) do |req|
+    # Not passkeys: /signin fetches their options on every visit, and a
+    # passkey can't be guessed (SignIn::PasskeysController limits itself).
+    req.ip if req.path.start_with?("/auth/") && !req.path.start_with?("/auth/passkey")
   end
 
   # The organization join link (/join/:token) checks an existing account's
@@ -44,7 +76,7 @@ class Rack::Attack
   # signs in from cloud egress ranges; a mistake here shows as a 403 on
   # /signup, not a silent failure.
   AUTH_BLOCKED_RANGES = %w[169.58.0.0/16].map { |cidr| IPAddr.new(cidr) }.freeze
-  AUTH_PATHS = [ "/signin", "/signup" ].freeze
+  AUTH_PATHS = [ "/signin", "/signup", "/auth/continue", "/app/sign_in/identify", "/app/sign_in/create" ].freeze
 
   blocklist("auth/blocked-ranges") do |req|
     next false unless req.post? && AUTH_PATHS.include?(req.path)
@@ -60,8 +92,11 @@ class Rack::Attack
   # The same script from a pool in some other range would still be capped:
   # signups are counted per /16 (per /48 for IPv6), not per address, and no
   # honest neighborhood of the internet creates ten CocoScout accounts an hour.
+  # An account is created by the sign-in screen's last step (step=create), or
+  # the same step after Apple or Google.
   throttle("signup/net", limit: 10, period: 1.hour) do |req|
-    next unless req.post? && req.path == "/signup"
+    next unless req.post? && ((%w[/signin /auth/continue].include?(req.path) && req.params["step"] == "create") ||
+                              req.path == "/app/sign_in/create")
 
     begin
       addr = IPAddr.new(req.ip.to_s)
@@ -78,6 +113,15 @@ class Rack::Attack
   end
   throttle("tickets/pay/ip", limit: 20, period: 1.hour) do |req|
     req.ip if req.post? && req.path.start_with?("/tickets/checkout/") && req.path.end_with?("/pay")
+  end
+
+  # Website forms (WebsiteFormPostsController): a person sends a booking
+  # inquiry once or twice; a script sends hundreds. Each one is an email.
+  throttle("website_forms/ip", limit: 5, period: 1.minute) do |req|
+    req.ip if req.post? && req.path.start_with?("/forms/")
+  end
+  throttle("website_forms/ip/day", limit: 30, period: 1.day) do |req|
+    req.ip if req.post? && req.path.start_with?("/forms/")
   end
 
   # Gift certificate codes: a few tries is a typo, more is a guesser (Tim,
@@ -111,7 +155,17 @@ class Rack::Attack
     req.ip if req.path.start_with?("/rails/active_storage")
   end
 
-  self.throttled_responder = lambda do |_request|
+  self.throttled_responder = lambda do |request|
+    matched = request.env["rack.attack.matched"].to_s
+    if matched.start_with?("api/")
+      data = request.env["rack.attack.match_data"] || {}
+      period = data[:period].to_i.nonzero? || 60
+      retry_after = (period - (data[:epoch_time].to_i % period)).to_s
+      body = { error: { type: "slow_down", message: "Over #{data[:limit]} requests a minute for this key. Try again in #{retry_after} seconds." } }.to_json
+      next [ 429, { "Content-Type" => "application/json", "Retry-After" => retry_after, "RateLimit-Limit" => data[:limit].to_s,
+                    "RateLimit-Remaining" => "0", "RateLimit-Reset" => retry_after }, [ body ] ]
+    end
+
     [ 429, { "Content-Type" => "text/plain" }, [ "Too many requests. Slow down and try again shortly.\n" ] ]
   end
 end

@@ -1,4 +1,43 @@
-<% content_for :title, "Pricing — CocoScout" %>
+<% content_for :title, "Pricing: CocoScout" %>
+
+<%# /pricing (Tim, 2026-12-03): the tiers, then how Pro is priced, drawn as
+    a low flat base beside the few things charged by use. Every figure is
+    read from the code that charges it, so the page can't drift. %>
+<%
+  wrap = "max-w-7xl mx-auto px-4 sm:px-6"
+  eyebrow = "text-pink-600 font-bold text-sm uppercase tracking-wide mb-3"
+  h2 = "max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight"
+
+  pro_monthly   = SubscriptionPlan::PRO_MONTHLY_CENTS / 100
+  pro_annual    = SubscriptionPlan::PRO_ANNUAL_CENTS / 100
+  ticket_fee    = TicketPricing::PLATFORM_FEE_CENTS
+  performer_fee = PerformerBillingService::PER_ACTIVE_PERFORMER_CENTS / 100
+  staff_fee     = StaffBillingService::PER_ACTIVE_STAFF_CENTS / 100
+  emails_free   = number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH)
+  email_block   = number_with_delimiter(FollowerEmailBlock::EMAILS)
+  email_price   = FollowerEmailBlock::PRO_PRICE_CENTS / 100
+  producer_email_price = FollowerEmailBlock::PRODUCER_PRICE_CENTS / 100
+  emails_to_start = number_with_delimiter(FollowerEmailAllowance::INCLUDED_TO_START)
+
+  by_use = [
+    [ "When you sell a ticket", "Free tickets, comps, and cash sales cost nothing.", "#{ticket_fee}¢", "per paid ticket" ],
+    [ "When you pay performers", "Only for performers you pay that month.", "$#{performer_fee}", "per performer, per month" ],
+    [ "When staff work paid shifts", "Only for people who work a paid shift that month. Volunteers never count.", "$#{staff_fee}", "per staff member, per month" ],
+    [ "When you send newsletters", "One email credit sends one email to one person. On Producer, your first #{emails_to_start} email credits are included, and after that #{email_block} email credits are $#{producer_email_price}, purchased when you need them. On Pro, #{emails_free} email credits are included each month.", "$#{email_price}", "per #{email_block} more email credits on Pro" ]
+  ]
+
+  questions = [
+    [ "Is it really free to start?", "Yes. The Producer tier is free forever. Build a production, cast it, take sign-ups, and run courses at no cost." ],
+    [ "When do I need Pro?", "When you want to sell tickets from your own box office, pay your people, send contracts, keep your books, or run staffing and payroll for your team. Newsletters work on every plan." ],
+    [ "What does ticketing cost?", "#{ticket_fee}¢ per paid ticket, and nothing on free tickets, comps, or cash sales. There's no monthly ticketing fee and no percentage of the sale. Card processing passes through at cost, and you choose whether the buyer pays it or you absorb it." ],
+    [ "Do you take a cut of the card processing?", "No. It passes through at exactly what the processor charges, with nothing added on top, and once per order rather than once per ticket." ],
+    [ "How do the usage fees work?", "You only pay for the staff and performers you actually pay through CocoScout. Don't pay anyone in a month, and there's nothing extra that month." ],
+    [ "What do emails cost?", "One email credit sends one email to one person. On Producer, your first #{emails_to_start} email credits are included, and after that #{email_block} email credits are $#{producer_email_price}, paid by card when you purchase them. Pro includes #{emails_free} email credits each month, and #{email_block} more are $#{email_price} on your monthly bill. Email credits you purchase never expire." ],
+    [ "Do I need a plan to send a newsletter?", "No. Your first #{emails_to_start} email credits are included. After that, purchase #{email_block} email credits for $#{producer_email_price} when you have news to send. There is nothing to pay per month." ],
+    [ "What's Enterprise for?", "Large-scale staffing and full W-2 payroll for major production companies, theaters, and venues. Talk to us and we'll tailor it to your operation." ],
+    [ "Is it free for performers and staff?", "Always. Performers and staff members never pay to use CocoScout." ]
+  ]
+%>
 
 <div class="min-h-screen bg-[#f9f9f7]">
   <%= render "shared/marketing/header" %>
@@ -6,89 +45,105 @@
   <main class="flex flex-col min-w-full">
 
     <%# ============================ HERO ============================ %>
-    <section class="w-full px-6 pt-16 pb-12 sm:pt-24 sm:pb-16 bg-gradient-to-br from-pink-50 via-white to-slate-50">
-      <div class="max-w-3xl mx-auto text-center">
-        <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 mb-5 coustard-regular leading-tight">
-          Start free. Pay as you grow.
+    <section class="w-full bg-white">
+      <div class="<%= wrap %> pt-14 sm:pt-20 lg:pt-24 pb-8 sm:pb-12">
+        <p class="<%= eyebrow %>">Pricing</p>
+        <h1 class="coustard-regular text-slate-900 text-[clamp(2.125rem,5.5vw,5rem)] leading-[1.12] tracking-[-0.01em]">
+          Start free.<br>Pay as you grow.
         </h1>
-        <p class="text-lg sm:text-xl text-slate-600 leading-relaxed">
-          Run your whole production for free. Add ticketing, payments, contracts, and payroll when
-          you're ready — and only pay for what you actually use. Tickets are 50¢ a ticket.
+        <p class="mt-5 sm:mt-8 max-w-[54rem] text-[clamp(1.1875rem,1.9vw,1.6875rem)] leading-[1.45] text-slate-600">
+          Run your whole production for free, with your first <%= emails_to_start %> email credits for newsletters included. Add ticketing, contracts, payroll, and bookkeeping
+          with Pro: $<%= pro_monthly %> a month, plus fees only for what you use.
         </p>
       </div>
     </section>
 
-    <%# ============================ TIERS ============================ %>
-    <section class="w-full px-6 py-14 sm:py-16">
-      <div class="max-w-6xl mx-auto">
-        <%= render "home/tier_cards" %>
-        <p class="mt-6 text-center text-sm text-slate-500 max-w-2xl mx-auto">
-          When you pay your staff and performers through CocoScout, simple usage-based fees apply —
-          you only pay for the people you actually pay. No seat licenses, no lock-in.
-        </p>
-      </div>
-    </section>
-
-    <%# ==================== TICKETING FEES ==================== %>
-    <section id="ticketing" class="w-full px-6 py-16 sm:py-20 border-t border-slate-100 bg-gradient-to-br from-pink-50 via-white to-slate-50">
-      <div class="max-w-5xl mx-auto">
-        <div class="max-w-3xl mb-8">
-          <p class="text-pink-500 font-bold text-sm uppercase tracking-wide mb-3">Ticketing</p>
-          <h2 class="text-3xl sm:text-4xl font-bold text-slate-900 coustard-regular leading-tight mb-4">50¢ a ticket. Free tickets are free.</h2>
-          <p class="text-lg text-slate-600 leading-relaxed">
-            Other ticketing sites usually charge a dollar or more per ticket, then add card processing on top.
-            CocoScout charges 50¢ per paid ticket, with card processing passed through at cost — the same
-            processing every ticketing site charges, just without the markup.
-          </p>
+    <%# ============================ TIER CARDS ============================ %>
+    <section class="w-full bg-white border-b border-slate-200">
+      <div class="<%= wrap %> pb-14 sm:pb-20" data-controller="billing-period">
+        <div role="group" aria-label="Billing period" class="inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 mb-8">
+          <button type="button" data-billing-period-target="choice" data-period="monthly" data-action="billing-period#choose" aria-pressed="true"
+                  class="rounded-md px-5 py-2.5 text-sm font-semibold text-slate-900 cursor-pointer bg-white shadow-sm">Pay monthly</button>
+          <button type="button" data-billing-period-target="choice" data-period="yearly" data-action="billing-period#choose" aria-pressed="false"
+                  class="rounded-md px-5 py-2.5 text-sm font-semibold text-slate-900 cursor-pointer">Pay yearly, save $<%= SubscriptionPlan.annual_savings_dollars %></button>
         </div>
-        <%= render "home/ticketing_fees" %>
+        <%= render "home/tier_cards" %>
+        <p class="mt-6 text-slate-600">Free forever for performers and staff.</p>
+      </div>
+    </section>
+
+    <%# ==================== HOW PRO IS PRICED ==================== %>
+    <section id="usage" class="w-full border-b border-slate-200">
+      <div class="<%= wrap %> py-14 sm:py-20">
+        <p class="<%= eyebrow %>">How Pro is priced</p>
+        <h2 class="<%= h2 %>">A low base. Then only what you use.</h2>
+        <p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed">
+          Pro is $<%= pro_monthly %> a month for the whole platform. Everything else is charged only when you use it,
+          so a quiet month costs $<%= pro_monthly %>.
+        </p>
+
+        <div class="mt-10 grid gap-4 lg:grid-cols-3 items-stretch">
+          <div class="rounded-2xl bg-slate-900 p-8 flex flex-col gap-2">
+            <p class="text-sm font-bold uppercase tracking-wide text-slate-300">The base</p>
+            <p class="mt-2 coustard-regular text-7xl sm:text-8xl leading-none text-white">$<%= pro_monthly %></p>
+            <p class="text-lg font-semibold text-white">a month, flat</p>
+            <p class="mt-3 text-[15px] leading-relaxed text-slate-300">
+              Or $<%= pro_annual %> a year. Every Pro feature, unlimited productions and events, and no charge for the
+              teammates who run it with you.
+            </p>
+          </div>
+
+          <div class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white px-8 pt-8 pb-3">
+            <p class="text-sm font-bold uppercase tracking-wide text-slate-500 mb-2">Plus, only when you use it</p>
+            <div class="divide-y divide-slate-200">
+              <% by_use.each do |what, note, price, unit| %>
+                <div class="py-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-1">
+                  <div class="flex-[2_1_18rem] min-w-0">
+                    <p class="text-[17px] font-bold text-slate-900"><%= what %></p>
+                    <p class="mt-1 text-[15px] leading-relaxed text-slate-600"><%= note %></p>
+                  </div>
+                  <p class="flex items-baseline gap-2.5 whitespace-nowrap sm:w-64">
+                    <span class="coustard-regular text-4xl leading-tight text-slate-900"><%= price %></span>
+                    <span class="text-sm text-slate-500"><%= unit %></span>
+                  </p>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <p class="mt-6 max-w-[54rem] text-[15px] leading-relaxed text-slate-600">
+          No setup fees, no minimums, and no charge for adding people to your team. Card processing on ticket sales passes through at cost,
+          with nothing added.
+        </p>
       </div>
     </section>
 
     <%# ==================== FULL COMPARISON ==================== %>
-    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100 bg-white">
-      <div class="max-w-5xl mx-auto">
-        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 coustard-regular mb-8">Compare every tier</h2>
+    <section class="w-full bg-white border-b border-slate-200">
+      <div class="<%= wrap %> py-14 sm:py-20">
+        <h2 class="<%= h2 %> mb-8">Compare every tier</h2>
         <%= render "home/tier_comparison" %>
       </div>
     </section>
 
     <%# ============================ FAQ ============================ %>
-    <section class="w-full px-6 py-16 sm:py-20 border-t border-slate-100">
-      <div class="max-w-3xl mx-auto">
-        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 coustard-regular mb-8">Common questions</h2>
-        <div class="space-y-4">
-          <% [
-            ["Is it really free to start?", "Yes. The Producer tier is free forever — build a production, cast it, take sign-ups, and run courses at no cost."],
-            ["When do I need Pro?", "When you want to sell tickets, pay your people, send contracts, or run staffing and payroll for your team."],
-            ["What does ticketing cost?", "50¢ per paid ticket, and nothing on free tickets, comps, or cash at the door. There's no monthly ticketing fee and no percentage of the sale. Card processing passes through at cost, and you choose whether the buyer pays it or you absorb it."],
-            ["Do you take a cut of the card processing?", "No. Every ticketing site has card processing — ours passes through at exactly what the processor charges, with nothing added on top — and once per order rather than once per ticket."],
-            ["How do the usage-based fees work?", "You only pay for the staff and performers you actually pay through CocoScout. Don't pay anyone in a month, and there's nothing extra that month."],
-            ["What's Enterprise for?", "Large-scale staffing and full W-2 payroll for major production companies, theatres, and venues. Talk to us and we'll tailor it to your operation."],
-            ["Is it free for performers and staff?", "Always. Performers and staff members never pay to use CocoScout."]
-          ].each do |q, a| %>
+    <section class="w-full border-b border-slate-200">
+      <div class="<%= wrap %> py-14 sm:py-20">
+        <h2 class="<%= h2 %> mb-8">Common questions</h2>
+        <div class="grid gap-4 md:grid-cols-2">
+          <% questions.each do |question, answer| %>
             <div class="rounded-2xl border border-slate-200 bg-white p-6">
-              <div class="font-bold text-slate-900 coustard-regular"><%= q %></div>
-              <div class="text-slate-600 mt-2 leading-relaxed"><%= a %></div>
+              <h3 class="font-bold text-slate-900 coustard-regular"><%= question %></h3>
+              <p class="text-slate-600 mt-2 leading-relaxed"><%= answer %></p>
             </div>
           <% end %>
         </div>
       </div>
     </section>
 
-    <%# ============================ CTA BAND ============================ %>
-    <section class="w-full bg-pink-500 text-white px-6 py-16">
-      <div class="max-w-4xl mx-auto text-center">
-        <h2 class="text-3xl sm:text-4xl coustard-regular mb-3">Run your production for free today.</h2>
-        <p class="text-pink-100 text-lg mb-8 max-w-2xl mx-auto">No credit card. Upgrade when you're ready to get paid and pay your team.</p>
-        <div class="flex flex-col sm:flex-row gap-3 justify-center">
-          <%= link_to "Start free", signup_path(intent: "producer"),
-                class: "inline-flex justify-center items-center px-8 py-3 rounded bg-white text-pink-700 font-semibold hover:bg-pink-50 transition" %>
-          <%= link_to "Talk to us about Enterprise", "mailto:hello@cocoscout.com",
-                class: "inline-flex justify-center items-center px-8 py-3 rounded border border-white/70 text-white font-medium hover:bg-white/10 transition" %>
-        </div>
-      </div>
-    </section>
+    <%= render "home/closing_band", heading: "Run your production for free today.",
+          body: "No credit card. Upgrade when you're ready to sell tickets and pay your team." %>
 
   </main>
 

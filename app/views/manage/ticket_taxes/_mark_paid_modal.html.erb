@@ -1,0 +1,51 @@
+<%# "Mark paid" for one month of one tax that has no schedule entered: the
+    amount paid, the day, and the agency's confirmation number.
+
+    Locals: modal_id, tax_name, rate_label, rate_bps, basis ("sale" or
+    "event"), from, to (the month), to_pay_cents, page_params. %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  period_label = sales_tax_period_label(from, to)
+%>
+<div id="<%= modal_id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-xl sm:rounded-xl shadow-2xl w-full sm:max-w-md overflow-hidden" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white">Mark <%= period_label %> paid</h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: manage_ticket_tax_remittances_path(**page_params), method: :post, scope: :remittance do |f| %>
+      <%= f.hidden_field :tax_name, value: tax_name, id: "#{modal_id}-tax-name" %>
+      <%= f.hidden_field :rate_bps, value: rate_bps, id: "#{modal_id}-rate" %>
+      <%= f.hidden_field :basis, value: basis, id: "#{modal_id}-basis" %>
+      <%= f.hidden_field :period_start, value: from, id: "#{modal_id}-from" %>
+      <%= f.hidden_field :period_end, value: to, id: "#{modal_id}-to" %>
+      <div class="px-6 py-5 space-y-4">
+        <p class="text-sm text-gray-600"><%= tax_name %> <%= rate_label %>, counted by <%= basis == "event" ? "the day of the show" : "the day it sold" %>. Once it's marked paid, its tax is no longer set aside.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="<%= modal_id %>-amount" class="block text-sm font-medium text-gray-700 mb-1.5">Amount you paid</label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
+              <%= f.text_field :amount, value: format("%.2f", [ to_pay_cents, 0 ].max / 100.0), id: "#{modal_id}-amount", inputmode: "decimal", class: "#{input_class} pl-7" %>
+            </div>
+          </div>
+          <div>
+            <label for="<%= modal_id %>-paid-on" class="block text-sm font-medium text-gray-700 mb-1.5">Paid on</label>
+            <%= f.date_field :paid_on, value: Date.current, id: "#{modal_id}-paid-on", class: input_class %>
+          </div>
+        </div>
+        <div>
+          <label for="<%= modal_id %>-reference" class="block text-sm font-medium text-gray-700 mb-1.5">Confirmation number <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= f.text_field :reference, id: "#{modal_id}-reference", class: input_class %>
+        </div>
+      </div>
+      <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Mark paid", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

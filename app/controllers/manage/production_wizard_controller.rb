@@ -73,8 +73,16 @@ module Manage
         redirect_to manage_productions_wizard_casting_path and return
       end
 
-      # Store poster data directly in cache (shared across web servers)
+      # Store poster data directly in cache (shared across web servers),
+      # once it meets the organization's Poster specification (AssetCheck),
+      # as a poster added on Visual Assets must.
       if params[:poster].present?
+        check = AssetCheck.call(poster_spec, params[:poster])
+        unless check.ok?
+          flash.now[:alert] = check.message
+          render :poster, status: :unprocessable_content and return
+        end
+
         @wizard_state[:poster_data] = Base64.strict_encode64(params[:poster].read)
         @wizard_state[:poster_filename] = params[:poster].original_filename
         @wizard_state[:poster_content_type] = params[:poster].content_type
@@ -398,6 +406,10 @@ module Manage
     def load_wizard_state
       @wizard_state = Rails.cache.read(wizard_cache_key) || {}
       @wizard_state = @wizard_state.with_indifferent_access
+    end
+
+    def poster_spec
+      AssetSpec.for(Current.organization).find { |spec| spec.builtin == "poster" }
     end
 
     def save_wizard_state

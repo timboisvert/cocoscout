@@ -1,62 +1,74 @@
-<%# Access by module (OrganizationAccess): a template fills a grid of
-    None / View / Manage, one line per module; any change makes it Custom.
-    Managers have everything, so their grid is shown but can't be edited. %>
-<% current_template = organization_role&.company_role == "manager" ? "manager" : (organization_role&.access_template.presence || (organization_role&.module_grants.present? ? OrganizationAccess.template_for(organization_role.module_grants) : "custom")) %>
-<% current_grants = organization_role&.company_role == "manager" ? OrganizationAccess::MODULE_KEYS.index_with { "manage" } : (organization_role&.module_grants.presence || OrganizationAccess.grants_for_template("custom")) %>
-<% templates_json = OrganizationAccess::TEMPLATES.keys.index_with { |t| t == "manager" ? OrganizationAccess::MODULE_KEYS.index_with { "manage" } : OrganizationAccess.grants_for_template(t) }.to_json %>
-<% blurbs_json = OrganizationAccess::TEMPLATES.transform_values { |t| t[:blurb] }.to_json %>
-<div data-controller="access-grid"
-     data-access-grid-templates-value="<%= templates_json %>"
-     data-access-grid-blurbs-value="<%= blurbs_json %>"
-     data-access-grid-url-value="<%= update_access_manage_team_path(id: user.id) %>"
-     data-access-grid-template-value="<%= current_template %>">
+<%# A person's access to the organization (OrganizationAccess), on the
+    sheet People opens: tick Manager or one or more roles. The grid of
+    None / View / Manage under "Fine-tune" shows what those give, section
+    by section, and any line can be changed by hand. Managers have
+    everything, so their grid is shown but can't be changed. %>
+<% manager = organization_role&.company_role == "manager" %>
+<% roles = manager ? [] : Array(organization_role&.access_roles) %>
+<% fine_tuned = organization_role&.access_fine_tuned? || false %>
+<% current_grants = if manager then OrganizationAccess::MODULE_KEYS.index_with { "manage" }
+   elsif organization_role&.module_grants.present? then OrganizationAccess.full_grid(organization_role.module_grants)
+   else OrganizationAccess.viewer_grid
+   end %>
+<% role_grids = OrganizationAccess::ROLE_KEYS.index_with { |key| OrganizationAccess.grants_for_template(key) } %>
+<% first_name = (organization_role&.display_person&.first_name.presence || "this person") %>
+<div data-controller="team-access"
+     data-team-access-grids-value="<%= role_grids.to_json %>"
+     data-team-access-viewer-value="<%= OrganizationAccess.viewer_grid.to_json %>"
+     data-team-access-url-value="<%= update_access_manage_team_path(id: user.id) %>"
+     data-team-access-fine-tuned-value="<%= fine_tuned %>"
+     data-action="keydown.enter->team-access#saveOnEnter">
   <div class="p-4 border border-gray-200 rounded-lg mb-4">
-    <h3 class="text-lg font-semibold mb-1">What they can get to</h3>
-    <p class="text-sm text-gray-600 mb-3">
-      Start from a template, then change any line. A manager has everything in <%= Current.organization.name %>.
-    </p>
-    <div class="flex flex-wrap gap-2 mb-3">
-      <% OrganizationAccess::TEMPLATES.each do |key, t| %>
-        <button type="button"
-                data-access-grid-target="template"
-                data-template="<%= key %>"
-                data-action="click->access-grid#pickTemplate"
-                aria-pressed="<%= key == current_template %>"
-                class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium border transition-colors <%= key == current_template ? 'bg-pink-50 border-pink-300 text-pink-700' : 'bg-white border-gray-300 text-gray-700 hover:border-gray-400' %>">
-          <%= t[:label] %>
-        </button>
-      <% end %>
-    </div>
-    <p class="text-sm text-gray-600 mb-4" data-access-grid-target="blurb"><%= OrganizationAccess::TEMPLATES.dig(current_template, :blurb) %></p>
+    <h3 class="text-lg font-semibold mb-1">What does <%= first_name %> do at <%= Current.organization.name %>?</h3>
+    <p class="text-sm text-gray-600 mb-3">Tick everything that fits. With more than one role, they get everything each role gives.</p>
+    <%= render "manage/team/role_choices", manager: manager, roles: roles %>
 
-    <div class="border border-gray-200 rounded-lg overflow-hidden" data-access-grid-target="grid">
-      <div class="grid grid-cols-[1fr_64px_64px_72px] gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200 text-[11px] font-medium uppercase tracking-wide text-gray-500">
-        <span>Module</span><span class="text-center">None</span><span class="text-center">View</span><span class="text-center">Manage</span>
-      </div>
-      <% OrganizationAccess::MODULES.each do |m| %>
-        <% level = current_grants[m[:key]] || "none" %>
-        <div class="grid grid-cols-[1fr_64px_64px_72px] gap-2 items-center px-3 py-2 border-t border-gray-100 <%= m[:money] ? 'bg-gray-50/60' : '' %>">
-          <span class="text-sm <%= m[:money] ? 'pl-4 text-gray-700' : 'text-gray-900' %>">
-            <%= m[:label] %>
-            <% if m[:note] %><span class="block text-xs text-gray-500"><%= m[:note] %></span><% end %>
-          </span>
-          <% OrganizationAccess::LEVELS.each do |l| %>
-            <% locked = m[:key] == "productions" && l == "none" %>
-            <span class="flex justify-center">
-              <input type="radio" name="grants[<%= m[:key] %>]" value="<%= l %>" <%= "checked" if level == l %> <%= "disabled" if locked %>
-                     aria-label="<%= m[:label] %>: <%= l %>"
-                     data-action="change->access-grid#pickLevel"
-                     data-access-grid-target="radio"
-                     class="h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500 disabled:opacity-40">
-            </span>
-          <% end %>
+    <div class="mt-4 border-t border-gray-200 pt-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h4 class="text-sm font-semibold text-gray-900">Fine-tune</h4>
+          <p class="text-sm text-gray-600" data-team-access-target="tuneNote"><%= fine_tuned ? "Changed by hand from what the roles give." : "Section by section, for the rare case a role doesn't fit." %></p>
         </div>
-      <% end %>
+        <div class="flex items-center gap-2">
+          <span class="<%= fine_tuned ? '' : 'hidden' %>" data-team-access-target="reset">
+            <%= render "shared/button", text: "Back to what the roles give", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->team-access#resetGrid" } %>
+          </span>
+          <%= render "shared/button", text: fine_tuned ? "Hide sections" : "Show sections", variant: "secondary", size: "small", type: :button,
+                data: { action: "click->team-access#toggleGrid", team_access_target: "toggle" } %>
+        </div>
+      </div>
+
+      <div class="mt-3 border border-gray-200 rounded-lg overflow-hidden <%= fine_tuned ? '' : 'hidden' %>" data-team-access-target="grid">
+        <div class="grid grid-cols-[1fr_64px_64px_72px] gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200 text-[11px] font-medium uppercase tracking-wide text-gray-500">
+          <span>Section</span><span class="text-center">None</span><span class="text-center">View</span><span class="text-center">Manage</span>
+        </div>
+        <% OrganizationAccess::MODULES.each do |m| %>
+          <% level = current_grants[m[:key]] || "none" %>
+          <div class="grid grid-cols-[1fr_64px_64px_72px] gap-2 items-center px-3 py-2 border-t border-gray-100 <%= m[:money] ? 'bg-gray-50/60' : '' %>">
+            <span class="text-sm <%= m[:money] ? 'pl-4 text-gray-700' : 'text-gray-900' %>">
+              <%= m[:label] %>
+              <% if m[:note] %><span class="block text-xs text-gray-500"><%= m[:note] %></span><% end %>
+            </span>
+            <% OrganizationAccess::LEVELS.each do |l| %>
+              <% locked = m[:key] == "productions" && l == "none" %>
+              <span class="flex justify-center">
+                <input type="radio" name="grants[<%= m[:key] %>]" value="<%= l %>" <%= "checked" if level == l %> <%= "disabled" if locked || manager %>
+                       aria-label="<%= m[:label] %>: <%= l %>"
+                       data-action="change->team-access#pickLevel"
+                       data-team-access-target="radio"
+                       class="h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500 disabled:opacity-40">
+              </span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
     </div>
+
     <div class="mt-4 flex items-center justify-between gap-3">
-      <span class="text-sm text-gray-500" data-access-grid-target="status"></span>
+      <span class="text-sm text-gray-500" data-team-access-target="status"></span>
       <%= render "shared/button", text: "Save access", variant: "primary", size: "medium", type: :button,
-            data: { action: "click->access-grid#save", access_grid_target: "save" } %>
+            data: { action: "click->team-access#save", team_access_target: "save" } %>
     </div>
   </div>
 

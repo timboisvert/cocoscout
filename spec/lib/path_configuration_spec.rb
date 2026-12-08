@@ -16,8 +16,12 @@ RSpec.describe "The apps' page rules" do
     config["rules"].find { |r| r["patterns"].include?(pattern) }
   end
 
+  # Changed once on purpose (Tim, 2026-11-22): 1.4 claims /manage links, so V1
+  # shows Manage in its own web view instead of handing it to Safari, which
+  # would send it straight back to the app. Billing still opens the website,
+  # as in generation 2, since Pro isn't sold in the apps.
   it "never changes V1's rules" do
-    expect(Digest::MD5.hexdigest(root.join("path-configuration.json").read)).to eq("5f94b0b59976831d6e6dac3f33224a40")
+    expect(Digest::MD5.hexdigest(root.join("path-configuration.json").read)).to eq("648307dd42523cdc4b9429c8721fa712")
     expect(v1["settings"]).to eq({})
   end
 
@@ -70,7 +74,7 @@ RSpec.describe "The apps' page rules" do
     files = [
       routes.manage_money_statements_path(format: :pdf, kind: "pnl", period: "this_month"),
       routes.manage_money_statements_path(format: :csv, kind: "pnl", period: "this_month"),
-      routes.manage_money_taxes_path(format: :csv, year: 2026),
+      routes.manage_money_tax_year_path(format: :csv, year: 2026),
       routes.manage_ticket_taxes_path(format: :csv, period: "this_month"),
       routes.manage_pdf_money_invoice_path(12, format: :pdf),
       routes.manage_money_file_path(34, download: 1),
@@ -82,7 +86,7 @@ RSpec.describe "The apps' page rules" do
       with_query, path_only = address, address.split("?").first
       expect(documents.any? { |pattern| pattern.match?(with_query) && pattern.match?(path_only) }).to be(true), "no document rule for #{address}"
     end
-    pages = [ routes.manage_money_statements_path(kind: "pnl"), routes.manage_money_taxes_path, routes.manage_ticket_taxes_path,
+    pages = [ routes.manage_money_statements_path(kind: "pnl"), routes.manage_money_tax_year_path, routes.manage_money_taxes_path, routes.manage_ticket_taxes_path,
               routes.manage_money_bank_rules_path, "/manage/money/invoices/12", "/pay/invoice/abc" ]
     pages.each { |address| expect(documents.none? { |pattern| pattern.match?(address) }).to be(true), "#{address} is a page, not a file" }
   end

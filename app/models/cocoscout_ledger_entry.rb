@@ -21,6 +21,7 @@ class CocoScoutLedgerEntry < ApplicationRecord
     "contract_processing" => [ "Card processing passed on to organizations", :income ],
     "subscription" => [ "Pro subscriptions", :income ],
     "usage" => [ "Usage ($3 per performer, $5 per staff)", :income ],
+    "newsletter_emails" => [ "Email credits for Newsletters, paid by card", :income ],
     "other_income" => [ "Other Stripe income", :income ],
     "processing_cost" => [ "Stripe's card processing", :cost ],
     "funding_cost" => [ "Stripe's bank-debit fees we absorb", :cost ],

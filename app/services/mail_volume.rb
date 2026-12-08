@@ -90,10 +90,10 @@ class MailVolume
   # Extra emails organizations have paid for and not sent yet: mail still to
   # come that no month's count holds.
   def paid_unused
-    @paid_unused ||= [ FollowerEmailBlock.sum(:emails) - FollowerEmail.sum(:paid_emails_used), 0 ].max
+    @paid_unused ||= [ FollowerEmailBlock.kept.sum(:emails) - FollowerEmail.sum(:paid_emails_used), 0 ].max
   end
 
-  def blocks_this_month = FollowerEmailBlock.bought_in(month)
+  def blocks_this_month = FollowerEmailBlock.kept.bought_in(month)
 
   private
 

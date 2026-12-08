@@ -1,0 +1,28 @@
+<%#
+  One thing CocoScout will do, on or off: a pink switch with its words
+  beside it (Tim, 2026-11-27: "these should have been toggles"), and under
+  it, when it sends something, a plain white button that opens that
+  notification to review and edit.
+  Locals: change, key, title, detail (optional), default (optional, true),
+  review (optional): { text:, modal: } for the button and the modal it opens
+%>
+<% on = change.on?(local_assigns[:key], default: local_assigns.fetch(:default, true)) %>
+<% id = "choice-#{key}" %>
+<div class="py-3" data-choice="<%= key %>">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0">
+      <%= render "shared/toggle_switch", name: "choices[#{key}]", checked: on, id: id, hidden_false: true, aria_label: strip_tags(title.to_s) %>
+    </span>
+    <label for="<%= id %>" class="pt-0.5 text-sm text-gray-700 leading-relaxed cursor-pointer">
+      <span class="font-medium text-gray-900"><%= title %></span>
+      <% if local_assigns[:detail].present? %> <%= local_assigns[:detail] %><% end %>
+    </label>
+  </div>
+  <% if (review = local_assigns[:review]) %>
+    <div class="mt-2 pl-14">
+      <%= render "shared/button", text: review[:text], variant: "secondary", size: "small", type: :button,
+            classes: "max-w-full !whitespace-normal text-left",
+            data: { controller: "modal", action: "click->modal#open", modal_id: review[:modal] } %>
+    </div>
+  <% end %>
+</div>

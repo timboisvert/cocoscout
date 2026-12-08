@@ -94,6 +94,20 @@ RSpec.describe "Ticket page colors", type: :request do
     expect(body_tag["style"]).to include("--page-bg: #0f172a")
   end
 
+  # A date's own tagline and description are the show's, set on its Settings
+  # (Tim, 2026-12-01: "Yes, on the show"): the ticket page's words point there,
+  # and following the production's ticket page again leaves them alone.
+  it "points to the show's Settings for a date's own tagline and description" do
+    listing.show.update!(tagline: "Sing along, loudly")
+
+    get manage_edit_ticket_listing_path(listing, section: "page")
+    expect(response.body).to include("its Settings, under Basic Information", manage_edit_show_path(production, listing.show, tab: 0))
+    expect(response.body).not_to include('name="ticket_listing[tagline]"', 'name="ticket_listing[description]"')
+
+    patch manage_ticket_listing_path(listing), params: { section: "page", ticket_listing: { own_page: "0" } }
+    expect(listing.show.reload.tagline).to eq("Sing along, loudly")
+  end
+
   it "lets a date override what it follows, naming its production when the production has its own" do
     ProductionTicketing.for(production).update!(page_background_color: "#fdf2f8", page_button_color: "#be185d", page_heading_color: "#500724", page_text_color: "#831843")
     get manage_edit_ticket_listing_path(listing, section: "page")

@@ -162,8 +162,10 @@ class TicketTier < ApplicationRecord
 
   # A type the show no longer sells: deleted outright when no ticket was ever
   # bought on it, archived (so those tickets keep their type) when one was.
+  # One holding tickets another site sold is kept too: deleting it would
+  # drop those numbers and leave the show's financials saying they sold.
   def retire!
-    if tickets.exists? || bundle_tickets.exists?
+    if tickets.exists? || bundle_tickets.exists? || ticket_outside_sales.exists?
       update_columns(archived_at: Time.current, updated_at: Time.current) if archived_at.nil?
     else
       destroy!

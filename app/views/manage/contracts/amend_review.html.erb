@@ -1,4 +1,4 @@
-<%= render layout: "manage/contracts/amend_layout", locals: { step_name: "Confirm", current: 5 } do %>
+<%= render layout: "manage/contracts/amend_layout", locals: { step_name: "Confirm", current: 6 } do %>
     <p class="text-gray-600 mb-6">Review and confirm your changes before applying.</p>
 
   <% if @has_changes %>
@@ -22,6 +22,7 @@
                   <div>
                     <div class="font-medium text-gray-900">
                       <%= rental.space_name %>
+                      <%= render "manage/contracts/event_type_badges", event_types: rental.shows.map(&:event_type) %>
                     </div>
                     <div class="text-sm text-gray-500">
                       <%= rental.starts_at.strftime("%l:%M %p").strip %> - <%= rental.ends_at.strftime("%l:%M %p").strip %>
@@ -48,7 +49,10 @@
                     <span class="text-[9px] leading-tight font-semibold text-pink-600 uppercase"><%= move[:new_starts_at].strftime("%b") %></span>
                   </div>
                   <div>
-                    <div class="font-medium text-gray-900"><%= rental.space_name %></div>
+                    <div class="font-medium text-gray-900">
+                      <%= rental.space_name %>
+                      <%= render "manage/contracts/event_type_badges", event_types: rental.shows.map(&:event_type) %>
+                    </div>
                     <div class="text-sm text-gray-500">
                       <span class="line-through"><%= night_times_words(starts_at: rental.starts_at, ends_at: rental.ends_at, event_starts_at: rental.event_starts_at, event_ends_at: rental.event_ends_at) %></span>
                     </div>
@@ -80,6 +84,7 @@
                   <div>
                     <div class="font-medium text-gray-900">
                       <%= space&.name || location&.name || "Location" %>
+                      <%= render "manage/contracts/event_type_badges", event_types: [ booking["event_type"].presence || @contract.default_event_type ] %>
                     </div>
                     <div class="text-sm text-gray-500">
                       <%= starts_at.strftime("%l:%M %p").strip %> · <%= booking["duration"] || 2 %> hours
@@ -164,39 +169,52 @@
     <%# Ticketing & Services Changes %>
     <% if @ticketing_changed || @services_changed %>
       <div class="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden mb-6">
-        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Ticketing & Services Changes" %>
+        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Tickets and Services Changes" %>
         <div class="p-4 space-y-4">
           <% if @ticketing_changed %>
-            <% tiers = @new_ticketing["tiers"] || [] %>
-            <% discounts = Contract.ticketing_discounts(@new_ticketing) %>
+            <% answer = @tickets_answer %>
+            <% contractor = @contract.contractor_name.presence || "The contractor" %>
+            <% site = (TicketLink.recognize(answer.url) if answer.url) %>
             <div>
-              <h4 class="text-sm font-medium text-gray-900 mb-2">New ticketing</h4>
-              <% if tiers.any? %>
-                <ul class="space-y-1 text-sm text-gray-700">
-                  <% tiers.each do |tier| %>
-                    <li class="flex items-center justify-between">
-                      <span><%= tier["name"] %><% if tier["quantity"].present? %> <span class="text-gray-500">· <%= tier["quantity"] %> seats</span><% end %></span>
-                      <span class="font-medium"><%= number_to_currency(tier["price"]) %></span>
-                    </li>
+              <h4 class="text-sm font-medium text-gray-900 mb-2">Tickets, as they'll be</h4>
+              <p class="text-sm text-gray-700">
+                <% case answer.answer %>
+                <% when "cocoscout" %>
+                  <% if answer.tiers.empty? %>
+                    On CocoScout: the tickets are still to be entered in Ticketing, so nothing new goes on sale.
+                  <% elsif answer.ticketing["cocoscout"] == "on_sale" %>
+                    On CocoScout: nights added go on sale when the amendment takes effect; prices change for sales from now on, and seats never drop below what's sold.
+                  <% else %>
+                    On CocoScout, sales closed: everything is set up in Ticketing, and you turn the production on.
                   <% end %>
-                </ul>
-              <% else %>
-                <p class="text-sm text-gray-500">No ticket tiers.</p>
-              <% end %>
-              <% if @contract.org_sells_tickets? && Current.organization&.feature_available?(:ticketing) %>
-                <% mode = @new_ticketing["cocoscout"].presence || (ActiveModel::Type::Boolean.new.cast(@new_ticketing["list_on_cocoscout"]) ? "setup_only" : "none") %>
-                <p class="mt-2 text-sm text-gray-700">
-                  <%= { "on_sale" => "On CocoScout: nights added go on sale when the amendment takes effect; prices change for sales from now on, seats never drop below what's sold.",
-                        "setup_only" => "On CocoScout, sales closed: set up in Ticketing; you turn the production on.",
-                        "none" => "Not on CocoScout." }.fetch(mode, "") %>
-                </p>
-              <% end %>
-              <% discounts.each do |discount| %>
-                <p class="text-sm text-gray-600 mt-2">
-                  Discount <span class="font-medium"><%= discount["code"] %></span>:
-                  <%= discount["amount_type"] == "percent" ? "#{discount["amount"]}% off" : "#{number_to_currency(discount["amount"])} off" %>
-                  <%= discount["applies_to"] == "specific" ? "(#{(discount["tier_names"] || []).join(", ")})" : "(all tickets)" %>
-                </p>
+                <% when "elsewhere" %>
+                  We sell them somewhere else<%= ", on #{site[:name]}" if site %>.
+                <% when "contractor" %>
+                  <%= contractor %> sells them<%= ", on #{site[:name]}" if site %>.
+                <% else %>
+                  No tickets.
+                <% end %>
+              </p>
+              <% if answer.cocoscout? %>
+                <% if answer.tiers.any? %>
+                  <ul class="mt-2 space-y-1 text-sm text-gray-700">
+                    <% answer.tiers.each do |tier| %>
+                      <li class="flex items-center justify-between">
+                        <span><%= tier["name"] %><% if tier["quantity"].present? %> <span class="text-gray-500">· <%= tier["quantity"] %> seats</span><% end %></span>
+                        <span class="font-medium"><%= number_to_currency(tier["price"]) %></span>
+                      </li>
+                    <% end %>
+                  </ul>
+                <% end %>
+                <% answer.discounts.each do |discount| %>
+                  <p class="text-sm text-gray-600 mt-2">
+                    Discount <span class="font-medium"><%= discount["code"] %></span>:
+                    <%= discount["amount_type"] == "percent" ? "#{discount["amount"]}% off" : "#{number_to_currency(discount["amount"])} off" %>
+                    <%= discount["applies_to"] == "specific" ? "(#{(discount["tier_names"] || []).join(", ")})" : "(all tickets)" %>
+                  </p>
+                <% end %>
+                <p class="mt-2 text-sm text-gray-700">The people on this contract see how tickets are selling.</p>
+                <p class="mt-2 text-sm text-gray-700"><%= @tickets_offers_list ? "#{possessive(@contract.contractor_name)} mailing list is offered at checkout." : "#{possessive(@contract.contractor_name)} mailing list is not offered at checkout." %></p>
               <% end %>
             </div>
           <% end %>
@@ -245,7 +263,7 @@
           <span class="font-medium text-pink-900"><%= @production_name_changed ? "Updated" : "No changes" %></span>
         </div>
         <div>
-          <span class="text-pink-700">Ticketing:</span>
+          <span class="text-pink-700">Tickets:</span>
           <span class="font-medium text-pink-900"><%= @ticketing_changed ? "Updated" : "No changes" %></span>
         </div>
         <div>
@@ -322,7 +340,7 @@
         <% end %>
 
         <div class="flex justify-between items-end pt-4 border-t border-gray-200">
-          <%= render "shared/button", text: "Back: Ticketing & Services", variant: "secondary", size: "medium", icon: "arrow-left", path: amend_ticketing_tech_manage_contract_path(@contract) %>
+          <%= render "shared/button", text: "Back: Services", variant: "secondary", size: "medium", icon: "arrow-left", path: amend_ticketing_tech_manage_contract_path(@contract) %>
           <input type="hidden" name="force_overlap" value="" data-contract-conflict-target="flag">
           <div data-contract-conflict-target="submit">
             <%= render "shared/button", text: "Apply Amendments", variant: "primary", size: "medium", icon: "check", type: :submit,

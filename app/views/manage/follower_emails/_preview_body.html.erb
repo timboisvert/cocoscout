@@ -1,0 +1,54 @@
+<%#
+  What the preview window shows: the email on a computer and on a phone,
+  each under the lines an inbox shows (who it is from, the subject, and the
+  preview line, with the first name filled in or left out).
+  Locals: email, with_name, dark, subject, preheader.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  organization = Current.organization
+  src = manage_follower_email_preview_path(email, name: (with_name ? "with" : "without"), dark: (dark ? 1 : nil), t: Time.current.to_i)
+  label = "flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2"
+  # The same two drawings as the composer's screen buttons.
+  computer_icon = "M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+  phone_icon = "M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"
+  inbox = dark ? "bg-[#1c1c1e] border-[#3a3a3c]" : "bg-white border-gray-200"
+  strong = dark ? "text-[#f2f2f7]" : "text-gray-900"
+  soft = dark ? "text-[#a1a1aa]" : "text-gray-600"
+%>
+<% if dark %>
+  <p class="text-xs text-gray-600 mb-3" data-dark-guess>Dark is a close guess. Every mail app darkens an email in its own way.</p>
+<% end %>
+<% unless with_name %>
+  <p class="text-xs text-gray-600 mb-3" data-without-a-name>This is what a follower with no first name on file gets.</p>
+<% end %>
+<div class="flex items-start justify-center gap-6" data-preview-screens>
+  <div class="hidden lg:block flex-1 min-w-0 max-w-[720px]" data-preview-screen="computer">
+    <div class="<%= label %>">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="<%= computer_icon %>"/></svg>
+      <span>Computer</span>
+    </div>
+    <div class="rounded-lg border overflow-hidden <%= inbox %>">
+      <div class="px-4 py-3 border-b <%= inbox %>" data-inbox-lines>
+        <div class="text-[13px] <%= strong %>"><%= organization.name %> via CocoScout</div>
+        <div class="text-sm font-semibold <%= strong %>" data-inbox-subject><%= subject.presence || "No subject yet" %></div>
+        <% if preheader.present? %><div class="text-[13px] <%= soft %>" data-inbox-preheader><%= preheader %></div><% end %>
+      </div>
+      <iframe src="<%= src %>" title="The email on a computer" class="block w-full h-[62vh] <%= dark ? 'bg-[#111111]' : 'bg-white' %>"></iframe>
+    </div>
+  </div>
+  <div class="w-full max-w-[390px] lg:w-[390px] lg:flex-shrink-0" data-preview-screen="phone">
+    <div class="<%= label %>">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="<%= phone_icon %>"/></svg>
+      <span>Phone</span>
+    </div>
+    <div class="rounded-[2rem] border-[6px] border-gray-900 overflow-hidden <%= inbox %>">
+      <div class="px-4 pt-4 pb-3 border-b <%= inbox %>" data-inbox-lines>
+        <div class="text-[13px] truncate <%= strong %>"><%= organization.name %> via CocoScout</div>
+        <div class="text-sm font-semibold truncate <%= strong %>"><%= subject.presence || "No subject yet" %></div>
+        <% if preheader.present? %><div class="text-[13px] line-clamp-2 <%= soft %>"><%= preheader %></div><% end %>
+      </div>
+      <iframe src="<%= src %>" title="The email on a phone" class="block w-full h-[62vh] <%= dark ? 'bg-[#111111]' : 'bg-white' %>"></iframe>
+    </div>
+  </div>
+</div>

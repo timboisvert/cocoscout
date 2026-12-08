@@ -75,7 +75,7 @@ RSpec.describe "Refund policy", type: :request do
     expect(RefundPolicy.for(TicketListing.find(listing.id)).kind).to eq("none")
 
     patch manage_update_production_ticketing_path(production, section: "refunds"), params: { production_ticketing: { own_refund_policy: "0" } }
-    expect(flash[:notice]).to eq("Saved. Boylesque follows your box office's refund policy.")
+    expect(flash[:notice]).to eq("Saved. Boylesque uses your box office's refund policy.")
     expect(setup.reload.refund_policy).to be_nil
     expect(RefundPolicy.for(TicketListing.find(listing.id)).kind).to eq("window")
   end
@@ -239,7 +239,15 @@ RSpec.describe "Refund policy", type: :request do
         order.update!(buyer_name: "Dana Scully", buyer_email: "dana@example.com")
         TicketOrderSettlement.settle!(order, payment_intent_id: "pi_buyer")
         get tickets_order_path(token: order.token)
-        expect(response.body).to include("Refund policy", "To ask for a refund, reply to your confirmation email.")
+        expect(response.body).to include("Refund policy", "To request a refund, reply to your confirmation email.")
+
+        # Bought under "no refunds": the order never says how to request one.
+        policy = order.refund_policy
+        order.update!(refund_policy: RefundPolicy.new(kind: "none").to_snapshot)
+        get tickets_order_path(token: order.token)
+        expect(response.body).to include("Refund policy", "All sales are final: no refunds.")
+        expect(response.body).not_to include("To request a refund")
+        order.update!(refund_policy: policy)
 
         mail = TicketOrderMailer.confirmation(order.reload)
         expect(mail.html_part&.body.to_s.presence || mail.body.to_s).to include("<strong>Refund policy:</strong> Refunds up to 24 hours before the show.")

@@ -21,7 +21,8 @@ class AssetRequestActivityJob < ApplicationJob
     return if request.last_activity_at > WAIT.ago + 5.seconds
 
     since = request.notified_through_at || request.created_at
-    rows = request.production_assets.where("changed_at > ?", since).includes(:asset_spec, :uploaded_by_user).to_a
+    # In the order they arrived, so the sentence reads the same every time.
+    rows = request.production_assets.where("changed_at > ?", since).includes(:asset_spec, :uploaded_by_user).order(:changed_at, :id).to_a
     rows.select! { |row| row.asset_spec&.archived_at.nil? && row.asset_spec_id }
     return if rows.empty?
 

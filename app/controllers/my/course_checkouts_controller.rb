@@ -31,6 +31,9 @@ module My
 
       @expired = @registration.hold_expired? || !@registration.pending?
       @person = Current.user.person
+      # The mailing list boxes a ticket checkout shows (FollowCheckout).
+      @follow_boxes = FollowCheckout.boxes_for_course(@course_offering)
+      @follow_ticked = FollowCheckout.ticked_by_default?(@storefront_organization)
     end
 
     # Finish a free registration, or hand back the PaymentIntent's client
@@ -40,6 +43,7 @@ module My
       return render(json: { error: "Your hold on your spot ran out. Please start again." }, status: :unprocessable_content) if @registration.hold_expired? || !@registration.pending?
       return render(json: { error: "Please try again." }, status: :unprocessable_content) unless human_pace?
 
+      remember_boxes
       if @registration.total_cents.zero?
         CourseCheckoutSettlement.settle!(@registration)
         return render(json: { redirect: my_course_success_path(code: @course_offering.short_code, token: @registration.token) })
@@ -81,6 +85,15 @@ module My
     # The token is the key, and it's the signed-in person's own.
     def set_registration
       @registration = @course_offering.course_registrations.find_by!(token: params[:token], person: Current.user.person)
+    end
+
+    # The mailing list boxes they ticked, kept on the registration until it
+    # is confirmed (FollowCourseStudentJob). Nobody joins anything before then.
+    def remember_boxes
+      boxes = FollowCheckout.boxes_for_course(@course_offering)
+      return if boxes.empty? || !params.key?(:follow_list_ids)
+
+      @registration.update!(follow_list_ids: FollowCheckout.chosen_ids(params, boxes))
     end
 
     # The honeypot is empty and the student spent a human amount of time here.

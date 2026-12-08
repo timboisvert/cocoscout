@@ -49,6 +49,10 @@ class TicketCheckout
 
     discount = code && find_discount(listing, code)
     raise Error, "That code doesn't work for this show." if code && discount.nil? && requests.keys.none?(&:hidden?)
+    # A code with a minimum number of tickets waits for it (Tim, 2026-11-24):
+    # under it the order goes through at full price, which is the total the
+    # page showed, and isn't counted as a use of the code.
+    discount = nil if discount && !discount.minimum_met?(listing, requests)
 
     held = replacing.present? ? listing.ticket_orders.holding.find_by(token: replacing.to_s) : nil
     return held if held && same_request?(held, requests, discount) && picked_seat_ids.empty?
@@ -295,10 +299,11 @@ class TicketCheckout
 
   # Where the buyer came from: a short link's code, and the email to
   # followers whose link they followed ("campaign" => "fe-<id>",
-  # FollowerEmailSales).
+  # FollowerEmailSales) or the ticket page of the organization under
+  # contract ("tp-<id>", ContractTicketPage).
   def self.utm_for(short_link, campaign)
     utm = short_link ? { "via" => short_link.code } : {}
-    utm["campaign"] = campaign if campaign.to_s.match?(/\Afe-\d+\z/)
+    utm["campaign"] = campaign if campaign.to_s.match?(/\Afe-\d+\z/) || campaign.to_s.match?(ContractTicketPage::CAMPAIGN)
     utm
   end
 
@@ -402,13 +407,14 @@ class TicketCheckout
     order
   end
 
-  # An order's tickets and products as TicketPricing items.
+  # An order's tickets and products as TicketPricing items. A product added
+  # from the show's page was paid outside the order and isn't one of them.
   def self.order_items(order)
     items = order.tickets.includes(:tax_lines).map do |ticket|
       { price_cents: ticket.price_cents, discount_cents: ticket.discount_cents,
         tax_cents: ticket.tax_lines.reject(&:included).sum(&:tax_cents) }
     end
-    items + order.ticket_order_items.includes(:tax_lines).map do |item|
+    items + order.ticket_order_items.with_order.includes(:tax_lines).map do |item|
       { price_cents: item.price_cents, discount_cents: 0, platform_fee: false,
         tax_cents: item.tax_lines.reject(&:included).sum(&:tax_cents) }
     end

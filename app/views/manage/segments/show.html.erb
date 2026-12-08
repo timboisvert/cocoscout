@@ -1,13 +1,143 @@
+<%#
+  A segment's own page (the Newsletters redesign, page 14): who is in it as
+  a sentence, how it has grown, how emails to it did, the people in it, and
+  the emails sent to it. The rules are read-only here; "Change the rules"
+  opens the builder. Joined and left, and "In it since", come from the
+  daily record (SegmentRecord) and are left off until there is one.
+%>
 <% content_for :title, @segment.name %>
+<%
+  zone = Current.organization.time_zone
+  day = ->(time) { time.in_time_zone(zone).strftime(time.year == Date.current.year ? "%B %-d" : "%B %-d, %Y") }
+  rates = @emails.filter_map { |email| @reports[email.id].open_rate }
+  sold_tickets = @sales.values.sum { |row| row[:tickets] }
+  sold_cents = @sales.values.sum { |row| row[:cents] }
+  with_since = @since.any?
+  people_columns = with_since ? "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_4rem_8.5rem]" : "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_4rem]"
+  page_path = ->(page) { manage_segment_path(@segment, { q: @query.presence, page: (page if page > 1) }.compact.merge(anchor: "who")) }
+%>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Mailing lists", manage_mailing_lists_path ] ], text: @segment.name,
-        links: [
-          { text: "Write an email to them", path: manage_new_follower_email_path(segment_id: @segment.id) },
-          { text: "Delete", path: "#", color: "white", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-segment" } }
-        ] %>
-  <p class="text-sm text-gray-600 mb-5 max-w-2xl">A segment picks followers by what they did. It keeps itself current: someone who buys tomorrow joins or leaves it by themselves.</p>
-  <%= render "manage/segments/form", segment: @segment, form_url: manage_segment_path(@segment), form_method: :patch, targets: @targets, lists: @lists %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Segments", manage_segments_path ] ], text: @segment.name %>
+
+  <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 mb-5">
+    <p class="text-sm text-gray-600 max-w-3xl" data-segment-sentence>
+      <% if @segment.starter? %><span class="mr-1 align-middle"><%= render "shared/badge", text: "Starter", color: "gray" %></span><% end %>
+      <%= @sentence %>
+    </p>
+    <div class="flex flex-wrap gap-2 flex-shrink-0">
+      <%= form_with url: manage_duplicate_segment_path(@segment), method: :post, class: "inline" do %>
+        <%= render "shared/button", text: "Duplicate", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+      <%= render "shared/button", text: "Change the rules", variant: "secondary", size: "small", path: manage_edit_segment_path(@segment) %>
+      <%= render "shared/button", text: "Write to them", variant: "primary", size: "small", path: manage_follower_email_start_path(segment_id: @segment.id) %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5" data-segment-tiles>
+    <div class="bg-white rounded-lg border border-gray-200 px-5 py-4">
+      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">In it today</div>
+      <div class="text-3xl coustard-regular text-gray-900 tabular-nums mt-1" data-segment-total><%= number_with_delimiter(@total) %></div>
+      <div class="text-sm text-gray-600 mt-1"><%= number_with_delimiter(@emailable) %> can be emailed</div>
+    </div>
+    <% if @change %>
+      <div class="bg-white rounded-lg border border-gray-200 px-5 py-4" data-segment-change>
+        <div class="text-xs font-medium text-gray-500 uppercase tracking-wide"><%= @change.whole_window ? "Last 30 days" : "Since #{@change.since.strftime('%B %-d')}" %></div>
+        <div class="text-3xl coustard-regular text-gray-900 tabular-nums mt-1"><%= @change.words %></div>
+        <div class="text-sm text-gray-600 mt-1"><%= number_with_delimiter(@change.joined) %> joined, <%= number_with_delimiter(@change.left) %> left</div>
+      </div>
+    <% end %>
+    <div class="bg-white rounded-lg border border-gray-200 px-5 py-4">
+      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Emails to it</div>
+      <div class="text-3xl coustard-regular text-gray-900 tabular-nums mt-1"><%= number_with_delimiter(@emails.size) %></div>
+      <% if rates.any? %><div class="text-sm text-gray-600 mt-1"><%= (rates.sum / rates.size).round %>% opened on average</div><% end %>
+    </div>
+    <% if @emails.any? %>
+      <div class="bg-white rounded-lg border border-gray-200 px-5 py-4">
+        <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Tickets those emails sold</div>
+        <div class="text-3xl coustard-regular text-gray-900 tabular-nums mt-1"><%= number_with_delimiter(sold_tickets) %></div>
+        <% if sold_cents.positive? %><div class="text-sm text-gray-600 mt-1"><%= follower_money(sold_cents) %></div><% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="grid grid-cols-1 <%= 'lg:grid-cols-3' if @emails.any? %> gap-5 items-start">
+    <section id="who" class="<%= 'lg:col-span-2' if @emails.any? %> bg-white rounded-lg border border-gray-200 overflow-hidden scroll-mt-4" data-segment-people>
+      <%= render "shared/section_heading", title: "Who is in it", title_basis: "basis-32" do %>
+        <%= form_with url: manage_segment_path(@segment, anchor: "who"), method: :get, data: { turbo_action: "replace" } do %>
+          <%= render "shared/filters/search_input", placeholder: "Find a person", value: @query %>
+        <% end %>
+      <% end %>
+      <% if @people.any? %>
+        <div class="hidden md:grid <%= people_columns %> gap-4 px-6 py-2.5 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+          <div>Name</div>
+          <div>Last came</div>
+          <div class="text-right">Shows</div>
+          <% if with_since %><div>In it since</div><% end %>
+        </div>
+        <div class="divide-y divide-gray-100 text-sm">
+          <% @people.each do |follower| %>
+            <% chip = follower_status_chip(follower) %>
+            <% shows = @shows[follower.id].to_i %>
+            <% since = @since[follower.id] %>
+            <div class="md:grid <%= people_columns %> md:items-center gap-4 px-6 py-3" data-segment-person="<%= follower.id %>">
+              <div class="min-w-0">
+                <%= link_to follower.display_name, manage_follower_path(follower), class: "font-semibold text-gray-900 hover:text-pink-600", data: { person_name: true } %>
+                <% if follower.name.present? %><div class="text-xs text-gray-500 truncate"><%= follower.shown_email %></div><% end %>
+                <% if chip %><span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium <%= chip.last %>"><%= chip.first %></span><% end %>
+              </div>
+              <div class="min-w-0 text-gray-700 mt-1 md:mt-0">
+                <% if @last_came[follower.id] %><span class="md:hidden text-gray-500">Last came: </span><%= @last_came[follower.id] %><% end %>
+              </div>
+              <div class="text-gray-700 md:text-right tabular-nums">
+                <% if shows.positive? %><%= number_with_delimiter(shows) %><span class="md:hidden text-gray-500"> <%= shows == 1 ? "show" : "shows" %></span><% end %>
+              </div>
+              <% if with_since %>
+                <div class="text-gray-700 whitespace-nowrap">
+                  <% if since %><span class="md:hidden text-gray-500">In it since </span><%= since.strftime(since.year == Date.current.year ? "%B %-d" : "%B %-d, %Y") %><% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+        <% if @pages > 1 %>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-t border-gray-200 text-sm text-gray-600">
+            <span><%= number_with_delimiter((@page - 1) * Manage::SegmentsController::PER_PAGE + 1) %> to <%= number_with_delimiter([ @page * Manage::SegmentsController::PER_PAGE, @people_total ].min) %> of <%= number_with_delimiter(@people_total) %></span>
+            <span class="flex gap-2">
+              <% if @page > 1 %><%= render "shared/button", text: "Previous", variant: "secondary", size: "small", path: page_path.(@page - 1), data: { turbo_action: "replace" } %><% end %>
+              <% if @page < @pages %><%= render "shared/button", text: "Next", variant: "secondary", size: "small", path: page_path.(@page + 1), data: { turbo_action: "replace" } %><% end %>
+            </span>
+          </div>
+        <% end %>
+      <% else %>
+        <div class="p-4"><%= render "shared/empty_state", icon: "people", compact: true,
+              title: @query.present? ? "Nobody in it matches “#{@query}”" : "Nobody is in it right now",
+              body: (@query.present? ? nil : "People join by themselves as soon as they match its rules.") %></div>
+      <% end %>
+    </section>
+
+    <% if @emails.any? %>
+      <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-segment-emails>
+        <%= render "shared/section_heading", title: "Emails to this segment" %>
+        <div class="divide-y divide-gray-100">
+          <% @emails.each do |email| %>
+            <% rate = @reports[email.id].open_rate %>
+            <% sale = @sales[email.id] %>
+            <%= link_to manage_follower_email_path(email), class: "block px-6 py-3.5 hover:bg-gray-50 transition-colors" do %>
+              <div class="font-semibold text-gray-900"><%= email.subject.presence || "(no subject)" %></div>
+              <div class="text-xs text-gray-500 mt-0.5"><%= [ (day.(email.sent_at) if email.sent_at), ("#{rate.round}% opened" if rate),
+                    (pluralize(number_with_delimiter(sale[:tickets]), "ticket") if sale && sale[:tickets].positive?) ].compact.join(" · ") %></div>
+            <% end %>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  </div>
+
+  <p class="mt-6 text-sm text-gray-500">
+    <button type="button" class="underline hover:text-gray-700 cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="remove-segment">Remove this segment</button>
+  </p>
 </div>
-<%= render "shared/confirm_modal", id: "delete-segment", title: "Delete #{@segment.name}?",
-      message: "Only the segment goes. Nobody on your lists is touched.", confirm_text: "Delete", url: manage_segment_path(@segment), method: :delete %>
+<%= render "shared/confirm_modal", id: "remove-segment", title: "Remove #{@segment.name}?",
+      message: "Only the segment is removed. Nobody following you is removed, and emails already sent to it keep their reports.#{' You can put a starter back from the list of segments.' if @segment.starter?}",
+      confirm_text: "Remove", url: manage_segment_path(@segment), method: :delete %>

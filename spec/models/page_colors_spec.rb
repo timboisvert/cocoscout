@@ -50,4 +50,24 @@ RSpec.describe PageColors do
     expect(described_class.new(button: "#ec4899").accent).to eq("#ec4899")
     expect(described_class.new(button: "#f5c518").accent).to eq("#6e590b")
   end
+
+  it "takes a widget's own colors over the ones it has, one by one" do
+    colors = described_class.new(button: "#7c1714", heading: "#222222").with(background: "#000000", text: nil)
+    expect(colors.to_h).to eq(background: "#000000", button: "#7c1714", heading: "#222222", text: described_class::DEFAULTS[:text])
+    expect(colors.button_ink).to eq("#ffffff")
+  end
+
+  it "colors the checkout sheet: links that stand out from the background, and a faint well" do
+    dark = described_class.new(background: "#171717", button: "#ffffff", heading: "#ffffff", text: "#a3a3a3")
+    expect(dark).to be_dark
+    expect(dark.sheet_link).to eq("#ffffff")
+    expect(dark.sheet_well).to eq("#252525")
+    expect(dark.sheet_style).to include("--page-bg: #171717", "--sheet-link: #ffffff", "--sheet-well: #252525", "--sheet-line: color-mix(in srgb, #a3a3a3 24%, transparent)")
+
+    standard = described_class.new
+    expect(standard).not_to be_dark
+    expect(standard.sheet_link).to eq("#ec4899")
+    # A light button on a light page reads as the heading color instead.
+    expect(described_class.new(button: "#fde68a").sheet_link).to eq(described_class::DEFAULTS[:heading])
+  end
 end

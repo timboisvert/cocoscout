@@ -1,0 +1,26 @@
+<%# Adding a date to a production whose dates follow a contract another
+    organization wrote (Tim, 2026-12-06: "make it clear to them that
+    they're adding their own events that aren't the contracted ones... if
+    they're gonna do that same show somewhere else"). The new date is
+    theirs alone; the contract's dates change through the contract.
+    Locals: production, connections (ContractConnections.followed_in). %>
+<%
+  senders = connections.map { |connection| connection.organization.name }.uniq
+  list = senders.to_sentence(two_words_connector: " or ", last_word_connector: ", or ")
+  contract = connections.first.contract
+  # The contractor requests a change themselves; anyone else is pointed to the contract.
+  asks = connections.one? && ContractDateRequests.can_ask?(Current.user, contract)
+%>
+<div class="mb-6 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-gray-800" data-own-date-note>
+  <p><strong class="text-gray-900">This adds a date of your own to <%= production.name %>.</strong>
+    It isn't part of your <%= "contract".pluralize(connections.size) %> with <%= senders.to_sentence %>: it isn't booked there, and <%= senders.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %> won't sell its tickets. Use it for the same show somewhere else, or for a rehearsal or meeting of your own.</p>
+  <p class="mt-1.5">To add, move, or cancel a date on the contract, request it from <%= list %>:
+    <% if asks %>
+      <%= link_to "Request a date change", my_ask_contract_date_path(contract), class: "font-medium text-pink-600 hover:text-pink-700 underline" %>.
+    <% elsif connections.one? %>
+      <%= link_to "open the contract", manage_contract_with_you_path(contract), class: "font-medium text-pink-600 hover:text-pink-700 underline" %>.
+    <% else %>
+      <%= link_to "open Contracts", manage_contracts_with_you_path, class: "font-medium text-pink-600 hover:text-pink-700 underline" %>.
+    <% end %>
+  </p>
+</div>

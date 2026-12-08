@@ -1,0 +1,97 @@
+<%# The mailing list boxes this run's sign-up page shows (Newsletters, step
+    1, item 7; MailingList.for_course), in the order a person registering
+    sees them: the organization's main list, then the contractor's when the
+    run is under a live contract, then any list chosen for the course. The
+    contractor is the course's producer, whoever teaches it (Tim,
+    2026-12-06), so the row names the contract and never an instructor.
+    The contractor's row carries this organization's switch for this run
+    (the contract's own, changed with no amendment) and the same "Change
+    text" window a ticket checkout's box has. Nothing is drawn for an
+    organization whose sign-up pages can't show boxes at all.
+    Locals: offering. %>
+<%
+  organization = offering.production.organization
+  profile = TicketingProfile.find_by(organization: organization)
+  switched_on = profile.nil? || profile.follow_at_checkout
+  ticked = profile.nil? || profile.follow_boxes_ticked != false
+  shown = MailingList.for_course(offering)
+  theirs = MailingList.course_contract_list(offering)
+  boxes = [ shown.first ] + [ theirs ].compact + (shown.drop(1) - [ theirs ].compact)
+  back = manage_course_offering_path(offering)
+%>
+<div class="bg-white border border-gray-200 rounded-lg" data-course-boxes>
+  <%= render "shared/section_heading", padding: "px-5 py-4", title: "Mailing list boxes",
+        intro: "People who register online can tick these on the sign-up page, in this order. Each box adds the person to a mailing list once the registration is confirmed." %>
+  <% unless switched_on %>
+    <p class="px-5 py-3 text-sm text-amber-700 border-b border-gray-100" data-course-boxes-off>
+      The sign-up page doesn't show the boxes at the moment: they are switched off for the whole organization in
+      <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "underline hover:text-amber-800" %>.
+    </p>
+  <% end %>
+  <ul class="divide-y divide-gray-100">
+    <% boxes.each do |list| %>
+      <%
+        contracted = theirs.present? && list.id == theirs.id
+        their_name = contracted ? list.contractor_display_name : nil
+        ours_on = contracted && offering.contract.offers_mailing_list
+        theirs_on = !contracted || list.contractor_offers
+        why, tone = if list.main? then [ "On every course", "bg-gray-100 text-gray-700" ]
+        elsif contracted && !theirs_on then [ "Switched off by #{their_name}", "bg-gray-100 text-gray-700" ]
+        elsif contracted then [ "From your contract with #{list.contractor.name}", "bg-pink-50 text-pink-700" ]
+        else [ "Chosen for this course", "bg-gray-100 text-gray-700" ]
+        end
+        words_id = "course-box-words-#{list.id}"
+      %>
+      <li class="px-5 py-3.5 space-y-1.5" data-box="<%= list.id %>" data-box-offered="<%= contracted ? (ours_on && theirs_on) : true %>">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 font-medium <%= contracted && !(ours_on && theirs_on) ? 'text-gray-500' : 'text-gray-900' %>">"<%= list.box_words %>"</div>
+          <% if contracted && theirs_on %>
+            <%= form_with url: manage_course_offering_box_path(offering, list), method: :patch, class: "flex-shrink-0",
+                  data: { controller: "auto-submit", turbo_action: "replace" } do %>
+              <%= render "shared/toggle_switch", name: "offered", checked: ours_on, hidden_false: true,
+                    aria_label: "Offer #{possessive(their_name)} mailing list on this course's sign-up page",
+                    data: { action: "change->auto-submit#submit" } %>
+            <% end %>
+          <% elsif contracted %>
+            <div class="flex-shrink-0">
+              <%= render "shared/toggle_switch", checked: false, disabled: true,
+                    aria_label: "#{possessive(their_name)} mailing list is switched off by #{their_name}" %>
+            </div>
+          <% end %>
+        </div>
+        <div class="text-sm text-gray-600">
+          <%= list.main? ? "Your main list" : (contracted ? "#{possessive(their_name)} mailing list" : "The list #{list.name}") %>
+          <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ml-1 <%= tone %>"><%= why %></span>
+        </div>
+        <% if contracted && !theirs_on %>
+          <p class="text-xs text-gray-500">The sign-up page doesn't show this box. <%= their_name %> can switch it back on. The people who already joined still follow <%= their_name %>.</p>
+        <% elsif contracted && !ours_on %>
+          <p class="text-xs text-gray-500">Switched off for this course, so the sign-up page doesn't show it. The people who already joined still follow <%= their_name %>.</p>
+        <% elsif contracted %>
+          <p class="text-xs text-gray-500">It is here because <%= list.contractor.name %> has a live contract for this course, and it leaves when that contract ends. The people who tick it follow <%= their_name %>, not you.</p>
+        <% end %>
+        <% if contracted && list.words_changed_at %>
+          <p class="text-xs text-gray-500" data-box-words-changed>
+            <%= [ list.words_changed_by&.default_person&.name, list.words_changed_by_organization&.name ].compact.join(" at ").presence || "Someone" %>
+            last changed the text, on <%= list.words_changed_at.in_time_zone.strftime("%B %-d") %>.
+          </p>
+        <% end %>
+        <% if contracted %>
+          <button type="button" class="text-sm text-pink-600 hover:text-pink-700 underline cursor-pointer"
+                  data-controller="modal" data-action="click->modal#open" data-modal-id="<%= words_id %>">Change text</button>
+          <% content_for :course_box_words_modals do %>
+            <%= render "shared/followers/change_words_modal", id: words_id, list: list, other_side: their_name,
+                  url: manage_mailing_list_words_path(list, return_to: back) %>
+          <% end %>
+        <% else %>
+          <%= link_to "Change text", manage_mailing_list_path(list), class: "text-sm text-pink-600 hover:text-pink-700 underline" %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+  <%= yield :course_box_words_modals %>
+  <p class="px-5 py-3 text-xs text-gray-500 border-t border-gray-100">
+    Every box starts <%= ticked ? "ticked" : "unticked" %>. That is set once for the whole organization, in
+    <%= link_to "Newsletters settings", manage_mailing_list_settings_path(section: "checkout"), class: "text-pink-600 hover:text-pink-700 underline" %>.
+  </p>
+</div>

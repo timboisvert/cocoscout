@@ -1,0 +1,13 @@
+<%# "Add a production of your own", for an organization whose only
+    productions came from contracts other organizations wrote with it
+    (Tim, 2026-12-06: nothing offered it). A production is on every plan,
+    so the line stands alone and opens the wizard. For whoever can create
+    one; nothing once the organization has a production of its own. %>
+<% if current_user_is_global_manager? && Current.organization && !Current.organization.productions_counting_toward_limit.exists? &&
+      ContractConnection.connected.where(linked_organization_id: Current.organization.id).exists? %>
+  <div class="mt-6 pt-4 border-t border-gray-200" data-own-production-way-in>
+    <%= link_to manage_productions_wizard_path, class: "inline-flex items-center gap-1 text-sm font-medium text-pink-600 hover:text-pink-700" do %>
+      Add a production of your own <%= icon("chevron-right", class: "w-4 h-4") %>
+    <% end %>
+  </div>
+<% end %>

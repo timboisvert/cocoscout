@@ -1,0 +1,54 @@
+<% content_for :title, @template.name %>
+<%#
+  One of the organization's own templates in the builder (the redesign's
+  page 24). It is the builder an email is written in
+  (manage/follower_emails/_design and email_editor_controller.js) working on
+  the template's blocks, with the parts only a template has
+  (NewsletterTemplateBuilder): a rule in place of fixed shows, a marked spot,
+  and a date chosen each time. It saves as it is changed.
+  From the controller: @template, @email (never kept, for the builder's
+  partials), @blocks, @lists, @courses, @images, @contractors, @dates.
+  NOTE: keep ERB tags out of this comment.
+%>
+<%
+  dates = @template.wants ? @dates.fetch(@template.wants, []) : []
+  use_id = "use-template-#{@template.id}"
+%>
+<%= render "shared/notice", notice: notice, alert: alert %>
+<div class="w-full xl:w-auto xl:-mx-5 xl:-mt-6 xl:-mb-8 xl:flex xl:flex-col max-xl:pb-10"
+     data-controller="email-editor" data-editor-step="design" data-template-builder="<%= @template.id %>"
+     data-action="click->email-editor#away focusin->email-editor#focused"
+     data-email-editor-save-url-value="<%= manage_newsletter_template_path(@template) %>"
+     data-email-editor-image-url-value="<%= manage_newsletter_template_images_path(@template) %>"
+     data-email-editor-blocks-value="<%= @blocks.to_json %>"
+     data-email-editor-labels-value="<%= EmailBlocks::LABELS.transform_values(&:first).to_json %>"
+     data-email-editor-images-value="<%= @images.transform_values { |attachment| url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }.to_json %>"
+     data-email-editor-nothing-value="This template"
+     data-email-editor-defaults-value="<%= NewsletterTemplateBuilder.defaults.to_json %>">
+  <div class="flex flex-wrap xl:flex-nowrap items-center gap-x-5 gap-y-2 border-b border-gray-200 pb-2.5 mb-4 bg-white xl:mb-0 xl:px-5 xl:py-2.5" data-editor-bar>
+    <div class="flex items-baseline gap-2 min-w-0 max-w-full xl:flex-1 coustard-regular">
+      <%= link_to "Templates", manage_newsletter_templates_path, class: "text-xl text-pink-600 underline hover:text-pink-700" %>
+      <span class="text-xl text-gray-400">/</span>
+      <%= link_to @template.name, manage_newsletter_template_path(@template), class: "text-xl text-gray-900 truncate hover:text-pink-600" %>
+      <span class="inline-flex items-center self-center rounded-full bg-pink-50 border border-pink-200 px-2 py-0.5 text-[11px] font-medium text-pink-700" style="font-family: inherit">Template</span>
+    </div>
+    <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 ml-auto xl:ml-0 xl:shrink-0 xl:justify-end">
+      <span class="text-xs text-gray-500 mr-1" data-email-editor-target="status" aria-live="polite">Saved</span>
+      <%= render "shared/button", text: "Preview", variant: "secondary", size: "small", path: manage_newsletter_template_path(@template), type: :link %>
+      <% if dates.any? %>
+        <%= render "shared/button", text: "Start an email from it", variant: "primary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->email-editor#saveNow click->modal#open", modal_id: use_id } %>
+      <% else %>
+        <%# A link, so the builder's save is finished before the email is started. %>
+        <%= link_to manage_use_newsletter_template_path(@template), data: { turbo_method: :post, start_email: true } do %>
+          <%= render "shared/button", text: "Start an email from it", variant: "primary", size: "small", type: :button %>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+  <%= render "manage/follower_emails/design", email: @email, template: @template, canvas_path: manage_newsletter_template_canvas_path(@template),
+        choices: { shows: [], courses: @courses, lists: @lists, images: @images, contractors: @contractors } %>
+</div>
+<% if dates.any? %>
+  <%= render "manage/newsletter_templates/use_modal", template: @template, choices: dates, id: use_id %>
+<% end %>

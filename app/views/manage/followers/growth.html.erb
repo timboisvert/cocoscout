@@ -1,0 +1,98 @@
+<% content_for :title, "Metrics" %>
+<%
+  growth = @growth
+  joined = growth.joined
+  series = growth.daily
+  period_words = growth.period_words
+  head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  cell = "px-3 py-3 text-sm tabular-nums text-gray-900"
+%>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: "Metrics" %>
+
+  <%# New followers for a period, in the shape of Ticketing's Sales box: the
+      Period select, the tiles, and the shared line chart. %>
+  <section class="bg-white rounded-lg border border-gray-200 px-6 py-4 mb-5" data-growth>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold text-gray-900">New followers</h2>
+      <div class="flex items-center gap-2">
+        <label for="metrics-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
+        <%= select_tag :period, options_for_select(FinancialSummaryService::PERIOD_LABELS.map { |key, label| [ label, key ] }, growth.period),
+              id: "metrics-period", data: { action: "change->page-frame#choose", page_frame_param: "period" },
+              class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3" data-metric-tiles>
+      <% [ [ "Following you now", growth.total, "Subscribed, and on one of your lists" ],
+           [ "Joined", joined, growth.all_time? ? "Everyone who has ever joined" : "New followers #{period_words}" ],
+           [ "Unsubscribed", growth.unsubscribed, growth.all_time? ? "Left, and haven't come back" : "Left #{period_words}, and haven't come back" ] ].each do |label, value, note| %>
+        <div class="rounded-lg bg-gray-50 px-4 py-3">
+          <div class="text-xs text-gray-500"><%= label %></div>
+          <div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number_with_delimiter(value) %></div>
+          <div class="text-xs text-gray-500 mt-0.5"><%= note %></div>
+        </div>
+      <% end %>
+    </div>
+    <% if joined.zero? %>
+      <div class="mt-4">
+        <%= render "shared/empty_state", icon: "people", compact: true,
+              title: (growth.all_time? ? "Nobody has joined yet" : "Nobody joined #{period_words}"),
+              body: (growth.all_time? ? "New followers show here by the day they joined, once people are on one of your lists." : "Choose a longer period to look further back.") %>
+      </div>
+    <% else %>
+      <%# One day alone is drawn as a single point (line_chart_controller). %>
+      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="new followers" data-line-chart-singular-value="new follower">
+        <canvas data-line-chart-target="canvas"></canvas>
+      </div>
+    <% end %>
+  </section>
+
+  <% if joined.positive? %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-arrived>
+      <%= render "shared/section_heading", title: "How they arrived",
+            intro: "#{growth.all_time? ? 'Everyone who has ever joined' : "New followers #{period_words}"}, each counted once by the first way they arrived." %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th scope="col" class="<%= head %> text-left pl-6">How they arrived</th>
+              <th scope="col" class="<%= head %> text-right pr-6">New followers</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% growth.arrived.each do |label, people| %>
+              <tr>
+                <th scope="row" class="<%= cell %> pl-6 text-left font-medium"><%= label %></th>
+                <td class="<%= cell %> pr-6 text-right"><%= number_with_delimiter(people) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  <% end %>
+
+  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" id="quiet" data-quiet>
+    <%= render "shared/section_heading", title: "Haven't opened in six months", intro: "Sent at least #{FollowerGrowth::QUIET_EMAILS} emails since #{FollowerGrowth::QUIET_AFTER.ago.strftime('%B %-d')}, and opened none" %>
+    <% if @quiet.any? %>
+      <p class="px-6 py-3 text-sm text-gray-700 border-b border-gray-100">
+        <%= pluralize(number_with_delimiter(@quiet_total), "follower") %>. Opens are approximate, so some of them read your emails with pictures switched off. When you write an email, "Leave out" has a box for them, which saves the email credits they would have used.
+      </p>
+      <div class="divide-y divide-gray-100">
+        <% @quiet.each do |follower| %>
+          <%= link_to manage_follower_path(follower), class: "flex items-center gap-3 px-6 py-2.5 text-sm hover:bg-gray-50 transition-colors" do %>
+            <span class="min-w-0 flex-1"><span class="block font-medium text-gray-900 truncate"><%= follower.display_name %></span>
+              <% if follower.name.present? %><span class="block text-xs text-gray-500 truncate"><%= follower.shown_email %></span><% end %></span>
+            <span class="text-xs text-gray-500">Following since <%= follower.created_at.strftime("%b %Y") %></span>
+            <%= chevron_svg %>
+          <% end %>
+        <% end %>
+      </div>
+      <% if @quiet_total > @quiet.size %><p class="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">The first <%= number_with_delimiter(@quiet.size) %>, by name.</p><% end %>
+    <% else %>
+      <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "Nobody has gone quiet",
+            body: "A follower shows here once they have been sent at least #{FollowerGrowth::QUIET_EMAILS} emails in six months and opened none." %></div>
+    <% end %>
+  </section>
+</div>

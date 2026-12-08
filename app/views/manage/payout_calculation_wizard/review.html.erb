@@ -13,6 +13,10 @@
 
   # Plain-English bullets for how the money moves, in the order it happens.
   how_it_works = []
+  splits_products = calc.splits_products?
+  if PayoutRulesBuilder.pool_method?(calc.distribution_method)
+    how_it_works << (splits_products ? "The show's ticket revenue and other revenue, products included, are split." : "Only the show's ticket revenue is split. Products and other revenue stay with the organization.")
+  end
   calc.allocation_steps.each do |step|
     case step["type"]
     when "expenses_first"
@@ -104,6 +108,8 @@
         <div class="px-4 <%= section_classes %>">
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
+              <p class="text-xs font-medium uppercase tracking-wide text-gray-500">What's split</p>
+              <p class="text-sm text-gray-900 mt-0.5 mb-3"><%= splits_products ? "Tickets and products" : "Ticket revenue" %></p>
               <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Before performers are paid</p>
               <% off_the_top = calc.allocation_steps.reject { |s| s["type"] == "remainder" } %>
               <% if off_the_top.empty? %>

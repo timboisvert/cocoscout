@@ -8,9 +8,7 @@
 #
 # Minutes are counted from local midnight. All day is 0..1440; a band that runs
 # past midnight simply goes above 1440 (10pm–2am is 1320..1560), so there's no
-# wrap-around rule for anyone to get wrong. This deliberately differs from
-# scheduling_rules' `time` columns, which can't hold 24:00 or cross midnight as
-# one value. Callers never do clock arithmetic on these: use the *_label
+# wrap-around rule for anyone to get wrong. Callers never do clock arithmetic on these: use the *_label
 # helpers here, and StaffAvailabilityResolver to ask whether a shift is covered.
 #
 # Overlapping entries are the point — "weekday evenings" alongside "not this

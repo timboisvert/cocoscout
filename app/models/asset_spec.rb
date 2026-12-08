@@ -2,10 +2,11 @@
 
 # One of the images or written items an organization expects every
 # production to have (Organization settings → Visual Assets; Tim,
-# 2026-11-19). Three are built in and can't be removed: the Poster and the
+# 2026-11-19). Four are built in and can't be removed: the Poster and the
 # Wide image (the app's own pages are drawn for their shapes, so the shape
-# stays; the name, smallest size, and note can change) and the Show
-# description (it is the production's description). The organization adds
+# stays; the name, smallest size, and note can change), the Show
+# description (it is the production's description), and the Tagline (it is
+# the production's tagline; built in since 2026-12-01). The organization adds
 # the rest: an Eventbrite banner, a lobby TV, an Instagram square, a print
 # poster, a short blurb.
 #
@@ -14,7 +15,8 @@
 # can be shown as inches. AssetCheck holds a file to it.
 class AssetSpec < ApplicationRecord
   KINDS = %w[image text].freeze
-  BUILTINS = %w[poster wide description].freeze
+  BUILTINS = %w[poster wide description tagline].freeze
+  TAGLINE_MAX_LENGTH = 150
   FORMATS = { "jpg" => %w[image/jpeg image/jpg], "png" => %w[image/png], "webp" => %w[image/webp], "pdf" => %w[application/pdf] }.freeze
   FORMAT_LABELS = { "jpg" => "JPG", "png" => "PNG", "webp" => "WebP", "pdf" => "PDF" }.freeze
   # The built-ins' shapes are the app's, and the formats their records take
@@ -25,13 +27,16 @@ class AssetSpec < ApplicationRecord
     "wide" => { name: "Wide image", kind: "image", width: 1280, height: 720, formats: %w[jpg png webp], max_megabytes: 10,
                 used_for: "Ticket pages and shared links" },
     "description" => { name: "Show description", kind: "text", max_length: 2000,
-                       used_for: "The production's description, on its ticket pages and public page" }
+                       used_for: "The production's description, on its ticket pages and public page" },
+    "tagline" => { name: "Tagline", kind: "text", max_length: TAGLINE_MAX_LENGTH,
+                   used_for: "The line under the production's name on your website" }
   }.freeze
   BUILTIN_FORMATS = { "poster" => %w[jpg png], "wide" => %w[jpg png webp] }.freeze
   MAX_MEGABYTES = 100
 
   belongs_to :organization
   has_many :production_assets, dependent: :nullify
+  has_many :show_assets, dependent: :destroy
 
   scope :active, -> { where(archived_at: nil) }
   scope :ordered, -> { order(:position, :id) }
@@ -49,9 +54,11 @@ class AssetSpec < ApplicationRecord
   validates :guidance, length: { maximum: 500 }
   validate :formats_are_known, if: :image?
   validate :builtin_shape_kept, if: -> { builtin.in?(%w[poster wide]) }
+  validates :max_length, numericality: { less_than_or_equal_to: TAGLINE_MAX_LENGTH, message: "can be up to #{TAGLINE_MAX_LENGTH} for the tagline" },
+                         if: -> { builtin == "tagline" }
 
-  # The organization's list, with the three built-ins made the first time
-  # anyone looks (no migration runs app code for them).
+  # The organization's list, with the built-ins made the first time anyone
+  # looks (no migration runs app code for them).
   def self.for(organization)
     ensure_builtins!(organization)
     organization.asset_specs.active.ordered
@@ -62,13 +69,25 @@ class AssetSpec < ApplicationRecord
     missing = BUILTINS - existing
     return if missing.empty?
 
-    BUILTINS.each_with_index do |key, index|
-      next unless missing.include?(key)
-
-      position = key == "description" ? (organization.asset_specs.maximum(:position) || 0) + 1 : index - 2
-      organization.asset_specs.create!(BUILTIN_DEFAULTS.fetch(key).merge(builtin: key, position: position, required: true))
+    missing.each do |key|
+      # The Tagline is optional: adding it must not turn a production that
+      # had everything required into one that doesn't.
+      organization.asset_specs.create!(BUILTIN_DEFAULTS.fetch(key).merge(builtin: key, position: builtin_position(organization, key),
+                                                                          required: key != "tagline"))
     rescue ActiveRecord::RecordNotUnique
       next
+    end
+  end
+
+  # The two pictures lead the list; the Show description goes after what is
+  # there, and the Tagline just before it.
+  def self.builtin_position(organization, key)
+    last = (organization.asset_specs.maximum(:position) || 0) + 1
+    case key
+    when "poster" then -2
+    when "wide" then -1
+    when "tagline" then (organization.asset_specs.find_by(builtin: "description")&.position || last) - 1
+    else last
     end
   end
 
@@ -124,6 +143,13 @@ class AssetSpec < ApplicationRecord
     elsif max_length
       "Up to #{max_length} characters."
     end
+  end
+
+  # What it's for, then the organization's note for whoever makes it: the
+  # line contractors read on the request's page, shown to managers too on a
+  # production's and a show's Visual Assets (Tim, 2026-12-03).
+  def purpose_line
+    [ ("For #{used_for.sub(/\A./, &:downcase)}." if used_for.present?), guidance.presence ].compact.join(" ").presence
   end
 
   def max_bytes = max_megabytes.megabytes

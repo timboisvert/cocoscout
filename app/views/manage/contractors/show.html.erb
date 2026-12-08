@@ -25,7 +25,7 @@
             <dt class="text-sm font-medium text-gray-500">On CocoScout as</dt>
             <dd class="mt-1 text-sm text-gray-900">
               <%= @linked_organizations.map(&:name).to_sentence %>
-              <span class="text-gray-500">· <%= @contractor.name %> has connected a contract with you to <%= @linked_organizations.one? ? "this organization" : "these organizations" %>.</span>
+              <span class="text-gray-500">· <%= possessive(@contractor.name) %> contracts with you are in <%= @linked_organizations.one? ? "this organization" : "these organizations" %>.</span>
             </dd>
           </div>
         <% end %>

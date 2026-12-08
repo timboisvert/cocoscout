@@ -4,7 +4,9 @@
     sales, not what the organization keeps), comps_modal / outside_modal (ids:
     the Comps and Sold elsewhere tiles open them; nil shows plain tiles),
     comps_note (the Comps tile's small line, optional: why it doesn't open,
-    or how many are left to give). %>
+    or how many are left to give), product_buyers (optional: { product name
+    => its sold lines }, so each product row opens to its buyers) and
+    add_product_modal (optional: the Add a product modal's id). %>
 <%
   read_only = local_assigns.fetch(:read_only, false)
   comps_modal = local_assigns[:comps_modal]
@@ -27,7 +29,7 @@
   # keep under Ticket sales here.
   # On a phone they pair up two by two instead: here, elsewhere, then
   # refunds and comps (the order classes; literal, so Tailwind sees them).
-  # [label, value, note, tint, modal it opens, order]
+  # [label, value, note, tint, modal it opens, order, anchor it goes to]
   tiles = [
     [ "Sold here", stats.paid_sold.to_s,
       seats ? "#{stats.sold_anywhere} of #{seats} sold in all" : (stats.sold_anywhere == stats.paid_sold ? "No seat limit" : "#{stats.sold_anywhere} sold in all"), nil, nil, "order-1" ],
@@ -45,7 +47,7 @@
                    elsewhere_cents.positive? ? "bg-violet-50 border-violet-200" : nil, outside_modal, "order-4 lg:order-5" ] : nil),
     [ "Comps", stats.comps.to_s, local_assigns[:comps_note] || (comps_modal ? "Issued free · issue tickets" : "Issued free"), stats.comps.positive? ? "bg-blue-50 border-blue-200" : nil, comps_modal, "order-6" ],
     (started ? [ "Checked in", "#{stats.checked_in} of #{stats.sold}", stats.no_shows.to_i.positive? ? "#{stats.no_shows} didn't come" : "Everyone came", nil, nil, "order-7" ] : nil),
-    (stats.products_sold.positive? ? [ "Products", stats.products_sold.to_s, "#{money.call(stats.product_cents)} before tax", "bg-pink-50 border-pink-200", nil, "order-8" ] : nil)
+    (stats.products_sold.positive? ? [ "Products", stats.products_sold.to_s, "#{money.call(stats.product_cents)} before tax", "bg-pink-50 border-pink-200", nil, "order-8", "#products" ] : nil)
   ].compact
   codes = stats.discount_uses
   # Under Ticket sales here, when tax sits inside some prices: where the
@@ -60,7 +62,7 @@
   <%# Four tiles sit in one row; five or six go three to a row (3+2, 3+3), so
       none of them is squeezed. Literal class names, so Tailwind sees each. %>
   <div class="grid grid-cols-2 <%= tiles.size == 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3' %> gap-3">
-    <% tiles.each do |label, value, note, tint, modal, order| %>
+    <% tiles.each do |label, value, note, tint, modal, order, anchor| %>
       <% inner = capture do %>
         <div class="text-xs text-gray-500"><%= label %></div>
         <div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= value %></div>
@@ -71,6 +73,9 @@
         <%# A tile that opens its modal: the thing to do is right where the number is. %>
         <%= link_to "#", class: "block rounded-lg border px-4 py-3 text-left hover:border-pink-400 transition-colors #{order} #{tint || 'bg-white border-gray-200'}",
               data: { controller: "modal", action: "click->modal#open", modal_id: modal } do %><%= inner %><% end %>
+      <% elsif anchor && local_assigns[:product_buyers] %>
+        <%# The Products tile goes down to the card that says who bought them. %>
+        <%= link_to anchor, class: "block rounded-lg border px-4 py-3 hover:border-pink-400 transition-colors #{order} #{tint || 'bg-white border-gray-200'}" do %><%= inner %><% end %>
       <% else %>
         <div class="rounded-lg border px-4 py-3 <%= order %> <%= tint || 'bg-white border-gray-200' %>"><%= inner %></div>
       <% end %>
@@ -85,12 +90,13 @@
   <%# By ticket type. Each row wears its state (Tim: colors, not badges):
       gray when it's hidden or no longer sold; red when it's sold out, marked
       so or out of seats (sold here, sold elsewhere and comps all count). A
-      type no longer sold shows only while someone holds a ticket on it. %>
+      type no longer sold shows only while someone holds a ticket on it,
+      bought here or on another site. %>
   <%
     # Under a type's Sold, when some sold elsewhere: how many here, then each
     # other site, a line each. Under its Sales, the money, each line saying
     # whose it is ("$450 on HotTix"), for the sites with an amount typed.
-    shown = stats.by_tier.reject { |row| row.tier.archived_at && row.sold.zero? }
+    shown = stats.by_tier.reject { |row| row.tier.archived_at && row.sold_anywhere.zero? }
     breakdown = lambda do |row|
       sites = row.tier.bundle? ? [] : stats.outside_by_site(tier: row.tier)
       sold = []
@@ -242,29 +248,76 @@
     </div>
   </div>
 
-  <% if stats.products_sold.positive? %>
-    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-      <div class="px-5 py-3 border-b border-gray-200"><h2 class="text-sm font-semibold text-gray-900">Products</h2></div>
-      <table class="min-w-full text-sm">
-        <thead class="bg-gray-50 text-xs text-gray-500">
-          <tr>
-            <th class="px-5 py-2 text-left font-medium">Product</th>
-            <th class="px-3 py-2 text-right font-medium">Sold</th>
-            <th class="px-3 py-2 text-right font-medium">Delivered</th>
-            <th class="px-5 py-2 text-right font-medium">Sales</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
+  <%# Products, a row each. Given product_buyers (the manager's page), a row
+      opens to who bought it: each order, how many, delivered or not; and
+      add_product_modal puts an "Add a product" button in the header, for a
+      product paid outside an order, like a bottle bought on Ticket Tailor
+      (Tim, 2026-12-08). %>
+  <% product_buyers = local_assigns[:product_buyers] %>
+  <% add_product_modal = local_assigns[:add_product_modal] %>
+  <% if stats.products_sold.positive? || add_product_modal %>
+    <div id="products" class="bg-white border border-gray-200 rounded-lg overflow-hidden scroll-mt-24">
+      <div class="px-4 sm:px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-gray-900">Products</h2>
+        <% if add_product_modal %>
+          <%= render "shared/button", text: "Add a product", variant: "secondary", size: "small", type: :button, icon: "plus",
+                data: { controller: "modal", action: "click->modal#open", modal_id: add_product_modal } %>
+        <% end %>
+      </div>
+      <% if stats.products_sold.zero? %>
+        <p class="px-5 py-4 text-sm text-gray-500">No products sold for this show yet. When someone buys one on another site, like a bottle with their Ticket Tailor tickets, add it here so it's on the door's To deliver list.</p>
+      <% else %>
+        <% grid = "grid grid-cols-[minmax(0,1fr)_2.5rem_4.5rem_5.5rem] gap-x-3 items-center" %>
+        <div class="<%= grid %> pl-4 sm:pl-5 pr-9 py-2 bg-gray-50 text-xs font-medium text-gray-500">
+          <span>Product</span><span class="text-right">Sold</span><span class="text-right">Delivered</span><span class="text-right">Sales</span>
+        </div>
+        <div class="divide-y divide-gray-100">
           <% stats.by_product.each do |row| %>
-            <tr class="whitespace-nowrap">
-              <td class="px-5 py-2.5 text-gray-900"><%= row.name %></td>
-              <td class="px-3 py-2.5 text-right tabular-nums"><%= row.sold %></td>
-              <td class="px-3 py-2.5 text-right tabular-nums"><%= row.handed_over %></td>
-              <td class="px-3 sm:px-5 py-2.5 text-right tabular-nums"><%= money.call(row.gross_cents) %></td>
-            </tr>
+            <% buyers = product_buyers ? product_buyers.fetch(row.name, []) : nil %>
+            <% summary = capture do %>
+              <span class="min-w-0 break-words text-gray-900"><%= row.name %></span>
+              <span class="text-right tabular-nums"><%= row.sold %></span>
+              <span class="text-right tabular-nums <%= row.handed_over < row.sold ? 'text-gray-900' : 'text-green-700' %>"><%= row.handed_over %></span>
+              <span class="text-right tabular-nums"><%= money.call(row.gross_cents) %></span>
+            <% end %>
+            <% if buyers.nil? %>
+              <div class="<%= grid %> pl-4 sm:pl-5 pr-9 py-2.5 text-sm"><%= summary %></div>
+            <% else %>
+              <details class="group">
+                <summary class="relative <%= grid %> pl-4 sm:pl-5 pr-9 py-2.5 text-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-gray-50 group-open:bg-pink-50">
+                  <%= summary %>
+                  <svg class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </summary>
+                <ul class="bg-gray-50/60 border-t border-gray-100 divide-y divide-gray-100">
+                  <% buyers.each do |item| %>
+                    <% order = item.ticket_order %>
+                    <% how = item.paid_on_words || Ticketing::ListingStats::CHANNELS[order.channel] %>
+                    <li class="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6 sm:pl-8 pr-4 py-2 text-sm">
+                      <div class="min-w-[12rem] flex-1">
+                        <%= link_to order.buyer_name.presence || "No name", manage_ticket_order_path(order.id), class: "font-medium text-gray-900 hover:text-pink-600" %>
+                        <span class="text-xs text-gray-500">· <%= order.code %></span>
+                        <% if how %><span class="ml-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700"><%= how %></span><% end %>
+                      </div>
+                      <span class="tabular-nums text-gray-700"><%= item.quantity %> × <%= ticket_price(item.unit_price_cents) %></span>
+                      <span class="sm:w-40 sm:text-right text-xs <%= item.fulfilled? ? 'text-green-700 font-medium' : 'text-gray-500' %>">
+                        <%= item.fulfilled? ? "Delivered#{item.fulfilled_at ? " #{item.fulfilled_at.strftime('%-l:%M %p')}" : ''}" : "Not delivered yet" %>
+                      </span>
+                      <% if item.paid_outside? %>
+                        <% remove_id = "remove-product-#{item.id}" %>
+                        <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button,
+                              data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
+                        <%= render "shared/confirm_modal", id: remove_id, title: "Remove this product?",
+                              message: "#{item.label} for #{order.buyer_name.presence || 'this order'} comes off the door's To deliver list and out of the show's financials.",
+                              confirm_text: "Remove", url: manage_ticket_listing_product_path(listing, item_id: item.id), method: :delete %>
+                      <% end %>
+                    </li>
+                  <% end %>
+                </ul>
+              </details>
+            <% end %>
           <% end %>
-        </tbody>
-      </table>
+        </div>
+      <% end %>
     </div>
   <% end %>
 

@@ -2,32 +2,66 @@
     (LinkedDates): "Sold by <that organization>", its next dates with how
     they're selling, and the way into the production's ticket sales page
     (LinkedTicketSales). Drawn on the production page and on Ticketing's
-    home. Nothing when the sales aren't shared with this viewer.
-    Locals: production, margin (optional). %>
+    home. Nothing when the sales aren't shared with this viewer. Each date
+    says how its ticket types are selling and its comps, with the way to
+    issue more (Tim, 2026-12-06), and opens its own page.
+    Locals: production, margin (optional), named (optional: true where
+    several productions are listed, so each card leads with its name). %>
 <%
   level = LinkedTicketSales.production_level(Current.user, production)
   seller = LinkedTicketSales.connections_for_production(production).select { |connection| LinkedTicketSales.sharing?(connection) }.first&.organization
 %>
 <% if level && seller %>
   <%
-    listings = LinkedTicketSales.listings_for_production(production).where("shows.date_and_time >= ?", Time.current)
-                                .includes(:show).order("shows.date_and_time").limit(4).to_a
+    coming = LinkedTicketSales.listings_for_production(production).where("shows.date_and_time >= ?", Time.current)
+    listings = coming.includes(:show).order("shows.date_and_time").limit(4).to_a
+    more = coming.count - listings.size
     stats = listings.any? ? Ticketing::ListingStats.for(listings) : {}
     zone = Time.find_zone(seller.time_zone.presence) || Time.zone
   %>
   <section class="bg-white border border-pink-200 rounded-lg overflow-hidden <%= local_assigns.fetch(:margin, 'mb-6') %>" data-sold-elsewhere="<%= production.id %>">
-    <%= render "shared/section_heading", padding: "px-4 py-3", title: "Sold by #{seller.name}",
+    <%= render "shared/section_heading", padding: "px-4 py-3", title: (local_assigns[:named] ? "#{production.name}, sold by #{seller.name}" : "Sold by #{seller.name}"),
           intro: "#{seller.name} sells the tickets for #{possessive(production.name)} dates there, under your contract. Prices, orders, refunds, and the door are theirs." do %>
       <%= render "shared/button", text: "See ticket sales", variant: "secondary", size: "small", path: manage_production_sales_path(production) %>
     <% end %>
     <% if listings.any? %>
       <ul class="divide-y divide-gray-100">
         <% listings.each do |listing| %>
-          <% row = stats[listing.id] %>
-          <% at = listing.show.date_and_time.in_time_zone(zone) %>
-          <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-            <span class="text-gray-900"><%= at.strftime("%a %b %-d, %-l:%M %p") %></span>
-            <span class="text-gray-700 tabular-nums"><%= row.sold_words %></span>
+          <%
+            row = stats[listing.id]
+            at = listing.show.date_and_time.in_time_zone(zone)
+            # Ticket type by ticket type, once there is more than one.
+            tiers = row.by_tier.reject { |tier| tier.tier.bundle? || (tier.tier.archived_at && tier.sold.zero?) }
+            tier_words = tiers.many? ? tiers.map { |tier| "#{tier.tier.name} #{tier.sold}" }.join(" · ") : nil
+            # Comps, for someone who sees the full numbers: how many are out,
+            # and how many more this person can issue.
+            allowance = level == :full ? TicketSalesAccess.comp_allowance(Current.user, listing) : nil
+            comps = level == :full ? row.comps : nil
+            comp_words = if comps.nil? then nil
+            elsif allowance.nil? then (comps.positive? ? "#{pluralize(comps, 'comp')} issued" : nil)
+            elsif allowance[:left].nil? then "#{pluralize(comps, 'comp')} issued"
+            else "#{pluralize(comps, 'comp')} issued · #{allowance[:left].positive? ? "#{allowance[:left]} left for you to issue" : 'none left for you to issue'}"
+            end
+          %>
+          <li>
+            <%= link_to manage_production_sale_path(production, listing), class: "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-sm hover:bg-gray-50", data: { sold_elsewhere_date: listing.id } do %>
+              <span class="min-w-0">
+                <span class="block text-gray-900"><%= at.strftime("%a %b %-d, %-l:%M %p") %></span>
+                <% if tier_words || comp_words %>
+                  <span class="block text-xs text-gray-500"><%= [ tier_words, comp_words ].compact.join(" · ") %></span>
+                <% end %>
+              </span>
+              <span class="flex items-center gap-2 flex-shrink-0">
+                <span class="text-gray-700 tabular-nums"><%= row.sold_words %></span>
+                <% if allowance && (allowance[:left].nil? || allowance[:left].positive?) %><span class="text-xs font-medium text-pink-600">Issue comps</span><% end %>
+                <%= icon("chevron-right", class: "w-4 h-4 text-gray-400") %>
+              </span>
+            <% end %>
+          </li>
+        <% end %>
+        <% if more.positive? %>
+          <li class="px-4 py-2.5 text-sm">
+            <%= link_to "And #{pluralize(more, 'more date')}", manage_production_sales_path(production), class: "font-medium text-pink-600 hover:text-pink-700" %>
           </li>
         <% end %>
       </ul>

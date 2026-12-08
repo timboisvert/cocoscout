@@ -1,0 +1,86 @@
+<%#
+  Segments, a place of their own (the Newsletters redesign, page 10): every
+  segment with who is in it as a sentence, how many people, the change over
+  the last 30 days once the daily record has something to say, and when it
+  was last written to. A row opens the segment's own page. Starters are
+  ordinary segments with a badge; any that were removed can be put back.
+%>
+<% content_for :title, "Segments" %>
+<%
+  with_change = @changes.any?
+  columns = with_change ? "md:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_5.5rem_8.5rem_9.5rem]" : "md:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_5.5rem_9.5rem]"
+  path_for = ->(show) { manage_segments_path({ show: (show unless show == "all"), q: @query.presence }.compact) }
+%>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Segments",
+        links: [ { text: "New segment", path: manage_new_segment_path } ] %>
+  <%= render "manage/mailing_lists/sections", active: "segments" %>
+
+  <%= form_with url: manage_segments_path, method: :get, class: "mb-3", data: { turbo_action: "replace" } do %>
+    <% unless @shown == "all" %><%= hidden_field_tag :show, @shown %><% end %>
+    <%= render "shared/filters/filter_bar", bare: true, show_toggle: false, filter_groups: [
+          { label: "Find", partial: "shared/filters/search_input", locals: { placeholder: "Find a segment", value: @query } },
+          { separator: true },
+          { label: "Show", filters: [
+            { text: "All #{@totals['all']}", path: path_for.("all"), active: @shown == "all" },
+            { text: "Yours #{@totals['yours']}", path: path_for.("yours"), active: @shown == "yours" },
+            { text: "Starters #{@totals['starters']}", path: path_for.("starters"), active: @shown == "starters" }
+          ] }
+        ] %>
+  <% end %>
+
+  <% if @segments.any? %>
+    <div class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-segments-list>
+      <div class="hidden md:grid <%= columns %> gap-4 px-5 py-3 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+        <div>Segment</div>
+        <div>Who is in it</div>
+        <div class="text-right">People</div>
+        <% if with_change %><div class="text-right">Last 30 days</div><% end %>
+        <div>Last written to</div>
+      </div>
+      <div class="divide-y divide-gray-100">
+        <% @segments.each do |segment| %>
+          <% change = @changes[segment.id] %>
+          <%= link_to manage_segment_path(segment), class: "block md:grid #{columns} md:items-center gap-4 px-5 py-3.5 hover:bg-gray-50 transition-colors", data: { segment_row: segment.id } do %>
+            <div class="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="font-semibold text-gray-900" data-segment-name><%= segment.name %></span>
+              <% if segment.starter? %><%= render "shared/badge", text: "Starter", color: "gray" %><% end %>
+            </div>
+            <div class="min-w-0 text-sm text-gray-600 mt-1 md:mt-0"><%= @sentences[segment.id] %></div>
+            <div class="mt-2 md:mt-0 text-sm md:text-right">
+              <span class="font-semibold tabular-nums text-gray-900" data-segment-people><%= number_with_delimiter(@counts[segment.id]) %></span>
+              <span class="md:hidden text-gray-500"><%= @counts[segment.id] == 1 ? "person" : "people" %></span>
+            </div>
+            <% if with_change %>
+              <div class="text-sm md:text-right">
+                <% if change %>
+                  <span class="font-semibold tabular-nums text-gray-900"><%= change.words %></span>
+                  <span class="md:block text-xs text-gray-500"><%= change.whole_window ? "in the last 30 days" : "since #{change.since.strftime('%B %-d')}" %></span>
+                <% end %>
+              </div>
+            <% end %>
+            <div class="text-sm text-gray-600">
+              <% written = @last_written[segment.id] %>
+              <span class="md:hidden text-gray-500">Last written to: </span><%= written ? written.in_time_zone(Current.organization.time_zone).strftime(written.year == Date.current.year ? "%B %-d" : "%B %-d, %Y") : "Never" %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  <% else %>
+    <%= render "shared/empty_state", icon: "search", title: "No segments match",
+          body: @query.present? ? "No segment has “#{@query}” in its name." : "A segment is a saved description of people, and it keeps itself current.",
+          actions: [ { text: "New segment", path: manage_new_segment_path } ] %>
+  <% end %>
+
+  <% if @missing_starters.any? %>
+    <% names = @missing_starters.map { |key| SegmentStarters::ALL.fetch(key).first } %>
+    <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-gray-600" data-missing-starters>
+      <span><%= names.one? ? "The starter #{names.first} was removed." : "The starters #{names.to_sentence} were removed." %></span>
+      <%= form_with url: manage_segments_starters_path, method: :post, class: "inline" do %>
+        <%= render "shared/button", text: "Put the starters back", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

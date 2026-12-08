@@ -23,6 +23,9 @@ module My
       @person_1099s = TaxForm1099.where(person_id: person_ids)
                                   .where(status: %w[delivered filed corrected])
                                   .includes(:organization).order(tax_year: :desc, created_at: :desc)
+      # Everyone else that pays them personally (performers, contractors,
+      # instructors): what each has paid this year and their W-9 there.
+      @tax_years = MyTaxYears.for(Current.user, exclude_ids: @tax_memberships.map(&:organization_id))
     end
 
     # A receipt for one payment — everything it covered. Every lookup is scoped
@@ -34,7 +37,7 @@ module My
                                .includes(payout_batch: :organization).find(params[:id])
         @contributions = @item.payout_contributions.includes(:source).order(:created_at).to_a
       when "show"
-        @line_item = ShowPayoutLineItem.where(payee: @person, manually_paid: true)
+        @line_item = ShowPayoutLineItem.where(payee: @person, manually_paid: true).not_removed
                                        .includes(show_payout: { show: :production }).find(params[:id])
       when "offset"
         @share = offset_shares.find(params[:id])

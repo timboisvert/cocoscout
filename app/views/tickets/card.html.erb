@@ -1,0 +1,25 @@
+<% content_for :title, "#{@production.name} tickets" %>
+<%# The ticket card on the organization's own page (embed.js
+    data-view="card", plan: ~/.claude/plans/cocoscout-api.md): the show, its
+    dates as the rail (one date is a tile; Tim, 2026-11-28), and the chosen
+    date's tickets. Choosing a date stays in the card. Continue opens
+    CocoScout's checkout over that page; with data-checkout="page" it opens
+    in a new tab instead. %>
+<% show = @listing.show %>
+<% title = @listing.own_title || @production.production_ticketing&.title.presence || @production.name %>
+<%
+  date_link = lambda do |listing|
+    tickets_embed_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: listing.slug, view: "card",
+                             checkout: params[:checkout].presence, code: @code, **embed_color_params)
+  end
+%>
+<div class="space-y-2.5">
+  <div class="px-1">
+    <div class="coustard-regular text-lg leading-tight text-gray-900 page-heading"><%= title %></div>
+    <div class="text-xs text-gray-500 page-faint"><%= show.is_online ? "Online" : [ show.location&.name, show.location_space&.name ].compact_blank.uniq.join(" · ") %></div>
+  </div>
+  <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing), date_link: date_link, card: true %>
+  <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
+        profile: @ticketing_profile, card: true, checkout_page: params[:checkout] == "page",
+        code_url: tickets_embed_event_path(org: @ticketing_profile.slug, event: @listing.slug, view: "card", card: nil, **embed_color_params) %>
+</div>

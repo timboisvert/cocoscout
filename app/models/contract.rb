@@ -3,6 +3,7 @@
 class Contract < ApplicationRecord
   # Each date's own terms: Review the dates (see the concern).
   include ContractDateTerms
+  include ContractPaymentPlan
   include ContractRevenueGuarantee
 
   # An amendment tried to remove a night people hold tickets for.
@@ -20,6 +21,10 @@ class Contract < ApplicationRecord
   # A contract that has just gone live is offered to its contractor to
   # connect, when they run an organization of their own (ContractConnections.offer!).
   after_commit :offer_to_connect, if: -> { saved_change_to_status? && status_active? }
+  after_commit :place_with_contractor, if: -> { saved_change_to_signing_state? && signing_out_for_signature? }
+  # A live contract sold on CocoScout offers its contractor's mailing list at
+  # checkout: the list is made here if there isn't one (ContractMailingLists).
+  after_commit :offer_mailing_list, if: -> { status_active? && (saved_change_to_status? || saved_change_to_offers_mailing_list? || saved_change_to_draft_data?) }
   has_many :ticket_listings, dependent: :nullify
   # A contract is FOR one production (the real-world show). A production can be the
   # subject of many contracts over time — see Production#contracts.
@@ -86,6 +91,12 @@ class Contract < ApplicationRecord
   # {{license_schedule}} → the dates/stage/rent grid; {{services}} → the service
   # line items. When a template uses either, the appended block is suppressed so
   # nothing is duplicated — see #render_document_for.
+  # A "weekly" settlement period runs Monday to Sunday, due the Monday after.
+  # The app's week starts on Sunday (config.beginning_of_week, 2026-11-24),
+  # but payments on existing contracts are dated by these weeks, so they
+  # keep their own start; contract_payments_controller.js computes the same.
+  SETTLEMENT_WEEK_STARTS_ON = :monday
+
   LICENSE_SCHEDULE_TOKEN = "{{license_schedule}}"
   SERVICES_TOKEN = "{{services}}"
   APPENDIXES_TOKEN = "{{appendixes}}"
@@ -201,7 +212,9 @@ class Contract < ApplicationRecord
         # payment to the show being deleted, violating the FK we just cleared.
         Show.without_contract_payment_sync { contract_shows.destroy_all }
       else
-        contract_shows.update_all(canceled: true)
+        # One at a time, so each date's own callbacks run (sign-ups close,
+        # Google Calendar, linked copies, ShowChanges).
+        contract_shows.where(canceled: false).find_each { |show| show.update!(canceled: true) }
       end
 
       update!(
@@ -297,7 +310,10 @@ class Contract < ApplicationRecord
     transaction do
       # Cut (or refresh) the version this signature is against, and sign THAT
       # text — the two must be byte-identical, so never render twice.
-      version = current_version&.refreshable? ? refresh_version!(current_version) : cut_version!(requires_signature: true, created_by: signed_by)
+      # An amendment waiting on signature keeps its own version, signed
+      # before or not: a new one would leave the staged changes behind.
+      reuse = current_version&.refreshable? || amendment_pending?
+      version = reuse ? refresh_version!(current_version) : cut_version!(requires_signature: true, created_by: signed_by)
       snapshot = version.content_snapshot
       # Scoped to this version. Unscoped, re-signing v2 would delete v1's
       # historical signature — the whole point of keeping versions.
@@ -481,10 +497,15 @@ class Contract < ApplicationRecord
   # dropped, nights added) edits those and never the draft, so a document
   # built from the draft would send the original dates out for re-signature.
   # Shaped like draft bookings so the license grid reads either the same way.
+  # The kind of event the contract's nights are unless one names its own.
+  def default_event_type
+    (draft_data["production"] || {})["event_type"].presence || "show"
+  end
+
   def document_bookings
     return draft_bookings if status_draft?
 
-    event_type = (draft_data["production"] || {})["event_type"].presence || "show"
+    event_type = default_event_type
     # Fresh queries, not the cached associations: an amendment being previewed
     # has just rewritten these rows inside a savepoint.
     SpaceRental.where(contract_id: id).order(:starts_at).map do |rental|
@@ -615,7 +636,8 @@ class Contract < ApplicationRecord
       next unless amount.positive?
 
       direction = row["direction"] == "outgoing" ? "outgoing" : "incoming"
-      settlement = direction == "incoming" && row["settlement"] == "payout_deduction" ? "payout_deduction" : "direct"
+      # "prepaid": paid ahead in the deal's payments (ContractPaymentPlan).
+      settlement = direction == "incoming" && row["settlement"].in?(%w[payout_deduction prepaid]) ? row["settlement"] : "direct"
       { "event_type" => type, "unit" => (EVENT_RATE_UNITS.include?(row["unit"]) ? row["unit"] : "per_event"),
         "amount" => amount, "direction" => direction, "settlement" => settlement }
     end.uniq { |r| r["event_type"] }
@@ -636,9 +658,14 @@ class Contract < ApplicationRecord
   # Each rate as a per-event service line over this contract's live shows of
   # that type (so activation and amendments bill from what's actually booked):
   # "Rehearsal — Oct 16, 2026", folded or deducted like any service.
-  def event_rate_service_lines
+  #
+  # A rate paid ahead in the deal's payments (ContractPaymentPlan) bills no
+  # charge of its own; prepaid: true gives those lines instead, for the plan
+  # to add up.
+  def event_rate_service_lines(prepaid: false)
     draft_event_rates.filter_map do |rate|
       next unless rate["amount"].to_f.positive?
+      next unless rate_prepaid?(rate) == prepaid
 
       shows = contract_shows.where(event_type: rate["event_type"], canceled: false).order(:date_and_time).to_a
       next if shows.empty?
@@ -863,8 +890,9 @@ class Contract < ApplicationRecord
     return nil unless settlement == "direct"
 
     candidates = contract_payments.status_pending.by_due_date.to_a.select do |p|
+      # Never a payment of the plan: each is a set share of the dates' fees.
       p.direction == direction && p.settlement_method == "direct" && !p.amount_tbd? &&
-        !p.auto_shortfall? && !p.in_payout_run? && !service_charge?(p)
+        !p.auto_shortfall? && !p.in_payout_run? && !service_charge?(p) && !p.plan_part?
     end
     return candidates.last if date.nil?
 
@@ -920,7 +948,10 @@ class Contract < ApplicationRecord
   # concerned, however the deal has re-worded or re-priced them. Slots that
   # already carry settled money are closed — nothing is ever created for them.
   def reconcile_amended_payments!(staged_payments)
-    staged = Array(staged_payments).filter_map { |row| staged_payment_attributes(row) }
+    # The plan's payments (ContractPaymentPlan) are kept true by
+    # settle_payment_plan!, from the dates themselves: never staged, never
+    # this reconcile's to re-price or drop.
+    staged = Array(staged_payments).reject { |row| row["plan_part"] }.filter_map { |row| staged_payment_attributes(row) }
     # Judge "settled" from the database: a stale load would see a charge a
     # payout run just paid as still pending, and destroy it below.
     contract_payments.reset
@@ -928,7 +959,7 @@ class Contract < ApplicationRecord
     # by the Financials editor — so to this reconcile they all look like rows
     # the deal no longer produces. Leave them out entirely, or an amendment
     # that adds a service destroys its own charges moments after billing them.
-    existing = contract_payments.to_a.reject { |p| service_charge?(p) }
+    existing = contract_payments.to_a.reject { |p| service_charge?(p) || p.plan_part? }
 
     settled_slots = existing.select { |p| p.status_paid? || p.in_payout_run? }
                             .map { |p| payment_slot(p) }.to_set
@@ -1034,20 +1065,38 @@ class Contract < ApplicationRecord
     # for now (a shortfall), and is still the week's one settlement: its
     # booth tech rides it, never a row to collect on its own (Tim, 2026-11-13).
     open_settlements = (open_settlements + rest.select { |p| shortfall_in_progress?(p) }).sort_by(&:due_date)
+    # The run each settlement went out on: a paid one by its contribution, a
+    # wash (settled by offset, so it left the run) by the run its reference
+    # names, "offset against services (run #29)".
     run_hosts = settlements.each_with_object({}) do |s, h|
-      batch_id = s.payout_contribution&.payout_batch_id
+      batch_id = s.payout_contribution&.payout_batch_id ||
+                 (s.payment_method == "offset" && s.reference_number.to_s[/\(run #(\d+)\)/, 1]&.to_i)
       h[batch_id] ||= s if batch_id
     end
+    by_id = settlements.index_by(&:id)
 
     attached = Hash.new { |h, k| h[k] = [] }
+    # Shares settled together with a host by one offset (before runs had
+    # numbers, a wash named its shares: "offset against shares #459, #460,
+    # #461"). The charges ride the last of them; the others are listed with it.
+    co_shares = Hash.new { |h, k| h[k] = [] }
     orphans = []
     deductible.each do |charge|
       host =
         if charge.status_paid?
           # It belongs to the settlement it rode out on: the run its reference
-          # names, else (a wash, whose share left the run) by date.
+          # names, or the shares it names, else by date. Never simply the
+          # first share after it: that piled every charge of a run onto one
+          # $14 share, "We paid them −$202.00" (contract 92, 2026-11-22).
           batch_id = charge.reference_number.to_s[/\A(?:payout|offset)_run_(\d+)\z/, 1]&.to_i
-          run_hosts[batch_id] || settlements.detect { |s| s.due_date >= charge.due_date } || settlements.last
+          named = charge.reference_number.to_s[/\Aoffset against shares (#\d+(?:, #\d+)*)\z/, 1]
+                        .to_s.scan(/\d+/).filter_map { |id| by_id[id.to_i] }.sort_by(&:due_date)
+          if named.any?
+            co_shares[named.last.id] |= named[0...-1]
+            named.last
+          else
+            run_hosts[batch_id] || settlements.detect { |s| s.due_date >= charge.due_date } || settlements.last
+          end
         else
           # Still owed: it nets against the first open settlement due on or
           # after it (the same cutoff the run applies). None ahead means it
@@ -1059,7 +1108,8 @@ class Contract < ApplicationRecord
 
     (rest + orphans).sort_by(&:due_date).map do |payment|
       charges = attached[payment.id].sort_by(&:due_date)
-      { payment: payment, deductions: charges, deduction_total: charges.sum { |c| c.amount.to_f } }
+      { payment: payment, deductions: charges, deduction_total: charges.sum { |c| c.amount.to_f },
+        co_shares: co_shares.fetch(payment.id, []) }
     end
   end
 
@@ -1131,9 +1181,19 @@ class Contract < ApplicationRecord
 
   # Re-render a version that hasn't been signed or sent yet, rather than cutting
   # another one — repeated edits before sending shouldn't inflate the number.
+  #
+  # A version holding a staged amendment is rendered with the amendment in
+  # it. Rendered from the live contract, the document lost every change the
+  # amendment made (its new dates, its new deal), and that is what both
+  # parties then signed (Tim, 2026-11-30).
   def refresh_version!(version)
-    version.update!(content_snapshot: render_signable_document.to_s,
-                    deal_snapshot: version_deal_snapshot,
+    document, snapshot = if version.staged_amendment.present?
+      preview_amendment(version.staged_amendment, force_overlap: version.force_overlap?)
+    else
+      [ render_signable_document.to_s, version_deal_snapshot ]
+    end
+    version.update!(content_snapshot: document,
+                    deal_snapshot: snapshot,
                     contract_template: contract_template,
                     template_version: contract_template&.version)
     version
@@ -1167,6 +1227,7 @@ class Contract < ApplicationRecord
     update_draft_step(:payment_structure, amend["payment_structure"]) if amend.key?("payment_structure")
     update_draft_step(:payment_config, amend["payment_config"]) if amend.key?("payment_config")
     update_draft_step(:ticketing, amend["ticketing"]) if amend.key?("ticketing")
+    update!(offers_mailing_list: amend["offers_mailing_list"]) if amend.key?("offers_mailing_list")
     if amend.key?("services")
       # The shifts the manager agreed come off with the services they were
       # for (ContractServiceStaffImpact), read before the services change.
@@ -1222,7 +1283,6 @@ class Contract < ApplicationRecord
 
     # The contract's own event type is the fallback; a booking added by this
     # amendment can name its own (a rehearsal alongside the shows).
-    default_event_type = (draft_data["production"] || {})["event_type"].presence || "show"
     new_bookings.each { |booking| create_amended_booking!(booking, default_event_type, force_overlap) }
     # The nights this amendment added take their terms too.
     if amend.key?("date_terms")
@@ -1240,6 +1300,8 @@ class Contract < ApplicationRecord
     if previous_rated_types.any? || separately_rated_event_types.any?
       reconcile_event_rate_payments!(previous_rated_types)
     end
+    # A deal paid in a few payments splits what the dates now come to.
+    settle_payment_plan!
 
     # The term is exactly what's booked now — dropping the last night of a run
     # shortens it, not just adding one lengthens it.
@@ -1260,12 +1322,12 @@ class Contract < ApplicationRecord
   # inside a savepoint and rolled back, so the document we send for signature
   # describes the proposed deal while the live records still describe the
   # current one.
-  def preview_amendment(amend = amend_data, force_overlap: false)
+  def preview_amendment(amend = amend_data, force_overlap: false, template: contract_template)
     document = nil
     snapshot = nil
     transaction(requires_new: true) do
       apply_amendment!(amend, force_overlap: force_overlap)
-      document = render_signable_document.to_s
+      document = render_document_for(template).to_s
       snapshot = version_deal_snapshot
       raise ActiveRecord::Rollback
     end
@@ -1278,6 +1340,16 @@ class Contract < ApplicationRecord
   def amendment_pending?
     v = current_version
     v.present? && v.requires_signature? && v.executed_at.nil? && v.staged_amendment.present?
+  end
+
+  # The document the Prepare and Sign steps show: with an amendment waiting
+  # on signature, the contract as the amendment leaves it; otherwise the
+  # contract as it stands.
+  def document_to_sign(template: contract_template)
+    return render_document_for(template) unless amendment_pending?
+
+    version = current_version
+    preview_amendment(version.staged_amendment, force_overlap: version.force_overlap?, template: template).first.html_safe
   end
 
   # Throws away an amendment staged for signature (Tim, 2026-10-18: Cancel
@@ -1646,18 +1718,6 @@ class Contract < ApplicationRecord
     contract_payments.where(direction: "incoming", status: "paid").sum(:amount)
   end
 
-  # The part of total_incoming they actually paid us: on a pay link, or
-  # recorded by hand. The rest was settled without money arriving, by coming
-  # out of their share on a payout run; the contract page says which is which
-  # (Tim, 2026-11-08: a deducted Booth Tech charge isn't a payment received).
-  def total_payments_arrived
-    contract_payments.direction_incoming.status_paid.money_arrived.sum(:amount)
-  end
-
-  def total_deducted_from_payouts
-    total_incoming - total_payments_arrived
-  end
-
   def total_outgoing
     contract_payments.where(direction: "outgoing").where.not(status: "cancelled").sum(:amount)
   end
@@ -1879,7 +1939,7 @@ class Contract < ApplicationRecord
     # Grouping an already date-sorted list keeps the groups in date order too.
     case settlement_cadence
     when "weekly"
-      shows.group_by { |s| s.date_and_time.to_date.beginning_of_week }.values
+      shows.group_by { |s| s.date_and_time.to_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON) }.values
     when "monthly"
       shows.group_by { |s| s.date_and_time.to_date.beginning_of_month }.values
     else # per_event, next_day, same_day — every show settles on its own
@@ -1929,7 +1989,7 @@ class Contract < ApplicationRecord
     label =
       case settlement_cadence
       when "once" then nil
-      when "weekly" then "week of #{payment.due_date.beginning_of_week.strftime('%b %-d')}"
+      when "weekly" then "week of #{payment.due_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON).strftime('%b %-d')}"
       when "monthly" then payment.due_date.strftime("%B %Y")
       else
         night = Array(shows).filter_map(&:date_and_time).min || covered.filter_map(&:date_and_time).min || payment.due_date
@@ -1954,7 +2014,7 @@ class Contract < ApplicationRecord
 
     case settlement_cadence
     when "once" then money_shows
-    when "weekly" then money_shows.select { |s| s.date_and_time.to_date.beginning_of_week == payment.due_date.beginning_of_week }
+    when "weekly" then money_shows.select { |s| s.date_and_time.to_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON) == payment.due_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON) }
     when "monthly" then money_shows.select { |s| s.date_and_time.to_date.beginning_of_month == payment.due_date.beginning_of_month }
     else money_shows.select { |s| s.date_and_time.to_date == payment.due_date }
     end
@@ -2060,8 +2120,8 @@ class Contract < ApplicationRecord
           candidate if candidate && (candidate.show_id.nil? || candidate.show_id == show.id)
         end
     when "weekly"
-      show_week_start = show.date_and_time.to_date.beginning_of_week
-      revenue_payments.find { |p| p.due_date.beginning_of_week == show_week_start }
+      show_week_start = show.date_and_time.to_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON)
+      revenue_payments.find { |p| p.due_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON) == show_week_start }
     else # monthly
       show_month = show.date_and_time.to_date.beginning_of_month
       revenue_payments.find { |p| p.due_date.beginning_of_month == show_month }
@@ -2121,8 +2181,8 @@ class Contract < ApplicationRecord
         []
       end
     when "weekly"
-      week_start = payment.due_date.beginning_of_week
-      all_shows.select { |s| s.date_and_time.to_date.beginning_of_week == week_start }
+      week_start = payment.due_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON)
+      all_shows.select { |s| s.date_and_time.to_date.beginning_of_week(SETTLEMENT_WEEK_STARTS_ON) == week_start }
     else # monthly
       month_start = payment.due_date.beginning_of_month
       all_shows.select { |s| s.date_and_time.to_date.beginning_of_month == month_start }
@@ -2306,10 +2366,49 @@ class Contract < ApplicationRecord
   COCOSCOUT_TICKETING_MODES = %w[on_sale setup_only none].freeze
 
   def cocoscout_ticketing_mode
-    mode = draft_ticketing["cocoscout"].to_s
-    return mode if COCOSCOUT_TICKETING_MODES.include?(mode)
+    ContractTicketsAnswer.mode_of(draft_ticketing)
+  end
 
-    ActiveModel::Type::Boolean.new.cast(draft_ticketing["list_on_cocoscout"]) ? "setup_only" : "none"
+  # The Tickets step's one answer, "Where do people get tickets for these
+  # nights?", read out of what the contract stores (ContractTicketsAnswer):
+  # on CocoScout, sold somewhere else by us, sold by the contractor, or no
+  # tickets. Not answered on a brand-new draft.
+  def tickets_answer
+    ContractTicketsAnswer.read(who: tickets_seller, answered: tickets_answered?, ticketing: draft_ticketing,
+                               contractor_url: draft_payment_config["contractor_tickets_url"], organization: organization)
+  end
+
+  # A contract that has taken effect has an answer, whatever it stored. A
+  # draft has one once the step was saved; a draft from before the step
+  # (we sell, and where was never said) has to pass through it.
+  def tickets_answered?
+    return true unless status_draft?
+    return false unless draft_payment_config.key?("who_sells_tickets")
+
+    tickets_seller != "org" || draft_ticketing.key?("cocoscout") || draft_ticketing.key?("list_on_cocoscout")
+  end
+
+  # Who sells, as the Tickets step stored it: an explicit "no tickets" (the
+  # key present and empty) stays no tickets. who_sells_tickets fills an
+  # empty answer from the deal, for contracts from before the question
+  # existed; those have no key at all, and still read through it.
+  def tickets_seller
+    config = draft_payment_config
+    config.key?("who_sells_tickets") ? config["who_sells_tickets"].presence : who_sells_tickets
+  end
+
+  # Why the deal no longer fits the Tickets answer, or nil when it does. A
+  # split needs tickets, tickets minus our fee needs us selling them, and a
+  # deal saved before the seller changed has its payments facing the wrong
+  # way until Financials is saved again ("deal_needs_review").
+  def deal_tickets_problem(config: draft_payment_config, structure: draft_payment_structure, who: tickets_seller)
+    if structure == "revenue_share" && who.blank?
+      "A revenue share needs tickets, and this contract has none. Choose how the money works again."
+    elsif structure == "flat_fee" && config["flat_fee_direction"] == "ticket_revenue_minus_fee" && who != "org"
+      "Tickets minus our fee only works when we sell the tickets. Choose how the money works again."
+    elsif config["deal_needs_review"]
+      "The Tickets answer changed after the deal was saved. Save Financials again so its payments follow."
+    end
   end
 
   # Where tickets are sold when they aren't on CocoScout: the step's link when
@@ -2355,7 +2454,10 @@ class Contract < ApplicationRecord
   # pay them their share (outgoing); they sell, so they pay us ours (incoming).
   # Ticket-revenue-minus-fee is always us selling and handing back the remainder.
   # A flat fee is independent of ticketing — a rental where we still sell the
-  # tickets is money coming IN — so it uses its own stated direction.
+  # tickets is money coming IN — so it uses its own stated direction. So does
+  # a per-event fee, which has its own answer: it used to take the flat
+  # fee's, which the form sends with every deal, so "We pay them" per event
+  # made payments they owed us (found 2026-12-03).
   def settlement_direction
     case settlement_basis
     when "revenue_share"
@@ -2363,6 +2465,8 @@ class Contract < ApplicationRecord
     when "revenue_minus_fee"
       "outgoing"
     else
+      return per_event_direction if per_event_deal?
+
       dir = draft_payment_config["flat_fee_direction"]
       dir.in?(%w[incoming outgoing]) ? dir : "incoming"
     end
@@ -2407,35 +2511,6 @@ class Contract < ApplicationRecord
     offline_payment_methods.any?
   end
 
-  # A plain-English summary of the deal for the review step — every term that
-  # was set on Financials, so nobody has to click back to check. Returns an
-  # array of { label:, value: } with money pre-formatted.
-  # The deal in one line, from the CONTRACTOR's side — for their My Contracts
-  # card, so a contract says what it is without opening the full summary.
-  # deal_summary above speaks as the org ("we keep 20%"); this speaks to them.
-  def talent_deal_line
-    cfg = draft_payment_config
-    case draft_payment_structure
-    when "flat_fee"
-      if cfg["flat_fee_direction"] == "ticket_revenue_minus_fee"
-        fee = deal_money(cfg["flat_fee_amount"])
-        fee = "#{fee} per show" if flat_fee_basis == "per_show"
-        "You keep the ticket revenue, less a #{fee} fee"
-      else
-        direction = cfg["flat_fee_direction"] == "outgoing" ? "they pay you" : "you pay them"
-        "Flat fee of #{deal_money(cfg['flat_fee_amount'])} — #{direction}"
-      end
-    when "per_event"
-      direction = cfg["per_event_direction"] == "outgoing" ? "they pay you" : "you pay them"
-      timing = cfg["per_event_timing"] == "upfront" ? "paid upfront" : "paid event by event"
-      "#{deal_money(cfg['per_event_amount'])} per event — #{direction}, #{timing}"
-    when "revenue_share"
-      our = cfg["revenue_our_share"].presence || 50
-      their = cfg["revenue_their_share"].presence || (100 - our.to_i)
-      "Revenue share — you keep #{their}%, they keep #{our}%"
-    end
-  end
-
   # What this contract books, in one line for the contractor's card:
   # "The Parlor at Stars & Garters · 7 bookings". Entire-venue rentals name
   # the venue whole. Nil when the contract books no space.
@@ -2455,6 +2530,9 @@ class Contract < ApplicationRecord
   end
   private :pluralize_bookings
 
+  # A plain-English summary of the deal for the review step — every term that
+  # was set on Financials, so nobody has to click back to check. Returns an
+  # array of { label:, value: } with money pre-formatted.
   def deal_summary
     cfg = draft_payment_config
     lines = []
@@ -2525,11 +2603,28 @@ class Contract < ApplicationRecord
     GoogleCalendarFullSyncJob.perform_later(organization_id) if GoogleCalendarSync.on_for?(organization_id)
   end
 
-  # An offer that can't be made never undoes the contract going live.
+  # The contract lands in the contractor's own organization, made for them
+  # when they run none (ContractLanding); someone who runs one is offered
+  # theirs to choose. Neither ever undoes the contract going live.
+  # Sent for the contractor's signature: it gets its place in the
+  # organization made for them, to be read and signed there
+  # (ContractLanding.place!). Never undoes the sending.
+  def place_with_contractor
+    ContractLanding.place!(self)
+  rescue StandardError => e
+    Rails.logger.error("[Contract] #{id} place with contractor: #{e.class}: #{e.message}")
+  end
+
   def offer_to_connect
-    ContractConnections.offer!(self)
+    ContractLanding.arrive!(self) || ContractConnections.offer!(self)
   rescue StandardError => e
     Rails.logger.error("[Contract] #{id} offer to connect: #{e.class}: #{e.message}")
+  end
+
+  def offer_mailing_list
+    ContractMailingLists.ensure!(self)
+  rescue StandardError => e
+    Rails.logger.error("[Contract] #{id} offer mailing list: #{e.class}: #{e.message}")
   end
 
   private
@@ -2562,12 +2657,21 @@ class Contract < ApplicationRecord
     end
 
     payments = (document_payments rescue [])
+    # Before signing, the rated dates' charges (a rehearsal at $25 an hour)
+    # aren't payments yet; signing bills them (Tim, 2026-11-23).
+    if status_draft?
+      payments = (payments + draft_event_rate_charges).each_with_index.sort_by { |p, i| [ p["due_date"].to_s, i ] }.map(&:first)
+    end
     if payments.any?
       out << "<h4>Payment schedule</h4><table><thead><tr><th>Item</th><th>Direction</th><th>Amount</th><th>Due</th></tr></thead><tbody>"
       payments.each do |p|
         direction = p["direction"] == "outgoing" ? "We pay them" : "They pay us"
         amount = p["amount_tbd"] ? "TBD" : deal_money(p["amount"])
-        due = p["due_date"].present? ? esc.(p["due_date"]) : "—"
+        due =
+          if p["settlement"] == "payout_deduction" then "Taken out of the next payment to #{esc.(contractor_name)}"
+          elsif p["due_date"].present? then esc.(p["due_date"])
+          else "—"
+          end
         out << %(<tr><td>#{esc.(p["description"].presence || "Payment")}</td><td>#{direction}</td><td>#{amount}</td><td>#{due}</td></tr>)
       end
       out << "</tbody></table>"
@@ -2604,7 +2708,10 @@ class Contract < ApplicationRecord
         label = (EventTypes.labels[r["event_type"]] || r["event_type"].to_s.titleize).pluralize
         per = r["unit"] == "hourly" ? "an hour" : "each"
         who = r["direction"] == "outgoing" ? "we pay #{esc.(counterparty_name)}" : "#{esc.(counterparty_name)} pays us"
-        how = r["settlement"] == "payout_deduction" ? ", taken out of their ticket share" : ""
+        how = if rate_prepaid?(r) then ", paid ahead in the payments for the events"
+        elsif r["settlement"] == "payout_deduction" then ", taken out of their ticket share"
+        else ""
+        end
         out << %(<li><strong>#{esc.(label)}:</strong> #{who} #{deal_money(r["amount"])} #{per}#{how}. Not part of the ticket settlement.</li>)
       end
       out << "</ul>"
@@ -2670,6 +2777,8 @@ class Contract < ApplicationRecord
     out << "</tbody></table>"
     # The minimum guarantee, per show or for the run, in words under the grid.
     out << %(<p><strong>Minimum guarantee.</strong> #{esc.(guarantee_sentences)}</p>) if guarantee_sentences
+    # How the rated dates' charges in the Rent column are paid (Tim, 2026-11-23).
+    (draft_event_rate_sentences + draft_prepaid_sentences).each { |sentence| out << %(<p>#{esc.(sentence)}</p>) }
     out << license_payment_schedule_html
     out
   end
@@ -2762,6 +2871,7 @@ class Contract < ApplicationRecord
     rent_by_date = license_concrete_rent_by_date
     space_names = license_space_names
     rent_label = license_rent_label
+    settled = license_settled_times
 
     document_bookings.filter_map do |b|
       # The contract licenses the whole booked slot (e.g. 8–11 PM), so Start and
@@ -2780,9 +2890,24 @@ class Contract < ApplicationRecord
         end: ends_at ? ends_at.strftime("%-l:%M %p") : "—",
         show_time: booking_show_times(b)&.then { |t| [ t[:starts_at], t[:ends_at] ].compact.map { |x| x.strftime("%-l:%M %p") }.join("–") },
         stage: space_id ? (space_names[space_id] || "Stage") : "Entire venue",
-        rent: license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label
+        rent: settled.include?(starts_at.to_i) ? "Settled" : (license_date_rent(b) || rent_by_date[starts_at.to_date] || rent_label)
       }
     end
+  end
+
+  # The dates whose money is done: paid, in a payout run, or with the
+  # night's numbers confirmed. An amended contract still lists them, but
+  # their Rent reads "Settled": what a past night came to isn't a term of
+  # the contract going forward, and a bare "$215.00" didn't say who made it
+  # (Tim, 2026-11-30). A draft has none.
+  def license_settled_times
+    return Set.new if status_draft?
+
+    # Fresh rows, not the cached association: an amendment being previewed
+    # has just rewritten them inside a savepoint.
+    SpaceRental.where(contract_id: id).includes(:shows)
+               .select { |r| ContractDateChanges.settled_for?(contract: self, rental: r, shows: r.shows.to_a) }
+               .to_set { |r| r.starts_at.to_i }
   end
 
   # A date priced its own way on Review the dates reads its own price on the
@@ -2821,7 +2946,7 @@ class Contract < ApplicationRecord
 
     terms = date_terms_for_booking(booking["starts_at"])
     cost = if hourly_rated?(event_type)
-      hourly_date_cost(event_type, terms, booking_hours(booking))
+      hourly_date_cost(event_type, terms, event_rate_hours(booking))
     else
       terms.key?("amount") ? terms["amount"].to_f : rate["amount"].to_f
     end
@@ -2943,7 +3068,11 @@ class Contract < ApplicationRecord
     direction = cfg["per_event_direction"] == "outgoing" ? "we pay them" : "they pay us"
     lines << { label: "How the money works", value: "#{deal_money(cfg['per_event_amount'])} per event — #{direction}" }
 
-    timing = cfg["per_event_timing"] == "upfront" ? "All upfront" : "Event by event"
+    timing = case cfg["per_event_timing"]
+    when "upfront" then "All upfront"
+    when ContractPaymentPlan::PLAN_TIMING then payment_plan_words || "In a few payments"
+    else "Event by event"
+    end
     lines << { label: "Paid", value: timing }
 
     if cfg["per_event_has_discount"].to_s == "true" && cfg["per_event_discount_percent"].to_f.positive?
@@ -3029,6 +3158,9 @@ class Contract < ApplicationRecord
     # Create payments from draft payments, each date at its own fee.
     created_payments = []
     billed_draft_payments.each do |payment|
+      # The plan's payments are made from the shows, below.
+      next if payment["plan_part"]
+
       created_payments << contract_payments.create!(
         description: payment["description"],
         amount: payment["amount"],
@@ -3088,6 +3220,8 @@ class Contract < ApplicationRecord
     # their show's id and land on the event's date. Rates for non-ticketed
     # events (a rehearsal fee) bill the same way, one per night of that type.
     bill_services!(draft_services + event_rate_service_lines)
+    # A deal paid in a few payments: each its share of the dates' fees.
+    settle_payment_plan!
 
     # Link per-event payments to their corresponding shows
     link_payments_to_shows(created_payments, created_shows)

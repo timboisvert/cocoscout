@@ -1,0 +1,66 @@
+<%# The first visit to an organization made for a contractor
+    (Manage::WelcomeController). From the controller: @organization,
+    @contracts (the contracts that live in it). %>
+<% content_for :title, "Welcome to #{@organization.name}" %>
+<%
+  senders = @contracts.map { |contract| contract.organization.name }.uniq
+  welcome_description = if senders.any?
+    (@contracts.one? ?
+      "<p>#{h senders.to_sentence} has a contract with you on CocoScout. This organization, #{h @organization.name}, was made for you, so the contract, its dates, its ticket sales, and what it pays are all in one place.</p>" :
+      "<p>#{h senders.to_sentence} #{senders.one? ? 'has' : 'have'} #{@contracts.size} contracts with you on CocoScout. This organization, #{h @organization.name}, was made for you, so the contracts, their dates, their ticket sales, and what they pay are all in one place.</p>")
+  else
+    "<p>This organization, #{h @organization.name}, was made for you, so your contracts, their dates, their ticket sales, and what they pay are all in one place.</p>"
+  end
+%>
+<div class="w-full mb-10" data-first-visit>
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/module_header", title: "Welcome to #{@organization.name}", description: welcome_description %>
+
+  <%# One box for the contracts that are live, however many (Dan Feltey
+      had the same box four times), and one for each that waits on a
+      signature, since each of those is something to do. %>
+  <% to_sign, live = @contracts.partition(&:signing_out_for_signature?) %>
+  <% to_sign.each do |contract| %>
+    <%= render "shared/alert_panel",
+          eyebrow: "Your contract with #{contract.organization.name}",
+          headline: "#{contract.production&.name || contract.production_name} is ready to sign",
+          body: "Read it and sign it here. Once it's signed, its dates appear in a production of yours and change with the contract.",
+          actions: [ { text: "Review the contract", path: manage_contracts_with_you_path } ] %>
+  <% end %>
+  <% if live.any? %>
+    <%
+      live_senders = live.map { |contract| contract.organization.name }.uniq.to_sentence
+      names = live.filter_map { |contract| (contract.production&.name || contract.production_name).presence }.uniq
+    %>
+    <%= render "shared/alert_panel",
+          eyebrow: "Your #{'contract'.pluralize(live.size)} with #{live_senders}",
+          headline: names.to_sentence,
+          body: (if live.one?
+                   "Its dates are in your production, and they change with the contract: when #{live_senders} changes a date, yours changes too."
+                 else
+                   "Their dates are in your productions, and they change with the contracts: when #{live_senders} #{live.map(&:organization_id).uniq.one? ? 'changes' : 'change'} a date, yours changes too."
+                 end),
+          actions: [ { text: (live.one? ? "Open the contract" : "Open the contracts"), path: manage_contracts_with_you_path } ] %>
+  <% end %>
+
+  <div class="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100 mt-4">
+    <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 max-w-3xl">
+        <div class="text-sm font-semibold text-gray-900"><%= @organization.name %> is yours</div>
+        <p class="text-sm text-gray-600">You own this organization. It's named after the contractor name on file for you, and you can change the name.</p>
+      </div>
+      <%= render "shared/button", text: "Organization settings", variant: "secondary", size: "small", path: manage_organization_path(@organization) %>
+    </div>
+    <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 max-w-3xl">
+        <div class="text-sm font-semibold text-gray-900">Add the people you work with</div>
+        <p class="text-sm text-gray-600">They'll see the contract's dates and ticket sales. Only you sign.</p>
+      </div>
+      <%= render "shared/button", text: "Add people", variant: "secondary", size: "small", path: section_manage_organization_path(@organization, section: "team") %>
+    </div>
+    <div class="px-5 py-4">
+      <div class="text-sm font-semibold text-gray-900">It costs nothing</div>
+      <p class="text-sm text-gray-600 max-w-3xl">The Producer plan includes a production of your own, casting, sign-ups, and messages. A production that comes from a contract doesn't count toward it.</p>
+    </div>
+  </div>
+</div>

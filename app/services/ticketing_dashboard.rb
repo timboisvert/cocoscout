@@ -114,8 +114,11 @@ class TicketingDashboard
   # What needs the theater, most urgent first, at most three.
   # The productions here whose dates follow another organization's contract:
   # that organization sells their tickets (LinkedTicketSales).
+  # Not a course run under a contract: nobody sells tickets for its
+  # sessions, and it has its place in Courses (CoursesWithYou).
   def sold_elsewhere_productions
     @sold_elsewhere_productions ||= ContractConnection.connected.where(linked_organization_id: @organization.id)
+                                                      .where.not(contract_id: CourseOffering.where.not(contract_id: nil).select(:contract_id))
                                                       .includes(:linked_production).filter_map(&:linked_production).uniq
   end
 
@@ -155,7 +158,7 @@ class TicketingDashboard
     disputed = OrgCashEntry.where(organization_id: @organization.id, entry_type: "ticket_dispute").where(amount_cents: ...0)
     if disputed.exists?
       list << Alert.new(eyebrow: "Disputes", headline: "#{disputed.count} disputed #{disputed.count == 1 ? 'charge' : 'charges'}",
-                        body: "A buyer asked their bank for the money back. Respond in Stripe; check-in times on the order are good evidence.",
+                        body: "A buyer requested the money back from their bank. Respond in Stripe; check-in times on the order are good evidence.",
                         actions: [ { text: "See orders", path: routes.manage_ticket_orders_path } ], tone: :amber)
     end
     count = drafts_soon.count

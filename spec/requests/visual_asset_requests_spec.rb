@@ -91,22 +91,36 @@ RSpec.describe "Visual asset requests", type: :request do
     it "lists the organization's items with what is here and what is not" do
       get edit_manage_production_path(production, tab: 1)
 
-      expect(response.body).to include("You have 0 of the 5 items The Lantern Room requires for every production.")
+      expect(response.body).to include("You have 0 of the 6 items The Lantern Room requires for every production.")
       expect(response.body).to include("Instagram square", "Not here yet. 1:1, at least 1080 × 1080. JPG or PNG.", "Request these", "Additional files")
       # The request starts with plain, businesslike words (Tim, 2026-11-19).
       expect(response.body).to include("The Lantern Room requests the visual assets and written details listed below for Late Bloomers.")
       expect(response.body).not_to include("ready to announce")
 
-      # What they will be asked for: the images, then the written items,
+      # What is being requested: the images, then the written items,
       # and what's here says "Received" (Tim, 2026-11-19).
       production.update!(wide_image: fixture_file_upload("test_image.png", "image/png"))
       org.asset_specs.find_by(builtin: "description").update_column(:position, -10)
       get edit_manage_production_path(production, tab: 1)
-      sheet = response.body[response.body.index("What they will be asked for")..]
+      sheet = response.body[response.body.index("What is being requested")..]
       expect(sheet.index("Instagram square")).to be < sheet.index("Show description")
       expect(sheet).to include("Received")
       expect(sheet).not_to include("Already uploaded")
       expect(sheet).not_to include("Already here")
+    end
+
+    # The bar turns green once every item is in, optional ones too (Tim, 2026-11-22).
+    it "draws the progress bar pink until every item is in, then green" do
+      post manage_request_production_visual_asset_path(production), params: { commit_action: "copy", allow_replace: "1" }
+      bar = -> { response.body[/<div class="h-2 ([^"]+)" data-asset-progress-bar/, 1] }
+
+      get edit_manage_production_path(production, tab: 1)
+      expect(bar.call).to eq("bg-pink-500")
+
+      allow_any_instance_of(ProductionAssets).to receive(:counts)
+        .and_return(ProductionAssets::Counts.new(done: 5, total: 5, missing_required: [], missing_optional: []))
+      get edit_manage_production_path(production, tab: 1)
+      expect(bar.call).to eq("bg-green-500")
     end
 
     it "uploads a file that meets the specification, and refuses one that doesn't" do
@@ -271,7 +285,7 @@ RSpec.describe "Visual asset requests", type: :request do
       get asset_request_path(token: request_record.token)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Images and details for Late Bloomers", "0 of 5 done", "Instagram square", "Short blurb")
+      expect(response.body).to include("Images and details for Late Bloomers", "0 of 6 done", "Instagram square", "Short blurb")
       expect(response.body).to include("Manage your production with CocoScout", "it stays free for up to six events a month")
       expect(response.body).not_to include("Built in")
     end
@@ -287,7 +301,7 @@ RSpec.describe "Visual asset requests", type: :request do
       body = response.parsed_body
       expect(body["ok"]).to be(true)
       expect(body["card_html"]).to include("Yours is 1080 × 1080.")
-      expect(body["progress_html"]).to include("1 of 5 done")
+      expect(body["progress_html"]).to include("1 of 6 done")
       expect(production.production_assets.find_by(asset_spec: instagram).uploaded_by_name).to eq("Dana Whitfield")
     end
 
@@ -305,7 +319,7 @@ RSpec.describe "Visual asset requests", type: :request do
       wide = org.asset_specs.find_by(builtin: "wide")
       production.update!(wide_image: fixture_file_upload("test_image.png", "image/png"))
       post asset_request_upload_path(token: request_record.token), params: { spec_id: wide.id, file: asset_image(1280, 720) }
-      expect(response.parsed_body["message"]).to eq("Wide image has already been added. Ask The Lantern Room if you need to change it.")
+      expect(response.parsed_body["message"]).to eq("Wide image has already been added. Request a change from The Lantern Room if you need one.")
 
       post asset_request_upload_path(token: request_record.token), params: { spec_id: instagram.id, file: asset_image(1080, 1080) }
       post asset_request_upload_path(token: request_record.token), params: { spec_id: instagram.id, file: asset_image(1200, 1200) }
@@ -336,7 +350,8 @@ RSpec.describe "Visual asset requests", type: :request do
     end
   end
 
-  describe "My Contracts, signed in" do
+  # landing: false keeps the contract on My, which is the page this is about.
+  describe "My Contracts, signed in", landing: false do
     let!(:dana) { create(:user, password: password) }
     let!(:dana_person) { create(:person, user: dana, name: "Dana Whitfield") }
     let!(:contractor) { create(:contractor, organization: org, person: dana_person) }
@@ -348,8 +363,11 @@ RSpec.describe "Visual asset requests", type: :request do
       expect(response.body).not_to include("Add images and details")
 
       production.asset_requests.create!(created_by: manager)
+      # The list says there is something to add; the contract's page says what.
       get my_contracts_path
-      expect(response.body).to include("Images and details for The Lantern Room", "0 of 5 have been added.", "Add images and details")
+      expect(response.body).to include("Add images and details for")
+      get my_contract_path(contract)
+      expect(response.body).to include(%(data-to-do="assets"), "The Lantern Room still requires:", "Add images and details")
 
       get my_contract_assets_path(contract)
       expect(response).to have_http_status(:ok)
@@ -389,7 +407,7 @@ RSpec.describe "Visual asset requests", type: :request do
 
       request_record.update_column(:last_activity_at, 11.minutes.ago)
       expect { AssetRequestActivityJob.perform_now(request_record.id) }.to change(Notification, :count).by(1)
-      expect(manager.notifications.last.title).to eq("Late Bloomers: Dana Whitfield added the Instagram square and the Short blurb. 2 of 5 received.")
+      expect(manager.notifications.last.title).to eq("Late Bloomers: Dana Whitfield added the Instagram square and the Short blurb. 2 of 6 received.")
 
       expect { AssetRequestActivityJob.perform_now(request_record.id) }.not_to change(Notification, :count)
     end

@@ -29,6 +29,8 @@ class CourseCheckoutSettlement
       CourseTax.record!(registration)
       registration.record_stripe_fee!
       CourseRegistrationConfirmationJob.perform_later(registration.id)
+      # The mailing lists they ticked on the sign-up page.
+      FollowCourseStudentJob.perform_later(registration.id)
     end
     registration
   end

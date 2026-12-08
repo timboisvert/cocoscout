@@ -75,8 +75,10 @@ class TicketOrderRefund
     order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:tax_lines).order(:id)
   end
 
+  # A product added from the show's page was paid in cash or on another
+  # site, never through this order, so it never refunds with it.
   def self.refundable_items(order)
-    order.ticket_order_items.sold.includes(:tax_lines).order(:id)
+    order.ticket_order_items.sold.with_order.includes(:tax_lines).order(:id)
   end
 
   # What refunding these tickets and product lines would give back. For
@@ -138,8 +140,14 @@ class TicketOrderRefund
     quote = quote(order, ticket_ids: ticket_ids, item_ids: item_ids, keep_fees: keep_fees, reprice: reprice)
     raise Error, "Those tickets were already refunded." if quote.empty?
 
-    process!(order, quote, keep_fees: keep_fees, by: by, reason: reason, buyer_message: buyer_message, notify: notify,
-                           outside_policy: !check.within, policy_words: check.words)
+    result = process!(order, quote, keep_fees: keep_fees, by: by, reason: reason, buyer_message: buyer_message, notify: notify,
+                                    outside_policy: !check.within, policy_words: check.words)
+    # The webhook reads its own copy of the order: reloading the caller's
+    # would drop tickets it already loaded (a date change counts them after).
+    Webhooks.safely("order.refunded") do
+      Webhooks.publish(order.organization, "order.refunded") { { order: Api::Presenters.order(TicketOrder.find(order.id)), refunded_cents: quote.amount_cents } }
+    end
+    result
   end
 
   # Part of what the buyer paid, their tickets kept: the difference when

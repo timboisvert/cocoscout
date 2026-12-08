@@ -1,0 +1,105 @@
+<%# The contracts someone is on the receiving side of, the way an
+    organization's own Contracts page lists the ones it wrote (Tim,
+    2026-12-05: "this page needs a refresh in line with our design
+    standards"): the money across them in boxes, what there is to do, then
+    one row per contract, each opening a page of its own
+    (my/contracts/_contract). Rendered on My Contracts and in an
+    organization's Contracts section (Contracts with you). Everything comes
+    from ContractsPage#load_contracts_page.
+    Local: empty_words (optional): what to say when there are none. %>
+<%
+  in_organization = controller_path.start_with?("manage/")
+  page_for = ->(contract) { in_organization ? manage_contract_with_you_path(contract) : my_contract_path(contract) }
+  paid_contracts = @contracts.select { |contract| @payee_contract_ids.include?(contract.id) }
+  lines = paid_contracts.map { |contract| @payment_lines.fetch(contract.id) }
+  paid = lines.sum(&:paid_total)
+  on_its_way = lines.sum(&:on_its_way_total)
+  coming = lines.sum(&:coming_total)
+  # Some of what's still to come waits on ticket sales.
+  more_to_work_out = lines.any? { |line| line.coming.any? { |row| row.net.nil? } }
+  owed_now = lines.sum(&:owed_now)
+  owed = owed_now + lines.sum(&:owed_later)
+
+  # What needs them now, one row each (ContractToDos, the list Home shows
+  # too). The bank account has the panel at the top of this page.
+  to_do = @to_dos.items.reject { |item| item.kind == :bank }
+
+  # Needs-them first, then live, then newest.
+  sorted = @contracts.sort_by do |contract|
+    needs = contract.signing_out_for_signature? || contract.pending_sales_report? ||
+            contract.contract_payments.any? { |payment| payment.collectable_online? && payment.due_date <= Date.current }
+    [ needs ? 0 : 1, -contract.created_at.to_i ]
+  end
+  current, past = sorted.partition { |contract| !contract.status.in?(%w[completed cancelled]) }
+%>
+<% if @needs_bank %>
+  <%= render "shared/alert_panel",
+        eyebrow: "Getting paid on your contracts",
+        headline: "Connect a bank account for your contract payments",
+        body: "What #{@paying_organizations.to_sentence} #{@paying_organizations.one? ? 'pays' : 'pay'} you under your #{'contract'.pluralize(@paying_organizations.size)} is sent straight to a bank account, and you haven't connected one yet.",
+        actions: [ { text: "Connect a bank account", path: my_payments_setup_path } ] %>
+<% end %>
+
+<% if @contracts.any? %>
+  <% if paid_contracts.any? %>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" data-contract-totals>
+      <div class="rounded-lg border p-5 <%= paid.positive? ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200' %>">
+        <div class="text-sm text-gray-500 mb-1">Paid to you</div>
+        <div class="text-2xl font-semibold text-gray-900 tabular-nums"><%= number_to_currency(paid) %></div>
+        <div class="text-xs text-gray-500">on <%= paid_contracts.one? ? "this contract" : "these contracts" %></div>
+      </div>
+      <div class="rounded-lg border p-5 <%= on_its_way.positive? ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200' %>">
+        <div class="text-sm text-gray-500 mb-1">On its way</div>
+        <div class="text-2xl font-semibold text-gray-900 tabular-nums"><%= number_to_currency(on_its_way) %></div>
+        <div class="text-xs text-gray-500">sent, not in your bank yet</div>
+      </div>
+      <div class="rounded-lg border p-5 bg-white border-gray-200">
+        <div class="text-sm text-gray-500 mb-1">Still to come</div>
+        <div class="text-2xl font-semibold text-gray-900 tabular-nums"><%= coming.zero? && more_to_work_out ? "To be worked out" : number_to_currency(coming) %></div>
+        <div class="text-xs text-gray-500"><%= more_to_work_out ? (coming.zero? ? "from ticket sales, after each show" : "plus what ticket sales bring") : "on payments not sent yet" %></div>
+      </div>
+      <div class="rounded-lg border p-5 <%= owed_now.positive? ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200' %>">
+        <div class="text-sm text-gray-500 mb-1">You pay</div>
+        <div class="text-2xl font-semibold text-gray-900 tabular-nums"><%= number_to_currency(owed) %></div>
+        <div class="text-xs text-gray-500"><%= owed_now.positive? ? "#{number_to_currency(owed_now)} is due now" : (owed.positive? ? "nothing is due yet" : "nothing to pay") %></div>
+      </div>
+    </div>
+  <% end %>
+
+  <% if to_do.any? %>
+    <section class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-contract-to-do>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "To do" %>
+      <ul class="divide-y divide-gray-100">
+        <% to_do.each do |item| %>
+          <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-to-do="<%= item.kind %>">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-gray-900"><%= item.words %></div>
+              <div class="text-sm text-gray-600"><%= item.detail %></div>
+            </div>
+            <%= render "shared/button", text: item.button, variant: item.variant, size: "small", classes: "flex-shrink-0", path: item.path %>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
+
+  <% [ [ current, past.any? ? "Current contracts" : "Contracts" ], [ past, "Past contracts" ] ].each do |contracts, title| %>
+    <% next if contracts.empty? %>
+    <section class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-contract-rows>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: title %>
+      <div class="divide-y divide-gray-100">
+        <% contracts.each do |contract| %>
+          <%= render "my/contracts/row", contract: contract, path: page_for.call(contract),
+                payee: @payee_contract_ids.include?(contract.id), lines: @payment_lines.fetch(contract.id) %>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+
+  <% if @tax_years.any? %>
+    <div class="mb-6"><%= render "shared/my_tax_years", rows: @tax_years, title: "Taxes" %></div>
+  <% end %>
+<% else %>
+  <%= render "shared/empty_state", icon: "document", title: (local_assigns[:empty_words] || "You don't have any contracts yet."),
+        body: "When an organization sets up a contract with you, it shows here." %>
+<% end %>

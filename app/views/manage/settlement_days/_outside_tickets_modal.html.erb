@@ -12,6 +12,9 @@
     2026-11-04), with no return_to: it comes back to that page.
     A show sold here can name a new site in the table's last lines; it
     joins the organization's ticket sources for every show.
+    A type the show no longer sells keeps its line for a site that has
+    numbers saved on it, named "no longer sold", so they can be changed
+    (TicketOutsideSales.retired_tiers_for).
     Locals: id, show, listing (nil when CocoScout doesn't sell it),
             financials, editable, return_to, settled, title (optional) %>
 <%
@@ -27,10 +30,13 @@
   index = -1
   if listing
     saved = listing.ticket_outside_sales.index_by { |row| [ row.ticket_source_id, row.ticket_tier_id ] }
+    retired = TicketOutsideSales.retired_tiers_for(listing)
     sources.each do |source|
-      groups << { name: source.name, rows: tiers.map do |tier|
+      lines = tiers + retired.select { |tier| saved.key?([ source.id, tier.id ]) }
+      groups << { name: source.name, rows: lines.map do |tier|
         row = saved[[ source.id, tier.id ]]
-        { type: tier.name, note: tier_note.call(tier), tickets: row&.tickets_sold.to_i, amount: row ? row.amount_cents / 100.0 : 0, hidden: {},
+        { type: tier.name, note: (tier.archived_at ? "no longer sold" : tier_note.call(tier)), retired: tier.archived_at.present?,
+          tickets: row&.tickets_sold.to_i, amount: row ? row.amount_cents / 100.0 : 0, hidden: {},
           tickets_name: "sales[#{source.id}][#{tier.id}][tickets]", amount_name: "sales[#{source.id}][#{tier.id}][amount]" }
       end }
     end
@@ -92,7 +98,7 @@
         <% groups.each do |group| %>
           <div class="border-b border-gray-200 last:border-b-0 divide-y divide-gray-100">
             <% group[:rows].each_with_index do |row, position| %>
-              <div class="grid grid-cols-2 <%= columns %> items-center gap-x-3 gap-y-1.5 px-4 py-2">
+              <div class="grid grid-cols-2 <%= columns %> items-center gap-x-3 gap-y-1.5 px-4 py-2" <%= "data-retired-type" if row[:retired] %>>
                 <% row[:hidden].each { |name, value| concat hidden_field_tag(name, value, id: nil) } if editable %>
                 <%# On a phone every line says its site; from sm up, only a site's first line does. %>
                 <div class="col-span-2 flex items-baseline gap-2 min-w-0 sm:contents">

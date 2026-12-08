@@ -97,6 +97,16 @@ class Show < ApplicationRecord
     tickets_mode.present?
   end
   has_one :ticket_listing, dependent: :destroy
+  # Its own items from the organization's list of visual assets (ShowAssets).
+  has_many :show_assets, dependent: :destroy
+  # This date's own words, where they differ from its production's (Tim,
+  # 2026-12-01: "Yes, on the show"): the one line under its name, and how it
+  # is described. Set on its Settings → Basic Information, the way a
+  # production's are; #effective_tagline and #effective_description are what
+  # the date goes by.
+  has_rich_text :description
+  validates :tagline, length: { maximum: 150 }
+  before_validation { self.tagline = tagline.to_s.squish.presence }
   # A date picked by hand for its production's ticketing (every contracted
   # night selling on CocoScout is one): the pick goes with the show.
   has_many :production_ticketing_shows, dependent: :delete_all
@@ -216,6 +226,18 @@ class Show < ApplicationRecord
   # Sign-up form instance management
   after_commit :create_sign_up_form_instances, on: :create
   after_commit :sync_sign_up_form_instances_on_cancel, on: :update, if: :saved_change_to_canceled?
+
+  # The organization's servers hear when a date moves or is canceled
+  # (Webhooks, the API).
+  API_CHANGE_FIELDS = %w[date_and_time duration_minutes location_id location_space_id secondary_name is_online tagline].freeze
+  # The date's own poster put on or replaced counts as a change: the
+  # organization's website shows it (Tim, 2026-11-30: "changing a show image
+  # should fire a webhook"). Taken off: #publish_poster_change.
+  before_save { @poster_changed = attachment_changes.key?("poster") }
+  # The description is its own record, saved after this one, so whether this
+  # save changes it is asked here, while it still knows (as Production does).
+  before_save { @description_changed = association(:rich_text_description).loaded? && rich_text_description&.changed? || false }
+  after_commit :publish_api_change, on: :update
   after_commit :sync_sign_up_form_instances_on_date_change, on: :update, if: :saved_change_to_date_and_time?
   before_destroy :cleanup_sign_up_form_instances
 
@@ -284,6 +306,21 @@ class Show < ApplicationRecord
 
   # Scope to find upcoming shows (today or future)
   scope :upcoming, -> { where("date_and_time >= ?", Time.current.beginning_of_day) }
+
+  # Dates whose money is this organization's to enter. A date that follows
+  # another organization's contract (linked_show) is sold and settled by that
+  # organization, so it is left out, unless this organization sells its own
+  # tickets for the date or has entered numbers for it. Settle up and "Needs
+  # financials" read through this (Tim, 2026-12-04: The Holly Problem was
+  # told "1 day to settle up" for a date Stars & Garters sells).
+  scope :with_money_of_its_own, -> {
+    where("shows.linked_show_id IS NULL " \
+          "OR EXISTS (SELECT 1 FROM ticket_listings own_listings WHERE own_listings.show_id = shows.id) " \
+          "OR EXISTS (SELECT 1 FROM show_financials own_financials WHERE own_financials.show_id = shows.id)")
+  }
+
+  # The same question of one loaded show.
+  def money_of_its_own? = !follows_contract? || ticket_listing.present? || show_financials.present?
 
   # Check if this show is part of a recurring series
   def recurring?
@@ -533,6 +570,27 @@ class Show < ApplicationRecord
     return safe_wide_image_variant(:small) if wide_image.attached?
 
     production&.wide_image&.attached? ? production.safe_wide_image_variant(:small) : nil
+  end
+
+  # The words this date goes by: its own where it has them, else the ones
+  # above it. For the tagline that is the production's. For the description
+  # it is the production's ticketing description, then the contractor's own
+  # production's when the date is theirs and sold here under a connected
+  # contract (LinkedArt), then the production's.
+  def effective_tagline
+    tagline.presence || production&.tagline.presence
+  end
+
+  def effective_description
+    description.presence || production&.production_ticketing&.description.presence ||
+      LinkedArt.source_for_show(self)&.description.presence || production&.description.presence
+  end
+
+  # show.changed for a poster that was taken off. Purging one saves nothing on
+  # the show, so whoever purges it says so (ShowAssets#remove!).
+  def publish_poster_change
+    @poster_changed = true
+    publish_api_change
   end
 
   def safe_poster_variant(variant_name)
@@ -1214,6 +1272,9 @@ class Show < ApplicationRecord
     # space rental, so a production carrying several contracts still settles
     # each show on the one that booked it.
     ContractPaymentSyncService.new(self).call
+    # A date canceled (or brought back) on a deal paid in a few payments
+    # changes what those payments still come to (ContractPaymentPlan).
+    space_rental&.contract&.settle_payment_plan! if !destroyed? && saved_change_to_canceled?
   end
 
   def poster_content_type
@@ -1248,9 +1309,9 @@ class Show < ApplicationRecord
   def within_free_event_limit
     return if canceled?
     return if date_and_time.blank?
-    # A contract's dates always arrive (Tim, 2026-11-17). They count toward
-    # the month like any other date; the limit stops only the dates an
-    # organization adds itself.
+    # A contract's dates always arrive (Tim, 2026-11-17), and they don't
+    # count toward the month (Organization#events_in_month): the limit is
+    # for the dates an organization adds itself.
     return if follows_contract?
 
     organization = production&.organization
@@ -1389,7 +1450,7 @@ class Show < ApplicationRecord
 
     seller = followed_organization&.name || "the organization it's booked with"
     if will_save_change_to_date_and_time? || will_save_change_to_canceled?
-      errors.add(:base, "This date is booked at #{seller} and follows their contract. To move or cancel it, request a change from #{seller}.")
+      errors.add(:base, "This date is booked at #{seller} and is set by the contract. To move or cancel it, request a change from #{seller}.")
     elsif will_save_change_to_location_id? || will_save_change_to_is_online?
       errors.add(:base, "This date is booked at #{seller}: its place is theirs.")
     end
@@ -1417,7 +1478,28 @@ class Show < ApplicationRecord
     end
   rescue StandardError => e
     # A date change already saved never fails because another organization's
-    # copy couldn't follow; the daily pass (LinkedDatesSweepJob) catches up.
+    # copy couldn't follow; the daily pass (LinkedDates.sweep!, from
+    # ContractDateRequestsSweepJob) catches up.
     Rails.logger.error("[LinkedDates] show #{id}: #{e.class}: #{e.message}")
+  end
+
+  def publish_api_change
+    poster_changed = @poster_changed
+    description_changed = @description_changed
+    @poster_changed = @description_changed = false
+    changed = saved_changes.keys & (API_CHANGE_FIELDS + %w[canceled])
+    changed << "description" if description_changed
+    changed << "poster" if poster_changed
+    event = if saved_change_to_canceled? && canceled then "show.canceled"
+    elsif (saved_changes.keys & API_CHANGE_FIELDS).any? || poster_changed || description_changed then "show.changed"
+    end
+    return unless event
+
+    organization = production&.organization
+    Webhooks.safely(event) do
+      TimeZones.use(organization&.time_zone || TimeZones.default) do
+        Webhooks.publish(organization, event) { { show: Api::Presenters.show(self), changed: changed } }
+      end
+    end
   end
 end

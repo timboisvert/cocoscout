@@ -1,0 +1,49 @@
+<% content_for :title, "Compare emails" %>
+<%
+  percent = ->(rate) { rate ? "#{number_with_precision(rate, precision: rate < 10 ? 1 : 0, strip_insignificant_zeros: true)}%" : "–" }
+  head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  cell = "px-3 py-3 text-sm tabular-nums text-gray-900"
+%>
+<div class="w-full pb-10">
+  <%= render "shared/notice", notice: notice, alert: alert %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Emails", manage_follower_emails_path ] ], text: "Compare" %>
+  <p class="text-sm text-gray-600 -mt-1 mb-5">Every email you have sent, side by side. Opens are approximate: some mail apps fetch an email's pictures without anyone reading it, and others never fetch them.</p>
+
+  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-compare>
+    <% if @rows.empty? %>
+      <div class="p-4"><%= render "shared/empty_state", icon: "inbox", compact: true, title: "No emails sent yet", body: "Each email you send is listed here with what it did." %></div>
+    <% else %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th scope="col" class="<%= head %> text-left pl-6">Email</th>
+              <th scope="col" class="<%= head %> text-right">Sent</th>
+              <th scope="col" class="<%= head %> text-right">Opened</th>
+              <th scope="col" class="<%= head %> text-right">Clicked</th>
+              <th scope="col" class="<%= head %> text-right">Tickets</th>
+              <th scope="col" class="<%= head %> text-right">Ticket sales</th>
+              <th scope="col" class="<%= head %> text-right pr-6">Cost</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% @rows.each do |row| %>
+              <tr class="hover:bg-gray-50">
+                <td class="px-3 py-3 pl-6 text-sm">
+                  <%= link_to row[:email].subject, manage_follower_email_path(row[:email]), class: "font-semibold text-gray-900 hover:text-pink-600" %>
+                  <span class="block text-xs text-gray-500"><%= row[:email].sent_at&.strftime("%B %-d, %Y") %><%= " · a second send" if row[:email].resend_of_id %></span>
+                </td>
+                <td class="<%= cell %> text-right"><%= number_with_delimiter(row[:sent]) %></td>
+                <td class="<%= cell %> text-right"><%= percent.(row[:open_rate]) %></td>
+                <td class="<%= cell %> text-right"><%= percent.(row[:click_rate]) %></td>
+                <td class="<%= cell %> text-right"><%= number_with_delimiter(row[:tickets]) %></td>
+                <td class="<%= cell %> text-right"><%= follower_money(row[:cents]) %></td>
+                <td class="<%= cell %> text-right pr-6"><%= row[:cost_cents].positive? ? follower_money(row[:cost_cents]) : "Included" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </section>
+</div>

@@ -1,0 +1,18 @@
+<%# After the link in the confirming email is clicked
+    (FollowerSignupsController#confirm): "You're on the list", or that the
+    link no longer works. %>
+<% content_for :title, @list ? "News from #{FollowerSignup.name_for(@list)}" : "Sign up" %>
+<div class="mx-auto max-w-md px-5 py-12 flex flex-col items-center gap-4 text-center" data-follower-signup-confirmed="<%= @joined ? 'yes' : 'no' %>">
+  <% if @joined %>
+    <% words = FollowerTemplates.render("follower_signup_done", organization_name: @organization.name,
+                                        list_name: FollowerSignup.name_for(@list), email: @email) %>
+    <h1 class="text-3xl coustard-regular text-gray-900"><%= words[:subject] %></h1>
+    <div class="text-gray-600 text-[15px]"><%= sanitize words[:body] %></div>
+  <% else %>
+    <h1 class="text-3xl coustard-regular text-gray-900">That link no longer works</h1>
+    <p class="text-gray-600 text-[15px]">A link to sign up works for seven days. Enter your address on the sign-up page again, and we'll send a new one.</p>
+    <% if @list %>
+      <%= render "shared/button", text: "Go to the sign-up page", variant: "primary", size: "medium", path: mailing_list_signup_path(code: @list.short_code!) %>
+    <% end %>
+  <% end %>
+</div>

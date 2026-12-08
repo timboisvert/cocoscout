@@ -110,6 +110,13 @@ class W9Submission < ApplicationRecord
     end
   end
 
+  # Taxed as a corporation (a C or S corporation, or an LLC taxed as one).
+  # Payments to a corporation generally go on no 1099-NEC, so the Taxes pages
+  # set these people apart (Tim, 2026-11-28).
+  def corporation?
+    tax_classification.in?(%w[c_corporation s_corporation]) || (tax_classification == "llc" && llc_tax_class.in?(%w[C S]))
+  end
+
   def e_delivery_consented?
     e_delivery_consented_at.present?
   end

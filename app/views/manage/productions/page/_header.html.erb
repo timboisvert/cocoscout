@@ -4,6 +4,8 @@
 <%
   production = page.production
   description = production.description
+  # A production whose dates follow a contract reads the shared description where it has none of its own.
+  description = production.art_lender&.description if description.blank?
   description = description.respond_to?(:to_plain_text) ? description.to_plain_text : strip_tags(description.to_s)
   coming = page.upcoming_count
   words = []
@@ -22,6 +24,17 @@
         initials_class: "text-2xl sm:text-3xl", fallback_aspect: "poster" %>
   <div class="min-w-0 flex-1 basis-52 flex flex-col gap-2">
     <div class="text-xs text-gray-500" data-production-kind><%= words.join(" · ").sub(/\A[a-z]/, &:upcase) %></div>
+    <%# The contracts its dates follow, each a way to that contract's page. %>
+    <% if page.followed_connections.any? %>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-production-follows>
+        <% page.followed_connections.each do |connection| %>
+          <%= link_to manage_contract_with_you_path(connection.contract), class: "inline-flex items-center gap-1 font-medium text-pink-600 hover:text-pink-700" do %>
+            <%= icon("link", class: "w-3.5 h-3.5") %> <%= page.followed_connections.one? ? "Open the contract" : "Open the contract for #{ContractsPage.title_for(connection.contract)}" %>
+          <% end %>
+        <% end %>
+        <span class="text-gray-500">When <%= page.followed_connections.map { |connection| connection.organization.name }.uniq.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %> changes a date on the contract, it changes here too.</span>
+      </div>
+    <% end %>
     <% if description.present? %>
       <p class="text-sm text-gray-600 line-clamp-2 max-w-xl"><%= description.squish %></p>
     <% end %>

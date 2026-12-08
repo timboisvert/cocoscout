@@ -52,6 +52,13 @@ class PageColors
     FIELDS.keys.index_with { |key| public_send(key) }
   end
 
+  # These colors with some replaced: a widget on an organization's own site
+  # can name its own (embed.js data-button-color and the rest), over the
+  # date's, production's, or box office's (TicketingEmbeddable).
+  def with(**overrides)
+    self.class.new(**to_h.merge(overrides.compact))
+  end
+
   def standard?
     to_h == DEFAULTS
   end
@@ -73,6 +80,36 @@ class PageColors
   def style
     [ "--page-bg: #{background}", "--page-button: #{button}", "--page-button-ink: #{button_ink}", "--page-accent: #{accent}",
       "--page-heading: #{heading}", "--page-text: #{text}" ].join("; ")
+  end
+
+  # The checkout sheet (embed.js) is drawn on the background itself, with no
+  # white boxes, so its words, links, and fields take these colors.
+  def dark?
+    self.class.dark?(background)
+  end
+
+  # Links on the background: the button color when it stands out from it
+  # (white on a dark page, pink on a white one), else the heading color.
+  def sheet_link
+    self.class.dark?(button) == dark? ? heading : button
+  end
+
+  # The faint tint the sheet puts behind fields and grouped details: the
+  # text color, a tenth of the way into the background.
+  def sheet_well
+    self.class.mix(text, background, 0.1)
+  end
+
+  def sheet_style
+    [ style, "--sheet-link: #{sheet_link}", "--sheet-well: #{sheet_well}",
+      "--sheet-line: color-mix(in srgb, #{text} 24%, transparent)" ].join("; ")
+  end
+
+  # color laid over base at weight (0 to 1), as "#rrggbb".
+  def self.mix(color, base, weight)
+    over = color.delete("#").scan(/../).map { |pair| pair.to_i(16) }
+    under = base.delete("#").scan(/../).map { |pair| pair.to_i(16) }
+    "#" + over.zip(under).map { |c, b| format("%02x", ((c * weight) + (b * (1 - weight))).round) }.join
   end
 
   def self.dark?(hex)

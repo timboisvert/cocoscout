@@ -106,7 +106,6 @@ module NavigationHelper
       ] } ]
     end
 
-    on_paid_plan = Current.organization&.on_paid_plan?
     # Access by module: someone whose access is a grid (a bookkeeper, a box
     # office) sees only the modules their grid opens; everyone else sees
     # what their role always has.
@@ -129,16 +128,21 @@ module NavigationHelper
       { label: "Sign-ups", path: manage_signups_path, icon: "signups", module: "signups",
         active: %w[signups org_signups sign_up_forms auditions audition_cycles audition_requests audition_sessions sign_up_form_wizard audition_cycle_wizard org_auditions org_forms].include?(controller_name) },
       { label: "Courses", path: manage_course_offerings_path, icon: "courses", module: "courses",
-        active: %w[course_offerings course_offering_wizard].include?(controller_name) },
+        active: %w[course_offerings course_offering_wizard courses_with_you].include?(controller_name) },
       { label: "Documents", path: manage_org_documents_path, icon: "documents", module: "documents",
         active: %w[org_documents documents].include?(controller_name) },
       { label: "Contacts", path: manage_contacts_path, icon: "contacts", module: "contacts",
         active: %w[directory people groups questionnaires].include?(controller_name) }
     ]
     free_items.select! { |item| item[:module].nil? || can_see.call(item[:module]) }
+    # A person on a contract that lives in this organization reads it here
+    # (Tim, 2026-12-04), though the Contracts section is the managers'.
+    if !pro_access && OpenSections.contracts_with(Current.organization).where(id: Contract.visible_to(Current.user).select(:id)).exists?
+      free_items << { label: "Contracts", path: manage_contracts_with_you_path, icon: "documents", active: controller_name == "contracts_with_you" }
+    end
 
-    # The Pro-tier modules, grouped under a small "Pro" heading so the whole set
-    # reads as Pro without a badge on each one.
+    # The sections an organization starts things in on Pro. Each opens on
+    # every plan (Manage::PaidFeatureGate); where each sits is decided below.
     pro_items = []
     # The whole Pro group is for the organization's owners and managers
     # (PaidFeatureGate::MANAGER_ONLY_FEATURES), plus whoever a grid lets in
@@ -147,20 +151,22 @@ module NavigationHelper
     # ticket checkout), then Staffing, Money, Contracts, Reports.
     if pro_access
       pro_items += [
-        { label: "Ticketing", path: manage_ticketing_path, icon: "ticketing", locked: !on_paid_plan, feature: :ticketing, module: "ticketing",
-          active: %w[ticketing ticketing_settings ticket_listings ticket_orders ticket_taxes ticket_comps ticket_products ticket_gift_certificates
-                     production_ticketings ticket_passes ticket_offers ticket_offer_wizard ticket_sales_viewers short_links].include?(controller_name) },
-        { label: "Mailing lists", path: manage_mailing_lists_path, icon: "mailing_lists", locked: !on_paid_plan, feature: :mailing_lists, module: "mailing_lists",
-          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails].include?(controller_name) },
-        { label: "Staffing", path: manage_staffing_index_path, icon: "staffing", locked: !on_paid_plan, feature: :staffing, module: "staffing",
+        { label: "Ticketing", path: manage_ticketing_path, icon: "ticketing", feature: :ticketing, module: "ticketing",
+          active: %w[ticketing ticketing_settings ticket_listings ticket_orders ticket_comps ticket_products ticket_gift_certificates
+                     production_ticketings ticket_passes ticket_offers ticket_offer_wizard ticket_sales_viewers short_links sold_elsewhere].include?(controller_name) },
+        { label: "Newsletters", path: manage_mailing_lists_path, icon: "mailing_lists", feature: :mailing_lists, module: "mailing_lists",
+          active: %w[mailing_lists mailing_list_settings list_followers segments follower_emails shared_followers newsletter_templates
+                      followers signup_pages follower_uploads welcome_emails email_packs].include?(controller_name) },
+        { label: "Staffing", path: manage_staffing_index_path, icon: "staffing", feature: :staffing, module: "staffing",
           active: controller_path.to_s.start_with?("manage/staffing") },
-        { label: "Money", path: manage_money_index_path, icon: "money", locked: !on_paid_plan, feature: :money, module: "money",
+        { label: "Money", path: manage_money_index_path, icon: "money", feature: :money, module: "money",
           active: %w[money money_financials money_payouts show_payouts show_financials money_settings books ticket_balance money_incoming
-                     settlement_days ticket_outside_sales money_records bank_statements bills invoices payout_calculations payout_batches advances].include?(controller_name) },
+                     settlement_days ticket_outside_sales money_records bank_statements bills invoices payout_calculations payout_batches advances
+                     tax1099s ticket_taxes books_taxes contract_income].include?(controller_name) || controller_path == "manage/taxes" },
         # Contracts is its own Pro module — a deal with someone doesn't require Money.
-        { label: "Contracts", path: manage_contracts_path, icon: "documents", locked: !on_paid_plan, feature: :contracts, module: "contracts",
-          active: %w[contracts contract_wizard contract_payments contract_documents contractors contract_settings].include?(controller_name) },
-        { label: "Reports", path: manage_reports_path, icon: "reports", locked: !on_paid_plan, feature: :reports, module: "reports",
+        { label: "Contracts", path: manage_contracts_path, icon: "documents", feature: :contracts, module: "contracts",
+          active: %w[contracts contract_wizard contract_payments contract_documents contractors contract_settings contracts_with_you].include?(controller_name) },
+        { label: "Reports", path: manage_reports_path, icon: "reports", feature: :reports, module: "reports",
           active: controller_name == "reports" }
       ]
       if governed
@@ -170,9 +176,28 @@ module NavigationHelper
       end
     end
 
-    # No Pro heading for someone with nothing under it (a producer on a team).
-    sections = [ { label: nil, items: free_items } ]
-    sections << { label: "Pro", items: pro_items } if pro_items.any?
+    # Nothing is hidden and nothing is locked (Tim, 2026-11-30). A section
+    # sits in the main list by use, not by plan (Tim, 2026-12-04): the
+    # organization has started using it, or another organization has
+    # something with it there (OpenSections). Every other section sits
+    # under "More tools", on Pro as well, and opens its own page saying
+    # what it is, with the way in. No heading for someone with nothing
+    # under it (a producer on a team).
+    # Contracts also when this person's own contracts have their card here
+    # though they live nowhere yet (ContractLanding.homes_for).
+    own_contracts_here = pro_access && ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
+    in_main, more = pro_items.partition do |item|
+      OpenSections.in_main_list?(Current.organization, item[:feature]) || (item[:feature] == :contracts && own_contracts_here)
+    end
+    # Sign-ups and Courses too (Tim, 2026-12-06, on Dan Feltey's: "Why is
+    # this showing up on the left when he's not using it?"): in the main
+    # list once the organization has some of its own, or a contract brought
+    # one; under "More tools" until then, where each still opens.
+    unused = free_items.select { |item| item[:module].in?(%w[signups courses]) && !OpenSections.tool_in_use?(Current.organization, item[:module]) }
+    free_items -= unused
+    more = unused + more
+    sections = [ { label: nil, items: free_items + in_main } ]
+    sections << { label: "More tools", items: more } if more.any?
     sections
   end
 
@@ -219,12 +244,12 @@ module NavigationHelper
         badge: Current.user&.open_tasks_count.to_i },
       { label: "My Shows & Events", path: my_shows_path, icon: "shows", active: controller_name == "shows" }
     ]
-    items << { label: "My Contracts", path: my_contracts_path, icon: "documents", active: controller_name == "contracts" } if Current.user&.has_contracts?
+    items << { label: "My Contracts", path: my_contracts_path, icon: "documents", active: controller_name == "contracts" } if Current.user&.has_contracts? && ContractLanding.home_for(Current.user).nil?
     items << { label: "My Payments", path: my_payments_path, icon: "payments", active: controller_name == "payments" }
     items << { label: "My Shifts", path: my_shifts_path, icon: "shifts", active: controller_name == "shifts" } if Current.user&.shows_my_shifts?
     # My Followers (Tim, 2026-11-17): only when a list is shared through a
     # contract they're on (SharedFollowers).
-    items << { label: "My Followers", path: my_followers_path, icon: "followers", active: controller_path == "my/followers" } if SharedFollowers.lists_for(Current.user).exists?
+    items << { label: "My Followers", path: my_followers_path, icon: "followers", active: controller_path == "my/followers" } if SharedFollowers.my_lists(Current.user).any?
     # No Door item here (Tim, 2026-10-17): the Door is the "Work the door"
     # bar under the menu (door_bar_item), on the website as in the app.
     # No Ticket Sales entry here (Tim, 2026-10-17): ticket information lives

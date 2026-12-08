@@ -159,7 +159,7 @@
               <%
                 contract = @show.space_rental&.contract || @production.contract
                 contracts_ok = @production.organization.feature_available?(:contracts)
-                can_manage_contract = Current.user&.superadmin? || @production.organization.manageable_by?(Current.user)
+                can_manage_contract = OrganizationAccess.allows?(Current.user, @production.organization, :contracts)
                 payment_link = lambda do |payment|
                   path = payment.direction_incoming? && @production.organization.feature_available?(:money) ? manage_money_incoming_payment_path(payment) : manage_contract_path(contract)
                   link_to("See the payment", path, class: "font-medium text-pink-600 hover:text-pink-700")
@@ -191,9 +191,29 @@
           %>
           <div class="border border-pink-200 rounded-lg overflow-hidden bg-white" data-follows-contract>
             <%= render "shared/section_heading", padding: "px-4 py-3", title: "Booked at #{booked_at}",
-                  intro: "This date follows your contract with #{booked_at}, so its time and place are set by them. If they move or cancel it, it will change here too, and you'll be asked to let your cast know.#{booking_words} If you need a different time, you can request a change from My Contracts." %>
+                  intro: "This date comes from your contract with #{booked_at}, so its time and place are set by them. If they move or cancel it, it will change here too, and you'll be prompted to let your cast know.#{booking_words} If you need a different time, you can request a change in Contracts." %>
             <div class="p-4">
               <%= render "shared/button", text: "Edit #{sanitize(@show.event_type.titleize)}", path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
+            </div>
+          </div>
+        <% elsif has_contract && current_user_can_manage?(@production) %>
+          <%# A date under a contract (Tim, 2026-12-01: "it seems odd that I
+              can't even get to edit a contract based show"): its Settings,
+              which say what is the contract's, and the one way to cancel or
+              move it. It isn't duplicated or moved to another production:
+              its dates come from the contract. %>
+          <% event_label = sanitize(@show.event_type.titleize) %>
+          <div class="border border-gray-200 rounded-lg overflow-hidden bg-white" data-contract-date-manage>
+            <%= render "shared/section_heading", padding: "px-4 py-3", title: "Manage #{event_label}" %>
+            <div class="p-4 flex flex-wrap gap-2 items-center">
+              <% if is_canceled %>
+                <%= render "shared/button", text: "Bring this date back", path: manage_new_date_restore_path(@production, @show), variant: "primary", size: "small" %>
+              <% else %>
+                <%= render "shared/button", text: "Edit #{event_label}", path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
+                <% unless is_past %>
+                  <%= render "shared/button", text: "Cancel or move this date", path: manage_new_date_change_path(@production, @show), variant: "primary", size: "small" %>
+                <% end %>
+              <% end %>
             </div>
           </div>
         <% elsif !has_contract && current_user_can_manage?(@production) %>
@@ -202,7 +222,7 @@
           <% if @show.released_from_contract? && (was = @show.released_connection&.organization) %>
             <%# Kept from a contract connection that has ended: it's theirs now, and nothing keeps it in step. %>
             <div class="border border-gray-200 rounded-lg bg-white px-4 py-3 text-sm text-gray-600" data-released-from-contract>
-              This date came from your contract with <%= was.name %>. That connection has ended, so the date is now your own and no longer follows <%= possessive(was.name) %> changes.
+              This date came from your contract with <%= was.name %>. That connection has ended, so the date is now your own and no longer changes when <%= was.name %> changes the contract.
             </div>
           <% end %>
           <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
@@ -218,23 +238,28 @@
                 uncancel_label = "Uncancel #{event_label}"
               %>
               <div class="flex flex-wrap gap-2 items-center">
+                <%# Only a canceled date points back at its change: a move or a bring-back is over and done, and the date's page says nothing of it (Tim, 2026-11-30). %>
+                <% record = is_canceled && Current.organization.date_changes.applied.where(kind: "cancel")
+                                   .where("show_ids @> ? OR also_show_ids @> ?", [ @show.id ].to_json, [ @show.id ].to_json).order(:created_at).last %>
                 <% if is_canceled %>
-                  <% uncancel_cid = "confirm-#{SecureRandom.hex(6)}" %>
-                  <%= render "shared/button", text: uncancel_label, variant: "primary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: uncancel_cid } %>
-                  <%= render "shared/confirm_modal", id: uncancel_cid, title: "Uncancel #{event_label.downcase}?",
-                        message: "Are you sure you want to uncancel this #{event_label.downcase}?", confirm_text: uncancel_label,
-                        url: manage_uncancel_show_path(@production, @show), method: :patch %>
-                  <%= render "shared/button", text: delete_label, path: manage_cancel_show_form_path(@production, @show), variant: "primary", size: "small" %>
+                  <%= render "shared/button", text: "Bring this date back", path: manage_new_date_restore_path(@production, @show), variant: "primary", size: "small" %>
                 <% else %>
                   <%# Always show edit button, even for past events %>
                   <%= render "shared/button", text: edit_label, path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
                   <%= render "shared/button", text: duplicate_label, path: manage_shows_wizard_path(@production, duplicate: @show.id), variant: "primary", size: "small" %>
                   <% unless is_past %>
-                    <%= render "shared/button", text: cancel_label, path: manage_cancel_show_form_path(@production, @show), variant: "primary", size: "small" %>
+                    <%= render "shared/button", text: "Cancel or move this date", path: manage_new_date_change_path(@production, @show), variant: "primary", size: "small" %>
                   <% end %>
                   <%= render "shared/button", text: "Transfer Show", path: manage_transfer_show_select_path(@production, @show), variant: "primary", size: "small" %>
                 <% end %>
               </div>
+              <% if record %>
+                <%# The cancel, in words, with its record (Tim, 2026-11-30: a bare "What was done" button among these was weird). %>
+                <p class="mt-3 text-sm text-gray-600" data-last-date-change>
+                  <%= date_change_line(record) %>
+                  <%= link_to "See the cancellation details", manage_date_change_path(record), class: "text-pink-600 hover:text-pink-700 font-medium" %>
+                </p>
+              <% end %>
             </div>
           </div>
         <% end %>
