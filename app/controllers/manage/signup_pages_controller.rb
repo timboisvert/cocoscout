@@ -24,7 +24,7 @@ module Manage
     def set_list
       @list = Current.organization.mailing_lists.find_by(id: params[:list_id]) if params[:list_id].present?
       @list = MailingList.main_for!(Current.organization) unless @list && FollowerSignup.offered?(@list)
-      @url = follow_signup_url(key: @list.signup_key!)
+      @url = mailing_list_signup_url(code: @list.short_code!)
       @list_name = FollowerSignup.name_for(@list)
     end
   end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_200200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1996,9 +1996,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_200200) do
     t.datetime "box_notified_at"
     t.integer "milestone_notified", default: 0, null: false
     t.string "signup_key"
+    t.string "short_code"
     t.index ["contractor_id"], name: "index_mailing_lists_on_contractor_id"
     t.index ["organization_id"], name: "index_mailing_lists_on_organization_id"
     t.index ["organization_id"], name: "index_mailing_lists_one_main_per_org", unique: true, where: "((kind)::text = 'main'::text)"
+    t.index ["short_code"], name: "index_mailing_lists_on_short_code", unique: true, where: "(short_code IS NOT NULL)"
     t.index ["signup_key"], name: "index_mailing_lists_on_signup_key", unique: true, where: "(signup_key IS NOT NULL)"
     t.index ["source_list_id"], name: "index_mailing_lists_on_source_list_id"
     t.index ["words_changed_by_id"], name: "index_mailing_lists_on_words_changed_by_id"

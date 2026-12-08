@@ -37,9 +37,15 @@ Rails.application.routes.draw do
   # A list's own sign-up page (FollowerSignup): the address behind an
   # organization's QR code, the link for its profile, and the form on its
   # own website. An address goes in, and the link in one email confirms it.
-  get  "/follow/:key",                              to: "follower_signups#show",             as: "follow_signup"
-  post "/follow/:key",                              to: "follower_signups#create"
+  # Its key is the list's short code from ShortKeyService.
+  get  "/m/:code",                                  to: "follower_signups#show",             as: "mailing_list_signup"
+  post "/m/:code",                                  to: "follower_signups#create"
   get  "/follow/confirm/:token",                    to: "follower_signups#confirm",          as: "follow_signup_confirm"
+  # The page's address before the short codes (until 2026-12-07), which is
+  # still on profiles, printed QR codes, and forms on organizations' own
+  # websites: it goes on to /m/, and a form's post is still taken.
+  get  "/follow/:key",                              to: "follower_signups#moved",            as: "old_follow_signup"
+  post "/follow/:key",                              to: "follower_signups#create"
 
   # The Scouting Report, CocoScout's own newsletter (newsletters plan, step
   # 5), on the website: every sent issue, the link at an issue's foot that

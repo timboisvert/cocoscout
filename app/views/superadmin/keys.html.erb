@@ -95,7 +95,7 @@
       <div class="text-sm font-medium text-gray-500 mb-2">Total Keys Used</div>
       <div class="text-2xl font-bold text-gray-900"><%= number_with_delimiter(@statistics[:combined][:total_used]) %></div>
       <div class="text-xs text-gray-500 mt-1">
-        <%= @statistics[:audition][:used] %> audition + <%= @statistics[:signup][:used] %> sign-up + <%= @statistics[:course][:used] %> course + <%= @statistics[:link][:used] %> ticketing + <%= @statistics[:form][:used] %> website form
+        <%= @statistics[:audition][:used] %> audition + <%= @statistics[:signup][:used] %> sign-up + <%= @statistics[:course][:used] %> course + <%= @statistics[:link][:used] %> ticketing + <%= @statistics[:form][:used] %> website form + <%= @statistics[:mailing_list][:used] %> mailing list
       </div>
     </div>
 
@@ -133,6 +133,9 @@
       <%= link_to "Website forms (/f/)",
                   keys_monitor_path(filter: "form"),
                   class: "px-3 py-2 text-sm font-medium border-b-2 #{@filter == 'form' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}" %>
+      <%= link_to "Mailing lists (/m/)",
+                  keys_monitor_path(filter: "mailing_list"),
+                  class: "px-3 py-2 text-sm font-medium border-b-2 #{@filter == 'mailing_list' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}" %>
     </nav>
   </div>
 
@@ -235,7 +238,7 @@
     <div class="p-4">
       <p class="text-sm text-gray-600 mb-4">
         Short URL keys are <strong>sacred</strong> and permanent. Once assigned, a key should last forever.
-        The <code>/a/</code> prefix is for audition response URLs, <code>/s/</code> for sign-up form short links, <code>/c/</code> for course registration links, <code>/t/</code> for ticketing links (a production's code, kept forever, plus named tracking links), and <code>/f/</code> for where a form on an organization's own website posts.
+        The <code>/a/</code> prefix is for audition response URLs, <code>/s/</code> for sign-up form short links, <code>/c/</code> for course registration links, <code>/t/</code> for ticketing links (a production's code, kept forever, plus named tracking links), <code>/f/</code> for where a form on an organization's own website posts, and <code>/m/</code> for a mailing list's sign-up page.
       </p>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
         <div>

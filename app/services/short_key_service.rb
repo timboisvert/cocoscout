@@ -8,6 +8,7 @@
 # - /c/<key> - Course offering registration URLs (CourseOffering.short_code)
 # - /t/<key> - Ticketing short links (ShortLink.code): a production's code, or a named link
 # - /f/<key> - Where a form on an organization's own website posts (WebsiteForm.short_code)
+# - /m/<key> - A mailing list's public sign-up page (MailingList.short_code)
 #
 # Keys are "sacred" - once assigned, they should last forever.
 # This service ensures uniqueness across both key namespaces and provides
@@ -45,6 +46,11 @@ class ShortKeyService
       model: "WebsiteForm",
       column: :short_code,
       path_prefix: "/f/"
+    },
+    mailing_list: {
+      model: "MailingList",
+      column: :short_code,
+      path_prefix: "/m/"
     }
   }.freeze
 
@@ -216,7 +222,7 @@ class ShortKeyService
 
       records = if type == :link
         model.where.not(column => nil).includes(:organization, :target)
-      elsif type == :form
+      elsif type.in?(%i[form mailing_list])
         model.where.not(column => nil).includes(:organization)
       else
         model.where.not(column => nil).includes(production: :organization)
@@ -231,6 +237,8 @@ class ShortKeyService
       key = record.send(column)
       production = record.respond_to?(:production) ? record.production : nil
       production = record.target if type == :link && record.target.is_a?(Production)
+      # These belong to an organization, with no production between.
+      organization_owned = type.in?(%i[link form mailing_list])
 
       base_info = {
         key: key,
@@ -240,8 +248,8 @@ class ShortKeyService
         record_id: record.id,
         production_id: production&.id,
         production_name: production&.name,
-        organization_id: production&.organization&.id || (type.in?(%i[link form]) ? record.organization_id : nil),
-        organization_name: production&.organization&.name || (type.in?(%i[link form]) ? record.organization&.name : nil)
+        organization_id: production&.organization&.id || (organization_owned ? record.organization_id : nil),
+        organization_name: production&.organization&.name || (organization_owned ? record.organization&.name : nil)
       }
 
       # Add type-specific info
@@ -269,6 +277,8 @@ class ShortKeyService
         )
       when :form
         base_info.merge(name: record.name, active: true, status: "active")
+      when :mailing_list
+        base_info.merge(name: record.name, active: !record.archived?, status: record.archived? ? "inactive" : "active")
       else
         base_info
       end

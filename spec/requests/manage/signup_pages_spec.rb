@@ -24,7 +24,8 @@ RSpec.describe "The sign-up page, for the organization", type: :request do
   it "shows the main list's address, a QR code, the profile link, and a form that posts to the page" do
     get manage_signup_page_path
     expect(response).to have_http_status(:ok)
-    url = follow_signup_url(key: main.reload.signup_key)
+    url = mailing_list_signup_url(code: main.reload.short_code)
+    expect(url).to match(%r{/m/[A-Z0-9]{5}\z})
     expect(doc.at_css("[data-signup-address] input")["value"]).to eq(url)
     expect(doc.at_css("[data-signup-qr] svg")).to be_present
     expect(doc.at_css("[data-signup-profile] input")["value"]).to eq(url)
@@ -37,7 +38,7 @@ RSpec.describe "The sign-up page, for the organization", type: :request do
 
   it "shows another list's own address" do
     get manage_signup_page_path(list_id: kids.id)
-    expect(doc.at_css("[data-signup-address] input")["value"]).to eq(follow_signup_url(key: kids.reload.signup_key))
+    expect(doc.at_css("[data-signup-address] input")["value"]).to eq(mailing_list_signup_url(code: kids.reload.short_code))
     expect(doc.at_css("[data-signup-address]").text.squish).to include("get news from Kids shows")
   end
 
@@ -47,12 +48,13 @@ RSpec.describe "The sign-up page, for the organization", type: :request do
     sheet = doc.at_css("[data-signup-print]")
     expect(sheet.text.squish).to include("Get news from Kids shows", "Scan the code")
     expect(sheet.at_css("svg")).to be_present
+    expect(sheet.text.squish).to include("Or go to www.example.com/m/#{kids.reload.short_code}")
   end
 
   it "falls back to the main list for a list that isn't this organization's" do
     other = create(:organization).mailing_lists.create!(name: "Theirs", kind: "group")
     get manage_signup_page_path(list_id: other.id)
-    expect(doc.at_css("[data-signup-address] input")["value"]).to eq(follow_signup_url(key: main.reload.signup_key))
+    expect(doc.at_css("[data-signup-address] input")["value"]).to eq(mailing_list_signup_url(code: main.reload.short_code))
   end
 
   it "is linked from Followers and from a list's page, where the new sources can be filtered" do

@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
-# A list's own sign-up page (newsletters plan, step 8): /follow/<key>, the
-# address behind an organization's QR code, the link for its profile, the
+# A list's own sign-up page (newsletters plan, step 8): cocoscout.com/m/K7M2P,
+# the address behind an organization's QR code, the link for its profile, the
 # form on its own website, and an email's Follow button. The organization's
-# own page is its main list's.
+# own page is its main list's. The key is the list's short code, one of
+# ShortKeyService's (Tim, 2026-12-07); the addresses handed out before that,
+# /follow/<ten characters>, go on to the new one (moved_list_for).
 #
 # As on the ticket page (TicketPageFollow), the address goes in, one email
 # goes out to confirm it, and nobody is a follower until the link in it is
@@ -25,14 +27,19 @@ class FollowerSignup
 
   class << self
     # The list a sign-up page is for. A list that is archived has no page.
-    def list_for(key)
+    def list_for(code)
+      code.present? ? MailingList.active.find_by(short_code: code.to_s.upcase) : nil
+    end
+
+    # The list an address from before the short codes was for: its old key.
+    def moved_list_for(key)
       key.present? ? MailingList.active.find_by(signup_key: key.to_s) : nil
     end
 
     def offered?(list) = !list.archived?
 
     def url_for(list, **url_options)
-      Rails.application.routes.url_helpers.follow_signup_url(key: list.signup_key!, **url_options)
+      Rails.application.routes.url_helpers.mailing_list_signup_url(code: list.short_code!, **url_options)
     end
 
     # Whose list the page says it is: the contractor a list is for, the
@@ -55,7 +62,7 @@ class FollowerSignup
       on_list = already && list.mailing_list_memberships.exists?(follower_id: already.id)
       AppMailer.with(template_key: on_list ? "follower_signup_already" : "follower_signup_confirm", to: email, variables: {
         organization_name: organization.name, list_name: name_for(list), email: email,
-        confirm_url: urls.follow_signup_confirm_url(token: token_for(list, email, name: name)), page_url: urls.follow_signup_url(key: list.signup_key!)
+        confirm_url: urls.follow_signup_confirm_url(token: token_for(list, email, name: name)), page_url: urls.mailing_list_signup_url(code: list.short_code!)
       }).send_template.deliver_later
       true
     end

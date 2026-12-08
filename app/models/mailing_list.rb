@@ -52,13 +52,23 @@ class MailingList < ApplicationRecord
   def shared? = for_contractor? && shared_with_contractor && !archived?
   def received? = source_list_id.present?
 
-  # The key in this list's sign-up page address (FollowerSignup), made the
-  # first time it is asked for and kept from then on.
-  def signup_key!
-    return signup_key if signup_key.present?
+  # The key in this list's sign-up page address, cocoscout.com/m/K7M2P
+  # (FollowerSignup): a key from ShortKeyService, like /s/, /c/, and /f/
+  # (Tim, 2026-12-07). It is made the first time the address is needed and
+  # kept from then on, so only a list that has a page uses one. Two requests
+  # at once end up with the same key: the first one written stays.
+  #
+  # signup_key is the key of the address before that, /follow/<ten
+  # characters>. Nothing writes it any more; it is read so an address already
+  # printed or posted still opens the page (FollowerSignup.moved_list_for).
+  def short_code!
+    return short_code if short_code.present?
 
-    update_column(:signup_key, SecureRandom.alphanumeric(10).downcase)
-    signup_key
+    code = ShortKeyService.generate(type: :mailing_list)
+    self.class.transaction(requires_new: true) { self.class.where(id: id, short_code: nil).update_all(short_code: code) }
+    self.short_code = self.class.where(id: id).pick(:short_code)
+    clear_attribute_change(:short_code)
+    short_code
   rescue ActiveRecord::RecordNotUnique
     retry
   end

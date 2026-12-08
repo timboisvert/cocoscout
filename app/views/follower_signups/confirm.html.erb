@@ -12,7 +12,7 @@
     <h1 class="text-3xl coustard-regular text-gray-900">That link no longer works</h1>
     <p class="text-gray-600 text-[15px]">A link to sign up works for seven days. Enter your address on the sign-up page again, and we'll send a new one.</p>
     <% if @list %>
-      <%= render "shared/button", text: "Go to the sign-up page", variant: "primary", size: "medium", path: follow_signup_path(key: @list.signup_key!) %>
+      <%= render "shared/button", text: "Go to the sign-up page", variant: "primary", size: "medium", path: mailing_list_signup_path(code: @list.short_code!) %>
     <% end %>
   <% end %>
 </div>

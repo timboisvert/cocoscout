@@ -22,34 +22,98 @@ RSpec.describe "A list's sign-up page", type: :request do
   before { ActionMailer::Base.deliveries.clear }
 
   it "shows the organization, an optional first name, and the email field, with no sign-in" do
-    get follow_signup_path(key: main.signup_key!)
+    get mailing_list_signup_path(code: main.short_code!)
     expect(response).to have_http_status(:ok)
     page = doc.at_css("[data-follower-signup='form']")
     expect(page.text.squish).to include("Get news from The Holly Problem", "First name (optional)", "Email address")
-    expect(page.at_css("form")["action"]).to eq(follow_signup_path(key: main.signup_key))
+    expect(page.at_css("form")["action"]).to eq(mailing_list_signup_path(code: main.short_code))
     expect(page.at_css("input[name='website']")).to be_present
     expect(page.at_css("input[name='email'][required]")).to be_present
   end
 
   it "names the list on a page that isn't the main list's" do
-    get follow_signup_path(key: kids.signup_key!)
+    get mailing_list_signup_path(code: kids.short_code!)
     expect(doc.at_css("[data-follower-signup]").text.squish).to include("Get news from Kids shows", "The Holly Problem sends it.")
   end
 
+  it "is at /m/ and the list's five-character key from ShortKeyService, in either case" do
+    code = kids.short_code!
+    expect(code).to match(/\A[A-Z0-9]{5}\z/)
+    expect(mailing_list_signup_path(code: code)).to eq("/m/#{code}")
+    expect(ShortKeyService.find_by_key(type: :mailing_list, key: code.downcase)).to eq(kids)
+    # Made once, and kept.
+    expect(kids.short_code!).to eq(code)
+    expect(MailingList.find(kids.id).short_code!).to eq(code)
+    expect(kids.reload.signup_key).to be_nil
+
+    get "/m/#{code.downcase}"
+    expect(response).to have_http_status(:ok)
+    expect(doc.at_css("[data-follower-signup='form'] form")["action"]).to eq("/m/#{code}")
+  end
+
+  it "is the address an email's Follow button opens, and is on the superadmin's keys page" do
+    url = FollowerSignup.url_for(kids, host: "cocoscout.com", protocol: "https")
+    expect(url).to eq("https://cocoscout.com/m/#{kids.short_code}")
+
+    superadmin = create(:user, email_address: User::SUPERADMIN_EMAILS.first)
+    post handle_signin_path, params: { email_address: superadmin.email_address, password: "Password123!" }
+    get keys_monitor_path(filter: "mailing_list")
+    expect(response).to have_http_status(:ok)
+    expect(doc.css("tbody code").map { |code| code.text.strip }).to eq([ "/m/#{kids.short_code}" ])
+    expect(response.body).to include("Mailing lists (/m/)", "1 mailing list", "Kids shows")
+    get keys_monitor_path
+    expect(doc.css("tbody code").map { |code| code.text.strip }).to include("/m/#{kids.short_code}")
+  end
+
   it "is not found for an unknown key or an archived list" do
-    get follow_signup_path(key: "nope")
+    get mailing_list_signup_path(code: "NOPE1")
     expect(response).to have_http_status(:not_found)
-    key = kids.signup_key!
+    code = kids.short_code!
     kids.update!(archived_at: Time.current)
-    get follow_signup_path(key: key)
+    get mailing_list_signup_path(code: code)
     expect(response).to have_http_status(:not_found)
+  end
+
+  # The addresses handed out before the short codes: /follow/<ten characters>.
+  describe "an address from before the short codes" do
+    before { kids.update_column(:signup_key, "oldkey1234") }
+
+    it "goes on to the list's /m/ address for good" do
+      get "/follow/oldkey1234"
+      expect(response).to have_http_status(:moved_permanently)
+      expect(response).to redirect_to(mailing_list_signup_path(code: kids.reload.short_code))
+      follow_redirect!
+      expect(doc.at_css("[data-follower-signup='form']").text.squish).to include("Get news from Kids shows")
+    end
+
+    it "still takes the post of a form on the organization's own website" do
+      perform_enqueued_jobs { post "/follow/oldkey1234", params: { email: "site@example.com" } }
+      expect(response).to redirect_to(mailing_list_signup_path(code: kids.reload.short_code, sent: 1))
+      mail = ActionMailer::Base.deliveries.sole
+      expect(mail.subject).to eq("Confirm that you want news from Kids shows")
+      # The email's own links are the new address and the confirming link.
+      body = mail.html_part ? mail.html_part.body.to_s : mail.body.to_s
+      expect(body).not_to include("/follow/oldkey1234")
+    end
+
+    it "is not found for a key nobody has, a short code under the old address, or an archived list" do
+      get "/follow/nope"
+      expect(response).to have_http_status(:not_found)
+      get "/follow/#{kids.short_code!}"
+      expect(response).to have_http_status(:not_found)
+      post "/follow/nope", params: { email: "site@example.com" }
+      expect(response).to have_http_status(:not_found)
+      kids.update!(archived_at: Time.current)
+      get "/follow/oldkey1234"
+      expect(response).to have_http_status(:not_found)
+    end
   end
 
   it "sends one email, and adds the follower to that list only when its link is clicked" do
     perform_enqueued_jobs do
-      post follow_signup_path(key: kids.signup_key!), params: { email: " Jordan@Example.com ", name: "Jordan" }
+      post mailing_list_signup_path(code: kids.short_code!), params: { email: " Jordan@Example.com ", name: "Jordan" }
     end
-    expect(response).to redirect_to(follow_signup_path(key: kids.signup_key, sent: 1))
+    expect(response).to redirect_to(mailing_list_signup_path(code: kids.short_code, sent: 1))
     follow_redirect!
     expect(doc.at_css("[data-follower-signup='sent']").text.squish).to include("Check your email", "We sent a link to jordan@example.com.")
     expect(org.followers).to be_empty
@@ -80,8 +144,8 @@ RSpec.describe "A list's sign-up page", type: :request do
 
   it "takes a post from another website, with no token" do
     ActionController::Base.allow_forgery_protection = true
-    perform_enqueued_jobs { post follow_signup_path(key: main.signup_key!), params: { email: "site@example.com" } }
-    expect(response).to redirect_to(follow_signup_path(key: main.signup_key, sent: 1))
+    perform_enqueued_jobs { post mailing_list_signup_path(code: main.short_code!), params: { email: "site@example.com" } }
+    expect(response).to redirect_to(mailing_list_signup_path(code: main.short_code, sent: 1))
     expect(ActionMailer::Base.deliveries.size).to eq(1)
   ensure
     ActionController::Base.allow_forgery_protection = false
@@ -90,26 +154,26 @@ RSpec.describe "A list's sign-up page", type: :request do
   it "answers the same way for someone already on the list, and writes to them that they are" do
     follower = Follower.for!(org, "here@example.com")
     main.mailing_list_memberships.create!(follower: follower)
-    perform_enqueued_jobs { post follow_signup_path(key: main.signup_key!), params: { email: "here@example.com" } }
-    expect(response).to redirect_to(follow_signup_path(key: main.signup_key, sent: 1))
+    perform_enqueued_jobs { post mailing_list_signup_path(code: main.short_code!), params: { email: "here@example.com" } }
+    expect(response).to redirect_to(mailing_list_signup_path(code: main.short_code, sent: 1))
     expect(ActionMailer::Base.deliveries.sole.subject).to eq("You already get news from The Holly Problem")
   end
 
   it "sends nothing for a filled-in trap field or a suppressed address, and says the same" do
     EmailSuppression.create!(email: "bounced@example.com", reason: "bounced")
     perform_enqueued_jobs do
-      post follow_signup_path(key: main.signup_key!), params: { email: "bot@example.com", website: "http://spam.example" }
-      expect(response).to redirect_to(follow_signup_path(key: main.signup_key, sent: 1))
-      post follow_signup_path(key: main.signup_key), params: { email: "bounced@example.com" }
-      expect(response).to redirect_to(follow_signup_path(key: main.signup_key, sent: 1))
+      post mailing_list_signup_path(code: main.short_code!), params: { email: "bot@example.com", website: "http://spam.example" }
+      expect(response).to redirect_to(mailing_list_signup_path(code: main.short_code, sent: 1))
+      post mailing_list_signup_path(code: main.short_code), params: { email: "bounced@example.com" }
+      expect(response).to redirect_to(mailing_list_signup_path(code: main.short_code, sent: 1))
     end
     expect(ActionMailer::Base.deliveries).to be_empty
     expect(org.followers).to be_empty
   end
 
   it "asks again for something that isn't an email address" do
-    post follow_signup_path(key: main.signup_key!), params: { email: "not an email" }
-    expect(response).to redirect_to(follow_signup_path(key: main.signup_key))
+    post mailing_list_signup_path(code: main.short_code!), params: { email: "not an email" }
+    expect(response).to redirect_to(mailing_list_signup_path(code: main.short_code))
     expect(flash[:alert]).to eq("Enter an email address to sign up.")
   end
 
