@@ -23,17 +23,31 @@ class TicketOutsideSales
     tiers.reject { |tier| !tier.sells_online? && online.include?(tier.name.to_s.downcase) && saved.exclude?(tier.id) }
   end
 
+  # Types the show no longer sells that still hold numbers typed for another
+  # site (Tim, 2026-12-08: a date's type was replaced, the 4 on Ticket Tailor
+  # saved on the old one were out of sight, and 7 typed on the new one made
+  # 11). They stay in the window, named as no longer sold, so the numbers
+  # can be seen and changed; one with nothing saved has no line.
+  def self.retired_tiers_for(listing)
+    listing.ticket_tiers.where.not(archived_at: nil).where(id: listing.ticket_outside_sales.select(:ticket_tier_id)).reject(&:bundle?)
+  end
+
   # rows: { source_id => { tier_id => { "tickets" => "6", "amount" => "$120" } } }.
   # A site in the form is the whole truth for that site: a type it leaves out
-  # sold nothing there. Sites not in the form are left alone.
+  # sold nothing there. Sites not in the form are left alone. A type no
+  # longer sold changes only when the form names it, so numbers saved on one
+  # are never cleared by a form that couldn't show them.
   def self.record!(listing, rows)
     organization = listing.organization
     tiers = listing.ticket_tiers.active.reject(&:bundle?).index_by(&:id)
+    retired = retired_tiers_for(listing).index_by(&:id)
     sources = organization.ticket_sources.hand_made.active.where(id: rows.keys).index_by(&:id)
     ActiveRecord::Base.transaction do
       rows.each do |source_id, by_tier|
         source = sources[source_id.to_i] or next
-        tiers.each_value do |tier|
+        (tiers.values + retired.values).each do |tier|
+          next if retired.key?(tier.id) && !by_tier.to_h.key?(tier.id.to_s)
+
           cells = by_tier.to_h.fetch(tier.id.to_s, {})
           tickets = cells["tickets"].to_i
           cents = dollars_to_cents(cells["amount"])
