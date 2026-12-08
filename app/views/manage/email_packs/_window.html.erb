@@ -1,7 +1,9 @@
 <%#
-  The Buy email credits window (Newsletters, step 3; Tim, 2026-12-06: "Let
-  them buy email packs"; called email credits since the redesign,
-  2026-12-07). One window, three ways to pay, by the organization:
+  Purchase email credits (Newsletters, step 3; Tim, 2026-12-06: "Let them
+  buy email packs"; called email credits since the redesign, 2026-12-07,
+  and "purchase", never "buy", since 2026-12-08). A window, or the same
+  thing drawn in the page (embed, on the Email credits page, where it works
+  as a calculator). Three ways to pay, by the organization:
 
     on the bill   Pro: the purchase goes on the next monthly bill, and
                   nothing is charged now.
@@ -11,7 +13,8 @@
                   the card, and keeps it for next time.
 
   Opened by a trigger with data-controller="modal" data-action="click->modal#open"
-  data-modal-id="buy-emails-modal".
+  data-modal-id="buy-emails-modal". The card field loads when the window is
+  first opened, so a page that only carries the window loads nothing for it.
 
   Locals:
     allowance  (required) FollowerEmailAllowance for the organization
@@ -22,6 +25,10 @@
     sending    how many people the draft goes to, when the window is opened
                from a send: the picture marks it, and says what is left after
     id, open   the window's id ("buy-emails-modal") and whether it starts open
+    embed      true draws it in the page as a box, with no window around it
+    page_link  true gives the window a button to the Email credits page
+    remove_card_modal_id  the id of a window that removes the kept card; its
+               button is drawn beside "Use another card" when given
   NOTE: keep ERB tags out of this comment.
 %>
 <%
@@ -69,7 +76,7 @@
             </div>
           </div>
           <div class="text-right">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-pink-600">After you buy</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-pink-600">After you purchase</div>
             <div class="mt-0.5 flex items-baseline justify-end gap-1.5">
               <span class="text-3xl font-bold tabular-nums leading-none text-pink-600" data-emails-after data-email-pack-target="afterNumber"><%= n.(left + adds) %></span>
               <span class="text-sm text-gray-600">email credits</span>
@@ -131,13 +138,19 @@
         <% if card %>
           <div class="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm flex items-center justify-between gap-3" data-email-pack-target="kept" data-kept-card>
             <span class="text-gray-900"><%= card[:brand] %> ending <%= card[:last4] %></span>
-            <%= render "shared/button", text: "Use another card", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-pack#useAnother" } %>
+            <span class="flex flex-wrap justify-end gap-1.5">
+              <%= render "shared/button", text: "Use another card", variant: "secondary", size: "xs", type: :button, data: { action: "click->email-pack#useAnother" } %>
+              <% if local_assigns[:remove_card_modal_id].present? %>
+                <%= render "shared/button", text: "Remove the card", variant: "secondary", size: "xs", type: :button,
+                      data: { controller: "modal", action: "click->modal#open", modal_id: remove_card_modal_id } %>
+              <% end %>
+            </span>
           </div>
         <% end %>
         <div class="<%= 'hidden' if card %>" data-email-pack-target="fresh">
           <div class="text-sm font-medium text-gray-700 mb-1.5">Card</div>
           <div class="rounded-lg border border-gray-300 bg-white px-3 py-3" data-email-pack-target="card"></div>
-          <p class="text-xs text-gray-500 mt-1.5">The card is kept for the next time you buy. You can remove it in Billing.</p>
+          <p class="text-xs text-gray-500 mt-1.5">The card is kept for the next time you purchase. You can remove it in Billing.</p>
         </div>
         <p class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800" data-email-pack-target="error" role="alert"></p>
       <% end %>
@@ -145,29 +158,46 @@
       <%# Tim, 2026-12-06: only for an organization that keeps buying, and only here. %>
       <% if FollowerEmailBlock.keeps_buying?(organization) %>
         <div class="flex items-start justify-between gap-3" data-keeps-buying>
-          <p class="text-xs text-gray-600">You buy email credits often. On Pro, <%= number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH) %> email credits per month are included, and <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> more are <%= dollars.(FollowerEmailBlock::PRO_PRICE_CENTS) %>.</p>
+          <p class="text-xs text-gray-600">You purchase email credits often. On Pro, <%= number_with_delimiter(FollowerEmailAllowance::INCLUDED_PER_MONTH) %> email credits per month are included, and <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> more are <%= dollars.(FollowerEmailBlock::PRO_PRICE_CENTS) %>.</p>
           <div class="flex-shrink-0"><%= render "shared/button", text: "See Pro", variant: "secondary", size: "xs", path: section_manage_organization_path(organization, section: "billing") %></div>
         </div>
       <% end %>
 
       <p class="text-xs text-gray-500" data-pack-terms>
-        Email credits you buy never expire.<%= " A receipt is emailed to you." if by_card %>
+        Email credits you purchase never expire.<%= " A receipt is emailed to you." if by_card %>
         A purchase can't be refunded once any of its email credits are used.
       </p>
     </div>
   <% end %>
 <% end %>
 <%
+  embed = local_assigns[:embed].present?
+  pay_text = mode == "bill" ? "Add #{number_with_delimiter(chosen * FollowerEmailBlock::EMAILS)} email credits" : "Pay #{dollars.(chosen * price_cents)}"
   footer = capture do %>
+  <% if local_assigns[:page_link].present? %>
+    <%# For someone not purchasing right now: the page with the history. %>
+    <%= render "shared/button", text: "Open Email credits", variant: "secondary", size: "medium", path: manage_email_credits_path, classes: "sm:mr-auto" %>
+  <% end %>
   <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
-  <%= render "shared/button", text: (mode == "bill" ? "Add #{number_with_delimiter(chosen * FollowerEmailBlock::EMAILS)} email credits" : "Pay #{dollars.(chosen * price_cents)}"),
-        variant: "primary", size: "medium", type: :submit, form_id: form_id, data: { email_pack_target: "pay" } %>
+  <%= render "shared/button", text: pay_text, variant: "primary", size: "medium", type: :submit, form_id: form_id, data: { email_pack_target: "pay" } %>
 <% end %>
 <div data-controller="email-pack"
      data-email-pack-mode-value="<%= mode %>"
      data-email-pack-publishable-key-value="<%= stripe_publishable_key.to_s if by_card %>"
      data-email-pack-intent-url-value="<%= manage_email_pack_intent_path %>"
      data-email-pack-done-url-value="<%= manage_email_pack_done_path %>"
+     data-email-pack-window-value="<%= id unless embed %>"
      data-buy-emails="<%= mode %>">
-  <%= render "manage/mailing_lists/modal", id: id, title: "Buy email credits", open: local_assigns[:open], body: body, footer: footer %>
+  <% if embed %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-purchase-credits="<%= by_card ? 'card' : 'bill' %>">
+      <%= render "shared/section_heading", title: "Purchase email credits" %>
+      <div class="px-6 py-5 space-y-5">
+        <%= body %>
+        <%= render "shared/button", text: pay_text, variant: "primary", size: "medium", type: :submit, form_id: form_id, classes: "w-full justify-center",
+              data: { email_pack_target: "pay" } %>
+      </div>
+    </section>
+  <% else %>
+    <%= render "manage/mailing_lists/modal", id: id, title: "Purchase email credits", open: local_assigns[:open], body: body, footer: footer %>
+  <% end %>
 </div>

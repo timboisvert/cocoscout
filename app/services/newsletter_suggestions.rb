@@ -163,7 +163,7 @@ class NewsletterSuggestions
       elsif allowance.paid_part(reach).zero?
         "It would go to #{people} and use #{delimited(reach)} of your included email credits."
       else
-        "It would go to #{people} and cost #{dollars(allowance.cost_cents(reach))}, from the email credits you bought."
+        "It would go to #{people} and cost #{dollars(allowance.cost_cents(reach))}, from the email credits you purchased."
       end
     end
   end

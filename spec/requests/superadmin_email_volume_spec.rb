@@ -90,8 +90,8 @@ RSpec.describe "Superadmin Finances - Email", type: :request do
       sign_in(superadmin_user)
       get finances_email_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("1,234 of 10,000").and include("Email credits bought").and include("The Holly Problem")
-        .and include("Who still holds email credits they bought")
+      expect(response.body).to include("1,234 of 10,000").and include("Email credits purchased").and include("The Holly Problem")
+        .and include("Who still holds email credits they purchased")
 
       patch finances_email_path, params: { plan_emails: "50000", upgrade_at: "110000" }
       expect(MailVolume.plan_emails).to eq(50_000)

@@ -19,8 +19,8 @@
   credits_words =
     if used.zero? then nil
     elsif paid.zero? then "This email used #{email_credits_count(used)}, #{used == 1 ? 'included' : 'all of them included'} in your plan."
-    elsif paid >= used then "This email used #{email_credits_count(used)} that you bought#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
-    else "This email used #{email_credits_count(used)}: #{n.(used - paid)} included in your plan, and #{n.(paid)} that you bought#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
+    elsif paid >= used then "This email used #{email_credits_count(used)} that you purchased#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
+    else "This email used #{email_credits_count(used)}: #{n.(used - paid)} included in your plan, and #{n.(paid)} that you purchased#{" for #{follower_money(@cost_cents)}" if @cost_cents.positive?}."
     end
 
   # The groups under "Who got it". A group can be saved as a segment when

@@ -69,7 +69,7 @@ class FollowerEmailSender
       more = ActiveSupport::NumberHelper.number_to_delimited(needed * FollowerEmailBlock::EMAILS)
       price = ActiveSupport::NumberHelper.number_to_currency(needed * allowance.price_cents / 100.0, precision: 0)
       raise Error, "This email would use #{ActiveSupport::NumberHelper.number_to_delimited(count)} email credits, and you have #{allowance.left_words}. " \
-                   "Buy #{more} more for #{price}, or pick a smaller list or segment."
+                   "Purchase #{more} more for #{price}, or pick a smaller list or segment."
     end
     # A first big send to people added by hand waits for a look. Nothing is
     # used or charged until it sends (NewsletterGuards.let_send!).
@@ -119,7 +119,7 @@ class FollowerEmailSender
     count = follower_email.audience.recipient_count
     needed = FollowerEmailAllowance.new(organization).blocks_needed(count)
     if needed > follower_email.held_buy_blocks
-      raise Error, "It would now go to #{ActiveSupport::NumberHelper.number_to_delimited(count)} people, which takes more email credits than you agreed to buy when you scheduled it."
+      raise Error, "It would now go to #{ActiveSupport::NumberHelper.number_to_delimited(count)} people, which takes more email credits than you agreed to purchase when you scheduled it."
     end
 
     send!(follower_email, sender, buy_blocks: needed, purchase_token: "scheduled-#{follower_email.id}", scheduled: true)

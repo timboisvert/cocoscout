@@ -59,7 +59,7 @@ module MailingListsHelper
   # The line under an organization's email credits: what they are made of
   # (the ones its plan includes, and the ones it bought), in one or two
   # full sentences. On the home's small box, the Email credits page, and
-  # the Buy email credits window.
+  # the Purchase email credits window.
   def email_credits_words(allowance)
     n = ->(number) { number_with_delimiter(number) }
     included = n.(allowance.included)
@@ -69,14 +69,14 @@ module MailingListsHelper
       month = Date.current.strftime("%B")
       back = "#{included} more arrive on #{allowance.resets_on.strftime('%B %-d')}."
       if free.zero? && bought.zero? then "#{month}'s #{included} are used. #{back}"
-      elsif free.zero? then "#{month}'s #{included} are used, so these are email credits you bought. #{back}"
-      elsif bought.positive? then "#{n.(free)} are left of #{month}'s #{included}, and #{n.(bought)} are ones you bought."
+      elsif free.zero? then "#{month}'s #{included} are used, so these are email credits you purchased. #{back}"
+      elsif bought.positive? then "#{n.(free)} are left of #{month}'s #{included}, and #{n.(bought)} are ones you purchased."
       elsif free == allowance.included then "#{month}'s #{included} email credits are included in your plan."
       else "#{n.(free)} are left of #{month}'s #{included} included email credits."
       end
     elsif free.zero? && bought.zero? then "Your first #{included} are used."
-    elsif free.zero? then "Your first #{included} are used, so these are email credits you bought."
-    elsif bought.positive? then "#{n.(free)} are left of your first #{included}, and #{n.(bought)} are ones you bought."
+    elsif free.zero? then "Your first #{included} are used, so these are email credits you purchased."
+    elsif bought.positive? then "#{n.(free)} are left of your first #{included}, and #{n.(bought)} are ones you purchased."
     elsif free == allowance.included then "Your first #{included} email credits are included."
     else "#{n.(free)} are left of your first #{included} included email credits."
     end

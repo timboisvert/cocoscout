@@ -13,7 +13,7 @@
 <% if packs.any? || card %>
   <div class="mt-8 border-t border-gray-200 pt-6" data-newsletter-emails>
     <h4 class="text-base font-semibold text-gray-900">Email credits for Newsletters</h4>
-    <p class="text-sm text-gray-500 mt-1">Paid by card when bought.<%= " There is nothing to pay per month." unless organization.on_paid_plan? %></p>
+    <p class="text-sm text-gray-500 mt-1">Paid by card when purchased.<%= " There is nothing to pay per month." unless organization.on_paid_plan? %></p>
     <% if packs.any? %>
       <ul class="mt-3 divide-y divide-gray-100 border border-gray-200 rounded-lg text-sm">
         <% packs.each do |pack| %>
@@ -28,11 +28,11 @@
     <% end %>
     <% if card %>
       <p class="mt-3 text-sm text-gray-700" data-kept-card>
-        <%= card[:brand] %> ending <%= card[:last4] %>, kept for the next time you buy email credits.
+        <%= card[:brand] %> ending <%= card[:last4] %>, kept for the next time you purchase email credits.
         <button type="button" class="font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer" data-controller="modal" data-action="click->modal#open" data-modal-id="remove-email-card-modal">Remove the card</button>
       </p>
       <%= render "shared/confirm_modal", id: "remove-email-card-modal", title: "Remove this card?",
-            message: "The next time you buy email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you buy.",
+            message: "The next time you purchase email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you purchase.",
             confirm_text: "Remove the card", url: manage_email_pack_card_path(return_to: "billing"), method: :delete %>
     <% end %>
   </div>

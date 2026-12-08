@@ -6,12 +6,12 @@
 %>
 <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-emails-left="<%= @allowance.left %>">
   <%= render "shared/section_heading", title: "Email credits", intro: "One credit sends one email to one person." do %>
-    <%= render "shared/button", text: "Buy email credits", variant: "primary", size: "small", type: :button,
+    <%= render "shared/button", text: "Purchase email credits", variant: "primary", size: "small", type: :button,
           data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
   <% end %>
   <div class="p-6 space-y-3">
     <% if @allowance.monthly? %>
-      <div class="flex items-baseline justify-between"><b class="text-2xl tabular-nums text-gray-900"><%= number_with_delimiter(@allowance.used) %></b> <span class="text-sm text-gray-500">of <%= number_with_delimiter(@allowance.included) %> email credits used this month<%= ", and #{number_with_delimiter(@allowance.paid_left)} more that you bought" if @allowance.paid_left.positive? %></span></div>
+      <div class="flex items-baseline justify-between"><b class="text-2xl tabular-nums text-gray-900"><%= number_with_delimiter(@allowance.used) %></b> <span class="text-sm text-gray-500">of <%= number_with_delimiter(@allowance.included) %> email credits used this month<%= ", and #{number_with_delimiter(@allowance.paid_left)} more that you purchased" if @allowance.paid_left.positive? %></span></div>
       <div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full bg-pink-500" style="width: <%= @allowance.percent_used %>%"></div></div>
       <p class="text-xs text-gray-500">Pro includes <%= number_with_delimiter(@allowance.included) %> email credits per month, which are used first and start over on <%= @allowance.resets_on.strftime("%B %-d") %>. After that, <%= number_with_delimiter(FollowerEmailBlock::EMAILS) %> email credits are <%= price %> on your monthly bill, and they never expire.</p>
     <% else %>
@@ -22,7 +22,7 @@
   <div class="border-t border-gray-100 divide-y divide-gray-100 text-sm">
     <% packs.each do |pack| %>
       <div class="flex items-center gap-3 px-6 py-3" data-pack="<%= pack.id %>">
-        <span class="min-w-0 flex-1 text-gray-900"><%= pack.created_at.in_time_zone.strftime("%b %-d, %Y") %> · <%= email_credits_count(pack.emails) %><%= " · bought by #{pack.bought_by.person&.name.presence || pack.bought_by.email_address}" if pack.bought_by %></span>
+        <span class="min-w-0 flex-1 text-gray-900"><%= pack.created_at.in_time_zone.strftime("%b %-d, %Y") %> · <%= email_credits_count(pack.emails) %><%= " · purchased by #{pack.bought_by.person&.name.presence || pack.bought_by.email_address}" if pack.bought_by %></span>
         <span class="tabular-nums text-gray-700"><%= dollars.(pack.price_cents) %><%= " on your bill" unless pack.card? %></span>
       </div>
     <% end %>
@@ -32,4 +32,4 @@
     </div>
   </div>
 </section>
-<%= render "manage/email_packs/window", allowance: @allowance, return_to: "settings" %>
+<%= render "manage/email_packs/window", allowance: @allowance, return_to: "settings", page_link: true %>

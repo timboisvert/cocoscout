@@ -179,7 +179,7 @@
             <% over = allowance.left + pack - count %>
             <%= "The #{n.(over)} this email doesn't use stay yours." if over.positive? %>
           </p>
-          <p class="mt-1 text-xs text-gray-600" data-pack-terms>Email credits you buy never expire. This email uses some of what you add, so they can't be refunded once it sends.</p>
+          <p class="mt-1 text-xs text-gray-600" data-pack-terms>Email credits you purchase never expire. This email uses some of what you add, so they can't be refunded once it sends.</p>
         </div>
       <% end %>
 
@@ -230,7 +230,7 @@
       <% end %>
 
       <% if buys_first %>
-        <%= render "shared/button", text: "Buy email credits", variant: "primary", size: "large", type: :button, classes: "w-full justify-center",
+        <%= render "shared/button", text: "Purchase email credits", variant: "primary", size: "large", type: :button, classes: "w-full justify-center",
               data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
         <p class="text-xs text-gray-600 text-center">Once you have them, this page offers the button to send it.</p>
       <% elsif can_send %>

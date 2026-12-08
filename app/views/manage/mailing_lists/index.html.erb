@@ -50,7 +50,8 @@
       <div class="<%= eyebrow %>">Email credits</div>
       <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(allowance.left) %></div>
       <div class="mt-2 flex flex-wrap gap-1.5">
-        <%= render "shared/button", text: "Buy more", variant: "secondary", size: "xs", path: manage_email_credits_path %>
+        <%= render "shared/button", text: "Purchase more", variant: "secondary", size: "xs", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
         <%= render "shared/button", text: "How they work", variant: "secondary", size: "xs", type: :button,
               data: { controller: "modal", action: "click->modal#open", modal_id: "email-credits-explainer" } %>
       </div>
@@ -210,19 +211,19 @@
 
     <aside class="space-y-5 min-w-0">
       <section class="<%= card %> px-5 py-4 hidden sm:block" data-home-credits>
-        <div class="flex items-center justify-between gap-3">
-          <div class="<%= eyebrow %>">Email credits</div>
-          <div class="flex flex-wrap justify-end gap-1.5">
-            <%= render "shared/button", text: "How they work", variant: "secondary", size: "xs", type: :button,
-                  data: { controller: "modal", action: "click->modal#open", modal_id: "email-credits-explainer" } %>
-            <%= render "shared/button", text: "Buy more", variant: "secondary", size: "xs", path: manage_email_credits_path %>
-          </div>
-        </div>
+        <div class="<%= eyebrow %>">Email credits</div>
         <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(allowance.left) %></div>
         <div class="mt-2 h-2 rounded-full bg-gray-100" title="<%= n.(allowance.left) %> left of the <%= n.(had) %> you had to send with this month">
           <div class="h-2 rounded-full bg-pink-500" style="width: <%= credits_share %>%"></div>
         </div>
         <p class="mt-2 text-xs text-gray-600"><%= email_credits_words(allowance) %></p>
+        <%# The two buttons sit under the words: side by side they no longer fit beside the title. %>
+        <div class="mt-3 flex flex-wrap gap-1.5">
+          <%= render "shared/button", text: "Purchase more", variant: "secondary", size: "xs", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" } %>
+          <%= render "shared/button", text: "How they work", variant: "secondary", size: "xs", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "email-credits-explainer" } %>
+        </div>
       </section>
 
       <% weeks = home.weeks %>
@@ -279,4 +280,7 @@
   </div>
 </div>
 
-<%= render "manage/mailing_lists/credits_explainer", allowance: allowance, id: "email-credits-explainer" %>
+<%# "Purchase more" opens the purchase right here (Tim, 2026-12-08), and the
+    window has a button to the Email credits page for someone not purchasing now. %>
+<%= render "manage/mailing_lists/credits_explainer", allowance: allowance, id: "email-credits-explainer", purchase_modal_id: "buy-emails-modal" %>
+<%= render "manage/email_packs/window", allowance: allowance, page_link: true %>

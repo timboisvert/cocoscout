@@ -80,7 +80,7 @@ RSpec.describe FollowerEmailSendJob do
     stub_const("FollowerEmailAllowance::INCLUDED_PER_MONTH", 2)
     %w[a b c].each { |name| on_list("#{name}@example.com") }
     email = org.follower_emails.create!(subject: "Hi", body: "<p>Hi</p>", targets: { "list_ids" => [ main.id ] })
-    expect { FollowerEmailSender.send!(email, owner) }.to raise_error(FollowerEmailSender::Error, /This email would use 3 email credits, and you have 2 email credits left this month\. Buy 1,000 more for \$5/)
+    expect { FollowerEmailSender.send!(email, owner) }.to raise_error(FollowerEmailSender::Error, /This email would use 3 email credits, and you have 2 email credits left this month\. Purchase 1,000 more for \$5/)
     expect(email.reload).to be_draft
   end
 

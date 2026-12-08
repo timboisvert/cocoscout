@@ -219,7 +219,7 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).to include("a month, flat")
       expect(response.body).to include("#{TicketPricing::PLATFORM_FEE_CENTS}¢", "per paid ticket")
       expect(response.body).to include("per performer, per month", "per staff member, per month")
-      expect(response.body).to include("When you send newsletters", "On Producer, your first 250 email credits are included, and after that 1,000 email credits are $10, bought when you need them.",
+      expect(response.body).to include("When you send newsletters", "On Producer, your first 250 email credits are included, and after that 1,000 email credits are $10, purchased when you need them.",
                                        "On Pro, 500 email credits are included each month.", "per 1,000 more email credits on Pro")
       expect(response.body).not_to include("What a month on Pro costs")
     end
@@ -239,7 +239,7 @@ RSpec.describe "Public marketing site", type: :request do
       expect(body).to include("First 250 email credits included, then 1,000 for $10", "500 email credits per month included, then 1,000 for $5",
                               "A mailing list from every contract", "A ticket page for your contracted dates")
       expect(body).to include("Newsletters work on every plan.", "Do I need a plan to send a newsletter?",
-                              "One email credit sends one email to one person.", "Email credits you buy never expire.")
+                              "One email credit sends one email to one person.", "Email credits you purchase never expire.")
       expect(body).not_to include("emails are included", "Emails you buy")
       expect(body).not_to include("send emails to your mailing lists, pay your people")
       # $3 is still what a paid performer costs per month; it is no longer a price for emails.

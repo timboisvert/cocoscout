@@ -148,7 +148,7 @@ class EmailPackPurchase
 
   def self.checked(packs)
     packs = packs.to_i
-    raise Error, "Choose how many email credits to buy." unless packs.between?(1, MOST_PACKS)
+    raise Error, "Choose how many email credits to purchase." unless packs.between?(1, MOST_PACKS)
 
     packs
   end

@@ -89,7 +89,7 @@ class FollowerEmailAllowance
     return credits.(left) unless monthly?
 
     free = "#{credits.(free_left)} left this month"
-    paid_left.positive? ? "#{free} and #{ActiveSupport::NumberHelper.number_to_delimited(paid_left)} more that you bought" : free
+    paid_left.positive? ? "#{free} and #{ActiveSupport::NumberHelper.number_to_delimited(paid_left)} more that you purchased" : free
   end
 
   # All of CocoScout's emails to followers this month, every organization,

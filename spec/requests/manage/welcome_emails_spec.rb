@@ -32,7 +32,7 @@ RSpec.describe "The welcome email", type: :request do
     section = doc.at_css("[data-welcome-switch]")
     expect(section["data-welcome-switch"]).to eq("off")
     expect(section.text.squish).to include("Send it to each new follower", "It is off, so no new follower is sent it.",
-                                           "People you add by hand, paste, upload, or bring in from Contacts", "It never buys more by itself")
+                                           "People you add by hand, paste, upload, or bring in from Contacts", "It never purchases more by itself")
     form = doc.at_css("form#follower-email-form")
     expect(form["action"]).to eq(manage_welcome_email_path)
     expect(doc.at_css("[data-controller~='email-composer']")["data-email-composer-preview-url-value"]).to eq(manage_welcome_email_preview_path)

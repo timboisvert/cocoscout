@@ -62,7 +62,7 @@ RSpec.describe "Emails for Newsletters" do
       draft = email!
 
       expect(allowance.blocks_needed(1_240)).to eq(1)
-      expect { FollowerEmailSender.send!(draft, owner) }.to raise_error(FollowerEmailSender::Error, /you have 500 email credits left this month\. Buy 1,000 more for \$5/)
+      expect { FollowerEmailSender.send!(draft, owner) }.to raise_error(FollowerEmailSender::Error, /you have 500 email credits left this month\. Purchase 1,000 more for \$5/)
       expect { FollowerEmailSender.send!(draft, owner, buy_blocks: 2) }.to raise_error(FollowerEmailSender::Error)
       expect(organization.follower_email_blocks).to be_empty
     end
@@ -80,7 +80,7 @@ RSpec.describe "Emails for Newsletters" do
 
       now = FollowerEmailAllowance.new(organization)
       expect(now).to have_attributes(used: 500, free_left: 0, paid_left: 260, left: 260)
-      expect(now.left_words).to eq("0 email credits left this month and 260 more that you bought")
+      expect(now.left_words).to eq("0 email credits left this month and 260 more that you purchased")
 
       # Next month the 500 come back, and the 260 paid for are still there.
       travel_to(1.month.from_now.beginning_of_month + 2.days) do

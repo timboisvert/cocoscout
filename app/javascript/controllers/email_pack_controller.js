@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The Buy email credits window (manage/email_packs/_window). Keeps the
+// Purchase email credits (manage/email_packs/_window), as a window or drawn
+// in the Email credits page. Keeps the
 // button and the picture of what is left in step with the size chosen: the
 // bar's dark part is what the organization has now, its light part what the
 // purchase adds, and, opened from a send, a mark shows where that email
@@ -10,35 +11,30 @@ import { Controller } from "@hotwired/stimulus"
 // email credits. With a kept card, or on the monthly bill, the form posts
 // as it is.
 //
-// A button elsewhere on the page that opens the window can set it up first
-// (the Email credits page): data-email-pack-choose="2" chooses that size,
-// and data-email-pack-another-card starts it on "Use another card".
+// The card field loads when it is first shown: at once when the purchase is
+// drawn in the page or the window starts open, and otherwise when the
+// window (the window value is its id) is opened.
 export default class extends Controller {
     static targets = ["form", "size", "pay", "card", "kept", "fresh", "error",
         "meter", "haveBar", "addBar", "mark", "afterNumber", "addNumber", "afterSend"]
-    static values = { mode: String, publishableKey: String, intentUrl: String, doneUrl: String }
+    static values = { mode: String, publishableKey: String, intentUrl: String, doneUrl: String, window: String }
 
     connect() {
         this.sizeChanged()
-        if (this.modeValue === "new") this.mountCard()
-        this.opened = (event) => this.openedFrom(event.target.closest?.("[data-email-pack-choose], [data-email-pack-another-card]"))
-        document.addEventListener("click", this.opened)
+        const frame = this.windowValue ? document.getElementById(this.windowValue) : null
+        if (!frame || !frame.classList.contains("hidden")) return this.cardShown()
+        this.watcher = new MutationObserver(() => {
+            if (!frame.classList.contains("hidden")) this.cardShown()
+        })
+        this.watcher.observe(frame, { attributes: true, attributeFilter: ["class"] })
     }
 
     disconnect() {
-        document.removeEventListener("click", this.opened)
+        this.watcher?.disconnect()
     }
 
-    // A button outside the window that opens it with a size chosen, or
-    // ready for another card.
-    openedFrom(trigger) {
-        if (!trigger) return
-        const size = this.sizeTargets.find((input) => input.value === trigger.dataset.emailPackChoose)
-        if (size) {
-            size.checked = true
-            this.sizeChanged()
-        }
-        if (trigger.hasAttribute("data-email-pack-another-card") && this.modeValue === "kept") this.useAnother()
+    cardShown() {
+        if (this.modeValue === "new") this.mountCard()
     }
 
     get chosen() {

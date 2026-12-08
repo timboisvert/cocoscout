@@ -2,7 +2,7 @@
 
 module Manage
   # Email credits for Newsletters: the Email credits page (index), and
-  # buying them from the Buy email credits window
+  # purchasing them from the Purchase email credits window
   # (manage/email_packs/_window; EmailPackPurchase). On Pro a purchase goes
   # on the next monthly bill. On the Producer plan it is paid by card: the
   # first time the window takes the card (intent, then done when the payment
@@ -72,7 +72,7 @@ module Manage
 
     def remove_card
       EmailPackPurchase.remove_card!(Current.organization)
-      redirect_to back_path, notice: "The card is removed. The next time you buy email credits, you enter a card again."
+      redirect_to back_path, notice: "The card is removed. The next time you purchase email credits, you enter a card again."
     end
 
     private

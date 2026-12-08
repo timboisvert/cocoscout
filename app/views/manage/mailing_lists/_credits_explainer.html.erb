@@ -5,7 +5,9 @@
   (FollowerEmailAllowance): the month's included email credits and the day
   the next ones arrive, or the first ones that are included once; then what
   more cost and how they are paid for. An organization is only shown its own
-  terms. Locals: allowance, id.
+  terms. Locals: allowance, id, and purchase_modal_id (the id of the purchase
+  window on the same page: the window's button opens it in place of this
+  one; left out, the button leads to the Email credits page).
   NOTE: keep ERB tags out of this comment.
 %>
 <%
@@ -25,15 +27,15 @@
                "They arrive on the first day of each month. The next #{included} arrive on #{allowance.resets_on.strftime('%B %-d')}." ]
     steps << [ "The month's email credits are used first",
                "Any of the #{included} you don't use are gone at the end of the month. They don't carry over." ]
-    steps << [ "You can buy more at any time",
-               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you buy them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
-               " Email credits you buy are used only once the month's #{included} run out, and they never expire." ]
+    steps << [ "You can purchase more at any time",
+               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you purchase them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
+               " Email credits you purchase are used only once the month's #{included} run out, and they never expire." ]
   else
     steps << [ "Your first #{included} email credits are included",
                "They are yours once. They don't refill, and they never expire." ]
-    steps << [ "After that, you buy email credits as you need them",
-               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you buy them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
-               " Email credits you buy never expire." ]
+    steps << [ "After that, you purchase email credits as you need them",
+               (allowance.by_card? ? "#{pack} email credits are #{price}, paid by card when you purchase them." : "#{pack} email credits are #{price}. They go on your next monthly bill.") +
+               " Email credits you purchase never expire." ]
   end
   body = capture do
 %>
@@ -54,5 +56,10 @@
 <%= render "manage/mailing_lists/modal", id: id, title: "How email credits work", body: body,
       footer: capture {
         concat render("shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" })
-        concat render("shared/button", text: "Buy email credits", variant: "primary", size: "medium", path: manage_email_credits_path)
+        if local_assigns[:purchase_modal_id].present?
+          concat render("shared/button", text: "Purchase email credits", variant: "primary", size: "medium", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: purchase_modal_id, modal_close_id: id })
+        else
+          concat render("shared/button", text: "Purchase email credits", variant: "primary", size: "medium", path: manage_email_credits_path)
+        end
       } %>

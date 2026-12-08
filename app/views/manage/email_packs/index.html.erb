@@ -1,9 +1,11 @@
 <% content_for :title, "Email credits" %>
 <%#
   Email credits (the Newsletters redesign; Tim, 2026-12-07): what the
-  organization has, everything that added or used email credits, and buying
-  more. The home keeps one small box with the number and "Buy more";
-  everything else about email credits is here.
+  organization has, everything that added or used email credits, and
+  purchasing more. Under the three numbers the page is two halves (Tim,
+  2026-12-08): the History on the left, and Purchase email credits drawn in
+  the page on the right, to try sizes on like a calculator. The words are
+  "purchase" and "purchased", never "buy" and "bought" (the same day).
 
   The History's last column is the balance of BOUGHT email credits only
   (EmailCreditsHistory says why), and it is drawn only for an organization
@@ -21,7 +23,6 @@
   here = ->(**options) { manage_email_credits_path(**{ show: @show }.merge(options).compact) }
   month = Date.current.strftime("%B")
   balance_column = @history.bought_any?
-  buy = { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal" }
   by = ->(user) { user && (user.person&.name.presence || user.email_address) }
 
   # What a line of the History reads: [what happened, the small line under
@@ -30,8 +31,8 @@
     made_of =
       if line.included.nil? then nil
       elsif line.bought.zero? then "All included in your plan"
-      elsif line.included.zero? then "All bought"
-      else "#{n.(line.included)} included, #{n.(line.bought)} bought"
+      elsif line.included.zero? then "All purchased"
+      else "#{n.(line.included)} included, #{n.(line.bought)} purchased"
       end
     if line.sent?
       [ safe_join([ "Sent ", tag.span("“#{line.email.subject.presence || 'Untitled'}”"), " to #{pluralize(n.(-line.change), 'person')}" ]),
@@ -42,7 +43,7 @@
     elsif line.purchase?
       paid = "#{number_to_currency(line.block.price_cents / 100.0)} #{line.block.card? ? 'paid by card' : 'on your monthly bill'}"
       paid += ", by #{by.(line.block.bought_by)}" if line.block.bought_by
-      [ "Bought #{email_credits_count(line.block.emails)}",
+      [ "Purchased #{email_credits_count(line.block.emails)}",
         paid, ([ "Receipt", line.block.receipt_url, "_blank" ] if line.block.receipt_url.present?) ]
     else
       [ "Refunded #{email_credits_count(line.block.emails)}", "The purchase from #{newsletter_day(line.block.created_at)}" ]
@@ -54,8 +55,7 @@
 %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Email credits",
-        links: [ { text: "Buy email credits", type: :button, data: buy } ] %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ] ], text: "Email credits" %>
   <%= render "manage/mailing_lists/sections", active: "credits" %>
 
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4" data-credit-tiles>
@@ -79,36 +79,37 @@
       </div>
     </div>
     <div class="<%= card %> px-4 py-3.5" data-credits-bought="<%= allowance.paid_left %>">
-      <div class="<%= eyebrow %>">Bought</div>
+      <div class="<%= eyebrow %>">Purchased</div>
       <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(allowance.paid_left) %></div>
       <div class="mt-0.5 text-xs text-gray-600">These never expire.</div>
     </div>
   </div>
 
-  <div class="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
+  <div class="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
     <section class="<%= card %> overflow-hidden min-w-0" data-credit-history>
       <%= render "shared/section_heading", title: "History",
-            intro: "Included email credits are used first, then the ones you bought." do %>
+            intro: "Included email credits are used first, then the ones you purchased." do %>
         <%= render "shared/filters/filter_bar", bare: true, no_container: true,
               filter_groups: [
                 { label: "Show", filters: [
                   { text: "Everything", path: here.(show: nil, page: nil), active: @show.nil? },
                   { text: "Sent", path: here.(show: "sent", page: nil), active: @show == "sent" },
-                  { text: "Bought", path: here.(show: "bought", page: nil), active: @show == "bought" }
+                  { text: "Purchased", path: here.(show: "bought", page: nil), active: @show == "bought" }
                 ] }
               ] %>
       <% end %>
 
       <% if @lines.any? %>
-        <%# A table from sm up; on a phone, one row per line. %>
-        <div class="hidden sm:block overflow-x-auto">
+        <%# The History is half the page, so it is a table only on a very
+            wide window; anywhere narrower, one row per line. %>
+        <div class="hidden 2xl:block overflow-x-auto">
           <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-gray-50">
               <tr>
                 <th scope="col" class="<%= head %> text-left pl-6">Date</th>
                 <th scope="col" class="<%= head %> text-left">What happened</th>
                 <th scope="col" class="<%= head %> text-right whitespace-nowrap <%= 'pr-6' unless balance_column %>">Email credits</th>
-                <% if balance_column %><th scope="col" class="<%= head %> text-right whitespace-nowrap pr-6">Bought, left after</th><% end %>
+                <% if balance_column %><th scope="col" class="<%= head %> text-right whitespace-nowrap pr-6">Purchased, left after</th><% end %>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
@@ -117,15 +118,11 @@
                 <tr data-credit-line="<%= line.kind %>">
                   <td class="px-3 py-3 pl-6 text-sm text-gray-600 whitespace-nowrap align-top"><%= newsletter_day(line.at) %></td>
                   <td class="px-3 py-3 text-sm align-top">
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="min-w-0">
-                        <div class="font-semibold text-gray-900"><%= what %></div>
-                        <% if small.present? %><div class="mt-0.5 text-xs text-gray-600"><%= small %></div><% end %>
-                      </div>
-                      <% if link %>
-                        <div class="flex-shrink-0"><%= render "shared/button", text: link[0], variant: "secondary", size: "xs", path: link[1], target: link[2], rel: ("noopener" if link[2]) %></div>
-                      <% end %>
-                    </div>
+                    <div class="font-semibold text-gray-900"><%= what %></div>
+                    <% if small.present? %><div class="mt-0.5 text-xs text-gray-600"><%= small %></div><% end %>
+                    <% if link %>
+                      <div class="mt-1.5"><%= render "shared/button", text: link[0], variant: "secondary", size: "xs", path: link[1], target: link[2], rel: ("noopener" if link[2]) %></div>
+                    <% end %>
                   </td>
                   <td class="px-3 py-3 text-sm tabular-nums text-right align-top whitespace-nowrap <%= 'pr-6' unless balance_column %> <%= line.change.positive? ? 'text-green-700 font-semibold' : 'text-gray-900' %>" data-credit-change><%= change.(line) %></td>
                   <% if balance_column %>
@@ -133,7 +130,7 @@
                       <% if line.bought_after %>
                         <%= n.(line.bought_after) %>
                       <% else %>
-                        <span class="font-normal text-gray-400" title="Welcome emails used some of the email credits you bought around this time, and the day of each one isn't kept.">–</span>
+                        <span class="font-normal text-gray-400" title="Welcome emails used some of the email credits you purchased around this time, and the day of each one isn't kept.">–</span>
                       <% end %>
                     </td>
                   <% end %>
@@ -142,10 +139,10 @@
             </tbody>
           </table>
         </div>
-        <div class="sm:hidden divide-y divide-gray-100">
+        <div class="2xl:hidden divide-y divide-gray-100">
           <% @lines.each do |line| %>
             <% what, small, link = words.(line) %>
-            <div class="px-4 py-3 flex items-start justify-between gap-3">
+            <div class="px-4 sm:px-6 py-3 flex items-start justify-between gap-3" data-credit-row="<%= line.kind %>">
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-gray-900"><%= what %></div>
                 <div class="mt-0.5 text-xs text-gray-600"><%= newsletter_day(line.at) %><% if small.present? %> · <%= small %><% end %></div>
@@ -155,20 +152,20 @@
               </div>
               <div class="text-right flex-shrink-0">
                 <div class="text-sm tabular-nums <%= line.change.positive? ? 'text-green-700 font-semibold' : 'text-gray-900' %>"><%= change.(line) %></div>
-                <% if balance_column && line.bought_after %><div class="text-xs tabular-nums text-gray-500"><%= n.(line.bought_after) %> bought left</div><% end %>
+                <% if balance_column && line.bought_after %><div class="text-xs tabular-nums text-gray-500"><%= n.(line.bought_after) %> purchased left</div><% end %>
               </div>
             </div>
           <% end %>
         </div>
         <% if balance_column %>
           <p class="border-t border-gray-100 px-6 py-3 text-xs text-gray-500" data-bought-balance-note>
-            The last number on each line counts only the email credits you bought, which never expire.
+            The last number on each line counts only the email credits you purchased, which never expire.
             <%= allowance.monthly? ? "Included email credits are not in it, because they do not carry over from one month to the next." : "Included email credits are not in it." %>
           </p>
         <% end %>
       <% else %>
         <p class="px-6 py-8 text-sm text-gray-600">
-          <%= { "sent" => "No email has used email credits yet.", "bought" => "No email credits have been bought." }.fetch(@show.to_s, "Nothing has added or used email credits yet.") %>
+          <%= { "sent" => "No email has used email credits yet.", "bought" => "No email credits have been purchased." }.fetch(@show.to_s, "Nothing has added or used email credits yet.") %>
         </p>
       <% end %>
       <% if @pages > 1 %>
@@ -183,42 +180,10 @@
       <% end %>
     </section>
 
-    <aside class="space-y-5 min-w-0">
-      <section class="<%= card %> overflow-hidden" data-buy-credits="<%= allowance.by_card? ? 'card' : 'bill' %>">
-        <%= render "shared/section_heading", title: "Buy email credits", title_basis: "basis-24" %>
-        <div class="px-6 py-4 space-y-3">
-          <div class="grid grid-cols-3 gap-2">
-            <% FollowerEmailBlock::SIZES.each do |size| %>
-              <button type="button" class="cursor-pointer rounded-lg border border-gray-300 bg-white px-2 py-2.5 text-center hover:border-pink-500 hover:bg-pink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
-                      data-controller="modal" data-action="click->modal#open" data-modal-id="buy-emails-modal" data-email-pack-choose="<%= size %>"
-                      aria-label="Buy <%= n.(size * FollowerEmailBlock::EMAILS) %> email credits for <%= dollars.(size * allowance.price_cents) %>">
-                <span class="block text-base font-semibold tabular-nums text-gray-900"><%= n.(size * FollowerEmailBlock::EMAILS) %></span>
-                <span class="block text-xs text-gray-600"><%= dollars.(size * allowance.price_cents) %></span>
-              </button>
-            <% end %>
-          </div>
-          <p class="text-xs text-gray-600" data-how-paid>
-            <% if allowance.by_card? %>
-              <%= n.(FollowerEmailBlock::EMAILS) %> email credits are <%= dollars.(allowance.price_cents) %>, paid by card when you buy them.
-            <% else %>
-              <%= n.(FollowerEmailBlock::EMAILS) %> email credits are <%= dollars.(allowance.price_cents) %>. They go on your next monthly bill, and nothing is charged today.
-            <% end %>
-            Email credits you buy never expire. A purchase can't be refunded once any of its email credits are used.
-          </p>
-          <% if @card %>
-            <div class="space-y-1.5" data-kept-card>
-              <p class="text-xs text-gray-600">The <%= @card[:brand] %> ending <%= @card[:last4] %> is charged.</p>
-              <div class="flex flex-wrap gap-2">
-                <%= render "shared/button", text: "Use another card", variant: "secondary", size: "xs", type: :button,
-                      data: { controller: "modal", action: "click->modal#open", modal_id: "buy-emails-modal", email_pack_another_card: "" } %>
-                <%= render "shared/button", text: "Remove the card", variant: "secondary", size: "xs", type: :button,
-                      data: { controller: "modal", action: "click->modal#open", modal_id: "remove-email-card-modal" } %>
-              </div>
-            </div>
-          <% end %>
-          <%= render "shared/button", text: "Buy email credits", variant: "primary", size: "medium", type: :button, classes: "w-full justify-center", data: buy %>
-        </div>
-      </section>
+    <%# On a phone the purchase comes first, above the History. %>
+    <aside class="space-y-5 min-w-0 order-first lg:order-none">
+      <%= render "manage/email_packs/window", allowance: allowance, return_to: "credits", embed: true,
+            remove_card_modal_id: (@card ? "remove-email-card-modal" : nil) %>
 
       <% if months.any? { |row| row[:count].positive? } %>
         <section class="<%= card %> px-6 py-4" data-sent-by-month>
@@ -246,9 +211,8 @@
   </div>
 </div>
 
-<%= render "manage/email_packs/window", allowance: allowance, return_to: "credits" %>
 <% if @card %>
   <%= render "shared/confirm_modal", id: "remove-email-card-modal", title: "Remove this card?",
-        message: "The next time you buy email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you buy.",
+        message: "The next time you purchase email credits, you enter a card again. To use another card instead, choose \"Use another card\" when you purchase.",
         confirm_text: "Remove the card", url: manage_email_pack_card_path(return_to: "credits"), method: :delete %>
 <% end %>

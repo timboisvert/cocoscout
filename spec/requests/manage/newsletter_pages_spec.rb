@@ -89,8 +89,12 @@ RSpec.describe "The Newsletters pages", type: :request do
       expect(recent.at_css("a[href='#{manage_follower_emails_path}']").text.squish).to eq("See all emails")
 
       credits = doc.at_css("[data-home-credits]")
-      expect(credits.text.squish).to include("Email credits", "Buy more")
-      expect(credits.at_css("a[href='#{manage_email_credits_path}']")).to be_present
+      expect(credits.text.squish).to include("Email credits", "Purchase more")
+      # "Purchase more" opens the purchase right here, and the window leads to the Email credits page.
+      expect(credits.at_css("button[data-modal-id='buy-emails-modal']").text.squish).to eq("Purchase more")
+      expect(credits.at_css("a[href='#{manage_email_credits_path}']")).to be_nil
+      expect(doc.at_css("#buy-emails-modal a[href='#{manage_email_credits_path}']").text.squish).to eq("Open Email credits")
+      expect(doc.at_css("#buy-emails-modal")["class"]).to include("hidden")
 
       growing = doc.at_css("[data-home-new-followers]")
       expect(growing.css("[title]").size).to eq(8)
@@ -103,7 +107,7 @@ RSpec.describe "The Newsletters pages", type: :request do
       expect(waiting_card.text.squish).to include("Burlesque in January Scheduled for", "New year, new shows Draft", "started by Ronnie Vale")
 
       # What left the home: the lists, the segments, the price paragraph, and "Worth an email".
-      expect(doc.at_css("[data-lists], [data-segments], [data-worth-an-email], [data-emails], #buy-emails-modal")).to be_nil
+      expect(doc.at_css("[data-lists], [data-segments], [data-worth-an-email], [data-emails]:not(input)")).to be_nil
       expect(doc.at_css("[data-module-header] a[href='#{manage_mailing_list_settings_path}']").text.squish).to eq("Settings")
     end
 
@@ -247,7 +251,7 @@ RSpec.describe "The Newsletters pages", type: :request do
   describe "Email credits" do
     let!(:people) { [ follower("maria@example.com", name: "Maria Okafor"), follower("ben@example.com", name: "Ben Ito") ] }
 
-    it "shows what there is, everything that added or used email credits, and how to buy more" do
+    it "shows what there is, everything that added or used email credits, and how to purchase more" do
       first = sent("December at Stars & Garters", at: 20.days.ago, to: people)
       pack = org.follower_email_blocks.create!(bought_by: owner, emails: 2_000, price_cents: 1_000)
       pack.update_columns(created_at: 12.days.ago)
@@ -259,27 +263,33 @@ RSpec.describe "The Newsletters pages", type: :request do
       tiles = doc.at_css("[data-credit-tiles]")
       expect(tiles.at_css("[data-credits-left]").text.squish).to eq("Email credits #{number(FollowerEmailAllowance.new(org).left)} One credit sends one email to one person.")
       expect(tiles.at_css("[data-credits-included]").text.squish).to start_with("Included in #{Date.current.strftime('%B')}")
-      expect(tiles.at_css("[data-credits-bought]").text.squish).to eq("Bought 1,999 These never expire.")
+      expect(tiles.at_css("[data-credits-bought]").text.squish).to eq("Purchased 1,999 These never expire.")
 
       history = doc.at_css("[data-credit-history]")
-      expect(history.css("thead th").map { |cell| cell.text.squish }).to eq([ "Date", "What happened", "Email credits", "Bought, left after" ])
+      expect(history.css("thead th").map { |cell| cell.text.squish }).to eq([ "Date", "What happened", "Email credits", "Purchased, left after" ])
       expect(history.css("tbody tr").map { |row| [ row["data-credit-line"] ] + row.css("td").map { |cell| cell.text.squish } }).to eq([
-        [ "sent", newsletter_day(second.sent_at), "Sent “This weekend” to 2 people 1 included, 1 bought See its report", "−2", "1,999" ],
-        [ "bought", newsletter_day(pack.created_at), "Bought 2,000 email credits $10.00 on your monthly bill, by Ronnie Vale", "+2,000", "2,000" ],
+        [ "sent", newsletter_day(second.sent_at), "Sent “This weekend” to 2 people 1 included, 1 purchased See its report", "−2", "1,999" ],
+        [ "bought", newsletter_day(pack.created_at), "Purchased 2,000 email credits $10.00 on your monthly bill, by Ronnie Vale", "+2,000", "2,000" ],
         [ "sent", newsletter_day(first.sent_at), "Sent “December at Stars & Garters” to 2 people All included in your plan See its report", "−2", "0" ]
       ])
       expect(history.at_css("tbody a[href='#{manage_follower_email_path(second)}']").text.squish).to eq("See its report")
-      expect(history.at_css("[data-bought-balance-note]").text.squish).to start_with("The last number on each line counts only the email credits you bought")
+      expect(history.at_css("[data-bought-balance-note]").text.squish).to start_with("The last number on each line counts only the email credits you purchased")
 
       get manage_email_credits_path(show: "bought")
       expect(doc.css("[data-credit-history] tbody tr").map { |row| row["data-credit-line"] }).to eq(%w[bought])
       get manage_email_credits_path(show: "sent")
       expect(doc.css("[data-credit-history] tbody tr").map { |row| row["data-credit-line"] }).to eq(%w[sent sent])
 
-      # Buying: the sizes open the window with that size chosen, and the purchase comes back here.
-      buy = doc.at_css("[data-buy-credits]")
-      expect(buy.css("button[data-email-pack-choose]").map { |size| [ size["data-email-pack-choose"], size["data-modal-id"], size.text.squish ] })
-        .to eq([ [ "1", "buy-emails-modal", "1,000 $5" ], [ "2", "buy-emails-modal", "2,000 $10" ], [ "5", "buy-emails-modal", "5,000 $25" ] ])
+      # Purchasing is drawn in the page, beside the History: the sizes, the
+      # picture of what is left, and the button, with no window to open.
+      box = doc.at_css("[data-purchase-credits]")
+      expect(box["data-purchase-credits"]).to eq("bill")
+      expect(box.text.squish).to start_with("Purchase email credits")
+      expect(box.css("input[name=packs]").map { |size| [ size["value"], size["data-price"] ] }).to eq([ %w[1 $5], %w[2 $10], %w[5 $25] ])
+      expect(box.at_css("[data-emails-meter]")).to be_present
+      expect(box.at_css("button[type=submit][form='buy-emails-modal-form']").text.squish).to eq("Add 1,000 email credits")
+      expect(doc.at_css("#buy-emails-modal")).to be_nil
+      expect(doc.css("button[data-modal-id='buy-emails-modal']")).to be_empty
       expect(doc.at_css("#buy-emails-modal-form input[name=return_to]")["value"]).to eq("credits")
       post manage_email_packs_path, params: { packs: 1, return_to: "credits" }
       expect(response).to redirect_to(manage_email_credits_path)
@@ -301,7 +311,7 @@ RSpec.describe "The Newsletters pages", type: :request do
       org.follower_email_blocks.create!(bought_by: owner, emails: 1_000, price_cents: 1_000, paid_by: "card", receipt_url: "https://pay.example/receipts/1")
       get manage_email_credits_path
       line = doc.at_css("[data-credit-history] tr[data-credit-line=bought]")
-      expect(line.text.squish).to include("Bought 1,000 email credits", "$10.00 paid by card, by Ronnie Vale", "Receipt")
+      expect(line.text.squish).to include("Purchased 1,000 email credits", "$10.00 paid by card, by Ronnie Vale", "Receipt")
       expect(line.at_css("a[href='https://pay.example/receipts/1']")).to be_present
     end
 

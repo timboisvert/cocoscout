@@ -32,7 +32,7 @@
     <% end %>
     <div class="px-6 py-4 text-sm text-gray-600 space-y-2">
       <p>It goes to people who join by themselves, through <%= @ways.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>. People you add by hand, paste, upload, or bring in from Contacts aren't sent it, and neither are people another organization shares with you.</p>
-      <p>Each one uses one email credit, and you have <%= @allowance.left_words %>. It never buys more by itself: when you have none, new followers aren't sent it.</p>
+      <p>Each one uses one email credit, and you have <%= @allowance.left_words %>. It never purchases more by itself: when you have none, new followers aren't sent it.</p>
       <% if @state == :details %>
         <div><%= render "shared/button", text: "Set where replies go and your mailing address", variant: "secondary", size: "xs", path: manage_mailing_list_settings_path(section: "look") %></div>
       <% end %>

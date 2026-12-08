@@ -133,7 +133,7 @@ RSpec.describe NewsletterSuggestions do
     expect(rows.sole.cost_line).to eq("It would go to 3 people. You have 0 email credits, so sending it would take 1,000 more, $5.00.")
 
     org.follower_email_blocks.create!(bought_by: owner, paid_by: "bill", emails: 1_000, price_cents: 500)
-    expect(rows.sole.cost_line).to eq("It would go to 3 people and cost $0.02, from the email credits you bought.")
+    expect(rows.sole.cost_line).to eq("It would go to 3 people and cost $0.02, from the email credits you purchased.")
   end
 
   it "counts a date sold by another organization under a contract only when it is sold on CocoScout" do
