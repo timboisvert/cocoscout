@@ -117,7 +117,7 @@ class TicketCheckout
       raise Error, "One of those seats isn't on this date's chart." unless seat
       tier = requests.keys.find { |t| t.base_tier.sells_seat?(seat) }
       raise Error, "#{seat.full_label} isn't for sale as any of those tickets." unless tier
-      if seat.accessible? && !accessible && seating.free_seats(tier.base_tier).any? { |s| !s.accessible? }
+      if seat.accessible? && !accessible && listing.access_seats_kept? && seating.free_seats(tier.base_tier).any? { |s| !s.accessible? }
         raise Error, "#{seat.full_label} is kept for people who need accessible seating. Choose Accessible seating if that's you, or pick another seat."
       end
       by_tier[tier] << id

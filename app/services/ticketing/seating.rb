@@ -88,6 +88,7 @@ module Ticketing
       {
         width: @chart.width, height: @chart.height,
         labels: ChartPayload.labels(@chart),
+        access_kept: listing.access_seats_kept?,
         tiers: tiers.map { |t| { id: t.id, name: t.name, price_cents: prices[t.id], color: colors[t.id], lower_price: t.lower_price? } },
         sections: @chart.sections.map do |section|
           seats = section.standing? ? [] : section.seats.map { |seat| seat_payload(seat, own, ZoneMap.owner(owning, seat) || ZoneMap.owner(tiers, seat)) }

@@ -5,9 +5,9 @@ import { drawChart } from "controllers/lib/seat_chart_svg"
 const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`
 
 // Draws a date's seats from a JSON payload (Ticketing::Seating#payload) and
-// lets people pick them: the manager's seat map of a date, and a buyer's
-// picker (only free seats of a type for sale). The chart's own workspace
-// is seat_chart_editor_controller. Picking fires
+// lets people pick them: a buyer's picker (only free seats of a type for
+// sale). The box office's map of a date is seat_desk_controller, and the
+// chart's own workspace is seat_chart_editor_controller. Picking fires
 // "seat-map:change" with the picked seats; a form can mirror them into
 // hidden inputs (inputsTarget) and a line of text (summaryTarget).
 //
@@ -29,7 +29,7 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 // "Take these" sends the form. A party is never seated so that one empty
 // seat is left beside it, while anything else is free.
 export default class extends Controller {
-  static targets = ["svg", "inputs", "summary", "count", "total", "types", "moveFrom", "moveTo", "moveWords", "accessible", "accessibleButton", "accessibleNote",
+  static targets = ["svg", "inputs", "summary", "count", "total", "types", "accessible", "accessibleButton", "accessibleNote",
                     "form", "findCount", "found", "foundSeats", "foundWhere", "foundTotal", "findNote", "findOthers"]
   static values = { payload: Object, mode: { type: String, default: "manage" }, max: { type: Number, default: 0 }, name: { type: String, default: "seat_ids[]" },
                     colors: { type: Boolean, default: false } }
@@ -62,7 +62,8 @@ export default class extends Controller {
 
   // A wheelchair space or companion seat a buyer is not offered right now.
   kept(seat, section) {
-    return this.modeValue === "buy" && this.accessibleSeat(seat) && !this.access && (this.plainLeft.get(this.tierId(seat, section)) || 0) > 0
+    return this.modeValue === "buy" && this.accessibleSeat(seat) && !this.access && this.payloadValue.access_kept !== false &&
+      (this.plainLeft.get(this.tierId(seat, section)) || 0) > 0
   }
 
   toggleAccessible() {
@@ -294,17 +295,6 @@ export default class extends Controller {
     if (this.hasTotalTarget) {
       const cents = list.reduce((sum, { seat, section }) => sum + this.priceCents(seat, section), 0)
       this.totalTarget.textContent = list.length ? `$${(cents / 100).toFixed(2)}` : ""
-    }
-    // Moving a ticket: one sold seat and one free seat picked together.
-    if (this.hasMoveFromTarget) {
-      const sold = list.find(({ seat }) => seat.status === "sold")
-      const free = list.find(({ seat }) => seat.status === "free")
-      this.moveFromTarget.value = sold ? sold.seat.ticket_id : ""
-      this.moveToTarget.value = free ? free.seat.id : ""
-      if (this.hasMoveWordsTarget) {
-        this.moveWordsTarget.textContent = sold && free ? `${sold.section.name} ${sold.seat.label} → ${free.section.name} ${free.seat.label}`
-          : sold ? "Now tap the free seat to move them to." : "Tap a sold seat, then a free one."
-      }
     }
     this.dispatch("change", { detail: { seats: list.map(({ seat, section }) => ({ id: seat.id, label: seat.label, section_id: section.id, tier_id: this.tierId(seat, section) })) } })
   }

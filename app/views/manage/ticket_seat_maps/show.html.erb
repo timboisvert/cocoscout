@@ -1,79 +1,258 @@
 <% content_for :title, "Seat map · #{@listing.display_title}" %>
-<% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+<%#
+  A date's seat map (Tim, 2026-12-08, the redrawn seat screens): one map,
+  one bar for what is picked, and the order behind any sold seat. The script
+  is seat-desk; the windows are plain modals with the same fields the old
+  stacked forms had.
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  check = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  radio = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  show_time = @listing.show.date_and_time
+  # "let go at 5:30 PM" on the show's own day, "until January 29" before it.
+  ends_words = lambda do |at|
+    at.to_date == show_time.to_date ? "let go at #{at.strftime('%-l:%M %p')}" : "until #{at.strftime(at.year == Time.zone.today.year ? '%B %-d' : '%B %-d, %Y')}"
+  end
+  zones = @payload[:tiers].reject { |tier| tier[:lower_price] }.select { |tier| @payload[:sections].any? { |s| s[:tier_id] == tier[:id] || s[:seats].any? { |seat| seat[:tier_id] == tier[:id] } } }
+%>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_listing_breadcrumbs(@listing), text: "Seat map", links: [ { text: "The chart", path: manage_seat_chart_path(@listing.effective_seat_chart), icon: "cog" } ] } %>
 
-  <div class="grid grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-    <% [ [ "Free", @free, "bg-white border border-gray-200" ], [ "Sold", @sold, @sold.positive? ? "bg-pink-50 border border-pink-100" : "bg-white border border-gray-200" ], [ "Held", @held, @held.positive? ? "bg-amber-50 border border-amber-100" : "bg-white border border-gray-200" ] ].each do |label, n, tone| %>
-      <div class="rounded-lg px-4 py-3 <%= tone %>"><div class="text-xs text-gray-500"><%= label %></div><div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= n %></div></div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <% [ [ "Sold", @sold, "of #{pluralize(@seat_count, 'seat')}", "bg-white border-gray-200" ],
+         [ "For sale", @for_sale, @for_sale_words, "bg-white border-gray-200" ],
+         [ "Held", @held, (@held.positive? ? @held_words : "No seats are held"), (@held.positive? ? "bg-amber-50 border-amber-100" : "bg-white border-gray-200") ],
+         [ "Kept for access", @kept, (@kept.positive? ? "until the rest of their zone sells out" : (@listing.access_seats_kept? ? (@access_seats.positive? ? "None are waiting right now" : "This chart has none") : "Let go to everyone on this date")), (@kept.positive? ? "bg-sky-50 border-sky-100" : "bg-white border-gray-200") ] ].each do |label, number, words, tone| %>
+      <div class="rounded-lg border px-4 py-3 <%= tone %>">
+        <div class="text-xs font-medium text-gray-600"><%= label %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number_with_delimiter(number) %></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+      </div>
     <% end %>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" data-controller="seat-map" data-seat-map-mode-value="manage" data-seat-map-payload-value="<%= @payload.to_json %>">
-    <div class="lg:col-span-2 bg-white border border-gray-200 rounded-lg">
-      <%= render "shared/section_heading", title: @listing.effective_seat_chart.name, intro: "#{@listing.seating_mode_label}. White is free, grey sold, amber held, blue accessible. Tap free seats to hold or comp them; a sold seat and a free one to move a ticket." %>
-      <div class="p-4 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 240px" role="img" aria-label="Seat map"></svg></div>
-      <div class="border-t border-gray-100 px-5 py-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
-        <% @tiers.each do |tier| %><span><span class="font-medium text-gray-900"><%= tier.name %></span> · <%= tier.zone_sections.map(&:name).presence&.to_sentence || "no sections" %> · <%= number_to_currency(TicketPricing.all_in_price_cents(@listing, tier) / 100.0) %></span><% end %>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" data-controller="seat-desk" data-seat-desk-payload-value="<%= @payload.to_json %>">
+    <div class="lg:col-span-2">
+      <div class="bg-white border border-gray-200 rounded-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+          <div class="min-w-0">
+            <h2 class="text-lg font-semibold text-gray-900"><%= @listing.effective_seat_chart.name %></h2>
+            <p class="text-sm text-gray-600">Tap open seats to pick them. Tap a sold seat to see its order.</p>
+          </div>
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-700">Show
+            <%= select_tag :view, options_for_select([ [ "Everything", "everything" ], [ "Zones", "zones" ], [ "Subscribers", "subscribers" ] ], "everything"), id: "seat_desk_view",
+                  class: "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500",
+                  data: { seat_desk_target: "view", action: "change->seat-desk#setView" } %>
+          </label>
+        </div>
+        <div class="p-4 overflow-x-auto"><svg data-seat-desk-target="svg" class="w-full h-auto" style="min-height: 240px" role="img" aria-label="Seat map"></svg></div>
+        <%# One legend per view; seat-desk shows the one that matches. %>
+        <div class="border-t border-gray-100 px-5 py-3 text-xs text-gray-700">
+          <div data-seat-desk-target="legend" data-view="everything">
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+              <% [ [ "For sale", "bg-white border border-gray-400" ], [ "Sold", "bg-gray-400" ], [ "Held", "bg-amber-300" ], [ "A group", "bg-violet-400" ], [ "Access", "bg-sky-200 border border-sky-400" ], [ "Picked", "bg-pink-600" ] ].each do |label, dot| %>
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full <%= dot %>"></span><%= label %></span>
+              <% end %>
+            </div>
+          </div>
+          <div data-seat-desk-target="legend" data-view="zones" hidden>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+              <% zones.each do |tier| %>
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="background: <%= tier[:color] %>"></span><span class="font-medium text-gray-900"><%= tier[:name] %></span> <%= number_to_currency(tier[:price_cents] / 100.0) %></span>
+              <% end %>
+              <span class="text-gray-600">Each seat is the color of its price. A seat that is sold or held is faint.</span>
+            </div>
+          </div>
+          <div data-seat-desk-target="legend" data-view="subscribers" hidden>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+              <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-indigo-500"></span>A subscriber's seat</span>
+              <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-indigo-200 border border-indigo-400"></span>Held for a subscriber</span>
+              <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-gray-100 border border-gray-300"></span>Everyone else</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <%# The bar: only while open seats are picked. %>
+      <div data-seat-desk-target="bar" class="sticky bottom-4 z-10 mt-4" hidden>
+        <div class="rounded-lg bg-gray-900 text-white px-4 py-3 shadow-lg flex flex-wrap items-center gap-x-4 gap-y-3">
+          <p class="min-w-0 flex-1 text-sm" aria-live="polite"><span class="font-semibold" data-seat-desk-target="barCount"></span> <span data-seat-desk-target="barWords"></span></p>
+          <div class="flex flex-wrap items-center gap-2">
+            <%= render "shared/button", text: "Hold", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "seat-desk-hold" } %>
+            <%= render "shared/button", text: "Issue comps", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "seat-desk-comps" } %>
+            <%= render "shared/button", text: "Sell at the box office", variant: "primary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "seat-desk-sell" } %>
+            <%= render "shared/button", text: "Clear", variant: "ghost", size: "small", type: :button, classes: "!text-white hover:!bg-white/10", data: { action: "seat-desk#clear" } %>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="space-y-4">
-      <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "Hold seats" %>
-        <%= form_with url: manage_ticket_listing_seat_holds_path(@listing), method: :post, data: { turbo: false }, class: "px-5 py-4 space-y-3" do %>
-          <div data-seat-map-target="inputs"></div>
-          <p class="text-sm text-gray-700"><span class="font-semibold tabular-nums" data-seat-map-target="count">0</span> picked <span class="text-gray-500" data-seat-map-target="summary"></span></p>
-          <label class="block text-xs font-medium text-gray-700">What for<%= select_tag :kind, options_for_select(TicketSeatHold::KIND_LABELS.except("group", "subscription").map { |k, v| [ v, k ] }, "house"), class: input + " mt-1" %></label>
-          <label class="block text-xs font-medium text-gray-700">Name<%= text_field_tag :name, nil, placeholder: "Press, the director's guests, Ticket Tailor's block", class: input + " mt-1" %></label>
-          <label class="block text-xs font-medium text-gray-700">Release by itself at <span class="font-normal text-gray-500">(optional)</span><%= datetime_field_tag :release_at, nil, class: input + " mt-1" %></label>
-          <div class="flex gap-2">
-            <%= render "shared/button", text: "Hold these seats", variant: "primary", size: "small", type: :submit %>
-            <%= render "shared/button", text: "Clear", variant: "ghost", size: "small", type: :button, data: { action: "seat-map#clear" } %>
+      <%# The order behind a sold seat. %>
+      <div data-seat-desk-target="order" hidden>
+        <div class="bg-white border border-gray-200 rounded-lg">
+          <div class="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100">
+            <div class="min-w-0">
+              <h2 class="text-lg font-semibold text-gray-900" data-seat-desk-target="orderSeat"></h2>
+              <p class="text-sm text-gray-600" data-seat-desk-target="orderSold"></p>
+            </div>
+            <button type="button" class="rounded-full p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer" aria-label="Close" data-action="seat-desk#closeOrder">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
           </div>
-        <% end %>
+          <div class="px-5 py-4 space-y-3">
+            <div>
+              <p class="font-semibold text-gray-900" data-seat-desk-target="orderName"></p>
+              <p class="text-sm text-gray-700" data-seat-desk-target="orderParty"></p>
+            </div>
+            <div data-seat-desk-target="orderButtons">
+              <div class="flex flex-wrap gap-2">
+                <%= render "shared/button", text: "Move", variant: "secondary", size: "small", type: :button, data: { action: "seat-desk#startMove" } %>
+                <span data-seat-desk-target="refund"><a href="#" data-seat-desk-target="refundLink"><%= render "shared/button", text: "Refund", variant: "secondary", size: "small" %></a></span>
+                <a href="#" data-seat-desk-target="orderLink"><%= render "shared/button", text: "The order", variant: "secondary", size: "small" %></a>
+              </div>
+            </div>
+            <%# Moving the party: the seats they can go to light up. %>
+            <div data-seat-desk-target="moveBox" hidden>
+              <%= form_with url: manage_ticket_listing_seat_move_path(@listing), method: :post, data: { turbo: false }, class: "rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 space-y-3" do %>
+                <div data-seat-desk-target="moveInputs"></div>
+                <p class="text-sm text-gray-900" data-seat-desk-target="moveWords" aria-live="polite"></p>
+                <label class="flex items-center gap-2 text-sm text-gray-700"><%= hidden_field_tag :email, "0", id: nil %><%= check_box_tag :email, "1", true, id: "seat_desk_move_email", class: check %> Email the buyer their new seats</label>
+                <div class="flex flex-wrap gap-2">
+                  <%= render "shared/button", text: "Move them", variant: "primary", size: "small", type: :submit, classes: "disabled:opacity-50", data: { seat_desk_target: "moveButton" } %>
+                  <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small", type: :button, data: { action: "seat-desk#cancelMove" } %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "Move a ticket" %>
-        <%= form_with url: manage_ticket_listing_seat_move_path(@listing), method: :post, data: { turbo: false }, class: "px-5 py-4 space-y-3" do %>
-          <%= hidden_field_tag :ticket_id, nil, id: nil, data: { seat_map_target: "moveFrom" } %>
-          <%= hidden_field_tag :seat_id, nil, id: nil, data: { seat_map_target: "moveTo" } %>
-          <p class="text-sm text-gray-700" data-seat-map-target="moveWords">Tap a sold seat, then a free one.</p>
-          <label class="flex items-center gap-2 text-sm text-gray-700"><%= check_box_tag :email, "1", true, class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %> Email the buyer their new seat</label>
-          <%= render "shared/button", text: "Move", variant: "primary", size: "small", type: :submit %>
-        <% end %>
-      </div>
-
-      <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "Comp these seats" %>
-        <%= form_with url: manage_ticket_listing_seat_comps_path(@listing), method: :post, data: { turbo: false }, class: "px-5 py-4 space-y-3" do %>
-          <div data-seat-map-target="inputs"></div>
-          <label class="block text-xs font-medium text-gray-700">Name<%= text_field_tag :name, nil, id: "comp_name", class: input + " mt-1" %></label>
-          <label class="block text-xs font-medium text-gray-700">Email <span class="font-normal text-gray-500">(their tickets go here)</span><%= email_field_tag :email, nil, id: "comp_email", class: input + " mt-1" %></label>
-          <label class="block text-xs font-medium text-gray-700">Note <span class="font-normal text-gray-500">(optional)</span><%= text_field_tag :note, nil, id: "comp_note", class: input + " mt-1" %></label>
-          <%= render "shared/button", text: "Issue comps for the picked seats", variant: "primary", size: "small", type: :submit %>
-        <% end %>
-      </div>
-
-      <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "Holds on this date" %>
-        <% if @holds.empty? %>
-          <p class="px-5 py-4 text-sm text-gray-500">No seats held. Every free seat is for sale.</p>
+        <%= render "shared/section_heading", title: "Held on this date" %>
+        <% if @holds.empty? && @kept.zero? && @listing.access_seats_kept? %>
+          <p class="px-5 py-4 text-sm text-gray-600">No seats are held. Every open seat is for sale.</p>
         <% else %>
           <ul class="divide-y divide-gray-100">
             <% @holds.each do |hold| %>
+              <% seats = pluralize(hold.hold_seats.size, "seat") %>
+              <% group = hold.owner.is_a?(TicketGroupBooking) ? hold.owner : nil %>
+              <li class="flex items-center gap-3 px-5 py-3" data-seat-desk-target="hold" data-hold-id="<%= hold.id %>">
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-semibold text-gray-900"><%= hold.name %></span>
+                  <span class="block text-xs text-gray-600"><%= seats %><%= " · #{hold.kind_label}" unless hold.name == hold.kind_label %> · <%= hold.release_at ? ends_words.call(hold.release_at.in_time_zone) : "until you let them go" %></span>
+                </span>
+                <% if group %>
+                  <%= link_to manage_ticket_listing_group_path(@listing, group.token) do %><%= render "shared/button", text: "The group", variant: "secondary", size: "xs" %><% end %>
+                <% else %>
+                  <% cid = "let-go-hold-#{hold.id}" %>
+                  <%= render "shared/button", text: "Let go", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+                  <%= render "shared/confirm_modal", id: cid, title: "Let go of #{hold.name}?", message: "#{seats} #{hold.hold_seats.size == 1 ? 'goes' : 'go'} back on sale.", confirm_text: "Let go", url: manage_ticket_listing_seat_hold_path(@listing, hold), method: :delete %>
+                <% end %>
+              </li>
+            <% end %>
+            <% if @kept.positive? %>
               <li class="flex items-center gap-3 px-5 py-3">
-                <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900"><%= hold.name %></span><span class="block text-xs text-gray-500"><%= hold.kind_label %> · <%= pluralize(hold.hold_seats.size, "seat") %><% if hold.release_at %> · releases <%= hold.release_at.strftime("%b %-d, %-l:%M %p") %><% end %></span></span>
-                <% cid = "release-hold-#{hold.id}" %>
-                <%= render "shared/button", text: "Release", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
-                <%= render "shared/confirm_modal", id: cid, title: "Release #{hold.name}?", message: "#{pluralize(hold.hold_seats.size, 'seat')} go back on sale.", confirm_text: "Release", url: manage_ticket_listing_seat_hold_path(@listing, hold), method: :delete %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-semibold text-gray-900">Kept for access</span>
+                  <span class="block text-xs text-gray-600"><%= @kept_words %> · until the rest of their zone sells out</span>
+                </span>
+                <%= render "shared/button", text: "Let go", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "let-go-access" } %>
+                <%= render "shared/confirm_modal", id: "let-go-access", title: "Let go of the seats kept for access?",
+                      message: "#{@kept_words.upcase_first} go on sale to everyone on this date. Someone who needs one can still choose Accessible seating while any are left.",
+                      confirm_text: "Let go", url: manage_ticket_listing_seat_access_path(@listing), method: :post %>
+              </li>
+            <% elsif !@listing.access_seats_kept? && @access_seats.positive? %>
+              <li class="flex items-center gap-3 px-5 py-3">
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-semibold text-gray-900">Seats for access</span>
+                  <span class="block text-xs text-gray-600">Wheelchair spaces and companion seats are on sale to everyone on this date.</span>
+                </span>
+                <%= button_to manage_ticket_listing_seat_access_path(@listing), method: :post, params: { keep: "1" }, form: { data: { turbo: false } }, class: "contents" do %>
+                  <%= render "shared/button", text: "Keep them again", variant: "secondary", size: "xs" %>
+                <% end %>
               </li>
             <% end %>
           </ul>
         <% end %>
       </div>
     </div>
+
+    <%# The bar's three windows. Each form carries the picked seats (seat-desk fills "seats"). %>
+    <% window = lambda do |id, title, &body| %>
+      <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4" data-controller="modal" data-action="click->modal#closeOnBackdrop">
+        <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+          <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+            <h3 class="text-lg font-semibold text-white"><%= title %></h3>
+            <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <% body.call %>
+        </div>
+      </div>
+    <% end %>
+
+    <% window.call("seat-desk-hold", "Hold these seats") do %>
+      <%= form_with url: manage_ticket_listing_seat_holds_path(@listing), method: :post, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-3">
+          <div data-seat-desk-target="seats"></div>
+          <p class="text-sm text-gray-700" data-seat-desk-target="windowWords"></p>
+          <label class="block text-xs font-medium text-gray-700">What they are held for<%= select_tag :kind, options_for_select(TicketSeatHold::KIND_LABELS.except("group", "subscription", "accessible").map { |k, v| [ v, k ] }, "house"), id: "seat_desk_hold_kind", class: input + " mt-1" %></label>
+          <label class="block text-xs font-medium text-gray-700">Name<%= text_field_tag :name, nil, id: "seat_desk_hold_name", placeholder: "Press, the director's guests, another site's block", class: input + " mt-1" %></label>
+          <label class="block text-xs font-medium text-gray-700">Let them go by themselves at <span class="font-normal text-gray-500">(optional)</span><%= datetime_field_tag :release_at, nil, id: "seat_desk_hold_release_at", class: input + " mt-1" %></label>
+        </div>
+        <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Hold these seats", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% window.call("seat-desk-comps", "Issue comps for these seats") do %>
+      <%= form_with url: manage_ticket_listing_seat_comps_path(@listing), method: :post, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-3">
+          <div data-seat-desk-target="seats"></div>
+          <p class="text-sm text-gray-700" data-seat-desk-target="windowWords"></p>
+          <label class="block text-xs font-medium text-gray-700">Name<%= text_field_tag :name, nil, id: "seat_desk_comp_name", required: true, class: input + " mt-1" %></label>
+          <label class="block text-xs font-medium text-gray-700">Email <span class="font-normal text-gray-500">(their tickets are sent here)</span><%= email_field_tag :email, nil, id: "seat_desk_comp_email", class: input + " mt-1" %></label>
+          <label class="block text-xs font-medium text-gray-700">Note <span class="font-normal text-gray-500">(optional)</span><%= text_field_tag :note, nil, id: "seat_desk_comp_note", class: input + " mt-1" %></label>
+        </div>
+        <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Issue comps", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% window.call("seat-desk-sell", "Sell these seats at the box office") do %>
+      <%= form_with url: manage_ticket_listing_seat_sell_path(@listing), method: :post, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-3">
+          <div data-seat-desk-target="seats"></div>
+          <p class="text-sm text-gray-700" data-seat-desk-target="windowWords"></p>
+          <fieldset>
+            <legend class="block text-xs font-medium text-gray-700 mb-1.5">How they are paying</legend>
+            <div class="space-y-2">
+              <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :pay, "cash", true, id: "seat_desk_pay_cash", class: radio + " mt-0.5" %>
+                <span><span class="block text-sm font-medium text-gray-900">Cash</span><span class="block text-xs text-gray-600 mt-0.5">The sale is recorded now, and you collect the cash.</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                <%= radio_button_tag :pay, "card", false, id: "seat_desk_pay_card", class: radio + " mt-0.5" %>
+                <span><span class="block text-sm font-medium text-gray-900">Card, on their own phone</span><span class="block text-xs text-gray-600 mt-0.5">The seats are held for <%= TicketOrder::HOLD.in_minutes.to_i %> minutes and the next page shows a code for them to scan and pay.</span></span>
+              </label>
+            </div>
+          </fieldset>
+          <label class="block text-xs font-medium text-gray-700">Name <span class="font-normal text-gray-500"><%= @listing.door_ahead? ? "" : "(optional)" %></span><%= text_field_tag :buyer_name, nil, id: "seat_desk_buyer_name", class: input + " mt-1" %></label>
+          <label class="block text-xs font-medium text-gray-700">Email <span class="font-normal text-gray-500"><%= @listing.door_ahead? ? "(their tickets are sent here)" : "(optional)" %></span><%= email_field_tag :buyer_email, nil, id: "seat_desk_buyer_email", class: input + " mt-1" %></label>
+        </div>
+        <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Sell these seats", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
   </div>
 </div>

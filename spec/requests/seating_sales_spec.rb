@@ -128,6 +128,59 @@ RSpec.describe "Seating sales", type: :request do
     expect(BooksReconciliation.check(org)).to eq([])
   end
 
+  it "sells picked seats at the box office, moves a whole party at once, and lets the seats kept for access go" do
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    get manage_path
+    listing
+
+    # Cash: recorded on the spot, in exactly those seats.
+    post manage_ticket_listing_seat_sell_path(listing), params: { seat_ids: [ seat("B 3").id, seat("B 4").id ], pay: "cash", buyer_name: "Dana Whitfield", buyer_email: "dana@example.com" }
+    expect(response).to redirect_to(manage_ticket_listing_seats_path(listing))
+    expect(flash[:notice]).to include("2 seats sold", "in cash")
+    cash = TicketOrder.where(channel: "door_cash").last
+    expect(cash).to have_attributes(status: "paid", buyer_name: "Dana Whitfield")
+    expect(cash.tickets.map(&:seat_label)).to contain_exactly("B 3", "B 4")
+
+    # A card: the seats are held and the door's page shows the code to pay.
+    post manage_ticket_listing_seat_sell_path(listing), params: { seat_ids: [ seat("B 5").id ], pay: "card", buyer_name: "Sam Okafor", buyer_email: "sam@example.com" }
+    card = TicketOrder.where(channel: "door_card").last
+    expect(response).to redirect_to(door_card_path(listing, token: card.token))
+    expect(card).to have_attributes(status: "pending", buyer_name: "Sam Okafor")
+    expect(card.tickets.map(&:seat_label)).to eq([ "B 5" ])
+    # A seat that is already taken is refused.
+    post manage_ticket_listing_seat_sell_path(listing), params: { seat_ids: [ seat("B 3").id ], pay: "cash", buyer_name: "Jo", buyer_email: "jo@example.com" }
+    expect(flash[:alert]).to be_present
+
+    # The party of two moves together, and one email names both seats.
+    get manage_ticket_listing_seats_path(listing)
+    expect(response.body).to include("Dana Whitfield", "Sold at the box office on")
+    tickets = cash.tickets.sort_by { |t| t.seat.number }
+    perform_enqueued_jobs do
+      post manage_ticket_listing_seat_move_path(listing), params: { ticket_ids: tickets.map(&:id), seat_ids: [ seat("A 5").id, seat("A 6").id ] }
+    end
+    expect(flash[:notice]).to include("Dana Whitfield moved to A 5 and A 6")
+    expect(cash.tickets.reload.map(&:seat_label)).to contain_exactly("A 5", "A 6")
+    moved = ActionMailer::Base.deliveries.select { |m| m.subject.include?("Your seats changed") }
+    expect(moved.size).to eq(1)
+    expect(moved.first.html_part.body.to_s).to include("B 3 is now A 5", "B 4 is now A 6")
+
+    # Kept for access: the wheelchair space and its companion wait while
+    # other Premium seats are free, until the box office lets them go.
+    get manage_ticket_listing_seats_path(listing)
+    expect(response.body).to include("1 wheelchair space and 1 companion seat", "let-go-access")
+    expect { TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("A 1").id ]) }.to raise_error(TicketCheckout::Error, /kept for people who need accessible seating/)
+    post manage_ticket_listing_seat_access_path(listing)
+    expect(flash[:notice]).to include("on sale to everyone on this date")
+    expect(listing.reload.access_seats_kept?).to be(false)
+    get tickets_event_path(org: profile.slug, event: listing.slug)
+    expect(response.body).to include("&quot;access_kept&quot;:false")
+    expect(TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("A 1").id ]).tickets.first.seat_label).to eq("A 1")
+    get manage_ticket_listing_seats_path(listing)
+    expect(response.body).to include("Keep them again")
+    post manage_ticket_listing_seat_access_path(listing), params: { keep: "1" }
+    expect(listing.reload.access_seats_kept?).to be(true)
+  end
+
   it "moves a ticket from the seat map, comps picked seats, and gives seats to an exchange" do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
     get manage_path
@@ -136,9 +189,13 @@ RSpec.describe "Seating sales", type: :request do
     expect(ticket.seat_label).to eq("B 1")
 
     get manage_ticket_listing_seats_path(listing)
-    expect(response.body).to include("Move a ticket", "Comp these seats")
+    # One map: four numbers, a bar for picked seats with its three windows,
+    # and the order behind the sold seat.
+    expect(response.body).to include("data-controller=\"seat-desk\"", "Kept for access", "For sale", "Held on this date", "Hold these seats",
+                                     "Issue comps for these seats", "Sell these seats at the box office", "Move them", "The order", "Avery Buyer")
+    expect(response.body).not_to include("Move a ticket", "Comp these seats")
     perform_enqueued_jobs do
-      post manage_ticket_listing_seat_move_path(listing), params: { ticket_id: ticket.id, seat_id: seat("B 6").id, email: "1" }
+      post manage_ticket_listing_seat_move_path(listing), params: { ticket_ids: [ ticket.id ], seat_ids: [ seat("B 6").id ], email: "1" }
     end
     expect(flash[:notice]).to include("moved to B 6")
     expect(ticket.reload.seat_label).to eq("B 6")

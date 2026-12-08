@@ -5,13 +5,20 @@ module Ticketing
   # together in one row of the type's zone, the best row first and the middle
   # of the row first (Seat#best_rank); when no row has room for the whole
   # party, the best seats one by one, flagged as not together. Accessible
-  # seats (wheelchair spaces, companions) are never picked unless asked for.
+  # seats (wheelchair spaces, companions) wait for someone who asks for
+  # them: they are picked for anyone else only when the other seats of the
+  # price can't seat the party, or once the box office let them go on this
+  # date (TicketListing#access_seats_kept?).
   class BestAvailable
     Pick = Data.define(:seats, :together)
 
     def self.pick(listing, tier, count, seating: nil, accessible: false)
       seating ||= Seating.new(listing)
-      free = seating.free_seats(tier).reject { |s| !accessible && s.accessible? }
+      free = seating.free_seats(tier)
+      unless accessible || !listing.access_seats_kept?
+        plain = free.reject(&:accessible?)
+        free = plain if plain.size >= count
+      end
       return nil if count <= 0 || free.size < count
 
       free.group_by { |s| [ s.seat_section_id, s.row_label ] }.each_value.sort_by { |row| row.map(&:best_rank).min }.each do |row|

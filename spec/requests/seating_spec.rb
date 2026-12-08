@@ -113,7 +113,7 @@ RSpec.describe "Seating", type: :request do
     expect(response.body).to include("Seat map")
     get manage_ticket_listing_seats_path(listing)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Hold seats", "Concert layout", "Premium")
+    expect(response.body).to include("Hold these seats", "Concert layout", "Premium", "No seats are held. Every open seat is for sale.")
     a_row = orchestra.seats.where(row_label: "A").order(:number).to_a
     post manage_ticket_listing_seat_holds_path(listing), params: { seat_ids: a_row.first(4).map(&:id), kind: "house", name: "Press night" }
     hold = listing.seat_holds.last

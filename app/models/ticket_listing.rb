@@ -421,6 +421,11 @@ class TicketListing < ApplicationRecord
     Ticketing::Waitlist.open?(self, inventory)
   end
 
+  # Wheelchair spaces and companion seats wait for someone who needs them
+  # while other seats of their price are free, unless the box office let
+  # them go to everyone on this date (the date's seat map).
+  def access_seats_kept? = access_seats_let_go_at.nil?
+
   private
 
   def profile

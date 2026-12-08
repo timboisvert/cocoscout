@@ -1879,6 +1879,8 @@ Rails.application.routes.draw do
     delete "ticketing/shows/:id/seats/holds/:hold_id",     to: "ticket_seat_maps#release_hold", as: "ticket_listing_seat_hold"
     post   "ticketing/shows/:id/seats/move",               to: "ticket_seat_maps#move",         as: "ticket_listing_seat_move"
     post   "ticketing/shows/:id/seats/comps",              to: "ticket_seat_maps#comp",         as: "ticket_listing_seat_comps"
+    post   "ticketing/shows/:id/seats/sell",               to: "ticket_seat_maps#sell",         as: "ticket_listing_seat_sell"
+    post   "ticketing/shows/:id/seats/access",             to: "ticket_seat_maps#access",       as: "ticket_listing_seat_access"
     # Group sales (advanced ticketing §3): a date's blocks of seats on invoices.
     get    "ticketing/shows/:id/groups",                   to: "ticket_group_bookings#index",   as: "ticket_listing_groups"
     get    "ticketing/shows/:id/groups/new",               to: "ticket_group_bookings#new",     as: "new_ticket_listing_group"
