@@ -78,7 +78,12 @@ RSpec.describe "Seating", type: :request do
     patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_mode: "reserved", default_seat_chart_id: chart.id } }
     expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "reserved", default_seat_chart_id: chart.id)
     get manage_ticketing_settings_path(section: "rooms")
-    expect(response.body).to include("Concert layout (25 seats, 40 standing)")
+    expect(response.body).to include("Seats on Concert layout", "25 seats · standing room for 40 · Active", "Draw another chart")
+    # One choice: a chart says by itself that it is seats and standing.
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "general" } }
+    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "general", default_seat_chart_id: nil)
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: chart.id } }
+    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "mixed", default_seat_chart_id: chart.id)
   end
 
   it "sells by the seat once the production picks the chart and zones, and counts seats, holds and standing room" do
@@ -88,7 +93,7 @@ RSpec.describe "Seating", type: :request do
     expect(premium.reload.zone_section_ids).to eq([ orchestra.id ])
     expect(general.reload.zone_section_ids).to contain_exactly(balcony.id, floor.id)
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(response.body).to include("Zones on Concert layout", "zone-#{premium.id}-#{orchestra.id}")
+    expect(response.body).to include("Zones and prices", "data-zone-painter-map-value", "A full house at these prices is", "$1,920.00")
 
     expect(listing.seated?).to be(true)
     expect(listing.effective_seating_mode).to eq("mixed")
@@ -164,7 +169,12 @@ RSpec.describe "Seating", type: :request do
     expect(listing.reload.seated?).to be(false)
     expect(listing.inventory.capacity).to be_nil
     get manage_edit_ticket_listing_path(listing, section: "seating")
-    expect(response.body).to include("This date sells:", "General admission", "Override", "for this date")
+    expect(response.body).to include("This date sells:", "General admission", "Override", "for this date", "ticket_listing_seating_choice")
+    # The one choice puts the date on a chart again, and back.
+    patch manage_ticket_listing_path(listing), params: { section: "seating", ticket_listing: { own_seating: "1", seating_choice: chart.id } }
+    expect(listing.reload).to have_attributes(seating_mode: "mixed", seat_chart_id: chart.id)
+    patch manage_ticket_listing_path(listing), params: { section: "seating", ticket_listing: { own_seating: "1", seating_choice: "general" } }
+    expect(listing.reload).to have_attributes(seating_mode: "general", seat_chart_id: nil)
 
     # The override switched off (its fields are disabled and send nothing):
     # the date follows its production again.
@@ -179,7 +189,7 @@ RSpec.describe "Seating", type: :request do
     chart = draw_chart
     zone!(chart)
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(response.body).to include("Override", "seating settings", "for Boylesque", "production_ticketing_own_seating", "Concert layout (The Lodge, 26 seats)")
+    expect(response.body).to include("Override", "seating settings", "for Boylesque", "production_ticketing_own_seating", "Seats on Concert layout (The Lodge, 26 seats, standing room for 40)")
 
     patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { own_seating: "0" } }
     expect(response).to redirect_to(manage_edit_production_ticketing_path(production, section: "seating"))

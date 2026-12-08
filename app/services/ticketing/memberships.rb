@@ -71,7 +71,8 @@ module Ticketing
     def self.members_block_seats!(listing, tier, count)
       ids = tier.base_tier.zone_sections.map(&:id)
       rows = TicketSeatHoldSeat.joins(:ticket_seat_hold, :seat).merge(TicketSeatHold.live).where(ticket_listing_id: listing.id, ticket_seat_holds: { kind: "members" })
-                               .where(seats: { seat_section_id: ids, killed: false }).order("seats.best_rank").limit(count).to_a
+                               .where(seats: { seat_section_id: ids, killed: false }).includes(:seat).order("seats.best_rank").to_a
+                               .select { |row| tier.base_tier.sells_seat?(row.seat) }.first(count)
       TicketSeatHoldSeat.where(id: rows.map(&:id)).delete_all
       rows.map(&:seat_id)
     end

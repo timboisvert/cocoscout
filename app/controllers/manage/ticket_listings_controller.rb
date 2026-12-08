@@ -208,6 +208,12 @@ module Manage
       end
 
       if @listing.update(attrs)
+        # This date's own ticket types, painted onto its chart.
+        if @section == "seating" && !@listing.inherits_tiers && (map = Ticketing::ZoneMap.parse(params[:zone_map]))
+          @listing.remove_instance_variable(:@effective_seat_chart) if @listing.instance_variable_defined?(:@effective_seat_chart)
+          chart = @listing.seated? ? @listing.effective_seat_chart : nil
+          Ticketing::ZoneMap.save!(@listing.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, [ chart ], map) if chart
+        end
         redirect_to settings_path(@section), notice: notice
       else
         flash.now[:alert] = @listing.errors.full_messages.to_sentence
@@ -407,7 +413,22 @@ module Manage
 
     # This date's ticket types stop following the production's: the copies
     # it holds become its own, to edit here.
+    # On a chart, each keeps the rows its production's type sold (and a
+    # lower price stays good in the same types), so the date's seats go on
+    # selling and its map can then be painted for itself.
     def give_own_prices!
+      copies = @listing.ticket_tiers.includes(:source_tier).to_a
+      by_source = copies.index_by(&:source_tier_id)
+      copies.each do |copy|
+        source = copy.source_tier
+        next if source.nil? || copy.zones.exists?
+
+        if source.good_in_tier_ids.any?
+          copy.update_columns(good_in_tier_ids: source.good_in_tier_ids.filter_map { |id| by_source[id]&.id })
+        else
+          source.zone_parts.each { |part| copy.zones.create!(seat_section_id: part.seat_section_id, row_labels: part.row_labels) }
+        end
+      end
       @listing.update!(inherits_tiers: false)
       @listing.ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
     end
@@ -461,6 +482,12 @@ module Manage
       permitted[:price_display] = permitted[:price_display].presence if permitted.key?(:price_display)
       permitted[:seating_mode] = permitted[:seating_mode].presence if permitted.key?(:seating_mode)
       permitted[:seat_chart_id] = Current.organization.seat_charts.find_by(id: permitted[:seat_chart_id])&.id if permitted.key?(:seat_chart_id)
+      # One choice (Tim, 2026-12-08): general admission, or a chart, which
+      # says by itself whether it is all seats or seats and standing.
+      if (choice = params.dig(:ticket_listing, :seating_choice)).present?
+        picked = Current.organization.seat_charts.find_by(id: choice)
+        permitted.merge!(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
+      end
       permitted[:max_per_order] = permitted[:max_per_order].presence if permitted.key?(:max_per_order)
       permitted[:low_stock_threshold] = permitted[:low_stock_threshold].presence if permitted.key?(:low_stock_threshold)
       # The Page tab's ages: the production's, all ages here, or an age.

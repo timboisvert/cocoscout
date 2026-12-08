@@ -71,7 +71,8 @@ RSpec.describe "Rooms", type: :request do
     room = location.default_room
     get manage_ticketing_settings_section_path(section: "rooms")
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Rooms and seating", "The Lincoln Lodge", "Reserved seats", "Directions for buyers")
+    # One choice per room: general admission, or seats on a chart of it.
+    expect(response.body).to include("Rooms and seating", "The Lincoln Lodge", "General admission", "Draw a chart", "Directions for buyers")
     # A location's only room goes by the location's name (Tim, 2026-11-18).
     expect(response.body).not_to include("Main room")
 

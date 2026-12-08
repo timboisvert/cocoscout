@@ -12,7 +12,7 @@ module Ticketing
       listing = ticket.ticket_listing
       raise Error, "This ticket isn't live." unless ticket.status.in?(Ticket::SOLD_STATUSES)
       raise Error, "That seat isn't on this date's chart." unless seat && listing.effective_seat_chart && seat.seat_section.seat_chart_id == listing.effective_seat_chart.id
-      raise Error, "#{ticket.ticket_tier.name} doesn't sell #{seat.full_label}." unless ticket.ticket_tier.zone_section_ids.include?(seat.seat_section_id)
+      raise Error, "#{ticket.ticket_tier.name} doesn't sell #{seat.full_label}." unless ticket.ticket_tier.sells_seat?(seat)
 
       raise Error, "They're already in #{seat.full_label}." if ticket.seat_id == seat.id
 

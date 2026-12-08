@@ -61,7 +61,16 @@ RSpec.describe "Seating sales", type: :request do
   it "sells the seats a buyer picks on the map, names them everywhere, and keeps accessible seats for people who need them" do
     get tickets_event_path(org: profile.slug, event: listing.slug)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Pick your seats", "Best available", "data-seat-map-mode-value=\"buy\"", "needs accessible seating")
+    expect(response.body).to include("Pick your seats", "Best available", "data-seat-map-mode-value=\"buy\"", "data-seat-map-colors-value", "data-seat-legend", "Accessible seating",
+                                     "at the same price as the seats around them")
+    expect(response.body).not_to include("needs accessible seating")
+    # Best available shows its seats before they are taken: how many, where
+    # (a price that still has seats), and two buttons; each seat carries its
+    # rank so the page can find the best ones. The list of ticket types stays
+    # under it, for the standing room a seat can't be found for.
+    expect(response.body).to include("How many?", "Where?", "Show me others", "Take these", "best_available_where_#{date_premium.id}",
+                                     "&quot;rank&quot;", "Choose by ticket type instead")
+    expect(response.body).not_to include("best_available_where_#{date_general.id}")
 
     # Two orchestra seats by hand.
     post tickets_start_checkout_path(org: profile.slug, event: listing.slug), params: { seat_ids: [ seat("B 3").id, seat("B 4").id ] }

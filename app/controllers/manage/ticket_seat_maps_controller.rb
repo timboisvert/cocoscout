@@ -65,9 +65,9 @@ module Manage
       return redirect_to(manage_ticket_listing_seats_path(@listing), alert: "Tap the seats to issue as comps first.") if ids.empty?
 
       tiers = @listing.ticket_tiers.active.reject(&:bundle?)
-      sections = Seat.joins(:seat_section).where(seat_sections: { seat_chart_id: @listing.effective_seat_chart&.id }, id: ids).pluck(:id, :seat_section_id).to_h
-      ids = ids.select { |id| sections.key?(id) }
-      by_tier = ids.group_by { |id| tiers.find { |t| t.zone_section_ids.include?(sections[id]) } }
+      seats = Seat.joins(:seat_section).where(seat_sections: { seat_chart_id: @listing.effective_seat_chart&.id }, id: ids).index_by(&:id)
+      ids = ids.select { |id| seats.key?(id) }
+      by_tier = ids.group_by { |id| Ticketing::ZoneMap.owner(tiers, seats[id]) }
       return redirect_to(manage_ticket_listing_seats_path(@listing), alert: "One of those seats isn't sold as any ticket type.") if by_tier.key?(nil)
 
       guests = by_tier.map { |tier, seat_ids| TicketComps::Guest.new(name: params[:name].to_s, email: params[:email].to_s.strip.downcase, tier: tier, quantity: seat_ids.size) }

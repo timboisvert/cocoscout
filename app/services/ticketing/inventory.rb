@@ -244,8 +244,7 @@ module Ticketing
           raise SoldOut if gone.any?
 
           seats.each do |tier, ids|
-            allowed = tier.base_tier.zone_sections.select(&:seated?).map(&:id)
-            raise SoldOut unless ids.all? { |id| allowed.include?(taken.seats[id.to_i].seat_section_id) }
+            raise SoldOut unless ids.all? { |id| tier.base_tier.sells_seat?(taken.seats[id.to_i]) }
           end
         end
         raise SoldOut unless new(listing, excluding: excluding).fits?(requests)

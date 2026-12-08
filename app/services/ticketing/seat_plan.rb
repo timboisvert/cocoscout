@@ -25,8 +25,7 @@ module Ticketing
       plan = current
       return nil unless plan && plan[:seats].any?
 
-      allowed = plan[:upgrade] ? nil : tier.base_tier.zone_sections.select(&:seated?).map(&:id)
-      id = plan[:seats].find { |sid| (seat = seating.seats[sid]) && (allowed.nil? || allowed.include?(seat.seat_section_id)) }
+      id = plan[:seats].find { |sid| (seat = seating.seats[sid]) && (plan[:upgrade] || tier.base_tier.sells_seat?(seat)) }
       return nil unless id
 
       plan[:seats].delete(id)

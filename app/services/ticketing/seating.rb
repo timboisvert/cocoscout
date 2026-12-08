@@ -44,16 +44,12 @@ module Ticketing
 
     # The live seats a ticket type sells, free right now, best first.
     def free_seats(tier)
-      ids = tier.zone_sections.select(&:seated?).map(&:id)
-      return [] if ids.empty?
-
-      seats.values.select { |s| ids.include?(s.seat_section_id) && !taken?(s.id) }.sort_by(&:best_rank)
+      seats.values.select { |s| tier.sells_seat?(s) && !taken?(s.id) }.sort_by(&:best_rank)
     end
 
     # Seats in the type's zone, free or not (its size is the zone's capacity).
     def zone_seats(tier)
-      ids = tier.zone_sections.select(&:seated?).map(&:id)
-      seats.values.select { |s| ids.include?(s.seat_section_id) }
+      seats.values.select { |s| tier.sells_seat?(s) }
     end
 
     # Standing room a type sells: the areas' capacity less the tickets on them.
@@ -77,29 +73,40 @@ module Ticketing
     end
 
     # The whole picture for a map: sections with their seats, each seat's
-    # status (free / sold / held / killed) and the type that sells it.
-    # own: ticket ids to show as "yours" (a buyer's own hold, a manager's
-    # selected order).
+    # status (free / sold / held / killed) and the type that owns it (its
+    # price zone; ZoneMap.owner), and the types with their prices and colors.
+    # A section whose seats all have one owner carries it too, as a standing
+    # area does. own: ticket ids to show as "yours" (a buyer's own hold, a
+    # manager's selected order).
     def payload(tiers: nil, own: [])
       tiers ||= listing.ticket_tiers.active.reject(&:bundle?)
-      tier_by_section = {}
-      tiers.each { |t| t.zone_section_ids.each { |sid| tier_by_section[sid] ||= t } }
+      tiers = tiers.sort_by { |t| [ t.position, t.id ] }
+      colors = ZoneMap.colors(tiers)
+      owning = tiers.reject(&:lower_price?)
+      prices = tiers.to_h { |t| [ t.id, TicketPricing.all_in_price_cents(listing, t) ] }
       own = own.to_set
       {
         width: @chart.width, height: @chart.height,
         labels: ChartPayload.labels(@chart),
+        tiers: tiers.map { |t| { id: t.id, name: t.name, price_cents: prices[t.id], color: colors[t.id], lower_price: t.lower_price? } },
         sections: @chart.sections.map do |section|
-          tier = tier_by_section[section.id]
+          seats = section.standing? ? [] : section.seats.map { |seat| seat_payload(seat, own, ZoneMap.owner(owning, seat) || ZoneMap.owner(tiers, seat)) }
+          tier = if section.standing?
+            owning.find { |t| t.zone_cover.key?(section.id) } || tiers.find { |t| t.zone_cover.key?(section.id) }
+          else
+            ids = seats.reject { |seat| seat[:status] == "killed" }.map { |seat| seat[:tier_id] }.uniq
+            ids.size == 1 ? tiers.find { |t| t.id == ids.first } : nil
+          end
           ChartPayload.section_shape(section).merge(
-            tier_id: tier&.id, tier_name: tier&.name, price_cents: tier && TicketPricing.all_in_price_cents(listing, tier),
+            tier_id: tier&.id, tier_name: tier&.name, price_cents: tier && prices[tier.id],
             standing_remaining: (section.standing? ? section.standing_capacity - standing_taken([ section.id ]) : nil),
-            seats: section.standing? ? [] : section.seats.map { |seat| seat_payload(seat, own) }
+            seats: seats
           )
         end
       }
     end
 
-    def seat_payload(seat, own)
+    def seat_payload(seat, own, tier = nil)
       ticket = tickets_by_seat[seat.id]
       hold = holds_by_seat[seat.id]
       status = if seat.killed then "killed"
@@ -108,7 +115,8 @@ module Ticketing
       elsif hold then "held"
       else "free"
       end
-      { id: seat.id, label: seat.label, row: seat.row_label, x: seat.x, y: seat.y, kind: seat.kind, status: status, note: seat.note,
+      { id: seat.id, label: seat.label, row: seat.row_label, x: seat.x, y: seat.y, kind: seat.kind, status: status, note: seat.note, tier_id: tier&.id,
+        rank: seat.best_rank,
         hold: hold && { id: hold.ticket_seat_hold_id, name: hold.ticket_seat_hold.name, kind: hold.ticket_seat_hold.kind },
         ticket_id: ticket&.id, order_id: ticket&.ticket_order_id }
     end

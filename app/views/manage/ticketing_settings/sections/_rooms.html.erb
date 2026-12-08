@@ -13,7 +13,7 @@
 <div class="space-y-6">
   <% if @locations.empty? %>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="rooms">
-      <%= render "shared/section_heading", title: "Rooms and seating", intro: "How tickets sell in each of your rooms: by count, by seat, or both at once." %>
+      <%= render "shared/section_heading", title: "Rooms and seating", intro: "How tickets sell in each of your rooms: general admission, or seats on a chart." %>
       <div class="px-6 py-5">
         <%= render "shared/empty_state", compact: true, icon: "calendar", title: "No locations yet", body: "Add a location and its rooms in Organization settings first.",
               actions: [ { text: "Locations", path: locations_path } ] %>
@@ -31,40 +31,39 @@
           <%= render "shared/section_heading", title: room.place_name,
                 intro: "How tickets sell in #{here}, unless a production or a single date chooses for itself.#{" It holds up to #{number_with_delimiter(room.capacity)} people." if room.capacity.to_i.positive?}" %>
           <div class="px-6 py-5 space-y-6">
+            <%# One choice (Tim, 2026-12-08): general admission, or seats on one
+                of the room's charts. A chart with a standing area sells both
+                ways without anyone choosing "mixed". %>
             <fieldset>
               <legend class="block text-sm font-medium text-gray-700 mb-1.5">How tickets sell</legend>
+              <% picked = setting.seated? && setting.default_seat_chart_id ? setting.default_seat_chart_id.to_s : "general" %>
+              <% radio = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
               <div class="space-y-2">
-                <% RoomTicketingSetting::SEATING_MODE_LABELS.each do |value, label| %>
-                  <% explanation = { "general" => "Tickets are sold by count. #{room.capacity.to_i.positive? ? "Sales stop at #{number_with_delimiter(room.capacity)} people unless a production sets its own counts." : 'Set the most people allowed on the room\'s own page to cap sales.'}",
-                                     "reserved" => "Every ticket is a seat on a chart. Buyers pick their seats or take the best available.",
-                                     "mixed" => "A chart with standing areas sold by count and seated sections sold by seat." }[value] %>
+                <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                  <%= radio_button_tag "room_ticketing_setting[seating_choice]", "general", picked == "general", id: "room_#{room.id}_seating_choice_general", class: radio %>
+                  <span>
+                    <span class="block text-sm font-medium text-gray-900">General admission</span>
+                    <span class="block text-xs text-gray-600 mt-0.5">Tickets are sold by count. <%= room.capacity.to_i.positive? ? "Sales stop at #{number_with_delimiter(room.capacity)} people unless a production sets its own counts." : "Set the most people allowed on the room's page, or set counts on each production." %></span>
+                  </span>
+                </label>
+                <% charts.each do |chart| %>
                   <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
-                    <%= f.radio_button :seating_mode, value, id: "room_#{room.id}_seating_mode_#{value}", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
-                    <span>
-                      <span class="block text-sm font-medium text-gray-900"><%= label %></span>
-                      <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+                    <%= radio_button_tag "room_ticketing_setting[seating_choice]", chart.id, picked == chart.id.to_s, id: "room_#{room.id}_seating_choice_#{chart.id}", class: radio %>
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-sm font-medium text-gray-900">Seats on <%= chart.name %></span>
+                      <span class="block text-xs text-gray-600 mt-0.5"><%= chart.summary %> · <%= chart.status.capitalize %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if chart.standing_capacity.positive? %>.</span>
                     </span>
+                    <%= link_to manage_seat_chart_path(chart), class: "shrink-0" do %><%= render "shared/button", text: "Arrange", variant: "secondary", size: "xs", type: :button %><% end %>
                   </label>
                 <% end %>
               </div>
+              <% if seating_built %>
+                <div class="mt-3 flex flex-wrap items-center gap-3">
+                  <%= link_to manage_new_seat_chart_path(room_id: room.id) do %><%= render "shared/button", text: (charts.any? ? "Draw another chart" : "Draw a chart"), variant: "secondary", size: "small", type: :button %><% end %>
+                  <% if charts.empty? %><p class="text-sm text-gray-600">To sell <%= here %> by the seat, draw its chart first.</p><% end %>
+                </div>
+              <% end %>
             </fieldset>
-            <% if seating_built %>
-              <div>
-                <%= f.label :default_seat_chart_id, "Chart a seated show opens with", for: "room_#{room.id}_default_seat_chart_id", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
-                <% if charts.any? %>
-                  <%= f.select :default_seat_chart_id, options_for_select(charts.map { |c| [ "#{c.name} (#{pluralize(c.seat_count, 'seat')}#{", #{c.standing_capacity} standing" if c.standing_capacity.positive?})", c.id ] }, setting.default_seat_chart_id),
-                        { include_blank: "Pick when setting up a production" }, id: "room_#{room.id}_default_seat_chart_id", class: "#{input_class} max-w-md" %>
-                  <ul class="mt-2 text-sm text-gray-600 space-y-1">
-                    <% charts.each do |chart| %>
-                      <li><%= link_to chart.name, manage_seat_chart_path(chart), class: "text-pink-600 hover:text-pink-700 underline" %> · <%= chart.status.capitalize %> · <%= pluralize(chart.seat_count, "seat") %></li>
-                    <% end %>
-                    <li><%= link_to "Draw another chart", manage_new_seat_chart_path(room_id: room.id), class: "text-pink-600 hover:text-pink-700 underline" %></li>
-                  </ul>
-                <% else %>
-                  <p class="text-sm text-gray-600">There is no chart for <%= here %> yet. <%= link_to "Draw a chart", manage_new_seat_chart_path(room_id: room.id), class: "text-pink-600 hover:text-pink-700 underline" %>.</p>
-                <% end %>
-              </div>
-            <% end %>
             <div>
               <%= f.label :buyer_directions, "Directions for buyers", for: "room_#{room.id}_buyer_directions", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
               <%= f.text_area :buyer_directions, rows: 2, maxlength: 500, id: "room_#{room.id}_buyer_directions", class: input_class, placeholder: "Enter through the lobby on Clark Street; the Lounge is downstairs." %>
@@ -81,7 +80,7 @@
 
   <% if @locations.any? %>
     <p class="text-sm text-gray-600">
-      Each room sells one way: by count (general admission), by seat (reserved), or both at once (a standing floor and seated sections).
+      Each room sells one way: general admission, or seats on a chart of the room. A chart with a standing area sells seats and standing room at once.
       A production can choose differently for itself, and so can a single date.
       Rooms are added and renamed in <%= link_to "Organization settings → Locations", locations_path, class: "text-pink-600 hover:text-pink-700 underline" %>.
     </p>

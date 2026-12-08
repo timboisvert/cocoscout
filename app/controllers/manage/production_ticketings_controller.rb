@@ -219,7 +219,13 @@ module Manage
     # each date follows its room), the chart, and each ticket type's zone on
     # it. Off, the box's fields are disabled and send nothing.
     def update_seating
-      raw = params.fetch(:production_ticketing, {}).permit(:seating_mode, :seat_chart_id, :own_seating)
+      raw = params.fetch(:production_ticketing, {}).permit(:seating_mode, :seat_chart_id, :own_seating, :seating_choice)
+      # One choice (Tim, 2026-12-08): general admission, or a chart, which
+      # says by itself whether it is all seats or seats and standing.
+      if raw[:seating_choice].present?
+        picked = Current.organization.seat_charts.find_by(id: raw[:seating_choice])
+        raw = raw.merge(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
+      end
       raw = raw.merge(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
       chart = raw[:seat_chart_id].present? ? Current.organization.seat_charts.find_by(id: raw[:seat_chart_id]) : nil
       # Dates with seats sold keep the chart those seats are on.
@@ -236,6 +242,10 @@ module Manage
           tier.zones.where.not(seat_section_id: wanted).delete_all
           (wanted - tier.zones.pluck(:seat_section_id)).each { |sid| tier.zones.create!(seat_section_id: sid) }
         end
+      end
+      # Prices painted onto the room (the painter's hidden field).
+      if (map = Ticketing::ZoneMap.parse(params[:zone_map])) && (charts = @setup.reload.charts_in_play).any?
+        Ticketing::ZoneMap.save!(@setup.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, charts, map)
       end
       redirect_to section_path("seating"), notice: "Saved. #{@setup.seating_mode.present? ? "Every date sells #{RoomTicketingSetting::SEATING_MODE_LABELS[@setup.seating_mode].downcase}." : 'Each date sells the way its room says.'}"
     end

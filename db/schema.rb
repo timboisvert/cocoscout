@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5590,6 +5590,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_200000) do
     t.bigint "seat_section_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "row_labels", default: [], null: false, array: true
     t.index ["seat_section_id"], name: "index_ticket_tier_zones_on_seat_section_id"
     t.index ["ticket_tier_id", "seat_section_id"], name: "index_ticket_tier_zones_on_ticket_tier_id_and_seat_section_id", unique: true
     t.index ["ticket_tier_id"], name: "index_ticket_tier_zones_on_ticket_tier_id"
@@ -5619,6 +5620,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_200000) do
     t.string "sells_at", default: "everywhere", null: false
     t.integer "price_floor_cents"
     t.integer "price_ceiling_cents"
+    t.bigint "good_in_tier_ids", default: [], null: false, array: true
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"

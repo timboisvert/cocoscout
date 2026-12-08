@@ -213,10 +213,10 @@ class TicketCheckoutsController < ApplicationController
   # Seats picked on the map: one ticket of the type that sells each seat.
   def quantities_for_seats(listing, seat_ids)
     tiers = listing.ticket_tiers.active.reject(&:bundle?).select(&:selling?)
-    sections = Seat.where(id: seat_ids).pluck(:id, :seat_section_id).to_h
+    seats = Seat.where(id: seat_ids).index_by(&:id)
     counts = Hash.new(0)
     seat_ids.each do |id|
-      tier = tiers.find { |t| t.zone_section_ids.include?(sections[id]) }
+      tier = Ticketing::ZoneMap.owner(tiers, seats[id.to_i])
       raise TicketCheckout::Error, "One of those seats isn't for sale." unless tier
       counts[tier.id.to_s] += 1
     end

@@ -140,6 +140,17 @@ class ProductionTicketing < ApplicationRecord
     starts_at && starts_at - online_close_minutes.minutes
   end
 
+
+  # The charts this production's ticket types sell from, to paint zones and
+  # prices on: its own chart when it chooses one, else the charts its dates
+  # sell from (each room's), for the dates that take its ticket types.
+  def charts_in_play
+    return [ seat_chart ].compact if seat_chart || seating_mode == "general"
+
+    production.ticket_listings.includes(show: :location).select { |listing| listing.inherits_tiers? && listing.seated? }
+              .map(&:effective_seat_chart).uniq.sort_by(&:name)
+  end
+
   private
 
   def page_key_is_free

@@ -21,8 +21,9 @@ class TicketTier < ApplicationRecord
   # The tickets a bundle made (they belong to its type, remembering the bundle).
   has_many :bundle_tickets, class_name: "Ticket", foreign_key: :bundle_tier_id, inverse_of: :bundle_tier, dependent: :restrict_with_error
   has_many :ticket_outside_sales, dependent: :destroy
-  # On a seated date, the sections this type sells (its price zone). A copy
-  # on a date follows its source's zone unless it has one of its own.
+  # On a seated date, the sections and rows this type sells (its price
+  # zone). A copy on a date has its source's zone unless it has one of its
+  # own.
   has_many :zones, class_name: "TicketTierZone", dependent: :destroy
   has_many :seat_sections, through: :zones
 
@@ -64,22 +65,56 @@ class TicketTier < ApplicationRecord
   SELLS_AT_LABELS = { "everywhere" => "Online and at the door", "online" => "Online only", "door" => "At the door only" }.freeze
   validates :sells_at, inclusion: { in: SELLS_AT }
 
-  # The chart sections this type sells on a seated date: its own zone, else
-  # its source's (a date's copy of a production type), else none. A bundle's
-  # are its type's.
-  def zone_sections
-    return base_tier.zone_sections if bundle?
+  # The parts of the chart this type sells on a seated date (TicketTierZone:
+  # a section, or some of its rows): its own zone; else, for a lower price
+  # that owns no seats (Student, Senior), the zones of the types it is good
+  # in; else its source's (a date's copy of a production type); else none. A
+  # bundle's are its type's.
+  def zone_parts
+    return base_tier.zone_parts if bundle?
 
-    own = seat_sections.to_a
-    return own if own.any?
-
-    source_tier ? source_tier.zone_sections : []
+    @zone_parts ||= begin
+      own = zones.includes(:seat_section).to_a
+      if own.any? then own
+      elsif good_in_tier_ids.any? then TicketTier.where(id: good_in_tier_ids, good_in_tier_ids: []).flat_map(&:zone_parts)
+      elsif source_tier then source_tier.zone_parts
+      else []
+      end
+    end
   end
 
+  # A lower price that owns no seats: good in other types' zones.
+  def lower_price? = good_in_tier_ids.any? || (source_tier_id.present? && zones.none? && source_tier&.lower_price? == true)
+
+  def zone_sections = zone_parts.map(&:seat_section).uniq
   def zone_section_ids = zone_sections.map(&:id)
+
+  # section id => :all, or the set of its rows this type sells.
+  def zone_cover
+    @zone_cover ||= zone_parts.each_with_object({}) do |part, cover|
+      if part.whole? || cover[part.seat_section_id] == :all
+        cover[part.seat_section_id] = :all
+      else
+        (cover[part.seat_section_id] ||= Set.new).merge(part.row_labels)
+      end
+    end
+  end
+
+  # Whether this type sells that seat: the one rule for a seat and a type.
+  def sells_seat?(seat)
+    return false unless seat
+
+    rows = zone_cover[seat.seat_section_id]
+    rows == :all || (rows.present? && rows.include?(seat.row_label))
+  end
 
   # Sold by the seat (any seated section in its zone) or by count (a standing area).
   def seated_zone? = zone_sections.any?(&:seated?)
+
+  def reload(*)
+    @zone_parts = @zone_cover = nil
+    super
+  end
 
   def sells_online?
     sells_at != "door"

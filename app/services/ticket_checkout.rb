@@ -115,10 +115,10 @@ class TicketCheckout
     seat_ids.uniq.each do |id|
       seat = seating.seats[id]
       raise Error, "One of those seats isn't on this date's chart." unless seat
-      tier = requests.keys.find { |t| t.base_tier.zone_section_ids.include?(seat.seat_section_id) }
+      tier = requests.keys.find { |t| t.base_tier.sells_seat?(seat) }
       raise Error, "#{seat.full_label} isn't for sale as any of those tickets." unless tier
       if seat.accessible? && !accessible && seating.free_seats(tier.base_tier).any? { |s| !s.accessible? }
-        raise Error, "#{seat.full_label} is kept for people who need accessible seating. Tick the box if that's you, or pick another seat."
+        raise Error, "#{seat.full_label} is kept for people who need accessible seating. Choose Accessible seating if that's you, or pick another seat."
       end
       by_tier[tier] << id
     end

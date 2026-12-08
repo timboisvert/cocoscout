@@ -43,6 +43,13 @@ module Manage
       attrs = params.require(:room_ticketing_setting).permit(:seating_mode, :default_seat_chart_id, :buyer_directions)
       attrs[:buyer_directions] = attrs[:buyer_directions].to_s.strip.presence if attrs.key?(:buyer_directions)
       attrs[:default_seat_chart_id] = attrs[:default_seat_chart_id].presence if attrs.key?(:default_seat_chart_id)
+      # One choice (Tim, 2026-12-08): general admission, or one of the
+      # room's charts, which says by itself whether it is all seats or
+      # seats and standing.
+      if (choice = params.dig(:room_ticketing_setting, :seating_choice)).present?
+        picked = setting.charts.find_by(id: choice)
+        attrs = attrs.merge(seating_mode: picked ? picked.kind : "general", default_seat_chart_id: picked&.id)
+      end
       if setting.update(attrs)
         redirect_to section_path("rooms"), notice: "Saved. #{room.known_as} sells #{setting.seating_mode_label.downcase_first}."
       else

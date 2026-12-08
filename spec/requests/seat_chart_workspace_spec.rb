@@ -241,3 +241,154 @@ RSpec.describe "The seat chart workspace", type: :request do
     expect(theirs.sections.count).to eq(0)
   end
 end
+
+# Prices painted onto the room (Tim, 2026-12-08): a ticket type's zone can be
+# some rows of a section, a seat has one owner, a lower price owns no seats,
+# and a full house is every seat at its owner's price.
+RSpec.describe "Zones and prices painted onto a chart", type: :request do
+  let(:password) { "Password123!" }
+  let(:owner) { create(:user, password: password) }
+  let(:org) { create(:organization, :pro, name: "Lakeview Repertory", owner: owner) }
+  let!(:role) { create(:organization_role, :manager, user: owner, organization: org) }
+  let!(:profile) { TicketingProfile.for(org).tap { |p| p.update!(enabled: true, slug: "lakeview") } }
+  let!(:location) { create(:location, organization: org, name: "The Playhouse") }
+  let(:room) { location.default_room }
+  let(:production) { create(:production, organization: org, name: "The Winter's Tale") }
+  let!(:setup) { ProductionTicketing.create!(production: production, organization: org, enabled: true) }
+  let!(:premium) { setup.ticket_tiers.create!(name: "Premium", price_cents: 5_800, position: 0) }
+  let!(:standard) { setup.ticket_tiers.create!(name: "Standard", price_cents: 4_200, position: 1) }
+  let!(:student) { setup.ticket_tiers.create!(name: "Student", price_cents: 3_200, position: 2) }
+  let!(:show) { create(:show, production: production, location: location, date_and_time: 20.days.from_now.change(hour: 19)) }
+  let(:listing) { ProductionTicketingDates.sync!(setup); TicketListing.find_by!(show: show) }
+  let!(:chart) do
+    org.seat_charts.create!(location_space: room, name: "Full house", status: "active").tap do |c|
+      orchestra = c.sections.create!(name: "Orchestra", kind: "rows", position: 1)
+      orchestra.add_rows!(count: 4, per_row: 6, first_row: "A", first_number: 1)
+      c.sections.create!(name: "Floor", kind: "standing", standing_capacity: 10, position: 2).layout!
+    end
+  end
+  let(:orchestra) { chart.sections.first }
+  let(:floor) { chart.sections.second }
+
+  before do
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    get manage_path
+  end
+
+  def paint!(map, choice: chart.id)
+    patch manage_update_production_ticketing_path(production, section: "seating"),
+          params: { production_ticketing: { own_seating: "1", seating_choice: choice }, zone_map: map.to_json }
+    expect(response).to redirect_to(manage_edit_production_ticketing_path(production, section: "seating"))
+    [ premium, standard, student ].each(&:reload)
+  end
+
+  it "saves each type's rows, gives a seat one owner, and prices a full house" do
+    paint!({ owners: { premium.id => { orchestra.id => %w[A B] }, standard.id => { orchestra.id => %w[B C D], floor.id => "all" } },
+             good_in: { student.id => [ standard.id ] } })
+    # One choice sets the way of selling from the chart itself.
+    expect(setup.reload).to have_attributes(seat_chart_id: chart.id, seating_mode: "mixed")
+    expect(premium.zones.sole).to have_attributes(seat_section_id: orchestra.id, row_labels: %w[A B])
+    # Row B was Premium's first, so Standard gets C and D only.
+    expect(standard.zones.find_by!(seat_section_id: orchestra.id).row_labels).to eq(%w[C D])
+    expect(standard.zones.find_by!(seat_section_id: floor.id).row_labels).to eq([])
+    expect(student.zones).to be_empty
+    expect(student).to have_attributes(good_in_tier_ids: [ standard.id ], lower_price?: true)
+
+    a1 = orchestra.seats.find_by!(row_label: "A", number: 1)
+    c1 = orchestra.seats.find_by!(row_label: "C", number: 1)
+    expect([ premium.sells_seat?(a1), premium.sells_seat?(c1) ]).to eq([ true, false ])
+    expect([ standard.sells_seat?(c1), student.sells_seat?(c1), student.sells_seat?(a1) ]).to eq([ true, true, false ])
+    tiers = [ premium, standard, student ]
+    expect(Ticketing::ZoneMap.owner(tiers, c1)).to eq(standard)
+    expect(Ticketing::ZoneMap.owner([ student, standard ], c1)).to eq(standard)
+    # 12 Premium seats, 12 Standard seats, and 10 standing at Standard.
+    expect(Ticketing::ZoneMap.full_house_cents(tiers, chart)).to eq(12 * 5_800 + 22 * 4_200)
+    expect(Ticketing::ZoneMap.words(premium)).to eq("Orchestra, rows A and B")
+    expect(Ticketing::ZoneMap.words(standard)).to eq("Orchestra, rows C and D and Floor")
+    expect(Ticketing::ZoneMap.words(student)).to eq("A lower price, good in Standard")
+    expect(Ticketing::ZoneMap.read(tiers)).to eq(
+      "owners" => { premium.id.to_s => { orchestra.id.to_s => %w[A B] }, standard.id.to_s => { orchestra.id.to_s => %w[C D], floor.id.to_s => "all" } },
+      "good_in" => { student.id.to_s => [ standard.id ] }
+    )
+
+    get manage_edit_production_ticketing_path(production, section: "seating")
+    expect(response.body).to include("Zones and prices", "A full house at these prices is", "$1,620.00", "A lower price that owns no seats", "Every date sells")
+    expect(response.body).not_to include("How seats sell")
+
+    # A section painted in every row is kept whole, so a new row sells too.
+    paint!({ owners: { premium.id => { orchestra.id => %w[A B C D] } }, good_in: {} })
+    expect(premium.zones.sole.row_labels).to eq([])
+    expect(student.reload).to have_attributes(good_in_tier_ids: [], lower_price?: false)
+    orchestra.add_rows!(count: 1, per_row: 6, first_row: "E", first_number: 1)
+    expect(premium.reload.sells_seat?(orchestra.seats.find_by!(row_label: "E", number: 1))).to be(true)
+  end
+
+  it "sells each date by its rows: counts, best available, the map, and a picked seat's type" do
+    paint!({ owners: { premium.id => { orchestra.id => %w[A] }, standard.id => { orchestra.id => %w[B C D], floor.id => "all" } }, good_in: { student.id => [ standard.id ] } })
+    date_premium = listing.ticket_tiers.find_by!(source_tier_id: premium.id)
+    date_standard = listing.ticket_tiers.find_by!(source_tier_id: standard.id)
+    date_student = listing.ticket_tiers.find_by!(source_tier_id: student.id)
+    expect(date_student.lower_price?).to be(true)
+    inventory = listing.inventory
+    expect(inventory.remaining(tier: date_premium)).to eq(6)
+    expect(inventory.remaining(tier: date_standard)).to eq(28)
+    expect(inventory.remaining(tier: date_student)).to eq(28)
+    expect(Ticketing::BestAvailable.pick(listing, date_premium, 2).seats.map(&:row_label).uniq).to eq(%w[A])
+    expect(Ticketing::BestAvailable.pick(listing, date_standard, 2).seats.map(&:row_label).uniq).to eq(%w[B])
+
+    payload = Ticketing::Seating.new(listing).payload
+    seats = payload[:sections].first[:seats]
+    expect(seats.find { |s| s[:label] == "A 1" }[:tier_id]).to eq(date_premium.id)
+    expect(seats.find { |s| s[:label] == "C 1" }[:tier_id]).to eq(date_standard.id)
+    # A section with two owners names neither; the standing area names its own.
+    expect(payload[:sections].first[:tier_id]).to be_nil
+    expect(payload[:sections].second[:tier_id]).to eq(date_standard.id)
+    expect(payload[:tiers].map { |t| t.slice(:name, :lower_price) }).to eq([ { name: "Premium", lower_price: false }, { name: "Standard", lower_price: false }, { name: "Student", lower_price: true } ])
+    expect(payload[:tiers].map { |t| t[:color] }.uniq.size).to eq(3)
+
+    # A seat outside a type's rows is refused for it.
+    b1 = orchestra.seats.find_by!(row_label: "B", number: 1)
+    expect { Ticketing::Inventory.reserve!(listing, { date_premium => 1 }, seats: { date_premium => [ b1.id ] }) { } }.to raise_error(Ticketing::Inventory::SoldOut)
+    expect { Ticketing::Inventory.reserve!(listing, { date_standard => 1 }, seats: { date_standard => [ b1.id ] }) { } }.not_to raise_error
+  end
+
+  it "keeps a date's rows when it takes its own prices, and lets that date be painted for itself" do
+    paint!({ owners: { premium.id => { orchestra.id => %w[A] }, standard.id => { orchestra.id => %w[B C D], floor.id => "all" } }, good_in: { student.id => [ standard.id ] } })
+    date_premium = listing.ticket_tiers.find_by!(source_tier_id: premium.id)
+    date_standard = listing.ticket_tiers.find_by!(source_tier_id: standard.id)
+    date_student = listing.ticket_tiers.find_by!(source_tier_id: student.id)
+    get manage_edit_ticket_listing_path(listing, section: "seating")
+    expect(response.body).to include("Give this date its own prices to paint them for this date alone.")
+    expect(response.body).not_to include("data-zone-painter-map-value")
+
+    patch manage_ticket_listing_path(listing), params: { section: "tickets", ticket_listing: { own_prices: "1" } }
+    expect(listing.reload.inherits_tiers).to be(false)
+    [ date_premium, date_standard, date_student ].each(&:reload)
+    expect(date_premium.source_tier_id).to be_nil
+    expect(date_premium.zones.sole).to have_attributes(seat_section_id: orchestra.id, row_labels: %w[A])
+    expect(date_standard.zones.map { |z| [ z.seat_section_id, z.row_labels ] }).to contain_exactly([ orchestra.id, %w[B C D] ], [ floor.id, [] ])
+    expect(date_student).to have_attributes(good_in_tier_ids: [ date_standard.id ], lower_price?: true)
+    expect(listing.inventory.remaining(tier: date_premium)).to eq(6)
+    expect(listing.inventory.remaining(tier: date_student)).to eq(28)
+
+    # The date's own map: Premium takes row B for this date only.
+    get manage_edit_ticket_listing_path(listing, section: "seating")
+    expect(response.body).to include("data-zone-painter-map-value", "Zones and prices")
+    patch manage_ticket_listing_path(listing), params: { section: "seating", ticket_listing: { own_seating: "0" },
+      zone_map: { owners: { date_premium.id => { orchestra.id => %w[A B] }, date_standard.id => { orchestra.id => %w[C D], floor.id => "all" } }, good_in: { date_student.id => [ date_standard.id ] } }.to_json }
+    expect(date_premium.reload.zones.sole.row_labels).to eq(%w[A B])
+    expect(listing.reload.inventory.remaining(tier: date_premium)).to eq(12)
+    # The production's own are as they were.
+    expect(premium.reload.zones.sole.row_labels).to eq(%w[A])
+  end
+
+  it "goes back to general admission with the one choice, and an unreadable map changes nothing" do
+    paint!({ owners: { premium.id => { orchestra.id => "all" } }, good_in: {} })
+    patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { own_seating: "1", seating_choice: chart.id }, zone_map: "not json" }
+    expect(premium.reload.zones.count).to eq(1)
+
+    paint!({ owners: {}, good_in: {} }, choice: "general")
+    expect(setup.reload).to have_attributes(seat_chart_id: nil, seating_mode: "general")
+    expect(setup.charts_in_play).to eq([])
+  end
+end
