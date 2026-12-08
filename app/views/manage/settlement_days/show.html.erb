@@ -8,7 +8,7 @@
   record = day.record
   tiles = [
     [ "Tickets", money.call(day.shows.sum(&:tickets_cents)), "text-gray-900" ],
-    [ "Products and other", money.call(day.shows.sum { |s| s.products_cents + s.other_revenue_cents + s.flat_fee_cents }), "text-gray-900" ],
+    [ "Products and other", money.call(day.shows.sum { |s| s.products_cents + s.donations_cents + s.other_revenue_cents + s.flat_fee_cents }), "text-gray-900" ],
     [ "Expenses", money.call(day.out_cents), "text-gray-900" ],
     (day.registers.any? ? [ "Bar and register", money.call(day.register_sales_cents), "text-gray-900" ] : nil)
   ].compact

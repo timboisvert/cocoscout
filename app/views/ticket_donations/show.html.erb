@@ -1,0 +1,38 @@
+<%# A donation's thank-you and receipt, by its secret link. %>
+<%
+  given = @donation.was_given?
+  listing = @donation.ticket_listing
+  on = (@donation.paid_at || @donation.created_at).strftime("%B %-d, %Y")
+%>
+<% content_for :title, "Your donation · #{@organization.name}" %>
+<div class="mx-auto max-w-xl">
+  <div class="rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center" data-donation-receipt="<%= @donation.status %>">
+    <% if @donation.status == "refunded" %>
+      <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">This donation was refunded</h1>
+      <p class="page-text mt-2 text-gray-600"><%= number_to_currency(@donation.refunded_cents / 100.0) %> went back to you on <%= @donation.refunded_at.strftime("%B %-d, %Y") %>.</p>
+    <% elsif given %>
+      <svg class="mx-auto w-12 h-12 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <h1 class="page-heading mt-3 text-2xl sm:text-3xl coustard-regular text-gray-900">Thank you</h1>
+      <p class="page-text mt-2 text-gray-700">
+        <span class="font-semibold tabular-nums"><%= number_to_currency(@donation.total_cents / 100.0) %></span> to <%= @organization.name %> on <%= on %><%= ", given at #{listing.display_title}" if listing %>.
+      </p>
+      <% if @donation.donor_email.present? && !@donation.cash? %>
+        <p class="page-faint mt-1 text-sm text-gray-500">A receipt is on its way to <%= @donation.donor_email %>.</p>
+      <% end %>
+      <% if @tax %>
+        <p class="mt-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-left text-sm text-gray-700">
+          <span class="font-medium text-gray-900">For your records:</span>
+          <%= @tax.legal_name.presence || @organization.name %> is a 501(c)(3) organization<%= ", EIN #{@tax.ein[0, 2]}-#{@tax.ein[2..]}" if @tax.ein.present? %>. No goods or services were provided in exchange for this donation.
+        </p>
+      <% end %>
+    <% else %>
+      <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">This donation wasn't completed</h1>
+      <p class="page-text mt-2 text-gray-600">Nothing was charged.</p>
+    <% end %>
+    <% if @ticketing_profile.enabled? %>
+      <div class="mt-6 flex justify-center">
+        <%= render "shared/button", text: "See what's on at #{@organization.name}", variant: "secondary", size: "medium", path: tickets_box_office_path(org: @ticketing_profile.slug, **embed_params) %>
+      </div>
+    <% end %>
+  </div>
+</div>

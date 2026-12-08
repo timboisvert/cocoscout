@@ -1,7 +1,4 @@
-<%
-  show = @listing.show
-  tickets = @order.tickets.includes(:ticket_tier).to_a
-%>
+<% show = @listing.show %>
 <%# Apple's name is always the whole "Tap to Pay on iPhone" (plain "Tap to Pay" on Android); the app's title bar has room only for the door's. %>
 <% content_for :title, turbo_native_app? ? "Work the door" : "#{tap_to_pay_name} · #{@listing.display_title}" %>
 <% content_for :door_header do %>
@@ -23,9 +20,9 @@
     card-or-phone sale in case Stripe's webhook settles it first. %>
 <div data-controller="door-tap bridge--tap-to-pay"
      data-action="door-tap:pay->bridge--tap-to-pay#pay tap-to-pay:done->door-tap#done"
-     data-door-tap-status-url-value="<%= door_card_status_path(@listing, token: @order.token) %>"
-     data-door-tap-settle-url-value="<%= door_tap_settle_path(@listing, token: @order.token) %>"
-     data-door-tap-expires-at-value="<%= @order.expires_at&.iso8601 %>"
+     data-door-tap-status-url-value="<%= door_card_status_path(@listing, token: @sale.token) %>"
+     data-door-tap-settle-url-value="<%= door_tap_settle_path(@listing, token: @sale.token) %>"
+     data-door-tap-expires-at-value="<%= @sale.expires_at&.iso8601 %>"
      data-bridge--tap-to-pay-payment-value="<%= @payment.to_json %>"
      data-bridge--tap-to-pay-connection-token-url-value="<%= door_tap_connection_token_path(@listing) %>"
      data-bridge--tap-to-pay-location-id-value="<%= @location_id %>"
@@ -33,8 +30,8 @@
      data-bridge--tap-to-pay-can-accept-terms-value="<%= @can_accept_terms %>"
      data-bridge--tap-to-pay-door-path-value="<%= door_path(@listing) %>">
   <div data-door-tap-target="waiting" class="rounded-2xl border border-gray-200 bg-white p-5 text-center">
-    <div class="text-sm text-gray-600"><%= tickets.group_by(&:ticket_tier).map { |tier, ts| "#{ts.size} × #{tier.name}" }.join(", ") %></div>
-    <div class="mt-1 text-4xl font-bold tabular-nums text-gray-900"><%= number_to_currency(@order.total_cents / 100.0) %></div>
+    <div class="text-sm text-gray-600"><%= @sale.lines_words %></div>
+    <div class="mt-1 text-4xl font-bold tabular-nums text-gray-900"><%= number_to_currency(@sale.total_cents / 100.0) %></div>
     <%# No drawn tap icon: Apple allows none of our own (Tap to Pay 5.5 and its marketing rules). %>
     <%# An Android phone's tap spot is usually on its back (its own tap screen points to it); Android's words never name Apple. %>
     <p class="mt-6 text-base font-medium text-gray-900" data-door-tap-target="prompt"><%= native_android? ? "Hold their card or phone to the back of this phone" : "Hold their card or phone to the top of this iPhone" %></p>
@@ -57,14 +54,14 @@
               data: { action: "click->door-tap#retry" } %>
       </div>
       <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium",
-            path: door_card_cancel_path(@listing, token: @order.token), method: :post %>
+            path: door_card_cancel_path(@listing, token: @sale.token), method: :post %>
     </div>
   </div>
 
   <div data-door-tap-target="paid" class="hidden rounded-2xl border-2 border-green-300 bg-green-50 p-6 text-center">
     <svg class="mx-auto w-14 h-14 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
     <p class="mt-3 text-2xl font-semibold text-green-800">Paid</p>
-    <p class="mt-1 text-base text-green-800" data-door-tap-target="paidText"><%= @listing.door_ahead? ? "They're on the list to check in when the door opens." : "Checked in." %></p>
+    <p class="mt-1 text-base text-green-800" data-door-tap-target="paidText"><%= @sale.alone? ? "Thank them for the donation." : (@listing.door_ahead? ? "They're on the list to check in when the door opens." : "Checked in.") %></p>
     <%# The buyer's receipt (Apple 5.10): scan it with their phone's camera. %>
     <div class="mt-4 rounded-xl bg-white p-3 inline-block">
       <div class="w-36"><%= link_qr_svg(@receipt_url) %></div>
@@ -77,7 +74,7 @@
 
   <div data-door-tap-target="expired" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-6 text-center">
     <p class="text-xl font-semibold text-amber-800">This sale timed out</p>
-    <p class="mt-1 text-sm text-amber-800">Nothing was charged and the seats went back.</p>
+    <p class="mt-1 text-sm text-amber-800"><%= @sale.alone? ? "Nothing was charged." : "Nothing was charged and the seats went back." %></p>
     <div class="mt-5 flex justify-center">
       <%= render "shared/button", text: "Start over", variant: "primary", size: "large", path: door_path(@listing) %>
     </div>

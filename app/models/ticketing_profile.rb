@@ -36,7 +36,7 @@ class TicketingProfile < ApplicationRecord
   WELCOME_LINE_LIMIT = 160
   DOOR_HOURS_BEFORE = [ 1, 2, 3, 4, 6, 8, 12 ].freeze
   # Path words under /tickets that an org's slug must never shadow.
-  RESERVED_SLUGS = %w[orders checkout embed embed-js v p go door api assets help admin pass-checkout my-pass].freeze
+  RESERVED_SLUGS = %w[orders checkout embed embed-js v p go door api assets help admin pass-checkout my-pass donation-checkout donation].freeze
   SLUG_FORMAT = /\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/
   # Who sees sales (Ticketing settings → Who sees sales), by role
   # (TicketSalesAccess): a production team manager sees everything (who's

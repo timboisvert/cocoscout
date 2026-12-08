@@ -22,7 +22,12 @@
       <% @order.ticket_order_items.each do |item| %>
         <div class="flex justify-between py-2 text-sm"><span class="text-gray-700"><%= item.label %></span><span class="tabular-nums text-gray-900"><%= money.call(item.unit_price_cents * item.quantity) %></span></div>
       <% end %>
-      <div class="flex justify-between py-2 text-base font-semibold"><span>Total</span><span class="tabular-nums"><%= money.call(@order.total_cents) %></span></div>
+      <%# A donation paid with the order: its own line, and part of what the card shows. %>
+      <% donations = @order.ticket_donations.where(status: %w[pending paid refunded]).reject(&:cash?) %>
+      <% donations.each do |donation| %>
+        <div class="flex justify-between py-2 text-sm"><span class="text-gray-700"><%= donation.summary_label %></span><span class="tabular-nums text-gray-900"><%= money.call(donation.total_cents) %></span></div>
+      <% end %>
+      <div class="flex justify-between py-2 text-base font-semibold"><span>Total</span><span class="tabular-nums"><%= money.call(@order.total_cents + donations.sum(&:total_cents)) %></span></div>
       <% if @order.gift_certificate_cents.positive? %>
         <div class="flex justify-between py-2 text-sm"><span class="text-gray-700">Paid with gift certificate</span><span class="tabular-nums text-gray-900"><%= money.call(@order.gift_certificate_cents) %></span></div>
         <% if @order.card_cents.positive? %>

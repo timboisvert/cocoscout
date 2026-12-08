@@ -81,7 +81,7 @@ class PayoutCalculator
     inputs = if financials&.complete?
       # What's split: the tickets (primary revenue) unless the calculation
       # says tickets and products, which adds the show's other revenue.
-      split_revenue = splits_other_revenue? ? financials.total_revenue : financials.primary_revenue.to_f
+      split_revenue = splits_other_revenue? ? financials.tickets_and_products_revenue : financials.primary_revenue.to_f
       {
         ticket_count: financials.ticket_count.to_i,
         ticket_revenue: financials.ticket_revenue.to_f,

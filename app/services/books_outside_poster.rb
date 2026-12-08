@@ -215,7 +215,7 @@ class BooksOutsidePoster
 
   def self.other_revenue_cents(financials)
     financials.normalized_other_revenue_details
-              .select { |item| item.is_a?(Hash) && item["description"] != TicketSalesSync::PRODUCTS_LABEL }
+              .select { |item| item.is_a?(Hash) && !TicketSalesSync.kept?(item) }
               .sum { |item| (item["amount"].to_f * 100).round }
   end
 

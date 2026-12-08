@@ -20,7 +20,7 @@
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donations">
       <div class="px-6 py-4 border-b border-gray-200">
         <h2 class="text-lg font-semibold text-gray-900">Donations</h2>
-        <p class="text-sm text-gray-600 mt-1">Request a donation from people getting tickets, at the door, and on a page of its own. Donating is never required to get in. A production can use its own settings on its Donations section, and a date its own again.</p>
+        <p class="text-sm text-gray-600 mt-1">Request a donation from people getting tickets, at the door, and on a page of its own. Giving is never required to get in. A production can use its own settings on its Donations section, and a date its own again.</p>
       </div>
       <div class="px-6 py-3.5 border-b border-gray-200 bg-gray-50 flex items-center gap-3">
         <%= render "shared/toggle_switch", name: "ticketing_profile[donations_enabled]", checked: profile.donations_enabled?, hidden_false: true, id: "ticketing_profile_donations_enabled",
@@ -44,6 +44,14 @@
               <span class="block text-sm font-medium text-gray-900"><%= title %></span>
               <span class="block text-xs text-gray-600 mt-0.5"><%= hint %></span>
             </label>
+          </div>
+        <% end %>
+        <%# The donation page's address, its code, and a sign to print, while it is on. %>
+        <% if settings.page? %>
+          <div class="ml-14 space-y-2" data-donation-page-address>
+            <%= render "shared/copy_url", url: tickets_give_url(org: profile.slug), show_qr: true, qr_title: "Scan to donate" %>
+            <% unless profile.enabled? %><p class="text-xs text-gray-600">The page opens to the public when your box office does.</p><% end %>
+            <%= render "shared/button", text: "Print a sign", variant: "secondary", size: "small", path: manage_ticket_donation_sign_path %>
           </div>
         <% end %>
       </fieldset>

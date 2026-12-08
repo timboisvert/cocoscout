@@ -1,0 +1,59 @@
+<%
+  total = @purchase.total_cents
+  box = DonationCheckout.for_purchase(@purchase)
+  listing = @donation.ticket_listing
+%>
+<% content_for :title, "Donation · #{@organization.name}" %>
+<% content_for :head do %>
+  <% unless @expired %><script src="https://js.stripe.com/v3/"></script><% end %>
+<% end %>
+
+<div class="mx-auto max-w-xl space-y-5">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <h1 class="page-heading text-center text-3xl sm:text-4xl coustard-regular text-gray-900">Your donation</h1>
+
+  <% if @expired %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center">
+      <p class="font-semibold text-gray-900">This page timed out.</p>
+      <p class="mt-1 text-sm text-gray-600">Nothing was charged.</p>
+      <% if start_over_path %>
+        <div class="mt-4 flex justify-center"><%= render "shared/button", text: "Start again", variant: "primary", size: "medium", path: start_over_path %></div>
+      <% end %>
+    </div>
+  <% else %>
+    <%= form_with url: tickets_donation_purchase_pay_path(token: @purchase.token, **embed_params), method: :post, class: "space-y-5",
+          data: {
+            controller: "checkout",
+            action: "submit->checkout#submit",
+            checkout_target: "form",
+            checkout_publishable_key_value: stripe_publishable_key.to_s,
+            checkout_accent_color_value: @page_colors&.accent || PageColors::DEFAULTS[:button],
+            checkout_amount_value: total,
+            checkout_free_value: false,
+            checkout_return_url_value: tickets_donation_purchase_done_url(token: @purchase.token, **embed_params),
+            checkout_token_value: @purchase.token,
+            checkout_donation_url_value: tickets_donation_purchase_donation_path(token: @purchase.token)
+          } do %>
+      <%= render "tickets/bot_trap", id: "checkout_website" %>
+      <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+        <div class="px-5 py-4">
+          <div class="font-semibold text-gray-900">A donation to <%= @organization.name %></div>
+          <% if listing %><div class="text-sm text-gray-600">Given at <%= listing.display_title %></div><% end %>
+        </div>
+        <div data-checkout-target="summary"><%= render "ticket_donation_purchases/summary", purchase: @purchase %></div>
+      </div>
+
+      <div data-checkout-target="donation" data-waiting="<%= box.waiting_words %>">
+        <%= render "ticket_checkouts/donation", box: box, change_path: start_over_path %>
+      </div>
+
+      <%= render "shared/checkout/buyer_details", name: @donation.donor_name, email: @donation.donor_email, phone: nil, required: !@at_door,
+            email_note: "Your receipt goes to this address.", no_phone: true %>
+      <%= render "shared/checkout/payment" %>
+      <p data-checkout-target="error" class="hidden text-sm text-red-600 text-center" role="alert"></p>
+      <%= render "shared/button", text: "Give #{number_to_currency(total / 100.0)}", variant: "primary", size: "jumbo", type: :submit,
+            classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: "Give " } %>
+      <p data-checkout-target="donationHint" class="page-faint hidden text-xs text-center text-gray-500"></p>
+    <% end %>
+  <% end %>
+</div>

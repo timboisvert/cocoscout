@@ -175,6 +175,41 @@
           <% end %>
         </ul>
       <% end %>
+      <% if @donation_settings.at_door? %>
+        <%# The Donation line (Tim, 2026-12-08): with tickets or by itself.
+            A card answers "cover the fees?" next (the person giving, on the
+            door phone for a tap, on their own phone for a code); cash is
+            recorded with no fees. %>
+        <div class="mt-3 border-t border-gray-100 pt-3" data-door-donation>
+          <div class="flex items-baseline justify-between gap-3">
+            <div class="font-medium text-gray-900">Donation</div>
+            <div class="text-sm text-gray-500 tabular-nums" data-door-sell-target="donationWords">None</div>
+          </div>
+          <%= hidden_field_tag :donation, 0, id: nil, data: { door_sell_target: "donation" } %>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <% @donation_settings.amounts.each do |cents| %>
+              <%= render "shared/button", text: number_to_currency(cents / 100.0).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button,
+                    classes: "!px-4 min-w-[4.5rem] justify-center tabular-nums aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                    data: { door_sell_target: "donationButton", amount: cents / 100, action: "door-sell#donate" } %>
+            <% end %>
+            <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
+                  classes: "!px-4 justify-center aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                  data: { door_sell_target: "donationOtherButton", action: "door-sell#otherDonation" } %>
+          </div>
+          <%# hidden sits on a plain wrapper, never on the row itself. %>
+          <div class="hidden" data-door-sell-target="donationOther">
+            <div class="mt-2 flex items-center gap-2">
+              <label for="door_donation_amount" class="sr-only">Another amount, in whole dollars</label>
+              <div class="relative w-36">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                <input type="number" id="door_donation_amount" min="1" max="<%= TicketDonation::MAX_CENTS / 100 %>" step="1" inputmode="numeric" autocomplete="off"
+                       class="<%= input_class %> !pl-7" data-door-sell-target="donationAmount" data-action="input->door-sell#typedDonation">
+              </div>
+              <span class="text-sm text-gray-500">in whole dollars</span>
+            </div>
+          </div>
+        </div>
+      <% end %>
       <% if @ahead %>
         <%# Presale asks what online checkout asks: a name and an email for
             their tickets, the age limit and the refund policy before paying. %>
@@ -209,7 +244,7 @@
                 classes: "w-full justify-center disabled:opacity-50", data: { door_sell_target: "compButton" } %>
         </div>
       </div>
-      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list to check in when the door opens, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.</p>
+      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list to check in when the door opens, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.<% if @donation_settings.at_door? %> A donation can go with tickets or by itself: a card is asked whether to cover the fees before it pays, cash is recorded with no fees, and a comp carries no donation.<% end %></p>
     <% end %>
   <% end %>
 

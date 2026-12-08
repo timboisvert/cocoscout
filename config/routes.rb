@@ -650,7 +650,17 @@ Rails.application.routes.draw do
     get    "group/:token",             to: "ticket_groups#show",      as: "group"
     patch  "group/:token/names",       to: "ticket_groups#names",     as: "group_names"
     delete "waitlist/:token",          to: "ticket_waitlists#destroy"
+    # Donations (Tim, 2026-12-08): a donation by itself is a checkout with no
+    # show; given, it has a thank-you page of its own. The organization's
+    # donation page is /tickets/<org>/give.
+    get   "donation-checkout/:token",          to: "ticket_donation_purchases#show",     as: "donation_purchase"
+    patch "donation-checkout/:token/donation", to: "ticket_donation_purchases#donation", as: "donation_purchase_donation", defaults: { format: :json }
+    post  "donation-checkout/:token/pay",      to: "ticket_donation_purchases#pay",      as: "donation_purchase_pay"
+    get   "donation-checkout/:token/done",     to: "ticket_donation_purchases#done",     as: "donation_purchase_done"
+    get   "donation/:token",                   to: "ticket_donations#show",              as: "donation"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
+    get  ":org/give",                  to: "ticket_giving#show",      as: "give"
+    post ":org/give",                  to: "ticket_giving#create"
     # The Follow box on an organization's ticket page (TicketPageFollow).
     post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
     # The members page (advanced ticketing §2b): join, or sign in with an emailed code.
@@ -703,6 +713,7 @@ Rails.application.routes.draw do
   get  "/door/:listing_id/tap/connection-token", to: "door#tap_connection_token", as: "door_tap_connection_token"
   get  "/door/:listing_id/tap/:token",        to: "door#tap",            as: "door_tap"
   post "/door/:listing_id/tap/:token/settle", to: "door#tap_settle",     as: "door_tap_settle"
+  post "/door/:listing_id/tap/:token/fees",   to: "door#tap_fees",       as: "door_tap_fees"
 
   # Short URL for course registrations
   get "/c/:code", to: "course_shortlink#show", as: "course_shortlink"
@@ -1823,6 +1834,7 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
+    get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
     get    "ticketing/orders",                    to: "ticket_orders#index",             as: "ticket_orders"

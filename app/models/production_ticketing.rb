@@ -74,7 +74,7 @@ class ProductionTicketing < ApplicationRecord
   # (old_page_keys) keep landing on the page.
   PAGE_KEY = /\A[a-z0-9][a-z0-9-]{2,29}\z/
   # "members" and "access" are 1.4's own pages under the box office's address.
-  RESERVED_PAGE_KEYS = %w[passes checkout embed orders members access].freeze
+  RESERVED_PAGE_KEYS = %w[passes checkout embed orders members access give].freeze
   normalizes :page_key, with: ->(value) { value.to_s.strip.downcase.presence }
   before_validation { self.page_key = nil if page_key.present? && page_key == production&.public_key }
   validates :page_key, format: { with: PAGE_KEY, message: "must be 3 to 30 lowercase letters, numbers, and hyphens" }, allow_nil: true

@@ -1,27 +1,42 @@
 # frozen_string_literal: true
 
-# The Donation box on a ticket checkout (Tim, 2026-12-08): where the
-# request stands for one order, for the page and for Pay. Nothing is ever
-# chosen for the person: an amount, then (when the organization lets people
-# cover the fees) one of two buttons, or "No donation today".
+# The Donation box on a checkout (Tim, 2026-12-08): where the request
+# stands, for the page and for Pay. Nothing is ever chosen for the person:
+# an amount, then (when the organization lets people cover the fees) one of
+# two buttons, or "No donation today".
 #
-# On an order whose tickets cost $0.00 one choice comes before the button
-# works, so the request is seen. On an order with a price the box is an extra.
+# On a ticket checkout whose tickets cost $0.00 one choice comes before the
+# button works, so the request is seen; with a price the box is an extra. A
+# donation by itself (the donation page, or the door with no ticket) is a
+# checkout with no order: DonationCheckout.for_purchase.
 class DonationCheckout
   attr_reader :order, :purchase, :settings, :donation
 
-  def initialize(order)
+  def self.for_purchase(purchase) = new(nil, purchase: purchase)
+
+  def initialize(order, purchase: nil)
     @order = order
-    @purchase = order.ticket_purchase
-    @settings = DonationSettings.for(order.ticket_listing)
-    @donation = purchase&.ticket_donations&.find_by(status: "pending")
+    @purchase = purchase || order.ticket_purchase
+    @donation = @purchase&.ticket_donations&.find_by(status: "pending")
+    listing = order&.ticket_listing || @donation&.ticket_listing
+    @settings = listing ? DonationSettings.for(listing) : DonationSettings.for_organization(organization)
   end
 
-  def at_door? = order.channel.to_s.start_with?("door_")
+  def organization = purchase&.organization || order.organization
 
-  # The box shows: donations are requested here, at checkout or at the door.
+  # A donation by itself: no tickets with it.
+  def alone? = order.nil?
+
+  def channel = order&.channel || donation&.channel
+  def at_door? = channel.to_s.start_with?("door_")
+
+  # The box shows: donations are requested here (at checkout, at the door,
+  # or on the donation page).
   def offered?
-    purchase.present? && (at_door? ? settings.at_door? : settings.at_checkout?)
+    return false unless purchase
+    return settings.at_door? if at_door?
+
+    alone? ? settings.page? : settings.at_checkout?
   end
 
   # :choose (nothing yet), :fees (an amount, the fee question open),
@@ -39,11 +54,11 @@ class DonationCheckout
   def alongside_cents = [ tickets_cents - purchase.gift_certificate_cents.to_i, 0 ].max
 
   # Tickets at $0.00: an amount or "No donation today" before the button works.
-  def must_choose? = offered? && tickets_cents.zero?
+  def must_choose? = !alone? && offered? && tickets_cents.zero?
 
   # The two fee buttons' numbers for the amount chosen.
   def choices
-    settings.choices(donation.amount_cents, alongside_cents: alongside_cents, in_person: order.channel == "door_tap")
+    settings.choices(donation.amount_cents, alongside_cents: alongside_cents, in_person: channel == "door_tap")
   end
 
   # What still has to be chosen before paying, in the page's words; nil when nothing.

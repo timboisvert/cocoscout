@@ -2,11 +2,12 @@
     organization's words, the amounts, "Another amount", and "No donation
     today"; then, with an amount chosen, the two fee buttons, neither chosen
     for the person. Drawn again over JSON after every choice.
-    Locals: box (a DonationCheckout). %>
+    Locals: box (a DonationCheckout), change_path (for a donation by
+    itself: where "Change the amount" starts over). %>
 <%
   settings = box.settings
   donation = box.donation
-  organization = box.order.organization
+  organization = box.organization
   state = box.state
   money = ->(cents) { number_to_currency(cents / 100.0) }
   amount_class = "!px-4 min-w-[4.5rem] justify-center tabular-nums"
@@ -23,8 +24,12 @@
         <svg class="w-5 h-5 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
         <span>Thank you. <span class="font-semibold tabular-nums"><%= money.call(donation.total_cents) %></span> to <%= organization.name %>.</span>
       </p>
-      <%= render "shared/button", text: (box.must_choose? ? "Change the amount" : "Change or remove"), variant: "secondary", size: "small", type: :button,
-            data: { action: "checkout#clearDonation" } %>
+      <% if box.alone? %>
+        <%= render "shared/button", text: "Change the amount", variant: "secondary", size: "small", path: local_assigns[:change_path] %>
+      <% else %>
+        <%= render "shared/button", text: (box.must_choose? ? "Change the amount" : "Change or remove"), variant: "secondary", size: "small", type: :button,
+              data: { action: "checkout#clearDonation" } %>
+      <% end %>
     </div>
   <% elsif state == :declined %>
     <div class="border-t border-gray-100 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
@@ -38,7 +43,7 @@
           <% chosen = donation&.amount_cents == cents %>
           <%# Tapping the chosen amount again takes the donation off. %>
           <%= render "shared/button", text: money.call(cents).delete_suffix(".00"), variant: (chosen ? "primary" : "secondary"), size: "medium", type: :button, classes: amount_class,
-                data: (chosen ? { action: "checkout#clearDonation", donation_chosen: true } : { action: "checkout#donate", amount: cents / 100 }) %>
+                data: (chosen ? { action: ("checkout#clearDonation" unless box.alone?), donation_chosen: true }.compact : { action: "checkout#donate", amount: cents / 100 }) %>
         <% end %>
         <% typed = donation && settings.amounts.exclude?(donation.amount_cents) %>
         <%= render "shared/button", text: (typed ? money.call(donation.amount_cents).delete_suffix(".00") : "Another amount"), variant: (typed ? "primary" : "secondary"), size: "medium", type: :button,
@@ -56,7 +61,7 @@
                  class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
                  data-checkout-target="donationAmount" data-action="keydown.enter->checkout#typedDonation">
         </div>
-        <%= render "shared/button", text: "Donate this amount", variant: "secondary", size: "medium", type: :button, data: { action: "checkout#typedDonation" } %>
+        <%= render "shared/button", text: "Give this amount", variant: "secondary", size: "medium", type: :button, data: { action: "checkout#typedDonation" } %>
       </div></div>
 
       <% if state == :fees %>
@@ -64,9 +69,9 @@
         <div class="mt-3 pt-3 border-t border-gray-100 space-y-2">
           <p class="text-sm font-medium text-gray-900">Would you like to cover the fees?</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <%= render "shared/button", text: "Donate #{money.call(plain.total_cents)}", variant: "secondary", size: "medium", type: :button, classes: "justify-center tabular-nums",
+            <%= render "shared/button", text: "Give #{money.call(plain.total_cents)}", variant: "secondary", size: "medium", type: :button, classes: "justify-center tabular-nums",
                   data: { action: "checkout#donate", amount: donation.amount_cents / 100, covered: "0" } %>
-            <%= render "shared/button", text: "Donate #{money.call(covered.total_cents)} and cover the fees", variant: "secondary", size: "medium", type: :button, classes: "justify-center tabular-nums",
+            <%= render "shared/button", text: "Give #{money.call(covered.total_cents)} and cover the fees", variant: "secondary", size: "medium", type: :button, classes: "justify-center tabular-nums",
                   data: { action: "checkout#donate", amount: donation.amount_cents / 100, covered: "1" } %>
           </div>
           <p class="text-xs text-gray-500">With the fees covered, <%= organization.name %> receives <%= money.call(covered.org_net_cents) %>. Without, <%= money.call(plain.org_net_cents) %>.</p>

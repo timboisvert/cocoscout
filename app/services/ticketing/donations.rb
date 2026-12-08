@@ -54,20 +54,39 @@ module Ticketing
       nil
     end
 
-    # A donation from the organization's donation page: a checkout with no
-    # show, as a membership's is.
-    def self.start_page!(organization:, amount_cents:, covered: false)
-      settings = DonationSettings.for_organization(organization)
-      raise Error, "#{organization.name} isn't taking donations here right now." unless settings.page?
+    # A donation by itself: a checkout with no order, as a membership's is.
+    # From the organization's donation page, or (listing and a door channel)
+    # from the door with no ticket. covered is nil until the person answers.
+    def self.start_page!(organization:, amount_cents:, covered: nil, listing: nil, channel: "page", by: nil)
+      settings = listing ? DonationSettings.for(listing) : DonationSettings.for_organization(organization)
+      raise Error, "Donations aren't requested for this show." if listing && !settings.at_door?
+      raise Error, "#{organization.name} isn't taking donations here right now." unless listing || settings.page?
 
       check_amount!(amount_cents.to_i)
       ActiveRecord::Base.transaction do
-        purchase = TicketPurchase.create!(organization: organization, channel: "online", expires_at: PAGE_HOLD.from_now)
-        purchase.ticket_donations.create!(organization: organization, channel: "page", amount_cents: amount_cents.to_i,
-                                          fees_covered: covered && settings.cover_fees?, cover_rounding: settings.rounding,
-                                          tax_receipt: settings.tax_receipts?)
+        purchase = TicketPurchase.create!(organization: organization, channel: listing ? "door" : "online", expires_at: PAGE_HOLD.from_now)
+        purchase.ticket_donations.create!(organization: organization, channel: channel, amount_cents: amount_cents.to_i,
+                                          ticket_listing: listing, production: listing&.production, recorded_by: by,
+                                          fees_covered: covered == true && settings.cover_fees?, fees_asked: covered.nil? && settings.cover_fees?,
+                                          cover_rounding: settings.rounding, tax_receipt: settings.tax_receipts?)
         purchase.price!
       end
+    end
+
+    # The donation on such a checkout, changed: another amount, or the
+    # answer to "cover the fees?".
+    def self.change_page!(purchase, amount_cents:, covered: nil)
+      donation = purchase.ticket_donations.find_by(status: "pending")
+      raise Error, "This donation can't be changed anymore." unless donation && purchase.pending? && !purchase.hold_expired?
+
+      check_amount!(amount_cents.to_i)
+      settings = DonationCheckout.for_purchase(purchase).settings
+      purchase.transaction do
+        donation.update!(amount_cents: amount_cents.to_i, fees_covered: covered == true && settings.cover_fees?,
+                         fees_asked: covered.nil? && settings.cover_fees?, cover_rounding: settings.rounding)
+        purchase.price!
+      end
+      donation
     end
 
     # Cash counted at the door: no fees, as a cash ticket carries none.

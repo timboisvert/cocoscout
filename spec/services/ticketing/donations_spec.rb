@@ -161,6 +161,29 @@ RSpec.describe Ticketing::Donations do
     end
   end
 
+  describe "on the show's financials" do
+    it "is a CocoScout donations line of what the organization keeps, out of the books' other revenue and out of every split" do
+      order = checkout
+      described_class.set!(order, amount_cents: 2_000, covered: false)
+      TicketPurchaseSettlement.settle!(order.ticket_purchase, payment_intent_id: "pi_fin", amount_cents: 2_000)
+      cash = described_class.record_cash!(listing: listing, amount_cents: 1_000, by: nil)
+
+      financials = listing.show.reload.show_financials
+      expect(financials.normalized_other_revenue_details).to eq([ { "description" => "CocoScout donations", "amount" => 28.62 } ])
+      expect(financials.donation_revenue).to eq(28.62)
+      expect(financials.tickets_and_products_revenue).to eq(financials.total_revenue.to_f - 28.62)
+      expect(BooksOutsidePoster.send(:other_revenue_cents, financials)).to eq(0)
+
+      piece = SettleUp.day(org, listing.show.date_and_time.in_time_zone(org.time_zone).to_date).shows.find { |s| s.show == listing.show }
+      expect([ piece.donations_cents, piece.other_revenue_cents, piece.in_cents ]).to eq([ 2_862, 0, 2_862 ])
+      expect(SettleUp.door_cash_by_listing_ids([ listing.id ])).to eq(listing.id => [ 0, 0, 0, 1_000, 1 ])
+      expect(SettleUp.door_cash_donations_for(listing)).to eq([ 1_000, 1 ])
+
+      described_class.refund!(cash)
+      expect(financials.reload.normalized_other_revenue_details).to eq([ { "description" => "CocoScout donations", "amount" => 18.62 } ])
+    end
+  end
+
   describe "the donation page" do
     it "opens a checkout with no show, and settles like any other" do
       purchase = described_class.start_page!(organization: org, amount_cents: 5_000, covered: true)

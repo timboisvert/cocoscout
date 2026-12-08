@@ -31,7 +31,7 @@
   <%= form_with url: url, method: :patch do %>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle radio-card" data-settings-card="donations">
       <%= render "manage/ticketing/own_switch", title: "Donations", what: "donation settings", follows: follows, settings_path: settings_path,
-            intro: "What people getting tickets are requested to donate, at checkout and at the door. Donating is never required to get in.",
+            intro: "What people getting tickets are requested to donate, at checkout and at the door. Giving is never required to get in.",
             only: only, name: "#{scope}[own_donations]", id: "#{scope}_own_donations", checked: own %>
       <div class="px-6 py-5">
         <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="space-y-3 disabled:opacity-50">

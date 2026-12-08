@@ -10,8 +10,8 @@ class DoorController < ApplicationController
   layout "door"
 
   before_action :set_listing, except: %i[index tap_to_pay tap_to_pay_token]
-  before_action -> { require_level(:box_office) }, only: %i[sell card card_status card_cancel use_pass tap tap_connection_token tap_settle]
-  before_action :set_card_order, only: %i[card card_status card_cancel tap tap_settle]
+  before_action -> { require_level(:box_office) }, only: %i[sell card card_status card_cancel use_pass tap tap_fees tap_connection_token tap_settle]
+  before_action :set_card_sale, only: %i[card card_status card_cancel tap tap_fees tap_settle]
   before_action :refuse_ahead, only: %i[check_in check_in_order use_pass fulfill]
 
   # The shows whose door is open, with the counts that matter, then
@@ -51,6 +51,8 @@ class DoorController < ApplicationController
     @counts = door.counts
     @tiers = @listing.door_tiers
     @offers = @listing.door_product_offers
+    # The Donation line in Sell, while donations are requested at this door.
+    @donation_settings = DonationSettings.for(@listing)
     @orders = parties
     @pass_holders_searchable = !@ahead && pass_holdings_for_show.exists?
   end
@@ -171,9 +173,14 @@ class DoorController < ApplicationController
     quantities = params[:quantities].respond_to?(:each_pair) ? params[:quantities].each_pair.to_h { |k, v| [ k.to_s, v.to_s ] } : {}
     products = params[:products].respond_to?(:each_pair) ? params[:products].each_pair.to_h { |k, v| [ k.to_s, v.to_s ] } : {}
     kind = params[:kind].presence_in(%w[card tap cash comp]) || "cash"
+    # The Donation line: with the tickets, or (no tickets picked) by itself.
+    donation_cents = (params[:donation].to_s.delete("$, ").to_f * 100).round
+    return sell_donation(kind, donation_cents) if donation_cents.positive? && quantities.values.none? { |v| v.to_i.positive? }
+    raise TicketCheckout::Error, "A comp carries no donation. Record the donation by itself." if kind == "comp" && donation_cents.positive?
+
     if kind == "tap"
       order = TapToPay.start!(listing: @listing, quantities: quantities, products: products, buyer_name: params[:buyer_name],
-                              buyer_email: params[:buyer_email], user: Current.user, client_ip: request.remote_ip)
+                              buyer_email: params[:buyer_email], user: Current.user, client_ip: request.remote_ip, donation_cents: donation_cents)
       return redirect_to(door_tap_path(@listing, token: order.token))
     end
     if kind == "card"
@@ -185,20 +192,26 @@ class DoorController < ApplicationController
                                     client_ip: request.remote_ip)
       order.update!(buyer_name: name, buyer_email: (email if email&.match?(URI::MailTo::EMAIL_REGEXP)), issued_by: Current.user)
       TicketCheckout.set_items!(order, products) if products.values.any? { |v| v.to_i.positive? }
+      # They answer "cover the fees?" on their own phone, at checkout.
+      Ticketing::Donations.set!(order, amount_cents: donation_cents) if donation_cents.positive?
       return redirect_to(door_card_path(@listing, token: order.token))
     end
 
     order = door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products)
+    Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, order: order) if donation_cents.positive?
     count = order.tickets.size
     extras = order.ticket_order_items.sum(:quantity)
     sold = extras.positive? ? "#{count} and #{helpers.pluralize(extras, 'product')}" : count.to_s
+    cash = helpers.number_to_currency((order.total_cents + donation_cents) / 100.0)
+    cash = "#{cash} cash, #{helpers.number_to_currency(donation_cents / 100.0)} of it a donation" if donation_cents.positive?
+    cash = "#{cash} cash" unless donation_cents.positive?
     notice = if @listing.door_ahead?
-      kind == "cash" ? "Sold #{sold} ahead — collect #{helpers.number_to_currency(order.total_cents / 100.0)} cash. Their tickets are on the way to #{order.buyer_email}." : "Comped #{count} ahead. Their tickets are on the way to #{order.buyer_email}."
+      kind == "cash" ? "Sold #{sold} ahead — collect #{cash}. Their tickets are on the way to #{order.buyer_email}." : "Comped #{count} ahead. Their tickets are on the way to #{order.buyer_email}."
     else
-      kind == "cash" ? "Sold #{sold} at the door — collect #{helpers.number_to_currency(order.total_cents / 100.0)} cash." : "Comped #{count} and checked them in."
+      kind == "cash" ? "Sold #{sold} at the door — collect #{cash}." : "Comped #{count} and checked them in."
     end
     redirect_to door_path(@listing), notice: notice
-  rescue TicketCheckout::Error, TapToPay::Error => e
+  rescue TicketCheckout::Error, TapToPay::Error, Ticketing::Donations::Error => e
     redirect_to door_path(@listing), alert: e.message
   rescue Stripe::StripeError => e
     Rails.logger.error("[door sell] #{e.class}: #{e.message}")
@@ -208,14 +221,31 @@ class DoorController < ApplicationController
   # The door phone taking the tap: the app's Terminal SDK collects the card
   # against this order's PaymentIntent, then tells tap_settle.
   def tap
-    return redirect_to(door_path(@listing), notice: "Paid. #{card_paid_message}") if @order.paid?
+    return redirect_to(door_path(@listing), notice: "Paid. #{card_paid_message}") if @sale.paid?
+    # A donation in the sale: the person giving answers "cover the fees?"
+    # first, with the phone in their hand, then it takes the tap.
+    return render(:tap_fees) if @sale.fees_open? && !@sale.over?
 
     # The app makes the PaymentIntent with these, as a reader at the
     # organization's Terminal Location.
-    @payment = TapToPay.payment_params(@order)
+    @payment = @sale.alone? ? TapToPay.donation_payment_params(@sale.purchase) : TapToPay.payment_params(@order)
     @location_id = TapToPay.location_for(@listing.organization)
     @can_accept_terms = TapToPay.can_accept_terms?(Current.user)
-    @receipt_url = tickets_order_receipt_url(token: @order.token)
+    @receipt_url = sale_receipt_url
+  end
+
+  # The fee choice, from the screen the door hands over: one of two buttons.
+  def tap_fees
+    covered = params[:covered] == "1"
+    donation = @sale.donation
+    if @sale.alone?
+      Ticketing::Donations.change_page!(@sale.purchase, amount_cents: donation.amount_cents, covered: covered)
+    else
+      Ticketing::Donations.set!(@order, amount_cents: donation.amount_cents, covered: covered)
+    end
+    redirect_to door_tap_path(@listing, token: @sale.token)
+  rescue Ticketing::Donations::Error => e
+    redirect_to door_path(@listing), alert: e.message
   end
 
   # Tap to Pay on iPhone in the app (Apple 3.5, 3.6, 4.3): set it up
@@ -252,7 +282,11 @@ class DoorController < ApplicationController
 
   # The app says the tap went through: check with Stripe and settle.
   def tap_settle
-    TapToPay.settle!(@order, payment_intent_id: params[:payment_intent_id])
+    if @sale.alone?
+      TapToPay.settle_donation!(@sale.purchase, payment_intent_id: params[:payment_intent_id])
+    else
+      TapToPay.settle!(@order, payment_intent_id: params[:payment_intent_id])
+    end
     render json: { status: "paid", message: card_paid_message, counts: door.counts }
   rescue TapToPay::Error, Stripe::StripeError => e
     render json: { status: "pending", error: e.message }, status: :unprocessable_content
@@ -261,14 +295,15 @@ class DoorController < ApplicationController
   # The door phone while the buyer pays on theirs: a QR code that opens
   # checkout for this order, and the total.
   def card
-    return redirect_to(door_path(@listing), notice: "Paid. #{card_paid_message}") if @order.paid?
+    return redirect_to(door_path(@listing), notice: "Paid. #{card_paid_message}") if @sale.paid?
 
-    @checkout_url = tickets_checkout_url(token: @order.token)
+    # A donation by itself pays at its own checkout; with tickets, at theirs.
+    @checkout_url = @sale.alone? ? tickets_donation_purchase_url(token: @sale.token) : tickets_checkout_url(token: @order.token)
   end
 
   def card_status
-    status = if @order.paid? then "paid"
-    elsif @order.status != "pending" || @order.hold_expired? then "expired"
+    status = if @sale.paid? then "paid"
+    elsif @sale.over? then "expired"
     else "pending"
     end
     render json: { status: status, message: (card_paid_message if status == "paid"), counts: door.counts }
@@ -276,7 +311,7 @@ class DoorController < ApplicationController
 
   # They changed their mind: the seats go back.
   def card_cancel
-    @order.update!(status: "expired", expires_at: Time.current) if @order.pending?
+    @sale.cancel!
     redirect_to door_path(@listing), notice: "Canceled. Nothing was charged."
   end
 
@@ -302,15 +337,47 @@ class DoorController < ApplicationController
             .order(Arel.sql("LOWER(COALESCE(NULLIF(ticket_orders.buyer_name, ''), 'zzzz')), ticket_orders.id")).to_a
   end
 
-  def set_card_order
-    @order = @listing.ticket_orders.where(channel: TicketOrder::DOOR_CARD_CHANNELS).find_by!(token: params[:token].to_s)
+  # The sale a card is being taken for: an order, or a donation by itself (DoorSale).
+  def set_card_sale
+    @sale = DoorSale.find!(@listing, params[:token])
+    @order = @sale.order
   end
 
   def card_paid_message
-    count = @order.tickets.where(status: Ticket::SOLD_STATUSES).count
-    return "#{helpers.pluralize(count, 'ticket')} paid by card, checked in." if @order.tickets.where(status: "checked_in").exists?
+    donation = @sale.donation&.reload
+    gift = donation&.paid? ? helpers.number_to_currency(donation.total_cents / 100.0) : nil
+    return "A #{gift} donation, paid by card." if @sale.alone?
 
-    "#{helpers.pluralize(count, 'ticket')} paid by card. They're on the list to check in when the door opens."
+    count = @order.tickets.where(status: Ticket::SOLD_STATUSES).count
+    with = gift ? ", with a #{gift} donation" : ""
+    return "#{helpers.pluralize(count, 'ticket')} paid by card#{with}, checked in." if @order.tickets.where(status: "checked_in").exists?
+
+    "#{helpers.pluralize(count, 'ticket')} paid by card#{with}. They're on the list to check in when the door opens."
+  end
+
+  # The receipt a tap ends with (Apple 5.10): the order's, or the donation's own page.
+  def sale_receipt_url
+    @sale.alone? ? tickets_donation_url(token: @sale.donation.token) : tickets_order_receipt_url(token: @order.token)
+  end
+
+  # A donation with no ticket, from Sell: cash is recorded on the spot; a
+  # card is taken on their own phone ("Scan to pay") or tapped on this one.
+  def sell_donation(kind, donation_cents)
+    case kind
+    when "cash"
+      email = params[:buyer_email].to_s.strip.downcase
+      donation = Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, donor_name: params[:buyer_name],
+                                                   donor_email: (email if email.match?(URI::MailTo::EMAIL_REGEXP)))
+      redirect_to door_path(@listing), notice: "Recorded a #{helpers.number_to_currency(donation.total_cents / 100.0)} cash donation — collect it."
+    when "tap"
+      purchase = TapToPay.start_donation!(listing: @listing, amount_cents: donation_cents, user: Current.user)
+      redirect_to door_tap_path(@listing, token: purchase.token)
+    when "card"
+      purchase = Ticketing::Donations.start_page!(organization: @listing.organization, amount_cents: donation_cents, listing: @listing, channel: "door_card", by: Current.user)
+      redirect_to door_card_path(@listing, token: purchase.token)
+    else
+      redirect_to door_path(@listing), alert: "A comp carries no donation. Take the donation by card or cash."
+    end
   end
 
   # Nobody is checked in, and nothing handed over, before the door opens

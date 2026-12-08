@@ -2,9 +2,19 @@
 
 module Manage
   # Donations in Ticketing (Tim, 2026-12-08): from an order's page, sending
-  # a donation's receipt again and refunding it (Ticketing::Donations).
+  # a donation's receipt again and refunding it (Ticketing::Donations); and
+  # the donation page's code as a sign to print.
   class TicketDonationsController < Manage::TicketingBaseController
-    before_action :set_donation
+    before_action :set_donation, only: %i[resend refund]
+
+    # The donation page's code on a sheet of its own, for a lobby or a table.
+    def sign
+      @settings = DonationSettings.for_organization(Current.organization)
+      return redirect_to(manage_ticketing_settings_section_path(section: "donations"), alert: "Switch on your donation page first.") unless @settings.page?
+
+      @url = tickets_give_url(org: ticketing_profile.slug)
+      render layout: "print"
+    end
 
     # The thank-you again, by itself, to the address on the donation.
     def resend

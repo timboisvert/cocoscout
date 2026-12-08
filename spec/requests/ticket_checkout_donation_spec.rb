@@ -73,7 +73,7 @@ RSpec.describe "A donation at ticket checkout", type: :request do
       expect(body).to include("total_cents" => 2_000, "card_cents" => 2_000, "donation_waiting" => "Choose one of the two donation buttons above.")
       html = Nokogiri::HTML(body["donation_html"])
       expect(html.css("button[data-covered]").map { |b| [ b.text.squish, b["data-covered"] ] })
-        .to eq([ [ "Donate $20.00", "0" ], [ "Donate $22.00 and cover the fees", "1" ] ])
+        .to eq([ [ "Give $20.00", "0" ], [ "Give $22.00 and cover the fees", "1" ] ])
       expect(html.text.squish).to include("With the fees covered, Lakeview Repertory receives $20.56. Without, $18.62.")
       expect(Nokogiri::HTML(body["summary_html"]).text.squish).to include("Donation $20.00", "Total $20.00")
 
