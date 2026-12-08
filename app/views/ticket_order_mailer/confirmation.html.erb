@@ -20,6 +20,10 @@
   </div>
 <% end %>
 
+<% Array(@donations_html).each do |donation_html| %>
+  <div style="margin: 20px 0; padding: 4px 16px; border: 1px solid #e5e7eb; border-radius: 12px; font-size: 14px; color: #374151;"><%= raw donation_html %></div>
+<% end %>
+
 <% if @receipt %>
   <%# The receipt: every line they paid for, adding up to what their card shows. %>
   <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; margin: 20px 0; border: 1px solid #e5e7eb; border-radius: 12px;">

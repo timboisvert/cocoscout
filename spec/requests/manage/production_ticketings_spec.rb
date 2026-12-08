@@ -283,7 +283,7 @@ RSpec.describe "Production ticketing", type: :request do
       get manage_edit_ticket_listing_path(listing)
       tabs = Nokogiri::HTML(response.body).css("nav[aria-label='Settings sections'] a").map { |a| a.text.squish }
       # Under their headings: What you sell (1.4's Seating last), Money, Buyers' pages.
-      expect(tabs).to eq([ "Basic info", "Tickets", "Discount codes", "Products", "Seating", "Fees and taxes", "Comps", "Refunds", "Ticket page" ])
+      expect(tabs).to eq([ "Basic info", "Tickets", "Discount codes", "Products", "Seating", "Fees and taxes", "Comps", "Refunds", "Donations", "Ticket page" ])
       # ...all but Checkout boxes (the mailing lists a checkout offers are the production's, never one date's)
       # and Pricing rules (a production's, for all its dates).
       expect(tabs).to match_array(Manage::ProductionTicketingsController::SECTIONS.values - [ "Checkout boxes", "Pricing rules" ])

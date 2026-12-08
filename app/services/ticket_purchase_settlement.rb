@@ -55,7 +55,23 @@ class TicketPurchaseSettlement
     settle_passes!(purchase, payment_intent_id)
     settle_memberships!(purchase, payment_intent_id)
     purchase.ticket_subscriptions.each { |subscription| Ticketing::Subscriptions.settle!(subscription, paid_at: purchase.paid_at || Time.current) }
+    settle_donations!(purchase, payment_intent_id)
     purchase
+  end
+
+  # A donation in the purchase is given: its money to the balance and to
+  # Donations in the books, and its thank-you sent (Ticketing::Donations).
+  # When no order in the purchase took money (a donation show's $0.00
+  # tickets, or the donation page), the first one records what Stripe took.
+  def self.settle_donations!(purchase, payment_intent_id)
+    donations = purchase.ticket_donations.to_a
+    return if donations.empty?
+
+    order = purchase.primary_order
+    donations.each { |donation| Ticketing::Donations.settle!(donation, paid_at: purchase.paid_at || Time.current, order: order) }
+    carried = purchase.ticket_orders.any? { |o| o.total_cents.positive? } || purchase.ticket_pass_holdings.any? || purchase.ticket_memberships.any?
+    record_stripe_fee!(donations.first, payment_intent_id || purchase.stripe_payment_intent_id) unless carried
+    donations.each { |donation| CocoScoutLedgerPoster.post_for!(donation.reload) }
   end
 
   # Memberships in the purchase go active, their dues posted; with nothing
@@ -103,8 +119,9 @@ class TicketPurchaseSettlement
       order.update!(status: "canceled", canceled_at: now)
       order.tickets.update_all(status: "void", updated_at: now)
     end
+    purchase.ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: now)
     Rails.logger.warn("[TicketPurchaseSettlement] purchase #{purchase.id} paid after its seats were gone; refunded")
   end
 
-  private_class_method :refund_late_payment!, :settle_passes!, :record_stripe_fee!
+  private_class_method :refund_late_payment!, :settle_passes!, :settle_donations!, :record_stripe_fee!
 end

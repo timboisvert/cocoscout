@@ -66,6 +66,11 @@ class StripeTransactionMatcher
       if (purchase = TicketPurchase.find_by(stripe_payment_intent_id: pi)) && (holding = purchase.ticket_pass_holdings.first)
         return [ "ticket_pass", holding, purchase.total_cents ]
       end
+      # A donation given by itself (the donation page, the door) or with
+      # tickets that cost nothing: no order that took money carries the payment.
+      if purchase && (donation = purchase.ticket_donations.first)
+        return [ "donation", donation, purchase.total_cents ]
+      end
       if (registration = CourseRegistration.find_by(stripe_payment_intent_id: pi))
         return [ "course_registration", registration, registration.amount_cents + registration.tax_cents.to_i ]
       end
@@ -99,6 +104,9 @@ class StripeTransactionMatcher
     end
     if (holding = TicketPassHolding.find_by(stripe_refund_id: row.source_id))
       return [ "ticket_refund", holding, -holding.refunded_cents ]
+    end
+    if (donation = TicketDonation.find_by(stripe_refund_id: row.source_id))
+      return [ "ticket_refund", donation, -donation.refunded_cents ]
     end
     registration = CourseRegistration.find_by(stripe_refund_id: row.source_id) ||
                    (refs["payment_intent"].present? && CourseRegistration.find_by(stripe_payment_intent_id: refs["payment_intent"], status: "refunded"))

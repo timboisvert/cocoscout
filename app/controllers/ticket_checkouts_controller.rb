@@ -17,7 +17,7 @@ class TicketCheckoutsController < ApplicationController
   # Buying never rides on a signed-in session: the order's secret token is the
   # key. And inside a theater's own website (the embed) browsers don't send
   # our session cookie, so a forgery token could never verify there.
-  skip_forgery_protection only: %i[create pay items apply_gift_certificate remove_gift_certificate]
+  skip_forgery_protection only: %i[create pay items donation apply_gift_certificate remove_gift_certificate]
 
   # Nobody loads checkout, types their details and pays this fast; a script
   # posting straight through does.
@@ -88,6 +88,28 @@ class TicketCheckoutsController < ApplicationController
     render json: { error: e.message }, status: :unprocessable_content
   end
 
+  # The Donation box on the checkout page (Ticketing::Donations): an amount,
+  # the answer to "cover the fees?", "No donation today", or starting over.
+  # The page gets the box again with the new summary and total.
+  def donation
+    return render(json: { error: "This order can't be changed anymore." }, status: :unprocessable_content) unless @order.pending? && !@order.hold_expired?
+
+    if params[:decline].present?
+      Ticketing::Donations.decline!(@order)
+    elsif params[:clear].present?
+      Ticketing::Donations.set!(@order, amount_cents: 0)
+    else
+      covered = params.key?(:covered) ? ActiveModel::Type::Boolean.new.cast(params[:covered]) : nil
+      Ticketing::Donations.set!(@order, amount_cents: (params[:amount].to_s.delete("$, ").to_f * 100).round, covered: covered)
+    end
+    @order.reload
+    box = DonationCheckout.new(@order)
+    render json: checkout_state.merge(donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: box }),
+                                      donation_waiting: box.waiting_words.to_s)
+  rescue Ticketing::Donations::Error => e
+    render json: { error: e.message }, status: :unprocessable_content
+  end
+
   # A gift certificate's code, typed on the checkout page: it pays as much
   # of the total as it has, and the card pays the rest (TicketGiftCertificates).
   def apply_gift_certificate
@@ -135,6 +157,10 @@ class TicketCheckoutsController < ApplicationController
     if boxes.any?
       chosen = FollowCheckout.chosen_ids(params, boxes)
       @order.assign_attributes(follow_list_ids: chosen, marketing_opt_in: chosen.any?)
+    end
+    # A donation is requested here and the choice isn't made yet (DonationCheckout).
+    if (waiting = DonationCheckout.new(@order).waiting_words)
+      return render(json: { error: waiting.sub(" above.", " first.") }, status: :unprocessable_content)
     end
     @order.save!
     # Their access needs for the visit (accessibility plan §4), on every show's order.

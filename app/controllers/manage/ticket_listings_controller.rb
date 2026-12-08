@@ -18,12 +18,12 @@ module Manage
     # "sales" is Basic info (when it sells, the order limit) and "page" the
     # ticket page; the keys stay as they were so old links keep working.
     # 1.4's Seating tab follows, where it was: at the end.
-    SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds",
+    SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds", "donations" => "Donations",
                  "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "seating" => "Seating" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell", "seating" => "What you sell",
-                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "page" => "Buyers' pages" }.freeze
+                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages" }.freeze
 
     before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
                                            change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
@@ -176,6 +176,7 @@ module Manage
       return update_comps if @section == "comps"
       return update_own_codes if @section == "codes"
       return update_refunds if @section == "refunds"
+      return update_donations if @section == "donations"
 
       attrs = listing_params
       notice = "Saved."
@@ -263,6 +264,19 @@ module Manage
     # "stargazers-2026-11-21", for a file about this date.
     def ticket_listing_file_stem
       "#{@listing.production.name.parameterize}-#{@listing.show.date_and_time.to_date.iso8601}"
+    end
+
+    # The Donations tab: this date's own donation settings (the override on:
+    # its own words and amounts, or none requested), or the ones above it
+    # (DonationSettings).
+    def update_donations
+      @listing.update!(DonationSettings.own_attributes(params.require(:ticket_listing)))
+      notice = case @listing.donation_mode
+      when "request" then "Saved. This date has its own donation settings."
+      when "none" then "Saved. No donation is requested on this date."
+      else "Saved. This date uses the donation settings above it."
+      end
+      redirect_to settings_path("donations"), notice: notice
     end
 
     # The Codes tab's switch: this date's own codes instead of the production's.

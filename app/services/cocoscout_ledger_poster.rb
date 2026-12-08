@@ -29,6 +29,7 @@ class CocoScoutLedgerPoster
     "TicketOrder" => %w[ticket_fee ticket_processing processing_cost],
     "TicketPassHolding" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketMembership" => %w[ticket_fee ticket_processing processing_cost],
+    "TicketDonation" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketRefund" => %w[ticket_refund],
     "TicketGroupBooking" => %w[ticket_fee],
     "CourseRegistration" => %w[course_fee processing_cost course_refund],
@@ -40,7 +41,7 @@ class CocoScoutLedgerPoster
   }.freeze
 
   # Sources an OrgCashEntry can point at whose CocoScout share depends on it.
-  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketRefund TicketGroupBooking CourseRegistration ContractPayment OrgPayout].freeze
+  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketGroupBooking CourseRegistration ContractPayment OrgPayout].freeze
 
   def self.post_for!(record)
     return if record.nil?
@@ -82,6 +83,7 @@ class CocoScoutLedgerPoster
     when TicketOrder then ticket_order(record)
     when TicketPassHolding then pass_holding(record)
     when TicketMembership then membership(record)
+    when TicketDonation then donation(record)
     when TicketRefund then ticket_refund(record)
     when TicketGroupBooking then group_booking(record)
     when CourseRegistration then course_registration(record)
@@ -139,6 +141,19 @@ class CocoScoutLedgerPoster
     { "ticket_fee" => membership.platform_fee_cents.to_i,
       "ticket_processing" => membership.total_cents.to_i - credit - membership.platform_fee_cents.to_i,
       "processing_cost" => -membership.stripe_fee_cents.to_i }
+  end
+
+  # A donation counts as one paid ticket (Tim, 2026-12-08): our 50¢, and the
+  # processing, taken from the gift or covered by whoever gave it. Refunded,
+  # the donor got back more than the organization gave up: our 50¢.
+  def self.donation(donation)
+    credit = cash(donation, "donation")
+    return {} if credit.nil?
+
+    { "ticket_fee" => donation.platform_fee_cents.to_i,
+      "ticket_processing" => donation.total_cents.to_i - credit - donation.platform_fee_cents.to_i,
+      "processing_cost" => -donation.stripe_fee_cents.to_i,
+      "ticket_refund" => -(donation.refunded_cents.to_i - donation.refund_org_debit_cents.to_i) }
   end
 
   # The buyer got back more than the theater gave up: the difference is the
@@ -231,7 +246,7 @@ class CocoScoutLedgerPoster
 
   def self.occurred_at_for(record)
     case record
-    when TicketOrder, TicketPassHolding, TicketMembership then record.paid_at || record.created_at
+    when TicketOrder, TicketPassHolding, TicketMembership, TicketDonation then record.paid_at || record.created_at
     when CourseRegistration then record.paid_at || record.registered_at || record.created_at
     when ContractPayment then record.paid_date&.in_time_zone || record.updated_at
     # A bill is earned in the month it covers, not the day it's paid.
@@ -262,6 +277,7 @@ class CocoScoutLedgerPoster
     when TicketOrder then "Ticket order #{record.code}"
     when TicketPassHolding then "Pass #{record.ticket_pass.name} ##{record.id}"
     when TicketMembership then "Membership #{record.level.name} ##{record.id}"
+    when TicketDonation then "Donation ##{record.id}, #{record.for_words}"
     when TicketRefund then "Ticket refund, order ##{record.ticket_order_id}"
     when TicketGroupBooking then "Group tickets, #{record.name}"
     when CourseRegistration then "Course registration ##{record.id}"
@@ -273,6 +289,6 @@ class CocoScoutLedgerPoster
     end
   end
 
-  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :ticket_refund, :group_booking, :course_registration, :contract_payment,
+  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :ticket_refund, :group_booking, :course_registration, :contract_payment,
                        :billing_invoice, :org_payout, :billing_refund, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
 end

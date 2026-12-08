@@ -57,6 +57,8 @@ class TicketOrder < ApplicationRecord
   has_many :tickets, dependent: :destroy
   has_many :ticket_order_items, dependent: :destroy
   has_many :ticket_refunds, dependent: :delete_all
+  # A donation given with this order (TicketDonation): its own line, its own money.
+  has_many :ticket_donations, dependent: :nullify
   has_many :exchanges_out, class_name: "TicketExchange", foreign_key: :from_order_id, inverse_of: :from_order, dependent: :restrict_with_exception
   has_one :exchange_in, class_name: "TicketExchange", foreign_key: :to_order_id, inverse_of: :to_order, dependent: :restrict_with_exception
 

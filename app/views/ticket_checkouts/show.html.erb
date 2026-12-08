@@ -19,6 +19,12 @@
   door_sale = @order.channel == "door_card"
   at_door = door_sale && !@listing.door_ahead?
   offers = @expired || pass ? [] : @listing.product_offers(at_door: at_door)
+  # The Donation box (DonationCheckout): requested at this checkout, or at the door.
+  donation_box = DonationCheckout.new(@order) unless @expired
+  donation_box = nil unless donation_box&.offered?
+  # What the tickets and products cost, without a donation: a gift
+  # certificate and the refund policy are about these only.
+  tickets_cents = total_cents - (@purchase ? @purchase.ticket_donations.where(status: "pending").sum(:total_cents) : 0)
   # In the checkout sheet (embed.js) the show is already named above the
   # tickets: no poster or room here either, a smaller heading, and Stripe's
   # card form in the sheet's colors.
@@ -60,6 +66,7 @@
             checkout_hold_key_value: ("cocoscout:ticket-hold:#{@listing.id}" unless door_sale || pass),
             checkout_token_value: @order.token,
             checkout_items_url_value: tickets_checkout_items_path(token: @order.token),
+            checkout_donation_url_value: tickets_checkout_donation_path(token: @order.token),
             checkout_gift_url_value: tickets_checkout_gift_certificate_path(token: @order.token)
           } do %>
       <%= render "tickets/bot_trap", id: "checkout_website" %>
@@ -85,7 +92,7 @@
         </div>
         <div data-checkout-target="summary"><%= render "ticket_checkouts/summary", order: @order %></div>
         <%# A gift certificate pays instead of the card. Not at the door (the door takes cash, card and comps), not for a pass yet. %>
-        <% unless door_sale || pass || total_cents.zero? %>
+        <% unless door_sale || pass || tickets_cents.zero? %>
           <%= render "ticket_checkouts/gift_certificate", paying: paying %>
         <% end %>
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: (door_sale ? nil : (pass ? "Change passes" : "Change tickets")) %>
@@ -97,6 +104,15 @@
 
       <% if offers.any? %>
         <%= render "ticket_checkouts/products", order: @order, offers: offers %>
+      <% end %>
+
+      <%# The donation request, where "Add to your order" sits. The wrapper
+          says what is still to choose; the box inside is drawn again after
+          every choice (TicketCheckoutsController#donation). %>
+      <% if donation_box %>
+        <div data-checkout-target="donation" data-waiting="<%= donation_box.waiting_words %>">
+          <%= render "ticket_checkouts/donation", box: donation_box %>
+        </div>
       <% end %>
 
       <%= render "shared/checkout/buyer_details", name: @order.buyer_name, email: @order.buyer_email, phone: @order.buyer_phone, required: !at_door,
@@ -112,7 +128,7 @@
         <% policy_orders = @order.ticket_purchase ? @order.ticket_purchase.ticket_orders.includes(:ticket_listing).to_a : [ @order ] %>
         <%= render "shared/checkout/age_limit", limits: policy_orders.map { |o| [ o.ticket_listing.display_title, o.ticket_listing.age_words ] } %>
       <% end %>
-      <% unless total_cents.zero? || at_door %>
+      <% unless tickets_cents.zero? || at_door %>
         <%= render "shared/checkout/refund_policy",
               policies: policy_orders.map { |o| [ o.ticket_listing.display_title, RefundPolicy.from_snapshot(o.refund_policy) || RefundPolicy.for(o.ticket_listing) ] } %>
       <% end %>
@@ -126,6 +142,7 @@
 
       <%= render "shared/button", text: pay_text, variant: "primary", size: "jumbo", type: :submit, classes: "disabled:opacity-50",
             data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay ") } %>
+      <p data-checkout-target="donationHint" class="page-faint hidden text-xs text-center text-gray-500"></p>
 
       <% if @ticketing_profile.support_email.present? %>
         <p class="page-faint text-xs text-center text-gray-500">Questions? <%= mail_to @ticketing_profile.support_email, nil, class: "text-pink-700" %></p>

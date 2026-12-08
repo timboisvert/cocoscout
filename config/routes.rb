@@ -625,6 +625,7 @@ Rails.application.routes.draw do
     get  "checkout/:token/done",       to: "ticket_checkouts#done",   as: "checkout_done"
     get  "checkout/:token/hold",       to: "ticket_checkouts#hold",   as: "checkout_hold", defaults: { format: :json }
     patch "checkout/:token/items",     to: "ticket_checkouts#items",  as: "checkout_items", defaults: { format: :json }
+    patch "checkout/:token/donation",  to: "ticket_checkouts#donation", as: "checkout_donation", defaults: { format: :json }
     post   "checkout/:token/gift-certificate", to: "ticket_checkouts#apply_gift_certificate",  as: "checkout_gift_certificate", defaults: { format: :json }
     delete "checkout/:token/gift-certificate", to: "ticket_checkouts#remove_gift_certificate", defaults: { format: :json }
     get  "v/:code",                    to: "tickets#ticket",          as: "ticket"
@@ -1675,6 +1676,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/page/colors",       to: "ticketing_settings#update_page_colors", as: "ticketing_settings_page_colors"
     patch "ticketing/settings/tax",               to: "ticketing_settings#update_tax",   as: "ticketing_settings_tax"
     patch "ticketing/settings/refunds",           to: "ticketing_settings#update_refunds", as: "ticketing_settings_refunds"
+    patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
     # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
@@ -1821,6 +1823,8 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
+    post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
+    post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
     get    "ticketing/orders",                    to: "ticket_orders#index",             as: "ticket_orders"
     get    "ticketing/orders/:id",                to: "ticket_orders#show",              as: "ticket_order"
     get    "ticketing/orders/:id/refund",         to: "ticket_orders#refund_review",     as: "ticket_order_refund"

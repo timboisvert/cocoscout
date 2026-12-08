@@ -1,0 +1,6 @@
+<%# This production's own donation settings, or (switch off) the box
+    office's; its dates use them (DonationSettings.for_production).
+    Locals: setup, production. %>
+<%= render "manage/ticketing/own_donations", url: manage_update_production_ticketing_path(production, section: "donations"), scope: "production_ticketing",
+      settings: DonationSettings.for_production(setup), record: setup, follows: "your box office",
+      settings_path: manage_ticketing_settings_section_path(section: "donations"), only: production.name, where: "this production" %>

@@ -208,6 +208,30 @@ class TicketingTemplates
       body: %(<p>Hi {{first_name}},</p><p>{{new_pass_name}} is here, and {{seats}} are held for you until {{closes_on}}. <a href="{{subscription_url}}">Renew your seats</a> and they're yours again at every show. After {{closes_on}} they go on general sale.</p><p>Want different seats? Reply to this email and we'll sort it before then.</p>),
       variables: v(:first_name, :organization_name, :pass_name, :seats, :show_count, :subscription_url, :new_pass_name, :closes_on) },
 
+    # --- Donations (Tim, 2026-12-08). The tax sentence shows only when the
+    # organization said it is a 501(c)(3) when the gift was given.
+    { key: "ticket_donation_thank_you", name: "Donation: thank you", channel: "email",
+      subject: "Thank you for your donation to {{organization_name}}",
+      body: %(<p>Hi {{first_name}},</p><p>Thank you for your donation of {{amount}} to {{organization_name}} on {{given_on}}{{#for_what}}, given at {{for_what}}{{/for_what}}.</p>{{#tax_receipt}}<p><strong>For your records:</strong> {{legal_name}} is a 501(c)(3) organization{{ein_words}}. No goods or services were provided in exchange for this donation.</p>{{/tax_receipt}}),
+      variables: v({ "name" => "first_name", "description" => "The donor's first name" },
+                   { "name" => "organization_name", "description" => "The organization the donation went to" },
+                   { "name" => "amount", "description" => "What they gave, e.g. $22.00" },
+                   { "name" => "given_on", "description" => "The day it was given, e.g. December 12, 2026" },
+                   { "name" => "for_what", "description" => "The show it was given at (blank for the donation page)" },
+                   { "name" => "tax_receipt", "description" => "Set when the organization is a 501(c)(3) (blank otherwise)" },
+                   { "name" => "legal_name", "description" => "The organization's legal name" },
+                   { "name" => "ein_words", "description" => "The organization's EIN, written \", EIN 12-3456789\" (blank when none is saved)" }) },
+    { key: "ticket_donation_with_tickets", name: "Donation: thank you, in a ticket email", channel: "email",
+      subject: "Thank you for your donation",
+      body: %(<p><strong>Thank you for your donation of {{amount}}</strong> to {{organization_name}} on {{given_on}}.{{#charged_with_tickets}} It was charged with your tickets, in one payment of {{charged_with_tickets}}.{{/charged_with_tickets}}</p>{{#tax_receipt}}<p><strong>For your records:</strong> {{legal_name}} is a 501(c)(3) organization{{ein_words}}. No goods or services were provided in exchange for this donation.</p>{{/tax_receipt}}),
+      variables: v({ "name" => "organization_name", "description" => "The organization the donation went to" },
+                   { "name" => "amount", "description" => "What they gave, e.g. $22.00" },
+                   { "name" => "given_on", "description" => "The day it was given, e.g. December 12, 2026" },
+                   { "name" => "charged_with_tickets", "description" => "The one payment for the tickets and the donation, e.g. $72.00 (blank when the tickets cost nothing)" },
+                   { "name" => "tax_receipt", "description" => "Set when the organization is a 501(c)(3) (blank otherwise)" },
+                   { "name" => "legal_name", "description" => "The organization's legal name" },
+                   { "name" => "ein_words", "description" => "The organization's EIN, written \", EIN 12-3456789\" (blank when none is saved)" }) },
+
     # --- Memberships (advanced ticketing §2b).
     { key: "ticket_membership_welcome", name: "Membership: welcome", channel: "email",
       subject: "Welcome to {{level_name}} at {{organization_name}}",

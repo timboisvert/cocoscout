@@ -39,6 +39,7 @@ class TicketListing < ApplicationRecord
 
   has_many :ticket_tiers, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :ticket_listing
   has_many :ticket_orders, dependent: :restrict_with_error
+  has_many :ticket_donations, dependent: :nullify
   has_many :tickets
   has_many :ticket_discount_codes, dependent: :destroy
   has_many :ticket_order_items

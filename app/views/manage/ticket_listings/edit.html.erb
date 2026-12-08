@@ -27,6 +27,8 @@
     <%= render "manage/ticket_listings/settings/fees", listing: @listing, setup: setup %>
   <% when "refunds" %>
     <%= render "manage/ticket_listings/settings/refunds", listing: @listing, setup: setup %>
+  <% when "donations" %>
+    <%= render "manage/ticket_listings/settings/donations", listing: @listing, setup: setup %>
   <% when "products" %>
     <%= render "manage/ticket_listings/settings/products", listing: @listing, setup: setup %>
   <% when "page" %>

@@ -13,13 +13,14 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds notifications door page sharing rooms sets].freeze
+    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
-                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets" }.freeze
+                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
+                       "donations" => "Donations" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
-                       "tax" => "Money", "comps" => "Money", "refunds" => "Money",
+                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
@@ -88,6 +89,35 @@ module Manage
         redirect_to section_path("refunds"), notice: "Refund policy saved."
       else
         @section = "refunds"
+        flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
+        render :show, status: :unprocessable_content
+      end
+    end
+
+    # The Donations tab (Tim, 2026-12-08): whether the box office requests
+    # donations, with which words and amounts, where, and (its second box)
+    # whether the thank-you carries the 501(c)(3) sentence (DonationSettings).
+    def update_donations
+      raw = params.require(:ticketing_profile)
+      attrs = if params[:card] == "tax"
+        { donation_tax_receipts: raw[:donation_tax_receipts] == "1" }
+      elsif raw[:donations_enabled] == "1"
+        { donations_enabled: true,
+          donation_heading: raw[:donation_heading].to_s.squish.first(DonationSettings::HEADING_LIMIT).presence,
+          donation_message: raw[:donation_message].to_s.strip.first(DonationSettings::MESSAGE_LIMIT).presence,
+          donation_amounts: DonationSettings.amounts_from(raw[:donation_amounts]).presence || DonationSettings::DEFAULT_AMOUNTS,
+          donation_cover_fees: raw[:donation_cover_fees] == "1",
+          donation_cover_rounding: raw[:donation_cover_rounding].presence_in(TicketDonation::ROUNDINGS) || ticketing_profile.donation_cover_rounding,
+          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1" }
+      else
+        # Off: its words and amounts stay as they were, for when it's on again.
+        { donations_enabled: false }
+      end
+
+      if ticketing_profile.update(attrs)
+        redirect_to section_path("donations"), notice: donations_notice(params[:card] == "tax")
+      else
+        @section = "donations"
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
@@ -362,6 +392,16 @@ module Manage
       SECTIONS.map { |key| { key: key, label: SECTION_LABELS.fetch(key), path: section_path(key), group: SECTION_GROUPS[key] } }
     end
     helper_method :sections
+
+    # What the Donations tab says it saved.
+    def donations_notice(tax_card)
+      profile = ticketing_profile
+      return profile.donation_tax_receipts? ? "Saved. The thank-you email carries the 501(c)(3) sentence." : "Saved. The thank-you email is sent without the tax sentence." if tax_card
+      return "Saved. Nobody is requested to donate." unless profile.donations_enabled?
+
+      places = [ ("at checkout" if profile.donations_at_checkout?), ("at the door" if profile.donations_at_door?), ("on your donation page" if profile.donation_page?) ].compact
+      places.any? ? "Saved. A donation is requested #{places.to_sentence}." : "Saved. Donations are on, with nowhere chosen to request one yet."
+    end
 
     def section_path(key)
       manage_ticketing_settings_section_path(section: key)

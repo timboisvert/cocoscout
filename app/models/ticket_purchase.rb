@@ -21,6 +21,8 @@ class TicketPurchase < ApplicationRecord
   has_many :ticket_pass_holdings, -> { order(:id) }, dependent: :nullify
   has_many :ticket_memberships, -> { order(:id) }, dependent: :nullify
   has_many :ticket_subscriptions, -> { order(:id) }, dependent: :nullify
+  # A donation given in it (TicketDonation): one more line on the payment.
+  has_many :ticket_donations, -> { order(:id) }, inverse_of: :ticket_purchase, dependent: :nullify
   # A gift certificate paying for (some of) this checkout; the card pays the rest.
   belongs_to :ticket_gift_certificate, optional: true
   has_many :ticket_gift_certificate_redemptions, dependent: :nullify
@@ -102,7 +104,13 @@ class TicketPurchase < ApplicationRecord
                            buyer_fee_cents: buyer_fees[index], total_cents: total,
                            org_net_cents: total - processing[index] - own[index].platform_fee_cents)
       end
-      lines = orders + holdings + memberships
+      # A donation is priced last, against what the card already carries: the
+      # tickets keep the price and fees they have, and the gift adds only its
+      # own share of the processing (TicketDonation.quote).
+      rest_cents = (orders + holdings + memberships).sum(&:total_cents) - gift_certificate_cents.to_i
+      donations = ticket_donations.where(status: "pending").to_a
+      donations.each { |donation| donation.price!(alongside_cents: [ rest_cents, 0 ].max) }
+      lines = orders + holdings + memberships + donations
       update!(subtotal_cents: orders.sum(&:subtotal_cents) + holdings.sum(&:price_cents) + memberships.sum(&:price_cents), discount_cents: orders.sum(&:discount_cents),
               tax_cents: orders.sum(&:tax_cents) + holdings.sum(&:tax_cents), platform_fee_cents: lines.sum(&:platform_fee_cents),
               processing_cents: lines.sum(&:processing_cents), buyer_fee_cents: lines.sum(&:buyer_fee_cents),
@@ -129,6 +137,7 @@ class TicketPurchase < ApplicationRecord
       ticket_orders.where(status: "pending").update_all(status: "expired", expires_at: at, updated_at: at)
       ticket_memberships.where(status: "pending").update_all(status: "canceled", updated_at: at)
       ticket_subscriptions.where(status: "pending").update_all(status: "canceled", updated_at: at)
+      ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: at)
       TicketGiftCertificates.release!(self)
     end
   end

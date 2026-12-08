@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3168,6 +3168,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
     t.string "seating_mode"
     t.bigint "seat_chart_id"
     t.bigint "ticket_set_id"
+    t.string "donation_mode"
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", array: true
+    t.boolean "donation_cover_fees"
+    t.string "donation_cover_rounding"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -4792,6 +4798,47 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
     t.index ["ticket_listing_id"], name: "index_ticket_discount_codes_on_ticket_listing_id"
   end
 
+  create_table "ticket_donations", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_purchase_id"
+    t.bigint "ticket_order_id"
+    t.bigint "ticket_listing_id"
+    t.bigint "production_id"
+    t.bigint "recorded_by_id"
+    t.string "token", null: false
+    t.string "status", default: "pending", null: false
+    t.string "channel", default: "checkout", null: false
+    t.string "donor_name"
+    t.string "donor_email"
+    t.integer "amount_cents", null: false
+    t.boolean "fees_covered", default: false, null: false
+    t.boolean "fees_asked", default: false, null: false
+    t.string "cover_rounding", default: "dollar", null: false
+    t.integer "total_cents", default: 0, null: false
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "org_net_cents", default: 0, null: false
+    t.integer "stripe_fee_cents"
+    t.boolean "tax_receipt", default: false, null: false
+    t.datetime "paid_at"
+    t.datetime "receipt_sent_at"
+    t.datetime "refunded_at"
+    t.integer "refunded_cents", default: 0, null: false
+    t.integer "refund_org_debit_cents", default: 0, null: false
+    t.string "stripe_refund_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
+    t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
+    t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
+    t.index ["production_id"], name: "index_ticket_donations_on_production_id"
+    t.index ["recorded_by_id"], name: "index_ticket_donations_on_recorded_by_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_donations_on_ticket_listing_id"
+    t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
+    t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
+    t.index ["token"], name: "index_ticket_donations_on_token", unique: true
+  end
+
   create_table "ticket_exchanges", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "from_order_id", null: false
@@ -4945,6 +4992,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
     t.string "seating_mode"
     t.bigint "seat_chart_id"
     t.datetime "members_on_sale_at"
+    t.string "donation_mode"
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", array: true
+    t.boolean "donation_cover_fees"
+    t.string "donation_cover_rounding"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -5323,6 +5376,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
     t.jsonb "follow_list_ids", default: [], null: false
     t.bigint "ticket_gift_certificate_id"
     t.integer "gift_certificate_cents", default: 0, null: false
+    t.boolean "donation_declined", default: false, null: false
     t.index ["earned_by_purchase_id"], name: "index_ticket_purchases_on_earned_by_purchase_id"
     t.index ["expires_at"], name: "index_ticket_purchases_on_expires_at", where: "((status)::text = 'pending'::text)"
     t.index ["organization_id"], name: "index_ticket_purchases_on_organization_id"
@@ -5680,6 +5734,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
     t.boolean "contract_comp_requests", default: false, null: false
     t.boolean "contract_dates", default: true, null: false
     t.jsonb "contract_dates_left_off", default: [], null: false
+    t.boolean "donations_enabled", default: false, null: false
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", default: [1000, 2000, 5000], null: false, array: true
+    t.boolean "donation_cover_fees", default: true, null: false
+    t.string "donation_cover_rounding", default: "dollar", null: false
+    t.boolean "donations_at_checkout", default: true, null: false
+    t.boolean "donations_at_door", default: true, null: false
+    t.boolean "donation_page", default: true, null: false
+    t.boolean "donation_tax_receipts", default: false, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -6478,6 +6542,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
   add_foreign_key "ticket_discount_codes", "organizations"
   add_foreign_key "ticket_discount_codes", "productions"
   add_foreign_key "ticket_discount_codes", "ticket_listings"
+  add_foreign_key "ticket_donations", "organizations"
+  add_foreign_key "ticket_donations", "productions", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_listings", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_orders", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_purchases", on_delete: :nullify
+  add_foreign_key "ticket_donations", "users", column: "recorded_by_id", on_delete: :nullify
   add_foreign_key "ticket_exchanges", "organizations"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "from_order_id"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "to_order_id"

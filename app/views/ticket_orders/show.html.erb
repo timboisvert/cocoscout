@@ -102,6 +102,18 @@
       </div>
     <% end %>
 
+    <%# A donation given with these tickets: its own line, never part of a ticket's price. %>
+    <% @order.ticket_donations.was_given.order(:id).each do |donation| %>
+      <div class="mt-6 rounded-xl border border-gray-200 bg-white p-5" data-order-donation>
+        <div class="text-sm font-semibold text-gray-900">Your donation</div>
+        <% if donation.status == "refunded" %>
+          <p class="mt-1 text-sm text-gray-700"><%= number_to_currency(donation.total_cents / 100.0) %> to <%= @order.organization.name %>, refunded on <%= donation.refunded_at.strftime("%B %-d, %Y") %>.</p>
+        <% else %>
+          <p class="mt-1 text-sm text-gray-700"><%= number_to_currency(donation.total_cents / 100.0) %> to <%= @order.organization.name %> on <%= donation.paid_at.strftime("%B %-d, %Y") %>. Thank you.</p>
+        <% end %>
+      </div>
+    <% end %>
+
     <% if @deals.present? %>
       <%= render "ticket_orders/deals", order: @order, deals: @deals %>
     <% end %>

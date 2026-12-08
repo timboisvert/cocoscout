@@ -14,13 +14,13 @@ module Manage
     # no save of its own: its box saves through "sales" and comes back.
     # 1.4's own tabs (Seating, Pricing rules) follow, where they were: at the end.
     SECTIONS = { "dates" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps",
-                 "refunds" => "Refunds", "codes" => "Discount codes", "products" => "Products", "sales" => "Ticket page",
+                 "refunds" => "Refunds", "donations" => "Donations", "codes" => "Discount codes", "products" => "Products", "sales" => "Ticket page",
                  "boxes" => "Checkout boxes", "seating" => "Seating", "pricing" => "Pricing rules" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "dates" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell",
                        "seating" => "What you sell", "pricing" => "Money",
-                       "fees" => "Money", "comps" => "Money", "refunds" => "Money",
+                       "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
                        "sales" => "Buyers' pages", "boxes" => "Buyers' pages" }.freeze
     CLOSE_CHOICES = [ [ "At showtime", 0 ], [ "15 minutes before", 15 ], [ "30 minutes before", 30 ], [ "1 hour before", 60 ],
                       [ "2 hours before", 120 ], [ "The day before", 1440 ] ].freeze
@@ -77,6 +77,7 @@ module Manage
       when "tickets" then update_tickets
       when "sales" then update_sales
       when "refunds" then update_refunds
+      when "donations" then update_donations
       when "products" then update_products
       when "comps" then update_comps
       when "boxes" then update_boxes
@@ -326,6 +327,19 @@ module Manage
       @setup.update!(attrs)
       notice = @setup.refund_policy.present? ? "Saved. #{@production.name} has its own refund policy." : "Saved. #{@production.name} uses your box office's refund policy."
       redirect_to section_path("refunds"), notice: notice
+    end
+
+    # The Donations tab: its own donation settings (the switch on: its own
+    # words and amounts, or none requested), or the box office's
+    # (DonationSettings).
+    def update_donations
+      @setup.update!(DonationSettings.own_attributes(params.require(:production_ticketing)))
+      notice = case @setup.donation_mode
+      when "request" then "Saved. #{@production.name} has its own donation settings."
+      when "none" then "Saved. No donation is requested on #{@production.name}."
+      else "Saved. #{@production.name} uses your box office's donation settings."
+      end
+      redirect_to section_path("donations"), notice: notice
     end
 
     # The Comps tab: its own comp rules (the switch on), or the box office's

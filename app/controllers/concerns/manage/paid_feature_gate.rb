@@ -75,6 +75,7 @@ module Manage
       "manage/ticket_group_bookings" => :ticketing,
       "manage/seat_charts" => :ticketing, "manage/ticket_seat_maps" => :ticketing, "manage/ticket_memberships" => :ticketing,
       "manage/ticket_sets" => :ticketing,
+      "manage/ticket_donations" => :ticketing,
       # Newsletters: on every plan (Organization::PAID_FEATURES), and here
       # so the section stays its managers' (MANAGER_ONLY_FEATURES).
       "manage/mailing_lists" => :mailing_lists,

@@ -115,6 +115,7 @@ class Organization < ApplicationRecord
   has_one :ticketing_profile, dependent: :destroy
   has_many :seat_charts, dependent: :destroy
   has_many :ticket_sets, dependent: :destroy
+  has_many :ticket_donations, dependent: :destroy
   has_many :ticket_membership_levels, dependent: :destroy
   has_many :ticket_memberships, dependent: :destroy
   has_many :ticket_subscriptions, dependent: :destroy

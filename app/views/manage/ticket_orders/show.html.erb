@@ -315,6 +315,9 @@
       </dl>
     </div>
 
+    <%# A donation given with this order: its own box, its own refund. %>
+    <%= render "manage/ticket_orders/donations", donations: @order.ticket_donations.was_given.order(:id) %>
+
     <% if @refunds.any? %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200">
