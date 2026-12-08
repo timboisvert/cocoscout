@@ -45,8 +45,11 @@ RSpec.describe "Mailing lists", type: :request do
     expect(home.at_css("[data-home-cards]").css("a").map { |a| a["href"] })
       .to eq([ manage_follower_email_start_path, manage_newsletter_followers_path, manage_segments_path, manage_newsletter_templates_path ])
     expect(home.at_css("[data-first-email]").text.squish).to include("Write your first email", "Nobody follows you yet.")
-    # Nothing is drawn for what hasn't happened: no numbers about emails, no latest email.
-    expect(home.at_css("[data-latest-email], [data-recent-emails], [data-home-sent], [data-home-new-followers], [data-home-not-sent]")).to be_nil
+    # All four number boxes are drawn, the three about emails with a dash; no latest email.
+    expect(home.at_css("[data-home-numbers]").css("[data-home-sent], [data-home-opened], [data-home-tickets]").map { |box| box.text.squish })
+      .to eq([ "Sent in the last 90 days – No email has been sent yet.", "Opened, on average – How many people open your emails, and click a link.",
+               "Tickets your emails sold – Tickets bought from the links in your emails." ])
+    expect(home.at_css("[data-latest-email], [data-recent-emails], [data-home-new-followers], [data-home-not-sent]")).to be_nil
     expect(body).not_to include("Worth an email")
 
     get manage_newsletter_followers_path

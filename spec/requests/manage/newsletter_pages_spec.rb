@@ -117,7 +117,10 @@ RSpec.describe "The Newsletters pages", type: :request do
       expect(first.text.squish).to include("Write your first email", "Of the 4 people following you, 2 joined at your checkout, 1 joined on your sign-up page, and 1 was added by hand.",
                                            "See your followers")
       expect(first.at_css("a[href='#{manage_follower_email_start_path}']")).to be_present
-      expect(doc.at_css("[data-home-sent], [data-home-opened], [data-home-tickets], [data-latest-email], [data-recent-emails]")).to be_nil
+      # The number boxes are all there, with a dash where there is nothing to count yet.
+      expect(doc.at_css("[data-home-sent]")["data-home-sent"]).to eq("not-yet")
+      expect(doc.css("[data-home-sent], [data-home-opened], [data-home-tickets]").map { |box| box.at_css(".text-3xl").text }).to eq(%w[– – –])
+      expect(doc.at_css("[data-latest-email], [data-recent-emails]")).to be_nil
     end
 
     it "has the section's pages in one row that opens a sheet, on the home and on each of its pages" do

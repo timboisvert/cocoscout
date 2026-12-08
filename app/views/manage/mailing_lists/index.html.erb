@@ -39,7 +39,11 @@
   <%= render "manage/mailing_lists/sections", active: "home" %>
 
   <%# The four numbers, each over a named stretch of time. A phone shows the
-      first, and Email credits beside it. %>
+      first, and Email credits beside it. All four are always drawn (Tim,
+      2026-12-08: one box alone "looks really weird"): before the first
+      email, the three about emails show a dash in place of the number. %>
+  <% sent_yet = home.any_sent? %>
+  <% number = "mt-1 text-3xl font-bold tabular-nums" %>
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5" data-home-numbers>
     <div class="<%= card %> px-4 py-3.5" data-home-following>
       <div class="<%= eyebrow %>">Following you</div>
@@ -56,15 +60,20 @@
               data: { controller: "modal", action: "click->modal#open", modal_id: "email-credits-explainer" } %>
       </div>
     </div>
-    <% if home.any_sent? %>
-      <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-sent>
-        <div class="<%= eyebrow %>">Sent in the last 90 days</div>
-        <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(home.sent_count) %></div>
+    <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-sent="<%= sent_yet ? 'yes' : 'not-yet' %>">
+      <div class="<%= eyebrow %>">Sent in the last 90 days</div>
+      <% if sent_yet %>
+        <div class="<%= number %> text-gray-900"><%= n.(home.sent_count) %></div>
         <div class="mt-0.5 text-xs text-gray-600" title="Someone who got several of these emails is counted once for each one."><%= home.sent_count == 1 ? "email" : "emails" %>, to <%= pluralize(n.(home.copies), "person") %> in all</div>
-      </div>
-      <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-opened>
-        <div class="<%= eyebrow %>">Opened, on average</div>
-        <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= newsletter_percent(home.open_rate) %></div>
+      <% else %>
+        <div class="<%= number %> text-gray-400" aria-label="Nothing yet">–</div>
+        <div class="mt-0.5 text-xs text-gray-600">No email has been sent yet.</div>
+      <% end %>
+    </div>
+    <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-opened>
+      <div class="<%= eyebrow %>">Opened, on average</div>
+      <% if sent_yet %>
+        <div class="<%= number %> text-gray-900"><%= newsletter_percent(home.open_rate) %></div>
         <div class="mt-0.5 text-xs text-gray-600">
           <% if home.open_rate %>
             <%= newsletter_percent(home.click_rate) %> clicked a link, over the last 90 days
@@ -72,13 +81,21 @@
             No opens were counted in the last 90 days.
           <% end %>
         </div>
-      </div>
-      <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-tickets>
-        <div class="<%= eyebrow %>">Tickets your emails sold</div>
-        <div class="mt-1 text-3xl font-bold tabular-nums text-gray-900"><%= n.(home.tickets) %></div>
+      <% else %>
+        <div class="<%= number %> text-gray-400" aria-label="Nothing yet">–</div>
+        <div class="mt-0.5 text-xs text-gray-600">How many people open your emails, and click a link.</div>
+      <% end %>
+    </div>
+    <div class="<%= card %> px-4 py-3.5 hidden sm:block" data-home-tickets>
+      <div class="<%= eyebrow %>">Tickets your emails sold</div>
+      <% if sent_yet %>
+        <div class="<%= number %> text-gray-900"><%= n.(home.tickets) %></div>
         <div class="mt-0.5 text-xs text-gray-600"><%= follower_money(home.cents) %> from emails sent in the last 90 days</div>
-      </div>
-    <% end %>
+      <% else %>
+        <div class="<%= number %> text-gray-400" aria-label="Nothing yet">–</div>
+        <div class="mt-0.5 text-xs text-gray-600">Tickets bought from the links in your emails.</div>
+      <% end %>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
