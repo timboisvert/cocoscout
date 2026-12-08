@@ -66,6 +66,13 @@ RSpec.describe "Products on a show's page", type: :request do
     get manage_ticket_listing_path(listing)
     guests = Nokogiri::HTML(response.body).at_css("#guests").text.squish
     expect(guests).to include("Lee Park", "Tickets on Ticket Tailor", "1 × Champagne bottle")
+    # Each row has its products under its tickets, and the last column is
+    # never empty: check-in for tickets, delivery for someone holding only a product.
+    rows = Nokogiri::HTML(response.body).css("#guests li").to_h { |row| [ row.at_css("a").text.squish, row ] }
+    expect(rows["Lee Park"].at_css("[data-guest-holds]").css("> div").map { |line| line.text.squish }).to eq([ "Tickets on Ticket Tailor", "1 × Champagne bottle" ])
+    expect(rows["Lee Park"].at_css("[data-guest-state]").text.squish).to eq("Not delivered yet")
+    expect(rows["Avery Buyer"].at_css("[data-guest-holds]").css("> div").map { |line| line.text.squish }).to eq([ "2 × General", "1 × Champagne bottle" ])
+    expect(rows["Avery Buyer"].at_css("[data-guest-state]").text.squish).to eq("Not checked in yet")
     expect(card.text.squish).to include("Lee Park", "Ticket Tailor", "Remove")
     expect(Ticketing::ListingStats.of(listing).products_sold).to eq(2)
     expect(listing.ticket_order_items.sold.reject(&:fulfilled?).sum(&:quantity)).to eq(2)
