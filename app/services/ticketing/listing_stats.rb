@@ -278,6 +278,15 @@ module Ticketing
       @items.sum { |i| i.price_cents - @item_tax.fetch(i.id, 0) }
     end
 
+    # Donations given for this date (at its checkout or its door):
+    # [how many, what was given, what the organization keeps].
+    def donations = @donations ||= self.class.donations_for(listing)
+
+    def self.donations_for(listing)
+      TicketDonation.given.where(ticket_listing_id: listing.id)
+                    .pick(Arel.sql("COUNT(*)"), Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COALESCE(SUM(org_net_cents), 0)")).map(&:to_i)
+    end
+
     def by_product
       @items.group_by(&:name).map do |name, rows|
         ProductRow.new(name: name, sold: rows.sum(&:quantity), gross_cents: rows.sum { |i| i.price_cents - @item_tax.fetch(i.id, 0) },

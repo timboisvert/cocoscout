@@ -1834,6 +1834,7 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
+    get    "ticketing/donations",                 to: "ticket_donations#index",          as: "ticket_donations"
     get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
     post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
     post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"

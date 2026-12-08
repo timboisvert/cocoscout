@@ -116,8 +116,12 @@
       <%# Donations given for this show, what the organization keeps of them (Tim, 2026-12-08). Said only once one is given. %>
       <% if piece.donations_cents.positive? %>
         <% gift_cash, gift_cash_count = SettleUp.door_cash_donations_for(piece.listing) %>
-        <%= line.call("Donations", (gift_cash_count.positive? ? "from Ticketing, #{money.call(gift_cash)} of it in cash at the door" : "from Ticketing"),
-              (piece.listing ? link_to(money.call(piece.donations_cents), manage_ticket_listing_path(piece.listing), class: pink) : money.call(piece.donations_cents))) %>
+        <% gift_count, gift_given, gift_kept = piece.listing ? Ticketing::ListingStats.donations_for(piece.listing) : [ 0, 0, 0 ] %>
+        <% gift_words = [ (gift_count.positive? ? "#{pluralize(gift_count, 'donation')} from Ticketing" : "from Ticketing"),
+                          (gift_given > gift_kept ? "after #{money.call(gift_given - gift_kept)} in fees" : nil),
+                          (gift_cash_count.positive? ? "#{money.call(gift_cash)} of it in cash at the door" : nil) ].compact.join(", ") %>
+        <%= line.call("Donations", gift_words,
+              link_to(money.call(piece.donations_cents), manage_ticket_donations_path(production: show.production_id, period: "all_time"), class: pink, data: { turbo_frame: "_top" })) %>
       <% end %>
       <%# What the contract has them pay us for this show, a rental's fee (Tim, 2026-11-20): paid or still due, with when it was received. %>
       <% piece.contract_income.each do |payment| %>

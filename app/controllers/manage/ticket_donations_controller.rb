@@ -1,11 +1,26 @@
 # frozen_string_literal: true
 
 module Manage
-  # Donations in Ticketing (Tim, 2026-12-08): from an order's page, sending
-  # a donation's receipt again and refunding it (Ticketing::Donations); and
-  # the donation page's code as a sign to print.
+  # Donations in Ticketing (Tim, 2026-12-08): the Donations page (what was
+  # given in a period, the list, and its download: DonationsReport); from an
+  # order's page or the list, sending a donation's receipt again and
+  # refunding it (Ticketing::Donations); and the donation page's code as a
+  # sign to print.
   class TicketDonationsController < Manage::TicketingBaseController
     before_action :set_donation, only: %i[resend refund]
+
+    def index
+      @report = DonationsReport.new(Current.organization, period: params[:period], production: params[:production], how: params[:how])
+      @settings = DonationSettings.for_organization(Current.organization)
+      respond_to do |format|
+        format.html do
+          @pagy, @donations = pagy(@report.donations, limit: 50)
+          # "with 2 tickets" beside a donation given with an order, in one query.
+          @ticket_counts = Ticket.where(ticket_order_id: @donations.filter_map(&:ticket_order_id), status: Ticket::SOLD_STATUSES).group(:ticket_order_id).count
+        end
+        format.csv { send_data @report.to_csv, filename: @report.filename, type: "text/csv" }
+      end
+    end
 
     # The donation page's code on a sheet of its own, for a lobby or a table.
     def sign
@@ -41,9 +56,10 @@ module Manage
       @donation = Current.organization.ticket_donations.find(params[:id])
     end
 
-    # Its order's page, where both buttons sit.
+    # Its order's page, where both buttons sit; a donation given by itself
+    # has none, and goes back to the Donations page.
     def back_path
-      @donation.ticket_order_id ? manage_ticket_order_path(@donation.ticket_order_id) : manage_ticketing_path
+      @donation.ticket_order_id ? manage_ticket_order_path(@donation.ticket_order_id) : manage_ticket_donations_path
     end
   end
 end
