@@ -41,6 +41,11 @@ RSpec.describe "Uploading a spreadsheet of followers", type: :request do
     expect(response).to have_http_status(:ok)
     expect(doc.at_css("[data-upload-step='1']").text.squish).to include("Choose the file", "An Excel file needs saving as CSV first")
     expect(doc.at_css("input[type='file'][name='spreadsheet']")).to be_present
+    # The steps are the shared header, on the first one.
+    steps = doc.at_css("[data-wizard-steps] nav")
+    expect(steps.css("li").map { |step| step.text.squish }).to eq([ "1 Choose the file", "2 Match the columns", "3 Check and add" ])
+    expect(steps.at_css("[aria-current=step]").text).to eq("Choose the file")
+    expect(steps.css("a")).to be_empty
 
     post manage_mailing_list_upload_path(main), params: { spreadsheet: file("PK\u0003\u0004".b, "people.xlsx") }
     expect(response).to redirect_to(manage_mailing_list_upload_path(main))
@@ -64,6 +69,11 @@ RSpec.describe "Uploading a spreadsheet of followers", type: :request do
     get manage_mailing_list_upload_path(main, file: signed, check: 1, email: 1, name: 0)
     page = doc.at_css("[data-upload-step='3']")
     expect(page.at_css("[data-upload-addable]")["data-upload-addable"]).to eq("2")
+    # The two steps already done lead back: to another file, and to the columns as chosen.
+    expect(page.css("[data-wizard-steps] nav a").map { |a| [ a.text.squish, a["href"] ] })
+      .to eq([ [ "Choose the file", manage_mailing_list_upload_path(main) ],
+               [ "Match the columns", manage_mailing_list_upload_path(main, file: signed, email: 1, name: 0) ] ])
+    expect(page.at_css("[data-wizard-steps] [aria-current=step]").text).to eq("Check and add")
     expect(page.text.squish).to include("2 people would be added", "Unsubscribed: won't be added", "Bounced before: won't be added", "Already on it", "Not an email address")
     expect(page.at_css("input[type='checkbox'][name='permission']")["class"]).to include("accent-pink-500")
 
