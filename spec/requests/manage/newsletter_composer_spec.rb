@@ -334,7 +334,7 @@ RSpec.describe "The newsletter composer", type: :request do
       expect(response.body).to include("background-color: #1c1c1e")
     end
 
-    it "opens a preview over any step: a computer and a phone side by side, light or dark, with a name or without one" do
+    it "opens a preview over any step: a computer and a phone side by side, a Dark mode switch, with a name or without one" do
       email = draft([ { "id" => "a1", "type" => "text", "html" => "<div>Hi {{first_name|friend}}!</div>" } ])
       email.update!(subject: "Back this spring, {{first_name}}", preheader: "For {{first_name|you}} and {{organization_name}}")
       [ nil, "to", "review" ].each do |step|
@@ -342,7 +342,13 @@ RSpec.describe "The newsletter composer", type: :request do
         doc = Nokogiri::HTML(response.body)
         window = doc.at_css("#preview-modal [data-controller='email-preview']")
         expect(window["data-email-preview-url-value"]).to eq(manage_follower_email_preview_window_path(email))
-        expect(window.css("[data-email-preview-target='choice']").map { |pill| pill.text.strip }).to eq([ "Light", "Dark", "With a name", "Without a name" ])
+        expect(window.css("[data-email-preview-target='choice']").map { |pill| pill.text.strip }).to eq([ "With a name", "Without a name" ])
+        # Light or dark is its own switch, off to start.
+        switch = window.at_css("[data-preview-switches] [data-preview-dark] input[type='checkbox'][data-email-preview-target='dark']")
+        expect(switch["aria-label"]).to eq("Dark mode")
+        expect(switch["data-action"]).to eq("change->email-preview#dark")
+        expect(switch["checked"]).to be_nil
+        expect(window.at_css("[data-preview-dark] label[for='#{switch['id']}']").text).to eq("Dark mode")
         expect(doc.at_css("#preview-modal .bg-gradient-to-r.from-pink-500")).to be_present
         expect(doc.at_css("#preview-modal [data-modal-id='test-modal']").text.strip).to eq("Send a test")
         # No menu of followers' names.
@@ -353,6 +359,8 @@ RSpec.describe "The newsletter composer", type: :request do
       get manage_follower_email_preview_window_path(email)
       body = Nokogiri::HTML.fragment(response.body)
       expect(body.css("[data-preview-screen]").map { |screen| screen["data-preview-screen"] }).to eq(%w[computer phone])
+      # Each screen is named by its icon and its word.
+      expect(body.css("[data-preview-screen]").map { |screen| screen.at_css("svg[aria-hidden='true'] + span")&.text }).to eq(%w[Computer Phone])
       expect(body.at_css("[data-inbox-subject]").text).to eq("Back this spring, Tim")
       expect(body.at_css("[data-inbox-preheader]").text).to eq("For Tim and #{org.name}")
       expect(body.css("iframe").map { |frame| frame["src"] }).to all(start_with(manage_follower_email_preview_path(email, name: "with")))

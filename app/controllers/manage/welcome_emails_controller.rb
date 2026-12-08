@@ -51,10 +51,10 @@ module Manage
       render json: { id: attachment.blob_id, url: url_for(attachment.variant(resize_to_limit: [ 600, 600 ])) }
     end
 
-    # The email exactly as a new follower gets it, for the page's preview frame.
+    # The email as a new follower gets it, for the page's preview frame:
+    # with the manager's own first name, light or dark.
     def preview
-      follower = params[:follower_id].present? ? Current.organization.followers.find_by(id: params[:follower_id]) : nil
-      message = FollowerMailer.preview(@email, Current.user.person&.name.to_s.split.first, follower: follower, dark: params[:dark].present?).message
+      message = FollowerMailer.preview(@email, Current.user.person&.name.to_s.split.first, dark: params[:dark].present?).message
       html = message.html_part ? message.html_part.body.decoded : message.body.decoded
       render html: html.html_safe, layout: false
     end
@@ -91,7 +91,6 @@ module Manage
       @show_choices = chosen + upcoming.reject { |show| chosen.map(&:id).include?(show.id) }
       @courses = CourseOffering.joins(:production).includes(:production).where(productions: { organization_id: organization.id }).active.order(created_at: :desc).limit(40).to_a
       @images = @email.images.attachments.includes(:blob).index_by(&:blob_id)
-      @preview_followers = organization.followers.subscribed.includes(:follower_sources).where.not(name: [ nil, "" ]).order(created_at: :desc).limit(25).to_a
       # The ways someone joins by themselves that this organization has.
       @ways = [ "your sign-up page or the form on your website" ]
       if organization.ticketing_profile&.enabled?

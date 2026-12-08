@@ -86,6 +86,18 @@ RSpec.describe "Superadmin: The Scouting Report", :scouting, type: :request do
       expect(response).to have_http_status(:ok)
       body = response.body
       expect(body).to include('data-controller="email-composer"').and include(superadmin_scouting_report_preview_path(email))
+      # Over the preview: a computer and a phone button, a Dark mode switch that starts off, and who it is read as.
+      bar = Nokogiri::HTML(body).at_css("[data-preview-bar]")
+      expect(bar.css("[data-preview-controls] button[data-email-composer-target='device']").map { |button| [ button["aria-label"], button["aria-pressed"] ] })
+        .to eq([ %w[Computer true], %w[Phone false] ])
+      expect(bar.at_css("[data-preview-controls] input[type='checkbox'][data-email-composer-target='dark']")["checked"]).to be_nil
+      menu = bar.at_css("[data-preview-reader] select[data-email-composer-target='reader']")
+      expect(menu["data-action"]).to eq("change->email-composer#reader")
+      expect(bar.at_css("[data-preview-reader] label[for='#{menu['id']}']").text).to eq("Read as")
+      expect(menu.css("option").map { |option| [ option.text, option["value"], option["data-first"] ] })
+        .to include([ "A reader with no organization chosen", "", "" ], [ "Stars & Garters (Pro)", pro.id.to_s, "Maria" ])
+      expect(menu.css("option").first.text).to eq("A reader with no organization chosen")
+      expect(body).not_to include("Preview as", "As you")
       expect(body).to include("Their organization's plan").and include("Owners only").and include("Has a live contract").and include("Sold tickets on CocoScout")
       expect(body).to include("Sends to").and include("2 people")
       # The Scouting Report's own blocks, plan-only paragraphs, and feature buttons.

@@ -37,6 +37,23 @@ RSpec.describe "The welcome email", type: :request do
     expect(form["action"]).to eq(manage_welcome_email_path)
     expect(doc.at_css("[data-controller~='email-composer']")["data-email-composer-preview-url-value"]).to eq(manage_welcome_email_preview_path)
     expect(response.body).not_to include("Review and send")
+    # Over the preview: a computer and a phone button (icons, the computer pressed), and a Dark mode switch that starts off.
+    controls = doc.at_css("[data-preview-controls]")
+    screens = controls.css("button[data-email-composer-target='device']")
+    expect(screens.map { |button| [ button["data-device"], button["aria-label"], button["title"], button["aria-pressed"] ] })
+      .to eq([ %w[computer Computer Computer true], %w[phone Phone Phone false] ])
+    expect(screens.map { |button| button.text.strip }).to all(eq(""))
+    expect(screens.map { |button| button.at_css("svg[aria-hidden='true']") }).to all(be_present)
+    switch = controls.at_css("[data-preview-dark] input[type='checkbox'][data-email-composer-target='dark']")
+    expect(switch["aria-label"]).to eq("Dark mode")
+    expect(switch["data-action"]).to eq("change->email-composer#dark")
+    expect(switch["checked"]).to be_nil
+    expect(controls.at_css("[data-preview-dark] label[for='#{switch['id']}']").text).to eq("Dark mode")
+    # No menu of followers' names to draw the preview as.
+    expect(doc.at_css("[data-preview-bar] select")).to be_nil
+    expect(doc.at_css("[data-preview-reader], [data-email-composer-target='reader']")).to be_nil
+    expect(response.body).not_to include("Preview as", "As you", "Read as")
+    expect(doc.text).to include("Dark mode is a close guess")
     # Opening it again makes no second one.
     get manage_welcome_email_path
     expect(org.follower_emails.where(kind: "welcome").count).to eq(1)
@@ -82,6 +99,9 @@ RSpec.describe "The welcome email", type: :request do
     welcome.update!(blocks: [ { "id" => "a1", "type" => "text", "html" => "<div>Glad you are here, {{first_name|friend}}.</div>" } ])
     get manage_welcome_email_preview_path
     expect(response.body).to include("Glad you are here, Tim.")
+    expect(response.body).not_to include("#1c1c1e")
+    get manage_welcome_email_preview_path(dark: 1)
+    expect(response.body).to include("Glad you are here, Tim.", "#1c1c1e")
 
     perform_enqueued_jobs { post manage_welcome_email_test_path, params: { addresses: "me@example.com" } }
     expect(response).to redirect_to(manage_welcome_email_path)

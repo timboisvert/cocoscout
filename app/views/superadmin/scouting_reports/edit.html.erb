@@ -47,7 +47,8 @@
         image_url: superadmin_scouting_report_images_path(@email),
         choices: { images: @images, features: ScoutingReport::FEATURES, plans: true },
         to: to, actions: actions,
-        followers: @organizations.map { |organization| [ "#{organization.name} (#{ScoutingReport.plan_label(organization)})", organization.id, organization.owner&.person&.name.to_s.split.first.to_s ] },
+        readers: @organizations.map { |organization| [ "#{organization.name} (#{ScoutingReport.plan_label(organization)})", organization.id, organization.owner&.person&.name.to_s.split.first.to_s ] },
+        no_reader: "A reader with no organization chosen",
         from_name: ScoutingReport::FROM_NAME %>
 </div>
 

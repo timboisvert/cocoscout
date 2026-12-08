@@ -2,9 +2,9 @@
   The preview (the redesign's page 19, "Both screens at once"), opened over
   the page from any step by the bar's Preview button: the email on a
   computer and on a phone side by side, each under the lines an inbox shows.
-  Two switches: light or dark, and with a first name or without one, which
-  is the only thing that differs from reader to reader. On a phone it shows
-  the phone alone.
+  Two choices: with a first name or without one, which is the only thing
+  that differs from reader to reader, and a Dark mode switch, off to start.
+  On a phone it shows the phone alone.
 
   The window's body is drawn by the server each time it opens or a switch
   changes (preview_window), so it is always the draft as it is saved.
@@ -28,9 +28,13 @@
     </div>
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 sm:px-6 py-3 border-b border-gray-200 flex-shrink-0" data-preview-switches>
       <%= render "shared/filters/filter_bar", bare: true, no_container: true, filter_groups: [
-            { filters: [ pill.("Light", true, { name: "dark", value: "" }), pill.("Dark", false, { name: "dark", value: "1" }) ] },
             { filters: [ pill.("With a name", true, { name: "name", value: "with" }), pill.("Without a name", false, { name: "name", value: "without" }) ] }
           ] %>
+      <div class="flex items-center gap-2" data-preview-dark>
+        <label for="preview-window-dark" class="text-xs font-medium text-gray-700 cursor-pointer">Dark mode</label>
+        <%= render "shared/toggle_switch", id: "preview-window-dark", checked: false, aria_label: "Dark mode",
+              data: { email_preview_target: "dark", action: "change->email-preview#dark" } %>
+      </div>
       <div class="ml-auto">
         <%= render "shared/button", text: "Send a test", variant: "secondary", size: "small", type: :button,
               data: { controller: "modal", action: "click->modal#open", modal_id: "test-modal", modal_close_id: "preview-modal" } %>

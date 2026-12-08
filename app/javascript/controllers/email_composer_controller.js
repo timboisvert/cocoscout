@@ -16,10 +16,13 @@ export default class extends Controller {
         this.saving = false
         this.again = false
         this.lastField = null
-        this.isDark = false
+        // The Dark mode switch starts off. A browser that puts it back on (the
+        // Back button) gets the dark preview its switch shows.
+        this.isDark = this.hasDarkTarget && this.darkTarget.checked
         this.leaving = this.flush.bind(this)
         window.addEventListener("beforeunload", this.leaving)
         this.inbox()
+        if (this.isDark) this.redraw()
     }
 
     disconnect() {
@@ -110,25 +113,37 @@ export default class extends Controller {
         frame.src = url.toString()
     }
 
+    // The computer and phone buttons: the chosen one is pressed and pink,
+    // and the preview takes that screen's width.
     device(event) {
-        const phone = event.currentTarget.dataset.device === "phone"
-        this.deviceTargets.forEach(button => button.setAttribute("aria-pressed", String(button === event.currentTarget)))
-        this.previewTarget.style.maxWidth = phone ? "390px" : ""
+        const chosen = event.currentTarget
+        this.deviceTargets.forEach(button => {
+            const on = button === chosen
+            button.setAttribute("aria-pressed", String(on))
+            button.classList.toggle("bg-pink-500", on)
+            button.classList.toggle("text-white", on)
+            button.classList.toggle("bg-gray-100", !on)
+            button.classList.toggle("text-gray-700", !on)
+            button.classList.toggle("hover:bg-gray-200", !on)
+        })
+        this.previewTarget.style.maxWidth = chosen.dataset.device === "phone" ? "390px" : ""
     }
 
+    // The Dark mode switch: the preview is drawn again, dark or light.
     dark(event) {
-        this.isDark = !this.isDark
-        event.currentTarget.setAttribute("aria-pressed", String(this.isDark))
+        this.isDark = event.currentTarget.checked
         this.redraw()
     }
 
+    // The "Read as" menu (The Scouting Report's alone): the preview and the
+    // inbox line are drawn again as the chosen reader gets them.
     reader() {
         this.inbox()
         this.redraw()
     }
 
     // The inbox line, as it is typed: fill-ins read as the chosen reader's
-    // name, or the word for when it's missing.
+    // name where there is a "Read as" menu, or the word for when it's missing.
     inbox() {
         if (!this.hasInboxSubjectTarget) return
         const option = this.hasReaderTarget ? this.readerTarget.selectedOptions[0] : null

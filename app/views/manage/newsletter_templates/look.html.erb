@@ -89,8 +89,8 @@
       <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
         <%= render "shared/section_heading", title: "Colors", title_basis: "basis-24" do %>
           <% if @ticket_colors %>
-            <button type="button" class="text-sm font-medium text-pink-600 hover:text-pink-700 underline cursor-pointer"
-                    data-action="click->newsletter-look#ticketColors" data-accent="<%= @ticket_colors.button %>" data-page="<%= @ticket_colors.background %>">Take them from your ticket page</button>
+            <%= render "shared/button", text: "Take them from your ticket page", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->newsletter-look#ticketColors", accent: @ticket_colors.button, page: @ticket_colors.background } %>
           <% end %>
         <% end %>
         <div class="p-6 space-y-4">
@@ -200,13 +200,8 @@
     <%# --- A sample email in your look --- %>
     <section class="bg-white rounded-lg border border-gray-200 overflow-hidden min-w-0 lg:sticky lg:top-4" data-look-sample>
       <%= render "shared/section_heading", title: "A sample email in your look", intro: "It shows one of everything, and it is drawn again each time you change something.", title_basis: "basis-40" do %>
-        <%= render "shared/filters/filter_bar", bare: true, no_container: true, filter_groups: [
-              { filters: [
-                { text: "Computer", path: "#", active: true, data: { newsletter_look_target: "view", view: "computer", action: "click->newsletter-look#view" } },
-                { text: "Phone", path: "#", active: false, data: { newsletter_look_target: "view", view: "phone", action: "click->newsletter-look#view" } },
-                { text: "Dark", path: "#", active: false, data: { newsletter_look_target: "view", view: "dark", action: "click->newsletter-look#view" } }
-              ] }
-            ] %>
+        <%# A computer or a phone, and the Dark mode switch: the composer's own controls. %>
+        <%= render "manage/follower_emails/preview_controls", stimulus: "newsletter-look", id: "look-preview-dark" %>
       <% end %>
       <div class="p-4">
         <div class="rounded-xl bg-gray-100 p-3 transition-colors" data-newsletter-look-target="stage">

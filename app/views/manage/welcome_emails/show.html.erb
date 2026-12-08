@@ -46,7 +46,6 @@
         save_url: manage_welcome_email_path, preview_url: manage_welcome_email_preview_path, image_url: manage_welcome_email_images_path,
         choices: { shows: @show_choices, courses: @courses, lists: @lists, images: @images },
         to: nil, actions: actions,
-        followers: @preview_followers.map { |follower| [ follower.display_name, follower.id, follower.first_name.to_s ] },
         from_name: "#{organization.name} via CocoScout" %>
 </div>
 

@@ -3,16 +3,22 @@ import { Controller } from "@hotwired/stimulus"
 // Your look (Newsletters, Templates): every choice saves by itself, with no
 // Save button, and the sample email beside the choices is drawn again after
 // each save. The sample is the real email (the mailer's own output in a
-// frame), seen as on a computer, on a phone, or in dark mode.
+// frame), seen as on a computer or on a phone, with a Dark mode switch.
 export default class extends Controller {
-    static targets = ["form", "saved", "frame", "stage", "darkNote", "view", "check", "error", "well", "hex", "pick",
+    static targets = ["form", "saved", "frame", "stage", "darkNote", "device", "dark", "check", "error", "well", "hex", "pick",
         "logoRow", "bannerRow", "nameRow", "alignRow", "linkFields", "logo", "letters", "banner", "logoInput", "bannerInput"]
     static values = { url: String, preview: String }
 
     connect() {
-        this.seen = "computer"
+        // The Dark mode switch starts off. A browser that puts it back on (the
+        // Back button) gets the dark sample its switch shows.
+        this.isDark = this.hasDarkTarget && this.darkTarget.checked
         this.sync()
         this.last = this.snapshot()
+        if (this.isDark) {
+            this.darken()
+            this.redraw()
+        }
     }
 
     disconnect() {
@@ -78,25 +84,34 @@ export default class extends Controller {
         }
     }
 
-    // Computer, Phone, or Dark: the same email, seen another way.
-    view(event) {
-        event.preventDefault()
-        const wanted = event.currentTarget.dataset.view
-        const wasDark = this.seen === "dark"
-        this.seen = wanted
-        this.viewTargets.forEach((link) => {
-            const on = link.dataset.view === wanted
-            link.classList.toggle("bg-pink-500", on)
-            link.classList.toggle("text-white", on)
-            link.classList.toggle("bg-gray-100", !on)
-            link.classList.toggle("text-gray-700", !on)
-            link.classList.toggle("hover:bg-gray-200", !on)
+    // The computer and phone buttons: the chosen one is pressed and pink,
+    // and the sample takes that screen's width.
+    device(event) {
+        const chosen = event.currentTarget
+        this.deviceTargets.forEach((button) => {
+            const on = button === chosen
+            button.setAttribute("aria-pressed", String(on))
+            button.classList.toggle("bg-pink-500", on)
+            button.classList.toggle("text-white", on)
+            button.classList.toggle("bg-gray-100", !on)
+            button.classList.toggle("text-gray-700", !on)
+            button.classList.toggle("hover:bg-gray-200", !on)
         })
-        this.frameTarget.style.maxWidth = wanted === "phone" ? "390px" : ""
-        this.stageTarget.classList.toggle("bg-gray-900", wanted === "dark")
-        this.stageTarget.classList.toggle("bg-gray-100", wanted !== "dark")
-        if (this.hasDarkNoteTarget) this.darkNoteTarget.classList.toggle("hidden", wanted !== "dark")
-        if (wasDark !== (wanted === "dark")) this.redraw()
+        this.frameTarget.style.maxWidth = chosen.dataset.device === "phone" ? "390px" : ""
+    }
+
+    // The Dark mode switch: the sample is drawn again, dark or light.
+    dark(event) {
+        this.isDark = event.currentTarget.checked
+        this.darken()
+        this.redraw()
+    }
+
+    // The stage around the sample and the note under it follow the switch.
+    darken() {
+        this.stageTarget.classList.toggle("bg-gray-900", this.isDark)
+        this.stageTarget.classList.toggle("bg-gray-100", !this.isDark)
+        if (this.hasDarkNoteTarget) this.darkNoteTarget.classList.toggle("hidden", !this.isDark)
     }
 
     // One of the quick picks under "Buttons and lines".
@@ -220,7 +235,7 @@ export default class extends Controller {
 
     redraw() {
         const url = new URL(this.previewValue, window.location.href)
-        if (this.seen === "dark") url.searchParams.set("dark", "1")
+        if (this.isDark) url.searchParams.set("dark", "1")
         url.searchParams.set("t", Date.now())
         this.frameTarget.src = url.toString()
     }

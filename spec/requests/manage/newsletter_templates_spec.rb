@@ -405,7 +405,20 @@ RSpec.describe "Newsletter templates", type: :request do
     it "has the look's cards and a sample email, and no Save button" do
       get manage_newsletter_look_path
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Your look", "The top of each email", "Colors", "Lettering and buttons", "The foot of each email", "Computer", "Phone", "Dark")
+      expect(response.body).to include("Your look", "The top of each email", "Colors", "Lettering and buttons", "The foot of each email")
+      # Over the sample: a computer and a phone button (icons, the computer pressed), and a Dark mode switch that starts off.
+      controls = page.at_css("[data-look-sample] [data-preview-controls]")
+      screens = controls.css("button[data-newsletter-look-target='device']")
+      expect(screens.map { |button| [ button["data-device"], button["aria-label"], button["title"], button["aria-pressed"], button["data-action"] ] })
+        .to eq([ [ "computer", "Computer", "Computer", "true", "click->newsletter-look#device" ], [ "phone", "Phone", "Phone", "false", "click->newsletter-look#device" ] ])
+      expect(screens.map { |button| button.at_css("svg[aria-hidden='true']") }).to all(be_present)
+      switch = controls.at_css("[data-preview-dark] input[type='checkbox'][data-newsletter-look-target='dark']")
+      expect(switch["aria-label"]).to eq("Dark mode")
+      expect(switch["data-action"]).to eq("change->newsletter-look#dark")
+      expect(switch["checked"]).to be_nil
+      expect(switch["name"]).to be_nil
+      expect(controls.at_css("[data-preview-dark] label[for='#{switch['id']}']").text).to eq("Dark mode")
+      expect(page.css("[data-newsletter-look-target='view']")).to be_empty
       expect(page.css("button, input[type=submit]").map { |button| button.text.squish }).not_to include("Save")
       expect(page.at_css("iframe")["src"]).to include(manage_newsletter_look_preview_path)
     end

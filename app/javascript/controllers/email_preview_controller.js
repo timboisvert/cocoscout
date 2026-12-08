@@ -2,15 +2,16 @@ import { Controller } from "@hotwired/stimulus"
 
 // The preview window of writing an email (the redesign's page 19). Its body
 // (the inbox's lines, and the email on a computer and on a phone) is drawn
-// by the server each time the window opens or a switch changes, so it is
-// always the draft as it is saved. On the Design step the editor saves what
-// is waiting first.
+// by the server each time the window opens or a choice changes (with a
+// name or without one, and the Dark mode switch), so it is always the draft
+// as it is saved. On the Design step the editor saves what is waiting first.
 export default class extends Controller {
-    static targets = ["body", "choice"]
+    static targets = ["body", "choice", "dark"]
     static values = { url: String }
 
     connect() {
-        this.choices = { dark: "", name: "with" }
+        // The Dark mode switch starts off, so the preview opens light.
+        this.choices = { dark: this.hasDarkTarget && this.darkTarget.checked ? "1" : "", name: "with" }
         this.window = this.element.closest("[data-controller~='modal']")
         this.shown = false
         this.watcher = new MutationObserver(() => this.seen())
@@ -41,6 +42,12 @@ export default class extends Controller {
             pill.classList.toggle("hover:bg-gray-200", !on)
             pill.setAttribute("aria-pressed", String(on))
         })
+        this.draw()
+    }
+
+    // The Dark mode switch: on draws the email as a dark mail app shows it.
+    dark(event) {
+        this.choices.dark = event.currentTarget.checked ? "1" : ""
         this.draw()
     }
 
