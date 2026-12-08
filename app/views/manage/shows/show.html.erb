@@ -159,7 +159,7 @@
               <%
                 contract = @show.space_rental&.contract || @production.contract
                 contracts_ok = @production.organization.feature_available?(:contracts)
-                can_manage_contract = Current.user&.superadmin? || @production.organization.manageable_by?(Current.user)
+                can_manage_contract = OrganizationAccess.allows?(Current.user, @production.organization, :contracts)
                 payment_link = lambda do |payment|
                   path = payment.direction_incoming? && @production.organization.feature_available?(:money) ? manage_money_incoming_payment_path(payment) : manage_contract_path(contract)
                   link_to("See the payment", path, class: "font-medium text-pink-600 hover:text-pink-700")

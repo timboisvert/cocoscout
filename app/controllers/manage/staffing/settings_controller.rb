@@ -23,7 +23,7 @@ module Manage
 
       before_action :set_section, only: %i[show]
       # The Taxes section holds the org's EIN — owners and managers only.
-      before_action :ensure_org_owner_or_manager, if: -> { params[:section] == "taxes" || params[:updating_taxes].present? }
+      before_action :ensure_owner_or_manager_only, if: -> { params[:section] == "taxes" || params[:updating_taxes].present? }
 
       def show
         case @section

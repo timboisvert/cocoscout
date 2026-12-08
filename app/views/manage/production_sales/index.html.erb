@@ -28,7 +28,7 @@
       <%# What the seller's checkout box brought (Newsletters, step 1). %>
       <p class="text-sm text-gray-600" data-follow-line>
         <%= @follow_words %>
-        <% if Current.user.superadmin? || Current.organization.manageable_by?(Current.user) %>
+        <% if module_access?(:mailing_lists) %>
           <%= link_to "See your followers", manage_newsletter_followers_path, class: "text-pink-600 hover:text-pink-700 underline" %>
         <% end %>
       </p>

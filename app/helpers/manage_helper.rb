@@ -12,12 +12,12 @@ module ManageHelper
     production.basics_contract
   end
 
-  # Contracts are the organization's managers' (PaidFeatureGate), so only they
-  # get the way in.
+  # Contracts are for the organization's managers and whoever's role gives
+  # them Contracts to manage, so only they get the way in.
   def can_amend_production_basics?(production)
     return false unless production_basics_contract(production)
 
-    Current.user&.superadmin? || production.organization.manageable_by?(Current.user)
+    OrganizationAccess.allows?(Current.user, production.organization, :contracts, :manage)
   end
 
   # A contracted night's times in words: the booking, and the show inside it

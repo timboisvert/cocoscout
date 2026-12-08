@@ -288,6 +288,7 @@ module Manage
     end
 
     def ensure_manager_for_questionnaire
+      return if role_opens_this_page?
       return if Current.user.manager?
       return if @production && Current.user.manager_for_production?(@production)
 
@@ -295,6 +296,7 @@ module Manage
     end
 
     def ensure_global_manager_for_questionnaire
+      return if role_opens_this_page?
       return if Current.user.manager?
 
       redirect_to manage_contacts_questionnaires_path, alert: "You do not have permission to manage questionnaires."

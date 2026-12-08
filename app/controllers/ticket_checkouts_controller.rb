@@ -303,8 +303,9 @@ class TicketCheckoutsController < ApplicationController
   end
   helper_method :superadmin_viewer?
 
-  # A closed box office can be tried by the organization's own managers.
+  # A closed box office can be tried by the organization's own managers,
+  # and by anyone whose role gives them Ticketing.
   def preview_viewer?(organization)
-    authenticated? && (Current.user&.superadmin? || organization&.manageable_by?(Current.user))
+    authenticated? && organization.present? && OrganizationAccess.allows?(Current.user, organization, :ticketing)
   end
 end

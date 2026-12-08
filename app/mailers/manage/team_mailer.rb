@@ -15,7 +15,8 @@ module Manage
         organization_name: team_invitation.organization.name,
         inviter_name: team_invitation.invited_by&.name.presence || "A team member",
         accept_url: accept_url,
-        custom_message: message
+        custom_message: message,
+        role_names: team_invitation.access_summary
       })
 
       @subject = subject.presence || rendered[:subject]

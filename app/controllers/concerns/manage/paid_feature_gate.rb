@@ -367,6 +367,11 @@ module Manage
       end
       return if level == "manage"
       return if level == "view" && (request.get? || request.head?)
+      # A role is for the organization and a production's team is for one
+      # production: where the role stops short, someone on this production's
+      # own team keeps what that team gives them (the page's own checks go
+      # on to decide, as they do for a team member with no role).
+      return if production_team_reaches_here?(mod)
 
       notice = if level == "none"
         "That part of CocoScout isn't open to you. One of your organization's managers can give you access."
@@ -377,6 +382,20 @@ module Manage
         format.json { render json: { error: "forbidden", module: mod, level: level }, status: :forbidden }
         format.any { redirect_to(level == "none" ? manage_path : (request.referer.presence || manage_path), notice: notice) }
       end
+    end
+
+    # True on a production's own page in a free section when this person is
+    # on that production's team: a manager for anything, a viewer to look.
+    def production_team_reaches_here?(mod)
+      return false unless OrganizationAccess::FREE_MODULES.include?(mod)
+
+      production_id = controller_path == "manage/productions" ? params[:id] : params[:production_id]
+      return false unless production_id.to_s.match?(/\A\d+\z/)
+
+      team_role = Current.user.production_permissions
+                         .joins(:production).where(productions: { organization_id: Current.organization.id })
+                         .find_by(production_id: production_id)&.role
+      team_role == "manager" || (team_role == "viewer" && (request.get? || request.head?))
     end
 
     # Canonical billing location: the org's "Billing & Plan" tab (index 4).

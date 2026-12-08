@@ -47,14 +47,6 @@ module Manage
           person.organizations << Current.organization
         end
 
-        # Create or upgrade organization role to viewer
-        existing_role = OrganizationRole.find_by(user: user, organization: Current.organization)
-        if existing_role
-          existing_role.update!(company_role: "viewer") unless existing_role.company_role.in?(%w[manager viewer])
-        else
-          OrganizationRole.create!(user: user, organization: Current.organization, person: person, company_role: "viewer")
-        end
-
         # Send a notification email (create a pre-accepted invitation so the mailer works)
         invitation_subject = params[:team_invitation][:invitation_subject]
         invitation_message = params[:team_invitation][:invitation_message]
@@ -63,8 +55,15 @@ module Manage
           organization: Current.organization,
           person: person,
           invited_by: Current.user.person,
-          accepted_at: Time.current
+          accepted_at: Time.current,
+          **invited_access
         )
+
+        # On the team with what the invitation says: a manager, or the
+        # roles ticked for them (never less than they already had).
+        organization_role = OrganizationRole.find_by(user: user, organization: Current.organization) ||
+                            OrganizationRole.create!(user: user, organization: Current.organization, person: person, company_role: "viewer")
+        team_invitation.apply_access_to!(organization_role)
         Manage::TeamMailer.invite(team_invitation, invitation_subject, invitation_message).deliver_later
 
         expire_team_cache
@@ -73,7 +72,7 @@ module Manage
       end
 
       # No CocoScout account — send a pending invitation email
-      @team_invitation = TeamInvitation.new(team_invitation_params)
+      @team_invitation = TeamInvitation.new(team_invitation_params.merge(invited_access))
       @team_invitation.organization = Current.organization
       @team_invitation.person_id = person&.id
       @team_invitation.invited_by = Current.user.person
@@ -170,20 +169,21 @@ module Manage
       end
     end
 
-    # Access by module (OrganizationAccess): a template, or Custom with a
-    # grid of grants[module] = none|view|manage. Managers carry no grid.
+    # Access by section (OrganizationAccess): a manager, or the roles
+    # ticked for them, with grants[section] = none|view|manage only when the
+    # grid was changed by hand from what those roles give.
     def update_access
       user = Current.organization.users.find(params[:id])
       organization_role = OrganizationRole.find_by(user: user, organization: Current.organization)
-      template = params[:template].to_s
-      if organization_role.nil? || user == Current.user || user.id == Current.organization.owner_id ||
-         !OrganizationAccess::TEMPLATES.key?(template)
+      if organization_role.nil? || user == Current.user || user.id == Current.organization.owner_id
         return render json: { success: false }, status: :unprocessable_content
       end
 
-      organization_role.apply_access!(template: template, grants: params[:grants]&.to_unsafe_h)
+      organization_role.apply_access!(manager: ActiveModel::Type::Boolean.new.cast(params[:manager]) || false,
+                                      roles: Array(params[:roles]),
+                                      grants: params[:grants].respond_to?(:to_unsafe_h) ? params[:grants].to_unsafe_h : nil)
       expire_team_cache
-      render json: { success: true, label: organization_role.access_label, template: organization_role.access_template || "manager" }
+      render json: { success: true, label: organization_role.access_label, labels: organization_role.access_labels }
     end
 
     private
@@ -212,6 +212,16 @@ module Manage
 
     def team_invitation_params
       params.require(:team_invitation).permit(:email, :person_id)
+    end
+
+    # What the invitation sheet's "What will they do?" says: Manager, or the
+    # roles ticked (manage/team/_role_choices).
+    def invited_access
+      access = params[:access]
+      return {} unless access.respond_to?(:[])
+      return { invitation_role: "manager", access_roles: [] } if access[:manager] == "1"
+
+      { access_roles: OrganizationAccess.normalize_roles(access[:roles]) }
     end
   end
 end

@@ -5,7 +5,7 @@
         through the contract, and that's where they're added or dropped. The
         team below is for the organization's own people, usually nobody. %>
     <% live_contracts = @production.contracts.where.not(status: %w[draft cancelled]).includes(:contractor, contract_people: :person).order(:id).to_a %>
-    <% can_manage_contracts = Current.user&.superadmin? || Current.organization.manageable_by?(Current.user) %>
+    <% can_manage_contracts = module_change?(:contracts) %>
     <% live_contracts.each do |contract| %>
       <% people = ([ contract.contractor&.person ] + contract.contract_people.map(&:person)).compact.uniq %>
       <div class="mb-3 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 text-sm" data-contract-people-panel>

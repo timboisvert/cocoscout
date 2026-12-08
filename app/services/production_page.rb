@@ -43,7 +43,9 @@ class ProductionPage
   end
 
   def pro_manager? = org_manager? && organization.on_paid_plan?
-  def manager? = org_manager? || user.manager_for_production?(production)
+  # A role with Home and productions to manage (OrganizationAccess) runs a
+  # production's page as its own team's managers do.
+  def manager? = org_manager? || user.manager_for_production?(production) || OrganizationAccess.allows?(user, organization, :productions, :manage)
 
   def course? = production.type_course?
   def contract_production? = production.type_third_party?

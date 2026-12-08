@@ -23,6 +23,37 @@ class TeamInvitation < ApplicationRecord
   # accepting one never makes anyone part of the team).
   scope :pending_for_team, -> { where(accepted_at: nil, production_id: nil, contract_id: nil) }
 
+  # An invitation onto the organization's own team says what the person
+  # will do there: a manager (invitation_role "manager"), or the roles ticked
+  # for them (access_roles, OrganizationAccess). Neither is a plain viewer.
+  def manager_invite?
+    !production_invite? && !contract_invite? && invitation_role == "manager"
+  end
+
+  def access_roles=(roles)
+    super(OrganizationAccess.normalize_roles(roles))
+  end
+
+  # "Manager", or "Box office and Marketing"; nil for a plain viewer.
+  def access_summary
+    return "Manager" if manager_invite?
+
+    OrganizationAccess.role_labels(access_roles).to_sentence.presence
+  end
+
+  # Gives the person what the invitation says, on their role in the
+  # organization. Never takes anything away: a manager stays a manager, and
+  # roles they already hold are kept.
+  def apply_access_to!(organization_role)
+    return if organization_role.company_role == "manager"
+    return organization_role.apply_access!(manager: true) if manager_invite?
+
+    roles = organization_role.access_roles | access_roles
+    return organization_role.update!(company_role: "viewer") if roles.empty? || (roles - organization_role.access_roles).empty?
+
+    organization_role.apply_access!(roles: roles, grants: merged_grants(organization_role, roles))
+  end
+
   def generate_token
     self.token ||= SecureRandom.hex(20)
   end
@@ -36,6 +67,15 @@ class TeamInvitation < ApplicationRecord
   end
 
   private
+
+  # Someone whose grid was changed by hand keeps every line at least where
+  # it was; otherwise the grid is simply what the roles give.
+  def merged_grants(organization_role, roles)
+    return nil unless organization_role.access_fine_tuned?
+
+    rank = OrganizationAccess::LEVEL_RANK
+    OrganizationAccess.grants_for_roles(roles).merge(organization_role.module_grants) { |_key, a, b| rank[a] >= rank[b] ? a : b }
+  end
 
   def production_belongs_to_organization
     return unless production_id.present? && organization_id.present?

@@ -272,8 +272,8 @@ class TicketsController < ApplicationController
   end
 
   # Who may see a closed box office or a draft page: the organization's own
-  # managers, and superadmins.
+  # managers, anyone whose role gives them Ticketing, and superadmins.
   def preview_viewer?(organization)
-    authenticated? && (Current.user&.superadmin? || organization&.manageable_by?(Current.user))
+    authenticated? && organization.present? && OrganizationAccess.allows?(Current.user, organization, :ticketing)
   end
 end

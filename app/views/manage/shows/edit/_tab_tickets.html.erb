@@ -17,7 +17,7 @@
               end
   mode = @show.tickets_mode.presence || "elsewhere"
 %>
-<% if !(Current.user&.superadmin? || organization.manageable_by?(Current.user)) %>
+<% if !OrganizationAccess.allows?(Current.user, organization, :ticketing, :manage) %>
   <%# Ticketing is the organization's managers'; a producer sees the answer, not the switch. %>
   <%= render layout: "manage/shows/edit/card", locals: { title: "Tickets", intro: "Where people get tickets for this date." } do %>
     <p class="text-sm text-gray-900"><%= own ? (@show.tickets_mode == "none" ? "No tickets for this date" : "Sold on #{TicketLink.recognize(@show.tickets_url)&.dig(:name) || 'another site'}") : inherited %></p>

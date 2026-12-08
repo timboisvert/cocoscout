@@ -1696,9 +1696,9 @@ module Manage
       # (Tim, 2026-12-06). Its notes and casting are the contractor's.
       permitted = permitted.except(:event_type, :secondary_name, :tagline, :description) if @show&.follows_contract?
 
-      # The Tickets tab is Ticketing (Pro), the organization's managers': a
+      # The Tickets tab is Ticketing (Pro), for whoever runs it: a
       # producer's save leaves where this date's tickets are alone.
-      unless Current.user&.superadmin? || Current.organization.manageable_by?(Current.user)
+      unless OrganizationAccess.allows?(Current.user, Current.organization, :ticketing, :manage)
         permitted = permitted.except(:tickets_override, :tickets_mode, :tickets_url)
       end
 

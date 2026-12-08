@@ -1,7 +1,7 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
   <%= render "shared/section_heading", title: "People" do %>
     <% if @is_owner || @role == "manager" %>
-      <%= render "shared/button", text: "Invite Organization Team Member", variant: "secondary", size: "small", type: :button, data: { action: "click->org-team-modals#openInviteModal" } %>
+      <%= render "shared/button", text: "Invite someone", variant: "secondary", size: "small", type: :button, data: { action: "click->org-team-modals#openInviteModal" } %>
     <% end %>
   <% end %>
 <div class="px-6 py-5 space-y-1">
@@ -67,10 +67,13 @@
       </div>
       <%# Right Section: Role %>
       <div class="w-1/2 border-l border-gray-200 pl-4 flex items-center justify-between">
-        <div>
-          <div class="text-[10px] text-gray-400 uppercase tracking-wide">Access</div>
-          <div class="text-sm font-medium text-pink-500">
-            <% if member.id == @organization.owner_id %>Owner<% else %><%= organization_role.access_label %><% end %>
+        <div class="min-w-0">
+          <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Access</div>
+          <%# One chip per role (OrganizationAccess): who does what, at a glance. %>
+          <div class="flex flex-wrap gap-1" data-access-labels>
+            <% (member.id == @organization.owner_id ? [ "Owner" ] : organization_role.access_labels).each do |label| %>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-pink-50 text-pink-700 border border-pink-200"><%= label %></span>
+            <% end %>
           </div>
         </div>
         <% if (@is_owner || @role == "manager") && member != Current.user && member.id != @organization.owner_id %>
@@ -112,7 +115,7 @@
           <div>
             <div class="text-[10px] text-gray-400 uppercase tracking-wide">Status</div>
             <div class="text-sm font-medium text-yellow-600">Pending</div>
-            <div class="text-xs text-gray-500">Awaiting response</div>
+            <div class="text-xs text-gray-500"><%= invite.access_summary ? "Invited as #{invite.access_summary}" : "Awaiting response" %></div>
           </div>
           <div class="pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
             <% revoke_invite_cid = "confirm-revoke-invite-#{invite.id}" %>
@@ -135,13 +138,16 @@
 
 <% if @is_owner || @role == "manager" %>
 
-  <!-- Invite Organization Team Member Modal -->
+  <!-- The invitation sheet -->
   <div data-org-team-modals-target="inviteModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full" data-action="click->org-team-modals#stopPropagation">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-xl font-semibold text-gray-900 coustard-regular">Invite an Organization Team Member</h2>
+    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col" data-action="click->org-team-modals#stopPropagation">
+      <div class="px-6 py-4 bg-gradient-to-r from-pink-500 to-pink-600 rounded-t-lg flex items-center justify-between flex-shrink-0">
+        <h2 class="text-xl font-semibold text-white coustard-regular">Invite someone to <%= @organization.name %></h2>
+        <button type="button" class="text-white/80 hover:text-white" aria-label="Close" data-action="click->org-team-modals#closeInviteModal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="p-6" data-controller="team-invite-search" data-team-invite-search-url-value="<%= search_manage_team_index_path %>">
+      <div class="p-6 overflow-y-auto" data-controller="team-invite-search" data-team-invite-search-url-value="<%= search_manage_team_index_path %>">
         <%= form_with(model: @team_invitation, url: invite_manage_team_index_path, method: :post, data: { turbo: false }) do |f| %>
           <input type="hidden" name="team_invitation[person_id]" value="" data-team-invite-search-target="personIdField">
 
@@ -176,8 +182,13 @@
             </div>
           </div>
 
-          <%# Step 2: Email & Message (shown after selection) %>
+          <%# Step 2: what they'll do, then the email (shown after selection) %>
           <div data-team-invite-search-target="formSection" class="hidden space-y-4">
+            <div data-controller="team-access">
+              <p class="block text-sm font-medium text-gray-700 mb-2">What will they do at <%= @organization.name %>?</p>
+              <%= render "manage/team/role_choices" %>
+            </div>
+
             <div data-team-invite-search-target="emailRow">
               <%= f.label :email, "Email Address", class: "block text-sm font-medium text-gray-700 mb-2" %>
               <%= f.email_field :email, placeholder: "email@example.com", autocapitalize: "none", class: "block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { team_invite_search_target: "emailField" } %>

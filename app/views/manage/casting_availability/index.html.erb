@@ -16,7 +16,7 @@
     ],
     text: "Availability",
     links: [
-      *([ { text: "Request Availability", path: manage_new_contacts_questionnaire_path, icon: "clipboard" } ] if Current.user&.manager?),
+      *([ { text: "Request Availability", path: manage_new_contacts_questionnaire_path, icon: "clipboard" } ] if module_change?(:contacts)),
       { text: "Questionnaires", path: manage_contacts_questionnaires_path, icon: "clipboard-list" }
     ]
   } %>

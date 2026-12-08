@@ -6,7 +6,9 @@ module Manage
     # bonus / reimbursement / tips) per staff member; submitting builds a
     # PayoutBatch and pays everyone with a connected bank through Stripe Connect.
     class PayController < Manage::ManageController
-      before_action :ensure_org_owner_or_manager
+      # Paying people stays the owner's and managers': a Staffing role is
+      # hours and schedules (OrganizationAccess).
+      before_action :ensure_owner_or_manager_only
 
       def new
         all_members = payable_staff
