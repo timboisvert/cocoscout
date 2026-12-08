@@ -8,7 +8,7 @@
 <%# For an organization that uses Money (by use, not by plan: OpenSections;
     one that hasn't started it finds the way in on Money's own page), and
     the organization's managers' (a producer on the team doesn't see the money). %>
-<% if OpenSections.started?(production.organization, :money) && (Current.user&.superadmin? || production.organization.manageable_by?(Current.user)) %>
+<% if OpenSections.started?(production.organization, :money) && OrganizationAccess.allows?(Current.user, production.organization, :settle_up) %>
   <%
     fin = show.show_financials
 

@@ -142,7 +142,8 @@ module Manage
                            notice: "#{unshared.name} sells the tickets for these dates, and isn't sharing its ticket sales for this contract right now.")
       end
 
-      if Current.user.superadmin? || Current.organization.manageable_by?(Current.user)
+      if Current.user.superadmin? || Current.organization.manageable_by?(Current.user) ||
+         OrganizationAccess.role_gives?(Current.user, Current.organization, :ticketing)
         return redirect_to(manage_production_ticketing_path(@production))
       end
 

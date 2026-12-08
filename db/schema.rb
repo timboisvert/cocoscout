@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2475,6 +2475,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
     t.bigint "person_id"
     t.jsonb "module_grants", default: {}, null: false
     t.string "access_template"
+    t.jsonb "access_roles", default: [], null: false
     t.index ["organization_id"], name: "index_organization_roles_on_organization_id"
     t.index ["user_id", "organization_id"], name: "index_organization_roles_on_user_id_and_organization_id", unique: true
     t.index ["user_id"], name: "index_organization_roles_on_user_id"
@@ -4636,6 +4637,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
     t.bigint "person_id"
     t.bigint "contract_id"
     t.bigint "invited_by_person_id"
+    t.jsonb "access_roles", default: [], null: false
     t.index ["contract_id"], name: "index_team_invitations_on_contract_id"
     t.index ["invited_by_person_id"], name: "index_team_invitations_on_invited_by_person_id"
     t.index ["organization_id"], name: "index_team_invitations_on_organization_id"

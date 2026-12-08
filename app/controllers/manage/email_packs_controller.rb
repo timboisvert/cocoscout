@@ -7,7 +7,9 @@ module Manage
   # on the next monthly bill. On the Producer plan it is paid by card: the
   # first time the window takes the card (intent, then done when the payment
   # is in), and after that the kept card is charged in one press (create).
-  # For owners and managers, like the rest of the section.
+  # For owners and managers, and whoever's role gives them Newsletters to
+  # manage (Tim, 2026-12-08: a marketing person can "send newsletters and do
+  # everything related to that"), like the rest of the section.
   class EmailPacksController < ManageController
     before_action :ensure_org_owner_or_manager
 

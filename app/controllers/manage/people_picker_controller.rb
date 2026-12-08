@@ -36,7 +36,7 @@ module Manage
   #   invited        ids already invited: "Already invited", not pickable
   class PeoplePickerController < Manage::ManageController
     before_action :set_production_scope
-    before_action :ensure_user_is_manager
+    before_action :ensure_can_pick_people
 
     SCOPES = %w[people users members staff auditionees].freeze
     HEADSHOTS = { profile_headshots: { image_attachment: :blob } }.freeze
@@ -121,6 +121,15 @@ module Manage
     end
 
     private
+
+    # The search belongs to no section: every section's "pick a person"
+    # sheet asks it. So it's for managers, a production's own managers, and
+    # anyone whose role gives them something to manage.
+    def ensure_can_pick_people
+      return if OrganizationAccess.role_manages_anything?(Current.user, Current.organization)
+
+      ensure_user_is_manager
+    end
 
 # Staffing's shift assign and a shift vacancy's invite list (V1.1 plan §5):
 # ShiftCandidates lists everyone qualified for the shift's role, free for

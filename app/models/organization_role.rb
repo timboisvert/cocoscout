@@ -18,25 +18,51 @@ class OrganizationRole < ApplicationRecord
     Rails.logger.error("[OrganizationRole] #{id} offer to connect: #{e.class}: #{e.message}")
   end
   validates :user_id, uniqueness: { scope: :organization_id }
-  validates :access_template, inclusion: { in: OrganizationAccess::TEMPLATES.keys }, allow_nil: true
 
-  # Access by module (OrganizationAccess): a manager has everything and
-  # carries no grants; a viewer carries the grid a template filled in.
-  def apply_access!(template:, grants: nil)
-    if template == "manager"
-      update!(company_role: "manager", access_template: nil, module_grants: {})
-    else
-      grid = template == "custom" ? OrganizationAccess.normalize(grants) : OrganizationAccess.grants_for_template(template)
-      update!(company_role: "viewer", access_template: OrganizationAccess.template_for(grid), module_grants: grid)
+  # The one role a person could hold before they could hold several
+  # (access_roles); left in the table for a later migration to drop.
+  self.ignored_columns += %w[access_template]
+
+  # Access by section (OrganizationAccess): a manager has everything and
+  # carries no roles and no grid. Anyone else holds the roles ticked for
+  # them, and the grid those roles give, or the grid as it was changed by
+  # hand (grants). No roles and no grid is a plain viewer: the free
+  # sections to read.
+  def apply_access!(manager: false, roles: [], grants: nil)
+    return update!(company_role: "manager", access_roles: [], module_grants: {}) if manager
+
+    roles = OrganizationAccess.normalize_roles(roles)
+    grid = if grants.present? then OrganizationAccess.normalize(grants)
+    elsif roles.any? then OrganizationAccess.grants_for_roles(roles)
+    else {}
     end
+    # No roles, and the grid is only what a plain viewer reads anyway.
+    grid = {} if roles.empty? && OrganizationAccess.full_grid(grid) == OrganizationAccess.viewer_grid
+    update!(company_role: "viewer", access_roles: roles, module_grants: grid)
   end
 
-  # What to call this person's access on the People page.
-  def access_label
-    return "Manager" if company_role == "manager"
-    return "Viewer" if module_grants.blank?
+  # True when their grid was changed by hand from what their roles give.
+  def access_fine_tuned?
+    return false if company_role == "manager" || module_grants.blank?
+    # A grid with no role behind it was made by hand.
+    return true if access_roles.blank?
 
-    OrganizationAccess::TEMPLATES.dig(access_template || OrganizationAccess.template_for(module_grants), :label) || "Custom"
+    given = OrganizationAccess.grants_for_roles(access_roles)
+    OrganizationAccess::MODULE_KEYS.any? { |key| (module_grants[key] || "none") != given[key] }
+  end
+
+  # What to call this person's access on the People page, one name each:
+  # "Manager", or their roles, with "Custom" when the grid was changed by
+  # hand.
+  def access_labels
+    return [ "Manager" ] if company_role == "manager"
+    return [ "Viewer" ] if module_grants.blank?
+
+    OrganizationAccess.role_labels(access_roles) + (access_fine_tuned? ? [ "Custom" ] : [])
+  end
+
+  def access_label
+    access_labels.to_sentence
   end
 
   # Returns the person to display for this role

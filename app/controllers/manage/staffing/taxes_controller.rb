@@ -12,7 +12,9 @@ module Manage
     # in Money → Taxes (Manage::Tax1099sController), for everyone the
     # organization pays, since a person's staff pay and show pay go on one form.
     class TaxesController < Manage::ManageController
-      before_action :ensure_org_owner_or_manager
+      # W-9s stay the owner's and managers': a Staffing role is hours and
+      # schedules (OrganizationAccess).
+      before_action :ensure_owner_or_manager_only
       before_action :set_staff_member, only: %i[request_w9 w9 upload_w9]
 
       def index

@@ -96,7 +96,7 @@ class TicketSalesAccess
   def self.comp_allowance(user, listing)
     return nil unless user && listing && open_for?(listing)
     return nil if listing.show.date_and_time <= Time.current
-    return nil if listing.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, listing.organization)
     return nil unless listing.effective_comps_enabled
 
     side = if on_contract_for?(user, listing) || LinkedTicketSales.manages_for?(user, listing) then :contract
@@ -134,7 +134,7 @@ class TicketSalesAccess
   # left to issue can still change the comps it has (TicketComps).
   def self.comp_side(user, listing)
     return nil unless user && listing && open_for?(listing)
-    return nil if listing.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, listing.organization)
     return :contract if on_contract_for?(user, listing) || LinkedTicketSales.manages_for?(user, listing)
 
     :team if team_role(user, listing.production) == "manager" && team_level(user, listing.production) == :full
@@ -281,8 +281,16 @@ class TicketSalesAccess
     role == "member" ? nil : role
   end
 
+  # The organization's managers, and anyone whose role on its team gives
+  # them Ticketing (OrganizationAccess): they work from Ticketing itself,
+  # not from a team's view of its sales.
+  def self.works_from_ticketing?(user, organization)
+    organization.manageable_by?(user) || OrganizationAccess.role_gives?(user, organization, :ticketing)
+  end
+  private_class_method :works_from_ticketing?
+
   def self.team_level(user, production)
-    return nil if production.organization.manageable_by?(user)
+    return nil if works_from_ticketing?(user, production.organization)
 
     role = team_role(user, production)
     role && production.organization.ticketing_profile&.team_level(role)

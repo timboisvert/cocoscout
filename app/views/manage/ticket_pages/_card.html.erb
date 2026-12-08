@@ -9,7 +9,7 @@
   profile = ContractTicketPage.profile!(organization)
   page_url = short_link_url(code: ShortLink.canonical_for!(profile).code) # the short link is the one shared
   sold = ContractTicketPage.tickets_sold_from(organization, since: 30.days.ago)
-  can_edit = Current.user.superadmin? || organization.manageable_by?(Current.user)
+  can_edit = OrganizationAccess.allows?(Current.user, organization, :ticketing, :manage)
   shows = ContractTicketPage.tickets?(organization)
   courses = ContractTicketPage.courses?(organization)
   holds = if courses && shows then "every date and course"

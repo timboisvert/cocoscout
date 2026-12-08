@@ -300,6 +300,30 @@ the same standard. When enforcing this app-wide, audit ALL modal-defining views
 (grep `fixed inset-0`, `<dialog`, `data-controller=".*modal"`) — a
 `turbo_confirm`-only sweep misses every already-in-page modal.
 
+## Team roles: who can open what
+
+A person on an organization's team is the owner, a manager (everything), or
+holds one or more roles (Box office, Marketing, Bookkeeper, ...) set in
+Organization settings → People. `OrganizationAccess` is the one rule: each
+role gives each section none, view, or manage, and several roles give the
+most any of them gives.
+
+- **Every controller under `app/controllers/manage/` is named in
+  `OrganizationAccess::MODULE_BY_CONTROLLER` (its section) or in
+  `UNSECTIONED` (with the reason).** `spec/models/organization_access_spec.rb`
+  fails on a new controller that is in neither.
+- `ensure_user_is_manager`, `ensure_user_is_global_manager`, and
+  `ensure_org_owner_or_manager` all let a role in on a page of a section it
+  gives. For what must stay the owner's and managers' whatever role someone
+  holds (people, billing, archiving a production, paying staff), use
+  `ensure_owner_or_manager_only`.
+- In views, `current_user_can_manage?` follows the role on the current
+  page. For another section's button, ask `module_change?(:ticketing)` or
+  `module_access?(:mailing_lists)`. Never a bare
+  `organization.manageable_by?(Current.user)` for something a role should
+  reach.
+- Never build a second permission system; add a section or a role there.
+
 ## Routes
 
 ### Money Routes

@@ -44,6 +44,9 @@ module ApplicationHelper
 
   def current_user_can_manage?(production = nil)
     return false unless Current.user
+    # On a page of a section their role gives them to manage
+    # (OrganizationAccess), whoever's production it is.
+    return true if role_manages_this_section?
 
     production ||= controller.instance_variable_get(:@production) if controller.respond_to?(:instance_variable_get)
     production ||= Current.production

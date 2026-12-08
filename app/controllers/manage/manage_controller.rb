@@ -316,8 +316,8 @@ module Manage
         end
       end
 
-      # Owners and managers decide these, on the date's page in Ticketing.
-      if organization.manageable_by?(Current.user) || Current.user.superadmin?
+      # Whoever runs Ticketing decides these, on the date's page there.
+      if OrganizationAccess.allows?(Current.user, organization, :ticketing, :manage)
         comps = CompRequest.waiting.where(organization_id: organization.id).includes(ticket_listing: :show).order(:created_at).to_a
         if comps.any?
           first = comps.first
@@ -357,7 +357,30 @@ module Manage
       ].reject { |i| present.include?(i[:key]) }.map { |i| i.merge(example: true) }
     end
 
+    # The three manager checks below also follow a role (OrganizationAccess):
+    # on a page of a section, someone whose access is a role's grid gets in
+    # when the grid gives them that section. require_module_access! has
+    # already refused what the grid doesn't allow (a change with only view,
+    # anything with none), so a role that reaches here may go on. What must
+    # stay the owner's and managers' whatever role someone holds uses
+    # ensure_owner_or_manager_only.
+    #
+    # A role with only view passes on a page that reads, in a Pro section:
+    # there the manager check stands in front of everything, reading
+    # included. A free section's controllers already leave their reading
+    # pages out of the check, so what reaches it there is a change, or the
+    # form for one, and takes manage.
+    def role_opens_this_page?
+      level = OrganizationAccess.role_level_for_controller(Current.user, Current.organization, controller_path)
+      return true if level == "manage"
+
+      level == "view" && (request.get? || request.head?) &&
+        !OrganizationAccess::FREE_MODULES.include?(OrganizationAccess.module_for_controller(controller_path))
+    end
+
     def ensure_user_is_manager
+      return if role_opens_this_page?
+
       # Check if we're in a production-specific context
       production = instance_variable_get(:@production) || Current.production
 
@@ -373,6 +396,7 @@ module Manage
     end
 
     def ensure_user_is_global_manager
+      return if role_opens_this_page?
       # Only check global manager role, not production-specific permissions
       # Used for production-company level resources (people, team, locations)
       return if Current.user&.manager?
@@ -389,6 +413,15 @@ module Manage
 
     # Gate for org owner/manager-only areas (e.g. Staffing). Superadmins always pass.
     def ensure_org_owner_or_manager
+      return if role_opens_this_page?
+
+      ensure_owner_or_manager_only
+    end
+
+    # The owner and managers, whatever role anyone else holds: people and
+    # invitations, billing, the organization's own settings, archiving or
+    # deleting a production, and the like.
+    def ensure_owner_or_manager_only
       return if Current.user&.superadmin?
       return if Current.organization&.manageable_by?(Current.user)
 

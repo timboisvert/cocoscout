@@ -106,13 +106,16 @@ module Manage
       else
         # An organization invite makes a viewer; a production invite makes a
         # member, whose access is the production permission below.
-        OrganizationRole.create!(
+        existing_role = OrganizationRole.create!(
           user: user,
           organization: @team_invitation.organization,
           company_role: @team_invitation.production_invite? ? "member" : "viewer",
           person_id: person&.id
         )
       end
+      # An invitation to the organization's own team carries what they'll do
+      # there: a manager, or their roles (TeamInvitation#apply_access_to!).
+      @team_invitation.apply_access_to!(existing_role) unless @team_invitation.production_invite?
 
       # If this is a production-specific invitation, create the production permission
       if @team_invitation.production_invite?
