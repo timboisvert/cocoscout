@@ -67,6 +67,7 @@ module Manage
 
     def edit
       @setup = @production.production_ticketing || new_setup
+      load_ticket_sets if @section == "tickets"
     end
 
     def update
@@ -191,8 +192,22 @@ module Manage
     end
 
     # Ticket types, in the order they're listed; every inheriting date follows.
+    # Rows filled in from a ticket set (TicketSet) come with the set's id,
+    # which the production remembers, and with bundles that name a type not
+    # saved yet ("new:General"): the plain types are saved first, then those.
     def update_tickets
-      @setup.update!(ticket_tiers_attributes: tier_rows)
+      rows = tier_rows
+      later = rows.select { |_, row| row["bundle_of_tier_id"].to_s.start_with?("new:") }
+      set = Current.organization.ticket_sets.find_by(id: params.dig(:production_ticketing, :ticket_set_id).presence)
+      ProductionTicketing.transaction do
+        @setup.update!(ticket_tiers_attributes: rows.except(*later.keys))
+        if later.any?
+          by_name = @setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.index_by(&:name)
+          later.each_value { |row| row["bundle_of_tier_id"] = by_name[row["bundle_of_tier_id"].delete_prefix("new:")]&.id }
+          @setup.update!(ticket_tiers_attributes: later)
+        end
+        @setup.update!(ticket_set: set) if set
+      end
       sync = ProductionTicketingSync.sync_all!(@setup)
       result = ProductionTicketingDates.sync!(@setup)
       flash[:alert] = "#{helpers.pluralize(sync.skipped.size, 'date')} kept more seats than you set, because they've already sold more." if sync.skipped.any?
@@ -426,6 +441,20 @@ module Manage
         { name: tier["name"], price_cents: (tier["price"].to_f * 100).round, quantity: tier["quantity"].presence&.to_i }
       end
       tiers.presence || [ { name: "General admission", price_cents: 0, quantity: nil } ]
+    end
+
+    # The Tickets tab and ticket sets (TicketSet): the organization's sets,
+    # the room's first; the set whose rows fill the form (from_set, nothing
+    # saved yet); and whether the tab opens as a choice of sets: the first
+    # time, while there are no ticket types, or when asked to (choose), which
+    # is only offered until a ticket is held.
+    def load_ticket_sets
+      @set_room = TicketSet.room_for(@production)
+      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room)
+      @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
+      @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
+      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }
+      @choosing_set = @ticket_sets.any? && @from_set.nil? && @sets_replaceable && (params[:choose] == "1" || (!saved && params[:enter] != "1"))
     end
 
     def sellable_productions

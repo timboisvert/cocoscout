@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3167,10 +3167,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
     t.boolean "waitlist", default: false, null: false
     t.string "seating_mode"
     t.bigint "seat_chart_id"
+    t.bigint "ticket_set_id"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
     t.index ["seat_chart_id"], name: "index_production_ticketings_on_seat_chart_id"
+    t.index ["ticket_set_id"], name: "index_production_ticketings_on_ticket_set_id"
   end
 
   create_table "productions", force: :cascade do |t|
@@ -5448,6 +5450,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
     t.index ["ticket_subscription_id"], name: "index_ticket_seat_holds_on_ticket_subscription_id"
   end
 
+  create_table "ticket_set_types", force: :cascade do |t|
+    t.bigint "ticket_set_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.integer "price_cents"
+    t.integer "quantity"
+    t.integer "position", default: 0, null: false
+    t.integer "admits", default: 1, null: false
+    t.bigint "bundle_of_tier_id"
+    t.string "sells_at", default: "everywhere", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["bundle_of_tier_id"], name: "index_ticket_set_types_on_bundle_of_tier_id"
+    t.index ["ticket_set_id"], name: "index_ticket_set_types_on_ticket_set_id"
+  end
+
+  create_table "ticket_sets", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "location_space_id"
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, lower((name)::text)", name: "index_ticket_sets_one_name_per_organization", unique: true
+    t.index ["location_space_id"], name: "index_ticket_sets_on_location_space_id"
+    t.index ["organization_id"], name: "index_ticket_sets_on_organization_id"
+  end
+
   create_table "ticket_sources", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
@@ -6283,6 +6312,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
   add_foreign_key "production_ticketings", "organizations"
   add_foreign_key "production_ticketings", "productions"
   add_foreign_key "production_ticketings", "seat_charts"
+  add_foreign_key "production_ticketings", "ticket_sets", on_delete: :nullify
   add_foreign_key "productions", "agreement_templates"
   add_foreign_key "productions", "organizations"
   add_foreign_key "question_options", "questions"
@@ -6548,6 +6578,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
   add_foreign_key "ticket_seat_holds", "ticket_listings"
   add_foreign_key "ticket_seat_holds", "ticket_subscriptions"
   add_foreign_key "ticket_seat_holds", "users", column: "created_by_id"
+  add_foreign_key "ticket_set_types", "ticket_set_types", column: "bundle_of_tier_id", on_delete: :cascade
+  add_foreign_key "ticket_set_types", "ticket_sets", on_delete: :cascade
+  add_foreign_key "ticket_sets", "location_spaces", on_delete: :nullify
+  add_foreign_key "ticket_sets", "organizations"
   add_foreign_key "ticket_sources", "organizations"
   add_foreign_key "ticket_subscriptions", "followers"
   add_foreign_key "ticket_subscriptions", "organizations"

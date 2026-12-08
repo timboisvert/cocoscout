@@ -1,0 +1,110 @@
+<%# One ticket set: its name, its room when it has one, and its ticket
+    types, in the same rows as a production's Tickets tab
+    (manage/ticketing/tier_row). Beside them the room's seats are counted as
+    the rows are typed (ticket-set-tally), and on a saved set, the
+    productions that started from it. Locals: set, started (the
+    ProductionTicketings that started from it; empty on a new set). %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  rooms = org_rooms.includes(location: :location_spaces).where(locations: { archived_at: nil }).or(org_rooms.where(id: set.location_space_id)).to_a.sort_by { |room| room.place_name.downcase }
+  rows = set.types.to_a.sort_by { |type| [ type.position, type.id.to_i ] }
+  rows = [ TicketSetType.new(position: 0) ] if rows.empty?
+  bases = set.types.select { |type| type.persisted? && !type.bundle? }.map { |type| [ type.name, type.id ] }
+  room = set.location_space
+  row_locals = { bases: bases, price_placeholder: "Per production", removal_note: "Removed from the set when you save." }
+%>
+<%= form_with model: set, scope: :ticket_set, url: (set.persisted? ? manage_ticket_set_path(set) : manage_ticket_sets_path), method: (set.persisted? ? :patch : :post),
+      data: { controller: "ticket-set-tally", ticket_set_tally_colors_value: TicketSetsHelper::TICKET_SET_COLORS.to_json } do |f| %>
+  <% if set.errors.any? %>
+    <div class="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700" role="alert"><%= set.errors.full_messages.to_sentence %>.</div>
+  <% end %>
+  <div class="flex flex-col lg:flex-row lg:items-start gap-6">
+    <div class="min-w-0 flex-1 space-y-6">
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-name">
+        <%= render "shared/section_heading", title: "Name and room", intro: "The name is only for you. Buyers never see it." %>
+        <div class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <%= f.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+            <%= f.text_field :name, class: input_class, placeholder: "A: General and VIP", required: true, maxlength: 80 %>
+          </div>
+          <div>
+            <%= f.label :location_space_id, class: "block text-sm font-medium text-gray-700 mb-1.5" do %>Room <span class="font-normal text-gray-500">(optional)</span><% end %>
+            <%= f.select :location_space_id,
+                  options_for_select([ [ "Any room", "" ] ] + rooms.map { |r| [ ticket_set_room_words(r), r.id, { data: { capacity: r.capacity.to_i, name: r.known_as } } ] }, set.location_space_id),
+                  {}, class: input_class, data: { ticket_set_tally_target: "room" } %>
+            <p class="mt-1.5 text-xs text-gray-500">A set with a room is listed first for productions in that room, and its seats are counted against the room's.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-types">
+        <%= render "shared/section_heading", title: "Ticket types and prices", intro: "Leave seats empty for no limit. Leave a price empty to enter it for each production." %>
+        <div class="px-6 py-5" data-controller="reorderable nested-form" data-reorderable-handle-value=".tier-drag-handle" data-reorderable-auto-save-value="false">
+          <div class="space-y-3">
+            <div class="space-y-3" data-reorderable-target="list" data-nested-form-target="children">
+              <%= f.fields_for :types, rows do |tf| %>
+                <%= render "manage/ticketing/tier_row", tf: tf, **row_locals %>
+              <% end %>
+            </div>
+            <template data-nested-form-target="template">
+              <%= f.fields_for :types, TicketSetType.new(position: 999), child_index: "NEW_CHILD_RECORD" do |tf| %>
+                <%= render "manage/ticketing/tier_row", tf: tf, **row_locals %>
+              <% end %>
+            </template>
+            <template data-nested-form-target="bundleTemplate">
+              <%= f.fields_for :types, TicketSetType.new(position: 999), child_index: "NEW_CHILD_RECORD" do |tf| %>
+                <%= render "manage/ticketing/tier_row", tf: tf, bundle: true, **row_locals %>
+              <% end %>
+            </template>
+            <%= render "shared/button", text: "Add a ticket type", variant: "secondary", size: "small", type: :button, icon: "plus",
+                  data: { action: "nested-form#add" } %>
+            <%= render "shared/button", text: "Add a bundle", variant: "secondary", size: "small", type: :button, icon: "plus",
+                  title: "One price for a set of tickets, like 4 for $70, or a ticket plus a swag bag", data: { action: "nested-form#addBundle" } %>
+          </div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+          <p class="min-w-0 flex-1 basis-64 text-sm text-gray-600">Saving changes the set only. Productions that started from it keep what they have.</p>
+          <div class="flex items-center gap-2">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small", path: sets_path %>
+            <%= render "shared/button", text: (set.persisted? ? "Save" : "Save the set"), variant: "primary", size: "small", type: :submit %>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="w-full lg:w-80 flex-none space-y-6">
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-seats">
+        <div class="px-4 py-3 border-b border-gray-200">
+          <h2 class="text-lg font-semibold text-gray-900" data-ticket-set-tally-target="roomName"><%= room ? room.known_as : "Seats in this set" %></h2>
+          <p class="text-sm text-gray-600" data-ticket-set-tally-target="roomSeats"><%= room ? (room.capacity.to_i.positive? ? pluralize(number_with_delimiter(room.capacity), "seat") : "") : "For any room" %></p>
+        </div>
+        <div class="p-4" data-ticket-set-tally-target="tally">
+          <%= render "manage/ticket_sets/tally", set: set %>
+        </div>
+      </div>
+
+      <% if set.persisted? %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-started">
+          <div class="px-4 py-3 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Started from this set</h2>
+            <p class="text-sm text-gray-600"><%= started.any? ? pluralize(started.size, "production") : "No productions yet" %></p>
+          </div>
+          <% if started.any? %>
+            <ul class="divide-y divide-gray-100">
+              <% started.first(8).each do |setup| %>
+                <% same = set.same_as?(setup) %>
+                <li class="px-4 py-2.5 flex items-center justify-between gap-2 text-sm">
+                  <%= link_to setup.production.name, manage_edit_production_ticketing_path(setup.production, section: "tickets"), class: "min-w-0 truncate font-medium text-gray-900 hover:underline" %>
+                  <span class="flex-none px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap <%= same ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800' %>"><%= same ? "Same as the set" : "Changed since" %></span>
+                </li>
+              <% end %>
+              <% if started.size > 8 %><li class="px-4 py-2.5 text-xs text-gray-500">and <%= started.size - 8 %> more</li><% end %>
+            </ul>
+          <% else %>
+            <p class="p-4 text-sm text-gray-500">When a production starts from this set, it is listed here.</p>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

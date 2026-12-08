@@ -1,0 +1,29 @@
+<%# A set's seats as one bar: a stretch per ticket type that has a count,
+    and (for a set with a room that holds more) a hatched stretch for the
+    seats the set leaves out. Nothing for a set with a type that has no
+    limit. Locals: set, labels (optional, default true: write "44 General"
+    in each stretch that has room for it), label_room (optional: the share
+    of the bar a letter needs, more in a narrow card), height (optional
+    class, default "h-6"). %>
+<%
+  plain = set.plain_types
+  seats = set.seat_count
+  capacity = set.location_space&.capacity.to_i
+  whole = [ seats.to_i, capacity ].max
+  labels = local_assigns.fetch(:labels, true)
+  # A stretch writes its type's name only when it is wide enough to hold it:
+  # about this share of the bar for each letter (a narrow card passes more).
+  label_room = local_assigns[:label_room] || 1.4
+%>
+<% if seats && whole.positive? %>
+  <div class="flex <%= local_assigns[:height] || 'h-6' %> rounded-lg overflow-hidden border border-gray-200 bg-gray-50" data-ticket-set-bar
+       role="img" aria-label="<%= plain.map { |type| "#{type.quantity} #{type.name}" }.to_sentence %><%= ", #{whole - seats} not in this set" if whole > seats %>">
+    <% plain.each_with_index do |type, i| %>
+      <div class="flex items-center justify-center min-w-0 px-1 text-[11px] font-semibold text-white whitespace-nowrap overflow-hidden"
+           style="width: <%= (type.quantity * 100.0 / whole).round(2) %>%; background: <%= ticket_set_color(i) %>"><%= labels && type.quantity * 100.0 / whole >= label_room * "#{type.quantity} #{type.name}".length ? "#{type.quantity} #{type.name}" : type.quantity %></div>
+    <% end %>
+    <% if whole > seats %>
+      <div class="flex-1" style="background: repeating-linear-gradient(45deg, #f3f4f6, #f3f4f6 4px, #e5e7eb 4px, #e5e7eb 8px)"></div>
+    <% end %>
+  </div>
+<% end %>

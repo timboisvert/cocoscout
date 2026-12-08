@@ -13,12 +13,12 @@ module Manage
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
     # 1.4's Rooms and seating follows them, at the end.
-    SECTIONS = %w[box_office tax comps refunds notifications door page sharing rooms].freeze
+    SECTIONS = %w[box_office tax comps refunds notifications door page sharing rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
-                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating" }.freeze
+                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office",
+    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
                        "tax" => "Money", "comps" => "Money", "refunds" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
@@ -30,6 +30,7 @@ module Manage
       load_door_access if @section == "door"
       @notifications = TicketingNotifications.new(Current.organization) if @section == "notifications"
       load_rooms if @section == "rooms"
+      load_ticket_sets if @section == "sets"
     end
 
     # Ticketing's side of one room (RoomTicketingSetting): how tickets in it
@@ -279,6 +280,17 @@ module Manage
 
     # Every room of the locations in use, by location, with its ticketing
     # settings (made as needed). An archived location's rooms aren't here.
+    # Ticket sets, grouped by their room (the ones for any room last), how
+    # many productions started from each, and the productions whose own
+    # ticket types could be saved as one.
+    def load_ticket_sets
+      sets = Current.organization.ticket_sets.includes(types: :bundle_of, location_space: { location: :location_spaces }).by_name.to_a
+      @set_groups = sets.group_by(&:location_space).sort_by { |room, _| room ? [ 0, room.place_name.downcase ] : [ 1, "" ] }
+      @set_uses = ProductionTicketing.where(ticket_set_id: sets.map(&:id)).group(:ticket_set_id).count
+      @set_sources = Current.organization.productions.active.joins(production_ticketing: :ticket_tiers)
+                            .where(ticket_tiers: { archived_at: nil }).distinct.order(:name).to_a
+    end
+
     def load_rooms
       @locations = Current.organization.locations.active.includes(:location_spaces).order(:name).to_a
       rooms = @locations.flat_map(&:location_spaces)

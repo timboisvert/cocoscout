@@ -4,13 +4,21 @@
     a ticket with a swag bag) also says how many people it admits; a plain ticket type admits one and
     never asks. Locals: tf (the fields builder), sold (optional: how many this
     type has sold, on a date), bundle (optional: a new bundle row), bases
-    (the plain ticket types a bundle can admit: [[name, id]]). %>
+    (the plain ticket types a bundle can admit: [[name, id]]).
+    A ticket set's rows (TicketSetType, and a production's rows filled in
+    from a set) pass a few more: price_placeholder and price_required (a set
+    may leave a price empty; the production then has to enter it),
+    removal_note (what the X says), and bundle_of (the base a bundle not
+    saved yet admits, as the select's value). %>
 <%
   tier = tf.object
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   sold = local_assigns[:sold].to_i
   bundle = local_assigns.fetch(:bundle, tier.bundle?)
   bases = local_assigns[:bases] || []
+  price_required = local_assigns[:price_required] && tier.price_cents.nil?
+  bundle_of = local_assigns[:bundle_of] || tier.bundle_of_tier_id
+  removal_note = local_assigns[:removal_note] || "Removed when you save. Any tickets already sold for it stay good."
 %>
 <div class="rounded-lg border border-gray-200 bg-white p-3 nested-fields" data-position="<%= tier.position %>">
   <%= tf.hidden_field :position %>
@@ -37,12 +45,12 @@
         <%= tf.text_field :name, placeholder: (bundle ? "Bundle, like 4-pack or Swag Bag Ticket" : "Ticket type, like General"), "aria-label": (bundle ? "Bundle name" : "Ticket name"), class: "#{input_class} col-span-2 sm:col-span-1" %>
         <div class="relative">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">$</span>
-          <%= tf.text_field :price, value: (tier.persisted? || tier.name.present? ? format("%.2f", tier.price_cents / 100.0) : nil), inputmode: "decimal", placeholder: "0.00", "aria-label": "Price", class: "#{input_class} pl-7" %>
+          <%= tf.text_field :price, value: (tier.price_cents && (tier.persisted? || tier.name.present?) ? format("%.2f", tier.price_cents / 100.0) : nil), inputmode: "decimal", placeholder: (local_assigns[:price_placeholder] || "0.00"), required: price_required, "aria-label": "Price", class: "#{input_class} pl-7" %>
         </div>
         <% if bundle %>
-          <%= tf.number_field :admits, min: 1, max: 20, value: (tier.bundle? ? tier.admits : nil), placeholder: "People", required: true,
+          <%= tf.number_field :admits, min: 1, max: 20, value: (tier.bundle? || local_assigns[:bundle_of] ? tier.admits : nil), placeholder: "People", required: true,
                 title: "How many people the bundle admits", "aria-label": "People the bundle admits", class: input_class %>
-          <%= tf.select :bundle_of_tier_id, options_for_select(bases, tier.bundle_of_tier_id), { prompt: (bases.any? ? "of which ticket?" : "Save a ticket type first") },
+          <%= tf.select :bundle_of_tier_id, options_for_select(bases, bundle_of), { prompt: (bases.any? ? "of which ticket?" : "Save a ticket type first") },
                 required: true, "aria-label": "Which ticket type it admits", class: "#{input_class} col-span-2 sm:col-span-1" %>
         <% else %>
           <%= tf.number_field :quantity, min: 1, placeholder: "Seats", "aria-label": "Seats", class: input_class %>
@@ -61,7 +69,7 @@
             so, with Undo (Tim, 2026-10-11: the X looked like it did nothing). %>
         <div class="hidden" data-removal-note>
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-pink-200 bg-pink-50 px-3 py-2">
-            <span class="text-sm text-pink-800">Removed when you save. Any tickets already sold for it stay good.</span>
+            <span class="text-sm text-pink-800"><%= removal_note %></span>
             <%= render "shared/button", text: "Undo", variant: "secondary", size: "xs", type: :button, data: { action: "nested-form#toggleRemove" } %>
           </div>
         </div>

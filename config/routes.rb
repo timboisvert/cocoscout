@@ -1689,6 +1689,14 @@ Rails.application.routes.draw do
     delete "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#remove_section"
     post   "ticketing/settings/seat-charts/:id/sections/:section_id/rows", to: "seat_charts#add_rows",    as: "rows_seat_chart"
     patch  "ticketing/settings/seat-charts/:id/seats",                  to: "seat_charts#update_seats",   as: "seats_seat_chart"
+    # Ticket sets (Ticketing → Settings → Ticket sets): saved ticket types a
+    # production or a contract starts from.
+    get    "ticketing/settings/ticket-sets/new",      to: "ticket_sets#new",     as: "new_ticket_set"
+    post   "ticketing/settings/ticket-sets",          to: "ticket_sets#create",  as: "ticket_sets"
+    get    "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#edit",    as: "ticket_set"
+    patch  "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#update"
+    delete "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#destroy"
+    post   "ticketing/settings/ticket-sets/:id/copy", to: "ticket_sets#copy",    as: "copy_ticket_set"
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
     # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
     patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"

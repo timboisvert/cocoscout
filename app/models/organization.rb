@@ -114,6 +114,7 @@ class Organization < ApplicationRecord
   has_many :ticketing_notification_logs, dependent: :delete_all
   has_one :ticketing_profile, dependent: :destroy
   has_many :seat_charts, dependent: :destroy
+  has_many :ticket_sets, dependent: :destroy
   has_many :ticket_membership_levels, dependent: :destroy
   has_many :ticket_memberships, dependent: :destroy
   has_many :ticket_subscriptions, dependent: :destroy

@@ -1,0 +1,58 @@
+<%# Ticket sets (Tim, 2026-12-08): the ticket types the organization sells
+    the same way again and again, each saved under a name. A card per set,
+    grouped under its room (the ones for any room last), three across so a
+    room's sets sit side by side. Under them, any production's own ticket
+    types can be saved as a set. Loaded by
+    TicketingSettingsController#load_ticket_sets: @set_groups, @set_uses,
+    @set_sources. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="sets">
+  <%= render "shared/section_heading", title: "Ticket sets",
+        intro: "The tickets you sell the same way again and again, saved under a name. A new production or contract starts from one, and you can change anything for that production." do %>
+    <%= render "shared/button", text: "New ticket set", variant: "primary", size: "small", icon: "plus", path: manage_new_ticket_set_path %>
+  <% end %>
+  <% if @set_groups.empty? %>
+    <div class="px-6 py-5">
+      <%= render "shared/empty_state", compact: true, icon: "ticket", title: "No ticket sets yet",
+            body: "Save the ticket types you use most, like 44 General and 12 VIP Front Row, and start each new production from them." %>
+    </div>
+  <% else %>
+    <div class="px-6 py-5 bg-gray-50 space-y-6">
+      <% @set_groups.each do |room, sets| %>
+        <div data-ticket-set-group="<%= room&.id || 'any' %>">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2"><%= room ? ticket_set_room_words(room) : "Any room" %></h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <% sets.each do |set| %>
+              <% uses = @set_uses[set.id].to_i %>
+              <div class="bg-white border border-gray-200 rounded-xl p-4 flex flex-col gap-3" data-ticket-set="<%= set.id %>">
+                <h4 class="text-lg text-gray-900 coustard-regular"><%= set.name %></h4>
+                <%= render "manage/ticket_sets/bar", set: set, label_room: 3 %>
+                <% if set.types.any? %>
+                  <%= render "manage/ticket_sets/lines", set: set %>
+                <% else %>
+                  <p class="text-sm text-gray-500">No ticket types in this set yet.</p>
+                <% end %>
+                <div class="mt-auto pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs text-gray-500"><%= ticket_set_seats_words(set) %><% if set.full_house_cents %> · full house <%= number_to_currency(set.full_house_cents / 100.0) %><% end %><% if uses.positive? %><span class="block" data-ticket-set-uses>Used for <%= pluralize(uses, "production") %></span><% end %></p>
+                  <div class="flex items-center gap-2">
+                    <%= render "shared/button", text: "Change", variant: "secondary", size: "xs", path: manage_ticket_set_path(set) %>
+                    <%= form_with url: manage_copy_ticket_set_path(set), method: :post, class: "inline" do %>
+                      <%= render "shared/button", text: "Copy", variant: "secondary", size: "xs", type: :submit %>
+                    <% end %>
+                  </div>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+  <% if @set_sources.any? %>
+    <%= form_with url: manage_ticket_sets_path, method: :post, class: "px-6 py-4 border-t border-gray-200 flex flex-wrap items-center gap-3", data: { ticket_set_from_production: true } do %>
+      <p class="min-w-0 flex-1 basis-64 text-sm text-gray-700"><span class="font-semibold text-gray-900">Already selling a production the way you like?</span> Save its ticket types as a set.</p>
+      <%= select_tag :from_production_id, options_from_collection_for_select(@set_sources, :id, :name), "aria-label": "Production",
+            class: "px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+      <%= render "shared/button", text: "Save as a ticket set", variant: "secondary", size: "small", type: :submit %>
+    <% end %>
+  <% end %>
+</div>

@@ -11,6 +11,7 @@ class LocationSpace < ApplicationRecord
 
   has_many :space_rentals, dependent: :restrict_with_error
   has_many :shows, dependent: :nullify
+  has_many :ticket_sets, dependent: :nullify
   has_many :access_answers, as: :owner, dependent: :destroy
 
   # Room-only accessibility facts (accessibility plan §1).
