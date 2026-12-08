@@ -16,8 +16,8 @@
   q = local_assigns[:q].to_s
 %>
 <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-shared-list="<%= local_assigns[:key] %>">
-  <%= render "shared/section_heading", padding: "px-4 py-3", title: title, intro: intro %>
-  <div class="px-4 py-3 border-b border-gray-100">
+  <%= render "shared/section_heading", title: title, intro: intro %>
+  <div class="px-6 py-3 border-b border-gray-100">
     <%= form_with url: search_path, method: :get, data: { turbo_action: "replace" } do %>
       <%= render "shared/filters/search_input", placeholder: "Search by name...", value: q, name: "q", full_width: true %>
     <% end %>
@@ -25,7 +25,7 @@
   <% if rows.any? %>
     <div class="divide-y divide-gray-100">
       <% rows.each do |row| %>
-        <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 px-4 py-2.5 text-sm" data-follower-row>
+        <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 px-6 py-2.5 text-sm" data-follower-row>
           <div class="min-w-0 sm:w-64 sm:flex-shrink-0">
             <div class="font-semibold text-gray-900 truncate"><%= row.name.presence || row.email %></div>
             <% if row.name.present? %><div class="text-xs text-gray-500 truncate"><%= row.email %></div><% end %>
@@ -36,9 +36,9 @@
       <% end %>
     </div>
   <% elsif q.present? %>
-    <p class="px-4 py-6 text-sm text-gray-600">Nobody's name matches "<%= q %>".</p>
+    <p class="px-6 py-6 text-sm text-gray-600">Nobody's name matches "<%= q %>".</p>
   <% else %>
-    <p class="px-4 py-6 text-sm text-gray-600"><%= empty %></p>
+    <p class="px-6 py-6 text-sm text-gray-600"><%= empty %></p>
   <% end %>
 </section>
 <% if rows.any? %>

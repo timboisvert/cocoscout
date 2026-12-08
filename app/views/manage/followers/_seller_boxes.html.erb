@@ -27,7 +27,7 @@
   check_class = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
 %>
 <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-from-ticket-sales>
-  <%= render "shared/section_heading", padding: "px-4 py-3", title: section_title, intro: section_intro %>
+  <%= render "shared/section_heading", title: section_title, intro: section_intro %>
   <ul class="divide-y divide-gray-100">
     <% lists.each do |list| %>
       <%
@@ -64,7 +64,7 @@
           (list.words_changed_by_organization_id == Current.organization.id ? "You" : (list.words_changed_by_organization&.name || seller))
         end
       %>
-      <li class="px-4 py-4" data-seller-list="<%= list.id %>" data-box-showing="<%= showing %>">
+      <li class="px-6 py-4" data-seller-list="<%= list.id %>" data-box-showing="<%= showing %>">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
             <div class="text-sm font-semibold text-gray-900"><%= seller %><% if productions.any? %><span class="font-normal text-gray-600">, for <%= productions.to_sentence %></span><% end %></div>

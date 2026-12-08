@@ -63,13 +63,13 @@
 
   <div class="grid grid-cols-1 <%= 'lg:grid-cols-3' if @emails.any? %> gap-5 items-start">
     <section id="who" class="<%= 'lg:col-span-2' if @emails.any? %> bg-white rounded-lg border border-gray-200 overflow-hidden scroll-mt-4" data-segment-people>
-      <%= render "shared/section_heading", title: "Who is in it", padding: "px-5 py-3", title_basis: "basis-32" do %>
+      <%= render "shared/section_heading", title: "Who is in it", title_basis: "basis-32" do %>
         <%= form_with url: manage_segment_path(@segment, anchor: "who"), method: :get, data: { turbo_action: "replace" } do %>
           <%= render "shared/filters/search_input", placeholder: "Find a person", value: @query %>
         <% end %>
       <% end %>
       <% if @people.any? %>
-        <div class="hidden md:grid <%= people_columns %> gap-4 px-5 py-2.5 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
+        <div class="hidden md:grid <%= people_columns %> gap-4 px-6 py-2.5 border-b border-gray-200 text-xs font-medium text-gray-500 uppercase tracking-wide">
           <div>Name</div>
           <div>Last came</div>
           <div class="text-right">Shows</div>
@@ -80,7 +80,7 @@
             <% chip = follower_status_chip(follower) %>
             <% shows = @shows[follower.id].to_i %>
             <% since = @since[follower.id] %>
-            <div class="md:grid <%= people_columns %> md:items-center gap-4 px-5 py-3" data-segment-person="<%= follower.id %>">
+            <div class="md:grid <%= people_columns %> md:items-center gap-4 px-6 py-3" data-segment-person="<%= follower.id %>">
               <div class="min-w-0">
                 <%= link_to follower.display_name, manage_follower_path(follower), class: "font-semibold text-gray-900 hover:text-pink-600", data: { person_name: true } %>
                 <% if follower.name.present? %><div class="text-xs text-gray-500 truncate"><%= follower.shown_email %></div><% end %>
@@ -101,7 +101,7 @@
           <% end %>
         </div>
         <% if @pages > 1 %>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-gray-200 text-sm text-gray-600">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-t border-gray-200 text-sm text-gray-600">
             <span><%= number_with_delimiter((@page - 1) * Manage::SegmentsController::PER_PAGE + 1) %> to <%= number_with_delimiter([ @page * Manage::SegmentsController::PER_PAGE, @people_total ].min) %> of <%= number_with_delimiter(@people_total) %></span>
             <span class="flex gap-2">
               <% if @page > 1 %><%= render "shared/button", text: "Previous", variant: "secondary", size: "small", path: page_path.(@page - 1), data: { turbo_action: "replace" } %><% end %>
@@ -118,12 +118,12 @@
 
     <% if @emails.any? %>
       <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" data-segment-emails>
-        <%= render "shared/section_heading", title: "Emails to this segment", padding: "px-5 py-3" %>
+        <%= render "shared/section_heading", title: "Emails to this segment" %>
         <div class="divide-y divide-gray-100">
           <% @emails.each do |email| %>
             <% rate = @reports[email.id].open_rate %>
             <% sale = @sales[email.id] %>
-            <%= link_to manage_follower_email_path(email), class: "block px-5 py-3.5 hover:bg-gray-50 transition-colors" do %>
+            <%= link_to manage_follower_email_path(email), class: "block px-6 py-3.5 hover:bg-gray-50 transition-colors" do %>
               <div class="font-semibold text-gray-900"><%= email.subject.presence || "(no subject)" %></div>
               <div class="text-xs text-gray-500 mt-0.5"><%= [ (day.(email.sent_at) if email.sent_at), ("#{rate.round}% opened" if rate),
                     (pluralize(number_with_delimiter(sale[:tickets]), "ticket") if sale && sale[:tickets].positive?) ].compact.join(" · ") %></div>
