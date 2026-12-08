@@ -2178,6 +2178,8 @@ Rails.application.routes.draw do
     get    "/ticket-page",                                    to: "ticket_pages#show",              as: "ticket_page"
     patch  "/ticket-page",                                    to: "ticket_pages#update"
     patch  "/ticket-page/colors",                             to: "ticket_pages#update_colors",     as: "ticket_page_colors"
+    patch  "/ticket-page/address",                            to: "ticket_pages#update_address",    as: "ticket_page_address"
+    get    "/ticket-page/address/check",                      to: "ticket_pages#check_address",     as: "ticket_page_address_check"
     # The contracts other organizations have written with this one, in its
     # own Contracts section (Tim, 2026-11-30): free, like the two above.
     get    "/contracts-with-you",                             to: "contracts_with_you#index",       as: "contracts_with_you"

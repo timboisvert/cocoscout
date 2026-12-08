@@ -1,21 +1,45 @@
 <%# "Your ticket page" settings, for an organization with no box office of
-    its own (Manage::TicketPagesController): the address, a line of welcome,
-    the wide image, the switch for dates under contract with a tick per
-    show, the page's colors, and a code to print.
+    its own (Manage::TicketPagesController), in four boxes (Tim, 2026-12-08:
+    "the URL should be the top section ... the styling and then a box for
+    the image and then a box for like which productions use this"):
+
+      Address          the short link to share (with its code to print),
+                       the full address it opens, and a window to change
+                       that address: a suggestion from the organization's
+                       name, and a check as it is typed that nobody else
+                       has it (address-check)
+      Colors           the page's background and words
+      Top of the page  a line of welcome and the wide image
+      On your page     the switch for dates under contract, with a tick per
+                       show
+
     A course under contract is on the page too, and an organization whose
     contracts are all for courses comes here from Courses.
-    From the controller: @profile, @choices, @page_url. %>
+    From the controller: @profile, @choices, @page_url, and after an
+    address was refused @wanted and @wanted_problem.
+    NOTE: keep ERB tags out of this comment. %>
 <% content_for :title, "Your ticket page" %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  box = "bg-white border border-gray-200 rounded-xl overflow-hidden"
+  foot = "px-6 py-4 border-t border-gray-200 bg-gray-50"
   wide = @profile.safe_wide_image_variant(:small)
-  address = @page_url.sub(%r{\Ahttps?://(www\.)?}, "")
   courses, shows = @choices.partition(&:course)
   courses_only = courses.any? && shows.empty? && !ContractTicketPage.tickets?(Current.organization)
   holds = if courses_only then "every course you have under contract, each with a button to the organization that takes its registrations"
   elsif courses.any? then "every date and course you have under contract, each with a button to the organization that sells it or takes its registrations"
   else "every date you have under contract, each with a button to the organization that sells it"
   end
+  on_page = if courses_only then "Courses on your page"
+  elsif courses.any? then "Dates and courses on your page"
+  else "Dates on your page"
+  end
+  # The full address the short link opens, in two parts: where every ticket
+  # page lives, and this page's own name there.
+  host = tickets_box_office_url(org: "x").sub(%r{\Ahttps?://(www\.)?}, "").delete_suffix("x")
+  suggested = @profile.suggested_address
+  suggested = nil if suggested == @profile.slug
+  in_field = @wanted || @profile.slug
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
@@ -24,18 +48,46 @@
     text: "Your ticket page",
     links: []
   } %>
-  <p class="text-sm text-gray-600 mb-6">What people see at <%= link_to address, @page_url, class: "text-pink-600 hover:text-pink-700", target: "_blank", rel: "noopener" %>: <%= holds %>.</p>
+  <p class="text-sm text-gray-600 mb-6">Your ticket page has <%= holds %>.</p>
 
   <div class="space-y-6">
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ticket-page">
+    <section class="<%= box %>" data-settings-card="page-address" data-page-address>
+      <%= render "shared/section_heading", title: "Address", intro: "The link to share, and where it leads." %>
+      <div class="px-6 py-5 space-y-5">
+        <div data-short-link>
+          <%= render "shared/copy_url", url: @page_url, label: "The link to share", show_qr: true, qr_title: (courses_only ? "Scan to register" : "Scan for tickets"),
+                help_text: "Put this short link on posters, in programs, and in your profile. QR gives you a code to print. The short link stays the same when the address below changes." %>
+        </div>
+        <div data-full-address>
+          <span class="block text-sm font-medium text-gray-700 mb-2">It opens this address</span>
+          <div class="flex flex-wrap items-center gap-2 p-3 sm:pl-3 sm:pr-1 sm:py-1.5 bg-gray-50 rounded border border-gray-200">
+            <div class="flex-1 min-w-[180px] text-sm font-mono text-gray-700 break-all"><%= host %><span class="text-gray-900 font-semibold"><%= @profile.slug %></span></div>
+            <div class="flex-shrink-0">
+              <%= render "shared/button", text: "Change the address", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "change-address-modal" } %>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-gray-600">People see this in the address bar once they are on your page.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="<%= box %>" data-settings-card="page-colors">
+      <%= render "shared/section_heading", title: "Colors", intro: "The page's background and words." %>
+      <%= form_with url: manage_ticket_page_colors_path, method: :patch do %>
+        <div class="px-6 py-5">
+          <%= render "manage/ticketing/page_colors_fields", param: "page_colors", colors: PageColors.for(@profile), id: "page_colors" %>
+        </div>
+        <div class="<%= foot %>">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        </div>
+      <% end %>
+    </section>
+
+    <section class="<%= box %>" data-settings-card="page-top">
+      <%= render "shared/section_heading", title: "Top of the page", intro: "A line of welcome under your name, and a wide image." %>
       <%= form_with model: @profile, url: manage_ticket_page_path, method: :patch do |f| %>
         <div class="px-6 py-5 space-y-6">
-          <div data-page-address>
-            <span class="block text-sm font-medium text-gray-700 mb-1.5">Address</span>
-            <p class="text-sm text-gray-900"><%= address %></p>
-            <p class="text-xs text-gray-500 mt-1">The link to share on posters, in programs, and in your profile.</p>
-          </div>
-
           <div>
             <%= f.label :welcome_line, "A line of welcome", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
             <%= f.text_field :welcome_line, maxlength: TicketingProfile::WELCOME_LINE_LIMIT, class: input_class %>
@@ -56,38 +108,65 @@
             <%= f.file_field :wide_image, accept: HasWideImage::WIDE_IMAGE_TYPES.join(","), class: "mt-2 block text-sm text-gray-700" %>
             <p class="text-xs text-gray-500 mt-1">16:9, JPG, PNG, or WebP up to 10 MB. Shown whole, never cropped.</p>
           </div>
+        </div>
+        <div class="<%= foot %>">
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        </div>
+      <% end %>
+    </section>
 
+    <section class="<%= box %>" data-settings-card="page-dates">
+      <%= render "shared/section_heading", title: on_page, intro: "What you have under contract with other organizations, and which of it your page shows." %>
+      <%= form_with url: manage_ticket_page_path, method: :patch do %>
+        <div class="px-6 py-5">
           <%= render "manage/ticket_pages/contract_dates_fields", profile: @profile, choices: @choices %>
         </div>
-        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <div class="<%= foot %>">
           <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
         </div>
       <% end %>
-    </div>
-
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="page-colors">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-semibold text-gray-900">Colors</h2>
-        <p class="text-sm text-gray-600 mt-1">The page's background and words.</p>
-      </div>
-      <%= form_with url: manage_ticket_page_colors_path, method: :patch do %>
-        <div class="px-6 py-5">
-          <%= render "manage/ticketing/page_colors_fields", param: "page_colors", colors: PageColors.for(@profile), id: "page_colors" %>
-        </div>
-        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-        </div>
-      <% end %>
-    </div>
-
-    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="page-code">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-lg font-semibold text-gray-900">A code to print</h2>
-        <p class="text-sm text-gray-600 mt-1">For a poster or a program. It opens this page.</p>
-      </div>
-      <div class="px-6 py-5">
-        <%= render "shared/copy_url", url: @page_url, show_qr: true, qr_title: (courses_only ? "Scan to register" : "Scan for tickets") %>
-      </div>
-    </div>
+    </section>
   </div>
+</div>
+
+<%# The window that changes the address. Enter in the field saves, as in
+    any window. %>
+<% address_body = capture do %>
+  <%= form_with url: manage_ticket_page_address_path, method: :patch, id: "change-address-form", data: { turbo: false } do %>
+    <div class="space-y-4">
+      <div>
+        <label for="change-address-field" class="block text-sm font-medium text-gray-700 mb-1.5">Your page's address</label>
+        <div class="flex items-stretch">
+          <span class="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-gray-300 bg-gray-50 text-sm text-gray-500 whitespace-nowrap"><%= host %></span>
+          <%= text_field_tag :address, in_field, id: "change-address-field", class: "#{input_class} rounded-l-none", maxlength: 50, autocomplete: "off", autocapitalize: "none", spellcheck: false,
+                data: { address_check_target: "input", action: "input->address-check#typed" } %>
+        </div>
+        <p class="mt-1.5 text-sm min-h-5 <%= @wanted_problem ? 'text-amber-800' : 'text-gray-600' %>" data-address-check-target="status" data-address-status aria-live="polite"><%= @wanted_problem %></p>
+      </div>
+
+      <% if suggested %>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5" data-suggested-address="<%= suggested %>">
+          <div class="min-w-0">
+            <div class="text-xs text-gray-600">From your organization's name, and free</div>
+            <div class="text-sm font-mono text-gray-900 break-all"><%= suggested %></div>
+          </div>
+          <%= render "shared/button", text: "Use this one", variant: "secondary", size: "small", type: :button,
+                data: { action: "click->address-check#use", address: suggested } %>
+        </div>
+      <% end %>
+
+      <p class="text-xs text-gray-500">Lowercase letters, numbers, and dashes. The address your page has now keeps working: anyone who opens it is sent to the new one. Your short link stays the same.</p>
+    </div>
+  <% end %>
+<% end %>
+<% address_footer = capture do %>
+  <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+  <%= render "shared/button", text: "Save the address", variant: "primary", size: "medium", type: :submit, form_id: "change-address-form",
+        data: { address_check_target: "save" } %>
+<% end %>
+<div data-controller="address-check"
+     data-address-check-url-value="<%= manage_ticket_page_address_check_path %>"
+     data-address-check-current-value="<%= @profile.slug %>"
+     data-address-check-host-value="<%= host %>">
+  <%= render "manage/mailing_lists/modal", id: "change-address-modal", title: "Change your page's address", open: @wanted.present?, body: address_body, footer: address_footer %>
 </div>

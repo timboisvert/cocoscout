@@ -276,11 +276,19 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       expect(doc.at_css("[data-sold-from-page]").text.squish).to eq("All 2 of these tickets were sold from your page.")
     end
 
-    it "has settings for the page: the fixed address, the welcome line, the switch with a tick per show, and the colors" do
+    it "has settings for the page in four boxes: the address, the colors, the top of the page, and the dates on it" do
       get manage_ticket_page_path
       expect(response).to have_http_status(:ok)
-      expect(doc.at_css("[data-page-address]").text.squish).to include(ShortLink.canonical_for!(TicketingProfile.find_by!(slug: "the-holly-problem")).short_path, "The link to share on posters, in programs, and in your profile.")
-      expect(response.body).not_to include("Change the address")
+      expect(doc.css("[data-settings-card]").map { |card| [ card["data-settings-card"], card.at_css("h2").text.squish ] })
+        .to eq([ [ "page-address", "Address" ], [ "page-colors", "Colors" ], [ "page-top", "Top of the page" ], [ "page-dates", "Dates on your page" ] ])
+      # The address box: the short link to share, the full address it opens, and the way to change it.
+      address = doc.at_css("[data-page-address]")
+      expect(address.at_css("[data-short-link]").text.squish)
+        .to include("The link to share", ShortLink.canonical_for!(profile).short_path, "Put this short link on posters, in programs, and in your profile.")
+      expect(address.at_css("[data-full-address]").text.squish).to include("It opens this address", "/tickets/the-holly-problem", "Change the address")
+      expect(address.at_css("button[data-modal-id='change-address-modal']")).to be_present
+      # The line under the title names what the page has, with no link in it.
+      expect(doc.css("p a")).to be_empty
       expect(doc.at_css("[data-contract-dates]").text.squish).to include("Show dates under contract with other organizations", "The Holly Problem, sold by Stars and Garters")
 
       patch manage_ticket_page_path, params: { ticketing_profile: { welcome_line: "  A holiday that will not end.  " },
@@ -298,6 +306,70 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
 
       patch manage_ticket_page_colors_path, params: { page_colors: { background: "#101010" } }
       expect(response).to redirect_to(manage_ticket_page_path)
+    end
+
+    # Tim, 2026-12-08: an organization changed its name, and its page kept the old one.
+    describe "changing the address" do
+      let(:check) { ->(wanted) { get(manage_ticket_page_address_check_path(address: wanted)) && response.parsed_body } }
+
+      it "suggests one from the organization's name, in a window that checks an address as it is typed" do
+        get manage_ticket_page_path
+        window = doc.at_css("#change-address-modal")
+        expect(window["class"]).to include("hidden")
+        expect(window.at_css("form[action='#{manage_ticket_page_address_path}'] input[name=address]")["value"]).to eq("the-holly-problem")
+        # The name still makes the address it has, so there is nothing to suggest.
+        expect(window.at_css("[data-suggested-address]")).to be_nil
+        expect(window.text.squish).to include("Change your page's address", "The address your page has now keeps working", "Your short link stays the same.", "Save the address")
+
+        theirs.update!(name: "Thea and Company")
+        get manage_ticket_page_path
+        suggestion = doc.at_css("#change-address-modal [data-suggested-address]")
+        expect(suggestion["data-suggested-address"]).to eq("thea-and-company")
+        expect(suggestion.text.squish).to eq("From your organization's name, and free thea-and-company Use this one")
+        expect(suggestion.at_css("button[data-address='thea-and-company']")).to be_present
+
+        expect(check.("thea-and-company")).to include("free" => true, "current" => false, "message" => nil)
+        expect(check.("The-Holly-Problem ")).to include("free" => true, "current" => true)
+        expect(check.(TicketingProfile.for(venue).slug)).to include("free" => false, "message" => "Another organization has that address. Please choose another.")
+        expect(check.("checkout")).to include("free" => false, "message" => "CocoScout uses that word for its own pages. Please choose another.")
+        expect(check.("a")["message"]).to start_with("An address is 3 to 50 lowercase letters, numbers, and dashes")
+        expect(check.("")).to include("free" => false, "message" => "Enter an address.")
+      end
+
+      it "moves the page, and the old address and the short link still open it" do
+        short = ShortLink.canonical_for!(profile)
+        patch manage_ticket_page_address_path, params: { address: " Thea-And-Company " }
+        expect(response).to redirect_to(manage_ticket_page_path)
+        expect(flash[:notice]).to eq("Your ticket page is now at www.example.com/tickets/thea-and-company. The old address still opens it, and your short link is the same.")
+          .or eq("Your ticket page is now at example.com/tickets/thea-and-company. The old address still opens it, and your short link is the same.")
+        expect(profile.reload).to have_attributes(slug: "thea-and-company", previous_slugs: [ "the-holly-problem" ])
+        expect(ShortLink.canonical_for!(profile)).to eq(short)
+
+        get tickets_box_office_path(org: "the-holly-problem")
+        expect(response).to have_http_status(:moved_permanently)
+        expect(response).to redirect_to(tickets_box_office_path(org: "thea-and-company"))
+        get manage_ticket_page_path
+        expect(doc.at_css("[data-full-address]").text.squish).to include("/tickets/thea-and-company")
+
+        # It can go back to an address it had before.
+        patch manage_ticket_page_address_path, params: { address: "the-holly-problem" }
+        expect(profile.reload).to have_attributes(slug: "the-holly-problem", previous_slugs: [ "thea-and-company" ])
+      end
+
+      it "refuses an address another organization has, and opens the window again with why" do
+        taken = TicketingProfile.for(venue).slug
+        patch manage_ticket_page_address_path, params: { address: taken }
+        expect(response).to redirect_to(manage_ticket_page_path(change_address: taken))
+        expect(profile.reload.slug).to eq("the-holly-problem")
+        follow_redirect!
+        window = doc.at_css("#change-address-modal")
+        expect(window["class"]).not_to include("hidden")
+        expect(window.at_css("input[name=address]")["value"]).to eq(taken)
+        expect(window.at_css("[data-address-status]").text.squish).to eq("Another organization has that address. Please choose another.")
+
+        patch manage_ticket_page_address_path, params: { address: "the-holly-problem" }
+        expect(flash[:notice]).to eq("The address is the same as before.")
+      end
     end
 
     it "lists people who followed from the page on Newsletters, with their address in full" do
