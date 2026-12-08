@@ -255,6 +255,9 @@ class TicketOrderExchange
       end
       TicketOrderRefund.reverse_tax!(order, TicketOrderItem.where(id: item.id), taxable_type: "TicketOrderItem")
       item.update!(status: "exchanged")
+      # One added from the show's page was paid outside the order: it moves, its money doesn't.
+      next 0 if item.paid_outside?
+
       item.price_cents - item.tax_lines.select { |l| l.included && l.reversal_of_id.nil? }.sum(&:tax_cents)
     end
   end

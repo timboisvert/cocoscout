@@ -55,22 +55,41 @@ class TicketOutsideSales
 
   # A site's Show Financials row is what it sold here, every type added up:
   # the row the worksheet would show, fed from the show's page instead.
+  # Products sold on the site (a bottle added from the show's page,
+  # TicketProductAdds) go where the product says, as CocoScout's do
+  # (TicketSalesSync): into the row's amount when they count as ticket
+  # revenue, otherwise a "Ticket Tailor products" line in other revenue.
   def self.sync_source!(listing, source)
     rows = listing.ticket_outside_sales.where(ticket_source: source)
+    products = product_cents(listing, source)
     financials = listing.show.show_financials || listing.show.create_show_financials!(revenue_type: "ticket_sales")
     line = financials.ticket_sales_lines.find_or_initialize_by(ticket_source: source)
-    if rows.none?
+    if rows.none? && products.fetch(true, 0).zero?
       line.destroy! if line.persisted?
     else
-      line.update!(tickets_sold: rows.sum(:tickets_sold), amount: rows.sum(:amount_cents) / 100.0)
+      line.update!(tickets_sold: rows.sum(:tickets_sold), amount: (rows.sum(:amount_cents) + products.fetch(true, 0)) / 100.0)
     end
+    label = "#{source.name} products"
+    before = financials.normalized_other_revenue_details
+    TicketSalesSync.sync_other_revenue!(financials, products.fetch(false, 0), label)
+    # That line is money that arrived elsewhere, so the books count it
+    # (BooksOutsidePoster); the CocoScout one is written the same quiet way
+    # but posts from its own ledger.
+    ShowFinancials.post_to_books_after_commit(financials.id) if financials.reload.normalized_other_revenue_details != before
+  end
+
+  # What a site's products took for this show: { counts as ticket revenue => cents }.
+  def self.product_cents(listing, source)
+    TicketOrderItem.sold.where(ticket_listing_id: listing.id, paid_on: "elsewhere", ticket_source_id: source.id)
+                   .group(:counts_toward_ticket_revenue).sum("unit_price_cents * quantity")
   end
 
   def self.fed_source_ids(show)
     listing_id = show.ticket_listing&.id
     return [] unless listing_id
 
-    TicketOutsideSale.where(ticket_listing_id: listing_id).distinct.pluck(:ticket_source_id)
+    TicketOutsideSale.where(ticket_listing_id: listing_id).distinct.pluck(:ticket_source_id) |
+      TicketOrderItem.sold.where(ticket_listing_id: listing_id, paid_on: "elsewhere").distinct.pluck(:ticket_source_id)
   end
 
   def self.dollars_to_cents(text)

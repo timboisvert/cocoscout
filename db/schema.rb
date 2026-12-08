@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -4835,14 +4835,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
     t.datetime "fulfilled_at"
     t.bigint "fulfilled_by_id"
     t.datetime "refunded_at"
+    t.string "paid_on"
+    t.bigint "ticket_source_id"
+    t.bigint "added_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index ["added_by_id"], name: "index_ticket_order_items_on_added_by_id"
     t.index ["fulfilled_by_id"], name: "index_ticket_order_items_on_fulfilled_by_id"
     t.index ["organization_id"], name: "index_ticket_order_items_on_organization_id"
     t.index ["ticket_listing_id", "status"], name: "index_ticket_order_items_on_ticket_listing_id_and_status"
     t.index ["ticket_listing_id"], name: "index_ticket_order_items_on_ticket_listing_id"
     t.index ["ticket_order_id"], name: "index_ticket_order_items_on_ticket_order_id"
     t.index ["ticket_product_id"], name: "index_ticket_order_items_on_ticket_product_id"
+    t.index ["ticket_source_id"], name: "index_ticket_order_items_on_ticket_source_id"
   end
 
   create_table "ticket_orders", force: :cascade do |t|
@@ -6079,6 +6084,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_210000) do
   add_foreign_key "ticket_order_items", "ticket_listings"
   add_foreign_key "ticket_order_items", "ticket_orders"
   add_foreign_key "ticket_order_items", "ticket_products"
+  add_foreign_key "ticket_order_items", "ticket_sources"
+  add_foreign_key "ticket_order_items", "users", column: "added_by_id"
   add_foreign_key "ticket_order_items", "users", column: "fulfilled_by_id"
   add_foreign_key "ticket_orders", "api_keys"
   add_foreign_key "ticket_orders", "organizations"

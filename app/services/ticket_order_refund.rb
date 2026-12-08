@@ -75,8 +75,10 @@ class TicketOrderRefund
     order.tickets.where(status: Ticket::SOLD_STATUSES).includes(:tax_lines).order(:id)
   end
 
+  # A product added from the show's page was paid in cash or on another
+  # site, never through this order, so it never refunds with it.
   def self.refundable_items(order)
-    order.ticket_order_items.sold.includes(:tax_lines).order(:id)
+    order.ticket_order_items.sold.with_order.includes(:tax_lines).order(:id)
   end
 
   # What refunding these tickets and product lines would give back. For

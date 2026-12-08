@@ -342,13 +342,14 @@ class TicketCheckout
     order
   end
 
-  # An order's tickets and products as TicketPricing items.
+  # An order's tickets and products as TicketPricing items. A product added
+  # from the show's page was paid outside the order and isn't one of them.
   def self.order_items(order)
     items = order.tickets.includes(:tax_lines).map do |ticket|
       { price_cents: ticket.price_cents, discount_cents: ticket.discount_cents,
         tax_cents: ticket.tax_lines.reject(&:included).sum(&:tax_cents) }
     end
-    items + order.ticket_order_items.includes(:tax_lines).map do |item|
+    items + order.ticket_order_items.with_order.includes(:tax_lines).map do |item|
       { price_cents: item.price_cents, discount_cents: 0, platform_fee: false,
         tax_cents: item.tax_lines.reject(&:included).sum(&:tax_cents) }
     end

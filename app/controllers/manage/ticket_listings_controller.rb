@@ -25,7 +25,7 @@ module Manage
                         "fees" => "Money", "comps" => "Money", "refunds" => "Money", "page" => "Buyers' pages" }.freeze
 
     before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
-                                           change_review tell_change mark_change_told outside_sales tier_availability]
+                                           change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
     before_action :set_settings_section, only: %i[edit update]
 
     # Productions first: every production selling tickets, by its next date.
@@ -47,6 +47,9 @@ module Manage
       @guest_filter = params[:guests].presence_in(GUEST_FILTERS) || "all"
       @query = params[:q].to_s.strip
       @guest_orders = guest_orders(@guest_filter, @query)
+      # Who bought each product, for its row on the Products card.
+      @product_buyers = @listing.ticket_order_items.sold.includes(:ticket_order, :ticket_source).order(:id).group_by(&:name)
+      @product_offers = TicketProductAdds.offers(@listing)
     end
 
     # Everyone holding tickets, as a spreadsheet.
@@ -121,6 +124,49 @@ module Manage
                   notice: total.positive? ? "#{helpers.pluralize(total, 'ticket')} sold elsewhere, off this show's seats." : "No tickets sold elsewhere."
     rescue ActiveRecord::RecordInvalid => e
       redirect_to manage_ticket_listing_path(@listing), alert: e.record.errors.full_messages.to_sentence
+    end
+
+    # A product paid for outside an order: added to one of the show's orders,
+    # or for a buyer from another site, under their name (TicketProductAdds).
+    def add_product
+      org = Current.organization
+      for_order = params[:for] == "order"
+      paid_on = for_order ? params[:paid_on].to_s : "elsewhere"
+      source = nil
+      if paid_on == "elsewhere"
+        new_name = params[:new_source_name].to_s.squish
+        source = if params[:source_id] == "new" && new_name.present?
+          found = org.ticket_sources.hand_made.find_by("LOWER(name) = ?", new_name.downcase) || org.ticket_sources.create!(name: new_name, position: org.ticket_sources.count)
+          found.restore! if found.archived?
+          found
+        elsif params[:source_id].present? && params[:source_id] != "new"
+          org.ticket_sources.hand_made.active.find_by(id: params[:source_id])
+        end
+      end
+      order = (@listing.ticket_orders.paid_like.find_by(id: params[:order_id]) if for_order)
+      if for_order && order.nil?
+        return redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: "Choose whose order it goes on."
+      end
+
+      amount = params[:amount].to_s.strip
+      item = TicketProductAdds.add!(listing: @listing, product_id: params[:product_id], quantity: params[:quantity], paid_on: paid_on, by: Current.user,
+                                    order: order, source: source, amount_cents: (TicketOutsideSales.dollars_to_cents(amount) if amount.present?),
+                                    buyer_name: params[:buyer_name], buyer_email: params[:buyer_email])
+      who = item.ticket_order.buyer_name.presence || "their order"
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), notice: "#{item.label} added for #{who}. It's on the door's To deliver list."
+    rescue TicketProductAdds::Error => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.message
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.record.errors.full_messages.to_sentence
+    end
+
+    def remove_product
+      item = @listing.ticket_order_items.find(params[:item_id])
+      TicketProductAdds.remove!(item)
+      redirect_to params[:return_to].to_s.start_with?("/manage/ticketing/") ? params[:return_to] : manage_ticket_listing_path(@listing, anchor: "products"),
+                  notice: "#{item.label} removed."
+    rescue TicketProductAdds::Error => e
+      redirect_to manage_ticket_listing_path(@listing, anchor: "products"), alert: e.message
     end
 
     def update
@@ -322,7 +368,9 @@ module Manage
       when "in" then orders.select { |o| held_tickets(o).any?(&:checked_in?) }
       when "comps" then orders.select { |o| o.channel == "comp" && held_tickets(o).any? }
       when "refunded" then orders.select { |o| o.status.in?(%w[refunded partially_refunded exchanged]) }
-      else orders.select { |o| held_tickets(o).any? }
+      # Everyone holding tickets, and anyone holding only a product (a bottle
+      # bought on another site, added from this page).
+      else orders.select { |o| held_tickets(o).any? || o.ticket_order_items.any?(&:sold?) }
       end
     end
 

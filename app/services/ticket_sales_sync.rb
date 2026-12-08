@@ -9,7 +9,8 @@
 # Products bought with the tickets (bottles) go where the theater said: a
 # product that counts as ticket revenue joins the row's amount, so a split
 # sees it; any other is a "CocoScout products" line in other revenue, so the
-# show's net is right but no split ever touches it.
+# show's net is right but no split ever touches it. The same lines with a
+# site's name hold the products sold on that site (TicketOutsideSales).
 class TicketSalesSync
   SOURCE_KEY = "cocoscout"
   SOURCE_NAME = "CocoScout Tickets"
@@ -66,10 +67,12 @@ class TicketSalesSync
 
   # Face value of the products sold for this show (no fees, no tax), split
   # into what counts as ticket revenue and what doesn't.
+  # A product added from the show's page and paid in cash at the door counts
+  # here too, whatever its order; one paid on another site is that site's
+  # (TicketOutsideSales.sync_source!).
   def self.product_face_cents(listing)
-    items = TicketOrderItem.joins(:ticket_order)
-                           .where(ticket_listing_id: listing.id, status: TicketOrderItem::SOLD_STATUSES)
-                           .where(ticket_orders: { money_path: %w[cocoscout cash] })
+    sold = TicketOrderItem.joins(:ticket_order).where(ticket_listing_id: listing.id, status: TicketOrderItem::SOLD_STATUSES)
+    items = sold.where(paid_on: nil, ticket_orders: { money_path: %w[cocoscout cash] }).or(sold.where(paid_on: "cash"))
     included_tax = TaxLine.where(taxable_type: "TicketOrderItem", taxable_id: items.select(:id), included: true)
                           .joins("JOIN ticket_order_items ON ticket_order_items.id = tax_lines.taxable_id")
                           .group("ticket_order_items.counts_toward_ticket_revenue").sum(:tax_cents)
@@ -79,9 +82,9 @@ class TicketSalesSync
 
   # The one "CocoScout products" entry among the show's other revenue, kept
   # in step; the theater's own entries are left alone.
-  def self.sync_other_revenue!(financials, cents)
-    details = financials.normalized_other_revenue_details.reject { |item| item.is_a?(Hash) && item["description"] == PRODUCTS_LABEL }
-    details << { "description" => PRODUCTS_LABEL, "amount" => cents / 100.0 } if cents.positive?
+  def self.sync_other_revenue!(financials, cents, label = PRODUCTS_LABEL)
+    details = financials.normalized_other_revenue_details.reject { |item| item.is_a?(Hash) && item["description"] == label }
+    details << { "description" => label, "amount" => cents / 100.0 } if cents.positive?
     return if details == financials.normalized_other_revenue_details
 
     financials.update_columns(other_revenue_details: details, updated_at: Time.current)

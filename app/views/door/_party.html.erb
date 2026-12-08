@@ -17,12 +17,19 @@
   how = if order.channel == "comp" then "Comp"
   elsif order.channel.to_s.start_with?("door") then "Door"
   end
+  # Holding only a product (a bottle bought with tickets on another site,
+  # added from the show's page): nothing to check in here, just the delivery.
+  product_only = tickets.empty? && items.any?
+  state = "none" if product_only
+  by_type = "Tickets on #{items.filter_map { |i| i.ticket_source&.name }.uniq.to_sentence.presence || 'another site'}" if product_only
 %>
 <li class="py-2.5" data-door-target="party" data-state="<%= state %>" data-deliver="<%= items.any? { |i| !i.fulfilled? } ? 1 : 0 %>"
     data-search="<%= [ order.buyer_name, order.buyer_email, order.code ].compact_blank.join(' ').downcase %>">
   <div class="flex items-center gap-3">
     <% if ahead %>
       <%# Nothing to tap until the door opens. %>
+    <% elsif product_only %>
+      <div class="flex-shrink-0 w-[4.5rem]" aria-hidden="true"></div>
     <% elsif waiting.positive? %>
       <div class="flex-shrink-0 w-[4.5rem]">
         <%= render "shared/button", text: (state == "some" ? "#{inside}/#{tickets.size}" : "Check in"), variant: (state == "some" ? "primary" : "outline-pink"), size: "xs", type: :button,

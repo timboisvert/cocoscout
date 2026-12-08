@@ -99,7 +99,10 @@
                      elsif comps_open && comps_left then "Issued free · issue #{comps_left} more"
                      end
       %>
-      <%= render "shared/ticketing/show_numbers", stats: @stats, comps_modal: ("comps-modal" if comps_open), comps_note: comps_note, outside_modal: ("outside-sales-modal" if live) %>
+      <% can_add_product = @listing.status != "canceled" && !show.canceled && @product_offers.any? %>
+      <%= render "shared/ticketing/show_numbers", stats: @stats, comps_modal: ("comps-modal" if comps_open), comps_note: comps_note, outside_modal: ("outside-sales-modal" if live),
+            product_buyers: @product_buyers, add_product_modal: ("add-product-modal" if can_add_product) %>
+      <%= render "manage/ticket_listings/add_product_modal", id: "add-product-modal", listing: @listing, offers: @product_offers if can_add_product %>
 
       <div id="guests" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">

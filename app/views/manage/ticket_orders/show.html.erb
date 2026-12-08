@@ -2,7 +2,9 @@
 <%
   listing = @order.ticket_listing
   show = listing.show
-  product_cents = @items.sum(&:price_cents)
+  # A product added from the show's page was paid outside this order (cash
+  # at the door, another site), so it isn't in what the buyer paid here.
+  product_cents = @items.reject(&:paid_outside?).sum(&:price_cents)
   money_rows = [
     [ "Tickets", @order.subtotal_cents - product_cents ],
     ([ "Products", product_cents ] if product_cents.positive?),
@@ -200,7 +202,13 @@
                   <%= hidden_field_tag "item_ids[]", item.id, id: nil %>
                 <% end %>
                 <div class="min-w-0 flex-1">
-                  <div class="text-sm font-medium text-gray-900"><%= item.label %> <span class="font-normal text-gray-500"><%= ticket_price(item.price_cents) %></span></div>
+                  <div class="text-sm font-medium text-gray-900">
+                    <%= item.label %> <span class="font-normal text-gray-500"><%= ticket_price(item.price_cents) %></span>
+                    <% if item.paid_outside? %><span class="ml-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700"><%= item.paid_on_words %></span><% end %>
+                  </div>
+                  <% if item.paid_outside? %>
+                    <div class="text-xs text-gray-500">Paid outside this order, added from the show's page<%= " by #{item.added_by.person&.name || item.added_by.email_address}" if item.added_by %> on <%= item.created_at.strftime("%b %-d") %>. It isn't refunded with the order.</div>
+                  <% end %>
                   <div class="text-xs text-gray-500">
                     <% case item.status %>
                     <% when "valid" %>

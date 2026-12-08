@@ -1753,6 +1753,9 @@ Rails.application.routes.draw do
     patch  "ticketing/shows/:id/codes/:code_id",  to: "ticket_listings#update_code"
     post   "ticketing/shows/:id/refund-buyers",   to: "ticket_listings#cancel",          as: "ticket_listing_cancel"
     patch  "ticketing/shows/:id/outside-sales",   to: "ticket_listings#outside_sales",   as: "ticket_listing_outside_sales"
+    # A product paid for outside an order (a bottle bought on Ticket Tailor), added from the show's page (TicketProductAdds).
+    post   "ticketing/shows/:id/products",        to: "ticket_listings#add_product",     as: "ticket_listing_products"
+    delete "ticketing/shows/:id/products/:item_id", to: "ticket_listings#remove_product", as: "ticket_listing_product"
     # One ticket type on this date: on sale, marked sold out, or hidden.
     patch  "ticketing/shows/:id/tiers/:tier_id/availability", to: "ticket_listings#tier_availability", as: "ticket_listing_tier_availability"
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
