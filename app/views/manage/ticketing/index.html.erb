@@ -79,7 +79,7 @@
       <% end %>
     </div>
     <% if series.values.sum.positive? %>
-      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="tickets">
+      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="tickets" data-line-chart-singular-value="ticket">
         <canvas data-line-chart-target="canvas"></canvas>
       </div>
     <% end %>

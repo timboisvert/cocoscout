@@ -1,98 +1,77 @@
-<% content_for :title, "How your list is growing" %>
+<% content_for :title, "Metrics" %>
 <%
-  # The chart's colors, one per way of arriving, in a fixed order. They
-  # passed the palette check together (adjacent pairs, light surface); the
-  # legend, the hover words, and the table carry what color alone can't.
-  colors = { "tickets" => "#257de0", "signup" => "#f47230", "course" => "#00b894", "hand" => "#f2a600", "shared" => "#ee7fac" }
-  months = @growth.months
-  groups = @growth.groups_used
-  most = [ months.map { |row| row[:total] }.max.to_i, 1 ].max
-  # A round top for the axis.
-  step = [ 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10_000 ].find { |size| size * 4 >= most } || (most / 4.0).ceil
-  top = step * 4
-  width, height, left, bottom, top_pad = 720, 260, 44, 28, 14
-  plot_h = height - bottom - top_pad
-  slot = (width - left) / months.size.to_f
-  bar = [ slot - 14, 24 ].min
-  y = ->(value) { top_pad + plot_h - (value * plot_h / top.to_f) }
+  growth = @growth
+  joined = growth.joined
+  series = growth.daily
+  period_words = growth.period_words
+  head = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+  cell = "px-3 py-3 text-sm tabular-nums text-gray-900"
 %>
 <div class="w-full pb-10">
   <%= render "shared/notice", notice: notice, alert: alert %>
-  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: "How your list is growing" %>
+  <%= render "shared/top_menu", breadcrumbs: [ [ "Newsletters", manage_mailing_lists_path ], [ "Followers", manage_newsletter_followers_path ] ], text: "Metrics" %>
 
-  <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-growth>
-    <%= render "shared/section_heading", title: "New followers each month", intro: "#{number_with_delimiter(@growth.total)} following you now, and #{number_with_delimiter(@growth.joined)} of them joined in the last twelve months" %>
-    <div class="p-6">
-      <% if @growth.joined.zero? %>
-        <%= render "shared/empty_state", icon: "people", compact: true, title: "Nobody new in the last twelve months", body: "Each month's new followers show here, by how they arrived." %>
-      <% else %>
-        <div class="flex flex-wrap gap-x-5 gap-y-1.5 mb-3" data-legend>
-          <% groups.each do |group| %>
-            <span class="inline-flex items-center gap-1.5 text-xs text-gray-700"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background-color: <%= colors[group] %>"></span><%= FollowerGrowth::GROUPS[group].first %></span>
-          <% end %>
+  <%# New followers for a period, in the shape of Ticketing's Sales box: the
+      Period select, the tiles, and the shared line chart. %>
+  <section class="bg-white rounded-lg border border-gray-200 px-6 py-4 mb-5" data-growth>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold text-gray-900">New followers</h2>
+      <div class="flex items-center gap-2">
+        <label for="metrics-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
+        <%= select_tag :period, options_for_select(FinancialSummaryService::PERIOD_LABELS.map { |key, label| [ label, key ] }, growth.period),
+              id: "metrics-period", data: { action: "change->page-frame#choose", page_frame_param: "period" },
+              class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3" data-metric-tiles>
+      <% [ [ "Following you now", growth.total, "Subscribed, and on one of your lists" ],
+           [ "Joined", joined, growth.all_time? ? "Everyone who has ever joined" : "New followers #{period_words}" ],
+           [ "Unsubscribed", growth.unsubscribed, growth.all_time? ? "Left, and haven't come back" : "Left #{period_words}, and haven't come back" ] ].each do |label, value, note| %>
+        <div class="rounded-lg bg-gray-50 px-4 py-3">
+          <div class="text-xs text-gray-500"><%= label %></div>
+          <div class="text-xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number_with_delimiter(value) %></div>
+          <div class="text-xs text-gray-500 mt-0.5"><%= note %></div>
         </div>
-        <svg viewBox="0 0 <%= width %> <%= height %>" class="w-full h-auto" role="img" aria-label="New followers each month for the last twelve months, by how they arrived. The same numbers are in the table below.">
-          <% (0..4).each do |tick| %>
-            <% value = step * tick %>
-            <line x1="<%= left %>" x2="<%= width %>" y1="<%= y.(value) %>" y2="<%= y.(value) %>" stroke="#e5e7eb" stroke-width="1" />
-            <text x="<%= left - 8 %>" y="<%= y.(value) + 4 %>" text-anchor="end" font-size="11" fill="#6b7280"><%= number_with_delimiter(value) %></text>
-          <% end %>
-          <% months.each_with_index do |row, index| %>
-            <%
-              x = left + index * slot + (slot - bar) / 2
-              used = groups.select { |group| row[:counts][group].positive? }
-              base = 0
-            %>
-            <% used.each_with_index do |group, position| %>
-              <%
-                count = row[:counts][group]
-                y_top = y.(base + count)
-                y_bottom = y.(base)
-                # A 2px gap in the surface color between touching segments.
-                gap = position.zero? ? 0 : 2
-                h = [ y_bottom - y_top - gap, 1 ].max
-                last = position == used.size - 1
-                r = last ? [ 4, h, bar / 2 ].min : 0
-                base += count
-              %>
-              <path d="M <%= x %> <%= y_top + h %> V <%= y_top + r %> Q <%= x %> <%= y_top %> <%= x + r %> <%= y_top %> H <%= x + bar - r %> Q <%= x + bar %> <%= y_top %> <%= x + bar %> <%= y_top + r %> V <%= y_top + h %> Z" fill="<%= colors[group] %>" class="hover:opacity-80">
-                <title><%= row[:month].strftime("%B %Y") %> · <%= FollowerGrowth::GROUPS[group].first %>: <%= number_with_delimiter(count) %> of <%= number_with_delimiter(row[:total]) %></title>
-              </path>
-            <% end %>
-            <% if row[:total] == most %>
-              <text x="<%= x + bar / 2 %>" y="<%= y.(row[:total]) - 5 %>" text-anchor="middle" font-size="11" font-weight="600" fill="#111827"><%= number_with_delimiter(row[:total]) %></text>
-            <% end %>
-            <text x="<%= x + bar / 2 %>" y="<%= height - 9 %>" text-anchor="middle" font-size="11" fill="#6b7280"><%= row[:month].strftime(row[:month].month == 1 || index.zero? ? "%b %y" : "%b") %></text>
-          <% end %>
-          <line x1="<%= left %>" x2="<%= width %>" y1="<%= y.(0) %>" y2="<%= y.(0) %>" stroke="#9ca3af" stroke-width="1" />
-        </svg>
-        <details class="mt-4" data-growth-table>
-          <summary class="text-sm font-medium text-pink-600 hover:text-pink-700 cursor-pointer">See the numbers</summary>
-          <div class="overflow-x-auto mt-2">
-            <table class="min-w-full text-sm">
-              <thead>
-                <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-                  <th scope="col" class="py-2 pr-4">Month</th>
-                  <% groups.each do |group| %><th scope="col" class="py-2 px-3 text-right"><%= FollowerGrowth::GROUPS[group].first %></th><% end %>
-                  <th scope="col" class="py-2 pl-3 text-right">All</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-100">
-                <% months.reverse_each do |row| %>
-                  <tr>
-                    <th scope="row" class="py-2 pr-4 text-left font-medium text-gray-900"><%= row[:month].strftime("%B %Y") %></th>
-                    <% groups.each do |group| %><td class="py-2 px-3 text-right tabular-nums text-gray-700"><%= number_with_delimiter(row[:counts][group]) %></td><% end %>
-                    <td class="py-2 pl-3 text-right tabular-nums font-semibold text-gray-900"><%= number_with_delimiter(row[:total]) %></td>
-                  </tr>
-                <% end %>
-              </tbody>
-            </table>
-          </div>
-        </details>
-        <p class="text-xs text-gray-500 mt-3">Each follower is counted once, in the month they first joined, by the first way they arrived.</p>
       <% end %>
     </div>
+    <% if joined.zero? %>
+      <div class="mt-4">
+        <%= render "shared/empty_state", icon: "people", compact: true,
+              title: (growth.all_time? ? "Nobody has joined yet" : "Nobody joined #{period_words}"),
+              body: (growth.all_time? ? "New followers show here by the day they joined, once people are on one of your lists." : "Choose a longer period to look further back.") %>
+      </div>
+    <% else %>
+      <%# One day alone is drawn as a single point (line_chart_controller). %>
+      <div class="mt-4 h-36" data-controller="line-chart" data-line-chart-data-value="<%= series.to_json %>" data-line-chart-label-value="new followers" data-line-chart-singular-value="new follower">
+        <canvas data-line-chart-target="canvas"></canvas>
+      </div>
+    <% end %>
   </section>
+
+  <% if joined.positive? %>
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden mb-5" data-arrived>
+      <%= render "shared/section_heading", title: "How they arrived",
+            intro: "#{growth.all_time? ? 'Everyone who has ever joined' : "New followers #{period_words}"}, each counted once by the first way they arrived." %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th scope="col" class="<%= head %> text-left pl-6">How they arrived</th>
+              <th scope="col" class="<%= head %> text-right pr-6">New followers</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <% growth.arrived.each do |label, people| %>
+              <tr>
+                <th scope="row" class="<%= cell %> pl-6 text-left font-medium"><%= label %></th>
+                <td class="<%= cell %> pr-6 text-right"><%= number_with_delimiter(people) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  <% end %>
 
   <section class="bg-white rounded-lg border border-gray-200 overflow-hidden" id="quiet" data-quiet>
     <%= render "shared/section_heading", title: "Haven't opened in six months", intro: "Sent at least #{FollowerGrowth::QUIET_EMAILS} emails since #{FollowerGrowth::QUIET_AFTER.ago.strftime('%B %-d')}, and opened none" %>

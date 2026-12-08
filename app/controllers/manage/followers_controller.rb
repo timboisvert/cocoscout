@@ -51,10 +51,11 @@ module Manage
                         .order(created_at: :desc, id: :desc).offset((@page - 1) * PER_PAGE).limit(PER_PAGE).to_a
     end
 
-    # Followers over time by where they came from, and the ones who have
-    # gone quiet.
+    # Newsletters' Metrics page: new followers in a period (the Period
+    # select; the last 30 days unless one is chosen), how they arrived, and
+    # the ones who have gone quiet.
     def growth
-      @growth = FollowerGrowth.new(Current.organization)
+      @growth = FollowerGrowth.new(Current.organization, period: params[:period])
       quiet = @growth.quiet
       @quiet_total = quiet.count
       @quiet = quiet.includes(:follower_sources).order(Arel.sql("LOWER(COALESCE(NULLIF(followers.name, ''), followers.email))")).limit(100).to_a

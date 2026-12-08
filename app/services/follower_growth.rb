@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-# Followers over time, by where they came from (newsletters plan, step 7):
-# how many joined in each of the last twelve months, split by the first way
-# each arrived. Only people on one of the organization's lists count as
-# following, as everywhere else in Newsletters.
+# The numbers behind Newsletters' Metrics page: how many people joined in a
+# period (the periods the Money hub and Ticketing use), day by day, and the
+# first way each of them arrived. Only people on one of the organization's
+# lists count as following, as everywhere else in Newsletters. Days are the
+# organization's own (Time.zone, set for the request).
 #
 # Also the followers who have gone quiet: sent at least three emails in the
 # last six months, and opened none. Opens are approximate (some mail apps
@@ -19,12 +20,32 @@ class FollowerGrowth
     "hand" => [ "Added by you", %w[manual paste contacts upload api added_by_share] ],
     "shared" => [ "From other organizations", %w[shared] ]
   }.freeze
-  MONTHS = 12
+  DEFAULT_PERIOD = :last_30_days
   QUIET_AFTER = 6.months
   QUIET_EMAILS = 3
 
-  def initialize(organization)
+  attr_reader :period
+
+  # period: a key of FinancialSummaryService::PERIODS; anything else is the
+  # default.
+  def initialize(organization, period: DEFAULT_PERIOD)
     @organization = organization
+    @period = FinancialSummaryService::PERIODS.keys.find { |key| key.to_s == period.to_s } || DEFAULT_PERIOD
+  end
+
+  def all_time? = @period == :all_time
+
+  # The period's times, or nil for all time.
+  def range
+    return @range if defined?(@range)
+
+    @range = FinancialSummaryService::PERIODS.fetch(@period).call
+  end
+
+  # How the period reads in a sentence: "this week", "in the last 30 days".
+  def period_words
+    words = FinancialSummaryService::PERIOD_LABELS.fetch(@period).downcase
+    %i[last_30_days last_90_days].include?(@period) ? "in the #{words}" : words
   end
 
   def following
@@ -33,28 +54,52 @@ class FollowerGrowth
 
   def total = @total ||= following.subscribed.count
 
-  # [{ month: Date, counts: { group => n }, total: n }], oldest first.
-  def months
-    @months ||= begin
-      first_month = Date.current.beginning_of_month << (MONTHS - 1)
-      rows = following.where(followers: { created_at: first_month.. }).pluck(:id, :created_at)
-      kinds = first_kinds(rows.map(&:first))
-      by_month = Hash.new { |hash, key| hash[key] = Hash.new(0) }
-      rows.each { |id, created_at| by_month[created_at.in_time_zone.to_date.beginning_of_month][group_for(kinds[id])] += 1 }
-      (0...MONTHS).map do |offset|
-        month = first_month >> offset
-        counts = GROUPS.keys.index_with { |group| by_month[month][group] }
-        { month: month, counts: counts, total: counts.values.sum }
+  # Everyone following who joined in the period, whatever became of them.
+  def joined_scope
+    range ? following.where(followers: { created_at: range }) : following
+  end
+
+  def joined = joined_times.size
+
+  # Who unsubscribed in the period and has not come back (coming back
+  # clears the time they left).
+  def unsubscribed
+    @unsubscribed ||= begin
+      left = following.where(status: "unsubscribed")
+      left = left.where(followers: { unsubscribed_at: range }) if range
+      left.count
+    end
+  end
+
+  # { "2026-12-01" => 3, ... }: new followers on each day of the period,
+  # every day there, through today. All time starts the day the first
+  # follower joined. The shape the shared line chart draws.
+  def daily
+    @daily ||= begin
+      first = range ? range.begin.to_date : joined_times.min&.in_time_zone&.to_date
+      last = [ range&.end&.to_date, Date.current ].compact.min
+      if first.nil? || last < first
+        {}
+      else
+        counts = joined_times.each_with_object(Hash.new(0)) { |at, found| found[at.in_time_zone.to_date] += 1 }
+        (first..last).to_h { |day| [ day.iso8601, counts[day] ] }
       end
     end
   end
 
-  # Only the groups anyone arrived by, in their fixed order.
-  def groups_used
-    GROUPS.keys.select { |group| months.any? { |row| row[:counts][group].positive? } }
+  # [[what the group is called, people]] for the period's new followers:
+  # each counted once, by the first way they arrived. Only the groups anyone
+  # arrived by, most people first.
+  def arrived
+    @arrived ||= begin
+      by_kind = FollowerSource.from(first_sources(joined_scope), :firsts).group("firsts.kind").count
+      counts = Hash.new(0)
+      by_kind.each { |kind, people| counts[group_for(kind)] += people }
+      counts["hand"] += joined - by_kind.values.sum
+      GROUPS.keys.select { |group| counts[group].positive? }.sort_by { |group| [ -counts[group], GROUPS.keys.index(group) ] }
+            .map { |group| [ GROUPS[group].first, counts[group] ] }
+    end
   end
-
-  def joined = months.sum { |row| row[:total] }
 
   # Followers still subscribed and on a list who were sent at least three
   # emails in the last six months and opened none. Only emails whose opens
@@ -74,12 +119,15 @@ class FollowerGrowth
 
   private
 
-  # Each follower's earliest source.
-  def first_kinds(ids)
-    return {} if ids.empty?
+  def joined_times
+    @joined_times ||= joined_scope.pluck(:created_at)
+  end
 
-    FollowerSource.where(follower_id: ids).order(:occurred_at, :id).pluck(:follower_id, :kind)
-                  .each_with_object({}) { |(id, kind), found| found[id] ||= kind }
+  # Each follower's earliest source: (follower_id, kind).
+  def first_sources(scope)
+    FollowerSource.where(follower_id: scope.select(:id))
+                  .select("DISTINCT ON (follower_sources.follower_id) follower_sources.follower_id, follower_sources.kind")
+                  .order(Arel.sql("follower_sources.follower_id, follower_sources.occurred_at, follower_sources.id"))
   end
 
   def group_for(kind)
