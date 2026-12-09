@@ -73,8 +73,10 @@
         <p class="text-sm text-gray-600 mt-1">
           <% if account.is_a?(Person) %>
             It goes to <%= possessive(account.name) %> bank account, the same one <%= account.name %> is paid into for work as a performer or a staff member, usually within two business days.
-          <% else %>
+          <% elsif account %>
             It goes to your organization's connected bank, usually within two business days.
+          <% else %>
+            It goes to the bank account you connect, usually within two business days.
           <% end %>
         </p>
       </div>
@@ -138,11 +140,6 @@
           <% if withdraw_note %>
             <p class="mt-2 text-xs text-gray-600"><%= withdraw_note %></p>
           <% end %>
-          <% if account.is_a?(Person) %>
-            <%= form_with url: separate_bank_path, method: :post, class: "mt-3", data: { turbo: false, withdraw_separate: true } do %>
-              <%= render "shared/button", text: separate_bank_text, variant: "secondary", size: "small", type: :submit %>
-            <% end %>
-          <% end %>
           <%# The form carries its own amount, so the modal submits it. %>
           <div id="confirm-withdraw" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
                data-controller="modal" data-action="click->modal#closeOnBackdrop">
@@ -164,6 +161,12 @@
               </div>
             </div>
           </div>
+        <% end %>
+        <%# Offered whether or not there is anything to withdraw today. %>
+        <% if account.is_a?(Person) %>
+          <%= form_with url: separate_bank_path, method: :post, class: "mt-3", data: { turbo: false, withdraw_separate: true } do %>
+            <%= render "shared/button", text: separate_bank_text, variant: "secondary", size: "small", type: :submit %>
+          <% end %>
         <% end %>
       </div>
     </div>

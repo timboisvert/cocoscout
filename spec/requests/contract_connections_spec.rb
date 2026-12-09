@@ -633,7 +633,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
 
       get manage_connections_path
       expect(response.body).to include("Where Stars and Garters&#39; payments go").and include('data-pay-to="bank"')
-        .and match(/Into #{Regexp.escape(ERB::Util.html_escape(contractor.name))}(&#39;s|&#39;) bank account\./)
+        .and include("Into Thea Example&#39;s bank account, the one Thea Example already has for work as a performer or a staff member.")
       expect(response.body).not_to include("CocoScout balance, the moment")
     end
 

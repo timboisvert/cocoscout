@@ -33,7 +33,8 @@ module Manage
       # The bank account their contracts are deposited in, when no balance
       # takes them: the one they already have, or none yet.
       to_bank = payees.select { |contract| @pay_targets[contract.id].nil? }
-      @bank_person = Current.user.people.find(&:can_receive_payouts?) if to_bank.any?
+      # The person those contracts pay: the bank account is that person's own.
+      @bank_person = (to_bank.filter_map { |contract| contract.contractor&.person }.uniq + Current.user.people.to_a).find(&:can_receive_payouts?) if to_bank.any?
       @needs_bank = to_bank.any? && @bank_person.nil?
       # Taxes with each organization whose contracts pay them (MyTaxYears).
       @tax_years = MyTaxYears.for(Current.user, organizations: payees.map(&:organization))

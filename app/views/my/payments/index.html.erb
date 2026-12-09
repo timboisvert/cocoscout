@@ -130,13 +130,24 @@
         <% else %>
           <div class="bg-white rounded-lg border border-gray-200"><%= render "shared/empty_state", icon: "check", title: "Nothing waiting right now", body: "New pay shows up here as soon as it's worked out.", compact: true %></div>
         <% end %>
-        <%# A contract that lives in an organization of their own is paid to
-            that organization: it is listed in its Money, not here (Tim, 2026-12-08). %>
+        <%# A contract that lives in an organization of their own is that
+            organization's: what it pays is listed in its Money (Tim,
+            2026-12-08). Into a balance, none of it is ever here. Without
+            one it is deposited in this person's bank account, so a payment
+            shows here once it is on a payout run, as every deposit does. %>
         <% @summary.contract_homes.each do |home, payers| %>
+          <% into_balance = ContractConnections.balance_available?(home) %>
           <div class="mt-3 bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-contract-home="<%= home.id %>">
             <div class="min-w-0">
-              <div class="text-sm font-semibold text-gray-900">Contract payments are <%= possessive(home.name) %></div>
-              <p class="text-sm text-gray-600 mt-0.5 max-w-2xl">What <%= payers.to_sentence %> <%= payers.one? ? "pays under its" : "pay under their" %> <%= "contract".pluralize(payers.size) %> with <%= home.name %> is <%= possessive(home.name) %> money, so it is listed in <%= possessive(home.name) %> Money.</p>
+              <div class="text-sm font-semibold text-gray-900"><%= possessive(home.name) %> contract payments</div>
+              <p class="text-sm text-gray-600 mt-0.5 max-w-2xl">
+                What <%= payers.to_sentence %> <%= payers.one? ? "pays under its" : "pay under their" %> <%= "contract".pluralize(payers.size) %> with <%= home.name %> is listed in <%= possessive(home.name) %> Money, with every payment still to come.
+                <% if into_balance %>
+                  It is paid into <%= possessive(home.name) %> CocoScout balance, not your bank account.
+                <% else %>
+                  It is deposited in your bank account, so each payment also appears here once it is on a payout run.
+                <% end %>
+              </p>
             </div>
             <%= render "shared/button", text: "Open #{possessive(home.name)} Money", variant: "secondary", size: "small",
                   path: set_organization_path(id: home.id, return_to: manage_contract_income_path), method: :post, form: { data: { turbo: false } } %>

@@ -110,7 +110,8 @@
                 <% if into_balance %>
                   Into <%= possessive(Current.organization.name) %> CocoScout balance, the moment <%= seller.name %> pays. It stays there until <%= Current.organization.name %> pays people from it or withdraws it.
                 <% else %>
-                  Into <%= possessive(connection.contract.contractor_name) %> bank account.
+                  <%# The person the contract pays: the bank account is that person's own. %>
+                  Into <%= possessive(connection.contract.contractor&.person&.name.presence || connection.contract.contractor_name) %> bank account, the one <%= connection.contract.contractor&.person&.name.presence || connection.contract.contractor_name %> already has for work as a performer or a staff member.
                 <% end %>
               </dd>
             </div>

@@ -129,7 +129,8 @@ RSpec.describe "Contract pay goes to the contractor's organization", type: :requ
 
       get my_payments_path
       home = Nokogiri::HTML(response.body).at_css("[data-contract-home='#{theirs.id}']")
-      expect(home.text.squish).to include("Contract payments are Thea and Company's", "What Stars and Garters pays under its contract with Thea and Company")
+      expect(home.text.squish).to include("Thea and Company's contract payments", "What Stars and Garters pays under its contract with Thea and Company is listed in Thea and Company's Money",
+                                          "It is deposited in your bank account, so each payment also appears here once it is on a payout run.")
       expect(home.at_css("form")["action"]).to eq(set_organization_path(id: theirs.id, return_to: manage_contract_income_path))
       expect(response.body).not_to include("Add your bank so your contract payments can be sent", "Their share")
     end
@@ -148,6 +149,11 @@ RSpec.describe "Contract pay goes to the contractor's organization", type: :requ
       expect(box.text.squish).to include("Thea and Company's CocoScout balance", "you are notified each time", "$825.00", "available now")
       expect(box.at_css("a")["href"]).to eq(manage_ticket_balance_path)
       expect(response.body).not_to include("Connect a bank account for")
+
+      # My Payments says the money is not coming to a bank account of theirs.
+      get my_payments_path
+      expect(Nokogiri::HTML(response.body).at_css("[data-contract-home='#{theirs.id}']").text.squish)
+        .to include("It is paid into Thea and Company's CocoScout balance, not your bank account.")
     end
 
     it "withdraws to the bank account the owner already has when the organization has none of its own, and says whose it is" do
@@ -165,6 +171,10 @@ RSpec.describe "Contract pay goes to the contractor's organization", type: :requ
       expect(withdrawal).to have_attributes(status: "sent", to_person: person)
       get manage_ticket_balance_path
       expect(response.body).to include("To Thea Example&#39;s bank account")
+      # The separate one stays on offer with nothing left to withdraw.
+      BalanceWithdrawalService.withdraw!(theirs, amount_cents: 32_500, by: user)
+      get manage_ticket_balance_path
+      expect(response.body).to include("Nothing is available to withdraw right now.", "Use a separate bank account for Thea and Company")
 
       # A bank account of the organization's own wins once it has one.
       theirs.update!(stripe_account_id: "acct_company", payouts_enabled: true, stripe_account_status: "enabled")
@@ -178,6 +188,8 @@ RSpec.describe "Contract pay goes to the contractor's organization", type: :requ
       buttons = Nokogiri::HTML(response.body).css("[data-withdraw-connect] form")
       expect(buttons.map { |form| form["action"] }).to eq([ my_payments_connect_bank_path(return_to: manage_ticket_balance_path),
                                                             manage_course_settings_connect_path(return_to: manage_ticket_balance_path) ])
+      expect(response.body).to include("It goes to the bank account you connect")
+      expect(response.body).not_to include("your organization&#39;s connected bank")
       expect { BalanceWithdrawalService.withdraw!(theirs, amount_cents: 100) }.to raise_error(BalanceWithdrawalService::Error, /Connect a bank account first/)
     end
   end
