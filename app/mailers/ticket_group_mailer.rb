@@ -10,6 +10,10 @@ class TicketGroupMailer < ApplicationMailer
     deliver(booking, **render_words("ticket_group_booked", variables(booking)))
   end
 
+  def changed(booking)
+    deliver(booking, **render_words("ticket_group_changed", variables(booking)))
+  end
+
   def tickets_ready(booking)
     deliver(booking, **render_words("ticket_group_tickets_ready", variables(booking)))
   end

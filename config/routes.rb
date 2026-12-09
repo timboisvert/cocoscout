@@ -1910,6 +1910,13 @@ Rails.application.routes.draw do
     post   "ticketing/shows/:id/seats/sell",               to: "ticket_seat_maps#sell",         as: "ticket_listing_seat_sell"
     post   "ticketing/shows/:id/seats/access",             to: "ticket_seat_maps#access",       as: "ticket_listing_seat_access"
     # Group sales (advanced ticketing §3): a date's blocks of seats on invoices.
+    # Group sales: every group on one board; a group's own page lives on its date.
+    get    "ticketing/group-sales",                        to: "ticket_group_sales#index",      as: "ticket_group_sales"
+    post   "ticketing/shows/:id/groups/:token/send",       to: "ticket_group_bookings#send_invoice", as: "send_ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/payment",    to: "ticket_group_bookings#payment",  as: "payment_ticket_listing_group"
+    get    "ticketing/shows/:id/groups/:token/seats",      to: "ticket_group_bookings#seats",    as: "seats_ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/seats",      to: "ticket_group_bookings#move_seats"
+    patch  "ticketing/shows/:id/groups/:token",            to: "ticket_group_bookings#update"
     get    "ticketing/shows/:id/groups",                   to: "ticket_group_bookings#index",   as: "ticket_listing_groups"
     get    "ticketing/shows/:id/groups/new",               to: "ticket_group_bookings#new",     as: "new_ticket_listing_group"
     post   "ticketing/shows/:id/groups",                   to: "ticket_group_bookings#create"

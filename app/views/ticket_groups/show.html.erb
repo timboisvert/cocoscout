@@ -14,7 +14,11 @@
     <% case @booking.status %>
     <% when "booked" %>
       <p class="text-lg font-semibold text-gray-900"><%= pluralize(@booking.seats, "seat") %> are held for you</p>
-      <p class="text-gray-700"><%= pluralize(@booking.seat_count, "seat") %> at <%= number_to_currency(@booking.price_cents / 100.0) %><%= ", and #{pluralize(@booking.comp_count, 'chaperone seat')} at no charge" if @booking.comp_count.positive? %>. Please pay by <%= @booking.due_on.strftime("%B %-d") %>; the seats are held until <%= @booking.release_on.strftime("%B %-d") %>.</p>
+      <% where = @booking.held_seats %>
+      <p class="text-gray-700"><%= pluralize(@booking.seat_count, "seat") %> at <%= number_to_currency(@booking.price_cents / 100.0) %> per seat<%= ", and #{pluralize(@booking.comp_count, 'chaperone seat')} at no charge" if @booking.comp_count.positive? %><%= ", in #{@booking.seats_words(where)}" if where.any? %>.</p>
+      <% if @invoice&.open? && @invoice.unpaid_cents.positive? %>
+        <p class="text-gray-900"><strong><%= number_to_currency(@invoice.unpaid_cents / 100.0) %></strong> is due by <%= @booking.due_on.strftime("%A, %B %-d") %>. Your seats are held until <%= @booking.release_on.strftime("%A, %B %-d") %>.</p>
+      <% end %>
       <% if @invoice&.collectable_online? %>
         <%= link_to pay_invoice_path(token: @invoice.payment_token!), class: "block" do %>
           <%= render "shared/button", text: "Pay #{number_to_currency(@invoice.unpaid_cents / 100.0)}", variant: "primary", size: "jumbo", type: :button %>
@@ -37,14 +41,14 @@
       <% if @invoice&.open? %><p class="text-sm text-amber-700">The invoice for <%= number_to_currency(@invoice.unpaid_cents / 100.0) %> is still open. <%= link_to "Pay it", pay_invoice_path(token: @invoice.payment_token!), class: "font-medium underline" %>.</p><% end %>
     <% else %>
       <p class="text-lg font-semibold text-gray-900">These seats were released</p>
-      <p class="text-gray-700">They went back on sale and the invoice is cancelled. Tickets may still be available: <%= link_to @listing.display_title, tickets_event_path(org: @ticketing_profile.slug, event: @listing.slug, **embed_params), class: "text-pink-700 hover:text-pink-800 font-medium" %>.</p>
+      <p class="text-gray-700">They went back on sale and the invoice is canceled. Tickets may still be available: <%= link_to @listing.display_title, tickets_event_path(org: @ticketing_profile.slug, event: @listing.slug, **embed_params), class: "text-pink-700 hover:text-pink-800 font-medium" %>.</p>
     <% end %>
   </div>
 
   <% if @booking.live? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-3">
       <h2 class="font-semibold text-gray-900">Who's coming</h2>
-      <p class="text-sm text-gray-600">Paste the names, one a line, in any order; they go on the tickets. You can come back and change them. Tickets without a name read "<%= @booking.name %>" at the door.</p>
+      <p class="text-sm text-gray-600"><%= @booking.names_list.size %> of <%= @booking.seats %> names so far. Paste the names, one per line; they go on the tickets. You can come back and change them, and a ticket without a name is still good at the door under "<%= @booking.name %>".</p>
       <%= form_with url: tickets_group_names_path(token: @booking.token, **embed_params), method: :patch, data: { turbo: false }, class: "space-y-3" do %>
         <%= text_area_tag :names, @booking.names, rows: [ 8, @booking.seats ].min, placeholder: "Avery Smith\nBlake Jones", class: input %>
         <div class="flex items-center justify-between gap-3">

@@ -200,6 +200,17 @@ module TicketingHelper
   # " · Orchestra C 14, C 15" after a line of tickets with seats.
   # Where a season, a multi-show pass, and memberships sit under Ticketing:
   # the one page that holds them with group sales (Tim, 2026-12-09).
+  def ticket_group_breadcrumbs(booking = nil)
+    crumbs = ticket_programs_breadcrumbs + [ [ "Group sales", manage_ticket_group_sales_path ] ]
+    crumbs << [ booking.name, manage_ticket_listing_group_path(booking.ticket_listing, booking) ] if booking
+    crumbs
+  end
+
+  # "Friday, January 22", with the year when it is not this one.
+  def group_day(date)
+    date.strftime(date.year == Date.current.year ? "%A, %B %-d" : "%A, %B %-d, %Y")
+  end
+
   def ticket_programs_breadcrumbs(pass = nil)
     crumbs = [ [ "Ticketing", manage_ticketing_path ], [ Ticketing::ProgramsPage::NAME, manage_ticket_programs_path ] ]
     crumbs << [ pass.name, manage_ticket_pass_path(pass) ] if pass

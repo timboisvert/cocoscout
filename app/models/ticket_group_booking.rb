@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 # A group's block of seats for one date (advanced ticketing plan §3): a
-# school, a company, a party. The seats are held (TicketQuantityHold) and
-# invoiced (Invoice, numbered with the organization's others) the moment
-# it's booked; paid in full, or issued early by the box office, the block
+# school, a company, a party. The seats are held the moment it's booked (a
+# count, TicketQuantityHold, on a date sold by count; real seats on the
+# chart, TicketSeatHold, on a date sold by seat) and an invoice is written
+# (Invoice, numbered with the organization's others), emailed then or
+# later; paid in full, or issued early by the box office, the block
 # becomes one ticket order on the group's name, with the names the leader
 # pasted on the tickets. Unpaid by release_on, the seats go back on sale.
 #
@@ -26,6 +28,7 @@ class TicketGroupBooking < ApplicationRecord
   belongs_to :ticket_order, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   has_one :quantity_hold, class_name: "TicketQuantityHold", as: :owner, dependent: :destroy
+  has_one :seat_hold, class_name: "TicketSeatHold", as: :owner, dependent: :destroy
 
   normalizes :contact_email, with: ->(e) { e.to_s.strip.downcase.presence }
 
@@ -61,6 +64,44 @@ class TicketGroupBooking < ApplicationRecord
 
   # The paid seats still to pay for, by the invoice.
   def paid? = invoice.nil? || invoice.paid? || total_cents.zero?
+  def owed_cents = invoice&.open? ? invoice.unpaid_cents : 0
+
+  # The invoice went to the leader (with the "seats held" email, or again
+  # as a reminder). One that was never sent reminds nobody (Invoice).
+  def invoice_sent? = invoice.present? && invoice.sent_count.positive?
+  def reminders_sent = invoice ? [ invoice.sent_count - 1, 0 ].max : 0
+
+  # Where the group stands on the board: seats held and nothing sent,
+  # invoice out and money awaited, or paid. A group whose seats were let go
+  # is off the board.
+  def stage
+    return :gone unless live?
+    return :paid if ticketed? && paid?
+
+    invoice_sent? ? :invoiced : :held
+  end
+
+  # The seats and price can change until money comes in or tickets go out.
+  def numbers_changeable? = booked? && invoice&.paid_cents.to_i.zero?
+
+  # The real seats in the block, in ticket order: the hold's while they are
+  # held, the tickets' once issued. None on a date sold by count.
+  def held_seats
+    seats = if ticketed? && ticket_order
+      ticket_order.tickets.includes(seat: :seat_section).filter_map(&:seat)
+    else
+      seat_hold&.live? ? seat_hold.seats.includes(:seat_section).to_a : []
+    end
+    seats.sort_by { |seat| [ seat.seat_section.position.to_i, seat.seat_section_id, seat.row_label.to_s.rjust(4), seat.number.to_i ] }
+  end
+
+  # "Balcony, rows A and B", for a block on the chart.
+  def seats_words(seats = held_seats)
+    seats.group_by(&:seat_section).map { |section, in_section|
+      rows = in_section.map(&:row_label).uniq
+      "#{section.name}, #{'row'.pluralize(rows.size)} #{rows.to_sentence}"
+    }.to_sentence(two_words_connector: "; and ", last_word_connector: "; and ", words_connector: "; ")
+  end
 
   private
 

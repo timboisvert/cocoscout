@@ -1,0 +1,139 @@
+<% content_for :title, "Group sales" %>
+<%#
+  Group sales: every group in one place. On the board a group sits in the
+  column for where its money stands, and each card says what happens next
+  and when. Nothing is dragged: a group moves when its invoice is sent or
+  paid. The list has every group, those whose seats were let go included.
+%>
+<%
+  filters = { view: (@view unless @view == "board"), dates: (@dates unless @dates == "upcoming"), production: @production&.id, date: @listing&.id }.compact
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  seats_words = ->(group) { group.comp_count.positive? ? "#{pluralize(group.seat_count, 'seat')} and #{pluralize(group.comp_count, 'chaperone')}" : pluralize(group.seat_count, "seat") }
+  night = ->(group) { "#{group.ticket_listing.display_title} · #{group_day(group.ticket_listing.show.date_and_time.to_date)}" }
+  reminded = ->(group) { { 0 => nil, 1 => "reminded once", 2 => "reminded twice" }.fetch(group.reminders_sent) { "reminded #{group.reminders_sent} times" } }
+  next_words = ->(group) do
+    invoice = group.invoice
+    case group.stage
+    when :held
+      group.paid? ? "Nothing is owed. Issue the tickets when the group is ready." : "Seats let go on #{group_day(group.release_on)} unless the invoice is paid."
+    when :invoiced
+      [ (invoice.overdue? ? "Was due #{group_day(group.due_on)}" : "Due #{group_day(group.due_on)}"), reminded.call(group), ("tickets issued early" if group.ticketed?),
+        ("seats let go on #{group_day(group.release_on)} if unpaid" if group.booked?) ].compact.join(" · ")
+    when :paid
+      names = group.names_list.size
+      [ invoice&.paid? ? invoice.status_line : "Nothing was owed", "#{names} of #{group.seats} names" ].join(" · ")
+    else
+      "#{group.status == 'canceled' ? 'Called off' : 'Not paid in time'} on #{group_day(group.released_at.to_date)}. The seats went back on sale."
+    end
+  end
+  tint = { held: "bg-gray-400", invoiced: "bg-amber-400", paid: "bg-green-500" }
+  badge = { held: "bg-gray-100 text-gray-700", invoiced: "bg-amber-100 text-amber-800", paid: "bg-green-100 text-green-800", gone: "bg-gray-100 text-gray-500" }
+  new_path = @listing && @listing.show.date_and_time.future? ? manage_new_ticket_listing_group_path(@listing) : nil
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_programs_breadcrumbs, text: "Group sales" } %>
+
+  <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+    <p class="text-sm text-gray-600 max-w-3xl">A block of seats held on an invoice for a school, a company, or a party. Paid, it becomes tickets; unpaid by its release date, the seats go back on sale.</p>
+    <% if new_path %>
+      <%= render "shared/button", text: "Hold seats for a group", variant: "primary", size: "small", path: new_path %>
+    <% else %>
+      <%= render "shared/button", text: "Hold seats for a group", variant: "primary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "group-new" } %>
+    <% end %>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <%= render "shared/filters/dropdown_filter", label: "View", name: "view", selected: @view,
+            options: Manage::TicketGroupSalesController::VIEWS.map { |key, words| { value: key, text: words } }, extra_url_params: filters.except(:view) %>
+      <% if @listing %>
+        <span class="inline-flex items-center gap-2 text-sm text-gray-800">Only <%= @listing.display_title %>, <%= group_day(@listing.show.date_and_time.to_date) %>
+          <%= render "shared/button", text: "Every date", variant: "secondary", size: "xs", path: manage_ticket_group_sales_path(filters.except(:date)) %></span>
+      <% else %>
+        <% if @productions.size > 1 %>
+          <%= render "shared/filters/dropdown_filter", label: "Production", name: "production", selected: @production&.id.to_s,
+                options: [ { value: "", text: "Every production" } ] + @productions.map { |production| { value: production.id.to_s, text: production.name } }, extra_url_params: filters.except(:production) %>
+        <% end %>
+        <%= render "shared/filters/dropdown_filter", label: "Dates", name: "dates", selected: @dates,
+              options: Manage::TicketGroupSalesController::DATES.map { |key, words| { value: key, text: words } }, extra_url_params: filters.except(:dates) %>
+      <% end %>
+    </div>
+    <p class="text-sm text-gray-700" data-group-sales-totals><span class="font-semibold tabular-nums"><%= pluralize(number_with_delimiter(@held_seats), "seat") %></span> held for groups · <span class="font-semibold tabular-nums"><%= money.call(@owed_cents) %></span> invoiced and not yet paid</p>
+  </div>
+
+  <% if @bookings.empty? %>
+    <div class="bg-white border border-gray-200 rounded-lg px-5 py-8 text-center">
+      <p class="text-sm font-semibold text-gray-900">No groups <%= @listing ? "on this date" : (@dates == "upcoming" ? "are coming" : "yet") %></p>
+      <p class="text-sm text-gray-600 mt-1">Hold a block of seats for a group, and it gets an invoice and a page of its own to pay on and to enter names.</p>
+    </div>
+  <% elsif @view == "board" %>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" data-group-board>
+      <% Manage::TicketGroupSalesController::STAGES.each do |stage, (title, sub)| %>
+        <% groups = @by_stage[stage] || [] %>
+        <section class="rounded-lg bg-gray-50 border border-gray-200" data-stage="<%= stage %>">
+          <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200">
+            <span class="h-2.5 w-2.5 rounded-full <%= tint[stage] %>"></span>
+            <h2 class="text-sm font-semibold text-gray-900"><%= title %></h2>
+            <span class="text-sm tabular-nums text-gray-600"><%= groups.size %></span>
+            <span class="ml-auto text-xs text-gray-600"><%= sub %></span>
+          </header>
+          <div class="p-3 space-y-3">
+            <% if groups.empty? %>
+              <p class="px-1 py-2 text-sm text-gray-500">None.</p>
+            <% end %>
+            <% groups.first(Manage::TicketGroupSalesController::SHOWN).each do |group| %>
+              <% listing = group.ticket_listing %>
+              <article class="rounded-lg bg-white border border-gray-200 px-4 py-3 space-y-1.5">
+                <div class="flex items-start justify-between gap-3">
+                  <h3 class="text-sm font-semibold text-gray-900 min-w-0"><%= group.name %></h3>
+                  <% if group.owed_cents.positive? %><span class="text-sm font-semibold tabular-nums text-gray-900"><%= money.call(group.owed_cents) %></span><% end %>
+                </div>
+                <p class="text-xs text-gray-600"><%= night.call(group) %></p>
+                <p class="text-xs text-gray-600"><%= seats_words.call(group) %></p>
+                <p class="text-xs text-gray-800"><%= next_words.call(group) %></p>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <%= render "shared/button", text: "Open", variant: "secondary", size: "xs", path: manage_ticket_listing_group_path(listing, group) %>
+                  <% if stage == :held && !group.paid? %>
+                    <%= form_with url: manage_send_ticket_listing_group_path(listing, group), method: :post, data: { turbo: false } do %>
+                      <%= render "shared/button", text: "Send the invoice", variant: "secondary", size: "xs", type: :submit %>
+                    <% end %>
+                  <% end %>
+                </div>
+              </article>
+            <% end %>
+            <% if groups.size > Manage::TicketGroupSalesController::SHOWN %>
+              <%= render "shared/button", text: "#{groups.size - Manage::TicketGroupSalesController::SHOWN} more in the list", variant: "secondary", size: "xs", path: manage_ticket_group_sales_path(filters.merge(view: "list")) %>
+            <% end %>
+          </div>
+        </section>
+      <% end %>
+    </div>
+    <% gone = @bookings.size - @live.size %>
+    <% if gone.positive? %>
+      <p class="mt-4 text-sm text-gray-600"><%= pluralize(gone, "group") %> whose seats were let go <%= gone == 1 ? "is" : "are" %> in the list.
+        <%= render "shared/button", text: "The list", variant: "secondary", size: "xs", path: manage_ticket_group_sales_path(filters.merge(view: "list")) %></p>
+    <% end %>
+  <% else %>
+    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-group-list>
+      <ul class="divide-y divide-gray-100">
+        <% @bookings.each do |group| %>
+          <% stage = group.stage %>
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-gray-900"><%= group.name %> <span class="font-normal text-gray-600">· <%= seats_words.call(group) %></span></p>
+              <p class="text-xs text-gray-600"><%= night.call(group) %> · <%= next_words.call(group) %></p>
+            </div>
+            <% if group.owed_cents.positive? %><span class="text-sm font-semibold tabular-nums text-gray-900"><%= money.call(group.owed_cents) %> owed</span><% end %>
+            <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <%= badge[stage] %>"><%= stage == :gone ? (group.status == "canceled" ? "Called off" : "Seats let go") : Manage::TicketGroupSalesController::STAGES[stage].first %></span>
+            <%= render "shared/button", text: "Open", variant: "secondary", size: "xs", path: manage_ticket_listing_group_path(group.ticket_listing, group) %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+</div>
+
+<% unless new_path %>
+  <%= render "manage/ticket_group_sales/new_window" %>
+<% end %>

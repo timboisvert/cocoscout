@@ -10,7 +10,7 @@ module Manage
       @page = Ticketing::ProgramsPage.new(Current.organization)
       @q = params[:q].to_s.squish
       @found = @page.search(@q)
-      @all = params[:all].presence_in(%w[seasons passes groups])
+      @all = params[:all].presence_in(%w[seasons passes])
     end
 
     # "Hold seats for a group" starts from a date: its group form.

@@ -1,0 +1,39 @@
+<% content_for :title, "Move the block · #{@booking.name}" %>
+<%#
+  Move a group's block on the date's chart. The group's own seats start
+  picked (pink); the seats picked when the form is sent are the block from
+  then on, so it takes exactly as many as the block has.
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_group_breadcrumbs(@booking), text: "Move the block" } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="space-y-4">
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2">
+        <h2 class="text-sm font-semibold text-gray-900"><%= @booking.name %></h2>
+        <p class="text-sm text-gray-700">Holds <strong><%= pluralize(@booking.seats, "seat") %></strong>: <%= @booking.seats_words(@held) %>.</p>
+        <p class="text-sm text-gray-700"><%= @listing.display_title %> · <%= @listing.show.date_and_time.strftime("%A, %B %-d at %-l:%M %p") %></p>
+      </div>
+      <p class="text-xs text-gray-600">Tap a pink seat to give it up and a white <%= @booking.ticket_tier.name %> seat to take it. The block keeps <%= pluralize(@booking.seats, "seat") %>; to make it bigger or smaller, change the booking first. The leader is not emailed about a move.</p>
+    </div>
+
+    <div class="lg:col-span-2">
+      <%= form_with url: manage_seats_ticket_listing_group_path(@listing, @booking), method: :post,
+            data: { turbo: false, controller: "seat-map", seat_map_mode_value: "manage", seat_map_payload_value: @payload.to_json, seat_map_picked_value: @held.map(&:id).to_json } do %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+            <span class="text-sm font-semibold text-gray-900"><%= @booking.ticket_tier.name %></span>
+            <span class="text-sm text-gray-700"><span class="font-semibold tabular-nums" data-seat-map-target="count">0</span> of <%= @booking.seats %> picked <span class="text-gray-500" data-seat-map-target="summary"></span></span>
+          </div>
+          <div class="px-4 py-3 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 240px" role="img" aria-label="Seat map"></svg></div>
+          <div data-seat-map-target="inputs"></div>
+          <div class="flex justify-end gap-3 px-5 py-4 bg-gray-50 border-t border-gray-200">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", path: manage_ticket_listing_group_path(@listing, @booking) %>
+            <%= render "shared/button", text: "Hold these seats", variant: "primary", type: :submit %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

@@ -1,81 +1,199 @@
-<% content_for :title, "#{@booking.name} · Groups" %>
+<% content_for :title, "#{@booking.name} · Group sales" %>
+<%#
+  One group (redrawn 2026-12-09): the dates that matter across the top, the
+  block and where it sits, the names, and the invoice with everything the
+  box office does to it. "Let the seats go" is a light button and asks
+  first.
+%>
 <%
-  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
-  links = []
-  links << { text: "Group's page", path: tickets_group_path(token: @booking.token), icon: "eye" }
-  links << { text: "Invoice #{@invoice.display_number}", path: manage_money_invoice_path(@invoice), icon: "document" } if @invoice
+  b = @booking
+  show = @listing.show
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700"
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  held_seats = b.held_seats
+  capacity = @listing.seated? ? nil : @listing.inventory.capacity
+  invoices = module_change?(:bills_invoices)
+  stage = b.stage
+  badge = { held: [ "Seats held", "bg-gray-100 text-gray-700" ], invoiced: [ "Invoice sent", "bg-amber-100 text-amber-800" ], paid: [ "Paid", "bg-green-100 text-green-800" ],
+            gone: [ (b.status == "canceled" ? "Called off" : "Seats let go"), "bg-gray-100 text-gray-500" ] }.fetch(stage)
+  paid_on = @invoice&.paid? ? @invoice.paid_on : nil
+  steps = [
+    [ "Seats held", group_day(b.created_at.to_date), true ],
+    [ "Invoice sent", (b.invoice_sent? ? group_day(@invoice.sent_at.to_date) : "Not sent yet"), b.invoice_sent? ],
+    (paid_on ? [ "Paid", group_day(paid_on), true ] : [ "Payment due", group_day(b.due_on), false ]),
+    ([ "Seats let go if unpaid", group_day(b.release_on), false ] if b.booked? && !b.paid?),
+    [ "Tickets issued", (b.ticketed_at ? group_day(b.ticketed_at.to_date) : "When paid"), b.ticketed? ],
+    [ "The show", group_day(show.date_and_time.to_date), show.date_and_time.past? ]
+  ].compact
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_listing_breadcrumbs(@listing) + [ [ "Groups", manage_ticket_listing_groups_path(@listing) ] ], text: @booking.name, links: links } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_group_breadcrumbs, text: b.name,
+        links: [ { text: "The leader's page", path: tickets_group_path(token: b.token), icon: "eye" } ] } %>
+
+  <% if b.live? %>
+    <ol class="grid grid-cols-2 sm:grid-cols-3 <%= steps.size == 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-5' %> gap-3 mb-6" data-group-timeline>
+      <% steps.each do |title, day, done| %>
+        <li class="rounded-lg border px-4 py-3 <%= done ? 'bg-pink-50 border-pink-100' : 'bg-white border-gray-200' %>">
+          <div class="text-xs font-medium text-gray-600"><%= title %></div>
+          <div class="text-sm font-semibold text-gray-900 mt-0.5"><%= day %></div>
+        </li>
+      <% end %>
+    </ol>
+  <% else %>
+    <div class="rounded-lg border border-gray-200 bg-white px-5 py-4 mb-6">
+      <p class="text-sm font-semibold text-gray-900"><%= b.status == "canceled" ? "This booking was called off" : "These seats were let go" %> on <%= group_day(b.released_at.to_date) %>.</p>
+      <p class="text-sm text-gray-600"><%= b.status == "canceled" ? "The seats went back on sale" : "The invoice was not paid by #{group_day(b.release_on)}, so the seats went back on sale" %><% if @invoice %>, and invoice <%= @invoice.display_number %> is canceled<% end %>.</p>
+    </div>
+  <% end %>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 space-y-6">
       <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "The block" do %>
-          <span class="text-xs font-medium px-2 py-0.5 rounded-full <%= @booking.ticketed? ? 'bg-green-100 text-green-800' : (@booking.booked? ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600') %>"><%= @booking.status_label %></span>
-        <% end %>
-        <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 px-6 py-4 text-sm">
-          <div><dt class="text-xs text-gray-500">Paid seats</dt><dd class="font-semibold text-gray-900 tabular-nums"><%= @booking.seat_count %> × <%= number_to_currency(@booking.price_cents / 100.0) %></dd></div>
-          <div><dt class="text-xs text-gray-500">Chaperones</dt><dd class="font-semibold text-gray-900 tabular-nums"><%= @booking.comp_count %>, free</dd></div>
-          <div><dt class="text-xs text-gray-500">Ticket type</dt><dd class="font-semibold text-gray-900"><%= @booking.ticket_tier.name %></dd></div>
-          <div><dt class="text-xs text-gray-500">Invoice</dt><dd class="font-semibold text-gray-900 tabular-nums"><%= number_to_currency(@booking.total_cents / 100.0) %><% if @invoice %> · <%= @invoice.paid? ? "paid" : (@invoice.void? ? "cancelled" : "#{number_to_currency(@invoice.unpaid_cents / 100.0)} owed") %><% end %></dd></div>
-          <div><dt class="text-xs text-gray-500">Leader</dt><dd class="text-gray-900"><%= @booking.contact_name %><br><span class="text-xs text-gray-500"><%= @booking.contact_email %><%= " · #{@booking.contact_phone}" if @booking.contact_phone.present? %></span></dd></div>
-          <div><dt class="text-xs text-gray-500">Payment due</dt><dd class="text-gray-900"><%= @booking.due_on.strftime("%b %-d, %Y") %></dd></div>
-          <div><dt class="text-xs text-gray-500">Seats held until</dt><dd class="text-gray-900"><%= @booking.release_on.strftime("%b %-d, %Y") %></dd></div>
-          <% if @booking.ticket_order %><div><dt class="text-xs text-gray-500">Tickets</dt><dd><%= link_to "Order #{@booking.ticket_order.code}", manage_ticket_order_path(@booking.ticket_order), class: "text-pink-600 hover:text-pink-700 font-medium" %></dd></div><% end %>
-        </dl>
-        <% if @booking.notes.present? %><p class="px-6 pb-4 text-sm text-gray-600"><%= @booking.notes %></p><% end %>
-      </div>
-
-      <div class="bg-white border border-gray-200 rounded-lg">
-        <%= render "shared/section_heading", title: "Names", intro: "One a line, in seat order; the leader can add them on their page too. Unnamed tickets read as the group's at the door." %>
-        <%= form_with url: manage_names_ticket_listing_group_path(@listing, @booking), method: :patch, data: { turbo: false }, class: "px-6 py-4 space-y-3" do %>
-          <%= text_area_tag :names, @booking.names, rows: [ 6, @booking.seats ].min, placeholder: "Avery Smith\nBlake Jones", class: input %>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-xs text-gray-500"><%= pluralize(@booking.names_list.size, "name") %> of <%= @booking.seats %></span>
-            <%= render "shared/button", text: "Save names", variant: "secondary", size: "small", type: :submit %>
+        <%= render "shared/section_heading", title: "The block", intro: "#{@listing.display_title} · #{show.date_and_time.strftime('%A, %B %-d, %Y at %-l:%M %p')}" do %>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <%= badge.last %>"><%= badge.first %></span>
+            <% if b.booked? %><%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "group-change" } %><% end %>
           </div>
         <% end %>
+        <ul class="divide-y divide-gray-100 text-sm">
+          <li class="flex items-center justify-between gap-3 px-5 py-3"><span class="text-gray-800"><%= pluralize(b.seat_count, "seat") %> at <%= money.call(b.price_cents) %> per seat · <%= b.ticket_tier.name %></span><span class="font-semibold tabular-nums text-gray-900"><%= money.call(b.total_cents) %></span></li>
+          <% if b.comp_count.positive? %>
+            <li class="flex items-center justify-between gap-3 px-5 py-3"><span class="text-gray-800"><%= pluralize(b.comp_count, "chaperone") %> at no charge</span><span class="font-semibold tabular-nums text-gray-900"><%= money.call(0) %></span></li>
+          <% end %>
+          <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+            <span class="text-gray-800" data-group-where>
+              <% if held_seats.any? %>
+                <%= b.seats_words(held_seats) %>: <%= held_seats.first.label %> to <%= held_seats.last.label %>.
+              <% elsif b.live? %>
+                <%= pluralize(b.seats, "seat") %><%= " of the date's #{capacity}" if capacity %>, held by count. This date is not sold by seat.
+              <% else %>
+                No seats are held.
+              <% end %>
+            </span>
+            <% if b.booked? && b.seat_hold %>
+              <%= render "shared/button", text: "Move the block", variant: "secondary", size: "xs", path: manage_seats_ticket_listing_group_path(@listing, b) %>
+            <% elsif b.ticketed? && b.ticket_order %>
+              <%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: manage_ticket_order_path(b.ticket_order) %>
+            <% end %>
+          </li>
+          <li class="px-5 py-3 text-gray-800"><%= b.contact_name %> <span class="text-gray-600">· <%= b.contact_email %><%= " · #{b.contact_phone}" if b.contact_phone.present? %></span></li>
+          <% if b.notes.present? %><li class="px-5 py-3 text-gray-600"><%= b.notes %></li><% end %>
+        </ul>
       </div>
 
-      <% if @document %>
-        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-          <%= render "shared/section_heading", title: "Invoice #{@invoice.display_number}", intro: "Record a check or send a reminder on the invoice's own page." %>
-          <div class="p-4"><%= render "shared/invoice_document", document: @document %></div>
+      <% if b.live? %>
+        <div class="bg-white border border-gray-200 rounded-lg">
+          <%= render "shared/section_heading", title: "Names", intro: "#{b.names_list.size} of #{b.seats}. One per line, in seat order. The leader can add them on their own page too, and a ticket without a name is the group's at the door." %>
+          <%= form_with url: manage_names_ticket_listing_group_path(@listing, b), method: :patch, data: { turbo: false }, class: "px-5 py-4 space-y-3" do %>
+            <%= text_area_tag :names, b.names, rows: [ 6, b.seats ].min, placeholder: "Avery Smith\nBlake Jones", "aria-label": "Names, one per line", class: input %>
+            <div class="flex justify-end"><%= render "shared/button", text: "Save the names", variant: "secondary", size: "small", type: :submit %></div>
+          <% end %>
         </div>
       <% end %>
     </div>
 
     <div class="space-y-4">
-      <% if @booking.booked? %>
+      <% if @invoice %>
+        <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-3" data-group-invoice>
+          <div class="flex items-baseline justify-between gap-3">
+            <h3 class="font-semibold text-gray-900">Invoice <%= @invoice.display_number %></h3>
+            <span class="text-sm font-semibold tabular-nums text-gray-900"><%= @invoice.open? ? "#{money.call(@invoice.unpaid_cents)} owed" : (@invoice.paid? ? "Paid" : "Canceled") %></span>
+          </div>
+          <p class="text-sm text-gray-600">
+            <% if @invoice.open? && !b.invoice_sent? %>Not sent yet. <%= b.contact_name %> has heard nothing about it.
+            <% elsif @invoice.open? %>Sent <%= group_day(@invoice.sent_at.to_date) %><%= b.reminders_sent.positive? ? ", with #{pluralize(b.reminders_sent, 'reminder')} since" : "" %>. It reminds <%= b.first_name %> by itself before and after the due date.
+            <% else %><%= @invoice.status_line %>.<% end %>
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <% if @invoice.open? && b.live? %>
+              <%= form_with url: manage_send_ticket_listing_group_path(@listing, b), method: :post, data: { turbo: false } do %>
+                <%= render "shared/button", text: (b.invoice_sent? ? "Send a reminder" : "Send the invoice"), variant: (b.invoice_sent? ? "secondary" : "primary"), size: "small", type: :submit %>
+              <% end %>
+              <% if invoices %>
+                <%= render "shared/button", text: "Record a payment", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "group-payment" } %>
+              <% end %>
+            <% end %>
+            <% if module_access?(:bills_invoices) %>
+              <%= render "shared/button", text: "Open the invoice", variant: "secondary", size: "small", path: manage_money_invoice_path(@invoice) %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+
+      <% if b.booked? %>
         <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-3">
           <h3 class="font-semibold text-gray-900">Issue the tickets now</h3>
-          <p class="text-sm text-gray-600">For a group you trust to pay: the tickets go out today and the invoice stays open until it's paid.</p>
-          <%= render "shared/button", text: "Issue tickets now", variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "issue-group" } %>
-          <%= render "shared/confirm_modal", id: "issue-group", title: "Issue #{pluralize(@booking.seats, 'ticket')} to #{@booking.name}?",
-                message: "The seats become tickets on the group's name today#{@booking.paid? ? '' : ", and the invoice for #{number_to_currency(@invoice.unpaid_cents / 100.0)} stays open"}.",
-                confirm_text: "Issue tickets", url: manage_issue_ticket_listing_group_path(@listing, @booking), method: :post %>
+          <p class="text-sm text-gray-600"><%= b.paid? ? "Nothing is owed, so the tickets can go out." : "For a group you trust to pay. The invoice stays open until it is paid." %></p>
+          <%= render "shared/button", text: "Issue the tickets now", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "issue-group" } %>
         </div>
         <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-3">
-          <h3 class="font-semibold text-gray-900">Release the seats</h3>
-          <p class="text-sm text-gray-600">They go back on sale, the invoice is cancelled, and the leader is told. Otherwise this happens by itself on <%= @booking.release_on.strftime("%B %-d") %> if the invoice isn't paid.</p>
-          <%= render "shared/button", text: "Release the seats", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "release-group" } %>
-          <%= render "shared/confirm_modal", id: "release-group", title: "Release #{@booking.name}'s seats?", message: "#{pluralize(@booking.seats, 'seat')} go back on sale and invoice #{@invoice&.display_number} is cancelled. The leader gets an email.",
-                confirm_text: "Release the seats", url: manage_release_ticket_listing_group_path(@listing, @booking), method: :post %>
+          <h3 class="font-semibold text-gray-900">Let the seats go</h3>
+          <p class="text-sm text-gray-600">The seats go back on sale and the invoice is canceled. This happens by itself after <%= group_day(b.release_on) %> if the invoice is not paid.</p>
+          <%= render "shared/button", text: "Let the seats go", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "release-group" } %>
         </div>
-      <% elsif @booking.ticketed? %>
+      <% elsif b.ticketed? %>
         <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2">
           <h3 class="font-semibold text-gray-900">Tickets issued</h3>
-          <p class="text-sm text-gray-600"><%= @booking.ticketed_at.strftime("%b %-d, %-l:%M %p") %>. Fewer coming? Refund single tickets from the order, like any other.</p>
-          <%= link_to manage_ticket_order_path(@booking.ticket_order) do %><%= render "shared/button", text: "The order", variant: "secondary", size: "small", type: :button %><% end %>
-        </div>
-      <% else %>
-        <div class="bg-white border border-gray-200 rounded-lg px-5 py-4">
-          <h3 class="font-semibold text-gray-900"><%= @booking.status_label %></h3>
-          <p class="text-sm text-gray-600"><%= @booking.released_at&.strftime("%b %-d, %Y") %>. The seats are back on sale<% if @invoice %>; the invoice is cancelled<% end %>.</p>
+          <p class="text-sm text-gray-600">Issued <%= group_day(b.ticketed_at.to_date) %>. If fewer are coming, refund single tickets from the order, as with any other.</p>
         </div>
       <% end %>
     </div>
   </div>
 </div>
+
+<% if b.booked? %>
+  <%= render "shared/confirm_modal", id: "issue-group", title: "Issue #{pluralize(b.seats, 'ticket')} to #{b.name}?",
+        message: "The seats become tickets on the group's name today#{b.paid? ? '' : ", and the invoice for #{money.call(b.owed_cents)} stays open"}.#{' The invoice is emailed first, since it has not been sent.' if !b.paid? && !b.invoice_sent?}",
+        confirm_text: "Issue the tickets", url: manage_issue_ticket_listing_group_path(@listing, b), method: :post %>
+  <%= render "shared/confirm_modal", id: "release-group", title: "Let #{b.name}'s seats go?",
+        message: "#{pluralize(b.seats, 'seat')} go back on sale and invoice #{@invoice&.display_number} is canceled.#{" #{b.contact_name} is not emailed about it, so let them know." if b.invoice_sent?}",
+        confirm_text: "Let the seats go", url: manage_release_ticket_listing_group_path(@listing, b), method: :post %>
+
+  <%= render "manage/ticket_seasons/window", id: "group-change", title: "Change #{b.name}'s booking" do %>
+    <%= form_with url: manage_ticket_listing_group_path(@listing, b), method: :patch, data: { turbo: false } do %>
+      <div class="px-6 py-5 space-y-4">
+        <% if b.numbers_changeable? %>
+          <div class="grid grid-cols-3 gap-3">
+            <label class="<%= label %>"><span>Paid seats</span><%= number_field_tag "ticket_group_booking[seat_count]", b.seat_count, min: 1, max: TicketGroupBooking::MAX_SEATS, required: true, class: "#{input} mt-1" %></label>
+            <label class="<%= label %>"><span>Chaperones</span><%= number_field_tag "ticket_group_booking[comp_count]", b.comp_count, min: 0, max: TicketGroupBooking::MAX_SEATS, class: "#{input} mt-1" %></label>
+            <label class="<%= label %>"><span>Rate per seat</span><%= text_field_tag "ticket_group_booking[price]", format("%.2f", b.price_cents / 100.0), inputmode: "decimal", class: "#{input} mt-1" %></label>
+          </div>
+          <p class="text-xs text-gray-600">New seats or a new rate make a new invoice, and the one before it is canceled.<%= " #{b.contact_name} is emailed the new details." if b.invoice_sent? %></p>
+        <% else %>
+          <p class="text-sm text-gray-600">Money has come in on this invoice, so its seats and rate stay as they are.</p>
+        <% end %>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="<%= label %>"><span>Payment due</span><%= date_field_tag "ticket_group_booking[due_on]", b.due_on, required: true, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>Seats held until</span><%= date_field_tag "ticket_group_booking[release_on]", b.release_on, required: true, class: "#{input} mt-1" %></label>
+        </div>
+        <label class="<%= label %>"><span>Notes for the box office</span><%= text_area_tag "ticket_group_booking[notes]", b.notes, rows: 2, class: "#{input} mt-1" %></label>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Save the changes", variant: "primary", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if @invoice&.open? && b.live? && invoices %>
+  <%= render "manage/ticket_seasons/window", id: "group-payment", title: "Record a payment from #{b.name}" do %>
+    <%= form_with url: manage_payment_ticket_listing_group_path(@listing, b), method: :post, data: { turbo: false } do %>
+      <div class="px-6 py-5 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <label class="<%= label %>"><span>Amount</span><%= text_field_tag :amount, format("%.2f", @invoice.unpaid_cents / 100.0), inputmode: "decimal", required: true, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>Received on</span><%= date_field_tag :on, Date.current, required: true, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>How it was paid</span><%= select_tag :via, options_for_select(InvoicePayment::VIA.except("online").map { |key, words| [ words, key ] }, "check"), class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>Check number or reference</span><%= text_field_tag :reference, nil, class: "#{input} mt-1" %></label>
+        </div>
+        <p class="text-xs text-gray-600"><%= b.booked? ? "Paid in full, the seats become tickets and #{b.contact_name} is emailed them." : "The tickets are already issued; this settles the invoice." %></p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Record the payment", variant: "primary", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

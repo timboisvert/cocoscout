@@ -172,13 +172,16 @@
     <%# Group sales %>
     <section class="bg-white border border-gray-200 rounded-lg overflow-hidden" id="groups">
       <%= render "shared/section_heading", title: "Group sales", intro: "A block of seats held on an invoice for a school, a company, or a party. Paid, it becomes tickets; unpaid by its release date, the seats go back on sale." do %>
-        <%= render "shared/button", text: "Hold seats for a group", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "group-new" } %>
+        <div class="flex flex-wrap gap-2">
+          <%= render "shared/button", text: "Every group", variant: "secondary", size: "small", path: manage_ticket_group_sales_path %>
+          <%= render "shared/button", text: "Hold seats for a group", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "group-new" } %>
+        </div>
       <% end %>
       <% if groups.empty? %>
         <p class="px-5 py-5 text-sm text-gray-600">No groups are coming. A group's seats are held on one date, and every block on a date is also listed on that date's page.</p>
       <% else %>
         <ul class="divide-y divide-gray-100">
-          <% shown.call(groups, "groups").each do |group| %>
+          <% groups.first(Ticketing::ProgramsPage::LISTED).each do |group| %>
             <% listing = group.ticket_listing %>
             <li class="<%= row %>">
               <div class="min-w-0 flex-1">
@@ -189,7 +192,9 @@
             </li>
           <% end %>
         </ul>
-        <%= more.call(groups, "groups", "groups") %>
+        <% if groups.size > Ticketing::ProgramsPage::LISTED %>
+          <div class="px-5 py-3 border-t border-gray-100"><%= render "shared/button", text: "All #{groups.size} groups", variant: "secondary", size: "xs", path: manage_ticket_group_sales_path %></div>
+        <% end %>
       <% end %>
     </section>
   </div>
@@ -209,21 +214,4 @@
   <% end %>
 <% end %>
 
-<%= render "manage/ticket_seasons/window", id: "group-new", title: "Hold seats for a group" do %>
-  <% if listing_choices.empty? %>
-    <div class="px-6 py-5"><p class="text-sm text-gray-700">There is no upcoming date on sale to hold seats on.</p></div>
-    <div class="flex justify-end px-6 py-4 bg-gray-50 border-t border-gray-200"><%= render "shared/button", text: "Close", variant: "secondary", type: :button, data: { action: "click->modal#close" } %></div>
-  <% else %>
-    <%= form_with url: manage_ticket_programs_group_path, method: :get, data: { turbo: false } do %>
-      <div class="px-6 py-5 space-y-2">
-        <label class="block text-sm font-medium text-gray-700" for="group-new-date">The date the group is coming to</label>
-        <%= select_tag :listing_id, grouped_options_for_select(listing_choices), id: "group-new-date", required: true, class: input %>
-        <p class="text-xs text-gray-600">Next you enter the group, its seats, and when its invoice is due.</p>
-      </div>
-      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
-        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
-        <%= render "shared/button", text: "Continue", variant: "primary", type: :submit %>
-      </div>
-    <% end %>
-  <% end %>
-<% end %>
+<%= render "manage/ticket_group_sales/new_window" %>
