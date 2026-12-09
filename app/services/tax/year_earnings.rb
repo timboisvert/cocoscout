@@ -5,8 +5,12 @@ module Tax
   # (by the date money was paid), for 1099-NEC purposes: staff pay and show
   # pay (performers, contract people paid personally, course instructors)
   # together, since one payer sends one person one 1099 (Tim, 2026-11-22).
-  # Money paid into another organization's balance isn't a person's and isn't
-  # counted here.
+  # What a contract pays into the contractor's own organization's CocoScout
+  # balance counts toward that contractor's year too (Tim, 2026-12-09: "Yes,
+  # count it"; it was left out while paying into a balance was the
+  # contractor's choice): nobody chooses where contract pay goes any more,
+  # so leaving it out would leave every contractor with a Pro organization
+  # without a W-9 request or a 1099.
   #
   # NEC compensation excludes reimbursements — they're not compensation, just
   # expense refunds. Cash tips are already excluded from payouts. Bank returns
@@ -96,6 +100,14 @@ module Tax
         note(person_id, on, nil, "Reimbursement", :returned, -reimbursement_cents, counted: false)
       end
 
+      each_balance_payment do |person_id, on, cents, label|
+        r = results[person_id]
+        r.paid_cents += cents
+        r.onchain_cents += cents
+        r.kind_cents[:contract] += cents
+        note(person_id, on, :contract, label, :payout_run, cents)
+      end
+
       each_offline_payment do |person_id, on, reportable_cents, reimbursement_cents, label|
         r = results[person_id]
         r.paid_cents += reportable_cents
@@ -164,6 +176,30 @@ module Tax
       end
     end
 
+    # Contract payments a payout run paid into the contractor's own
+    # organization's CocoScout balance (PayoutBatchService.pay_into_balance!):
+    # the run's payee is that organization, and each line counts toward the
+    # person its contract pays, less the charges netted out of it on the run.
+    # Nothing here is ever sent back by a bank: no bank is involved.
+    def each_balance_payment
+      entries = PayoutLedgerEntry.where(organization: @organization, category: CATEGORIES, entry_type: "payout", payee_type: "Organization")
+                                 .where(occurred_at: year_range)
+      entries.find_each do |entry|
+        item = entry.source
+        next unless item.is_a?(PayoutBatchItem) && item.partner_organization?
+
+        lines = item.payout_contributions.payable.where(category: entry.category, source_type: "ContractPayment")
+                    .includes(source: { contract: :contractor })
+        lines.group_by { |line| line.source&.contract&.contractor&.person_id }.each do |person_id, mine|
+          next if person_id.nil? || (@person_id && person_id != @person_id)
+
+          into = "into #{item.payee.name}#{item.payee.name.to_s.end_with?('s') ? "'" : "'s"} CocoScout balance"
+          label = mine.select { |line| line.amount_cents.positive? }.map(&:label).uniq.first(3).join(", ")
+          yield person_id, entry.occurred_at, mine.sum(&:amount_cents), [ label.presence, into ].compact.join(", ")
+        end
+      end
+    end
+
     # Hours the manager marked as already paid outside CocoScout. Wages minus
     # any reimbursement recorded on the entry. When no explicit amount was
     # recorded, price the hours at the member's rate for the entry's role.
@@ -191,9 +227,8 @@ module Tax
     # Contract payments the organization paid a contractor by hand (cash,
     # check, another way): ContractPayment#pay_offline! posts nothing to the
     # ledger, so they're read from the payments themselves (Tim, 2026-11-22:
-    # contractors are in the 1099s). Paid to the contractor's person only;
-    # a contract that pays into the contractor's connected organization is
-    # that organization's money and isn't counted.
+    # contractors are in the 1099s). Counted for the contractor's person,
+    # whichever organization of theirs the contract lives in.
     def each_offline_contract_payment
       payments = ContractPayment.joins(:contract).where(contracts: { organization_id: @organization.id })
                                 .where(direction: "outgoing", status: "paid", payment_method: ContractPayment::OFFLINE_PAYOUT_METHODS,
@@ -201,7 +236,7 @@ module Tax
                                 .includes(contract: { contractor: :person })
       payments.each do |payment|
         person = payment.contract.contractor&.person
-        next if person.nil? || ContractConnections.pay_target(payment.contract)
+        next if person.nil?
         next if @person_id && person.id != @person_id
 
         yield person.id, payment.paid_date.in_time_zone, (payment.amount.to_d * 100).round.to_i, payment.description.presence || "Contract payment"

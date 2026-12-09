@@ -147,6 +147,26 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
       expect(OrgCashEntry.where(organization: venue, entry_type: "transfer").last.description).to end_with("paid into The Holly Problem's CocoScout balance")
     end
 
+    it "counts toward the contractor's year for the paying organization's W-9 request and 1099, with what was paid by hand" do
+      batch = run_with_payment!
+      batch.update!(status: "funded", funding_status: "succeeded")
+      PayoutBatchService.process!(batch)
+      # Paid by check on the same contract: counted too, wherever the contract lives.
+      create(:contract_payment, contract: contract, direction: "outgoing", amount: 100, due_date: Date.current, description: "Deposit back")
+        .pay_offline!(method: "check", paid_on: Date.current)
+
+      year = Tax::YearEarnings.new(venue, Date.current.year)
+      result = year.call.fetch(person.id)
+      expect(result).to have_attributes(paid_cents: 92_500, onchain_cents: 82_500, offline_cents: 10_000)
+      expect(result.kinds_cents).to eq(contract: 92_500)
+      on_the_run = year.payments.find { |line| line.how == :payout_run }
+      expect(on_the_run).to have_attributes(person_id: person.id, kind: :contract, cents: 82_500, counted: true,
+                                            label: "Thea Example — Their share, into The Holly Problem's CocoScout balance")
+      # Nothing is counted for the receiving organization as a payee, and nobody else's year changes.
+      expect(year.call.keys).to eq([ person.id ])
+      expect(MyTaxYears.for(user, organizations: [ venue ]).sole.paid_cents).to eq(92_500)
+    end
+
     it "writes a name that ends in s the right way in the payer's ledger" do
       theirs.update!(name: "Thea Presents")
       batch = run_with_payment!
