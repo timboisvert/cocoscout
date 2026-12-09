@@ -27,17 +27,6 @@ RSpec.describe "Public API: setting up shows, refunds, and moves", type: :reques
     expect(response).to have_http_status(:not_found)
   end
 
-  it "never moves or cancels a date: that happens in CocoScout, where everyone is notified" do
-    show = create(:show, production: production, date_and_time: 4.days.from_now)
-    api_post "/v1/shows/#{show.id}/cancel", token: token
-    expect(response).to have_http_status(:not_found)
-    api_post "/v1/shows/#{show.id}", token: token, body: { starts_at: 5.days.from_now.iso8601 }, method: :patch
-    expect(response).to have_http_status(:not_found)
-    expect(show.reload).to have_attributes(canceled: false, date_and_time: show.date_and_time)
-    expect(ApiReference.resources.flat_map(&:endpoints).map { |e| [ e.method, e.path ] })
-      .not_to include([ "PATCH", "/shows/{id}" ], [ "POST", "/shows/{id}/cancel" ])
-  end
-
   it "pauses sales and resumes them" do
     show = create(:show, production: production, date_and_time: 4.days.from_now)
     TicketListing.create!(show: show, status: "on_sale")

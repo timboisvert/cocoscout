@@ -9,7 +9,7 @@ module Manage
   class TicketSeatMapsController < Manage::TicketingBaseController
     before_action :set_listing
 
-    SOLD_WORDS = { "online" => "Sold online", "embed" => "Sold online", "door_cash" => "Sold at the box office", "door_card" => "Sold at the box office",
+    SOLD_WORDS = { "online" => "Sold online", "embed" => "Sold online", "api" => "Sold online", "door_cash" => "Sold at the box office", "door_card" => "Sold at the box office",
                    "door_tap" => "Sold at the box office", "comp" => "A comp, issued", "pass" => "Booked with a pass", "door_pass" => "Booked with a pass",
                    "group" => "A group's tickets, issued", "elsewhere" => "Sold elsewhere, recorded" }.freeze
 

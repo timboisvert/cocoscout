@@ -29,7 +29,7 @@ module Ticketing
       def seats_to_sell = seats && [ seats - comps, 0 ].max
     end
     ProductRow = Data.define(:name, :sold, :gross_cents, :handed_over)
-    CHANNELS = { "online" => "Online", "embed" => "Your website", "door_cash" => "Cash at the door",
+    CHANNELS = { "online" => "Online", "embed" => "Your website", "api" => "Your tools", "door_cash" => "Cash at the door",
                  "door_card" => "Card at the door", "door_tap" => "Tapped at the door", "comp" => "Comps", "pass" => "Pass credits", "door_pass" => "Pass credits at the door",
                  "group" => "Group sales",
                  "elsewhere" => "Paid elsewhere" }.freeze

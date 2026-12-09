@@ -11,7 +11,11 @@ class ExpireTicketHoldsJob < ApplicationJob
   def perform
     # Money a lapsed hold drew from a gift certificate goes back on it first.
     TicketGiftCertificates.release_stale!
+    # The API's own checkouts among them, read before they're marked: the
+    # tool that made each one hears checkout.expired.
+    through_api = TicketOrder.stale.where.not(api_key_id: nil).pluck(:id)
     TicketOrder.stale.update_all(status: "expired", updated_at: Time.current)
+    Webhooks.checkouts_expired(TicketOrder.where(id: through_api, status: "expired").includes(:organization, :tickets)) if through_api.any?
     TicketPurchase.stale.update_all(status: "expired", updated_at: Time.current)
     CourseRegistration.stale.update_all(status: "expired", updated_at: Time.current)
     # Seats a lapsed hold gave back go to the waitlist.

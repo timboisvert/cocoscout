@@ -7,7 +7,8 @@
 class WebhookEndpoint < ApplicationRecord
   EVENTS = %w[
     order.paid order.refunded order.moved ticket.checked_in
-    show.changed show.canceled production.changed
+    checkout.expired
+    show.changed show.canceled show.sold_out production.changed
     registration.confirmed registration.refunded
     follower.added follower.unsubscribed
   ].freeze

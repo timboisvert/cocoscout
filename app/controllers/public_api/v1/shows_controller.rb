@@ -6,10 +6,12 @@ module PublicApi
     # (revenue event types) and anything with tickets; rehearsals and meetings
     # come only with event_type=all.
     #
-    # A date can be added here but never moved or canceled: those happen in
-    # CocoScout, which records who's touched (ShowChanges) and takes the
-    # manager to notifying the cast and staff, drops pending contract
-    # payments, and emails buyers and students (Tim, 2026-11-26).
+    # A date can be added here, with its production, its place, and its
+    # ticketing in the same call (Api::TicketingSetup). It can be moved or
+    # canceled here only when it has no cast, staff, contract, sign-ups, or
+    # students, through the app's own cancel-or-move (Api::DateChanges; Tim,
+    # 2026-12-09). Any other date changes in CocoScout, which takes the
+    # manager to notifying each of them (Tim, 2026-11-26).
     class ShowsController < BaseController
       def index
         scope = shows.includes(:production, :location, :location_space, ticket_listing: { ticket_tiers: [] })
@@ -38,26 +40,41 @@ module PublicApi
         render_one Api::Presenters.show_sales(find_show)
       end
 
-      # POST /v1/shows { production_id, starts_at, duration_minutes, location_id, room_id, name, event_type }
+      # POST /v1/shows
+      # { production_id | production: { name }, starts_at, duration_minutes,
+      #   location_id, room_id | location: { name, address1, … } | online: true,
+      #   name, event_type, ticketing: { status, fees, ticket_types } }
       # A date the production's ticketing includes goes on sale with the
       # production's ticket types and schedule, as it does when added on the
-      # page (ProductionTicketingDates).
+      # page (ProductionTicketingDates). With ticketing, the date is set up to
+      # sell in the same call: all of it happens, or none of it.
       def create
-        production = current_organization.productions.find(body.require(:production_id))
-        show = production.shows.new(event_type: body[:event_type].presence || "show")
-        assign_show(show, require_time: true)
-        like_the_last_date(show, production)
-        show.save!
-        if (setup = production.production_ticketing)&.enabled?
-          ProductionTicketingDates.sync!(setup)
+        show = nil
+        Show.transaction do
+          production = production_for_new_show
+          show = production.shows.new(event_type: body[:event_type].presence || "show")
+          assign_show(show, require_time: true)
+          place_given = assign_place(show)
+          like_the_last_date(show, production, place: !place_given)
+          show.save!
+          if body[:ticketing].present?
+            raise Error.new("bad_parameter", "ticketing is an object like { \"status\": \"on_sale\", \"ticket_types\": […] }.", status: :bad_request) unless body[:ticketing].respond_to?(:to_unsafe_h)
+
+            Api::TicketingSetup.new_date!(show, body[:ticketing])
+          elsif (setup = production.production_ticketing)&.enabled?
+            ProductionTicketingDates.sync!(setup)
+          end
         end
-        render_one Api::Presenters.show(show.reload, write: true), status: :created
+        render_one Api::Presenters.show(Show.find(show.id), write: true), status: :created
       end
 
-      # PUT /v1/shows/:id/ticketing { status: "on_sale"|"paused"|"closed", own_prices: true|false }
+      # PUT /v1/shows/:id/ticketing
+      # { status: "on_sale"|"paused"|"closed", own_prices: true|false,
+      #   fees: "buyer"|"organization"|null, sales_open_at, sales_close_at, max_per_order }
       def ticketing
         show = find_show
-        listing = show.ticket_listing || raise(Error.new("not_ticketed", "That show isn't set up for tickets. Turn on ticketing for its production in CocoScout first."))
+        listing = show.ticket_listing ||
+                  raise(Error.new("not_ticketed", "That show isn't set up for tickets. Start its production selling first (PUT /v1/productions/#{show.production_id}/ticketing)."))
         if body.key?(:own_prices)
           own = Api::Params.bool(body[:own_prices], default: false)
           if own && listing.inherits_tiers
@@ -70,6 +87,12 @@ module PublicApi
             ProductionTicketingSync.sync!(listing, setup)
           end
         end
+        attrs = {}
+        attrs[:fee_mode] = Api::TicketingSetup.fee_mode(body[:fees]) if body.key?(:fees)
+        attrs[:on_sale_at] = time_in_body(:sales_open_at) if body.key?(:sales_open_at)
+        attrs[:off_sale_at] = time_in_body(:sales_close_at) if body.key?(:sales_close_at)
+        attrs[:max_per_order] = body[:max_per_order].presence&.to_i if body.key?(:max_per_order)
+        listing.update!(attrs) if attrs.any?
         if (to = body[:status].presence)
           allowed = { "on_sale" => %w[draft paused closed], "paused" => %w[on_sale], "closed" => %w[on_sale paused] }
           unless allowed.fetch(to, []).include?(listing.status) || listing.status == to
@@ -78,6 +101,47 @@ module PublicApi
           listing.update!(status: to)
         end
         render_one Api::Presenters.show(show.reload, write: true)
+      end
+
+      # POST /v1/shows/:id/move { starts_at, duration_minutes, location_id, room_id, email_buyers }
+      # The date moves in place, so its tickets go with it, and its buyers
+      # are emailed the new time and place unless email_buyers is false.
+      def move
+        show = find_show
+        Api::DateChanges.check!(show, "move")
+        starts_at = body.key?(:starts_at) ? time_in_body(:starts_at) : show.date_and_time
+        raise Error.new("bad_parameter", "starts_at must be in the future.", status: :bad_request) if starts_at.nil? || starts_at <= Time.current
+
+        location = body.key?(:location_id) ? current_organization.locations.find(body.require(:location_id)) : show.location
+        room = if body[:room_id].present?
+          (location || raise(Error.new("bad_parameter", "Choose a location_id before a room_id.", status: :bad_request))).location_spaces.find(body[:room_id])
+        elsif body.key?(:location_id) then location.default_room
+        else show.location_space
+        end
+        minutes = body[:duration_minutes].presence&.to_i || ((show.ends_at - show.date_and_time) / 60).round
+        raise Error.new("bad_parameter", "duration_minutes must be more than 0.", status: :bad_request) unless minutes.positive?
+
+        change = Api::DateChanges.move!(show, by: acting_user, starts_at: starts_at, ends_at: starts_at + minutes.minutes,
+                                              location: location, room: room, email_buyers: Api::Params.bool(body[:email_buyers], default: true))
+        render_one({ show: Api::Presenters.show(Show.find(show.id), write: true), change: change })
+      end
+
+      # POST /v1/shows/:id/cancel
+      # Ticket sales stop; every buyer who paid by card through CocoScout is
+      # refunded in full and emailed, pass holders get their credits back,
+      # and comps are canceled. With cards to refund, the refunds run after
+      # the answer (202, and show.canceled when it's done), and a test key
+      # gets what would be refunded and nothing more.
+      def cancel
+        show = find_show
+        Api::DateChanges.check!(show, "cancel")
+        refunding = Api::DateChanges.refunding(show)
+        if Api::TestMode.on? && refunding[:orders].positive?
+          return render_one({ test: true, show_id: show.id, canceled: false, would_refund_orders: refunding[:orders], would_refund_cents: refunding[:cents] })
+        end
+
+        change = Api::DateChanges.cancel!(show, by: acting_user, later: refunding[:orders].positive?)
+        render_one({ show: Api::Presenters.show(Show.find(show.id), write: true), change: change }, status: change[:status] == "working" ? :accepted : :ok)
       end
 
       # PUT /v1/shows/:id/sold_elsewhere
@@ -112,6 +176,53 @@ module PublicApi
         shows.find(params[:id])
       end
 
+      # The production a new date belongs to: one named by id, or one by
+      # name, which is found among the organization's productions (whatever
+      # the capitals) or made.
+      def production_for_new_show
+        return current_organization.productions.find(body[:production_id]) if body[:production_id].present?
+
+        given = body[:production].respond_to?(:to_unsafe_h) ? body[:production] : {}
+        name = given[:name].to_s.squish
+        raise Error.new("missing_parameter", "production_id is required, or production with a name.", status: :bad_request) if name.blank?
+
+        current_organization.productions.where(archived_at: nil).find_by("LOWER(name) = ?", name.downcase) ||
+          current_organization.productions.create!(name: name, tagline: given[:tagline], description: given[:description].presence)
+      end
+
+      # online: true, or location: { name, address1, city, state, postal_code }
+      # (found by name, or made). True when the request gave the place.
+      def assign_place(show)
+        if Api::Params.bool(body[:online], default: false)
+          show.is_online = true
+          show.location = nil
+          show.location_space = nil
+          show.online_location_info = body[:online_info].to_s.squish.presence if show.respond_to?(:online_location_info=)
+          return true
+        end
+        return body.key?(:location_id) unless body[:location].respond_to?(:to_unsafe_h)
+
+        given = body[:location]
+        name = given[:name].to_s.squish
+        raise Error.new("missing_parameter", "location needs a name.", status: :bad_request) if name.blank?
+
+        location = current_organization.locations.where(archived_at: nil).find_by("LOWER(name) = ?", name.downcase) ||
+                   current_organization.locations.create!(Api::Params.location_attributes(given).merge(name: name))
+        show.is_online = false
+        show.location = location
+        show.location_space = body[:room_id].present? ? location.location_spaces.find(body[:room_id]) : location.default_room
+        true
+      end
+
+      def time_in_body(name)
+        raw = body[name]
+        return nil if raw.blank?
+
+        Time.zone.parse(raw.to_s) || raise(ArgumentError)
+      rescue ArgumentError
+        raise Error.new("bad_parameter", "#{name} must look like 2026-12-05T20:00:00-06:00.", status: :bad_request)
+      end
+
       def assign_show(show, require_time: false)
         if require_time
           show.date_and_time = Time.zone.parse(body.require(:starts_at).to_s) || raise(ArgumentError)
@@ -132,11 +243,11 @@ module PublicApi
 
       # A new date with no place or length given takes them from the
       # production's latest date, the way "add a date" usually means.
-      def like_the_last_date(show, production)
+      def like_the_last_date(show, production, place: true)
         last = production.shows.where(canceled: false).where.not(id: show.id).order(date_and_time: :desc).first
         return unless last
 
-        unless body.key?(:location_id)
+        if place && !body.key?(:location_id)
           show.location = last.location
           show.location_space = last.location_space
           show.is_online = last.is_online

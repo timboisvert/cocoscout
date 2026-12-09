@@ -1,0 +1,13 @@
+<%= render layout: "ticket_sample_checkouts/shell", locals: { heading: "Paid, as a sample" } do %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 text-sm text-gray-700 space-y-2">
+    <p class="font-medium text-gray-900">This is where a real payment ends.</p>
+    <ul class="list-disc pl-5 space-y-1">
+      <li>The buyer lands on their order, with a QR code for each ticket, and gets the same tickets by email.</li>
+      <li>The checkout reads paid from <code class="font-mono text-[13px] bg-gray-100 rounded px-1.5 py-0.5">GET /v1/checkouts/{id}</code>, and your server receives <code class="font-mono text-[13px] bg-gray-100 rounded px-1.5 py-0.5">order.paid</code>.</li>
+      <li>A buyer who doesn't pay within ten minutes loses the hold, and your server receives <code class="font-mono text-[13px] bg-gray-100 rounded px-1.5 py-0.5">checkout.expired</code>.</li>
+    </ul>
+  </div>
+  <div class="flex justify-center">
+    <%= render "shared/button", text: "See the checkout again", variant: "secondary", size: "medium", path: tickets_sample_checkout_path(token: params[:token], **embed_params) %>
+  </div>
+<% end %>

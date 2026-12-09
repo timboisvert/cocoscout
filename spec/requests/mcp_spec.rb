@@ -51,6 +51,7 @@ RSpec.describe "MCP server", type: :request do
   end
 
   it "makes a checkout link with a read-and-write connection, and logs the call" do
+    TicketingProfile.for(org).update!(enabled: true)
     key, token = ApiKey.issue!(organization: org, name: "Claude", access: "write", kind: "connection")
     result = rpc("tools/call", { name: "checkout_link", arguments: { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 2 } ] } }, token: token)["result"]
     expect(result["isError"]).to be(false), result.inspect

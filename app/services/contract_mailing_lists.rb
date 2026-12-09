@@ -321,7 +321,7 @@ class ContractMailingLists
     def checkout_follows(list, production_id)
       return nil unless list&.for_contractor? && production_id
 
-      orders = TicketOrder.was_paid.where(organization_id: list.organization_id, channel: %w[online embed])
+      orders = TicketOrder.was_paid.where(organization_id: list.organization_id, channel: %w[online embed api])
                           .where(ticket_listing_id: TicketListing.where(production_id: production_id).select(:id))
                           .where.not(buyer_email: nil).where.not(paid_at: nil)
       ticked = orders.where("follow_list_ids @> ?", [ list.id ].to_json)

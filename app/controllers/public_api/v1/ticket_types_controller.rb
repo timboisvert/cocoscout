@@ -49,7 +49,7 @@ module PublicApi
       def production_ticketing(production_id)
         production = current_organization.productions.find(production_id)
         production.production_ticketing ||
-          raise(Error.new("not_ticketed", "#{production.name} isn't set up for tickets. Turn on its ticketing in CocoScout first."))
+          raise(Error.new("not_ticketed", "#{production.name} isn't set up for tickets. Start it selling first (PUT /v1/productions/#{production.id}/ticketing)."))
       end
 
       def own_priced_listing(show_id)

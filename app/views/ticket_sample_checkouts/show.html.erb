@@ -1,0 +1,8 @@
+<%= render layout: "ticket_sample_checkouts/shell", locals: { heading: "Checkout" } do %>
+  <% unless @problem %>
+    <div class="flex justify-center">
+      <%= render "shared/button", text: (@total_cents.zero? ? "Get my tickets (sample)" : "Pay #{number_to_currency(@total_cents / 100.0)} (sample)"),
+            variant: "primary", size: "large", path: tickets_sample_checkout_done_path(token: params[:token], **embed_params) %>
+    </div>
+  <% end %>
+<% end %>

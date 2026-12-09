@@ -32,6 +32,21 @@ module Webhooks
     nil
   end
 
+  # Checkouts started through the API whose ten minutes ran out unpaid
+  # (ExpireTicketHoldsJob, and a seat's stale hold let go early): the tool
+  # that made each one hears its seats went back.
+  def checkouts_expired(orders)
+    orders.each do |order|
+      next unless order.api_key_id
+
+      safely("checkout.expired") do
+        TimeZones.use(order.organization&.time_zone || TimeZones.default) do
+          publish(order.organization, "checkout.expired") { { checkout: Api::Presenters.checkout(order) } }
+        end
+      end
+    end
+  end
+
   def publish(organization, event, data = nil, mode: "live", &build)
     return if organization.nil? || Api::TestMode.on?
     raise ArgumentError, "unknown webhook event #{event}" unless WebhookEndpoint::EVENTS.include?(event)

@@ -313,6 +313,7 @@ module Ticketing
         order.ticket_purchase ? order.ticket_purchase.expire! : order.update!(status: "expired")
         order.tickets.where(status: "reserved").update_all(status: "void", updated_at: Time.current)
       end
+      Webhooks.checkouts_expired(orders)
     end
 
     private

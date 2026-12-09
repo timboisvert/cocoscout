@@ -23,6 +23,9 @@ RSpec.describe "Public API writes", type: :request do
   end
 
   describe "POST /v1/checkouts" do
+    # The buyer pays on the box office's checkout page, so it has to be open.
+    before { TicketingProfile.for(org).update!(enabled: true) }
+
     it "holds seats and gives a link where the buyer pays" do
       api_post "/v1/checkouts", token: token,
                                 body: { show_id: show.id, tickets: [ { ticket_type_id: general.id, quantity: 2 } ], buyer: { name: "Jordan Lee", email: "jordan@example.com" } }

@@ -38,6 +38,22 @@ module PublicApi
         render_one Api::Presenters.production(production)
       end
 
+      # GET /v1/productions/:id/ticketing
+      def ticketing
+        render_one Api::Presenters.production_ticketing(current_organization.productions.find(params[:id]))
+      end
+
+      # PUT /v1/productions/:id/ticketing
+      # { selling, fees, ticket_types: [{ name, price_cents, quantity }],
+      #   opens_days_before, closes_minutes_before, max_per_order }
+      # The production starts selling on CocoScout, as the Tickets question
+      # in CocoScout does it: every upcoming date is listed, and the box
+      # office opens if it wasn't yet. selling: false stops it.
+      def update_ticketing
+        production = current_organization.productions.find(params[:id])
+        render_one Api::Presenters.production_ticketing(Api::TicketingSetup.production!(production, body))
+      end
+
       private
 
       def profile

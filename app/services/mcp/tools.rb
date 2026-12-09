@@ -7,10 +7,10 @@ module Mcp
   # env), so the same rules, scoping, test mode, and request log apply. A
   # read-only connection sees only the tools that look things up.
   #
-  # Refunds, moving tickets, and moving or canceling dates are left out on purpose
-  # (the API itself has no way to move or cancel a date either):
-  # they happen in CocoScout, where the refund policy and the buyers' emails
-  # are in front of whoever does them.
+  # Refunds, moving tickets, and moving or canceling dates are left out on
+  # purpose (the API moves or cancels only a date with no cast, staff, or
+  # contract, for keys): they happen in CocoScout, where the refund policy
+  # and the buyers' emails are in front of whoever does them.
   module Tools
     class UnknownTool < StandardError; end
 
@@ -77,7 +77,18 @@ module Mcp
         inputSchema: { type: "object", required: %w[production_id starts_at],
                        properties: { production_id: { type: "integer" }, starts_at: { type: "string", description: "e.g. 2026-12-12T20:00:00-06:00" },
                                      duration_minutes: { type: "integer" }, location_id: { type: "integer" }, room_id: { type: "integer" },
-                                     name: { type: "string" } } } }
+                                     name: { type: "string" } } } },
+      { name: "set_up_ticketing", title: "Set up ticketing",
+        description: "Start a production selling tickets on CocoScout: its ticket types (a name, a price in cents, and how many seats), and who pays the fees (buyer or organization). Every upcoming date of the production goes on sale, and the box office opens if it wasn't yet. Ticket types are matched by name: a new name is added, a known one is changed.",
+        inputSchema: { type: "object", required: %w[production_id],
+                       properties: { production_id: { type: "integer" },
+                                     ticket_types: { type: "array", description: "Required the first time.",
+                                                     items: { type: "object", required: %w[name price_cents],
+                                                              properties: { name: { type: "string" }, price_cents: { type: "integer", minimum: 0 },
+                                                                            quantity: { type: "integer", minimum: 0 } } } },
+                                     fees: { type: "string", enum: %w[buyer organization] },
+                                     opens_days_before: { type: "integer", description: "Sales open this many days before each date; 0 opens them as soon as a date is added." },
+                                     max_per_order: { type: "integer", minimum: 1 } } } }
     ].freeze
 
     module_function
@@ -175,6 +186,10 @@ module Mcp
       api.post("/v1/shows", args.slice("production_id", "starts_at", "duration_minutes", "location_id", "room_id", "name"))
     end
 
+    def run_set_up_ticketing(api, args)
+      api.put("/v1/productions/#{args['production_id'].to_i}/ticketing", args.slice("ticket_types", "fees", "opens_days_before", "max_per_order"))
+    end
+
     # Calls into the API inside the app, as the tool's key.
     class Api
       class Failed < StandardError; end
@@ -195,6 +210,11 @@ module Mcp
         status, payload = request("POST", path, body: body)
         return payload if allow_unprocessable && status == 422
 
+        check!(status, payload)
+      end
+
+      def put(path, body)
+        status, payload = request("PUT", path, body: body)
         check!(status, payload)
       end
 

@@ -25,7 +25,7 @@ class TicketOrder < ApplicationRecord
   # the invoice's, so the order's money_path is external.
   # elsewhere: sold and paid for outside CocoScout (another register or box
   # office) and recorded through the API, with money_path "external".
-  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass group elsewhere].freeze
+  CHANNELS = %w[online embed api door_cash door_card door_tap comp pass door_pass group elsewhere].freeze
   # Paid standing at the door, by card: they're checked in the moment it's paid.
   DOOR_CARD_CHANNELS = %w[door_card door_tap].freeze
   MONEY_PATHS = %w[cocoscout external cash none].freeze

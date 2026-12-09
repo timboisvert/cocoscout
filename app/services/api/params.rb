@@ -25,6 +25,13 @@ module Api
       end
     end
 
+    LOCATION_FIELDS = %i[name address1 address2 city state postal_code notes].freeze
+
+    # A location's own fields, from a request body or a location: { … } inside one.
+    def location_attributes(given)
+      LOCATION_FIELDS.each_with_object({}) { |field, attrs| attrs[field] = given[field].to_s.squish.presence if given.key?(field) }
+    end
+
     def bool(value, default:)
       return default if value.nil?
 
