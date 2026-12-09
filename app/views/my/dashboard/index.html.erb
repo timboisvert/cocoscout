@@ -116,7 +116,7 @@
           eyebrow: eyebrows.fetch(item.kind),
           headline: item.words,
           body: item.detail,
-          actions: [ { text: item.button, path: item.path } ] %>
+          actions: [ { text: item.button, path: item.path }.merge(item.http_method ? { method: item.http_method, form: { data: { turbo: false } } } : {}) ] %>
   <% end %>
 
   <!-- Pending Agreement Signatures -->

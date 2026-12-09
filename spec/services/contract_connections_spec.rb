@@ -317,7 +317,9 @@ RSpec.describe ContractConnections, landing: false do
       expect { move!(user: owner) }.to raise_error(described_class::NotAllowed)
     end
 
-    it "connects the other organization in the same step, and tells nobody" do
+    it "connects the other organization in the same step, and tells nobody while the payments go where they went" do
+      # Neither organization has a balance: the payments go to the contractor's bank account before and after.
+      theirs.update!(comped_indefinitely: false, balance_pooled_at: nil)
       connection = connect!
       moved = nil
       expect { moved = move! }.to change(Notification, :count).by(0)
@@ -367,10 +369,11 @@ RSpec.describe ContractConnections, landing: false do
       expect(kept.reload).to have_attributes(linked_show_id: first_show.id, released_connection_id: nil)
     end
 
-    it "notifies the other organization only that its payments go to the contractor's bank again, when they went into the balance it left" do
-      connect!.update!(pay_into_balance: true)
+    it "notifies the other organization only that its payments go to the contractor's bank account again, when they went into the balance it left" do
+      connect!
+      expect(described_class.pay_target(contract)).to eq(theirs)
       expect { move! }.to change(owner.notifications, :count).by(1)
-      expect(owner.notifications.last.title).to include("bank again")
+      expect(owner.notifications.last.title).to include("bank account again")
     end
   end
 

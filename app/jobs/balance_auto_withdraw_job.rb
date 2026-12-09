@@ -22,7 +22,7 @@ class BalanceAutoWithdrawJob < ApplicationJob
       send_back_aged_money(organization, today)
       next if profile.auto_withdraw == "off"
       next if profile.auto_withdraw == "weekly" && !today.monday?
-      next unless organization.can_receive_payouts?
+      next unless organization.withdrawal_account
       # A payout run is paying its people from this balance as it clears.
       next if organization.payout_batches.where(status: "funding", funding_status: "awaiting_balance").exists?
 
@@ -44,7 +44,7 @@ class BalanceAutoWithdrawJob < ApplicationJob
     aged = CocoScoutBalance.aged_cents(organization) - BalanceWithdrawalService.waiting_run_need_cents(organization)
     return if aged < MINIMUM_CENTS
 
-    if organization.can_receive_payouts?
+    if organization.withdrawal_account
       BalanceWithdrawalService.withdraw!(organization, amount_cents: aged, automatic: true)
     else
       TicketingNotifier.notify(organization, :withdrawal, variables: TicketingNotificationContent.held_a_year(aged),

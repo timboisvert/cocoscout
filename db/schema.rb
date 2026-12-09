@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -415,9 +415,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
     t.datetime "updated_at", null: false
     t.string "stripe_payout_id"
     t.datetime "paid_at"
+    t.bigint "to_person_id"
     t.index ["organization_id"], name: "index_balance_withdrawals_on_organization_id"
     t.index ["requested_by_id"], name: "index_balance_withdrawals_on_requested_by_id"
     t.index ["stripe_transfer_id"], name: "index_balance_withdrawals_on_stripe_transfer_id"
+    t.index ["to_person_id"], name: "index_balance_withdrawals_on_to_person_id"
   end
 
   create_table "bank_rule_dismissals", force: :cascade do |t|
@@ -5609,6 +5611,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_163518) do
   add_foreign_key "balance_top_ups", "organizations"
   add_foreign_key "balance_top_ups", "users", column: "requested_by_id", on_delete: :nullify
   add_foreign_key "balance_withdrawals", "organizations"
+  add_foreign_key "balance_withdrawals", "people", column: "to_person_id"
   add_foreign_key "balance_withdrawals", "users", column: "requested_by_id", on_delete: :nullify
   add_foreign_key "bank_rule_dismissals", "organizations"
   add_foreign_key "bank_rule_dismissals", "users", column: "dismissed_by_id"

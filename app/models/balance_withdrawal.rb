@@ -20,6 +20,10 @@ class BalanceWithdrawal < ApplicationRecord
 
   belongs_to :organization
   belongs_to :requested_by, class_name: "User", optional: true
+  # Whose bank account it went to, when that isn't the organization's own:
+  # the owner's, the one they are paid into for their own work
+  # (Organization#withdrawal_account).
+  belongs_to :to_person, class_name: "Person", optional: true
 
   validates :status, inclusion: { in: STATUSES }
   validates :amount_cents, numericality: { only_integer: true, greater_than: 0 }

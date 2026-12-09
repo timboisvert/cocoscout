@@ -63,8 +63,20 @@
     <%# Withdraw to the bank. %>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200">
+        <%# The organization's own bank account, or the one its owner already
+            has for their own pay (Organization#withdrawal_account; Tim,
+            2026-12-08). %>
+        <% account = org.withdrawal_account %>
+        <% separate_bank_path = manage_course_settings_connect_path(return_to: manage_ticket_balance_path) %>
+        <% separate_bank_text = "Use a separate bank account for #{org.name}" %>
         <h2 class="text-lg font-semibold text-gray-900">Withdraw to your bank</h2>
-        <p class="text-sm text-gray-600 mt-1">It goes to your organization's connected bank, usually within two business days.</p>
+        <p class="text-sm text-gray-600 mt-1">
+          <% if account.is_a?(Person) %>
+            It goes to <%= possessive(account.name) %> bank account, the same one <%= account.name %> is paid into for work as a performer or a staff member, usually within two business days.
+          <% else %>
+            It goes to your organization's connected bank, usually within two business days.
+          <% end %>
+        </p>
       </div>
       <div class="px-6 py-5">
         <%# Payout runs already moving don't need anything kept back: what they
@@ -80,8 +92,20 @@
             </ul>
           </div>
         <% end %>
-        <% if !org.can_receive_payouts? %>
-          <p class="text-sm text-gray-600">Connect your organization's bank first: it's where withdrawals go. You can still spend your balance on payout runs.</p>
+        <% if account.nil? %>
+          <p class="text-sm text-gray-600">Connect a bank account first: it's where withdrawals go. You can still spend your balance on payout runs.</p>
+          <div class="mt-3 flex flex-wrap gap-2" data-withdraw-connect>
+            <% owner_here = org.owner_id == Current.user.id %>
+            <% if owner_here %>
+              <%# The owner's own: it is also where the owner's pay for their own work goes. %>
+              <%= form_with url: my_payments_connect_bank_path(return_to: manage_ticket_balance_path), method: :post, data: { turbo: false } do %>
+                <%= render "shared/button", text: "Use my own bank account", variant: "primary", size: "small", type: :submit %>
+              <% end %>
+            <% end %>
+            <%= form_with url: separate_bank_path, method: :post, data: { turbo: false } do %>
+              <%= render "shared/button", text: separate_bank_text, variant: (owner_here ? "secondary" : "primary"), size: "small", type: :submit %>
+            <% end %>
+          </div>
         <% elsif s.available_cents.zero? %>
           <p class="text-sm text-gray-600">Nothing is available to withdraw right now.</p>
         <% else %>
@@ -113,6 +137,11 @@
           <% withdraw_note = withdrawal_fee_note(org) %>
           <% if withdraw_note %>
             <p class="mt-2 text-xs text-gray-600"><%= withdraw_note %></p>
+          <% end %>
+          <% if account.is_a?(Person) %>
+            <%= form_with url: separate_bank_path, method: :post, class: "mt-3", data: { turbo: false, withdraw_separate: true } do %>
+              <%= render "shared/button", text: separate_bank_text, variant: "secondary", size: "small", type: :submit %>
+            <% end %>
           <% end %>
           <%# The form carries its own amount, so the modal submits it. %>
           <div id="confirm-withdraw" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
@@ -228,6 +257,7 @@
                 <span class="text-gray-500">· <%= withdrawal.automatic ? "Automatic" : (withdrawal.requested_by&.person&.name || "By hand") %></span>
                 <% tone = { "failed" => "text-red-600", "bank_rejected" => "text-red-600", "paid" => "text-green-700" }.fetch(withdrawal.status, "text-gray-500") %>
                 <span class="text-xs <%= tone %>">· <%= withdrawal.status_label %></span>
+                <% if withdrawal.to_person %><span class="text-xs text-gray-500">· To <%= possessive(withdrawal.to_person.name) %> bank account</span><% end %>
               </span>
               <span class="tabular-nums text-gray-700"><%= number_to_currency(withdrawal.amount_cents / 100.0) %></span>
             </li>

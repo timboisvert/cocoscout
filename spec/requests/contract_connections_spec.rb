@@ -437,7 +437,7 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       sign_in(user)
 
       get manage_show_path(their_production, followed)
-      expect(response.body).to include("data-followed-contract-box").and include("You get").and include("Payments go to #{contractor.name}.")
+      expect(response.body).to include("data-followed-contract-box").and include("You get").and include("Payments go into The Holly Problem&#39;s CocoScout balance.")
 
       get manage_production_sales_path(their_production)
       expect(response.body).to include("What the contract pays").and include("$412.50")
@@ -581,16 +581,14 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).to include(manage_production_sale_path(their_production, listing))
     end
 
-    it "lets the contractor send the other organization's payments into the balance, and tells both sides where they go" do
+    it "sends the other organization's payments into the balance with nothing to choose, and tells both sides where they go" do
       sign_in(user)
       get manage_connections_path
-      expect(response.body).to include("Where Stars and Garters&#39; payments are sent").and include("To you")
-        .and include("Your bank continues to be paid as it is currently.").and include("whatever the contract pays")
-
-      patch manage_connection_pay_to_path(connection), params: { pay_to: "balance" }
-      expect(connection.reload.pay_into_balance).to be(true)
-      follow_redirect!
-      expect(response.body).to include("payments for this contract will go into The Holly Problem&#39;s balance").and include('data-pay-to="balance"')
+      expect(response.body).to include("Where Stars and Garters&#39; payments go").and include('data-pay-to="balance"')
+        .and include("Into The Holly Problem&#39;s CocoScout balance, the moment Stars and Garters pays.")
+      # Nobody chooses (Tim, 2026-12-08).
+      expect(response.body).not_to include("Change where", "Your bank continues to be paid")
+      expect { manage_connection_pay_to_path(connection) }.to raise_error(NoMethodError)
 
       # The paying organization's contract page says so, and so does its payout run.
       create(:contract_payment, contract: contract, show: contract_show, direction: "outgoing", amount: 300, description: "Their fee")
@@ -628,18 +626,15 @@ RSpec.describe "Contract connections", type: :request, landing: false do
       expect(response.body).to include("Connected")
     end
 
-    it "keeps the choice the contractor's: another manager of the organization can read it and not change it" do
-      colleague = create(:user, password: password)
-      create(:person, user: colleague)
-      create(:organization_role, :manager, user: colleague, organization: theirs)
-      sign_in(colleague)
+    it "says the payments go into the contractor's bank account when the organization has no balance" do
+      theirs.update!(comped_indefinitely: false, balance_pooled_at: nil)
+      sign_in(user)
       post set_organization_path(id: theirs.id)
 
       get manage_connections_path
-      expect(response.body).to include("Where Stars and Garters&#39; payments are sent")
-      expect(response.body).not_to include("Your bank continues to be paid as it is currently.")
-      patch manage_connection_pay_to_path(connection), params: { pay_to: "balance" }
-      expect(connection.reload.pay_into_balance).to be(false)
+      expect(response.body).to include("Where Stars and Garters&#39; payments go").and include('data-pay-to="bank"')
+        .and match(/Into #{Regexp.escape(ERB::Util.html_escape(contractor.name))}(&#39;s|&#39;) bank account\./)
+      expect(response.body).not_to include("CocoScout balance, the moment")
     end
 
     it "lets the organization tick who is notified as tickets sell, and each person switch theirs off" do

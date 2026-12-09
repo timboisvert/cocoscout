@@ -32,7 +32,19 @@
   end
   current, past = sorted.partition { |contract| !contract.status.in?(%w[completed cancelled]) }
 %>
-<% if @needs_bank %>
+<% if @needs_bank && @bank_home %>
+  <%# The bank account is connected in the contractor's own organization,
+      never on My Payments (Tim, 2026-12-08). From My, the button goes into
+      that organization first. %>
+  <% income = manage_contract_income_path %>
+  <% here = in_organization && Current.organization&.id == @bank_home.id %>
+  <%= render "shared/alert_panel",
+        eyebrow: "Getting paid on your contracts",
+        headline: "Connect a bank account for #{@bank_home.name}",
+        body: "What #{@paying_organizations.to_sentence} #{@paying_organizations.one? ? 'pays under its' : 'pay under their'} #{'contract'.pluralize(@paying_organizations.size)} with #{@bank_home.name} is deposited in a bank account, and #{@bank_home.name} doesn't have one yet.",
+        actions: [ here ? { text: "Connect a bank account", path: income } :
+                          { text: "Connect a bank account", path: set_organization_path(id: @bank_home.id, return_to: income), method: :post, form: { data: { turbo: false } } } ] %>
+<% elsif @needs_bank %>
   <%= render "shared/alert_panel",
         eyebrow: "Getting paid on your contracts",
         headline: "Connect a bank account for your contract payments",

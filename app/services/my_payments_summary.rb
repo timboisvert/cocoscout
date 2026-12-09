@@ -72,6 +72,26 @@ class MyPaymentsSummary
     on_its_way_groups.sum(&:total_cents) + on_its_way_payments.sum(&:cents)
   end
 
+  # The organizations of their own that their contracts live in, each with
+  # who pays it: what My Payments points to instead of listing contract
+  # payments. [organization, [payer names]], by name.
+  def contract_homes
+    @contract_homes ||= begin
+      payers = Contract.where(id: contract_home_ids.keys).includes(:organization).group_by { |contract| contract_home_ids[contract.id] }
+      Organization.where(id: payers.keys).order(:name).map { |home| [ home, payers[home.id].map { |c| c.organization.name }.uniq.sort ] }
+    end
+  end
+
+  # { contract id => the organization of theirs it is connected to }, for
+  # the live contracts that pay this person.
+  def contract_home_ids
+    @contract_home_ids ||= begin
+      managed = ContractConnections.managed_organization_ids(person.user)
+      contract_ids = Contract.joins(:contractor).where(contractors: { person_id: person.id }).where.not(status: %w[draft cancelled]).select(:id)
+      managed.empty? ? {} : ContractConnection.connected.where(contract_id: contract_ids, linked_organization_id: managed).pluck(:contract_id, :linked_organization_id).to_h
+    end
+  end
+
   # Approved or waiting for approval: not sent yet.
   def still_to_come_groups = coming_groups.reject { |g| g.kind == :on_its_way } + contract_groups
 
@@ -82,14 +102,16 @@ class MyPaymentsSummary
   # Each contract's payments to them not on a payout run yet (Tim,
   # 2026-11-22): they earn nothing in the ledger until they join a run, so
   # the balance above can't show them. One group per contract, each line
-  # with where it stands. A contract that pays into the contractor's own
-  # organization isn't theirs to see here.
+  # with where it stands. A contract that lives in an organization of their
+  # own is that organization's, listed in its Money and not here (Tim,
+  # 2026-12-08: "My payments is for her as a performer"): only a contract
+  # that lives nowhere yet is still shown.
   def contract_groups
     @contract_groups ||= ContractPayment.joins(contract: :contractor).where(contractors: { person_id: person.id })
                                         .direction_outgoing.where(status: %w[pending overdue])
                                         .where.missing(:payout_contribution)
                                         .includes(contract: :organization).order(:due_date).to_a
-                                        .reject { |p| ContractConnections.pay_target(p.contract) }
+                                        .reject { |p| contract_home_ids.key?(p.contract_id) }
                                         .group_by(&:contract).map do |contract, pays|
       lines = pays.map do |p|
         Line.new(label: self.class.payee_words(p.description.presence || "Payment"),

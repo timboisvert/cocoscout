@@ -71,13 +71,16 @@ RSpec.describe "Contract to-dos", type: :request do
     create(:contract_payment, contract: contract, direction: "outgoing", amount: 0, amount_tbd: true, description: "50% to them", due_date: Date.current + 30)
     sign_in
 
+    # It is the organization's bank account, connected in the organization (Tim, 2026-12-08).
+    home = ContractConnections.home_organization(contract.reload)
     expect(to_dos.map(&:kind)).to eq([ :bank ])
     get manage_path
-    expect(response.body).to include("Connect a bank account for your contract payments")
+    expect(response.body).to include("Connect a bank account for #{ERB::Util.html_escape(home.name)}", manage_contract_income_path)
+    expect(response.body).not_to include(my_payments_setup_path)
     # Contracts says it once, in its panel, not again under To do.
     get manage_contracts_with_you_path
-    expect(response.body).to include("Connect a bank account for your contract payments")
-    expect(response.body).not_to include("data-contract-to-do")
+    expect(response.body).to include("Connect a bank account for #{ERB::Util.html_escape(home.name)}")
+    expect(response.body).not_to include("data-contract-to-do", my_payments_setup_path)
   end
 
   it "puts the images and details an organization still requires on Home and on the contract's page" do

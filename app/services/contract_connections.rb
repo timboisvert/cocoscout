@@ -193,13 +193,14 @@ class ContractConnections
   # production it leaves stay there as that organization's own and stop
   # following; `remove_coming` takes away the coming ones nobody is on
   # (LinkedDates.remove_released!). The organization that wrote the
-  # contract isn't asked or notified, except that payments it was sending
-  # into the first organization's balance go to the contractor's bank
-  # again, which it is notified of as any change of where it pays.
+  # contract isn't asked or notified, except when the move changes where
+  # its payments go (into a balance, or to the contractor's bank account:
+  # pay_target), which it is notified of.
   def self.move!(contract:, user:, organization:, production: nil, new_production_name: nil, date_answers: {}, remove_coming: false)
     current = contract.connections.connected.first
     raise NotAllowed unless current && move_targets(user, contract).exists?(id: organization.id)
 
+    before = pay_target(contract)
     connection = ContractConnection.transaction do
       LinkedDates.release!(current)
       # dismissed_at: nothing is left on the contract's card saying it is
@@ -215,7 +216,7 @@ class ContractConnections
     end
     # Lists shared through the contract leave the first organization too.
     SharedFollowersSyncJob.perform_later(organization_id: current.linked_organization_id)
-    ContractConnectionNotices.pay_to_changed(connection) if current.pay_into_balance
+    ContractConnectionNotices.pay_to_changed(connection) if pay_target(contract.reload) != before
     connection
   end
 
@@ -268,39 +269,33 @@ class ContractConnections
     end
   end
 
-  # ---- Where the share is paid (Tim, 2026-11-17) ------------------------
-  #
-  # A connected contract's share can be paid into the contractor's own
-  # organization's CocoScout balance, in place of the contractor's bank. The
-  # contractor chooses, per connection: it is the contractor's pay. The
-  # organization that wrote the contract is notified, not asked. It applies
-  # to payments not yet on a payout run; anything already on one goes where
-  # it was going.
+  # ---- Where a contract's payments go (Tim, 2026-11-17; a rule since 2026-12-08) ----
 
   # A balance comes with Pro: only an organization on Pro can be paid into.
   def self.balance_available?(organization)
     organization.present? && organization.feature_available?(:money) && CocoScoutBalance.pooled?(organization)
   end
 
-  # The organization whose balance this contract's share is paid into right
-  # now, or nil for the contractor's bank: connected, chosen, and still on
-  # Pro. If Pro lapses or the connection ends, the next payment goes to the
-  # contractor's bank again, with nothing to switch back.
-  def self.pay_target(contract)
-    connection = contract && contract.connections.connected.where(pay_into_balance: true).includes(:linked_organization).first
-    target = connection&.linked_organization
-    target if target && balance_available?(target)
+  # The contractor's own organization this contract lives in: the one it is
+  # connected to.
+  def self.home_organization(contract)
+    contract && contract.connections.connected.includes(:linked_organization).first&.linked_organization
   end
 
-  # The contractor's choice. Only the contractor makes it.
-  def self.set_pay_to!(connection, user:, balance:)
-    raise NotAllowed unless connection.connected? && contractor?(user, connection.contract)
-    raise NotAllowed if balance && !balance_available?(connection.linked_organization)
-    return connection if connection.pay_into_balance == balance
-
-    connection.update!(pay_into_balance: balance, pay_choice_by: user, pay_choice_at: Time.current)
-    ContractConnectionNotices.pay_to_changed(connection)
-    connection
+  # The organization whose CocoScout balance this contract's payments go
+  # into right now, or nil for the contractor's bank account. Nobody
+  # chooses (Tim, 2026-12-08: "the Coco Scout balance should be for the pro
+  # tier ones"; before, the contractor chose): a contract connected to an
+  # organization with a balance pays into it, and it stays there until the
+  # organization pays people from it or withdraws it. Without a balance
+  # (the Producer plan, or no organization yet) the payment is deposited in
+  # the bank account the contractor already has for their own pay. Decided
+  # when each payment joins a payout run, so an organization that gains or
+  # loses Pro changes where the next one goes; anything already on a run
+  # goes where it was going.
+  def self.pay_target(contract)
+    target = home_organization(contract)
+    target if target && balance_available?(target)
   end
 
   # The contractor's side of a connection: whoever requested it, the

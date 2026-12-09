@@ -12,7 +12,7 @@ class LapsedBalanceSweepJob < ApplicationJob
   def perform
     Organization.where.not(balance_pooled_at: nil).find_each do |organization|
       next if organization.feature_available?(:ticketing)
-      next unless organization.can_receive_payouts?
+      next unless organization.withdrawal_account
 
       cents = CocoScoutBalance.available_cents(organization) - BalanceWithdrawalService.open_run_need_cents(organization)
       next if cents < BalanceAutoWithdrawJob::MINIMUM_CENTS

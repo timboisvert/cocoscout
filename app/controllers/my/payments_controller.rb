@@ -88,9 +88,9 @@ module My
       else
         "Almost there — finish the remaining steps so you can get paid to your bank."
       end
-      redirect_to my_payments_setup_path, notice: notice
+      redirect_to bank_return_path || my_payments_setup_path, notice: notice
     rescue StripeConnectService::Error
-      redirect_to my_payments_setup_path, alert: "We couldn't confirm your bank setup. Please try again."
+      redirect_to bank_return_path || my_payments_setup_path, alert: "We couldn't confirm your bank setup. Please try again."
     end
 
     private
@@ -109,15 +109,27 @@ module My
     # straight to a signed-in page. An expired link lands on Payment Settings
     # to start again.
     def start_bank_onboarding
+      back = { return_to: bank_return_path }.compact
       return_url, refresh_url = if turbo_native_app?
+        # The app's way back only opens pages in My (AppReturnsController),
+        # so there it lands on Payment Settings wherever it started.
         [ app_return_url(to: my_payments_connect_return_path), app_return_url(to: my_payments_setup_path) ]
       else
-        [ my_payments_connect_return_url, my_payments_connect_refresh_url ]
+        [ my_payments_connect_return_url(back), my_payments_connect_refresh_url(back) ]
       end
       url = StripeConnectService.new(@person).onboarding_link(return_url: return_url, refresh_url: refresh_url)
       redirect_to url, allow_other_host: true
     rescue StripeConnectService::Error => e
-      redirect_to my_payments_setup_path, alert: "Couldn't start bank setup: #{e.message}"
+      redirect_to bank_return_path || my_payments_setup_path, alert: "Couldn't start bank setup: #{e.message}"
+    end
+
+    # The bank account someone has for their own pay is also where their
+    # organization's contract payments and withdrawals go (Tim, 2026-12-08),
+    # so its setup is started from the organization's pages too, and comes
+    # back to the one it started from: only ever a page inside Manage.
+    def bank_return_path
+      path = params[:return_to].to_s
+      path if path.match?(%r{\A/manage(/[\w\-/]*)?\z})
     end
 
     def require_user
