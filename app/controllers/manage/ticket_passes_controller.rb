@@ -7,7 +7,7 @@ module Manage
   class TicketPassesController < Manage::TicketingBaseController
     before_action :set_pass, only: %i[show edit update destroy refund_holding]
 
-    # The list is on "Seasons, memberships, and groups" now.
+    # The list is on "Ticket packages" now.
     def index
       flash.keep
       redirect_to manage_ticket_programs_path

@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-# "Seasons, memberships, and groups" (Tim, 2026-12-09): the one page for
+# "Ticket packages" (Tim, 2026-12-09): the one page for
 # what is sold around the tickets, behind one card on Ticketing's home.
-RSpec.describe "Seasons, memberships, and groups", type: :request do
+RSpec.describe "Ticket packages", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let(:org) { create(:organization, :pro, name: "Lakeview Repertory", owner: owner) }
@@ -26,7 +26,7 @@ RSpec.describe "Seasons, memberships, and groups", type: :request do
   it "says what each program is when nothing is sold yet, and Ticketing's home has one card for it" do
     get manage_ticketing_path
     body = Nokogiri::HTML(response.body)
-    expect(response.body).to include("Seasons, memberships, and groups", "Season subscriptions, multi-show passes, memberships, and group sales", manage_ticket_programs_path)
+    expect(response.body).to include("Ticket packages", "Season subscriptions, multi-show passes, memberships, and group sales", manage_ticket_programs_path)
     expect(body.css("a[href='#{manage_ticket_memberships_path}']")).to be_empty
 
     get manage_ticket_programs_path

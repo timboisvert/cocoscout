@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 module Ticketing
-  # "Seasons, memberships, and groups" (Tim, 2026-12-09): the one page for
+  # "Ticket packages" (Tim, 2026-12-09): the one page for
   # what an organization sells around its tickets, apart from everyday
   # sales: seasons, multi-show passes, memberships, and group sales. What
   # the page says about each, its four numbers, what is waiting on the box
   # office, and one search across everyone who holds one.
   class ProgramsPage
-    NAME = "Seasons, memberships, and groups"
+    # Tim chose the two-word name on 2026-12-09, from "Seasons, memberships, and groups".
+    NAME = "Ticket packages"
     SUBSCRIBED = %w[active renewal_open renewed released].freeze
     LISTED = 6
     FOUND = 8

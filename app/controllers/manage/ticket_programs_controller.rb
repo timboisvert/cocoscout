@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Manage
-  # "Seasons, memberships, and groups" (Tim, 2026-12-09: "one single sub
+  # "Ticket packages" (Tim, 2026-12-09: "one single sub
   # page that almost has like a different interface... it's selling things
   # that wrap the tickets"): seasons, multi-show passes, memberships, and
   # group sales in one place, behind one card on Ticketing's home.

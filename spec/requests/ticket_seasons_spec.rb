@@ -148,7 +148,7 @@ RSpec.describe "Ticket seasons", type: :request do
     get manage_ticket_passes_path
     expect(response).to redirect_to(manage_ticket_programs_path)
     follow_redirect!
-    expect(response.body).to include("Seasons, memberships, and groups", "New season", "2027 Season", "1 subscriber")
+    expect(response.body).to include("Ticket packages", "New season", "2027 Season", "1 subscriber")
     expect(BooksReconciliation.check(org)).to be_empty
   end
 
