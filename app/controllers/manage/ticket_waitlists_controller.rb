@@ -12,20 +12,43 @@ module Manage
       @waiting = @entries.select(&:waiting?)
       @offered = @entries.select(&:offered?)
       @done = @entries.reject(&:live?).sort_by(&:updated_at).reverse.first(50)
+      @purchased = @entries.select { |entry| entry.status == "bought" }
+      @purchased_cents = @purchased.sum { |entry| entry.offer_order&.subtotal_cents.to_i }
+      @missed = @entries.count { |entry| entry.status == "missed" }
+      @words = Ticketing::Waitlist.line_words(@listing, @waiting + @offered)
+      @sold_out = @listing.inventory.sold_out?
+      @open = Ticketing::Waitlist.open?(@listing)
+      @other = Ticketing::Waitlist.date_with_room(@listing)
       show = @listing.show
+      message = if @other
+        other, left = @other
+        "#{@listing.display_title} on #{other.show.date_and_time.strftime('%A, %B %-d at %-l:%M %p')} #{left ? "has #{helpers.pluralize(left, 'seat')} left" : 'still has seats'}: " \
+          "#{tickets_event_url(org: TicketingProfile.for(Current.organization).slug, event: other.slug)}"
+      end
       @draft = ContentTemplateService.render("ticket_waitlist_note",
                                              { first_name: "{{first_name}}", organization_name: Current.organization.name, show_title: @listing.display_title,
-                                               show_date: show.date_and_time.strftime("%A, %B %-d"), message: "" })
+                                               show_date: show.date_and_time.strftime("%A, %B %-d"), message: message.to_s })
+    end
+
+    # The box office adds someone who phoned or came by: the end of the
+    # line, and the same email a buyer gets with their place.
+    def create
+      return redirect_to(manage_ticket_listing_waitlist_path(@listing), alert: Ticketing::Waitlist.closed_words(@listing)) unless Ticketing::Waitlist.open?(@listing)
+
+      entry = Ticketing::Waitlist.join!(@listing, name: params[:name], email: params[:email], phone: params[:phone], quantity: params[:quantity], preference: params[:preference])
+      redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "#{entry.name} is on the line, and #{entry.email} was emailed their place."
+    rescue Ticketing::Waitlist::Error => e
+      redirect_to manage_ticket_listing_waitlist_path(@listing), alert: e.message
     end
 
     # The edited draft to the ticked people, {{first_name}} filled per person.
     def send_note
       entries = @listing.waitlist_entries.live.where(id: Array(params[:person_ids]).map(&:to_i))
-      return redirect_to(manage_ticket_listing_waitlist_path(@listing), alert: "Tick at least one person.") if entries.empty?
+      return redirect_to(manage_ticket_listing_waitlist_path(@listing), alert: "Choose at least one person.") if entries.empty?
       return redirect_to(manage_ticket_listing_waitlist_path(@listing), alert: "Write a subject and a message.") if params[:subject].blank? || params[:body].blank?
 
       count = Ticketing::Waitlist.send_note!(entries.to_a, subject: params[:subject].to_s.squish, body: params[:body].to_s.strip)
-      redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "Sent to #{helpers.pluralize(count, 'person')} on the list."
+      redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "Sent to #{helpers.pluralize(count, 'person')} in the line."
     end
 
     # Offer whatever seats are free right now, without waiting for the sweep.
@@ -38,7 +61,7 @@ module Manage
     def destroy
       entry = @listing.waitlist_entries.find_by!(token: params[:entry_id]) # entries go by token (to_param)
       Ticketing::Waitlist.leave!(entry)
-      redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "#{entry.name} is off the list."
+      redirect_to manage_ticket_listing_waitlist_path(@listing), notice: "#{entry.name} is off the line."
     end
 
     private

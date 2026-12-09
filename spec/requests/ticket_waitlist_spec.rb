@@ -40,7 +40,8 @@ RSpec.describe "Ticket waitlist", type: :request do
     buy(2)
     expect(listing.inventory.sold_out?).to be(true)
     get tickets_event_path(org: "starsandgarters", event: listing.slug)
-    expect(response.body).to include("Join the waitlist", "Put me on the list")
+    expect(response.body).to include("Join the waitlist", "Leave your name. If seats come back, we will email you and hold them for 30 minutes.", "How many are you?")
+    expect(response.body).not_to include("Only if we can sit together")
     expect(Ticketing::ListingPayload.for(listing)[:waitlist]).to be(true)
 
     setup.update!(waitlist: false)
@@ -102,7 +103,7 @@ RSpec.describe "Ticket waitlist", type: :request do
     expect(offer_mail.body.encoded).to include(tickets_checkout_path(token: offer.token))
 
     get tickets_waitlist_path(token: one.token)
-    expect(response.body).to include("Seats are held for you", "Buy your tickets")
+    expect(response.body).to include("Seats are held for you", "Purchase your tickets")
 
     TicketPurchaseSettlement.settle!(offer.ticket_purchase, payment_intent_id: "pi_waitlist")
     expect(one.reload.status).to eq("bought")
@@ -139,8 +140,28 @@ RSpec.describe "Ticket waitlist", type: :request do
 
     get manage_ticket_listing_waitlist_path(listing)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("In line", "Avery Waits", "Blake Behind", "Email everyone waiting", "Offer free seats now")
-    expect(response.body).to include("waitlist-note", "{{first_name}}")
+    line = Nokogiri::HTML(response.body).at_css("[data-waitlist-line]").text.squish
+    expect(line).to include("The line", "Avery Waits · party of 2", "Next in line, when 2 seats come back at once", "Blake Behind · party of 1", "Next for a single seat", "Add someone")
+    expect(response.body).to include("2 parties, 3 seats", "No seats are held", "How this line works", "Boylesque takes names when a date sells out",
+                                     "An offer is held for 30 minutes", "Email the line", "Offer free seats now", "waitlist-note", "{{first_name}}")
+    expect(response.body).not_to include("Another date has room")
+
+    # The box office adds someone who phoned.
+    perform_enqueued_jobs { post manage_ticket_listing_waitlist_add_path(listing), params: { name: "Casey Called", email: "casey@example.com", quantity: 4 } }
+    casey = TicketWaitlistEntry.find_by!(email: "casey@example.com")
+    expect(casey).to have_attributes(status: "waiting", quantity: 4, position: 3)
+    expect(ActionMailer::Base.deliveries.last.to).to eq([ "casey@example.com" ])
+    expect(flash[:notice]).to include("Casey Called is on the line")
+    get manage_ticket_listing_waitlist_path(listing)
+    expect(response.body).to include("Waiting for 4 seats to come back at once")
+
+    # Another date of the production with seats is named, and the draft says so.
+    other = TicketListing.create!(show: create(:show, production: production, date_and_time: 7.days.from_now.change(hour: 19)), status: "on_sale")
+    other.ticket_tiers.create!(name: "General", price_cents: 2_500, quantity: 22)
+    get manage_ticket_listing_waitlist_path(listing)
+    expect(response.body).to include("Another date has room", "has 22 seats left", "Email the line about it", tickets_event_path(org: "starsandgarters", event: other.slug))
+    get tickets_event_path(org: "starsandgarters", event: listing.slug)
+    expect(response.body).to include("Or see #{other.show.date_and_time.strftime('%A, %B %-d')}")
 
     perform_enqueued_jobs do
       post manage_ticket_listing_waitlist_note_path(listing), params: { person_ids: [ avery.id ], subject: "More seats for {{first_name}}", body: "<p>Hi {{first_name}}, we added a late show.</p>" }
@@ -157,7 +178,30 @@ RSpec.describe "Ticket waitlist", type: :request do
 
     delete manage_ticket_listing_waitlist_entry_path(listing, avery)
     expect(avery.reload.status).to eq("removed")
-    expect(flash[:notice]).to include("Avery Waits is off the list")
+    expect(flash[:notice]).to include("Avery Waits is off the line")
+
+    # A date with seats to sell has no line to join.
+    listing.ticket_tiers.first.update!(quantity: 10)
+    post manage_ticket_listing_waitlist_add_path(listing), params: { name: "Dee Early", email: "dee@example.com", quantity: 1 }
+    expect(flash[:alert]).to include("still has seats for sale")
+    expect(TicketWaitlistEntry.where(email: "dee@example.com")).to be_empty
+  end
+
+  it "shows the clock on an offer and what it brought in" do
+    paid = buy(2)
+    one = join("Avery Waits", "avery@example.com", 1)
+    perform_enqueued_jobs { TicketOrderRefund.issue!(paid.reload, ticket_ids: [ paid.tickets.first.id ]) }
+    expect(one.reload).to be_offered
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    get manage_path
+    travel_to(12.minutes.from_now + 30.seconds) do
+      get manage_ticket_listing_waitlist_path(listing)
+      expect(Nokogiri::HTML(response.body).at_css("[data-waitlist-state]").text).to include("Offered 1 seat at", "18 minutes left")
+      expect(response.body).to include("1 seat held for them")
+    end
+    TicketPurchaseSettlement.settle!(one.offer_order.ticket_purchase, payment_intent_id: "pi_offer")
+    get manage_ticket_listing_waitlist_path(listing)
+    expect(response.body).to include("Purchased", "$25.00 from returned seats", "No longer in line")
   end
 
   # The switch sits with the orders boxes on Basic info since the settings were

@@ -28,6 +28,54 @@ module Ticketing
       raise Error, e.record.errors.full_messages.to_sentence
     end
 
+    # Why nobody can join right now, for the box office.
+    def self.closed_words(listing)
+      return "#{listing.production.name} does not take names for a waitlist. Turn it on in Basic info." unless listing.production_ticketing&.waitlist?
+      return "This date still has seats for sale, so there is no line to join." if listing.selling? && !listing.show.canceled && !listing.inventory.sold_out?
+
+      "This date isn't taking a waitlist right now."
+    end
+
+    # Another date of the same production with seats to sell, the nearest in
+    # time to this one: [listing, seats left (nil with no limit)].
+    def self.date_with_room(listing)
+      others = TicketListing.where(organization_id: listing.organization_id, production: listing.production).where.not(id: listing.id).where.not(status: "canceled")
+                            .joins(:show).where(shows: { canceled: false, date_and_time: Time.current.. }).includes(:show).to_a
+      at = listing.show.date_and_time
+      others.sort_by { |other| (other.show.date_and_time - at).abs }.each do |other|
+        inventory = other.inventory
+        return [ other, inventory.remaining ] if other.selling? && !inventory.sold_out?
+      end
+      nil
+    end
+
+    # What each party in the line is waiting for, in a sentence: the clock
+    # on an offer, who is next, and why a big party is still waiting while
+    # a smaller one behind it was offered seats. { entry id => words }
+    def self.line_words(listing, entries, at: Time.current)
+      together = listing.seated?
+      waiting = entries.select(&:waiting?).sort_by { |entry| [ entry.position, entry.id ] }
+      first = waiting.first
+      first_single = waiting.find { |entry| entry.quantity == 1 }
+      entries.to_h do |entry|
+        seats = "#{entry.quantity} #{'seat'.pluralize(entry.quantity)}"
+        words = if entry.offered?
+          left = entry.offer_expires_at ? ((entry.offer_expires_at - at) / 60.0).ceil : 0
+          clock = left.positive? ? "#{left} #{'minute'.pluralize(left)} left" : "the offer has run out, and the seats pass on at the next check"
+          "Offered #{seats} at #{entry.offered_at&.strftime('%-l:%M %p')} · #{clock}"
+        elsif entry == first
+          entry.quantity == 1 ? "Next in line" : "Next in line, when #{seats} come back at once#{', side by side' if together && entry.preference == 'together'}"
+        elsif entry == first_single
+          "Next for a single seat"
+        elsif entry.quantity == 1
+          "Waiting for a seat to come back"
+        else
+          "Waiting for #{seats} to come back at once#{', side by side' if together && entry.preference == 'together'}"
+        end
+        [ entry.id, words ]
+      end
+    end
+
     def self.leave!(entry)
       return entry unless entry.live?
 
@@ -57,7 +105,7 @@ module Ticketing
     # when the party doesn't fit (it keeps waiting).
     def self.offer!(entry)
       listing = entry.ticket_listing
-      tier = tier_for(listing, entry.quantity)
+      tier = tier_for(listing, entry.quantity, together: entry.preference == "together")
       return nil unless tier
 
       order = nil
@@ -113,11 +161,14 @@ module Ticketing
       entries.size
     end
 
-    # The cheapest ticket type selling online with room for the party.
-    def self.tier_for(listing, quantity)
+    # The cheapest ticket type selling online with room for the party. A
+    # party that only wants seats together, on a date sold by seat, waits
+    # for a type with that many side by side.
+    def self.tier_for(listing, quantity, together: false)
       inventory = listing.inventory
       listing.ticket_tiers.active.reject(&:bundle?).reject(&:hidden?).select(&:selling?)
              .select { |tier| (left = inventory.remaining(tier: tier)).nil? || left >= quantity }
+             .select { |tier| !together || !listing.seated? || quantity == 1 || BestAvailable.pick(listing, tier, quantity)&.together }
              .min_by(&:price_cents)
     end
 

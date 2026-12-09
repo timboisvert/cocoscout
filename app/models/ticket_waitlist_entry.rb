@@ -44,9 +44,9 @@ class TicketWaitlistEntry < ApplicationRecord
     case status
     when "waiting" then "Waiting"
     when "offered" then "Offered, until #{offer_expires_at&.strftime('%-l:%M %p')}"
-    when "bought" then "Bought"
+    when "bought" then "Purchased"
     when "missed" then "Missed the offer"
-    else "Left the list"
+    else "Left the line"
     end
   end
 end

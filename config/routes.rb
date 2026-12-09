@@ -1811,6 +1811,7 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/comps/new",       to: "ticket_comps#new",                as: "new_ticket_listing_comps"
     # A date's waitlist: who's waiting, offers out, a note to everyone waiting.
     get    "ticketing/shows/:id/waitlist",        to: "ticket_waitlists#show",           as: "ticket_listing_waitlist"
+    post   "ticketing/shows/:id/waitlist/add",    to: "ticket_waitlists#create",         as: "ticket_listing_waitlist_add"
     post   "ticketing/shows/:id/waitlist/note",   to: "ticket_waitlists#send_note",      as: "ticket_listing_waitlist_note"
     post   "ticketing/shows/:id/waitlist/offer",  to: "ticket_waitlists#offer",          as: "ticket_listing_waitlist_offer"
     delete "ticketing/shows/:id/waitlist/:entry_id", to: "ticket_waitlists#destroy",     as: "ticket_listing_waitlist_entry"

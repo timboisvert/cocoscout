@@ -21,7 +21,7 @@
       <p class="text-gray-700"><%= pluralize(@entry.quantity, "ticket") %>, until <%= @entry.offer_expires_at.strftime("%-l:%M %p") %>.</p>
       <% if @entry.offer_order %>
         <%= link_to tickets_checkout_path(token: @entry.offer_order.token, **embed_params) do %>
-          <%= render "shared/button", text: "Buy your tickets", variant: "primary", size: "jumbo" %>
+          <%= render "shared/button", text: "Purchase your tickets", variant: "primary", size: "jumbo" %>
         <% end %>
       <% end %>
     <% when "bought" %>
