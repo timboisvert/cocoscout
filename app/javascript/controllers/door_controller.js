@@ -49,7 +49,7 @@ export default class extends Controller {
     static LAST_SCANS = 8
     static SCAN_DOTS = { admitted: "bg-green-500", already: "bg-amber-400", error: "bg-red-500" }
     // Working with no connection: where the phone keeps each date's guest
-    // list and its list of actions to send, and this phone's own id.
+    // list and its list of actions to send, and this device's own id.
     static LIST_KEY = "cocoscout:door-list:"
     static QUEUE_KEY = "cocoscout:door-queue:"
     static PHONE_KEY = "cocoscout:door-phone"
@@ -124,7 +124,7 @@ export default class extends Controller {
     }
 
     // List, Scan or Sell: one lit at a time, each showing its own panel.
-    // List or Scan sticks on this phone (Sell doesn't: after a sale the page
+    // List or Scan sticks on this device (Sell doesn't: after a sale the page
     // comes back to the list). Scan starts the camera at once; leaving it
     // stops it.
     setMode(event) {
@@ -511,7 +511,7 @@ export default class extends Controller {
         this.nativeScanning = false
     }
 
-    // The Sound switch in the Scan panel, for this phone (Tim, 2026-11-27).
+    // The Sound switch in the Scan panel, for this device (Tim, 2026-11-27).
     setSound(event) {
         try { window.localStorage.setItem(this.constructor.SOUND_KEY, event.currentTarget.checked ? "on" : "off") } catch { /* fine without */ }
     }
@@ -697,7 +697,7 @@ export default class extends Controller {
         document.removeEventListener("turbo:fetch-request-error", this.sendFailed)
     }
 
-    // One round with CocoScout: send what this phone did, then take the
+    // One round with CocoScout: send what this device did, then take the
     // guest list (what changed, or all of it). Getting through ends working
     // with no connection; failing to starts it.
     async sync() {
@@ -732,7 +732,7 @@ export default class extends Controller {
         if (!response.ok) return false
         const data = await response.json()
         this.freshToken = data.csrf_token || this.freshToken
-        // What this phone did and has not sent is only in its own copy, so
+        // What this device did and has not sent is only in its own copy, so
         // the copy is left alone until that is sent.
         if (this.queue.length > 0) return true
 
@@ -812,7 +812,7 @@ export default class extends Controller {
         return { sent, flagged }
     }
 
-    // Actions left on this phone from another date (the page was closed
+    // Actions left on this device from another date (the page was closed
     // before its connection came back): sent from here.
     async sendOtherDates() {
         for (const key of this.storeKeys(this.constructor.QUEUE_KEY)) {
@@ -874,22 +874,22 @@ export default class extends Controller {
         if (!this.hasConnectionBarTarget) return
         const waiting = this.queue.length
         this.connectionBarTarget.classList.toggle("hidden", !(this.offline || this.noCopy || waiting > 0))
-        let title = "Sending what this phone did"
+        let title = "Sending what this device did"
         let words = "The connection is back."
         if (this.offline) {
             title = "Working with no connection"
-            words = `Check-in, Uncheck, comps, and products delivered work from the guest list saved on this phone at ${this.clock(this.guests.saved_at)}. Anyone who purchased after that is not on it.`
+            words = `Check-in, Uncheck, comps, and products delivered work from the guest list saved on this device at ${this.clock(this.guests.saved_at)}. Anyone who purchased after that is not on it.`
         } else if (this.noCopy) {
             title = "No connection"
-            words = "This phone has no saved guest list for this date yet, so check-in waits for the connection."
+            words = "This device has no saved guest list for this date yet, so check-in waits for the connection."
         }
-        if (this.signedOut) words = `${this.offline ? `${words} ` : ""}This phone is signed out of CocoScout: sign in again and open this page to send what it did.`
+        if (this.signedOut) words = `${this.offline ? `${words} ` : ""}This device is signed out of CocoScout: sign in again and open this page to send what it did.`
         this.connectionTitleTarget.textContent = title
         this.connectionWordsTarget.textContent = words
         let count = "Nothing is waiting to be sent."
         if (waiting === 1) count = "1 action is waiting to be sent."
         if (waiting > 1) count = `${waiting} actions are waiting to be sent.`
-        if (waiting > 0 && this.queueStored === false) count += " Keep this page open until then: this phone could not save them."
+        if (waiting > 0 && this.queueStored === false) count += " Keep this page open until then: this device could not save them."
         this.waitingWordsTarget.textContent = count
 
         if (this.hasNeedsConnectionTarget) {
@@ -903,8 +903,8 @@ export default class extends Controller {
             this.savedWordsTarget.classList.toggle("hidden", !ready)
             if (ready) {
                 this.savedWordsTarget.textContent = this.stored === false
-                    ? "This phone could not keep a copy of the guest list, so check-in works with no connection only while this page stays open."
-                    : `The guest list is saved on this phone as of ${this.clock(this.guests.saved_at)}, so check-in keeps working if the connection drops.`
+                    ? "This device could not keep a copy of the guest list, so check-in works with no connection only while this page stays open."
+                    : `The guest list is saved on this device as of ${this.clock(this.guests.saved_at)}, so check-in keeps working if the connection drops.`
             }
         }
     }
@@ -1132,9 +1132,9 @@ export default class extends Controller {
             this.showResult(data)
             return this.rememberScan(data)
         }
-        // Purchased after this phone's copy was saved, or no ticket at
+        // Purchased after this device's copy was saved, or no ticket at
         // all: the person working decides, and CocoScout checks it later.
-        this.showBanner("already", ["Not on the saved guest list", "It may have been purchased after this phone lost its connection, or it may not be a ticket for this date."],
+        this.showBanner("already", ["Not on the saved guest list", "It may have been purchased after this device lost its connection, or it may not be a ticket for this date."],
             null, [], { letIn: key })
         this.rememberScan({ kind: "already", message: "Not on the saved guest list" })
     }
@@ -1143,7 +1143,7 @@ export default class extends Controller {
     letIn(code) {
         if (!this.offline || !code) return
         if (this.queue.some((action) => action.kind === "check_in" && action.code === code)) {
-            return this.showBanner("already", ["Already let in from this phone", "CocoScout checks this code when the connection is back."])
+            return this.showBanner("already", ["Already let in from this device", "CocoScout checks this code when the connection is back."])
         }
         this.enqueue("check_in", { code })
         this.showBanner("admitted", ["Let in", "CocoScout checks this code when the connection is back."])
@@ -1327,7 +1327,7 @@ export default class extends Controller {
         return `${order.tickets.filter((ticket) => ticket.in).length} of ${order.tickets.length} checked in`
     }
 
-    // Before the date opens for check-in, by this phone's clock: the page
+    // Before the date opens for check-in, by this device's clock: the page
     // may be a copy the app kept from earlier in the day.
     aheadNow() {
         const opens = Date.parse(this.guests?.listing?.opens_at || "")
@@ -1360,7 +1360,7 @@ export default class extends Controller {
         return `${Date.now().toString(36)}-${piece()}-${piece()}`
     }
 
-    // This phone's own id, made once and kept, so its actions can be told
+    // This device's own id, made once and kept, so its actions can be told
     // from another phone's.
     phoneId() {
         if (this.phone) return this.phone
