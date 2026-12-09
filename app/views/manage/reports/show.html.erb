@@ -4,6 +4,8 @@
   # Format a cell value according to its column format.
   fmt = ->(value, format) {
     return "" if value.nil?
+    # A cell that opens something: { text:, path: }.
+    return link_to(value[:text], value[:path], class: "underline decoration-gray-300 hover:decoration-gray-900") if value.is_a?(Hash)
     case format
     when :currency then number_to_currency(value)
     when :number   then number_with_delimiter(value)
@@ -22,10 +24,11 @@
   <% end %>
   <div class="no-print">
     <%= render partial: "shared/top_menu", locals: {
-      breadcrumbs: [ [ "Reports", manage_reports_path ] ],
+      breadcrumbs: @report[:breadcrumbs] || [ [ "Reports", manage_reports_path ] ],
       text: @report[:title],
       extra_buttons: print_button,
       links: [
+        *Array(@report[:links]),
         { text: "Download spreadsheet", icon: "download", path: @report[:csv_path], variant: "primary" }
       ]
     } %>
@@ -98,6 +101,43 @@
         </div>
       <% else %>
         <p class="mt-4 text-sm text-gray-600">No tickets were sold in this period.</p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%# A report's own switches (Courses' sales reports): the pink Period
+      select, pink dropdowns, and the shared line chart, each choice
+      reloading the page with the others kept. %>
+  <% if (switches = @report[:switches]) %>
+    <div class="no-print bg-white border border-gray-200 rounded-xl px-5 py-4 mb-6" data-report-switches>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div class="flex items-center gap-2">
+          <label for="report-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
+          <%= select_tag :period, options_for_select(switches[:periods].map { |p| [ p[:label], p[:key] ] }, switches[:period][:key]),
+                id: "report-period", data: { action: "change->page-frame#choose", page_frame_param: "period" },
+                class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+        </div>
+        <% switches[:dropdowns].each do |dropdown| %>
+          <%= render "shared/filters/dropdown_filter", label: dropdown[:label], name: dropdown[:name], selected: dropdown[:selected],
+                options: dropdown[:options], extra_url_params: switches[:params] %>
+        <% end %>
+      </div>
+      <% if switches[:charts].any? %>
+        <% if switches[:charts].first[:data].values.sum.positive? %>
+          <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <% switches[:charts].each do |drawn| %>
+              <div>
+                <div class="text-xs font-medium text-gray-500 uppercase tracking-wide"><%= drawn[:title] %></div>
+                <%= tag.div class: "mt-2 h-40", data: { controller: "line-chart", line_chart_data_value: drawn[:data].to_json, line_chart_label_value: drawn[:label],
+                                                         line_chart_singular_value: drawn[:singular], line_chart_format_value: drawn[:format] }.compact do %>
+                  <canvas data-line-chart-target="canvas"></canvas>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        <% else %>
+          <p class="mt-4 text-sm text-gray-600"><%= switches[:empty] %></p>
+        <% end %>
       <% end %>
     </div>
   <% end %>

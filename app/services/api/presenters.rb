@@ -321,7 +321,15 @@ module Api
       }
     end
 
+    # A run of a course. price_cents is its regular price; `prices` are its
+    # prices by period (the course's, or the run's own), with the days each
+    # holds for this run; current_price is the one in force today.
+    # early_bird_price_cents and early_bird_until stay for tools written
+    # before prices by period: they describe the period in force, if any.
     def course(offering)
+      current = offering.current_price
+      zone = CoursePrices.zone(offering.production.organization)
+      quote = CoursePricing.quote(offering, current.price_cents)
       {
         id: offering.id,
         title: offering.title,
@@ -331,9 +339,15 @@ module Api
         description: offering.description&.to_plain_text.presence,
         instructor: offering.instructor_name.presence,
         price_cents: offering.price_cents,
-        current_price_cents: offering.current_price_cents,
-        early_bird_price_cents: offering.early_bird_price_cents,
-        early_bird_until: offering.early_bird_deadline&.iso8601,
+        current_price_cents: current.price_cents,
+        current_price: { name: current.name, price_cents: current.price_cents, through: current.last_day&.iso8601 },
+        prices: CoursePrices.schedule(offering).map { |row| { name: row.period.name, price_cents: row.period.price_cents, from: row.first_day&.iso8601, through: row.last_day&.iso8601 } },
+        fees: Api::TicketingSetup::FEE_WORDS[offering.effective_fee_mode],
+        student_pays_cents: quote.total_cents,
+        tax_cents: quote.tax_cents,
+        fees_cents: quote.buyer_fee_cents,
+        early_bird_price_cents: (current.price_cents if current.period?),
+        early_bird_until: (zone.local(current.last_day.year, current.last_day.month, current.last_day.day).end_of_day.iso8601 if current.period?),
         capacity: offering.capacity,
         spots_left: offering.spots_remaining,
         registration_opens_at: offering.opens_at&.iso8601,
@@ -351,8 +365,10 @@ module Api
         course_id: registration.course_offering_id,
         status: registration.status,
         student: { name: person&.name, email: person&.email.presence || registration.user&.email_address },
+        price_name: registration.price_name,
         amount_cents: registration.amount_cents,
         tax_cents: registration.tax_cents,
+        fees_cents: registration.buyer_fee_cents.to_i,
         total_cents: registration.total_cents,
         channel: registration.channel,
         registered_at: (registration.registered_at || registration.created_at)&.iso8601,

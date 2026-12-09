@@ -12,6 +12,7 @@ module Manage
   # as CSV (Excel) or printed to PDF (window.print) with no per-report work.
   class ReportsController < Manage::ManageController
     include TicketingPeriods
+    include Manage::ReportPage
 
     TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_date ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
     # How "Ticket Sales by Date" can add its rows up, in the words of its switch.
@@ -31,7 +32,8 @@ module Manage
         reports: [
           { key: :revenue_by_production, title: "Revenue by Production", description: "Ticket and other revenue totaled per production." },
           { key: :revenue_over_time, title: "Revenue Over Time", description: "Monthly revenue across the last 12 months." },
-          { key: :course_revenue, title: "Course Revenue & Fees", description: "Gross, platform fees, and net for every course." }
+          { key: :course_sales_by_date, title: "Course Sales by Date", description: "Registrations and money by day, week, or month." },
+          { key: :course_sales_by_course, title: "Course Sales by Course", description: "Each course's registrations and money, then its runs and its prices." }
         ]
       },
       {
@@ -67,7 +69,8 @@ module Manage
     REPORT_PATH_HELPERS = {
       revenue_by_production: :manage_report_revenue_by_production_path,
       revenue_over_time: :manage_report_revenue_over_time_path,
-      course_revenue: :manage_report_course_revenue_path,
+      course_sales_by_date: :manage_course_sales_by_date_path,
+      course_sales_by_course: :manage_course_sales_by_course_path,
       payouts_summary: :manage_report_payouts_summary_path,
       events_summary: :manage_report_events_summary_path,
       cast_participation: :manage_report_cast_participation_path,
@@ -324,32 +327,14 @@ module Manage
       )
     end
 
-    def course_revenue
-      offerings = CourseOffering.where(production_id: reportable_productions.select(:id)).includes(:production)
-
-      rows = offerings.map do |offering|
-        confirmed = offering.course_registrations.where(status: "confirmed")
-        gross = confirmed.sum(:amount_cents)
-        fees = confirmed.sum(:cocoscout_fee_cents)
-        next if confirmed.count.zero?
-
-        [ offering.production.name, confirmed.count, gross / 100.0, fees / 100.0, (gross - fees) / 100.0 ]
-      end.compact.sort_by { |r| -r[2] }
-
-      render_report(
-        key: :course_revenue,
-        title: "Course Revenue & Fees",
-        subtitle: "Gross, platform fees, and net for every course.",
-        columns: [ col("Course"), col("Registrations", :number), col("Gross", :currency), col("Platform fees", :currency), col("Net", :currency) ],
-        rows: rows,
-        total_row: [ "Total", rows.sum { |r| r[1] }, rows.sum { |r| r[2] }, rows.sum { |r| r[3] }, rows.sum { |r| r[4] } ]
-      )
-    end
-
     private
 
     def organization
       Current.organization
+    end
+
+    def report_csv_path(key, params)
+      send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **params)
     end
 
     # The period and basis chosen (TicketingPeriods), scoped to the
@@ -427,54 +412,6 @@ module Manage
         scope = organization.productions
         reports_org_wide? ? scope : scope.where(id: own_production_ids)
       end
-    end
-
-    # Column descriptor: label + value format (:text, :number, :currency).
-    def col(label, format = :text)
-      { label: label, format: format }
-    end
-
-    # Build the uniform report and respond as HTML (shared template) or CSV.
-    def render_report(key:, title:, subtitle:, columns:, rows:, total_row: nil, stats: [], filters: nil, chart: nil)
-      @report = {
-        key: key,
-        title: title,
-        subtitle: subtitle,
-        stats: stats,
-        columns: columns,
-        rows: rows,
-        total_row: total_row,
-        filters: filters,
-        chart: chart,
-        filename: key.to_s.dasherize,
-        csv_path: send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **((filters || chart)&.fetch(:params, {}) || {}))
-      }
-
-      respond_to do |format|
-        format.html { render :show }
-        format.csv { send_data report_to_csv(@report), filename: "#{@report[:filename]}-#{Date.current.iso8601}.csv", type: "text/csv" }
-      end
-    end
-
-    def report_to_csv(report)
-      CSV.generate do |csv|
-        csv << report[:columns].map { |c| c[:label] }
-        report[:rows].each do |row|
-          csv << row.each_with_index.map { |value, i| csv_cell(value, report[:columns][i]) }
-        end
-        if report[:total_row]
-          csv << report[:total_row].each_with_index.map { |value, i| csv_cell(value, report[:columns][i]) }
-        end
-      end
-    end
-
-    # Raw values for CSV (numbers stay numeric; currency as a plain number).
-    def csv_cell(value, _column)
-      value
-    end
-
-    def format_currency(amount)
-      "$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', amount.to_f))}"
     end
 
     # ShowFinancials scoped to the org (optionally to specific productions).

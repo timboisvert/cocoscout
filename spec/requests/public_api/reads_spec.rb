@@ -132,6 +132,22 @@ RSpec.describe "Public API reads", type: :request do
     end
   end
 
+  it "gives a course its regular price, its prices by period, today's price, who pays the fees, and what a student pays" do
+    travel_to Time.zone.local(2027, 2, 1, 12, 0)
+    course = create(:production, organization: org, name: "Improv 101", production_type: "course")
+    run = create(:course_offering, production: course, title: "Improv 101", price_cents: 29_900)
+    create(:show, production: course, course_offering: run, event_type: "class", date_and_time: Time.zone.local(2027, 3, 16, 19, 0))
+    CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
+    api_get "/v1/courses/#{run.id}", token: token
+    expect(response).to have_http_status(:ok), response.body
+    data = json["data"] || json
+    expect(data).to include("price_cents" => 29_900, "current_price_cents" => 24_900, "fees" => "buyer", "early_bird_price_cents" => 24_900,
+                            "current_price" => { "name" => "Early bird", "price_cents" => 24_900, "through" => "2027-03-02" },
+                            "prices" => [ { "name" => "Early bird", "price_cents" => 24_900, "from" => nil, "through" => "2027-03-02" } ])
+    expect(data["student_pays_cents"]).to eq(24_900 + data["tax_cents"] + data["fees_cents"])
+    expect(data["fees_cents"]).to eq(826)
+  end
+
   it "keeps a read-only key from writing" do
     api_post "/v1/comps", token: token, body: { show_id: show.id }
     expect(response).to have_http_status(:forbidden)

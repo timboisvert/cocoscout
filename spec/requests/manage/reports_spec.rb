@@ -24,7 +24,8 @@ RSpec.describe "Manage::Reports", type: :request do
       manage_report_events_summary_path,
       manage_report_cast_participation_path,
       manage_report_payouts_summary_path,
-      manage_report_course_revenue_path
+      manage_course_sales_by_date_path,
+      manage_course_sales_by_course_path
     ].each do |path|
       get path
       expect(response).to have_http_status(:ok), "expected #{path} to render"
@@ -38,7 +39,8 @@ RSpec.describe "Manage::Reports", type: :request do
       manage_report_events_summary_path(format: :csv),
       manage_report_cast_participation_path(format: :csv),
       manage_report_payouts_summary_path(format: :csv),
-      manage_report_course_revenue_path(format: :csv)
+      manage_course_sales_by_date_path(format: :csv),
+      manage_course_sales_by_course_path(format: :csv)
     ].each do |path|
       get path
       expect(response).to have_http_status(:ok), "expected #{path} to download"

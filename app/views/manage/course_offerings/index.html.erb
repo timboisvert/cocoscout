@@ -3,7 +3,8 @@
 <%
   courses_actions = [
     *([ { icon: "clipboard-list", text: "Add a Course", description: "Start a new course, or add a run of an existing one", path: manage_course_wizard_start_path },
-        { icon: "cog", text: "Course Settings", description: "Your bank and how payouts work", path: manage_course_settings_path } ] if module_change?(:courses))
+        { icon: "cog", text: "Course Settings", description: "Your bank and how payouts work", path: manage_course_settings_path } ] if module_change?(:courses)),
+    { icon: "chart-bar", text: "Course Sales", description: "Registrations and money by date, by course, by run, and by price", path: manage_course_sales_by_date_path }
   ]
 %>
 

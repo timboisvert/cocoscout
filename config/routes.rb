@@ -1550,7 +1550,6 @@ Rails.application.routes.draw do
       get "/events-summary",        to: "reports#events_summary",        as: "report_events_summary"
       get "/cast-participation",    to: "reports#cast_participation",    as: "report_cast_participation"
       get "/payouts-summary",       to: "reports#payouts_summary",       as: "report_payouts_summary"
-      get "/course-revenue",        to: "reports#course_revenue",        as: "report_course_revenue"
       get "/ticket-sales-by-show",  to: "reports#ticket_sales_by_show",  as: "report_ticket_sales_by_show"
       get "/ticket-sales-by-date",  to: "reports#ticket_sales_by_date",  as: "report_ticket_sales_by_date"
       get "/ticket-sales-by-type",  to: "reports#ticket_sales_by_type",  as: "report_ticket_sales_by_type"
@@ -2669,6 +2668,11 @@ Rails.application.routes.draw do
     get    "courses/payouts/settings",         to: redirect("/manage/courses/settings")
     get    "courses/payouts/settings/return",  to: "course_settings#connect_return"
     get    "courses/payouts/settings/refresh", to: "course_settings#connect_refresh"
+
+    # Courses' own sales reports, on every plan (Reports lists them on Pro).
+    get "courses/sales/by-date",   to: "course_reports#by_date",   as: "course_sales_by_date"
+    get "courses/sales/by-course", to: "course_reports#by_course", as: "course_sales_by_course"
+    get "courses/sales/course/:production_id", to: "course_reports#course", as: "course_sales_course"
 
     # A course's own prices and spots (CourseSetup), and prices by period
     # for a course or one run (CoursePricePeriod).
