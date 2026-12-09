@@ -34,10 +34,10 @@
         </div>
         <% unless ahead %>
           <% if ticket.checked_in? %>
-            <%= render "shared/button", text: "Uncheck", variant: "secondary", size: "small", type: :button, classes: "flex-shrink-0 lg:min-h-14 lg:!px-5 lg:!text-base disabled:opacity-50",
+            <%= render "shared/button", text: "Uncheck", variant: "secondary", size: "small", type: :button, classes: "flex-shrink-0 md:min-h-14 md:!px-5 md:!text-base disabled:opacity-50",
                   data: { action: "click->door#partyChange", url: door_uncheck_path(listing, ticket_id: ticket.id), order_id: order.id, ticket_id: ticket.id, change: "out" } %>
           <% else %>
-            <%= render "shared/button", text: "Check in", variant: "outline-pink", size: "small", type: :button, classes: "flex-shrink-0 lg:min-h-14 lg:!px-5 lg:!text-base disabled:opacity-50",
+            <%= render "shared/button", text: "Check in", variant: "outline-pink", size: "small", type: :button, classes: "flex-shrink-0 md:min-h-14 md:!px-5 md:!text-base disabled:opacity-50",
                   data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id, ticket_id: ticket.id), order_id: order.id, ticket_id: ticket.id, change: "in" } %>
           <% end %>
         <% end %>
@@ -50,11 +50,11 @@
   <% elsif tickets.size > 1 %>
     <div class="mt-4 flex flex-col sm:flex-row gap-2 [&>*]:w-full sm:[&>*]:w-auto">
       <% if waiting.positive? %>
-        <%= render "shared/button", text: (inside.positive? ? "Check in the other #{waiting}" : "Check in all #{waiting}"), variant: "primary", size: "medium", type: :button, classes: "justify-center lg:min-h-14 lg:!text-base disabled:opacity-50",
+        <%= render "shared/button", text: (inside.positive? ? "Check in the other #{waiting}" : "Check in all #{waiting}"), variant: "primary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base disabled:opacity-50",
               data: { action: "click->door#partyChange", url: door_check_in_order_path(listing, order_id: order.id), order_id: order.id, change: "in" } %>
       <% end %>
       <% if inside.positive? %>
-        <%= render "shared/button", text: (inside == tickets.size ? "Uncheck all #{inside}" : "Uncheck the #{inside} in"), variant: "secondary", size: "medium", type: :button, classes: "justify-center lg:min-h-14 lg:!text-base disabled:opacity-50",
+        <%= render "shared/button", text: (inside == tickets.size ? "Uncheck all #{inside}" : "Uncheck the #{inside} in"), variant: "secondary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base disabled:opacity-50",
               data: { action: "click->door#partyChange", url: door_uncheck_path(listing, order_id: order.id), order_id: order.id, change: "out" } %>
       <% end %>
     </div>

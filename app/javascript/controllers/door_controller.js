@@ -1002,7 +1002,7 @@ export default class extends Controller {
                 line.classList.add("bg-gray-50", "text-gray-500")
             }
             if (item.delivered || ahead) line.querySelector("[data-saved='deliver']").classList.add("hidden")
-            if (ahead) line.classList.remove("ml-[5.25rem]", "lg:ml-[6.75rem]")
+            if (ahead) line.classList.remove("ml-[5.25rem]", "md:ml-[6.75rem]")
             part("items").appendChild(line)
         })
         return row

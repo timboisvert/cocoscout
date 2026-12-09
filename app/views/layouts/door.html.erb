@@ -31,7 +31,7 @@
     # one line, so the panes get the height (Tim, 2026-12-09: "Work the
     # door only").
     two_panes = content_for?(:door_two_panes)
-    column = two_panes ? "max-w-2xl lg:max-w-none lg:px-6" : "max-w-2xl"
+    column = two_panes ? "max-w-2xl md:max-w-none md:px-6" : "max-w-2xl"
   %>
   <body class="inter-regular text-slate-700 bg-gray-50">
   <%= render "shared/dev_indicator" %>
@@ -43,7 +43,7 @@
         the page, and Android's web view still reports the status bar here. %>
     <header class="<%= native ? '' : 'sticky top-0 z-10' %> bg-gray-50" style="<%= 'padding-top: env(safe-area-inset-top)' unless native %>">
       <div class="mx-auto <%= column %> px-4 pt-3">
-        <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 <%= 'lg:flex lg:items-center lg:gap-4' if two_panes %>">
+        <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 <%= 'md:flex md:items-center md:gap-4' if two_panes %>">
           <%# The way back, a chevron beside the title (Tim, 2026-10-18): a
               show's page goes back to its organization's list; that list goes
               back to the choice of organizations when there are several. The
@@ -67,7 +67,7 @@
           <% if door_organization %>
             <div class="text-sm font-semibold text-gray-900 mt-0.5"><%= door_organization.name %></div>
           <% end %>
-          <div class="text-xs text-gray-500 tabular-nums mt-0.5 <%= 'lg:ml-auto lg:text-sm' if two_panes %>"><%= Time.current.strftime("%A, %B %-d · %-l:%M %p") %></div>
+          <div class="text-xs text-gray-500 tabular-nums mt-0.5 <%= 'md:ml-auto md:text-sm' if two_panes %>"><%= Time.current.strftime("%A, %B %-d · %-l:%M %p") %></div>
         </div>
       </div>
     </header>
