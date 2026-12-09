@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_001208) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1267,6 +1267,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
     t.string "fee_mode"
     t.boolean "own_prices", default: false, null: false
     t.boolean "own_capacity", default: false, null: false
+    t.datetime "head_start_until"
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1347,7 +1348,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
     t.string "fee_mode"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "waitlist"
+    t.string "waitlist_offers"
+    t.integer "waitlist_hold_hours"
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
+  end
+
+  create_table "course_waitlist_entries", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_id", null: false
+    t.bigint "course_offering_id"
+    t.bigint "course_registration_id"
+    t.string "name", null: false
+    t.string "email", null: false
+    t.string "token", null: false
+    t.string "status", default: "waiting", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "offered_at"
+    t.datetime "offer_expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["course_offering_id"], name: "index_course_waitlist_entries_on_course_offering_id"
+    t.index ["course_registration_id"], name: "index_course_waitlist_entries_on_course_registration_id"
+    t.index ["organization_id"], name: "index_course_waitlist_entries_on_organization_id"
+    t.index ["production_id", "course_offering_id", "status"], name: "index_course_waitlist_entries_on_line"
+    t.index ["production_id"], name: "index_course_waitlist_entries_on_production_id"
+    t.index ["token"], name: "index_course_waitlist_entries_on_token", unique: true
   end
 
   create_table "date_changes", force: :cascade do |t|
@@ -2699,6 +2725,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
     t.boolean "email_footer_tickets", default: true, null: false
     t.datetime "newsletter_templates_made_at"
     t.string "course_fee_mode", default: "buyer", null: false
+    t.boolean "course_waitlist", default: true, null: false
+    t.string "course_waitlist_offers", default: "in_line", null: false
+    t.integer "course_waitlist_hold_hours", default: 24, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -6265,6 +6294,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
   add_foreign_key "course_registrations", "users"
   add_foreign_key "course_registrations", "users", column: "added_by_id"
   add_foreign_key "course_setups", "productions"
+  add_foreign_key "course_waitlist_entries", "course_offerings"
+  add_foreign_key "course_waitlist_entries", "course_registrations"
+  add_foreign_key "course_waitlist_entries", "organizations"
+  add_foreign_key "course_waitlist_entries", "productions"
   add_foreign_key "date_changes", "contract_date_requests", on_delete: :nullify
   add_foreign_key "date_changes", "contracts", on_delete: :nullify
   add_foreign_key "date_changes", "date_changes", column: "restores_id", on_delete: :nullify

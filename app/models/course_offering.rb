@@ -9,6 +9,7 @@ class CourseOffering < ApplicationRecord
   has_many :course_registrations, dependent: :restrict_with_error
   # This run's own price periods, used while own_prices is on (CoursePrices).
   has_many :price_periods, class_name: "CoursePricePeriod", dependent: :destroy
+  has_many :waitlist_entries, class_name: "CourseWaitlistEntry", dependent: :destroy
   has_many :course_offering_instructors, dependent: :destroy
   has_one :course_offering_payout, dependent: :destroy
   has_many :org_payouts, dependent: :nullify
@@ -135,10 +136,11 @@ class CourseOffering < ApplicationRecord
     }
   end
 
-  # Confirmed registrations plus live holds (students on the checkout page,
-  # CourseCheckout), so a spot is never sold twice.
+  # Confirmed registrations, live holds (students on the checkout page,
+  # CourseCheckout), and spots held for people offered one from the
+  # waitlist (CourseWaitlist), so a spot is never sold twice.
   def effective_registrations_count
-    confirmed_registrations_count + course_registrations.holding.count
+    confirmed_registrations_count + course_registrations.holding.count + waitlist_entries.holding_a_spot.count
   end
 
   def spots_remaining
@@ -155,8 +157,22 @@ class CourseOffering < ApplicationRecord
   def accepting_registrations?
     open? &&
       !full? &&
+      !head_start? &&
       (opens_at.nil? || Time.current >= opens_at) &&
       (closes_at.nil? || Time.current <= closes_at)
+  end
+
+  # Open only to the people on its course's next run list, until
+  # head_start_until (CourseWaitlist.open_to_list!).
+  def head_start? = head_start_until.present? && Time.current < head_start_until
+
+  # Whether this person, let in by their waitlist entry (an offered spot or
+  # a head start), can register now.
+  def accepting_from?(entry)
+    return accepting_registrations? if entry.nil?
+    return false unless open? && (closes_at.nil? || Time.current <= closes_at)
+
+    entry.offer_live? || (entry.invited? && !full? && (opens_at.nil? || Time.current >= opens_at))
   end
 
   def registration_closed_reason
@@ -164,6 +180,7 @@ class CourseOffering < ApplicationRecord
     return "This course has been cancelled" if cancelled?
     return "Registration is not yet open" unless open?
     return "This course is full" if full?
+    return "Registration opens to everyone on #{head_start_until.in_time_zone(CoursePrices.zone(production.organization)).strftime('%A, %B %-d')}" if head_start?
     return "Registration has not started yet" if opens_at.present? && Time.current < opens_at
     return "Registration has closed" if closes_at.present? && Time.current > closes_at
     "Registration is currently closed"

@@ -1,0 +1,13 @@
+<%# A name and an email address that join a full run's waitlist (run given)
+    or the course's next run list. Locals: production, run (or nil), button. %>
+<% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+<% prefix = run ? "run-#{run.id}" : "next-run" %>
+<%= form_with url: course_page_join_path(key: production.public_key), method: :post, data: { turbo: false }, class: "mt-3 space-y-3" do %>
+  <%= hidden_field_tag :run, run.short_code, id: nil if run %>
+  <%= render "tickets/bot_trap", id: "#{prefix}_website" %>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <%= text_field_tag :name, nil, id: "#{prefix}_name", required: true, placeholder: "Your name", "aria-label": "Your name", class: input_class %>
+    <%= email_field_tag :email, nil, id: "#{prefix}_email", required: true, placeholder: "Email address", "aria-label": "Email address", class: input_class %>
+  </div>
+  <%= render "shared/button", text: button, variant: "primary", size: "medium", type: :submit %>
+<% end %>

@@ -32,6 +32,12 @@ development:
     class: CompRequestExpiryJob
     schedule: every 15 minutes
 
+  # Runs close themselves at their closing time, and course waitlists move
+  # along: a lapsed offer passes to the next person in line.
+  course_waitlist:
+    class: CourseWaitlistJob
+    schedule: every 10 minutes
+
   course_offering_completion:
     class: CourseOfferingCompletionJob
     schedule: every hour
@@ -206,6 +212,12 @@ production:
   comp_request_expiry:
     class: CompRequestExpiryJob
     schedule: every 15 minutes
+
+  # Runs close themselves at their closing time, and course waitlists move
+  # along: a lapsed offer passes to the next person in line.
+  course_waitlist:
+    class: CourseWaitlistJob
+    schedule: every 10 minutes
 
   course_offering_completion:
     class: CourseOfferingCompletionJob

@@ -12,6 +12,7 @@ module Manage
     def show
       @periods = CoursePricePeriod.of_course(@production.id).order(:ends_on, :id).to_a
       @runs = @production.course_offerings.where(status: CourseSetup::LIVE_STATUSES).order(:created_at).to_a
+      @next_run_list = CourseWaitlistEntry.next_run_list.in_line.where(production_id: @production.id).to_a
     end
 
     def update
@@ -19,6 +20,7 @@ module Manage
       when "price" then save_price
       when "spots" then save_spots
       when "fees" then save_fees
+      when "waitlist" then save_waitlist
       else redirect_to manage_course_setup_path(@production)
       end
     end
@@ -54,6 +56,28 @@ module Manage
 
       @setup.update!(fee_mode: own ? mode : nil)
       back(notice: "Saved.")
+    end
+
+    # The course's own waitlist settings, or Courses settings' (CourseWaitlist).
+    def save_waitlist
+      unless params[:own_waitlist] == "1"
+        @setup.update!(waitlist: nil, waitlist_offers: nil, waitlist_hold_hours: nil)
+        return back(notice: "Saved. #{@production.name} uses Courses settings' waitlist.")
+      end
+
+      on = params[:waitlist] == "1"
+      offers = params[:waitlist_offers].to_s
+      hours = params[:waitlist_hold_hours].to_i
+      if on
+        return back(alert: "Choose how a spot that comes back is offered.") unless CourseWaitlist::OFFERS.key?(offers)
+        return back(alert: "Enter how many hours an offer holds a spot, from 1 to 336.") unless CourseWaitlist::HOLD_HOURS.cover?(hours)
+
+        @setup.update!(waitlist: true, waitlist_offers: offers, waitlist_hold_hours: hours)
+        back(notice: "Saved. A full run of #{@production.name} takes a waitlist.")
+      else
+        @setup.update!(waitlist: false)
+        back(notice: "Saved. A full run of #{@production.name} takes no waitlist.")
+      end
     end
 
     def back(**flash)

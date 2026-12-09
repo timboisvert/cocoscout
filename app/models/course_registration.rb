@@ -33,6 +33,8 @@ class CourseRegistration < ApplicationRecord
   after_commit -> { CocoScoutLedgerPoster.post_for!(self) },
                if: -> { (saved_changes.keys & %w[stripe_fee_cents amount_cents tax_cents buyer_fee_cents cocoscout_fee_cents platform_fee_cents]).any? }
   # The organization's servers hear about confirmations and refunds (Webhooks, the API).
+  has_many :waitlist_entries, class_name: "CourseWaitlistEntry", dependent: :nullify
+  after_commit :move_waitlist_along, on: :update
   after_commit :publish_api_status, if: -> { saved_change_to_status? && status.in?(%w[confirmed refunded]) }
 
   enum :status, {
@@ -202,6 +204,14 @@ class CourseRegistration < ApplicationRecord
 
   def remember_sessions
     self.told_sessions = CourseSessionChange.snapshot(course_offering)
+  end
+
+  # A registration that is confirmed, or that leaves and frees its spot,
+  # moves its run's waitlist along (CourseWaitlist), when the run has one.
+  def move_waitlist_along
+    return unless saved_change_to_status? && CourseWaitlistEntry.live.exists?(course_offering_id: course_offering_id)
+
+    CourseWaitlistJob.perform_later(course_offering_id)
   end
 
   # A hold starting or lapsing moves no money; a confirmation, refund or

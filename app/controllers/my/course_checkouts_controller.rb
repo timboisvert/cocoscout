@@ -20,7 +20,7 @@ module My
 
     # "Register": hold the spot, then the checkout page.
     def create
-      registration = CourseCheckout.start!(offering: @course_offering, user: Current.user)
+      registration = CourseCheckout.start!(offering: @course_offering, user: Current.user, entry: course_place)
       redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: registration.token)
     rescue CourseCheckout::Error => e
       redirect_to my_course_show_path(code: @course_offering.short_code), alert: e.message

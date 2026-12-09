@@ -1,0 +1,71 @@
+<%# One person's place on a run's waitlist or a course's next run list. %>
+<%
+  course = @production
+  organization = course.organization
+  zone = CoursePrices.zone(organization)
+  list = @run ? "the waitlist for #{@run.title}" : "the list for the next run of #{course.name}"
+%>
+<% content_for :title, "#{course.name} · #{organization.name}" %>
+
+<div class="mx-auto max-w-xl space-y-5" data-course-place="<%= @entry.status %>">
+  <% if notice.present? %><div class="rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900" role="status"><%= notice %></div><% end %>
+  <div class="text-center space-y-1.5">
+    <h1 class="text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @run&.title || course.name %></h1>
+    <p class="text-sm text-gray-600"><%= organization.name %></p>
+  </div>
+
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center space-y-3">
+    <% case @entry.status %>
+    <% when "waiting" %>
+      <p class="font-medium text-gray-900"><%= @entry.first_name %>, you're on <%= list %>.</p>
+      <p class="text-sm text-gray-600">
+        <% if @run.nil? %>
+          We will email <%= @entry.email %> when its registration opens.
+        <% elsif @ahead.to_i.zero? %>
+          You are next in line. We will email <%= @entry.email %> if a spot opens up.
+        <% else %>
+          <%= pluralize(@ahead, "person") %> <%= @ahead == 1 ? "is" : "are" %> ahead of you. We will email <%= @entry.email %> if a spot opens up for you.
+        <% end %>
+      </p>
+    <% when "offered" %>
+      <% if @can_register %>
+        <p class="font-medium text-gray-900">A spot in <%= @run.title %> is held for you.</p>
+        <p class="text-sm text-gray-600">It is yours until <%= @entry.offer_expires_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %>. After that it goes to the next person in line.</p>
+        <%= render "shared/button", text: "Register now", variant: "primary", size: "jumbo", path: my_course_entry_path(code: @run.short_code), classes: "w-full" %>
+      <% else %>
+        <p class="font-medium text-gray-900">The spot held for you has run out.</p>
+      <% end %>
+    <% when "invited" %>
+      <% if @can_register %>
+        <p class="font-medium text-gray-900"><%= @run.title %> is open for registration.</p>
+        <% if @run.head_start? %><p class="text-sm text-gray-600">You can register before everyone else: registration opens to everyone on <%= @run.head_start_until.in_time_zone(zone).strftime("%A, %B %-d") %>.</p><% end %>
+        <%= render "shared/button", text: "Register now", variant: "primary", size: "jumbo", path: my_course_entry_path(code: @run.short_code), classes: "w-full" %>
+      <% else %>
+        <p class="font-medium text-gray-900"><%= @run.registration_closed_reason || "Registration is closed" %>.</p>
+      <% end %>
+    <% when "claimed" %>
+      <p class="font-medium text-gray-900">You have started registering for <%= @run.title %>.</p>
+      <%= render "shared/button", text: "Finish registering", variant: "primary", size: "medium", path: my_course_entry_path(code: @run.short_code) %>
+    <% when "registered" %>
+      <p class="font-medium text-gray-900">You're registered for <%= @run.title %>.</p>
+    <% when "missed" %>
+      <p class="font-medium text-gray-900">The spot we held for you went to the next person in line.</p>
+    <% else %>
+      <p class="font-medium text-gray-900">You are no longer on <%= list %>.</p>
+    <% end %>
+    <p><%= link_to "See every run of #{course.name}", course_page_path(key: course.public_key), class: "text-sm text-gray-700 underline hover:text-gray-900" %></p>
+  </div>
+
+  <% if @entry.live? && @entry.status != "claimed" %>
+    <% leave_id = "leave-list-#{@entry.id}" %>
+    <div class="text-center">
+      <%= render "shared/button", text: @entry.offered? ? "Pass this spot on" : "Leave the list", variant: "secondary", size: "small", type: :button,
+            data: { controller: "modal", action: "click->modal#open", modal_id: leave_id } %>
+    </div>
+    <%= render "shared/confirm_modal", id: leave_id,
+          title: @entry.offered? ? "Pass this spot on?" : "Leave the list?",
+          message: @entry.offered? ? "The spot goes to the next person in line, and you leave the waitlist." : "We will stop emailing you about this. You can join again from the course's page.",
+          confirm_text: @entry.offered? ? "Pass it on" : "Leave the list",
+          url: course_place_path(token: @entry.token), method: :delete %>
+  <% end %>
+</div>

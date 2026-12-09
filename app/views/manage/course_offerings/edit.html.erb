@@ -794,7 +794,7 @@
             </div>
             <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
               <label for="course_offering_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Spots</label>
-              <%= number_field_tag "course_offering[capacity]", run.capacity, id: "course_offering_capacity", min: 1, step: 1, placeholder: "12", class: "#{pricing_input} w-32" %>
+              <%= number_field_tag "course_offering[capacity]", run.capacity, id: "course_offering_capacity", min: 1, step: 1, placeholder: "12", class: "#{pricing_input} !w-32" %>
             </fieldset>
           </div>
         </fieldset>

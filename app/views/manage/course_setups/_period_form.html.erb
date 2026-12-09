@@ -40,7 +40,7 @@
       </div>
       <div class="mt-2 flex items-center gap-2" data-form-toggle-target="section" data-toggle-value="days">
         <%= number_field_tag "period[ends_days_before]", period&.ends_days_before, id: "#{prefix}_ends_days_before", min: 0, step: 1, placeholder: "14",
-              class: "#{input_class} w-24", aria: { label: "Days before the first session" } %>
+              class: "#{input_class} !w-24", aria: { label: "Days before the first session" } %>
         <span class="text-sm text-gray-600">days before the first session</span>
       </div>
       <% unless run %>

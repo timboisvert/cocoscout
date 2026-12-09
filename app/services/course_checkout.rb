@@ -12,7 +12,10 @@ class CourseCheckout
   # One live hold per person and course: coming back reuses it at the price
   # it was held at, even if a price period ended meanwhile. A hold that ran
   # out starts again at the price of the day.
-  def self.start!(offering:, user:)
+  #
+  # entry: this person's place from the waitlist (CourseWaitlist.entry_for):
+  # a spot held for them, or a head start before everyone else.
+  def self.start!(offering:, user:, entry: nil)
     person = user&.person
     raise Error, "Finish setting up your profile first." unless person
     raise Error, "You're already registered for this course." if offering.course_registrations.confirmed.exists?(person: person)
@@ -23,14 +26,16 @@ class CourseCheckout
       held = offering.course_registrations.holding.find_by(person: person)
       return held if held
 
-      raise Error, offering.registration_closed_reason unless offering.accepting_registrations?
+      raise Error, offering.registration_closed_reason || "Registration is currently closed" unless offering.accepting_from?(entry)
 
       price = offering.current_price
-      offering.course_registrations.create!(
+      registration = offering.course_registrations.create!(
         person: person, user: user, status: "pending", registered_at: Time.current, expires_at: HOLD.from_now,
         currency: offering.currency.presence || "usd", price_name: price.name,
         **CoursePricing.quote(offering, price.price_cents).attributes
       )
+      CourseWaitlist.claim!(entry, registration) if entry
+      registration
     end
   end
 end

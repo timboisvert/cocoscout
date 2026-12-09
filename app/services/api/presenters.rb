@@ -353,6 +353,9 @@ module Api
         registration_opens_at: offering.opens_at&.iso8601,
         registration_closes_at: offering.closes_at&.iso8601,
         accepting_registrations: offering.accepting_registrations?,
+        head_start_until: (offering.head_start_until.iso8601 if offering.head_start?),
+        waitlist: { open: CourseWaitlist.open?(offering), waiting: offering.waitlist_entries.where(status: "waiting").count },
+        course_url: url(:course_page_url, key: offering.production.public_key),
         sessions: offering.sessions.map { |s| { show_id: s.id, starts_at: s.date_and_time&.iso8601, canceled: s.canceled == true } },
         url: offering.short_code.present? ? url(:course_shortlink_url, code: offering.short_code) : nil
       }

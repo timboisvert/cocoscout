@@ -8,7 +8,7 @@ module Manage
   # Money section. Uses the shared settings layout, so a second topic (refund
   # policy, instructor defaults) is just a new entry in SECTIONS.
   class CourseSettingsController < Manage::ManageController
-    SECTIONS = %w[payments fees taxes reminders].freeze
+    SECTIONS = %w[payments fees taxes waitlists reminders].freeze
     DEFAULT_SECTION = "payments"
 
     before_action :set_section, only: %i[show]
@@ -39,6 +39,26 @@ module Manage
 
     # Who pays our 50 cents and card processing on a registration: the
     # student on top of the price, or the organization out of it.
+    # Whether a full run takes a waitlist, how a spot that comes back is
+    # offered, and how long an offer holds it (CourseWaitlist). A course can
+    # have its own.
+    def update_waitlists
+      section = manage_course_settings_section_path(section: "waitlists")
+      on = params[:course_waitlist] == "1"
+      offers = params[:course_waitlist_offers].to_s
+      hours = params[:course_waitlist_hold_hours].to_i
+      if on
+        return redirect_to(section, alert: "Choose how a spot that comes back is offered.") unless CourseWaitlist::OFFERS.key?(offers)
+        return redirect_to(section, alert: "Enter how many hours an offer holds a spot, from 1 to 336.") unless CourseWaitlist::HOLD_HOURS.cover?(hours)
+
+        Current.organization.update!(course_waitlist: true, course_waitlist_offers: offers, course_waitlist_hold_hours: hours)
+        redirect_to section, notice: "A full run takes a waitlist."
+      else
+        Current.organization.update!(course_waitlist: false)
+        redirect_to section, notice: "A full run takes no waitlist."
+      end
+    end
+
     def update_fees
       mode = params[:course_fee_mode].to_s
       return redirect_to(manage_course_settings_section_path(section: "fees"), alert: "Choose who pays the fees.") unless CoursePricing::FEE_MODES.include?(mode)

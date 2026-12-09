@@ -732,6 +732,13 @@ Rails.application.routes.draw do
   # Short URL for course registrations
   get "/c/:code", to: "course_shortlink#show", as: "course_shortlink"
 
+  # A course's own page, which stays up between runs, and a person's place
+  # on a run's waitlist or the course's next run list (CourseWaitlist).
+  get    "/course-list/:token", to: "course_pages#place", as: "course_place"
+  delete "/course-list/:token", to: "course_pages#leave"
+  get    "/course/:key",        to: "course_pages#show",  as: "course_page"
+  post   "/course/:key/list",   to: "course_pages#join",  as: "course_page_join"
+
   # Selection interface (under manage namespace)
   scope "/select" do
     get  "/organization",        to: "manage/select#organization",     as: "select_organization"
@@ -2668,6 +2675,13 @@ Rails.application.routes.draw do
     get    "courses/payouts/settings",         to: redirect("/manage/courses/settings")
     get    "courses/payouts/settings/return",  to: "course_settings#connect_return"
     get    "courses/payouts/settings/refresh", to: "course_settings#connect_refresh"
+
+    # A run's waitlist and a course's next run list (CourseWaitlist).
+    post   "courses/waitlist/:token/offer", to: "course_waitlists#offer",        as: "course_waitlist_offer"
+    delete "courses/waitlist/:token",       to: "course_waitlists#destroy",      as: "course_waitlist_entry"
+    post   "courses/:id/waitlist/open",     to: "course_waitlists#open_to_list", as: "course_offering_open_to_list"
+    post   "courses/:id/waitlist/move",     to: "course_waitlists#move",         as: "course_offering_move_waitlist"
+    patch  "courses/settings/waitlists",    to: "course_settings#update_waitlists", as: "course_settings_waitlists"
 
     # Courses' own sales reports, on every plan (Reports lists them on Pro).
     get "courses/sales/by-date",   to: "course_reports#by_date",   as: "course_sales_by_date"

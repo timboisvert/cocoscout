@@ -322,6 +322,7 @@ class SuperadminController < ApplicationController
       EmailLog.where(organization_id: org_id).delete_all
       Notification.where(organization_id: org_id).delete_all
       OrgCashEntry.where(organization_id: org_id).delete_all
+      CourseWaitlistEntry.where(organization_id: org_id).delete_all
       # The fee waiver codes were retired on 2026-12-09; their tables stay as
       # history, and a redemption still points at its organization.
       waivers = ActiveRecord::Base.connection

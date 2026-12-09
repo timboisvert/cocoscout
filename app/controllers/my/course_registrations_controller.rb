@@ -7,7 +7,7 @@ module My
     allow_unauthenticated_access only: %i[entry inactive show]
 
     before_action :ensure_user_is_signed_in, only: %i[show success calendar resend]
-    before_action :ensure_course_is_open, except: %i[entry inactive success]
+    before_action :ensure_course_is_open, except: %i[inactive success]
 
     def entry
       # If the user is already signed in, skip the sign-up page and go to details/checkout
@@ -19,6 +19,7 @@ module My
       @user = User.new
       @production = @course_offering.production
       @all_sessions = @course_offering.sessions.includes(:location, :location_space)
+      @place = course_place
 
       # Set the return_to path so post-signup redirects to course details
       session[:return_to] = my_course_show_path(code: @course_offering.short_code)
@@ -31,6 +32,7 @@ module My
       @sessions = @course_offering.upcoming_sessions
       @all_sessions = @course_offering.sessions.includes(:location, :location_space)
       @person = Current.user.person
+      @place = course_place
 
       # Check if already registered (confirmed only)
       @existing_registration = @course_offering.course_registrations
@@ -98,6 +100,8 @@ module My
         redirect_to my_course_entry_path(code: @course_offering.short_code), status: :see_other
         return
       end
+      # A run that is over or not yet open: the course's own page stays up.
+      return redirect_to(course_page_path(key: @course_offering.production.public_key), status: :see_other) unless @course_offering.cancelled?
 
       @production = @course_offering.production
     end
