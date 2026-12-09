@@ -155,7 +155,7 @@ on the payment provider's page, not in the app.
 | App icon | `play_store/icon-512.png` |
 | Feature graphic | `play_store/feature-graphic.png` |
 | Phone screenshots | `play_store/1-welcome.png` through `5-door.png`, in order |
-| Tablet screenshots | none (phone-only, portrait) |
+| Tablet screenshots | none (phone-only, portrait). From 1.5 only phones are locked upright (`MainActivity`, 2026-12-09; not yet run on a tablet), so 7" and 10" tablet screenshots can be added with that release |
 | Video | none |
 
 ### Full description (4000)

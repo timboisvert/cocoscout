@@ -2,6 +2,7 @@ package com.cocoscout.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.View
 import androidx.activity.enableEdgeToEdge
@@ -48,6 +49,13 @@ class MainActivity : HotwireActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // A phone stays upright, as it always has. A tablet (600dp or more
+        // across its short side) turns freely, so working the door can show
+        // its two panes on a tablet on its side (1.5). The manifest no
+        // longer locks the activity; this does, for phones only.
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         setContentView(R.layout.activity_main)
 
         val root = findViewById<View>(R.id.root)

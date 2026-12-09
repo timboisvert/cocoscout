@@ -62,12 +62,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // component's name off the user agent to know this build can take a
         // tap (NativeAppHelper#native_tap_to_pay), so 1.1.x installs are
         // never offered it.
-        let components: [BridgeComponent.Type] = [FormComponent.self, MenuComponent.self, DoorScannerComponent.self, PushComponent.self,
-                                                  TapToPayComponent.self,
+        var components: [BridgeComponent.Type] = [FormComponent.self, MenuComponent.self, DoorScannerComponent.self, PushComponent.self,
                                                   // The Section row's menu (1.3). Older installs keep the page's sheet.
                                                   SectionsComponent.self,
                                                   // Add a passkey on the Account page (sign-in plan phase 4).
                                                   PasskeyComponent.self]
+        // The app runs on iPad from 1.5, and Tap to Pay on iPhone needs an
+        // iPhone: an iPad never names the component, so the server never
+        // offers it a tap.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            components.append(TapToPayComponent.self)
+        }
         Hotwire.registerBridgeComponents(components)
         Hotwire.registerRouteDecisionHandlers([
             OpenInSafariRouteDecisionHandler(),
