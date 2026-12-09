@@ -474,8 +474,8 @@ class TicketListing < ApplicationRecord
       errors.add(:base, "People hold tickets for this show. Cancel it and refund buyers instead.")
       throw :abort
     end
-    if TicketPassShow.where(ticket_listing_id: id).exists? || TicketOffer.where(trigger_listing_id: id).exists?
-      errors.add(:base, "A pass or a deal includes this show. Take it out of those first.")
+    if TicketPassShow.where(ticket_listing_id: id).exists?
+      errors.add(:base, "A season or a multi-show pass includes this show. Take it out of those first.")
       throw :abort
     end
 

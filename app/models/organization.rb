@@ -121,7 +121,6 @@ class Organization < ApplicationRecord
   has_many :ticket_subscriptions, dependent: :destroy
   has_many :ticket_buyer_verifications, dependent: :destroy
   has_many :ticket_passes, dependent: :destroy
-  has_many :ticket_offers, dependent: :destroy
   has_many :tax_lines, dependent: :delete_all
   has_many :tax_rules, dependent: :delete_all
   has_many :tax_rates, dependent: :delete_all

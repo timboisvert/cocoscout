@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # One checkout and its one payment, holding one order per show. A plain ticket
-# purchase has a single order; a pass or a deal on another show adds more.
+# purchase has a single order; a pass adds more.
 # Every order keeps its own show, tickets and money (TicketOrderSettlement
 # settles each); the purchase holds the clock, the totals and the
 # PaymentIntent, and its first order also carries the payment's ids so
@@ -14,8 +14,6 @@ class TicketPurchase < ApplicationRecord
   STATUSES = %w[pending paid expired canceled].freeze
 
   belongs_to :organization
-  # A checkout opened from an earlier purchase's deal (TicketOffer).
-  belongs_to :earned_by_purchase, class_name: "TicketPurchase", optional: true
   has_many :ticket_orders, -> { order(:id) }, inverse_of: :ticket_purchase, dependent: :nullify
   # Credit passes bought in it (no show yet: credits used later).
   has_many :ticket_pass_holdings, -> { order(:id) }, dependent: :nullify

@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # A card payment settles an order only when it paid what the order costs.
-# The checkout page can still add products and deals after the
+# The checkout page can still add products after the
 # PaymentIntent is made, so a buyer could confirm the first (smaller) intent
 # and walk off with the rest: the order settled at its new total and the
 # theater's CocoScout balance was credited money that never arrived.

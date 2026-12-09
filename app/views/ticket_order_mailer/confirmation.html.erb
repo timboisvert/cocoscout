@@ -47,18 +47,6 @@
   </table>
 <% end %>
 
-<% if @deals.present? %>
-  <div style="margin: 20px 0; padding: 16px; border: 1px solid #fbcfe8; background: #fdf2f8; border-radius: 12px;">
-    <div style="font-size: 14px; font-weight: 600; color: #111827;">Make it a night</div>
-    <% @deals.each do |offer, listing, tier| %>
-      <div style="font-size: 14px; color: #374151; margin-top: 6px;">
-        <%= listing.display_title %>, <%= listing.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p") %>: <%= offer.deal_words %>
-      </div>
-    <% end %>
-    <div style="margin-top: 10px;"><%= link_to "Add a show", tickets_order_url(token: @order.token, anchor: "deals") %></div>
-  </div>
-<% end %>
-
 <% room = @order.ticket_listing.show.location_space || @order.ticket_listing.show.location&.default_room %>
 <% if room && (guide = AccessProfile.for(room)).answered? %>
   <div style="margin: 16px 0; font-size: 14px; color: #374151;"><strong>Your visit:</strong> <%= guide.guest_summary %>. <%= link_to "The room's access guide", tickets_access_guide_url(org: TicketingProfile.for(@order.organization).slug, room: room.id) %>.</div>

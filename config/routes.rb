@@ -617,7 +617,6 @@ Rails.application.routes.draw do
     get  "orders/:token/calendar",     to: "ticket_orders#calendar",  as: "order_calendar"
     get  "orders/:token/pdf",          to: "ticket_orders#pdf",       as: "order_pdf"
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
-    post "orders/:token/deals/:offer", to: "ticket_orders#add_deal",  as: "order_add_deal"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
     get  "checkout/:token",            to: "ticket_checkouts#show",   as: "checkout"
@@ -1768,23 +1767,6 @@ Rails.application.routes.draw do
     delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
     get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
     post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
-    get    "ticketing/deals",                     to: "ticket_offers#index",             as: "ticket_offers"
-    # New and edit both run through the deal wizard.
-    get    "ticketing/deals/new",                 to: "ticket_offer_wizard#start",       as: "new_ticket_offer"
-    get    "ticketing/deals/:id/edit",            to: "ticket_offer_wizard#start",       as: "edit_ticket_offer"
-    delete "ticketing/deals/:id",                 to: "ticket_offers#destroy",           as: "ticket_offer"
-    scope "ticketing/deals/wizard", as: "ticket_offer_wizard", controller: "ticket_offer_wizard" do
-      get "start", action: :start
-      get "buying", action: :buying
-      post "buying", action: :save_buying, as: "save_buying"
-      get "offer", action: :offer
-      post "offer", action: :save_offer, as: "save_offer"
-      get "deal", action: :deal
-      post "deal", action: :save_deal, as: "save_deal"
-      get "review", action: :review
-      post "save", action: :save, as: "save"
-      delete "cancel", action: :cancel, as: "cancel"
-    end
     # Gift certificates (TicketGiftCertificate): issued here, spent at checkout.
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"

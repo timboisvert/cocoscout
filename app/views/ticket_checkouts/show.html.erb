@@ -98,10 +98,6 @@
         <%= render "shared/checkout/countdown", back_path: back_path, back_text: (door_sale ? nil : (pass ? "Change passes" : "Change tickets")) %>
       </div>
 
-      <% if @deals.any? %>
-        <%= render "ticket_checkouts/deals", order: @order, deals: @deals %>
-      <% end %>
-
       <% if offers.any? %>
         <%= render "ticket_checkouts/products", order: @order, offers: offers %>
       <% end %>

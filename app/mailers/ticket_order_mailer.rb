@@ -16,8 +16,6 @@ class TicketOrderMailer < ApplicationMailer
   # Their tickets, with a receipt: what they paid, line by line.
   def confirmation(order)
     @receipt = order.total_cents.positive?
-    # Deals on another show they can still add (TicketCheckout.deals_after).
-    @deals = TicketCheckout.deals_after(order)
     # A donation given with these tickets is thanked here: one email, not two.
     @donations_html = order.ticket_donations.where(status: "paid").order(:id).map { |donation| TicketDonationMailer.with_tickets_html(donation) }
     pdf = pdf_tickets(order)

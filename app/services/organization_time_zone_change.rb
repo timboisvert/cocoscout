@@ -41,7 +41,6 @@ class OrganizationTimeZoneChange
                  %w[sales_start_at sales_end_at]),
       Target.new("Ticket sales", TicketPass.where(organization_id: org), %w[sales_start_at sales_end_at]),
       Target.new("Ticket sales", TicketDiscountCode.where(organization_id: org), %w[starts_at ends_at]),
-      Target.new("Ticket sales", TicketOffer.where(organization_id: org), %w[starts_at ends_at]),
       Target.new("Order notices", TicketOrder.where(organization_id: org), %w[told_starts_at]),
       Target.new("Date changes", ShowChange.where(organization_id: org), %w[was_starts_at was_ends_at now_starts_at now_ends_at]),
       Target.new("Date requests", ContractDateRequest.where(organization_id: org), %w[original_at proposed_at])

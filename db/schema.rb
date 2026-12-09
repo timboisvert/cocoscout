@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5095,36 +5095,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
     t.index ["token"], name: "index_ticket_memberships_on_token", unique: true
   end
 
-  create_table "ticket_offers", force: :cascade do |t|
-    t.bigint "organization_id", null: false
-    t.string "name", null: false
-    t.string "trigger_scope", default: "production", null: false
-    t.bigint "trigger_listing_id"
-    t.bigint "trigger_production_id"
-    t.string "target_scope", default: "listing", null: false
-    t.bigint "target_tier_id"
-    t.bigint "target_production_id"
-    t.string "target_tier_name"
-    t.string "deal_kind", default: "amount_off", null: false
-    t.integer "amount_cents"
-    t.decimal "percent", precision: 5, scale: 2
-    t.integer "price_cents"
-    t.integer "max_per_order"
-    t.datetime "starts_at"
-    t.datetime "ends_at"
-    t.boolean "active", default: true, null: false
-    t.integer "max_uses"
-    t.integer "after_purchase_days", default: 2, null: false
-    t.integer "shown_count", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["organization_id"], name: "index_ticket_offers_on_organization_id"
-    t.index ["target_production_id"], name: "index_ticket_offers_on_target_production_id"
-    t.index ["target_tier_id"], name: "index_ticket_offers_on_target_tier_id"
-    t.index ["trigger_listing_id"], name: "index_ticket_offers_on_trigger_listing_id"
-    t.index ["trigger_production_id"], name: "index_ticket_offers_on_trigger_production_id"
-  end
-
   create_table "ticket_order_access_requests", force: :cascade do |t|
     t.bigint "ticket_order_id", null: false
     t.jsonb "request_keys", default: [], null: false
@@ -5421,12 +5391,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
     t.string "stripe_charge_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.bigint "earned_by_purchase_id"
     t.jsonb "follow_list_ids", default: [], null: false
     t.bigint "ticket_gift_certificate_id"
     t.integer "gift_certificate_cents", default: 0, null: false
     t.boolean "donation_declined", default: false, null: false
-    t.index ["earned_by_purchase_id"], name: "index_ticket_purchases_on_earned_by_purchase_id"
     t.index ["expires_at"], name: "index_ticket_purchases_on_expires_at", where: "((status)::text = 'pending'::text)"
     t.index ["organization_id"], name: "index_ticket_purchases_on_organization_id"
     t.index ["stripe_payment_intent_id"], name: "index_ticket_purchases_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
@@ -5831,7 +5799,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
     t.datetime "updated_at", null: false
     t.bigint "bundle_tier_id"
     t.bigint "ticket_pass_id"
-    t.bigint "ticket_offer_id"
     t.bigint "ticket_pass_holding_id"
     t.bigint "seat_id"
     t.bigint "seat_section_id"
@@ -5843,7 +5810,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
     t.index ["ticket_listing_id", "external_barcode"], name: "index_tickets_on_ticket_listing_id_and_external_barcode", unique: true, where: "(external_barcode IS NOT NULL)"
     t.index ["ticket_listing_id", "seat_id"], name: "index_tickets_one_live_ticket_per_seat", unique: true, where: "((seat_id IS NOT NULL) AND ((status)::text = ANY (ARRAY[('reserved'::character varying)::text, ('valid'::character varying)::text, ('checked_in'::character varying)::text])))"
     t.index ["ticket_listing_id", "status"], name: "index_tickets_on_ticket_listing_id_and_status"
-    t.index ["ticket_offer_id"], name: "index_tickets_on_ticket_offer_id"
     t.index ["ticket_order_id"], name: "index_tickets_on_ticket_order_id"
     t.index ["ticket_pass_holding_id"], name: "index_tickets_on_ticket_pass_holding_id"
     t.index ["ticket_pass_id"], name: "index_tickets_on_ticket_pass_id"
@@ -6648,11 +6614,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
   add_foreign_key "ticket_memberships", "ticket_membership_levels"
   add_foreign_key "ticket_memberships", "ticket_memberships", column: "renewed_from_id"
   add_foreign_key "ticket_memberships", "ticket_purchases"
-  add_foreign_key "ticket_offers", "organizations"
-  add_foreign_key "ticket_offers", "productions", column: "target_production_id"
-  add_foreign_key "ticket_offers", "productions", column: "trigger_production_id"
-  add_foreign_key "ticket_offers", "ticket_listings", column: "trigger_listing_id"
-  add_foreign_key "ticket_offers", "ticket_tiers", column: "target_tier_id"
   add_foreign_key "ticket_order_access_requests", "ticket_orders"
   add_foreign_key "ticket_order_items", "organizations"
   add_foreign_key "ticket_order_items", "ticket_listings"
@@ -6698,7 +6659,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
   add_foreign_key "ticket_products", "organizations"
   add_foreign_key "ticket_purchases", "organizations"
   add_foreign_key "ticket_purchases", "ticket_gift_certificates"
-  add_foreign_key "ticket_purchases", "ticket_purchases", column: "earned_by_purchase_id"
   add_foreign_key "ticket_quantity_holds", "organizations"
   add_foreign_key "ticket_quantity_holds", "ticket_listings"
   add_foreign_key "ticket_quantity_holds", "ticket_tiers"
@@ -6755,7 +6715,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_210000) do
   add_foreign_key "tickets", "seat_sections"
   add_foreign_key "tickets", "seats"
   add_foreign_key "tickets", "ticket_listings"
-  add_foreign_key "tickets", "ticket_offers"
   add_foreign_key "tickets", "ticket_orders"
   add_foreign_key "tickets", "ticket_pass_holdings"
   add_foreign_key "tickets", "ticket_passes"
