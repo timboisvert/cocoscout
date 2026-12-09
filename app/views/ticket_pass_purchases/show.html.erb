@@ -2,7 +2,8 @@
   total = @purchase.total_cents
   free = total.zero?
   back_path = tickets_pass_path(org: @ticketing_profile.slug, pass: @pass.slug, **embed_params)
-  lines = [ [ "#{@holdings.size} × #{@pass.name}", @holdings.sum(&:price_cents), false ] ]
+  subscription = @pass.subscription? ? @purchase.ticket_subscriptions.first : nil
+  lines = [ [ (subscription ? "#{@pass.name}: #{pluralize(subscription.quantity, 'seat')} in #{subscription.zone_name}" : "#{@holdings.size} × #{@pass.name}"), @holdings.sum(&:price_cents), false ] ]
   fees = @holdings.sum(&:buyer_fee_cents)
   lines << [ "Fees", fees, true ] if fees.positive?
   added_tax = TaxLine.where(taxable: @holdings, included: false).group(:name, :rate_bps).sum(:tax_cents)
@@ -36,8 +37,13 @@
         <div class="px-5 py-4">
           <div class="font-semibold text-gray-900"><%= @pass.name %></div>
           <div class="text-sm text-gray-600">
-            <%= @pass.kind == "season" ? "A seat at up to #{@pass.credits} shows" : pluralize(@pass.credits, "admission") %>,
-            for <%= @pass.coverages.map { |coverage| coverage.production.name }.to_sentence %>, until <%= @pass.ends_on.strftime("%b %-d, %Y") %>
+            <% if subscription %>
+              <%= pluralize(subscription.quantity, "seat") %> in <%= subscription.zone_name %> at a date you choose for each of
+              <%= @pass.coverages.map { |coverage| coverage.production.name }.to_sentence %>. You pick each date and your seats after you pay.
+            <% else %>
+              <%= @pass.kind == "season" ? "A seat at up to #{@pass.credits} shows" : pluralize(@pass.credits, "admission") %>,
+              for <%= @pass.coverages.map { |coverage| coverage.production.name }.to_sentence %>, until <%= @pass.ends_on.strftime("%b %-d, %Y") %>
+            <% end %>
           </div>
         </div>
         <%= render "shared/checkout/summary", lines: lines, total_cents: total %>
@@ -45,11 +51,11 @@
       </div>
 
       <%= render "shared/checkout/buyer_details", name: @holdings.first.holder_name, email: @holdings.first.holder_email, phone: nil, required: true,
-            email_note: "We'll email your pass to this address.",
+            email_note: (subscription ? "We'll email your subscription to this address." : "We'll email your pass to this address."),
             follow_boxes: FollowCheckout.boxes_for(@purchase.organization), follow_ticked: FollowCheckout.ticked_by_default?(@purchase.organization) %>
       <%= render "shared/checkout/payment" unless free %>
       <p data-checkout-target="error" class="hidden text-sm text-red-600 text-center" role="alert"></p>
-      <%= render "shared/button", text: (free ? "Get my pass" : "Pay #{number_to_currency(total / 100.0)}"), variant: "primary", size: "jumbo", type: :submit,
+      <%= render "shared/button", text: (free ? (subscription ? "Subscribe" : "Get my pass") : "Pay #{number_to_currency(total / 100.0)}"), variant: "primary", size: "jumbo", type: :submit,
             classes: "disabled:opacity-50", data: { checkout_target: "submit", pay_prefix: (free ? "" : "Pay ") } %>
     <% end %>
   <% end %>

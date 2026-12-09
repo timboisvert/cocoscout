@@ -1,0 +1,37 @@
+<% content_for :title, "Remind · #{@pass.name}" %>
+<%# A reminder to many people is previewed first: who gets it, and the email itself. %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_programs_breadcrumbs(@pass) + [ [ "Renewal", manage_ticket_pass_renewal_board_path(@pass) ] ],
+    text: "Send a reminder"
+  } %>
+  <% if @recipients.empty? %>
+    <div class="bg-white border border-gray-200 rounded-lg px-5 py-6 text-sm text-gray-600">Everyone invited has renewed, or has no email address. There is nobody to remind.</div>
+  <% else %>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "Who gets it", intro: "#{pluralize(@recipients.size, 'subscriber')} invited and not yet renewed." %>
+        <ul class="divide-y divide-gray-100 max-h-[28rem] overflow-y-auto">
+          <% @recipients.each do |sub| %>
+            <li class="px-5 py-2.5 text-sm"><span class="font-medium text-gray-900"><%= sub.buyer_name.presence || sub.buyer_email %></span><span class="block text-xs text-gray-600"><%= sub.buyer_email %></span></li>
+          <% end %>
+        </ul>
+      </div>
+      <div class="lg:col-span-2 space-y-4">
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+          <%= render "shared/section_heading", title: "The email", intro: "As #{@recipients.first.buyer_name.presence || @recipients.first.buyer_email} will read it. Each subscriber gets their own name, seats, and link." %>
+          <div class="px-5 py-4 space-y-3">
+            <p class="text-sm"><span class="text-gray-600">Subject:</span> <span class="font-medium text-gray-900"><%= @sample.subject %></span></p>
+            <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800 space-y-3 [&_a]:underline"><%= sanitize((@sample.html_part || @sample).body.to_s.gsub(%r{<(style|head|title)\b.*?</\1>}m, ""), tags: %w[p a strong em br ul li], attributes: %w[href]) %></div>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <%= button_to manage_ticket_pass_renewal_remind_path(@pass), method: :post, form: { data: { turbo: false } }, class: "contents" do %>
+            <%= render "shared/button", text: "Send to #{pluralize(@recipients.size, 'subscriber')}", variant: "primary", size: "medium", type: :submit %>
+          <% end %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: manage_ticket_pass_renewal_board_path(@pass) %>
+        </div>
+      </div>
+    </div>
+  <% end %>
+</div>

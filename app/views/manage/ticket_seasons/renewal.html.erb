@@ -1,0 +1,147 @@
+<% content_for :title, "Renewal · #{@pass.name}" %>
+<%#
+  The renewal board (Tim, 2026-12-09, the redrawn renewal page): every one of
+  last season's subscribers, whether they renewed, and the requests for
+  other seats to answer, until the close.
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  closes = @pass.renewal_closes_at
+  seats_of = ->(list) { pluralize(list.sum(&:quantity), "seat") }
+  name_of = ->(sub) { sub.buyer_name.presence || sub.buyer_email.presence || "No name given" }
+  state = { "renewal_open" => "Invited, not yet", "renewed" => "Renewed", "released" => "Not renewing", "active" => "Not invited" }
+  tone = { "renewed" => "bg-green-100 text-green-800", "released" => "bg-gray-100 text-gray-600", "renewal_open" => "bg-amber-100 text-amber-800", "active" => "bg-gray-100 text-gray-600" }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_programs_breadcrumbs(@pass),
+    text: "Renewal"
+  } %>
+
+  <% if closes.nil? %>
+    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden max-w-2xl">
+      <%= render "shared/section_heading", title: "Open renewal from #{@pass.renews_from.name}" %>
+      <%= form_with url: manage_ticket_pass_renewal_path(@pass), method: :post, data: { turbo: false }, class: "px-5 py-4 space-y-4" do %>
+        <p class="text-sm text-gray-700"><%= pluralize(@numbers[:to_invite].size, "subscriber") %> to invite. Each one's seats are held on this season's dates until the close, and each gets an email with a link to renew. Reminders go 14 and 3 days before the close, and seats nobody renewed go on sale when it closes.</p>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1.5" for="renewal-closes">Renewal closes</label>
+          <%= datetime_field_tag :closes_at, nil, id: "renewal-closes", required: true, class: "#{input} sm:w-72" %>
+        </div>
+        <%= render "shared/button", text: "Open renewal", variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <p class="text-sm text-gray-700">
+        <% if closes > Time.current %>
+          Renewal closes on <strong><%= closes.strftime("%A, %B %-d") %></strong> at <%= closes.strftime("%-l:%M %p") %>. Seats that are not renewed go on sale when it closes.
+        <% else %>
+          Renewal closed on <strong><%= closes.strftime("%A, %B %-d") %></strong>. Seats that were not renewed are on sale.
+        <% end %>
+      </p>
+      <%= render "shared/button", text: "Change the close", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "renewal-close" } %>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <% [ [ "Renewed", @numbers[:renewed].size, seats_of.call(@numbers[:renewed]), "bg-white border-gray-200" ],
+           [ "Invited, not yet", @numbers[:waiting].size, "#{seats_of.call(@numbers[:waiting].reject(&:chooses_dates?))} held", "bg-white border-gray-200" ],
+           [ "Requested other seats", @numbers[:requested].size, (@numbers[:requested].any? ? "for you to answer" : "None are waiting"), (@numbers[:requested].any? ? "bg-pink-50 border-pink-100" : "bg-white border-gray-200") ],
+           [ "Not renewing", @numbers[:gone].size, "#{seats_of.call(@numbers[:gone])} let go", "bg-white border-gray-200" ] ].each do |label, number, words, box| %>
+        <div class="rounded-lg border px-4 py-3 <%= box %>">
+          <div class="text-xs font-medium text-gray-600"><%= label %></div>
+          <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number_with_delimiter(number) %></div>
+          <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+        </div>
+      <% end %>
+    </div>
+
+    <% if @numbers[:to_invite].any? %>
+      <% late = @numbers[:to_invite].select { |sub| @not_invited[sub.id] == "Subscribed after renewal opened." } %>
+      <div class="rounded-lg border border-gray-200 bg-white px-5 py-4 mb-6 space-y-2">
+        <p class="text-sm font-medium text-gray-900"><%= pluralize(@numbers[:to_invite].size, "subscriber") %> of <%= @pass.renews_from.name %> <%= @numbers[:to_invite].size == 1 ? "has" : "have" %> no invitation.</p>
+        <ul class="text-sm text-gray-700 space-y-1">
+          <% @numbers[:to_invite].each do |sub| %>
+            <li><span class="font-medium text-gray-900"><%= name_of.call(sub) %>:</span> <%= @not_invited[sub.id] %></li>
+          <% end %>
+        </ul>
+        <% if late.any? && closes > Time.current %>
+          <%= button_to manage_ticket_pass_renewal_path(@pass), method: :post, form: { data: { turbo: false } }, class: "contents" do %>
+            <%= render "shared/button", text: "Invite the #{late.size} who subscribed since", variant: "secondary", size: "small", type: :submit %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+        <%= render "shared/filters/dropdown_filter", label: "Show", name: "show", selected: @view,
+              options: [ { value: "everyone", text: "Everyone" }, { value: "requested", text: "Requested other seats" }, { value: "waiting", text: "Invited, not yet" } ] %>
+        <% if @numbers[:waiting].any? && closes > Time.current %>
+          <%= render "shared/button", text: "Remind the #{@numbers[:waiting].size}", variant: "secondary", size: "small", path: manage_ticket_pass_renewal_remind_path(@pass) %>
+        <% end %>
+      </div>
+      <% if @subscribers.empty? %>
+        <p class="px-5 py-6 text-sm text-gray-600"><%= @view == "everyone" ? "Nobody has been invited." : "Nobody here." %></p>
+      <% else %>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-200 text-left text-xs font-medium text-gray-600">
+                <th class="px-5 py-2.5">Subscriber</th><th class="px-3 py-2.5">Series</th><th class="px-3 py-2.5">Seats held</th><th class="px-3 py-2.5">Requested</th><th class="px-5 py-2.5"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <% @subscribers.each do |sub| %>
+                <tr>
+                  <td class="px-5 py-3 align-top">
+                    <div class="font-medium text-gray-900"><%= name_of.call(sub) %></div>
+                    <span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium mt-1 <%= tone[sub.status] %>"><%= state[sub.status] %></span>
+                  </td>
+                  <td class="px-3 py-3 align-top text-gray-700"><%= sub.chooses_dates? ? "Chooses their dates" : (sub.renewal_series || sub.series)&.name %></td>
+                  <td class="px-3 py-3 align-top text-gray-700"><%= sub.chooses_dates? ? "#{pluralize(sub.quantity, 'seat')} in #{sub.zone_name}" : sub.seat_labels.to_sentence %></td>
+                  <td class="px-3 py-3 align-top text-gray-700 max-w-xs">
+                    <% if sub.seat_requested_at %>
+                      <span class="<%= 'text-gray-500' unless sub.seat_request_open? %>">"<%= sub.seat_request %>"</span>
+                      <% unless sub.seat_request_open? %><span class="block text-xs text-gray-500">Answered</span><% end %>
+                    <% end %>
+                  </td>
+                  <td class="px-5 py-3 align-top">
+                    <% if sub.status == "renewal_open" %>
+                      <div class="flex flex-wrap justify-end gap-2">
+                        <% unless sub.chooses_dates? %>
+                          <%= render "shared/button", text: "Find seats", variant: (sub.seat_request_open? ? "primary" : "secondary"), size: "xs", path: manage_ticket_pass_renewal_seats_path(@pass, sub.token) %>
+                        <% end %>
+                        <%= render "shared/button", text: "Not renewing", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "renewal-gone-#{sub.id}" } %>
+                      </div>
+                    <% end %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+
+    <% @subscribers.select { |sub| sub.status == "renewal_open" }.each do |sub| %>
+      <%= render "shared/confirm_modal", id: "renewal-gone-#{sub.id}", title: "#{name_of.call(sub)} is not renewing?",
+            message: (sub.chooses_dates? ? "Their invitation ends now." : "Their held seats (#{sub.seat_labels.to_sentence}) go on sale now, on every date of the series."),
+            confirm_text: "Not renewing", url: manage_ticket_pass_renewal_not_renewing_path(@pass, sub.token), method: :post %>
+    <% end %>
+
+    <%= render "manage/ticket_seasons/window", id: "renewal-close", title: "Change the close" do %>
+      <%= form_with url: manage_ticket_pass_renewal_board_path(@pass), method: :patch, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-2">
+          <label class="block text-sm font-medium text-gray-700" for="renewal-new-close">Renewal closes</label>
+          <%= datetime_field_tag :closes_at, closes.strftime("%Y-%m-%dT%H:%M"), id: "renewal-new-close", required: true, class: input %>
+          <p class="text-xs text-gray-600">Every held seat stays held until the new close.</p>
+        </div>
+        <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Save", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

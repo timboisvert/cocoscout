@@ -34,20 +34,26 @@ class TicketPassCredits
     ActiveRecord::Base.transaction do
       purchase = TicketPurchase.create!(organization: pass.organization, channel: "online", expires_at: BUY_HOLD.from_now)
       quantity.times do
-        holding = purchase.ticket_pass_holdings.create!(organization: pass.organization, ticket_pass: pass, credits: pass.credits,
-                                                        credit_value_cents: pass.credit_value_cents, ends_on: pass.ends_on,
-                                                        price_cents: pass.price_cents)
-        tax = TaxCalculator.for_pass(pass, pass.price_cents)
-        tax.lines.each do |line|
-          TaxLine.create!(organization_id: pass.organization_id, taxable: holding, tax_rate: line.tax_rate,
-                          name: line.name, rate_bps: line.rate_bps, jurisdiction: line.jurisdiction, remitter: line.remitter,
-                          included: line.included, exempt: line.exempt, exemption_reason: line.exemption_reason,
-                          base_cents: line.base_cents, tax_cents: line.tax_cents, sale_date: Date.current, event_date: pass.ends_on)
-        end
-        holding.update_columns(tax_cents: tax.tax_cents)
+        hold!(purchase, pass, credits: pass.credits, credit_value_cents: pass.credit_value_cents, ends_on: pass.ends_on, price_cents: pass.price_cents)
       end
       purchase.price!
     end
+  end
+
+  # One holding in a purchase, taxed now. A season's "They choose"
+  # subscription is one too (Ticketing::Subscriptions.start_choice!).
+  def self.hold!(purchase, pass, credits:, credit_value_cents:, ends_on:, price_cents:)
+    holding = purchase.ticket_pass_holdings.create!(organization: pass.organization, ticket_pass: pass, credits: credits,
+                                                    credit_value_cents: credit_value_cents, ends_on: ends_on, price_cents: price_cents)
+    tax = TaxCalculator.for_pass(pass, price_cents)
+    tax.lines.each do |line|
+      TaxLine.create!(organization_id: pass.organization_id, taxable: holding, tax_rate: line.tax_rate,
+                      name: line.name, rate_bps: line.rate_bps, jurisdiction: line.jurisdiction, remitter: line.remitter,
+                      included: line.included, exempt: line.exempt, exemption_reason: line.exemption_reason,
+                      base_cents: line.base_cents, tax_cents: line.tax_cents, sale_date: Date.current, event_date: ends_on)
+    end
+    holding.update_columns(tax_cents: tax.tax_cents)
+    holding
   end
 
   def self.settle!(holding, paid_at:)
@@ -80,9 +86,20 @@ class TicketPassCredits
 
   # Uses `people` credits on a date (a season pass: always one). by: who did
   # it at the door, where the tickets are checked in at once.
-  def self.use!(holding, listing:, people: 1, by: nil, at_door: false)
+  # A season's "They choose" subscriber uses their whole party's credits on
+  # one date for each production, in their zone (tier:), in the seats they
+  # picked (seats:).
+  def self.use!(holding, listing:, people: 1, by: nil, at_door: false, tier: nil, seats: nil)
     raise Error, "This pass can't be used anymore." unless holding.usable?
 
+    subscription = holding.ticket_pass.subscription? ? TicketSubscription.find_by(ticket_pass_holding_id: holding.id) : nil
+    if subscription
+      people = subscription.quantity
+      tier ||= Ticketing::Subscriptions.zone_tier(holding.ticket_pass, listing, subscription.zone_name)
+      if holding.tickets.joins(:ticket_listing).where(ticket_listings: { production_id: listing.production_id }, status: Ticket::SOLD_STATUSES).exists?
+        raise Error, "This subscription already has its date for #{listing.production&.name || 'that show'}. The box office can move it."
+      end
+    end
     people = holding.season? ? 1 : people.to_i
     raise Error, "Pick how many." unless people.positive?
     raise Error, "This pass has #{holding.credits_left} #{holding.credits_left == 1 ? 'credit' : 'credits'} left." if people > holding.credits_left
@@ -96,7 +113,7 @@ class TicketPassCredits
       raise Error, "A season pass is one seat a show, and this one already has its seat."
     end
 
-    tier = coverage.tier_at(listing)
+    tier ||= coverage.tier_at(listing)
     raise Error, "That show has no tickets to use a credit on." unless tier
     raise Error, "#{tier.name} isn't available for that show." unless tier.available?
 
@@ -110,10 +127,12 @@ class TicketPassCredits
                                     channel: at_door ? "door_pass" : "pass", money_path: "cocoscout", fee_mode: listing.effective_fee_mode,
                                     paid_at: holding.paid_at || now, buyer_name: holding.holder_name, buyer_email: holding.holder_email,
                                     issued_by: by, subtotal_cents: price * people, discount_cents: (price - value) * people)
-        people.times do
-          order.tickets.create!(ticket_tier: tier, ticket_listing: listing, ticket_pass_holding: holding,
-                                status: at_door ? "checked_in" : "valid", price_cents: price, discount_cents: price - value,
-                                checked_in_at: (now if at_door), checked_in_by_id: (by&.id if at_door))
+        Ticketing::SeatPlan.with(seats) do
+          people.times do
+            order.tickets.create!(ticket_tier: tier, ticket_listing: listing, ticket_pass_holding: holding,
+                                  status: at_door ? "checked_in" : "valid", price_cents: price, discount_cents: price - value,
+                                  checked_in_at: (now if at_door), checked_in_by_id: (by&.id if at_door))
+          end
         end
         if (value * people).positive?
           LedgerPosting.post!(organization: holding.organization, source: order, kind: "pass_credit", entry_date: now.to_date,

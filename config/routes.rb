@@ -643,6 +643,11 @@ Rails.application.routes.draw do
     get  "my-membership/:token",            to: "ticket_memberships#show",          as: "membership"
     get  "my-subscription/:token",          to: "ticket_subscriptions#show",        as: "subscription"
     post "my-subscription/:token/renew",    to: "ticket_subscriptions#renew",       as: "subscription_renew"
+    # While renewal is open, a note to the box office requesting other seats.
+    post "my-subscription/:token/request-seats", to: "ticket_subscriptions#request_seats", as: "subscription_request_seats"
+    # A subscriber who chooses their dates: one date of a production, and their seats on it.
+    get  "my-subscription/:token/choose/:listing_id", to: "ticket_subscriptions#choose", as: "subscription_choose"
+    post "my-subscription/:token/choose/:listing_id", to: "ticket_subscriptions#take"
     post "my-membership/:token/renew",      to: "ticket_memberships#renew",         as: "membership_renew"
     # The waitlist (advanced ticketing plan §7b): join from a sold-out date; a place on the list has its own page.
     get    "waitlist/:token",          to: "ticket_waitlists#show",   as: "waitlist"
@@ -1731,7 +1736,24 @@ Rails.application.routes.draw do
     post   "ticketing/passes",                    to: "ticket_passes#create"
     get    "ticketing/passes/:id",                to: "ticket_passes#show",              as: "ticket_pass"
     get    "ticketing/passes/:id/edit",           to: "ticket_passes#edit",              as: "edit_ticket_pass"
-    post   "ticketing/passes/:id/renewal",        to: "ticket_passes#open_renewal",      as: "ticket_pass_renewal"
+    # A season (a subscription): its grid of productions by series, its
+    # prices by zone, and its renewal board (Tim, 2026-12-09).
+    post   "ticketing/seasons",                   to: "ticket_seasons#create",           as: "ticket_seasons"
+    patch  "ticketing/passes/:id/season",         to: "ticket_seasons#update",           as: "ticket_season"
+    post   "ticketing/passes/:id/series",         to: "ticket_seasons#add_series",       as: "ticket_season_series_index"
+    patch  "ticketing/passes/:id/series/:series_id", to: "ticket_seasons#update_series", as: "ticket_season_series"
+    delete "ticketing/passes/:id/series/:series_id", to: "ticket_seasons#remove_series"
+    post   "ticketing/passes/:id/productions",    to: "ticket_seasons#add_production",   as: "ticket_season_productions"
+    delete "ticketing/passes/:id/productions/:production_id", to: "ticket_seasons#remove_production", as: "ticket_season_production"
+    patch  "ticketing/passes/:id/cell",           to: "ticket_seasons#set_cell",         as: "ticket_season_cell"
+    get    "ticketing/passes/:id/renewal",        to: "ticket_seasons#renewal",          as: "ticket_pass_renewal_board"
+    post   "ticketing/passes/:id/renewal",        to: "ticket_seasons#open_renewal",     as: "ticket_pass_renewal"
+    patch  "ticketing/passes/:id/renewal",        to: "ticket_seasons#change_close"
+    get    "ticketing/passes/:id/renewal/remind", to: "ticket_seasons#remind_preview",   as: "ticket_pass_renewal_remind"
+    post   "ticketing/passes/:id/renewal/remind", to: "ticket_seasons#remind"
+    get    "ticketing/passes/:id/renewal/:token/seats", to: "ticket_seasons#find_seats", as: "ticket_pass_renewal_seats"
+    post   "ticketing/passes/:id/renewal/:token/seats", to: "ticket_seasons#move_seats"
+    post   "ticketing/passes/:id/renewal/:token/not-renewing", to: "ticket_seasons#not_renewing", as: "ticket_pass_renewal_not_renewing"
     patch  "ticketing/passes/:id",                to: "ticket_passes#update"
     delete "ticketing/passes/:id",                to: "ticket_passes#destroy"
     post   "ticketing/passes/:id/holdings/:holding_id/refund", to: "ticket_passes#refund_holding", as: "ticket_pass_holding_refund"

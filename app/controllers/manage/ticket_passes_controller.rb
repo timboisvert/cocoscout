@@ -5,7 +5,7 @@ module Manage
   # an editor (the shows, the ticket type at each, the price and how it splits
   # between them) and a page per pass with its sales.
   class TicketPassesController < Manage::TicketingBaseController
-    before_action :set_pass, only: %i[show edit update destroy refund_holding open_renewal]
+    before_action :set_pass, only: %i[show edit update destroy refund_holding]
 
     def index
       @passes = Current.organization.ticket_passes.order(created_at: :desc).to_a
@@ -34,28 +34,24 @@ module Manage
         return render(:credits)
       end
 
+      # A subscription is a season: its own page (the grid).
+      if @pass.subscription?
+        @season = Ticketing::SeasonPage.new(@pass)
+        return render("manage/ticket_seasons/show")
+      end
+
       @rows = @pass.rows
       @shares = @pass.shares(@rows)
       @sold = @pass.sold_count(@rows)
       @remaining = @pass.remaining(@rows)
       @money_by_listing = @pass.tickets.where(status: Ticket::SOLD_STATUSES).group(:ticket_listing_id)
                                .sum("tickets.price_cents - tickets.discount_cents")
-      if @pass.subscription?
-        @subscribers = @pass.subscriptions.where.not(status: "pending").order(:buyer_name).to_a
-        @invited = @pass.renews_from ? @pass.renews_from.subscriptions.where(status: %w[renewal_open renewed released]).includes(:seat_holds).order(:buyer_name).to_a : []
-      end
-    end
-
-    # Next season's subscription opens renewal for last season's subscribers.
-    def open_renewal
-      closes_at = Time.zone.parse(params[:closes_at].to_s) rescue nil
-      invited = Ticketing::Subscriptions.open_renewal!(@pass, closes_at: closes_at)
-      redirect_to manage_ticket_pass_path(@pass), notice: "Renewal open: #{helpers.pluralize(invited, 'subscriber')} invited, seats held until #{closes_at.strftime('%b %-d')}."
-    rescue Ticketing::Subscriptions::Error => e
-      redirect_to manage_ticket_pass_path(@pass), alert: e.message
     end
 
     def edit
+      # A season is edited on its own page.
+      return redirect_to(manage_ticket_pass_path(@pass)) if @pass.subscription?
+
       @pass.pass_shows.build if @pass.pass_shows.size < 2
       @pass.coverages.build if @pass.coverages.empty?
     end
@@ -72,7 +68,7 @@ module Manage
     # buyers' tickets keep their pass.
     def destroy
       name = @pass.name
-      if @pass.tickets.exists? || @pass.holdings.exists?
+      if @pass.tickets.exists? || @pass.holdings.exists? || @pass.subscriptions.exists?
         @pass.update_columns(status: "closed", updated_at: Time.current)
         redirect_to manage_ticket_passes_path, notice: "#{name} is closed. Its buyers keep their tickets."
       else

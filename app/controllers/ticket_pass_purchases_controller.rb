@@ -72,7 +72,12 @@ class TicketPassPurchasesController < ApplicationController
     @ticketing_profile = TicketingProfile.for(@organization)
   end
 
+  # Where a paid purchase lands: the pass's page, or (a season's "They
+  # choose" subscription) the subscriber's page, where they pick their dates.
   def holding_path
+    subscription = @pass.subscription? ? @purchase.ticket_subscriptions.first : nil
+    return tickets_subscription_path(token: subscription.token, **embed_params) if subscription
+
     tickets_pass_holding_path(token: @holdings.first.token, **embed_params)
   end
 

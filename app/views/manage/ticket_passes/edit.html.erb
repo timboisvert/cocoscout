@@ -1,7 +1,7 @@
 <% content_for :title, "Edit #{@pass.name}" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Passes", manage_ticket_passes_path ], [ @pass.name, manage_ticket_pass_path(@pass) ] ],
+    breadcrumbs: ticket_programs_breadcrumbs + [ [ @pass.name, manage_ticket_pass_path(@pass) ] ],
     text: "Edit",
     links: []
   } %>

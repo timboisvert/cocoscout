@@ -44,7 +44,7 @@
       </div>
 
       <div data-checkout-target="donation" data-waiting="<%= box.waiting_words %>">
-        <%= render "ticket_checkouts/donation", box: box, change_path: start_over_path %>
+        <%= render "ticket_checkouts/donation", box: box, change_link: start_over_path %>
       </div>
 
       <%= render "shared/checkout/buyer_details", name: @donation.donor_name, email: @donation.donor_email, phone: nil, required: !@at_door,

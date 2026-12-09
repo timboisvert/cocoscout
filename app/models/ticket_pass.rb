@@ -21,6 +21,10 @@ class TicketPass < ApplicationRecord
   CREDIT_KINDS = %w[punch_card season].freeze
   SPLITS = %w[regular_price even custom].freeze
   STATUSES = %w[draft on_sale closed].freeze
+  # How a season's subscribers get their dates: a series (the same night and
+  # the same seats at every show), "They choose" (a date and seats picked for
+  # each production), or both.
+  SUBSCRIBER_DATES = %w[series choose both].freeze
 
   belongs_to :organization
   has_many :pass_shows, -> { order(:position, :id) }, class_name: "TicketPassShow", dependent: :destroy, inverse_of: :ticket_pass
@@ -28,6 +32,7 @@ class TicketPass < ApplicationRecord
   has_many :coverages, class_name: "TicketPassCoverage", dependent: :destroy, inverse_of: :ticket_pass
   has_many :holdings, class_name: "TicketPassHolding", dependent: :restrict_with_error
   has_many :subscriptions, class_name: "TicketSubscription", dependent: :restrict_with_error
+  has_many :series, -> { order(:position, :id) }, class_name: "TicketPassSeries", dependent: :destroy, inverse_of: :ticket_pass
   belongs_to :renews_from, class_name: "TicketPass", optional: true
   accepts_nested_attributes_for :pass_shows, allow_destroy: true, reject_if: ->(attrs) { attrs[:ticket_tier_id].blank? }
   accepts_nested_attributes_for :coverages, allow_destroy: true, reject_if: ->(attrs) { attrs[:production_id].blank? }
@@ -41,14 +46,16 @@ class TicketPass < ApplicationRecord
   validates :split, inclusion: { in: SPLITS }
   validates :status, inclusion: { in: STATUSES }
   validates :max_sold, :max_per_order, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
-  validate :at_least_two_shows, if: -> { status == "on_sale" && !credit_kind? }
+  validates :subscriber_dates, inclusion: { in: SUBSCRIBER_DATES }
+  validate :at_least_two_shows, if: -> { status == "on_sale" && !credit_kind? && !subscription? }
+  validate :season_is_ready, if: -> { status == "on_sale" && subscription? }
   validate :custom_shares_add_up, if: -> { split == "custom" && !credit_kind? }
   validates :credits, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 100 }, if: :credit_kind?
   validates :ends_on, presence: true, if: :credit_kind?
   validate :covers_something, if: -> { credit_kind? && status == "on_sale" }
-  validate :one_chart_for_subscription, if: -> { subscription? && status == "on_sale" }
 
   before_validation { self.slug = name if slug.blank? && name.present? }
+  after_save :adopt_loose_dates, if: :subscription?
 
   scope :on_sale, -> { where(status: "on_sale") }
 
@@ -57,6 +64,72 @@ class TicketPass < ApplicationRecord
   end
 
   def subscription? = kind == "subscription"
+
+  # ---- A season: series, productions, and a price per zone ----
+
+  def sells_series? = subscriber_dates != "choose"
+  def sells_choice? = subscription? && subscriber_dates != "series"
+
+  # The productions it covers, in the order they play (the rows of the grid).
+  def season_productions
+    first_date = pass_shows.includes(ticket_listing: :show).group_by { |row| row.ticket_listing.production_id }
+                           .transform_values { |rows| rows.filter_map { |row| row.ticket_listing.starts_at }.min }
+    coverages.includes(:production).sort_by { |coverage| [ first_date[coverage.production_id] || Time.zone.at(2**31), coverage.id ] }.map(&:production)
+  end
+
+  # The zones a subscriber can sit in: the names of the ticket types that
+  # own seats on the season's dates ("Premium", "Standard", "Balcony").
+  def zone_names
+    listing_ids = pass_shows.map(&:ticket_listing_id)
+    if listing_ids.empty? || sells_choice?
+      listing_ids += organization.ticket_listings.where(production_id: coverages.select(:production_id)).pluck(:id)
+    end
+    tiers = TicketTier.where(ticket_listing_id: listing_ids.uniq, archived_at: nil).order(:position, :id).to_a
+    tiers.reject { |tier| tier.bundle? || tier.lower_price? || tier.hidden? }.map(&:name).uniq(&:downcase)
+  end
+
+  # A season is priced by zone once any zone has a price; before that it is
+  # one price for the ticket type picked on each date.
+  def zone_priced? = zone_prices.present?
+
+  def zone_price_cents(name)
+    key = zone_prices.keys.find { |zone| zone.casecmp?(name.to_s.strip) }
+    key && zone_prices[key].to_i
+  end
+
+  # [ [ "Premium", 25000 ], ... ] in the order of the zones.
+  def priced_zones
+    zone_names.filter_map { |name| (cents = zone_price_cents(name)) && [ name, cents ] }
+  end
+
+  # The cells of the grid still to fill: [ series, production ] pairs.
+  def empty_cells
+    productions = coverages.map(&:production_id)
+    series.flat_map do |one|
+      filled = one.pass_shows.includes(:ticket_listing).map { |row| row.ticket_listing.production_id }
+      (productions - filled).map { |production_id| [ one, production_id ] }
+    end
+  end
+
+  # Why this season can't go on sale yet, in plain words; empty when it can.
+  def season_problems
+    problems = []
+    kept = pass_shows.reject(&:marked_for_destruction?)
+    groups = kept.group_by(&:ticket_pass_series_id).values
+    if sells_series?
+      problems << "Add a series and choose its dates." if groups.empty?
+      problems << "A series needs at least two dates." if groups.any? { |rows| rows.size < 2 }
+      problems << "Choose a date for every show in every series." if persisted? && empty_cells.any?
+      charts = groups.map { |rows| rows.map { |row| row.ticket_listing&.effective_seat_chart } }
+      problems << "Every date in a series must sell reserved seats on the same chart." if charts.any? { |list| list.any?(&:nil?) || list.uniq.size > 1 }
+    end
+    if sells_choice?
+      problems << "Subscribers who choose their dates need at least two productions to choose from." if coverages.reject(&:marked_for_destruction?).size < 2
+      problems << "Give at least one zone a price for the season." unless zone_priced?
+    end
+    problems << "Give at least one zone a price for the season." if persisted? && series.any? && !zone_priced? && price_cents.zero?
+    problems.uniq
+  end
 
   # What one credit counts at the show it's used on.
   def credit_value_cents
@@ -118,8 +191,15 @@ class TicketPass < ApplicationRecord
     [ sales_end_at, *for_rows.map { |row| row.ticket_listing.off_sale_at } ].compact.min
   end
 
-  def selling?(at = Time.current, for_rows = rows)
-    status == "on_sale" && for_rows.size >= 2 &&
+  # Renewal usually opens before the public sale: while a season is a draft
+  # with its renewal open, last season's subscribers (and nobody else) can
+  # purchase it.
+  def renewals_open?(at = Time.current)
+    subscription? && status.in?(%w[draft on_sale]) && renewal_closes_at.present? && renewal_closes_at > at
+  end
+
+  def selling?(at = Time.current, for_rows = rows, renewing: false)
+    (status == "on_sale" || (renewing && renewals_open?(at))) && for_rows.size >= 2 &&
       (sales_start_at.nil? || sales_start_at <= at) &&
       (closes_at(for_rows).nil? || at < closes_at(for_rows)) &&
       for_rows.none? { |row| row.ticket_listing.status.in?(%w[canceled closed]) || row.ticket_listing.show.canceled } &&
@@ -152,15 +232,27 @@ class TicketPass < ApplicationRecord
 
   private
 
-  def covers_something
-    errors.add(:base, "A pass used later needs at least one production it covers") if coverages.reject(&:marked_for_destruction?).empty?
+  def season_is_ready
+    season_problems.each { |problem| errors.add(:base, problem) }
   end
 
-  # Every date of a subscription sells by the seat on one chart, so the same
-  # seats exist on each.
-  def one_chart_for_subscription
-    charts = pass_shows.reject(&:marked_for_destruction?).map { |row| row.ticket_listing&.effective_seat_chart }
-    errors.add(:base, "Every date of a subscription must sell reserved seats on the same chart.") if charts.any?(&:nil?) || charts.uniq.size > 1
+  # Dates put on a subscription without a series (the pass form) become its
+  # first series, and their productions the rows of its grid.
+  def adopt_loose_dates
+    loose = pass_shows.where(ticket_pass_series_id: nil)
+    return unless loose.exists?
+
+    home = series.first || series.create!(name: "Series", position: 0)
+    loose.update_all(ticket_pass_series_id: home.id)
+    production_ids = TicketListing.where(id: pass_shows.select(:ticket_listing_id)).distinct.pluck(:production_id).compact
+    (production_ids - coverages.pluck(:production_id)).each { |production_id| coverages.create!(production_id: production_id) }
+    pass_shows.reset
+    series.reset
+    coverages.reset
+  end
+
+  def covers_something
+    errors.add(:base, "A pass used later needs at least one production it covers") if coverages.reject(&:marked_for_destruction?).empty?
   end
 
   def at_least_two_shows

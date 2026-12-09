@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5302,6 +5302,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["token"], name: "index_ticket_pass_holdings_on_token", unique: true
   end
 
+  create_table "ticket_pass_series", force: :cascade do |t|
+    t.bigint "ticket_pass_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ticket_pass_id"], name: "index_ticket_pass_series_on_ticket_pass_id"
+  end
+
   create_table "ticket_pass_shows", force: :cascade do |t|
     t.bigint "ticket_pass_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -5310,9 +5319,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "ticket_pass_series_id"
     t.index ["ticket_listing_id"], name: "index_ticket_pass_shows_on_ticket_listing_id"
     t.index ["ticket_pass_id", "ticket_listing_id"], name: "idx_on_ticket_pass_id_ticket_listing_id_e3b208d33c", unique: true
     t.index ["ticket_pass_id"], name: "index_ticket_pass_shows_on_ticket_pass_id"
+    t.index ["ticket_pass_series_id"], name: "index_ticket_pass_shows_on_ticket_pass_series_id"
     t.index ["ticket_tier_id"], name: "index_ticket_pass_shows_on_ticket_tier_id"
   end
 
@@ -5335,6 +5346,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.date "ends_on"
     t.bigint "renews_from_id"
     t.datetime "renewal_closes_at"
+    t.jsonb "zone_prices", default: {}, null: false
+    t.string "subscriber_dates", default: "series", null: false
     t.index ["organization_id", "slug"], name: "index_ticket_passes_on_organization_id_and_slug", unique: true
     t.index ["organization_id"], name: "index_ticket_passes_on_organization_id"
     t.index ["renews_from_id"], name: "index_ticket_passes_on_renews_from_id"
@@ -5599,11 +5612,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "renewal_reminders", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "ticket_pass_series_id"
+    t.bigint "renewal_series_id"
+    t.bigint "ticket_pass_holding_id"
+    t.string "zone_name"
+    t.text "seat_request"
+    t.datetime "seat_requested_at"
+    t.datetime "seat_request_answered_at"
     t.index ["follower_id"], name: "index_ticket_subscriptions_on_follower_id"
     t.index ["organization_id"], name: "index_ticket_subscriptions_on_organization_id"
     t.index ["renewal_pass_id"], name: "index_ticket_subscriptions_on_renewal_pass_id"
+    t.index ["renewal_series_id"], name: "index_ticket_subscriptions_on_renewal_series_id"
     t.index ["renewed_from_id"], name: "index_ticket_subscriptions_on_renewed_from_id"
+    t.index ["ticket_pass_holding_id"], name: "index_ticket_subscriptions_on_ticket_pass_holding_id"
     t.index ["ticket_pass_id"], name: "index_ticket_subscriptions_on_ticket_pass_id"
+    t.index ["ticket_pass_series_id"], name: "index_ticket_subscriptions_on_ticket_pass_series_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_subscriptions_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_subscriptions_on_token", unique: true
   end
@@ -6657,7 +6680,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "ticket_pass_holdings", "organizations"
   add_foreign_key "ticket_pass_holdings", "ticket_passes"
   add_foreign_key "ticket_pass_holdings", "ticket_purchases"
+  add_foreign_key "ticket_pass_series", "ticket_passes", on_delete: :cascade
   add_foreign_key "ticket_pass_shows", "ticket_listings"
+  add_foreign_key "ticket_pass_shows", "ticket_pass_series", on_delete: :cascade
   add_foreign_key "ticket_pass_shows", "ticket_passes"
   add_foreign_key "ticket_pass_shows", "ticket_tiers"
   add_foreign_key "ticket_passes", "organizations"
@@ -6700,6 +6725,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "ticket_sources", "organizations"
   add_foreign_key "ticket_subscriptions", "followers"
   add_foreign_key "ticket_subscriptions", "organizations"
+  add_foreign_key "ticket_subscriptions", "ticket_pass_holdings", on_delete: :nullify
+  add_foreign_key "ticket_subscriptions", "ticket_pass_series", column: "renewal_series_id", on_delete: :nullify
+  add_foreign_key "ticket_subscriptions", "ticket_pass_series", on_delete: :nullify
   add_foreign_key "ticket_subscriptions", "ticket_passes"
   add_foreign_key "ticket_subscriptions", "ticket_passes", column: "renewal_pass_id"
   add_foreign_key "ticket_subscriptions", "ticket_purchases"

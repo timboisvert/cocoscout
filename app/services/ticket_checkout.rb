@@ -150,9 +150,16 @@ class TicketCheckout
   # show without the seats stops the whole pass; nothing is held.
   # seats: a subscription's picked seat ids (the same seats on every date);
   # renewing: the subscription whose held seats this checkout takes.
-  def self.start_pass!(pass:, quantity:, client_ip: nil, referrer: nil, via: nil, campaign: nil, seats: nil, renewing: nil)
-    rows = pass.rows
-    raise Error, "This pass isn't on sale right now." unless pass.selling?(Time.current, rows)
+  # series: which of a season's series (a subscription with several).
+  def self.start_pass!(pass:, quantity:, client_ip: nil, referrer: nil, via: nil, campaign: nil, seats: nil, renewing: nil, series: nil)
+    if pass.subscription?
+      raise Error, "This season's subscribers choose their own dates." unless pass.sells_series?
+
+      series ||= pass.series.first if pass.series.size == 1
+      raise Error, "Choose a series." if series.nil? && pass.series.size > 1
+    end
+    rows = series ? series.rows : pass.rows
+    raise Error, "This pass isn't on sale right now." unless pass.selling?(Time.current, rows, renewing: renewing.present?)
 
     quantity = quantity.to_i
     raise Error, "Pick at least one pass." unless quantity.positive?
@@ -166,14 +173,20 @@ class TicketCheckout
     fee_mode = pass.fee_mode(rows)
     short_link = via.present? ? ShortLink.live.where(organization: pass.organization).with_code(via).first : nil
     seat_ids = pass.subscription? ? Ticketing::Subscriptions.seats_for!(pass, quantity, rows, seat_ids: seats, renewing: renewing) : nil
+    # A subscriber's seats, date by date: the ticket type that owns each seat
+    # there, and its share of the season's price.
+    plan = seat_ids && Ticketing::Subscriptions.plan(pass, rows, seat_ids)
+    place = rows.each_with_index.to_h { |row, index| [ row.id, index ] }
+    requests = plan && ->(row) { plan[place[row.id]].group_by { |line| line[1] }.transform_values(&:size) }
     orders = []
     ActiveRecord::Base.transaction do
       # Shows locked in one order, so two buyers' passes can't deadlock.
-      reserve_all!(rows.sort_by(&:ticket_listing_id), quantity) do
+      reserve_all!(rows.sort_by(&:ticket_listing_id), quantity, requests: requests) do
         expires_at = TicketOrder::HOLD.from_now
         purchase = TicketPurchase.create!(organization: pass.organization, channel: "online", expires_at: expires_at)
         if seat_ids
-          purchase.ticket_subscriptions.create!(organization: pass.organization, ticket_pass: pass, seat_ids: seat_ids, quantity: quantity,
+          purchase.ticket_subscriptions.create!(organization: pass.organization, ticket_pass: pass, series: series, seat_ids: seat_ids, quantity: quantity,
+                                                zone_name: plan.first.map { |line| line[1].name }.uniq.to_sentence,
                                                 renewed_from: renewing, buyer_name: renewing&.buyer_name, buyer_email: renewing&.buyer_email)
         end
         rows.each_with_index do |row, index|
@@ -184,8 +197,12 @@ class TicketCheckout
                                       short_link: short_link, utm: utm_for(short_link, campaign))
           # The regular price, less the pass's saving; a share above the
           # regular price is simply the price.
-          price = [ row.ticket_tier.price_cents, shares[index] ].max
-          Ticketing::SeatPlan.with(seat_ids) do
+          if plan
+            plan[index].each do |seat_id, tier, price, off|
+              Ticketing::SeatPlan.with([ seat_id ]) { add_ticket(order, tier, price, off, pass: pass) }
+            end
+          else
+            price = [ row.ticket_tier.price_cents, shares[index] ].max
             quantity.times { add_ticket(order, row.ticket_tier, price, price - shares[index], pass: pass) }
           end
           orders << order
@@ -202,11 +219,11 @@ class TicketCheckout
 
   # Holds each show's seats under its own lock, one after another, and runs
   # the block once every show has them.
-  def self.reserve_all!(rows, quantity, &block)
+  def self.reserve_all!(rows, quantity, requests: nil, &block)
     return yield if rows.empty?
 
     row, *rest = rows
-    Ticketing::Inventory.reserve!(row.ticket_listing, { row.ticket_tier => quantity }) { reserve_all!(rest, quantity, &block) }
+    Ticketing::Inventory.reserve!(row.ticket_listing, requests ? requests.call(row) : { row.ticket_tier => quantity }) { reserve_all!(rest, quantity, requests: requests, &block) }
   end
 
   # A live hold's purchases by type: { tier_id => count } (a held bundle is

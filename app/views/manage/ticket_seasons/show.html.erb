@@ -1,0 +1,314 @@
+<% content_for :title, @pass.name %>
+<%#
+  A season (Tim, 2026-12-09, the redrawn season page): one page for what it
+  covers, what it costs, and who holds seats. The grid is the season: a row
+  for each production, a column for each series, a real date in each cell.
+  Every change saves in place (Manage::TicketSeasonsController).
+%>
+<%
+  season = @season
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  check = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+  money = ->(cents) { number_to_currency(cents.to_i / 100.0) }
+  page_url = tickets_pass_url(org: ticketing_profile.slug, pass: @pass.slug)
+  status_words = { "draft" => "Draft", "on_sale" => "On sale", "closed" => "Closed" }.fetch(@pass.status)
+  status_tone = @pass.status == "on_sale" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"
+  day = ->(listing) { listing.show.date_and_time.strftime("%A, %B %-d") }
+  links = [ { text: "See its page", path: page_url } ]
+  links << { text: "Renewal", path: manage_ticket_pass_renewal_board_path(@pass) } if @pass.renews_from
+  remove_id = "season-remove"
+  has_buyers = @pass.tickets.exists? || @pass.holdings.exists? || @pass.subscriptions.exists?
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_programs_breadcrumbs,
+    text: @pass.name, links: links
+  } %>
+
+  <div class="flex flex-wrap items-center gap-3 mb-6">
+    <span class="inline-flex rounded-md px-2 py-1 text-xs font-medium <%= status_tone %>"><%= status_words %></span>
+    <% if @pass.status == "on_sale" %>
+      <span class="text-sm text-gray-600">Subscriptions are on sale on the season's page.</span>
+      <%= button_to manage_ticket_season_path(@pass), method: :patch, params: { status: "draft" }, form: { data: { turbo_action: "replace" } }, class: "contents" do %>
+        <%= render "shared/button", text: "Take off sale", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    <% elsif season.problems.empty? %>
+      <span class="text-sm text-gray-600"><%= @pass.renewals_open? ? "Renewal is open to #{@pass.renews_from&.name || 'last season'}'s subscribers. Nobody else can purchase until you put it on sale." : "Everything is in place." %></span>
+      <%= button_to manage_ticket_season_path(@pass), method: :patch, params: { status: "on_sale" }, form: { data: { turbo_action: "replace" } }, class: "contents" do %>
+        <%= render "shared/button", text: "Put on sale", variant: "primary", size: "small", type: :submit %>
+      <% end %>
+    <% else %>
+      <span class="text-sm text-gray-600">Before this season can go on sale: <%= season.problems.map { |problem| problem.delete_suffix(".") }.to_sentence(words_connector: "; ", two_words_connector: "; ", last_word_connector: "; ") %>.</span>
+    <% end %>
+  </div>
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <% [ [ "Subscribers", number_with_delimiter(season.subscriber_count), (season.subscriber_count.zero? ? "Nobody has subscribed yet" : "#{season.renewed_count} renewed, #{season.subscriber_count - season.renewed_count} new") ],
+         [ "Seats they hold", number_with_delimiter(season.seat_count), "at every show of the season" ],
+         [ "Subscription sales", money.call(season.sales_cents), "counted show by show as each plays" ],
+         [ "Renewal", (@pass.renews_from ? number_with_delimiter(@pass.renewal_closes_at ? season.waiting_to_renew : season.to_invite) : "None"),
+           (if !@pass.renews_from then "This season does not renew another"
+            elsif @pass.renewal_closes_at then "invited and not yet renewed"
+            else "to invite from #{@pass.renews_from.name}"
+            end) ] ].each do |label, number, words| %>
+      <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+        <div class="text-xs font-medium text-gray-600"><%= label %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number %></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-season-grid>
+        <%= render "shared/section_heading", title: "What it covers", intro: "One show from each production, on the same night of its run. Every date in a series shares one seat chart." do %>
+          <%= render "shared/button", text: "Add a production", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "season-add-production" } %>
+          <%= render "shared/button", text: "Add a series", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "season-add-series" } %>
+        <% end %>
+        <% if season.productions.empty? %>
+          <p class="px-5 py-6 text-sm text-gray-600">Add the productions this season covers. Then add a series, such as "Opening Friday" or "Saturday night", and choose its date of each production.</p>
+        <% else %>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead>
+                <tr class="border-b border-gray-200 text-left">
+                  <th class="px-5 py-3 font-medium text-gray-600 w-44">Production</th>
+                  <% season.series.each do |series| %>
+                    <th class="px-2 py-3 font-semibold text-gray-900 min-w-[11rem]">
+                      <button type="button" class="hover:text-pink-700 cursor-pointer" title="Rename or remove this series" data-controller="modal" data-action="click->modal#open" data-modal-id="season-series-<%= series.id %>"><%= series.name %></button>
+                    </th>
+                  <% end %>
+                  <% if season.series.empty? %><th class="px-3 py-3 font-normal text-gray-600">Add a series to choose dates.</th><% end %>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <% season.productions.each do |production| %>
+                  <tr>
+                    <td class="px-5 py-3 align-middle">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-medium text-gray-900"><%= production.name %></span>
+                        <button type="button" class="text-gray-400 hover:text-red-600 cursor-pointer" title="Remove <%= production.name %> from the season" aria-label="Remove <%= production.name %> from the season"
+                                data-controller="modal" data-action="click->modal#open" data-modal-id="season-production-<%= production.id %>">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                      </div>
+                    </td>
+                    <% season.series.each do |series| %>
+                      <% row = season.cells[[ series.id, production.id ]] %>
+                      <% dates = season.dates_for(production) %>
+                      <% dates = [ row.ticket_listing ] + dates if row && dates.exclude?(row.ticket_listing) %>
+                      <td class="px-2 py-2 align-middle">
+                        <%= form_with url: manage_ticket_season_cell_path(@pass), method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+                          <%= hidden_field_tag :series_id, series.id, id: nil %>
+                          <%= hidden_field_tag :production_id, production.id, id: nil %>
+                          <%= select_tag :listing_id,
+                                options_for_select([ [ "Choose a date", "" ] ] + dates.map { |listing| [ listing.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), listing.id ] }, row&.ticket_listing_id),
+                                id: nil, "aria-label": "#{series.name}: the date of #{production.name}", data: { action: "change->auto-submit#submit" },
+                                class: "#{input} !py-2 #{'!border-dashed !text-gray-500' unless row}" %>
+                        <% end %>
+                      </td>
+                    <% end %>
+                    <% if season.series.empty? %><td></td><% end %>
+                  </tr>
+                <% end %>
+                <% if season.series.any? %>
+                  <tr class="bg-gray-50">
+                    <td class="px-5 py-3 text-xs font-medium text-gray-600">Subscribers · seats</td>
+                    <% season.series.each do |series| %>
+                      <% people, seats = season.by_series[series.id] || [ 0, 0 ] %>
+                      <td class="px-2 py-3 tabular-nums text-gray-900"><%= people %> · <%= seats %></td>
+                    <% end %>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+          <% if season.choosers.any? %>
+            <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-600"><%= pluralize(season.choosers.size, "subscriber") %> with <%= pluralize(season.choosers.sum(&:quantity), "seat") %> <%= season.choosers.size == 1 ? "chooses" : "choose" %> their own dates.</p>
+          <% end %>
+        <% end %>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "Subscribers", intro: "Each keeps their seats at every show of their series, or chooses a date and seats for each show." %>
+        <% if season.subscribers.empty? %>
+          <p class="px-5 py-6 text-sm text-gray-600">Nobody has subscribed yet.</p>
+        <% else %>
+          <ul class="divide-y divide-gray-100 max-h-[32rem] overflow-y-auto">
+            <% season.subscribers.each do |sub| %>
+              <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                <span class="min-w-[12rem] flex-1">
+                  <span class="block text-sm font-medium text-gray-900"><%= sub.buyer_name.presence || sub.buyer_email.presence || "No name given" %></span>
+                  <span class="block text-xs text-gray-600">
+                    <% if sub.chooses_dates? %>
+                      Chooses their dates · <%= pluralize(sub.quantity, "seat") %> in <%= sub.zone_name %>
+                    <% else %>
+                      <%= sub.series&.name || "Series" %> · <%= sub.seat_labels.to_sentence %>
+                    <% end %>
+                  </span>
+                </span>
+                <span class="text-xs text-gray-600"><%= sub.status_label %></span>
+                <%= render "shared/button", text: "Their page", variant: "secondary", size: "xs", path: tickets_subscription_path(token: sub.token), target: "_blank" %>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "Price for the season", intro: "One seat for the whole season. Each show counts its share." %>
+        <% if season.zones.empty? %>
+          <p class="px-5 py-5 text-sm text-gray-600">Choose the season's dates first. A zone is a ticket type that has seats on those dates, such as Premium, Standard, or Balcony.</p>
+        <% else %>
+          <%= form_with url: manage_ticket_season_path(@pass), method: :patch, data: { turbo_action: "replace" }, class: "px-5 py-4 space-y-3" do %>
+            <%= hidden_field_tag "zone_prices[]", "", id: nil, name: "zone_prices[ ]" %>
+            <% season.zones.each do |zone| %>
+              <label class="flex items-center justify-between gap-4">
+                <span class="text-sm font-medium text-gray-900"><%= zone %></span>
+                <span class="relative w-36">
+                  <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                  <%= text_field_tag "zone_prices[#{zone}]", ((cents = @pass.zone_price_cents(zone)) ? format("%.2f", cents / 100.0) : nil), id: nil, inputmode: "decimal", placeholder: "Not sold",
+                        "aria-label": "#{zone}: price for the season", class: "#{input} !pl-7 text-right tabular-nums" %>
+                </span>
+              </label>
+            <% end %>
+            <p class="text-xs text-gray-600">A zone left empty is not sold to subscribers.</p>
+            <%= render "shared/button", text: "Save prices", variant: "primary", size: "small", type: :submit %>
+          <% end %>
+        <% end %>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "How subscribers get their dates" %>
+        <%= form_with url: manage_ticket_season_path(@pass), method: :patch, data: { turbo_action: "replace" }, class: "px-5 py-4 space-y-3" do %>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <%= check_box_tag "sold_as[]", "series", @pass.sells_series?, id: "season-sold-series", class: "#{check} mt-0.5" %>
+            <span><span class="block text-sm font-medium text-gray-900">A series</span><span class="block text-xs text-gray-600">The same night and the same seats at every show.</span></span>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <%= check_box_tag "sold_as[]", "choose", @pass.sells_choice?, id: "season-sold-choose", class: "#{check} mt-0.5" %>
+            <span><span class="block text-sm font-medium text-gray-900">They choose</span><span class="block text-xs text-gray-600">A date for each show, and seats as they choose, from the subscriber's own page.</span></span>
+          </label>
+          <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        <% end %>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "Renewal", intro: "Last season's subscribers get first call on their seats." %>
+        <%= form_with url: manage_ticket_season_path(@pass), method: :patch, data: { turbo_action: "replace" }, class: "px-5 py-4 space-y-3" do %>
+          <% if season.previous_seasons.empty? %>
+            <p class="text-sm text-gray-600">This is your first season. Next season can renew from it.</p>
+          <% else %>
+            <label class="block text-sm font-medium text-gray-700" for="season-renews-from">The season this one renews</label>
+            <%= select_tag :renews_from_id, options_for_select([ [ "It does not renew another", "" ] ] + season.previous_seasons.map { |one| [ one.name, one.id ] }, @pass.renews_from_id), id: "season-renews-from", class: input %>
+            <div class="flex flex-wrap gap-2">
+              <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+              <% if @pass.renews_from %>
+                <%= render "shared/button", text: (@pass.renewal_closes_at ? "Open the renewal board" : "Open renewal"), variant: "secondary", size: "small", path: manage_ticket_pass_renewal_board_path(@pass) %>
+              <% end %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <%= render "shared/section_heading", title: "The season's page" %>
+        <div class="px-5 py-4 space-y-4">
+          <%= render "shared/copy_url", url: page_url, show_qr: true, qr_title: "Scan for the season" %>
+          <%= form_with url: manage_ticket_season_path(@pass), method: :patch, data: { turbo_action: "replace" }, class: "space-y-3" do %>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5" for="season-name">Name</label>
+              <%= text_field_tag :name, @pass.name, id: "season-name", required: true, maxlength: 80, class: input %>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5" for="season-description">What the page says</label>
+              <%= text_area_tag :description, @pass.description, id: "season-description", rows: 3, class: input %>
+            </div>
+            <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+          <% end %>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-4">
+        <h2 class="text-sm font-semibold text-gray-900"><%= has_buyers ? "Close this season" : "Delete this season" %></h2>
+        <p class="mt-1 text-xs text-gray-600"><%= has_buyers ? "It stops selling. Every subscriber keeps their tickets." : "Nobody has subscribed, so it is deleted for good." %></p>
+        <div class="mt-3">
+          <%= render "shared/button", text: (has_buyers ? "Close the season" : "Delete the season"), variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%= render "manage/ticket_seasons/window", id: "season-add-series", title: "Add a series" do %>
+  <%= form_with url: manage_ticket_season_series_index_path(@pass), method: :post, data: { turbo_action: "replace" } do %>
+    <div class="px-6 py-5 space-y-2">
+      <label class="block text-sm font-medium text-gray-700" for="season-series-name">The series' name</label>
+      <%= text_field_tag :name, nil, id: "season-series-name", required: true, maxlength: 40, placeholder: "Saturday night", class: input %>
+      <p class="text-xs text-gray-600">A series is one date of each production, such as every opening Friday. Its subscribers keep the same seats at each.</p>
+    </div>
+    <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+      <%= render "shared/button", text: "Add the series", variant: "primary", type: :submit %>
+    </div>
+  <% end %>
+<% end %>
+
+<%= render "manage/ticket_seasons/window", id: "season-add-production", title: "Add a production" do %>
+  <% choices = season.productions_to_add %>
+  <%= form_with url: manage_ticket_season_productions_path(@pass), method: :post, data: { turbo_action: "replace" } do %>
+    <div class="px-6 py-5 space-y-2">
+      <% if choices.empty? %>
+        <p class="text-sm text-gray-600">Every production that sells tickets is already in this season.</p>
+      <% else %>
+        <label class="block text-sm font-medium text-gray-700" for="season-production">The production</label>
+        <%= select_tag :production_id, options_for_select(choices.map { |production| [ production.name, production.id ] }), id: "season-production", class: input %>
+        <p class="text-xs text-gray-600">Then choose its date in each series.</p>
+      <% end %>
+    </div>
+    <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+      <% if choices.any? %><%= render "shared/button", text: "Add the production", variant: "primary", type: :submit %><% end %>
+    </div>
+  <% end %>
+<% end %>
+
+<% season.series.each do |series| %>
+  <% people, = season.by_series[series.id] || [ 0 ] %>
+  <%= render "manage/ticket_seasons/window", id: "season-series-#{series.id}", title: series.name do %>
+    <%= form_with url: manage_ticket_season_series_path(@pass, series), method: :patch, id: "season-series-form-#{series.id}", data: { turbo_action: "replace" } do %>
+      <div class="px-6 py-5 space-y-2">
+        <label class="block text-sm font-medium text-gray-700" for="season-series-name-<%= series.id %>">The series' name</label>
+        <%= text_field_tag :name, series.name, id: "season-series-name-#{series.id}", required: true, maxlength: 40, class: input %>
+        <p class="text-xs text-gray-600"><%= people.zero? ? "Nobody subscribes to this series yet, so it can be removed." : "#{pluralize(people, 'subscriber')} keep their seats in this series, so it can be renamed but not removed." %></p>
+      </div>
+    <% end %>
+    <div class="flex items-center justify-between gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <% if people.zero? %>
+        <%= button_to manage_ticket_season_series_path(@pass, series), method: :delete, form: { data: { turbo_action: "replace" } }, class: "contents" do %>
+          <%= render "shared/button", text: "Remove the series", variant: "secondary", type: :submit %>
+        <% end %>
+      <% else %>
+        <span></span>
+      <% end %>
+      <span class="flex gap-3">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Save", variant: "primary", type: :submit, form: "season-series-form-#{series.id}" %>
+      </span>
+    </div>
+  <% end %>
+<% end %>
+
+<% season.productions.each do |production| %>
+  <%= render "shared/confirm_modal", id: "season-production-#{production.id}", title: "Remove #{production.name} from the season?",
+        message: "Its dates come out of every series. It stays if subscribers already hold seats at it.",
+        confirm_text: "Remove", url: manage_ticket_season_production_path(@pass, production), method: :delete %>
+<% end %>
+<%= render "shared/confirm_modal", id: remove_id, title: (has_buyers ? "Close #{@pass.name}?" : "Delete #{@pass.name}?"),
+      message: (has_buyers ? "It stops selling. Every subscriber keeps their tickets." : "Nobody has subscribed, so it is deleted for good."),
+      confirm_text: (has_buyers ? "Close the season" : "Delete the season"), url: manage_ticket_pass_path(@pass), method: :delete %>

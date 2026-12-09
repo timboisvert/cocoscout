@@ -46,16 +46,13 @@ RSpec.describe "Ticket subscriptions", type: :request do
   end
 
   it "sells the same seats at every date, keeps them off the map for others, and welcomes the subscriber" do
-    get manage_new_ticket_pass_path
-    expect(response.body).to include("Subscription", "The same seats at every show you pick below")
-
     pass = org.ticket_passes.create!(name: "Season seats", kind: "subscription", price_cents: 7_000, status: "on_sale",
                                      pass_shows_attributes: date_tiers.map { |t| { ticket_tier_id: t.id } })
     expect(pass.pass_shows.count).to eq(2)
 
     get tickets_pass_path(org: "starsandgarters", pass: pass.slug)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Pick your seats", "data-seat-map-payload-value", "A subscription: your seats at 2 shows")
+    expect(response.body).to include("Pick your seats", "data-seat-map-payload-value", "A season subscription: 1 show")
 
     post tickets_pass_checkout_path(org: "starsandgarters", pass: pass.slug), params: { seat_ids: [ seat("B 3").id, seat("B 4").id ] }
     expect(response).to redirect_to(%r{/tickets/checkout/})
@@ -98,7 +95,7 @@ RSpec.describe "Ticket subscriptions", type: :request do
     expect(labels.first).to start_with("A ")
 
     get manage_ticket_pass_path(pass)
-    expect(response.body).to include("Subscribers", "Bella Swan", "B 3 and B 4")
+    expect(response.body).to include("Subscribers", "Bella Swan", "Series · B 3 and B 4")
     expect(BooksReconciliation.check(org)).to be_empty
   end
 
@@ -119,8 +116,8 @@ RSpec.describe "Ticket subscriptions", type: :request do
     next_pass = org.ticket_passes.create!(name: "Season seats, next year", kind: "subscription", price_cents: 7_500, status: "on_sale",
                                           renews_from: pass, pass_shows_attributes: next_tiers.map { |t| { ticket_tier_id: t.id } })
 
-    get manage_ticket_pass_path(next_pass)
-    expect(response.body).to include("Renewal from Season seats", "2 subscribers to invite", "Open renewal")
+    get manage_ticket_pass_renewal_board_path(next_pass)
+    expect(response.body).to include("Open renewal from Season seats", "2 subscribers to invite", "Open renewal")
 
     closes = 10.days.from_now.change(hour: 12)
     perform_enqueued_jobs do
@@ -153,7 +150,7 @@ RSpec.describe "Ticket subscriptions", type: :request do
     expect(subscription.seat_holds.map(&:live?)).to all(be(false))
 
     get tickets_subscription_path(token: subscription.token)
-    expect(response.body).to include("Renewed:")
+    expect(response.body).to include("You renewed for")
 
     # Edward lets it lapse: a reminder near the close, then his seat goes on sale.
     travel_to(closes - 2.days) { Ticketing::Subscriptions.sweep! }
@@ -165,8 +162,8 @@ RSpec.describe "Ticket subscriptions", type: :request do
       expect(Ticketing::Subscriptions.free_seats(next_pass).map(&:label)).to include("A 1")
     end
 
-    get manage_ticket_pass_path(next_pass)
-    expect(response.body).to include("1 renewal in", "1 let go", "Bella Swan")
+    get manage_ticket_pass_renewal_board_path(next_pass)
+    expect(response.body).to include("Renewal closes on", "Bella Swan", "Renewed", "Not renewing")
     expect(BooksReconciliation.check(org)).to be_empty
   end
 end

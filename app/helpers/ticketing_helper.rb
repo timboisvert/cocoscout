@@ -198,6 +198,15 @@ module TicketingHelper
   end
 
   # " · Orchestra C 14, C 15" after a line of tickets with seats.
+  # Where a season and a multi-show pass sit under Ticketing. One place, so
+  # the page that will hold seasons, multi-show passes, memberships, and
+  # group sales together (Tim, 2026-12-09) changes it once.
+  def ticket_programs_breadcrumbs(pass = nil)
+    crumbs = [ [ "Ticketing", manage_ticketing_path ], [ "Seasons and multi-show passes", manage_ticket_passes_path ] ]
+    crumbs << [ pass.name, manage_ticket_pass_path(pass) ] if pass
+    crumbs
+  end
+
   # A party's table is named once, however many of them sit at it.
   def seat_words(tickets)
     labels = tickets.filter_map(&:seat_label).uniq

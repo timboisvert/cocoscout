@@ -2,7 +2,7 @@
     organization's words, the amounts, "Another amount", and "No donation
     today"; then, with an amount chosen, the two fee buttons, neither chosen
     for the person. Drawn again over JSON after every choice.
-    Locals: box (a DonationCheckout), change_path (for a donation by
+    Locals: box (a DonationCheckout), change_link (for a donation by
     itself: where "Change the amount" starts over). %>
 <%
   settings = box.settings
@@ -25,7 +25,7 @@
         <span>Thank you. <span class="font-semibold tabular-nums"><%= money.call(donation.total_cents) %></span> to <%= organization.name %>.</span>
       </p>
       <% if box.alone? %>
-        <%= render "shared/button", text: "Change the amount", variant: "secondary", size: "small", path: local_assigns[:change_path] %>
+        <%= render "shared/button", text: "Change the amount", variant: "secondary", size: "small", path: local_assigns[:change_link] %>
       <% else %>
         <%= render "shared/button", text: (box.must_choose? ? "Change the amount" : "Change or remove"), variant: "secondary", size: "small", type: :button,
               data: { action: "checkout#clearDonation" } %>

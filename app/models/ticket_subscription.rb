@@ -14,6 +14,12 @@ class TicketSubscription < ApplicationRecord
   belongs_to :follower, optional: true
   belongs_to :renewed_from, class_name: "TicketSubscription", optional: true
   belongs_to :renewal_pass, class_name: "TicketPass", optional: true
+  # The series they hold seats in, and the one their renewal is held in. A
+  # "They choose" subscriber has neither: their credits (the holding) pay
+  # for a date and seats picked for each production.
+  belongs_to :series, class_name: "TicketPassSeries", foreign_key: :ticket_pass_series_id, optional: true, inverse_of: :subscriptions
+  belongs_to :renewal_series, class_name: "TicketPassSeries", optional: true
+  belongs_to :ticket_pass_holding, optional: true
   has_many :seat_holds, class_name: "TicketSeatHold", dependent: :nullify
 
   validates :status, inclusion: { in: STATUSES }
@@ -33,7 +39,13 @@ class TicketSubscription < ApplicationRecord
   # The orders this subscription's purchase made, one per date.
   def orders = ticket_purchase ? ticket_purchase.ticket_orders.includes(ticket_listing: :show).to_a : []
 
+  # They pick a date and seats for each production.
+  def chooses_dates? = ticket_pass_holding_id.present?
+
+  # Waiting for the box office to answer a request for other seats.
+  def seat_request_open? = seat_requested_at.present? && seat_request_answered_at.nil?
+
   def renewable?(at = Time.current)
-    status == "renewal_open" && renewal_pass && renewal_pass.status == "on_sale" && (renewal_pass.renewal_closes_at.nil? || renewal_pass.renewal_closes_at > at)
+    status == "renewal_open" && renewal_pass && renewal_pass.status.in?(%w[draft on_sale]) && (renewal_pass.renewal_closes_at.nil? || renewal_pass.renewal_closes_at > at)
   end
 end

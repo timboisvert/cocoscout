@@ -1,7 +1,7 @@
 <% content_for :title, "New pass" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Passes", manage_ticket_passes_path ] ],
+    breadcrumbs: ticket_programs_breadcrumbs,
     text: "New pass",
     links: []
   } %>

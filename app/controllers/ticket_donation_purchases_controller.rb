@@ -29,7 +29,7 @@ class TicketDonationPurchasesController < ApplicationController
     box = DonationCheckout.for_purchase(@purchase)
     render json: { total_cents: @purchase.total_cents, card_cents: @purchase.card_cents,
                    summary_html: render_to_string(partial: "ticket_donation_purchases/summary", formats: [ :html ], locals: { purchase: @purchase }),
-                   donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: box, change_path: start_over_path }),
+                   donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: box, change_link: start_over_path }),
                    donation_waiting: box.waiting_words.to_s }
   rescue Ticketing::Donations::Error => e
     render json: { error: e.message }, status: :unprocessable_content

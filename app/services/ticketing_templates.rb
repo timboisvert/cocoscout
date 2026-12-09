@@ -205,8 +205,26 @@ class TicketingTemplates
       variables: v(:first_name, :organization_name, :pass_name, :seats, :show_count, :subscription_url) },
     { key: "ticket_subscription_renewal", name: "Subscription: renew your seats", channel: "email",
       subject: "Your seats are waiting: {{new_pass_name}}",
-      body: %(<p>Hi {{first_name}},</p><p>{{new_pass_name}} is here, and {{seats}} are held for you until {{closes_on}}. <a href="{{subscription_url}}">Renew your seats</a> and they're yours again at every show. After {{closes_on}} they go on general sale.</p><p>Want different seats? Reply to this email and we'll sort it before then.</p>),
+      body: %(<p>Hi {{first_name}},</p><p>{{new_pass_name}} is here, and {{seats}} are held for you until {{closes_on}}. <a href="{{subscription_url}}">Renew your seats</a> and they're yours again at every show. After {{closes_on}} they go on general sale.</p><p>Want different seats? Request them on the same page, and the box office will answer before then.</p>),
       variables: v(:first_name, :organization_name, :pass_name, :seats, :show_count, :subscription_url, :new_pass_name, :closes_on) },
+    # The season redrawn (Tim, 2026-12-09): subscribers who choose their
+    # dates, and a request for other seats answered by the box office.
+    { key: "ticket_subscription_welcome_choose", name: "Subscription: welcome, for a subscriber who chooses their dates", channel: "email",
+      subject: "You're subscribed: {{pass_name}}",
+      body: %(<p>Hi {{first_name}},</p><p>You're subscribed to {{pass_name}} at {{organization_name}}: {{seat_count}} in {{zone_name}} at each of {{show_count}} shows.</p><p><a href="{{subscription_url}}">Choose a date and your seats</a> for each show whenever you're ready. Each show's tickets are emailed to you as you choose it.</p>),
+      variables: v(:first_name, :organization_name, :pass_name, :seat_count, :zone_name, :show_count, :subscription_url) },
+    { key: "ticket_subscription_renewal_choose", name: "Subscription: renew, for a subscriber who chooses their dates", channel: "email",
+      subject: "Renew your subscription: {{new_pass_name}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{new_pass_name}} is here. <a href="{{subscription_url}}">Renew your subscription</a> by {{closes_on}} for {{seat_count}} in {{zone_name}}, and choose your dates and seats for each show as before.</p>),
+      variables: v(:first_name, :organization_name, :pass_name, :seat_count, :zone_name, :subscription_url, :new_pass_name, :closes_on) },
+    { key: "ticket_subscription_seats_changed", name: "Subscription: the box office changed the seats held for renewal", channel: "email",
+      subject: "Your seats for {{new_pass_name}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{organization_name}} now holds {{seats}} for you for {{new_pass_name}} ({{series_name}}), until {{closes_on}}. <a href="{{subscription_url}}">Renew your seats</a> and they're yours at every show.</p>),
+      variables: v(:first_name, :organization_name, :pass_name, :seats, :series_name, :subscription_url, :new_pass_name, :closes_on) },
+    { key: "ticket_subscription_seat_request", name: "Subscription: a subscriber requested other seats (to the organization's managers)", channel: "message",
+      subject: "{{subscriber_name}} requested other seats for {{new_pass_name}}",
+      body: %(<p>{{subscriber_name}} holds {{seats}} for {{new_pass_name}} and requested other seats:</p><p>"{{note}}"</p><p><a href="{{renewal_url}}">Open the renewal</a></p>),
+      variables: v(:subscriber_name, :seats, :new_pass_name, :note, :renewal_url) },
 
     # --- Donations (Tim, 2026-12-08). The tax sentence shows only when the
     # organization said it is a 501(c)(3) when the gift was given.

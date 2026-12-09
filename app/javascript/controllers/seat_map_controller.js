@@ -39,7 +39,7 @@ export default class extends Controller {
   static targets = ["svg", "inputs", "summary", "count", "total", "types", "accessible", "accessibleButton", "accessibleNote", "notice",
                     "form", "findCount", "found", "foundSeats", "foundWhere", "foundTotal", "findNote", "findOthers"]
   static values = { payload: Object, mode: { type: String, default: "manage" }, max: { type: Number, default: 0 }, name: { type: String, default: "seat_ids[]" },
-                    colors: { type: Boolean, default: false } }
+                    colors: { type: Boolean, default: false }, picked: { type: Array, default: [] } }
 
   connect() {
     this.picked = new Map()
@@ -58,7 +58,16 @@ export default class extends Controller {
     this.findSize = Math.min(2, this.findMost)
     this.findTierId = null
     this.findIndex = 0
+    // Seats that start picked (a subscriber's own held seats, when the box
+    // office finds them others).
+    const start = new Set(this.pickedValue.map(Number))
+    if (start.size) {
+      for (const section of this.payloadValue.sections || []) {
+        for (const seat of section.seats || []) if (start.has(seat.id) && seat.status === "free") this.picked.set(seat.id, { seat, section })
+      }
+    }
     this.draw()
+    if (start.size) this.sync?.()
     // On a phone, Best available comes first: its tab is the one showing.
     if (this.hasFoundTarget && window.matchMedia("(max-width: 639px)").matches) {
       setTimeout(() => this.element.querySelector("[data-best-available-tab]")?.click(), 0)

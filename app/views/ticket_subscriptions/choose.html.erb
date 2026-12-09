@@ -1,0 +1,40 @@
+<% content_for :title, "#{@listing.display_title} · #{@pass.name}" %>
+<%# A subscriber who chooses their dates takes one: its map shows the free
+    seats of their zone, and they pick as many as their subscription holds. %>
+<%
+  sub = @subscription
+  at = @listing.show.date_and_time
+  back = tickets_subscription_path(token: sub.token, **embed_params)
+%>
+<div class="mx-auto max-w-xl space-y-5">
+  <div class="text-center space-y-1.5">
+    <p class="text-sm font-medium text-pink-700"><%= @pass.name %></p>
+    <h1 class="text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @listing.production&.name || @listing.display_title %></h1>
+    <p class="text-base text-gray-800"><%= at.strftime("%A, %B %-d · %-l:%M %p") %><% if @listing.show.location %> · <%= @listing.show.location.name %><% end %></p>
+  </div>
+  <% if flash[:alert] %><div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center"><%= flash[:alert] %></div><% end %>
+
+  <% if @payload %>
+    <%= form_with url: tickets_subscription_choose_path(token: sub.token, listing_id: @listing.id, **embed_params), method: :post, class: "rounded-2xl border border-gray-200 bg-white overflow-hidden",
+          data: { turbo: false, controller: "seat-map", seat_map_mode_value: "buy", seat_map_max_value: sub.quantity, seat_map_payload_value: @payload.to_json } do %>
+      <div class="px-5 py-4">
+        <div class="font-semibold text-gray-900">Pick your <%= pluralize(sub.quantity, "seat") %></div>
+        <div class="text-sm text-gray-600">White seats are free in <%= sub.zone_name %>. This is your one date of <%= @listing.production&.name || "this show" %>, and it is already paid for.</div>
+      </div>
+      <div class="px-4 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 200px" role="img" aria-label="Seat map"></svg></div>
+      <div class="px-5 py-4 border-t border-gray-100 space-y-3">
+        <div data-seat-map-target="inputs"></div>
+        <p class="text-sm text-gray-700"><span class="font-semibold tabular-nums" data-seat-map-target="count">0</span> of <%= sub.quantity %> picked</p>
+        <%= render "shared/button", text: "Take these seats", variant: "primary", size: "jumbo", type: :submit %>
+        <p class="text-xs text-center text-gray-500">Leave the map empty and we will give you the best seats left together.</p>
+      </div>
+    <% end %>
+  <% else %>
+    <%= form_with url: tickets_subscription_choose_path(token: sub.token, listing_id: @listing.id, **embed_params), method: :post, data: { turbo: false },
+          class: "rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-3" do %>
+      <p class="text-sm text-gray-700">This is your one date of <%= @listing.production&.name || "this show" %>, for <%= pluralize(sub.quantity, "person") %>. It is already paid for.</p>
+      <%= render "shared/button", text: "Take this date", variant: "primary", size: "jumbo", type: :submit %>
+    <% end %>
+  <% end %>
+  <p class="text-center"><%= render "shared/button", text: "Choose another date", variant: "secondary", size: "small", path: back %></p>
+</div>
