@@ -1,0 +1,7 @@
+<% if @row_changed %>
+  <%= turbo_stream.replace "access-row-#{@feature.key}", partial: "manage/access_profiles/row",
+        locals: { owner: @owner, location: @location, room: @space, feature: @feature, profile: @profile, open: @open } %>
+<% end %>
+<%= turbo_stream.replace "access-count-#{@group[:key]}", partial: "manage/access_profiles/count", locals: { group: @group, profile: @profile } %>
+<%= turbo_stream.update "access-guide-guests", partial: "manage/access_profiles/guide_guests", locals: { profile: @profile, owner: @owner } %>
+<%= turbo_stream.update "access-guide-backstage", partial: "manage/access_profiles/guide_backstage", locals: { owner: @owner } %>

@@ -9,6 +9,19 @@ module Ticketing
   class Seating
     attr_reader :listing, :chart
 
+    # Seats picked on a date's map by the box office: the ids that are on
+    # this date's chart, and the same ids by the ticket type that owns each
+    # (nil for a seat nobody sells).
+    def self.picked_by_tier(listing, seat_ids)
+      ids = Array(seat_ids).map(&:to_i).reject(&:zero?).uniq
+      return [ [], {} ] if ids.empty?
+
+      tiers = listing.ticket_tiers.active.reject(&:bundle?)
+      seats = Seat.joins(:seat_section).where(seat_sections: { seat_chart_id: listing.effective_seat_chart&.id }, id: ids).index_by(&:id)
+      ids = ids.select { |id| seats.key?(id) }
+      [ ids, ids.group_by { |id| ZoneMap.owner(tiers, seats[id]) } ]
+    end
+
     def initialize(listing, at: Time.current, excluding: nil)
       @listing = listing
       @chart = listing.effective_seat_chart

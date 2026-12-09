@@ -60,7 +60,17 @@ class Ticket < ApplicationRecord
     return seat.full_label if seat
     return seat_section.name if seat_section
 
-    nil
+    access_place_label
+  end
+
+  # A place held for access on a date sold by count (accessibility plan
+  # §3): "Wheelchair space · front left, level with the stage".
+  ACCESS_PLACE_LABELS = { "wheelchair" => "Wheelchair space", "companion" => "Companion place" }.freeze
+
+  def access_place_label
+    words = ACCESS_PLACE_LABELS[access_place] or return nil
+    where = access_place == "wheelchair" ? ticket_listing.show.location_space&.wheelchair_spaces_note.presence : nil
+    [ words, where ].compact.join(" · ")
   end
 
   private

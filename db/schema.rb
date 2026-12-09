@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3190,6 +3190,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_220000) do
     t.integer "donation_amounts", array: true
     t.boolean "donation_cover_fees"
     t.string "donation_cover_rounding"
+    t.integer "access_wheelchair_places"
+    t.integer "access_companion_places"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
@@ -5033,6 +5035,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_220000) do
     t.boolean "donation_cover_fees"
     t.string "donation_cover_rounding"
     t.datetime "access_seats_let_go_at"
+    t.integer "access_wheelchair_places"
+    t.integer "access_companion_places"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -5802,6 +5806,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_220000) do
     t.bigint "ticket_pass_holding_id"
     t.bigint "seat_id"
     t.bigint "seat_section_id"
+    t.string "access_place"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true

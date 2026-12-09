@@ -51,6 +51,43 @@
     </div>
   <% end %>
 <% end %>
+<%# Places held for access on a date sold by count (accessibility plan §3):
+    an optional limit, so a switch that reveals the two numbers. %>
+<% if setup.persisted? %>
+  <%
+    rooms = production.shows.where("date_and_time > ?", Time.current).includes(:location_space).filter_map(&:location_space).uniq
+    room_spaces = rooms.filter_map { |room| room.wheelchair_spaces.to_i.positive? ? room.wheelchair_spaces : nil }.max
+    holding = setup.access_places?
+  %>
+  <%= form_with url: manage_update_production_ticketing_path(production, section: "seating"), method: :patch, data: { turbo_action: "replace" }, class: "mt-6" do %>
+    <%= hidden_field_tag :access_card, "1", id: nil %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="access-places">
+      <%= render "shared/section_heading", title: "Places held for wheelchair users",
+            intro: "On a date sold by count, these places stay out of general sale. A buyer requests them from \"Need a wheelchair space?\" on the date's page, at the same price, and they go on sale to everyone only when the rest of the date is sold. A date sold by seat keeps the wheelchair spaces on its chart instead." do %>
+        <label class="inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+          <%= hidden_field_tag "production_ticketing[hold_access_places]", "0", id: nil %>
+          <%= check_box_tag "production_ticketing[hold_access_places]", "1", holding, id: "production_ticketing_hold_access_places", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+          Hold places
+        </label>
+      <% end %>
+      <fieldset <%= "disabled" unless holding %> data-fieldset-toggle-target="fields" class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:max-w-xl disabled:opacity-50">
+        <div>
+          <label for="production_ticketing_access_wheelchair_places" class="block text-sm font-medium text-gray-700 mb-1.5">Wheelchair spaces on each date</label>
+          <%= number_field_tag "production_ticketing[access_wheelchair_places]", setup.access_wheelchair_places || room_spaces, min: 1, max: 200, id: "production_ticketing_access_wheelchair_places", class: input_class %>
+          <% if room_spaces %><p class="text-xs text-gray-600 mt-1">The room's accessibility page lists <%= pluralize(room_spaces, "wheelchair space") %>.</p><% end %>
+        </div>
+        <div>
+          <label for="production_ticketing_access_companion_places" class="block text-sm font-medium text-gray-700 mb-1.5">Companion places on each date</label>
+          <%= number_field_tag "production_ticketing[access_companion_places]", setup.access_companion_places || (setup.access_wheelchair_places || room_spaces), min: 0, max: 200, id: "production_ticketing_access_companion_places", class: input_class %>
+          <p class="text-xs text-gray-600 mt-1">A buyer can bring up to <%= TicketCheckout::MAX_COMPANIONS %> companions for each wheelchair space, while companion places are left.</p>
+        </div>
+      </fieldset>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+<% end %>
 <%# Seats held on every date: when every date sells on one chart. %>
 <% if painted.one? && setup.persisted? %>
   <div class="mt-6">

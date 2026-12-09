@@ -44,9 +44,38 @@ RSpec.describe "Accessibility", type: :request do
     expect(location.access_profile.guest_summary).to eq("Step-free entrance, accessible restroom")
     expect(location.access_profile.backstage_summary).to eq("Step-free entrance, step-free to the stage")
 
+    # One answer saved as it is tapped: the line, its box's count, and the guide beside it are redrawn.
+    get manage_location_access_path(location)
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("#access-count-getting_in").text).to eq("2 of 4 answered")
+    expect(page.at_css("#access-guide-guests").text.squish).to include("Getting to The Lodge", "Step-free route from the street", "Assistive listening (loop or headsets) · Headsets at the bar", "access@lodge.example")
+    expect(page.at_css("#access-guide-guests").text).not_to include("Lift to every public floor")
+    expect(page.at_css("#access-guide-backstage").text.squish).to include("Step-free route to the stage")
+    patch manage_location_access_path(location), params: { feature: "wide_doors", answer: "yes", note: "On Lake Street" }, as: :turbo_stream
+    expect(response.media_type).to eq("text/vnd.turbo-stream.html")
+    expect(response.body).to include("access-row-wide_doors", "3 of 4 answered", "Automatic or wide doors", "On Lake Street", "access-guide-guests")
+    expect(location.access_answers.find_by(feature_key: "wide_doors")).to have_attributes(answer: "yes", note: "On Lake Street")
+    patch manage_location_access_path(location), params: { feature: "wide_doors", mode: "clear" }, as: :turbo_stream
+    expect(location.access_answers.where(feature_key: "wide_doors")).to be_empty
+    expect(response.body).to include("2 of 4 answered")
+    patch manage_location_access_path(location), params: { facts: "1", location: { access_phone: "312-555-0142" } }
+    expect(response).to redirect_to(manage_location_access_path(location))
+    expect(location.reload.access_phone).to eq("312-555-0142")
+
+    # A room's line switched to "Different here" opens its choices and saves nothing until one is chosen;
+    # switched back, the room uses its location's answer again.
+    patch manage_location_space_access_path(location, room), params: { feature: "lift", mode: "open" }, as: :turbo_stream
+    expect(response.body).to include("answer-lift-yes")
+    expect(room.access_answers).to be_empty
+    patch manage_location_space_access_path(location, room), params: { feature: "lift", answer: "yes" }, as: :turbo_stream
+    expect(room.access_profile.answer("lift")).to eq("yes")
+    patch manage_location_space_access_path(location, room), params: { feature: "lift", mode: "clear" }, as: :turbo_stream
+    expect(response.body).to include("Same as The Lodge: No")
+    expect(room.reload.access_profile.answer("lift")).to eq("no")
+
     # The room inherits, then says what's different here.
     get manage_location_space_access_path(location, room)
-    expect(response.body).to include("Only in this room", "Location says yes", "Same as the location")
+    expect(response.body).to include("Only in this room", "Same as The Lodge: Yes", "Same as The Lodge: Ask us · Headsets at the bar", "Same as The Lodge, which has not answered", "Different here")
     patch manage_location_space_access_path(location, room), params: {
       answers: { accessible_restroom: "no" }, location_space: { wheelchair_spaces: 2, wheelchair_spaces_note: "Front left, level with the stage", stage_access: "ramp" }
     }
@@ -133,5 +162,69 @@ RSpec.describe "Accessibility", type: :request do
     expect(TicketOrderAccessRequest.exists?(request.id)).to be(true)
     travel_to(show.date_and_time + 31.days) { PurgeAccessRequestsJob.perform_now }
     expect(TicketOrderAccessRequest.exists?(request.id)).to be(false)
+  end
+
+  # Accessibility plan §3, the last piece: on a date sold by count, places for
+  # wheelchair users and their companions stay out of general sale until the
+  # rest of the date is sold, and are requested from the date's own page.
+  it "holds places for wheelchair users on a date sold by count, sells them from the date's page, and lets them go when the rest is sold" do
+    general.update!(quantity: 10)
+    room.update!(wheelchair_spaces: 2, wheelchair_spaces_note: "Front left, level with the stage")
+    listing
+    get manage_edit_production_ticketing_path(production, section: "seating")
+    expect(response.body).to include("Places held for wheelchair users", "The room's accessibility page lists 2 wheelchair spaces.")
+    patch manage_update_production_ticketing_path(production, section: "seating"),
+          params: { access_card: "1", production_ticketing: { hold_access_places: "1", access_wheelchair_places: "2", access_companion_places: "2" } }
+    expect(flash[:notice]).to eq("Each date sold by count holds 2 wheelchair spaces and 2 companion places.")
+    fresh = -> { TicketListing.find(listing.id) }
+    date_tier = listing.ticket_tiers.find_by!(source_tier_id: general.id)
+    expect(fresh.call).to have_attributes(access_wheelchair_places: 2, access_companion_places: 2)
+    expect(fresh.call.inventory.remaining).to eq(6)
+    expect(fresh.call.inventory.access_kept).to eq(4)
+
+    get tickets_event_path(org: "starsandgarters", event: listing.slug)
+    expect(response.body).to include("Need a wheelchair space?", "2 wheelchair spaces are held for this date: front left, level with the stage.", "We do not ask for proof.")
+
+    # Two wheelchair spaces when one is asked for with four companions: refused in plain words.
+    post tickets_start_checkout_path(org: "starsandgarters", event: listing.slug), params: { access: { wheelchair: 1, companion: 4 }, access_tier: date_tier.id }
+    expect(flash[:alert]).to eq("Up to 3 companions can sit with each wheelchair space.")
+    post tickets_start_checkout_path(org: "starsandgarters", event: listing.slug), params: { access: { wheelchair: 1, companion: 1 }, access_tier: date_tier.id }
+    order = TicketOrder.order(:id).last
+    expect(response).to redirect_to(tickets_checkout_path(token: order.token))
+    expect(order.tickets.order(:id).map(&:access_place)).to eq(%w[wheelchair companion])
+    expect(order.tickets.order(:id).first.seat_label).to eq("Wheelchair space · Front left, level with the stage")
+    order.update!(buyer_name: "Wren Wheeler", buyer_email: "wren@example.com")
+    TicketOrderSettlement.settle!(order, payment_intent_id: "pi_access")
+    # Their two places are taken; the other two are still kept, so six are on general sale.
+    expect(fresh.call.inventory).to have_attributes(remaining: 6, access_kept: 2)
+    expect(fresh.call.inventory.access_left("wheelchair")).to eq(1)
+    post tickets_start_checkout_path(org: "starsandgarters", event: listing.slug), params: { access: { wheelchair: 2 }, access_tier: date_tier.id }
+    expect(flash[:alert]).to eq("Only 1 wheelchair space is left for this date.")
+
+    get manage_ticket_listing_path(listing)
+    expect(Nokogiri::HTML(response.body).at_css("[data-access-held]").text.squish)
+      .to include("2 wheelchair spaces and 2 companion places are held on this date, and 2 are taken.", "The rest go on sale to everyone when every other ticket is sold.", "Let them go to everyone")
+
+    # General sale cannot reach into the kept places, and takes them once everything else is sold.
+    expect { TicketCheckout.start!(listing: fresh.call, quantities: { date_tier.id.to_s => "7" }) }.to raise_error(TicketCheckout::Error, /aren't enough seats/)
+    rest = TicketCheckout.start!(listing: fresh.call, quantities: { date_tier.id.to_s => "6" })
+    rest.update!(buyer_name: "Gene Ral", buyer_email: "gene@example.com")
+    TicketOrderSettlement.settle!(rest, payment_intent_id: "pi_rest")
+    expect(fresh.call.inventory).to have_attributes(remaining: 2, access_kept: 0)
+    expect(fresh.call.inventory.sold_out?).to be(false)
+
+    # A date listed later holds the same places; the box office can let a date's places go by hand.
+    later = create(:show, production: production, location: location, location_space: room, date_and_time: 25.days.from_now.change(hour: 19))
+    ProductionTicketingDates.sync!(setup.reload)
+    late = TicketListing.find_by!(show: later)
+    expect(late.inventory).to have_attributes(remaining: 6, access_kept: 4)
+    post manage_ticket_listing_seat_access_path(late)
+    expect(response).to redirect_to(manage_ticket_listing_path(late))
+    expect(TicketListing.find(late.id).inventory).to have_attributes(remaining: 10, access_kept: 0)
+
+    # Switched off, nothing is held anywhere.
+    patch manage_update_production_ticketing_path(production, section: "seating"), params: { access_card: "1", production_ticketing: { hold_access_places: "0" } }
+    expect(fresh.call).to have_attributes(access_wheelchair_places: nil, access_companion_places: nil)
+    expect(BooksReconciliation.check(org)).to eq([])
   end
 end

@@ -1,0 +1,7 @@
+<%# What performers and crew read on their date, audition, or sign-up. Locals: owner. %>
+<% words = render("shared/backstage_access", owner: owner) %>
+<% if words.strip.present? %>
+  <%= words %>
+<% else %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">Nothing is listed for performers and crew yet.</div>
+<% end %>

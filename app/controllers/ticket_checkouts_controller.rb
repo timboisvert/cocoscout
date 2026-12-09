@@ -43,10 +43,12 @@ class TicketCheckoutsController < ApplicationController
     seat_ids = Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq
     # Seats picked on the map, plus any standing room typed beside it.
     quantities = seat_ids.any? ? requested_quantities.merge(quantities_for_seats(listing, seat_ids)) { |_k, typed, picked| (typed.to_i + picked).to_s } : requested_quantities
+    # "Need a wheelchair space?": so many spaces and companions, all of one ticket type.
+    quantities = { params[:access_tier].to_s => access_places_param.values.sum.to_s } if access_places_param
     order = TicketCheckout.start!(listing: listing, quantities: quantities, code: params[:code],
                                   client_ip: request.remote_ip, referrer: request.referer, replacing: params[:hold],
                                   via: cookies[ShortLinksController::COOKIE], campaign: cookies[TicketsController::CAMPAIGN_COOKIE],
-                                  seats: seat_ids.presence, accessible: params[:accessible] == "1",
+                                  seats: seat_ids.presence, accessible: params[:accessible] == "1", access_places: access_places_param,
                                   membership: current_membership(listing.organization))
     redirect_to tickets_checkout_path(token: order.token, **embed_params)
   rescue TicketCheckout::Error => e
@@ -218,6 +220,15 @@ class TicketCheckoutsController < ApplicationController
       counts[tier.id.to_s] += 1
     end
     counts.transform_values(&:to_s)
+  end
+
+  # { "wheelchair" => 1, "companion" => 1 } from the access places window, or nil.
+  def access_places_param
+    raw = params[:access]
+    return nil unless raw.respond_to?(:each_pair)
+
+    wanted = Ticketing::Inventory::ACCESS_PLACES.to_h { |kind| [ kind, raw[kind].to_i ] }.select { |_, n| n.positive? }
+    wanted.presence
   end
 
   def requested_quantities

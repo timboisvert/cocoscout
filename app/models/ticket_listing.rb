@@ -73,6 +73,7 @@ class TicketListing < ApplicationRecord
   before_validation :take_production_and_organization_from_show, on: :create
   before_validation :default_slug, on: :create
   before_validation :default_off_sale_at, on: :create
+  before_create :take_access_places_from_production
   # A date with nothing sold can go with its show, taking its abandoned
   # checkouts and given-back comps along; once anyone has really bought, the
   # show has to be cancelled (and refunded) instead.
@@ -426,10 +427,25 @@ class TicketListing < ApplicationRecord
   # them go to everyone on this date (the date's seat map).
   def access_seats_kept? = access_seats_let_go_at.nil?
 
+  # "2 wheelchair spaces and 2 companion places", for the places a date
+  # sold by count holds for access; nil when it holds none.
+  def access_places_words(places = inventory.access_places)
+    return nil if places.empty?
+
+    places.map { |kind, n| "#{n} #{(kind == 'wheelchair' ? 'wheelchair space' : 'companion place').pluralize(n)}" }.to_sentence
+  end
+
   private
 
   def profile
     organization&.ticketing_profile
+  end
+
+  # The places a production holds for access on each date sold by count.
+  def take_access_places_from_production
+    setup = production_ticketing or return
+    self.access_wheelchair_places ||= setup.access_wheelchair_places
+    self.access_companion_places ||= setup.access_companion_places
   end
 
   def take_production_and_organization_from_show

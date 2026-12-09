@@ -358,6 +358,9 @@
         </div>
       </div>
     <% end %>
+    <% if !seated && !preview && !flat %>
+      <%= render "tickets/access_places", listing: listing, tiers: tiers, inventory: inventory, profile: profile, code: code %>
+    <% end %>
     <%# Applying or removing a code reloads the page, and the tickets already
         chosen come back with it (data-keep-cart, ticket-picker). %>
     <% if discount %>

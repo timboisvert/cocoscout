@@ -29,7 +29,7 @@ class TicketCheckout
   # membership: the verified buyer's membership (VerifiedBuyer), whose level
   # may price the tickets, open a members-first window, seat them from the
   # members' block or a section up.
-  def self.start!(listing:, quantities:, code: nil, channel: "online", client_ip: nil, referrer: nil, replacing: nil, at_door: false, via: nil, campaign: nil, seats: nil, accessible: false, membership: nil)
+  def self.start!(listing:, quantities:, code: nil, channel: "online", client_ip: nil, referrer: nil, replacing: nil, at_door: false, via: nil, campaign: nil, seats: nil, accessible: false, membership: nil, access_places: nil)
     picked_seat_ids = Array(seats).map(&:to_i).reject(&:zero?)
     at_door = false if at_door && listing.door_ahead?
     membership = nil unless membership&.usable? && membership.organization_id == listing.organization_id
@@ -44,6 +44,7 @@ class TicketCheckout
     code = code.to_s.strip.upcase.presence
     requests = requested_tiers(listing, quantities, code, at_door: at_door)
     seats = seat_requests(requests)
+    access = access_request!(listing, access_places, seats)
     max = listing.effective_max_per_order
     raise Error, "You can buy up to #{max} tickets at a time." if seats.values.sum > max
 
@@ -55,7 +56,7 @@ class TicketCheckout
     discount = nil if discount && !discount.minimum_met?(listing, requests)
 
     held = replacing.present? ? listing.ticket_orders.holding.find_by(token: replacing.to_s) : nil
-    return held if held && same_request?(held, requests, discount) && picked_seat_ids.empty?
+    return held if held && same_request?(held, requests, discount) && picked_seat_ids.empty? && access.nil?
 
     # The box office (a card sale from a date's seat map) may seat any party at any table.
     chosen = picked_seat_ids.any? && listing.seated? ? chosen_seats!(listing, requests, picked_seat_ids, accessible, box_office: channel.to_s.start_with?("door")) : nil
@@ -91,7 +92,7 @@ class TicketCheckout
       # lapsed hold), and anything else in its checkout goes with it; a
       # SoldOut below rolls this back too.
       held&.ticket_purchase ? held.ticket_purchase.expire! : held&.update!(status: "expired", expires_at: Time.current)
-      Ticketing::Inventory.reserve!(listing, seats, seats: (upgrade ? nil : chosen)) do
+      Ticketing::Inventory.reserve!(listing, seats, seats: (upgrade ? nil : chosen), access: access) do
         Ticketing::SeatPlan.with(chosen&.values&.flatten, accessible: accessible, upgrade: upgrade) do
         expires_at = TicketOrder::HOLD.from_now
         purchase = TicketPurchase.create!(organization: listing.organization, channel: channel, expires_at: expires_at)
@@ -108,6 +109,11 @@ class TicketCheckout
           shared = add_table_parties(order, tier, discount, member_pct: member_pct)
           [ count - shared, 0 ].max.times { add_purchase(order, tier, discount, member_pct: member_pct) }
         end
+        # Places held for access: the wheelchair spaces first, then the companions beside them.
+        if access
+          kinds = access.flat_map { |kind, n| [ kind ] * n }
+          order.tickets.order(:id).zip(kinds).each { |ticket, kind| ticket.update_columns(access_place: kind) if kind }
+        end
         # Products added on the old hold come along to the new one.
         set_items!(order, held_item_quantities(held), reprice: false) if held
         price!(order)
@@ -116,7 +122,35 @@ class TicketCheckout
     end
     order
   rescue Ticketing::Inventory::SoldOut
+    raise Error, "Sorry, those places were just taken. Ask us and we will help." if access
+
     raise Error, (chosen ? "Sorry, one of those seats was just taken. Pick again." : "Sorry, there aren't enough seats left for that. Try fewer tickets.")
+  end
+
+  # Places held for access on a date sold by count (accessibility plan §3),
+  # asked for from "Need a wheelchair space?": at least one wheelchair
+  # space, up to three companions for each, every ticket in the order one
+  # of them. No proof is asked for.
+  MAX_COMPANIONS = 3
+
+  def self.access_request!(listing, raw, seats)
+    wanted = Ticketing::Inventory::ACCESS_PLACES.to_h { |kind| [ kind, (raw || {})[kind].to_i.clamp(0, 20) ] }.select { |_, n| n.positive? }
+    return nil if wanted.empty?
+
+    inventory = listing.inventory
+    raise Error, "This date doesn't hold places that way. Choose your tickets, then tell us what you need at checkout." if inventory.access_places.empty?
+    raise Error, "Choose at least one wheelchair space." unless wanted["wheelchair"]
+    raise Error, "Up to #{MAX_COMPANIONS} companions can sit with each wheelchair space." if wanted["companion"].to_i > wanted["wheelchair"] * MAX_COMPANIONS
+    raise Error, "Choose one ticket type for the wheelchair spaces and companions." unless seats.size == 1 && seats.values.sum == wanted.values.sum
+
+    wanted.each do |kind, n|
+      left = inventory.access_left(kind)
+      next if n <= left
+
+      words = kind == "wheelchair" ? "wheelchair #{'space'.pluralize(left)}" : "companion #{'place'.pluralize(left)}"
+      raise Error, (left.zero? ? "Every #{kind == 'wheelchair' ? 'wheelchair space' : 'companion place'} for this date is taken. Ask us and we will help." : "Only #{left} #{words} #{left == 1 ? 'is' : 'are'} left for this date.")
+    end
+    wanted
   end
 
   # The picked seats, by the type that sells each (a seat nobody sells is
@@ -416,5 +450,5 @@ class TicketCheckout
     ticket.update_columns(tax_cents: tax.tax_cents)
   end
 
-  private_class_method :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
+  private_class_method :access_request!, :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
 end

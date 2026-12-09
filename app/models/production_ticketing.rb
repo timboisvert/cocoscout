@@ -96,6 +96,18 @@ class ProductionTicketing < ApplicationRecord
   before_validation { self.event_type_filter = Array(event_type_filter).compact_blank.map(&:to_s).uniq }
   # The production's short code is issued the first time it's set up to sell.
   after_create_commit { ShortLink.canonical_for!(production) }
+  # Places held for access on each date sold by count (accessibility plan
+  # §3): the dates carry the same two numbers, so the seat counter reads
+  # them without coming back here.
+  validates :access_wheelchair_places, :access_companion_places, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 200 }, allow_nil: true
+  after_save :copy_access_places_to_dates, if: -> { saved_change_to_access_wheelchair_places? || saved_change_to_access_companion_places? }
+
+  def access_places? = access_wheelchair_places.to_i.positive?
+
+  def copy_access_places_to_dates
+    TicketListing.where(production_id: production_id, organization_id: organization_id)
+                 .update_all(access_wheelchair_places: access_wheelchair_places, access_companion_places: access_companion_places, updated_at: Time.current)
+  end
 
   # The production's setup, made (switched off) the first time anyone asks.
   def self.for(production)

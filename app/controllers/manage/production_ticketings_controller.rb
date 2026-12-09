@@ -81,7 +81,7 @@ module Manage
       when "products" then update_products
       when "comps" then update_comps
       when "boxes" then update_boxes
-      when "seating" then update_seating
+      when "seating" then params[:access_card].present? ? update_access_places : update_seating
       when "pricing" then update_pricing
       else redirect_to section_path("codes")
       end
@@ -262,6 +262,21 @@ module Manage
     # The Seating tab: how every date sells seats (the override switch off,
     # each date follows its room), the chart, and each ticket type's zone on
     # it. Off, the box's fields are disabled and send nothing.
+    # Places held for access on each date sold by count: off, or the two numbers.
+    def update_access_places
+      raw = params.fetch(:production_ticketing, {}).permit(:hold_access_places, :access_wheelchair_places, :access_companion_places)
+      if raw[:hold_access_places] == "1"
+        spaces = raw[:access_wheelchair_places].to_i
+        return redirect_to(section_path("seating"), alert: "Enter how many wheelchair spaces to hold, at least 1.") unless spaces.positive?
+
+        @setup.update!(access_wheelchair_places: spaces, access_companion_places: raw[:access_companion_places].to_i.positive? ? raw[:access_companion_places].to_i : nil)
+        redirect_to section_path("seating"), notice: "Each date sold by count holds #{helpers.pluralize(spaces, 'wheelchair space')}#{" and #{helpers.pluralize(@setup.access_companion_places, 'companion place')}" if @setup.access_companion_places}."
+      else
+        @setup.update!(access_wheelchair_places: nil, access_companion_places: nil)
+        redirect_to section_path("seating"), notice: "No places are held for access on dates sold by count."
+      end
+    end
+
     def update_seating
       raw = params.fetch(:production_ticketing, {}).permit(:seating_mode, :seat_chart_id, :own_seating, :seating_choice)
       # One choice (Tim, 2026-12-08): general admission, or a chart, which
