@@ -58,9 +58,12 @@ POST /v1/shows/4812/move
 { "starts_at": "2026-12-13T19:00:00-06:00" }
 
 POST /v1/shows/4812/cancel
+{ "note_to_buyers": "The building lost power this afternoon." }
 CODE
 %>
-<p>A move keeps every ticket and emails the buyers the new time and place. A cancel stops sales, refunds every buyer who paid by card, and emails them. Both are the same change the pages in CocoScout make, and both are on record there.</p>
+<p>A move keeps every ticket and emails the buyers the new time and place, unless you send <code class="<%= mono %>">email_buyers: false</code>.</p>
+<p><strong>A cancel always refunds and always emails.</strong> It stops sales, refunds every buyer who paid by card, in full, and emails each of them that the date is canceled and what was refunded. There is no cancel through the API without the refunds or the emails, and a refund can't be taken back. A test key refunds and emails nobody and answers with how many orders and how much would be refunded, so try the cancel with a test key first.</p>
+<p><code class="<%= mono %>">note_to_buyers</code> adds a paragraph of your own to either email, such as the reason: plain text, up to 500 characters, placed after the line that says what changed. The rest of the email stays as your organization has it. Both changes are the same ones the pages in CocoScout make, and both are on record there.</p>
 <p>A date with cast, staff, a contract, people signed up, or a class's students is moved or canceled in CocoScout, where each of them is notified. The API answers <code class="<%= mono %>">change_in_cocoscout</code> for one of those.</p>
 <h2 class="<%= h2 %>"><span class="<%= dot %>">6</span>See how it sold</h2>
 <%= render "developers/code", lang: "http", code: <<~'CODE'

@@ -42,19 +42,30 @@ module Api
       { orders: card.size, cents: card.sum(&:cents) }
     end
 
+    # A tool's own words for the buyers' email: plain text, one paragraph.
+    def note(value)
+      text = ShowChangePlan::BuyerWords.clean_note(value)
+      limit = ShowChangePlan::BuyerWords::NOTE_LIMIT
+      raise error("bad_parameter", "note_to_buyers can be at most #{limit} characters.", status: :bad_request) if text.length > limit
+
+      text.presence
+    end
+
     # later: the refunds go to cards one at a time, so with any to make the
     # change runs in DateChangeApplyJob, as it does from the page.
-    def cancel!(show, by:, later:)
+    def cancel!(show, by:, later:, note: nil)
       refunds = refunding(show)
       change = draft(show, "cancel", by: by)
+      change.choices = { "buyers_body" => ShowChangePlan::BuyerWords.with_note(:cancel, note) } if note
       apply!(change, by: by, later: later).merge(refunding_orders: refunds[:orders], refunding_cents: refunds[:cents])
     end
 
-    def move!(show, by:, starts_at:, ends_at:, location:, room:, email_buyers:)
+    def move!(show, by:, starts_at:, ends_at:, location:, room:, email_buyers:, note: nil)
       change = draft(show, "move", by: by)
       change.move = { "date" => starts_at.to_date.iso8601, "starts" => starts_at.strftime("%H:%M"), "ends" => ends_at.strftime("%H:%M"),
                       "location_id" => location&.id, "location_space_id" => room&.id }
       change.choices = { "buyers_email" => email_buyers }
+      change.choices["buyers_body"] = ShowChangePlan::BuyerWords.with_note(:move, note) if note
       dest = ShowChangePlan::Moves.destinations(change).first
       if dest.ends_only?
         # Only how long it runs: nothing moves and nobody needs notifying.

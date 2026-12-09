@@ -241,6 +241,35 @@ RSpec.describe "Public API: ticketing with only the API", type: :request do
       expect(show.reload.duration_minutes).to eq(120)
     end
 
+    it "adds a tool's note to the buyers' email, after the line that says what changed" do
+      selling!
+      listing = show.reload.ticket_listing
+      general = listing.ticket_tiers.find_by(name: "General")
+      order = TicketCheckout.start!(listing: listing, quantities: { general.id => 1 })
+      order.update!(buyer_name: "Jordan Lee", buyer_email: "jordan@example.com")
+      TicketOrderSettlement.settle!(order)
+      ActionMailer::Base.deliveries.clear
+
+      api_post "/v1/shows/#{show.id}/move", token: token, body: { starts_at: (night + 2.days).iso8601, note_to_buyers: "x" * 501 }
+      expect(response).to have_http_status(:bad_request)
+      expect(json.dig("error", "type")).to eq("bad_parameter")
+      expect(show.reload.date_and_time).to be_within(1.second).of(night)
+
+      perform_enqueued_jobs do
+        api_post "/v1/shows/#{show.id}/move", token: token, body: { starts_at: (night + 2.days).iso8601, note_to_buyers: "The band's flight was {{first_name}} canceled.\n\nSorry!" }
+      end
+      expect(response).to have_http_status(:ok), response.body
+      mail = ActionMailer::Base.deliveries.find { |m| m.to == [ "jordan@example.com" ] }
+      text = Nokogiri::HTML(mail.html_part&.body&.to_s || mail.body.to_s).text.squish
+      expect(text).to match(/has a new date\.\s*The band's flight was first_name canceled\. Sorry!\s*Your tickets were for/)
+      expect(text).to include("Hi Jordan")
+
+      api_post "/v1/shows/#{show.id}/cancel", token: token, body: { note_to_buyers: "The building lost power." }
+      expect(response).to have_http_status(:accepted), response.body
+      body = org.date_changes.last.choice(:buyers_body)
+      expect(body).to include("is canceled.\n\nThe building lost power.\n\n{{what_happens}}")
+    end
+
     it "leaves a date with cast for CocoScout, where they're notified" do
       role = create(:role, production: production)
       person = create(:person)

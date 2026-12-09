@@ -106,9 +106,11 @@ module PublicApi
       # POST /v1/shows/:id/move { starts_at, duration_minutes, location_id, room_id, email_buyers }
       # The date moves in place, so its tickets go with it, and its buyers
       # are emailed the new time and place unless email_buyers is false.
+      # note_to_buyers adds a paragraph of the tool's own to that email.
       def move
         show = find_show
         Api::DateChanges.check!(show, "move")
+        note = Api::DateChanges.note(body[:note_to_buyers])
         starts_at = body.key?(:starts_at) ? time_in_body(:starts_at) : show.date_and_time
         raise Error.new("bad_parameter", "starts_at must be in the future.", status: :bad_request) if starts_at.nil? || starts_at <= Time.current
 
@@ -122,7 +124,7 @@ module PublicApi
         raise Error.new("bad_parameter", "duration_minutes must be more than 0.", status: :bad_request) unless minutes.positive?
 
         change = Api::DateChanges.move!(show, by: acting_user, starts_at: starts_at, ends_at: starts_at + minutes.minutes,
-                                              location: location, room: room, email_buyers: Api::Params.bool(body[:email_buyers], default: true))
+                                              location: location, room: room, email_buyers: Api::Params.bool(body[:email_buyers], default: true), note: note)
         render_one({ show: Api::Presenters.show(Show.find(show.id), write: true), change: change })
       end
 
@@ -131,16 +133,19 @@ module PublicApi
       # refunded in full and emailed, pass holders get their credits back,
       # and comps are canceled. With cards to refund, the refunds run after
       # the answer (202, and show.canceled when it's done), and a test key
-      # gets what would be refunded and nothing more.
+      # gets what would be refunded and nothing more. There is no cancel
+      # without the refunds or the emails; note_to_buyers adds a paragraph
+      # of the tool's own to each email.
       def cancel
         show = find_show
         Api::DateChanges.check!(show, "cancel")
+        note = Api::DateChanges.note(body[:note_to_buyers])
         refunding = Api::DateChanges.refunding(show)
         if Api::TestMode.on? && refunding[:orders].positive?
           return render_one({ test: true, show_id: show.id, canceled: false, would_refund_orders: refunding[:orders], would_refund_cents: refunding[:cents] })
         end
 
-        change = Api::DateChanges.cancel!(show, by: acting_user, later: refunding[:orders].positive?)
+        change = Api::DateChanges.cancel!(show, by: acting_user, later: refunding[:orders].positive?, note: note)
         render_one({ show: Api::Presenters.show(Show.find(show.id), write: true), change: change }, status: change[:status] == "working" ? :accepted : :ok)
       end
 
