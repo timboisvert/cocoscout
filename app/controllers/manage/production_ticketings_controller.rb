@@ -150,7 +150,49 @@ module Manage
       end
     end
 
+    # Held on every date (the Seating section): seats kept off sale on each
+    # coming date of this production until they are let go.
+    def create_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      chart = @setup.charts_in_play.first
+      return redirect_to(section_path("seating"), alert: "Seats are held on a chart. Choose how this production sells seats first.") unless chart && @setup.charts_in_play.one?
+
+      hold = @setup.standing_holds.new(seat_hold_params.merge(organization: Current.organization, seat_chart: chart, created_by: Current.user,
+                                                               seat_ids: Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq))
+      hold.name = hold.kind_label if hold.name.blank? && hold.kind.in?(ProductionSeatHold::KINDS)
+      if hold.save
+        Ticketing::StandingHolds.apply!(@setup)
+        redirect_to section_path("seating"), notice: "#{hold.name}: #{helpers.pluralize(hold.seat_ids.size, 'seat')} held on every date."
+      else
+        redirect_to section_path("seating"), alert: hold.errors.full_messages.to_sentence
+      end
+    end
+
+    def update_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      hold = @setup.standing_holds.find(params[:hold_id])
+      if hold.update(seat_hold_params)
+        Ticketing::StandingHolds.refresh!(hold)
+        redirect_to section_path("seating"), notice: "Saved. #{hold.name}: #{hold.release_words.downcase_first}."
+      else
+        redirect_to section_path("seating"), alert: hold.errors.full_messages.to_sentence
+      end
+    end
+
+    def destroy_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      hold = @setup.standing_holds.find(params[:hold_id])
+      name = hold.name
+      Ticketing::StandingHolds.let_go!(hold).each { |listing| WaitlistOfferJob.perform_later(listing.id) if listing.waitlist_entries.live.exists? }
+      redirect_to section_path("seating"), notice: "#{name} let go on every date."
+    end
+
     private
+
+    def seat_hold_params
+      raw = params.fetch(:seat_hold, {}).permit(:name, :kind, :release_hours_before)
+      { name: raw[:name].to_s, kind: raw[:kind].to_s.presence_in(ProductionSeatHold::KINDS) || "house", release_hours_before: raw[:release_hours_before].presence&.to_i }
+    end
 
     def code_attributes
       TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
@@ -211,6 +253,8 @@ module Manage
       end
       sync = ProductionTicketingSync.sync_all!(@setup)
       result = ProductionTicketingDates.sync!(@setup)
+      # A set saved with its rows painted on this room's chart paints them here.
+      set&.paint!(@setup.reload)
       flash[:alert] = "#{helpers.pluralize(sync.skipped.size, 'date')} kept more seats than you set, because they've already sold more." if sync.skipped.any?
       finish(result)
     end
@@ -247,6 +291,9 @@ module Manage
       if (map = Ticketing::ZoneMap.parse(params[:zone_map])) && (charts = @setup.reload.charts_in_play).any?
         Ticketing::ZoneMap.save!(@setup.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, charts, map)
       end
+      # Started from a set that was painted on this chart, and nothing painted
+      # here yet: the set's rows.
+      @setup.ticket_set&.paint!(@setup.reload)
       redirect_to section_path("seating"), notice: "Saved. #{@setup.seating_mode.present? ? "Every date sells #{RoomTicketingSetting::SEATING_MODE_LABELS[@setup.seating_mode].downcase}." : 'Each date sells the way its room says.'}"
     end
 

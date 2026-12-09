@@ -1785,6 +1785,9 @@ Rails.application.routes.draw do
     patch  "ticketing/productions/:production_id/settings/:section", to: "production_ticketings#update", as: "update_production_ticketing"
     # A contractor's box on a production's checkout: the seller's switch, with no amendment (ContractMailingLists).
     patch  "ticketing/productions/:production_id/boxes/:list_id", to: "production_ticketings#offer_box", as: "production_ticketing_box"
+    post   "ticketing/productions/:production_id/seat-holds", to: "production_ticketings#create_seat_hold", as: "production_ticketing_seat_holds"
+    patch  "ticketing/productions/:production_id/seat-holds/:hold_id", to: "production_ticketings#update_seat_hold", as: "production_ticketing_seat_hold"
+    delete "ticketing/productions/:production_id/seat-holds/:hold_id", to: "production_ticketings#destroy_seat_hold"
     post   "ticketing/productions/:production_id/codes", to: "production_ticketings#create_code", as: "production_ticketing_codes"
     get    "ticketing/productions/:production_id/codes/export", to: "production_ticketings#export_codes", as: "production_ticketing_codes_export"
     post   "ticketing/productions/:production_id/codes/import", to: "production_ticketings#import_codes", as: "production_ticketing_codes_import"

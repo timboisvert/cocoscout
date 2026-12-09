@@ -51,3 +51,9 @@
     </div>
   <% end %>
 <% end %>
+<%# Seats held on every date: when every date sells on one chart. %>
+<% if painted.one? && setup.persisted? %>
+  <div class="mt-6">
+    <%= render "manage/production_ticketings/sections/held_on_every_date", setup: setup, production: production, chart: painted.first %>
+  </div>
+<% end %>

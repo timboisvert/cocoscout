@@ -129,7 +129,7 @@ module Manage
     # The picked seats that are on this date's chart, and the same ids by the
     # ticket type that owns each (nil for a seat nobody sells).
     def picked_by_tier
-      ids = Array(params[:seat_ids]).map(&:to_i).uniq
+      ids = Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq
       tiers = @listing.ticket_tiers.active.reject(&:bundle?)
       seats = Seat.joins(:seat_section).where(seat_sections: { seat_chart_id: @listing.effective_seat_chart&.id }, id: ids).index_by(&:id)
       ids = ids.select { |id| seats.key?(id) }

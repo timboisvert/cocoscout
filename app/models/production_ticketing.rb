@@ -30,6 +30,8 @@ class ProductionTicketing < ApplicationRecord
   belongs_to :seat_chart, optional: true
   # The ticket set its ticket types started from (TicketSet): a memory, not a link.
   belongs_to :ticket_set, optional: true
+  # Seats held on every date (ProductionSeatHold, Ticketing::StandingHolds).
+  has_many :standing_holds, -> { order(:created_at, :id) }, class_name: "ProductionSeatHold", dependent: :destroy
   validates :seating_mode, inclusion: { in: RoomTicketingSetting::SEATING_MODES }, allow_nil: true
 
   # The ticket page's own words, when they differ from the production's.

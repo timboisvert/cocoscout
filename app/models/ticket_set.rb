@@ -5,10 +5,13 @@
 # when the set is for one. A production's Tickets tab and a contract's
 # Tickets step start from a set. The rows are copied, never linked: changing
 # or removing a set changes nothing that started from it. Nothing here needs
-# a seat chart.
+# a seat chart; a set saved from a production that sells seats also keeps
+# the rows each type covers on that chart (zone_map, by type name), and
+# paints the next production that starts from it in the same room.
 class TicketSet < ApplicationRecord
   belongs_to :organization
   belongs_to :location_space, optional: true
+  belongs_to :seat_chart, optional: true
   has_many :types, -> { order(:position, :id) }, class_name: "TicketSetType", dependent: :destroy, inverse_of: :ticket_set
   has_many :production_ticketings, dependent: :nullify
   accepts_nested_attributes_for :types, allow_destroy: true
@@ -81,7 +84,7 @@ class TicketSet < ApplicationRecord
   # A copy under another name, to change into the next set.
   def copy!(name)
     TicketSet.transaction do
-      set = organization.ticket_sets.create!(name: name, location_space: location_space)
+      set = organization.ticket_sets.create!(name: name, location_space: location_space, seat_chart: seat_chart, zone_map: zone_map)
       set.take_types!(types.map { |type| COPIED.index_with { |key| type.public_send(key) }.merge(position: type.position, bundle_of_name: type.bundle_of&.name) })
       set
     end
@@ -90,11 +93,49 @@ class TicketSet < ApplicationRecord
   # A production's ticket types, saved as a set.
   def self.from_setup!(setup, name:, room: nil)
     transaction do
-      set = setup.organization.ticket_sets.create!(name: name, location_space: room)
       tiers = setup.ticket_tiers.select { |tier| tier.archived_at.nil? }
+      chart, map = painted_by(setup, tiers)
+      set = setup.organization.ticket_sets.create!(name: name, location_space: room, seat_chart: chart, zone_map: map)
       set.take_types!(tiers.map { |tier| COPIED.index_with { |key| tier.public_send(key) }.merge(position: tier.position, bundle_of_name: tier.bundle_of&.name) })
       set
     end
+  end
+
+  # The rows a production's types cover on its chart, by type name (the
+  # painter's map, Ticketing::ZoneMap), when it sells on one chart.
+  def self.painted_by(setup, tiers)
+    charts = setup.charts_in_play
+    return [ nil, {} ] unless charts.one?
+
+    plain = tiers.reject(&:bundle?)
+    names = plain.to_h { |tier| [ tier.id, tier.name ] }
+    sections = charts.first.sections.map { |section| section.id.to_s }
+    map = Ticketing::ZoneMap.read(plain)
+    owners = map["owners"].filter_map { |id, parts| [ names[id.to_i], parts.slice(*sections) ] if parts.slice(*sections).any? }.to_h
+    return [ nil, {} ] if owners.empty?
+
+    good = map["good_in"].filter_map { |id, ids| [ names[id.to_i], ids.filter_map { |other| names[other] } ] if ids.any? }.to_h
+    [ charts.first, { "owners" => owners, "good_in" => good } ]
+  end
+
+  # The set keeps rows painted on a chart.
+  def painted? = seat_chart.present? && zone_map["owners"].present?
+
+  # A production that started from this set and sells on the set's chart is
+  # painted the way the set was, while none of its types has rows yet.
+  def paint!(setup)
+    return false unless painted? && setup.charts_in_play.include?(seat_chart)
+
+    tiers = setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.sort_by { |tier| [ tier.position, tier.id ] }
+    return false if tiers.empty? || tiers.any? { |tier| tier.zones.exists? || tier.good_in_tier_ids.any? }
+
+    by_name = tiers.index_by(&:name)
+    owners = zone_map["owners"].filter_map { |name, parts| [ by_name[name].id.to_s, parts ] if by_name[name] }.to_h
+    good = zone_map["good_in"].to_h.filter_map { |name, names| [ by_name[name].id.to_s, names.filter_map { |other| by_name[other]&.id } ] if by_name[name] }.to_h
+    return false if owners.empty?
+
+    Ticketing::ZoneMap.save!(tiers, [ seat_chart ], "owners" => owners, "good_in" => good)
+    true
   end
 
   # Rows (as #rows gives them) become this set's types: plain ones, then the bundles of them.

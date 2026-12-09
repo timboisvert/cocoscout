@@ -11,8 +11,9 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 // "seat-map:change" with the picked seats; a form can mirror them into
 // hidden inputs (inputsTarget) and a line of text (summaryTarget).
 //
-// data-seat-map-mode-value: "manage" (any seat but one not for sale),
-// "buy" (free seats only, and only in sections with a tier).
+// data-seat-map-mode-value: "manage" (any open seat: the seats to hold on
+// every date of a production), "buy" (free seats only, and only in
+// sections with a tier).
 // data-seat-map-max-value: how many seats may be picked (buy mode).
 // data-seat-map-colors-value: true and an open seat wears its ticket type's
 // color (its price), as the buyer's map does; a legend beside the map says
@@ -259,7 +260,7 @@ export default class extends Controller {
   pickable(seat, section) {
     if (seat.status === "killed") return false
     if (this.modeValue === "buy") return seat.status === "free" && !!this.tierId(seat, section) && !this.kept(seat, section)
-    return true
+    return seat.status === "free"
   }
 
   toggle(seat, section, circle) {

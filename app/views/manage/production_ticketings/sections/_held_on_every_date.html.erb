@@ -1,0 +1,120 @@
+<%#
+  Held on every date (Tim, 2026-12-08, the redrawn Seating section): seats
+  kept off sale on each coming date of this production until they are let
+  go: house seats, press seats, a block another site sells. Each is a
+  ProductionSeatHold; Ticketing::StandingHolds puts it on the dates. The
+  wheelchair spaces and companion seats are named here too, with their rule.
+
+  Sits outside the Seating form: each window here is its own form.
+  Locals: setup, production, chart (the one chart every date sells on).
+%>
+<%
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  holds = setup.standing_holds.to_a
+  held_ids = holds.flat_map(&:seat_ids).to_set
+  payload = Ticketing::ChartPayload.for(chart)
+  # Seats another hold here already has can't be held twice.
+  payload[:sections].each { |section| section[:seats].each { |seat| seat[:status] = "held" if held_ids.include?(seat[:id]) && seat[:status] == "free" } }
+  access = Seat.where(seat_section_id: chart.sections.map(&:id), kind: Seat::ACCESSIBLE_KINDS, killed: false).group(:kind).count
+  when_choices = [ [ "Only when you let them go on a date", "" ] ] + ProductionSeatHold::HOURS.map { |hours, words| [ words, hours ] }
+  kind_choices = ProductionSeatHold::KINDS.map { |kind| [ TicketSeatHold::KIND_LABELS.fetch(kind), kind ] }
+  shell = "hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+  close_x = capture do %>
+    <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  <% end
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="held">
+  <%= render "shared/section_heading", title: "Held on every date", intro: "Seats kept off sale on each date of #{production.name} until they are let go." do %>
+    <%= render "shared/button", text: "Hold seats", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "standing-hold-new" } %>
+  <% end %>
+  <% if holds.empty? && access.empty? %>
+    <p class="px-6 py-5 text-sm text-gray-600">No seats are held on every date. House seats, press seats, and a block another site sells can be held here once, for every date.</p>
+  <% else %>
+    <ul class="divide-y divide-gray-100">
+      <% holds.each do |hold| %>
+        <% change_id = "standing-hold-#{hold.id}" %>
+        <% go_id = "standing-hold-go-#{hold.id}" %>
+        <li class="flex items-center gap-3 px-6 py-4">
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-semibold text-gray-900"><%= hold.name %> · <span class="font-normal text-gray-700"><%= hold.seat_words %></span></span>
+            <span class="block text-sm text-gray-600"><%= hold.release_words %></span>
+          </span>
+          <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: change_id } %>
+        </li>
+      <% end %>
+      <% if access.any? %>
+        <li class="px-6 py-4">
+          <span class="block text-sm font-semibold text-gray-900">Wheelchair spaces and companion seats · <span class="font-normal text-gray-700"><%= access["wheelchair"].to_i %> and <%= access["companion"].to_i %></span></span>
+          <span class="block text-sm text-gray-600">Kept for people who need them, and let go to everyone when the rest of their zone sells out. A date's seat map can let them go sooner.</span>
+        </li>
+      <% end %>
+    </ul>
+    <% if holds.empty? %>
+      <p class="px-6 pb-5 text-sm text-gray-600">No other seats are held on every date.</p>
+    <% end %>
+  <% end %>
+</div>
+
+<%# Hold seats: pick them on the chart, name them, and choose when they are let go. %>
+<div id="standing-hold-new" class="<%= shell %>" data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-3xl sm:mx-4 overflow-hidden max-h-[92vh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white">Hold seats on every date</h3>
+      <%= close_x %>
+    </div>
+    <%= form_with url: manage_production_ticketing_seat_holds_path(production), method: :post, class: "flex flex-col min-h-0",
+          data: { turbo: false, controller: "seat-map", seat_map_mode_value: "manage", seat_map_payload_value: payload.to_json } do %>
+      <div class="px-6 py-5 space-y-4 overflow-y-auto">
+        <div>
+          <p class="text-sm text-gray-700">Tap the seats to hold on <%= chart.name %>. A seat that is already sold on a date is left alone on that date.</p>
+          <div class="mt-2 rounded-lg border border-gray-200 p-2 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 200px" role="img" aria-label="Seat chart"></svg></div>
+          <div data-seat-map-target="inputs"></div>
+          <p class="mt-2 text-sm text-gray-900"><span class="font-semibold"><span class="tabular-nums" data-seat-map-target="count">0</span> picked</span> <span class="text-gray-700" data-seat-map-target="summary"></span></p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label class="block text-sm font-medium text-gray-700">What they are held for<%= select_tag "seat_hold[kind]", options_for_select(kind_choices, "house"), id: "standing_hold_new_kind", class: input + " mt-1.5" %></label>
+          <label class="block text-sm font-medium text-gray-700">Name<%= text_field_tag "seat_hold[name]", nil, id: "standing_hold_new_name", placeholder: "House seats", class: input + " mt-1.5" %></label>
+        </div>
+        <label class="block text-sm font-medium text-gray-700">They are let go<%= select_tag "seat_hold[release_hours_before]", options_for_select(when_choices, 2), id: "standing_hold_new_when", class: input + " mt-1.5 sm:max-w-sm" %></label>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Hold these seats", variant: "primary", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<% holds.each do |hold| %>
+  <% change_id = "standing-hold-#{hold.id}" %>
+  <% go_id = "standing-hold-go-#{hold.id}" %>
+  <div id="<%= change_id %>" class="<%= shell %>" data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Change <%= hold.name %></h3>
+        <%= close_x %>
+      </div>
+      <%= form_with url: manage_production_ticketing_seat_hold_path(production, hold), method: :patch, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-4">
+          <p class="text-sm text-gray-700"><%= hold.seat_words %>. To hold different seats, let these go and hold the new ones.</p>
+          <label class="block text-sm font-medium text-gray-700">What they are held for<%= select_tag "seat_hold[kind]", options_for_select(kind_choices, hold.kind), id: "#{change_id}_kind", class: input + " mt-1.5" %></label>
+          <label class="block text-sm font-medium text-gray-700">Name<%= text_field_tag "seat_hold[name]", hold.name, id: "#{change_id}_name", class: input + " mt-1.5" %></label>
+          <label class="block text-sm font-medium text-gray-700">They are let go<%= select_tag "seat_hold[release_hours_before]", options_for_select(when_choices, hold.release_hours_before), id: "#{change_id}_when", class: input + " mt-1.5" %></label>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+          <%= render "shared/button", text: "Let go on every date", variant: "secondary", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: go_id, modal_close_id: change_id } %>
+          <div class="flex gap-3">
+            <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+            <%= render "shared/button", text: "Save", variant: "primary", type: :submit %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+  <%= render "shared/confirm_modal", id: go_id, title: "Let go of #{hold.name} on every date?",
+        message: "#{pluralize(hold.seat_ids.size, 'seat')} #{hold.seat_ids.size == 1 ? 'goes' : 'go'} back on sale on every date still holding #{hold.seat_ids.size == 1 ? 'it' : 'them'}, and new dates no longer hold #{hold.seat_ids.size == 1 ? 'it' : 'them'}.",
+        confirm_text: "Let go", url: manage_production_ticketing_seat_hold_path(production, hold), method: :delete %>
+<% end %>

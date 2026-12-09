@@ -32,7 +32,7 @@
                   <p class="text-sm text-gray-500">No ticket types in this set yet.</p>
                 <% end %>
                 <div class="mt-auto pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
-                  <p class="text-xs text-gray-500"><%= ticket_set_seats_words(set) %><% if set.full_house_cents %> · full house <%= number_to_currency(set.full_house_cents / 100.0) %><% end %><% if uses.positive? %><span class="block" data-ticket-set-uses>Used for <%= pluralize(uses, "production") %></span><% end %></p>
+                  <p class="text-xs text-gray-500"><%= ticket_set_seats_words(set) %><% if set.full_house_cents %> · full house <%= number_to_currency(set.full_house_cents / 100.0) %><% end %><% if uses.positive? %><span class="block" data-ticket-set-uses>Used for <%= pluralize(uses, "production") %></span><% end %><% if set.painted? %><span class="block" data-ticket-set-painted>Its rows are painted on <%= set.seat_chart.name %></span><% end %></p>
                   <div class="flex items-center gap-2">
                     <%= render "shared/button", text: "Change", variant: "secondary", size: "xs", path: manage_ticket_set_path(set) %>
                     <%= form_with url: manage_copy_ticket_set_path(set), method: :post, class: "inline" do %>

@@ -52,6 +52,13 @@ class ProductionTicketingDates
         removed << listing
       end
     end
+    # A date just added gets the seats held on every date, and the first
+    # dates of a production that started from a painted ticket set bring the
+    # chart its rows are painted on.
+    if added.any?
+      production_ticketing.ticket_set&.paint!(production_ticketing)
+      Ticketing::StandingHolds.apply!(production_ticketing)
+    end
     Result.new(added: added, removed: removed, kept: kept)
   end
 

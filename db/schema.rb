@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3083,6 +3083,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_220000) do
     t.index ["user_id"], name: "index_production_permissions_on_user_id"
   end
 
+  create_table "production_seat_holds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_ticketing_id", null: false
+    t.bigint "seat_chart_id", null: false
+    t.string "name", null: false
+    t.string "kind", default: "house", null: false
+    t.bigint "seat_ids", default: [], null: false, array: true
+    t.integer "release_hours_before"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_production_seat_holds_on_organization_id"
+    t.index ["production_ticketing_id"], name: "index_production_seat_holds_on_production_ticketing_id"
+    t.index ["seat_chart_id"], name: "index_production_seat_holds_on_seat_chart_id"
+  end
+
   create_table "production_service_needs", force: :cascade do |t|
     t.bigint "production_id", null: false
     t.bigint "house_service_id", null: false
@@ -5542,9 +5558,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_220000) do
     t.string "name", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "seat_chart_id"
+    t.jsonb "zone_map", default: {}, null: false
     t.index "organization_id, lower((name)::text)", name: "index_ticket_sets_one_name_per_organization", unique: true
     t.index ["location_space_id"], name: "index_ticket_sets_on_location_space_id"
     t.index ["organization_id"], name: "index_ticket_sets_on_organization_id"
+    t.index ["seat_chart_id"], name: "index_ticket_sets_on_seat_chart_id"
   end
 
   create_table "ticket_sources", force: :cascade do |t|
@@ -6385,6 +6404,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_220000) do
   add_foreign_key "production_notification_settings", "users"
   add_foreign_key "production_permissions", "productions"
   add_foreign_key "production_permissions", "users"
+  add_foreign_key "production_seat_holds", "organizations"
+  add_foreign_key "production_seat_holds", "production_ticketings", on_delete: :cascade
+  add_foreign_key "production_seat_holds", "seat_charts", on_delete: :cascade
   add_foreign_key "production_service_needs", "house_services"
   add_foreign_key "production_service_needs", "productions"
   add_foreign_key "production_ticketing_products", "production_ticketings"
@@ -6671,6 +6693,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_220000) do
   add_foreign_key "ticket_set_types", "ticket_sets", on_delete: :cascade
   add_foreign_key "ticket_sets", "location_spaces", on_delete: :nullify
   add_foreign_key "ticket_sets", "organizations"
+  add_foreign_key "ticket_sets", "seat_charts", on_delete: :nullify
   add_foreign_key "ticket_sources", "organizations"
   add_foreign_key "ticket_subscriptions", "followers"
   add_foreign_key "ticket_subscriptions", "organizations"
