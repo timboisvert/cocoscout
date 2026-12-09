@@ -146,6 +146,23 @@
               </div>
             </div>
 
+            <%# How these tables sell (Ticketing::Tables): chosen here once, for every production in the room. %>
+            <div data-seat-chart-editor-target="only" data-kinds="tables">
+              <label class="<%= label %>" for="section-table-sale">How these tables sell</label>
+              <%= select_tag "section_table_sale", options_for_select(SeatSection::TABLE_SALES.map { |way| [ SeatSection::TABLE_SALE_LABELS.fetch(way), way ] }), id: "section-table-sale", class: input, data: field.("table_sale") %>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="party">A party takes the table and pays for the people who come. The empty seats at its table close for that date.</p>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="table">One price for the table, whatever the party's size up to its seats. The ticket type's price is the price per table, and each person still gets a ticket.</p>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="seats">Any seat at any table. Right for shared tables and long benches.</p>
+              <div class="mt-3" data-seat-chart-editor-target="sale" data-sales="party">
+                <label class="<%= label %>" for="section-party-minimum">Fewest people at a table</label>
+                <%= number_field_tag "section_party_minimum", nil, id: "section-party-minimum", min: 1, max: 60, class: input, data: field.("party_minimum") %>
+                <label class="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                  <%= check_box_tag "section_reopen_empty_seats", "1", false, id: "section-reopen-empty-seats", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: field.("reopen_empty_seats") %>
+                  <span>Open the empty seats at a party's table again when every other table is taken.</span>
+                </label>
+              </div>
+            </div>
+
             <div data-seat-chart-editor-target="only" data-kinds="rows">
               <label class="<%= label %>" for="section-best-order">Best seats are</label>
               <%= select_tag "section_best_order", options_for_select([ [ "The middle of each row, front first", "center" ], [ "The front, left to right", "front" ] ]), id: "section-best-order", class: input, data: field.("best_order") %>

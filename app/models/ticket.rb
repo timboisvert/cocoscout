@@ -78,6 +78,12 @@ class Ticket < ApplicationRecord
       self.seat_section = chosen.seat_section
       return
     end
+    # The next person of a party joins its table.
+    if (beside = seating.tables.any? ? seating.tables.next_seat(ticket_tier, ticket_order_id) : nil)
+      self.seat = beside
+      self.seat_section = beside.seat_section
+      return
+    end
     if ticket_tier.seated_zone?
       pick = Ticketing::BestAvailable.pick(ticket_listing, ticket_tier, 1, seating: seating, accessible: Ticketing::SeatPlan.accessible?)
       # Nothing but accessible seats left: they sell to anyone rather than stay empty.

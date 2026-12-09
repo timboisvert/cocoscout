@@ -203,7 +203,7 @@ module Ticketing
         free = seating.free_seats(tier).size
         tier.seated_zone? ? free + standing.to_i : standing.to_i
       else
-        free = seating.seats.values.count { |s| !seating.taken?(s.id) }
+        free = seating.seats.values.count { |s| !seating.taken?(s.id) && !seating.closed?(s.id) }
         free + @listing.effective_seat_chart.sections.standing.sum { |a| [ a.standing_capacity - seating.standing_taken([ a.id ]), 0 ].max }
       end
     end

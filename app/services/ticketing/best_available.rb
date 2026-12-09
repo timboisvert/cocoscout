@@ -12,9 +12,12 @@ module Ticketing
   class BestAvailable
     Pick = Data.define(:seats, :together)
 
-    def self.pick(listing, tier, count, seating: nil, accessible: false)
+    # except: seat ids to leave alone (the tables that go to one party,
+    # when a party is being seated somewhere else).
+    def self.pick(listing, tier, count, seating: nil, accessible: false, except: nil)
       seating ||= Seating.new(listing)
       free = seating.free_seats(tier)
+      free = free.reject { |seat| except.include?(seat.id) } if except.present?
       unless accessible || !listing.access_seats_kept?
         plain = free.reject(&:accessible?)
         free = plain if plain.size >= count

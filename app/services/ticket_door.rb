@@ -155,9 +155,12 @@ class TicketDoor
                                   refund_policy: (RefundPolicy.for(@listing).to_snapshot if ahead))
       # A 4-pack sold at the door is four tickets, everyone checked in.
       checked_in = ahead ? { status: "valid" } : { status: "checked_in", checked_in_at: Time.current, checked_in_by: @user }
-      requests.each do |tier, count|
-        count.times do
-          tier.seat_prices.each do |cents|
+      with_parties_seated(requests) do
+        requests.each do |tier, count|
+          # A party at a whole-price table shares the table's one price.
+          shares = Ticketing::Tables.whole_table_shares(tier, tier.price_cents)
+          prices = shares + Array.new([ count - shares.size, 0 ].max) { tier.seat_prices }.flatten
+          prices.each do |cents|
             ticket = order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: @listing,
                                            **checked_in, price_cents: cents, discount_cents: kind == "comp" ? cents : 0)
             record_tax(order, ticket, mode: @listing.cash_tax_mode) if kind == "cash"
@@ -199,6 +202,20 @@ class TicketDoor
   end
 
   private
+
+  # Sold by ticket type and number (no seats picked on the map) where tables
+  # go to one party: the party is seated together at the best table with
+  # room, chosen before its tickets are made. The box office may seat any
+  # party at any table that holds it.
+  def with_parties_seated(requests, &block)
+    return yield if Ticketing::SeatPlan.current || !@listing.seated?
+
+    seating = Ticketing::Seating.new(@listing)
+    chosen = seating.tables.any? ? seating.tables.seats_for(requests, strict: false) : {}
+    return yield if chosen.empty?
+
+    Ticketing::SeatPlan.with(chosen.values.flatten, &block)
+  end
 
   def result(kind, ticket, message)
     Result.new(kind: kind, ticket: ticket, message: message)

@@ -75,6 +75,14 @@ class TicketCheckout
       end
     end
 
+    # Asked for by ticket type and number where tables go to one party: the
+    # best table that fits, chosen now so the party sits together and the
+    # table's fewest and most hold (Ticketing::Tables).
+    if chosen.nil? && listing.seated?
+      seating = Ticketing::Seating.new(listing)
+      chosen = seating.tables.seats_for(requests, accessible: accessible).presence if seating.tables.any?
+    end
+
     short_link = via.present? ? ShortLink.live.where(organization: listing.organization).with_code(via).first : nil
     order = nil
     ActiveRecord::Base.transaction do
@@ -93,7 +101,12 @@ class TicketCheckout
                                     expires_at: expires_at, ticket_discount_code: discount,
                                     client_ip: client_ip, referrer: referrer.to_s.first(500).presence,
                                     short_link: short_link, utm: utm_for(short_link, campaign), ticket_membership: membership)
-        requests.each { |tier, count| count.times { add_purchase(order, tier, discount, member_pct: membership&.discount_percent.to_i) } }
+        member_pct = membership&.discount_percent.to_i
+        requests.each do |tier, count|
+          # A party at a whole-price table shares the table's one price.
+          shared = add_table_parties(order, tier, discount, member_pct: member_pct)
+          [ count - shared, 0 ].max.times { add_purchase(order, tier, discount, member_pct: member_pct) }
+        end
         # Products added on the old hold come along to the new one.
         set_items!(order, held_item_quantities(held), reprice: false) if held
         price!(order)
@@ -125,6 +138,8 @@ class TicketCheckout
     requests.each do |tier, count|
       raise Error, "Pick #{count} #{'seat'.pluralize(count)} for #{tier.name}, or fewer tickets." if by_tier[tier].size > count * tier.admits.to_i.clamp(1, 20)
     end
+    # Tables that go to one party: a whole table nobody has, with enough people.
+    seating.tables.check!(seat_ids.uniq) if seating.tables.any?
     by_tier
   end
 
@@ -473,6 +488,21 @@ class TicketCheckout
     tier.seat_prices(price).zip(tier.seat_prices(off)).each { |seat_price, seat_off| add_ticket(order, tier, seat_price, seat_off) }
   end
 
+  # The tickets of a type that are waiting for seats at whole-price tables:
+  # each party's tickets share the table's one price (and one discount), as
+  # a bundle's do. Returns how many tickets it made.
+  def self.add_table_parties(order, tier, discount, member_pct: 0)
+    listing = order.ticket_listing
+    price = tier.current_price_cents(listing)
+    shares = Ticketing::Tables.whole_table_shares(tier, price)
+    return 0 if shares.empty?
+
+    off = discount&.applies_to?(listing, tier) ? discount.discount_cents_for(price) : 0
+    off = (price * member_pct / 100.0).round.clamp(0, price) if off.zero? && member_pct.to_i.positive?
+    shares.each { |share| add_ticket(order, tier, share, price.zero? ? 0 : (off * share / price.to_f).round) }
+    shares.size
+  end
+
   # One person's ticket: always of the type that holds the seat (a bundle's
   # tickets are its type's, remembering the bundle).
   def self.add_ticket(order, tier, price_cents, off, pass: nil, offer: nil)
@@ -491,5 +521,5 @@ class TicketCheckout
     ticket.update_columns(tax_cents: tax.tax_cents)
   end
 
-  private_class_method :requested_tiers, :add_purchase, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
+  private_class_method :requested_tiers, :add_purchase, :add_table_parties, :add_ticket, :same_request?, :held_item_quantities, :reserve_all!
 end

@@ -29,8 +29,14 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 // from the same picture, and picked. "Show me others" finds the next best,
 // "Take these" sends the form. A party is never seated so that one empty
 // seat is left beside it, while anything else is free.
+//
+// Tables that go to one party (a section's table_sale is "party" or
+// "table"): the number under "How many are you?" is the party, one tap
+// takes a table for it, and a table the party does not fit is grey with
+// the taken ones. A whole-price table costs its one price whatever the
+// party's size (the type's table_totals).
 export default class extends Controller {
-  static targets = ["svg", "inputs", "summary", "count", "total", "types", "accessible", "accessibleButton", "accessibleNote",
+  static targets = ["svg", "inputs", "summary", "count", "total", "types", "accessible", "accessibleButton", "accessibleNote", "notice",
                     "form", "findCount", "found", "foundSeats", "foundWhere", "foundTotal", "findNote", "findOthers"]
   static values = { payload: Object, mode: { type: String, default: "manage" }, max: { type: Number, default: 0 }, name: { type: String, default: "seat_ids[]" },
                     colors: { type: Boolean, default: false } }
@@ -86,9 +92,78 @@ export default class extends Controller {
 
   findHowMany(size) {
     this.findSize = Math.max(1, Math.min(this.findMost, size))
-    if (this.hasFindCountTarget) this.findCountTarget.textContent = this.findSize
+    for (const count of this.findCountTargets) count.textContent = this.findSize
     this.findIndex = 0
-    if (this.findTierId) this.find()
+    if (this.findTierId) return this.find()
+    // The party changed: a table picked for the old number is let go, and
+    // the room shows the tables the new party fits.
+    if (!this.hasPartyTables) return
+    for (const [ id, { section } ] of [ ...this.picked ]) if (this.partyTable(section)) this.picked.delete(id)
+    this.draw()
+    this.sync()
+  }
+
+  // ---- Tables that go to one party ----
+
+  partyTable(section) { return section.kind === "tables" && (section.table_sale === "party" || section.table_sale === "table") }
+  get hasPartyTables() { return (this.payloadValue.sections || []).some((section) => this.partyTable(section)) }
+  tableSeats(seat, section) { return (section.seats || []).filter((other) => other.row === seat.row && other.status !== "killed") }
+  tableOpen(seats) { return seats.every((seat) => seat.status === "free") }
+  tableFewest(section, seats) { return section.table_sale === "party" ? Math.min(section.party_minimum || 1, seats.length) : 1 }
+  tableName(row) { return /^T\d+$/.test(row) ? `Table ${row.slice(1)}` : `Table ${row}` }
+  partyWords(section, seats) {
+    const fewest = this.tableFewest(section, seats)
+    return fewest === seats.length ? `a party of ${seats.length}` : `parties of ${fewest} to ${seats.length}`
+  }
+
+  // An open table this party fits (or any seat that is not at such a table).
+  fits(seat, section) {
+    if (!this.partyTable(section)) return true
+    const seats = this.tableSeats(seat, section)
+    if (!this.tableOpen(seats)) return true
+    return this.findSize >= this.tableFewest(section, seats) && this.findSize <= seats.length
+  }
+
+  // One tap takes a table for the party, and a tap on a taken table gives it back.
+  toggleTable(seat, section) {
+    const seats = this.tableSeats(seat, section)
+    const mine = seats.filter((other) => this.picked.has(other.id))
+    this.say("")
+    if (mine.length) {
+      mine.forEach((other) => this.picked.delete(other.id))
+    } else if (!this.fits(seat, section)) {
+      return this.say(`${this.tableName(seat.row)} is for ${this.partyWords(section, seats)}. Change how many you are, or pick another table.`)
+    } else if (this.maxValue > 0 && this.picked.size + this.findSize > this.maxValue) {
+      return this.say(`Up to ${this.maxValue} tickets at a time.`)
+    } else {
+      seats.slice(0, this.findSize).forEach((other) => this.picked.set(other.id, { seat: other, section }))
+    }
+    this.draw()
+    this.sync()
+  }
+
+  say(words) {
+    if (!this.hasNoticeTarget) return words ? this.flash(words) : null
+    this.noticeTarget.textContent = words
+    this.noticeTarget.hidden = !words
+  }
+
+  // What the picked seats cost: each seat its price, and a whole-price
+  // table its one price for the party sitting at it.
+  totalCents(list) {
+    let cents = 0
+    const parties = new Map()
+    for (const { seat, section } of list) {
+      if (section.table_sale === "table" && section.kind === "tables") {
+        const key = `${section.id}:${seat.row}`
+        if (!parties.has(key)) parties.set(key, { tier: this.tiers.get(this.tierId(seat, section)), people: 0 })
+        parties.get(key).people += 1
+      } else {
+        cents += this.priceCents(seat, section)
+      }
+    }
+    for (const { tier, people } of parties.values()) cents += tier?.table_totals?.[people] ?? tier?.price_cents ?? 0
+    return cents
   }
 
   // A price was chosen under "Where?".
@@ -131,7 +206,7 @@ export default class extends Controller {
     this.foundTarget.hidden = false
     this.foundSeatsTarget.textContent = `We found ${this.describe(choice.seats, { lower: true })}.`
     this.foundWhereTarget.textContent = this.where(choice, this.findIndex % choices.length === 0)
-    const cents = choice.seats.reduce((sum, { seat, section }) => sum + this.priceCents(seat, section), 0)
+    const cents = this.totalCents(choice.seats)
     this.foundTotalTarget.textContent = `${tier?.name || ""} · $${(cents / 100).toFixed(2)}`
     if (this.hasFindOthersTarget) this.findOthersTarget.hidden = choices.length < 2
   }
@@ -153,6 +228,16 @@ export default class extends Controller {
       }
       for (const row of rows.values()) {
         if (section.kind !== "tables") row.sort((a, b) => a.x - b.x)
+        // A table that goes to one party: the whole table, when nobody has
+        // it and the party fits; the smallest that fits is offered first.
+        const live = row.filter((seat) => seat.status !== "killed")
+        if (this.partyTable(section) && live.length && this.tableOpen(live)) {
+          if (size >= this.tableFewest(section, live) && size <= live.length && live.every((seat) => this.tierId(seat, section) === tierId)) {
+            blocks.push({ seats: live.slice(0, size).map((seat) => ({ seat, section })), together: true, lonely: false, section, place: "party",
+                          table: this.tableName(live[0].row), rank: (live.length - size) * 1e9 + Math.min(...live.map((seat) => seat.rank || 0)) })
+          }
+          continue
+        }
         row.forEach((seat) => { if (open(seat, section)) singles.push({ seat, section }) })
         for (let i = 0; i + size <= row.length; i++) {
           const block = row.slice(i, i + size)
@@ -186,6 +271,7 @@ export default class extends Controller {
     const one = choice.seats.length === 1
     const lead = one ? "" : "Together, "
     const cap = (words) => words.charAt(0).toUpperCase() + words.slice(1)
+    if (choice.place === "party") return `${choice.table} is yours for the night.${best ? " It is the best table open for your party at this price." : ""}`
     if (!choice.together) return `${best ? "These are the best seats left at this price" : "These seats are free at this price"}, and they are not all together.`
     const place = { table: one ? "at this table." : "at one table.", middle: "in the middle of the row.", end: "at the end of the row.", row: "in one row." }[choice.place]
     const first = one && choice.place === "row" ? "" : cap(`${lead}${place}`)
@@ -227,8 +313,12 @@ export default class extends Controller {
       case "mine": return "fill-green-500 stroke-green-600 text-white"
       // To a buyer a held seat is simply taken.
       case "held": return this.modeValue === "buy" ? "fill-gray-400 stroke-gray-500 text-white" : "fill-amber-200 stroke-amber-400 text-amber-900"
+      // An empty seat at a party's table is not for sale tonight.
+      case "closed": return "fill-gray-400 stroke-gray-500 text-white"
       default:
-        if (this.modeValue === "buy" && (!this.tierId(seat, section) || this.kept(seat, section))) return "fill-gray-200 stroke-gray-300 text-gray-400"
+        // The rest of a table the party took: theirs too, and nobody else's.
+        if (this.modeValue === "buy" && this.partyTable(section) && this.tableSeats(seat, section).some((other) => this.picked.has(other.id))) return "fill-pink-100 stroke-pink-300 text-pink-700"
+        if (this.modeValue === "buy" && (!this.tierId(seat, section) || this.kept(seat, section) || !this.fits(seat, section))) return "fill-gray-200 stroke-gray-300 text-gray-400"
         if (this.accessibleSeat(seat)) return "fill-sky-100 stroke-sky-400 text-sky-800"
         if (this.color(seat, section)) return "text-white"
         if (seat.kind === "restricted_view") return "fill-white stroke-gray-400 text-gray-500"
@@ -239,6 +329,8 @@ export default class extends Controller {
   // An open seat's color: its ticket type's, when seats wear their price.
   color(seat, section) {
     if (!this.colorsValue || seat.status !== "free" || this.accessibleSeat(seat)) return null
+    if (this.modeValue === "buy" && !this.fits(seat, section)) return null
+    if (this.modeValue === "buy" && this.partyTable(section) && this.tableSeats(seat, section).some((other) => this.picked.has(other.id))) return null
     return this.tiers.get(this.tierId(seat, section))?.color || null
   }
 
@@ -253,6 +345,11 @@ export default class extends Controller {
     if (seat.status === "sold") bits.push("sold")
     if (seat.status === "held") bits.push(`held: ${seat.hold?.name || ""}`)
     if (seat.status === "killed") bits.push("not for sale")
+    if (seat.status === "closed") bits.push("taken")
+    if (this.modeValue === "buy" && this.partyTable(section)) {
+      const seats = this.tableSeats(seat, section)
+      if (this.tableOpen(seats)) return `${this.tableName(seat.row)} · ${seats.length} seats · for ${this.partyWords(section, seats)}`
+    }
     if (seat.note) bits.push(seat.note)
     return bits.join(" · ")
   }
@@ -264,6 +361,8 @@ export default class extends Controller {
   }
 
   toggle(seat, section, circle) {
+    if (this.modeValue === "buy" && this.partyTable(section) && this.tableOpen(this.tableSeats(seat, section))) return this.toggleTable(seat, section)
+    this.say("")
     if (this.picked.has(seat.id)) {
       this.picked.delete(seat.id)
     } else {
@@ -294,7 +393,7 @@ export default class extends Controller {
     }
     if (this.hasCountTarget) this.countTarget.textContent = list.length
     if (this.hasTotalTarget) {
-      const cents = list.reduce((sum, { seat, section }) => sum + this.priceCents(seat, section), 0)
+      const cents = this.totalCents(list)
       this.totalTarget.textContent = list.length ? `$${(cents / 100).toFixed(2)}` : ""
     }
     this.dispatch("change", { detail: { seats: list.map(({ seat, section }) => ({ id: seat.id, label: seat.label, section_id: section.id, tier_id: this.tierId(seat, section) })) } })
@@ -311,6 +410,11 @@ export default class extends Controller {
     }
     const parts = [ ...groups.values() ].map(({ section, row, numbers }) => {
       numbers.sort((a, b) => Number(a) - Number(b))
+      // A party's table is named whole: "Table 8 for 3".
+      if (this.partyTable(section) && this.modeValue === "buy" && section.seats.filter((seat) => seat.row === row).every((seat) => seat.status === "free" || seat.status === "killed")) {
+        const table = `${this.tableName(row)} for ${numbers.length}`
+        return several ? `${section.name}, ${lower ? table.charAt(0).toLowerCase() + table.slice(1) : table}` : lower ? table.charAt(0).toLowerCase() + table.slice(1) : table
+      }
       const where = `${section.kind === "tables" ? "table" : "row"} ${row}, ${numbers.length === 1 ? "seat" : "seats"} ${sentence(numbers)}`
       return several ? `${section.name}, ${where}` : lower ? where : where.charAt(0).toUpperCase() + where.slice(1)
     })

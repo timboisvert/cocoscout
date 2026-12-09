@@ -29,7 +29,7 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 
 export default class extends Controller {
   static targets = [ "svg", "zoomWords", "zoomOut", "zoomIn", "name", "summary", "saved", "checks", "list", "listEmpty", "side",
-    "previewButton", "previewNote", "nothing", "sectionPanel", "sectionKind", "field", "only", "shape", "locked",
+    "previewButton", "previewNote", "nothing", "sectionPanel", "sectionKind", "field", "only", "sale", "shape", "locked",
     "labelPanel", "labelText", "seatBox", "seatWords", "kind", "killed", "note" ]
   static values = { payload: Object, url: String }
 
@@ -329,10 +329,13 @@ export default class extends Controller {
 
     this.sectionKindTarget.textContent = section.kind_label
     for (const field of this.fieldTargets) {
-      if (document.activeElement !== field || field === this.sentField) field.value = section[field.dataset.field] ?? ""
+      if (field.type === "checkbox") field.checked = String(section[field.dataset.field]) === "1"
+      else if (document.activeElement !== field || field === this.sentField) field.value = section[field.dataset.field] ?? ""
       if (field.dataset.numbering) field.disabled = !!section.locked
     }
     for (const box of this.onlyTargets) box.hidden = !box.dataset.kinds.split(" ").includes(section.kind)
+    // What goes with the way these tables sell.
+    for (const box of this.saleTargets) box.hidden = !box.dataset.sales.split(" ").includes(section.table_sale)
     for (const button of this.shapeTargets) button.setAttribute("aria-pressed", button.dataset.shape === section.table_shape)
     this.lockedTarget.hidden = !section.locked || section.kind === "standing"
   }
@@ -342,7 +345,8 @@ export default class extends Controller {
     const section = this.section
     if (!section) return
     this.sentField = event.target
-    this.send("PATCH", `/sections/${section.id}`, { seat_section: { [event.target.dataset.field]: event.target.value } })
+    const value = event.target.type === "checkbox" ? (event.target.checked ? "1" : "0") : event.target.value
+    this.send("PATCH", `/sections/${section.id}`, { seat_section: { [event.target.dataset.field]: value } })
   }
 
   setShape(event) {

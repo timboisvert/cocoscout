@@ -74,6 +74,8 @@ module Manage
                                     standing_capacity: kind == "standing" ? (p[:standing_capacity].presence || 30).to_i : 0,
                                     best_order: p[:best_order].presence || "center", table_shape: p[:table_shape].presence || "round",
                                     tables_per_row: (p[:tables_per_row].presence || 3).to_i,
+                                    # New tables go to one party, priced per seat, two people or more.
+                                    table_sale: kind == "tables" ? "party" : "seats", party_minimum: (2 if kind == "tables"),
                                     position: (@chart.sections.maximum(:position) || 0) + 1)
       return answer(alert: section.errors.full_messages.to_sentence) unless section.save
 
@@ -92,12 +94,18 @@ module Manage
     # y when the section is dropped somewhere new.
     def update_section
       section = @chart.sections.find(params[:section_id])
-      p = params.require(:seat_section).permit(:name, :standing_capacity, :best_order, :table_shape, :tables_per_row, :rows, :per_row, :first_row, :first_number, :x, :y)
+      p = params.require(:seat_section).permit(:name, :standing_capacity, :best_order, :table_shape, :tables_per_row, :rows, :per_row, :first_row, :first_number, :x, :y,
+                                               :table_sale, :party_minimum, :reopen_empty_seats)
       SeatSection.transaction do
         section.name = p[:name].to_s.squish if p.key?(:name)
         section.best_order = p[:best_order] if p.key?(:best_order)
         section.table_shape = p[:table_shape] if p.key?(:table_shape)
         section.tables_per_row = p[:tables_per_row].to_i if p.key?(:tables_per_row)
+        if section.tables?
+          section.table_sale = p[:table_sale] if p.key?(:table_sale)
+          section.party_minimum = p[:party_minimum].presence&.to_i&.clamp(1, [ section.per_row, 1 ].max) if p.key?(:party_minimum)
+          section.reopen_empty_seats = p[:reopen_empty_seats] == "1" if p.key?(:reopen_empty_seats)
+        end
         section.standing_capacity = p[:standing_capacity].to_i if section.standing? && p.key?(:standing_capacity)
         section.save!
         if section.seated?

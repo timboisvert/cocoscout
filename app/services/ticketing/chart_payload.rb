@@ -25,7 +25,8 @@ module Ticketing
     # What every map needs to draw a section, sales or not.
     def self.section_shape(section)
       { id: section.id, name: section.name, kind: section.kind, x: section.x, y: section.y, width: section.width, height: section.height,
-        standing_capacity: section.standing_capacity, tables: section.table_tops }
+        standing_capacity: section.standing_capacity, tables: section.table_tops,
+        table_sale: (section.table_sale if section.tables?), party_minimum: section.party_minimum, reopen_empty_seats: section.reopen_empty_seats }
     end
 
     def self.section_payload(section)
@@ -33,6 +34,7 @@ module Ticketing
       section_shape(section).merge(
         kind_label: section.kind_label, position: section.position, best_order: section.best_order,
         table_shape: section.table_shape, tables_per_row: section.tables_per_row,
+        table_sale: section.table_sale, party_minimum: section.party_minimum, reopen_empty_seats: (section.reopen_empty_seats ? "1" : "0"),
         rows: section.row_count, per_row: section.per_row, first_row: section.first_row, first_number: section.first_number,
         count: section.standing? ? section.standing_capacity : seats.count { |s| !s.killed },
         locked: section.on_tickets?,

@@ -70,6 +70,10 @@
         seat_extras = ticket_price_extras(listing, tax_added: tax_added)
         seat_price_note = seat_extras ? "incl. #{seat_extras}" : (taxed ? "incl. tax" : nil)
         seat_price_words = seat_extras ? "The price includes #{seat_extras.sub(' & ', ' and ')}." : (taxed ? "The price includes tax." : nil)
+        # Tables that go to one party (Ticketing::Tables): the page asks how
+        # many people first, and a price reads "per seat" or "per table".
+        party_tables = seat_payload[:sections].any? { |s| s[:table_sale].in?(%w[party table]) }
+        per_words = ->(t) { t[:per] ? " per #{t[:per]}" : "" }
         by_type_first = code.present? || member_pct.positive? || tiers.any? { |t| t.bundle? || legend.none? { |l| l[:id] == t.id } }
       %>
       <%# A plain tag, not a block helper: it closes after the list of
@@ -100,10 +104,25 @@
                 <p class="mx-5 mt-2 rounded-lg bg-sky-50 border border-sky-100 px-3 py-2 text-sm text-gray-700">The blue seats are wheelchair spaces and the companion seats beside them, at the same price as the seats around them. Picking one says that someone in your party needs it.</p>
               </div>
             <% end %>
+            <% if party_tables %>
+              <%# "How many are you?" comes first: the tables the party fits stay lit, and one tap takes a table. %>
+              <div class="px-5 pt-4 flex items-center justify-between gap-3">
+                <span class="text-sm font-semibold text-gray-900">How many are you?</span>
+                <div class="flex items-center gap-2">
+                  <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer person",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findFewer" } %>
+                  <span class="w-6 text-center text-lg font-semibold tabular-nums" data-seat-map-target="findCount" aria-live="polite"><%= [ 2, max_per_order ].min %></span>
+                  <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more person",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findMore" } %>
+                </div>
+              </div>
+              <p class="px-5 pt-1 text-xs text-gray-600">Tap a table to take it for your party. A table your party does not fit is grey.</p>
+              <p class="mx-5 mt-2 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-sm text-gray-800" data-seat-map-target="notice" role="status" hidden></p>
+            <% end %>
             <div class="px-4 pt-3 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 200px" role="img" aria-label="Seat map"></svg></div>
             <div class="px-5 py-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700" data-seat-legend>
               <% legend.each do |t| %>
-                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="background: <%= t[:color] %>"></span><span class="font-medium text-gray-900"><%= t[:name] %></span> <%= ticket_price(t[:price_cents]) %></span>
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="background: <%= t[:color] %>"></span><span class="font-medium text-gray-900"><%= t[:name] %></span> <%= ticket_price(t[:price_cents]) %><%= per_words.(t) %></span>
               <% end %>
               <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-gray-400"></span>Taken</span>
               <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-pink-600"></span>Yours</span>
@@ -145,7 +164,7 @@
           <% if seat_legend.any? %>
             <div class="px-5 py-4 space-y-4">
               <div class="flex items-center justify-between gap-3">
-                <span class="text-sm font-semibold text-gray-900">How many?</span>
+                <span class="text-sm font-semibold text-gray-900"><%= party_tables ? "How many are you?" : "How many?" %></span>
                 <div class="flex items-center gap-2">
                   <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer seat",
                         classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findFewer" } %>
@@ -162,7 +181,7 @@
                       <%= radio_button_tag "best_available_where", t[:id], false, id: "best_available_where_#{t[:id]}",
                             class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500", data: { action: "change->seat-map#findIn" } %>
                       <span class="inline-block w-3 h-3 rounded-full shrink-0" style="background: <%= t[:color] %>"></span>
-                      <span class="min-w-0 text-sm"><span class="font-medium text-gray-900"><%= t[:name] %></span> <span class="text-gray-700 tabular-nums"><%= ticket_price(t[:price_cents]) %></span></span>
+                      <span class="min-w-0 text-sm"><span class="font-medium text-gray-900"><%= t[:name] %></span> <span class="text-gray-700 tabular-nums"><%= ticket_price(t[:price_cents]) %><%= per_words.(t) %></span></span>
                     </label>
                   <% end %>
                 </div>

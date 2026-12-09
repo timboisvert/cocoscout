@@ -126,6 +126,16 @@ class TicketPricing
     quote(items: items, fee_mode: listing.effective_fee_mode).total_cents
   end
 
+  # What a party of `people` pays, all in, for a table that sells whole for
+  # one price (Ticketing::Tables): the table's price shared across their
+  # tickets, each ticket with its own fee and tax.
+  def self.all_in_table_cents(listing, tier, people)
+    items = TicketTier.split(current_price_cents(listing, tier), people).map do |cents|
+      { price_cents: cents, discount_cents: 0, tax_cents: TaxCalculator.for_ticket(listing, tier.base_tier, cents).added_cents }
+    end
+    quote(items: items, fee_mode: listing.effective_fee_mode).total_cents
+  end
+
   # The price a ticket type is shown at before anyone picks it: the all-in
   # price, or the ticket's own price when the box office shows prices before
   # taxes and fees (the page then names what's added: "+ taxes & fees").

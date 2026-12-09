@@ -16,6 +16,10 @@ class SeatSection < ApplicationRecord
   BEST_ORDERS = %w[center front].freeze
   TABLE_SHAPES = %w[round square long].freeze
   TABLE_SHAPE_LABELS = { "round" => "Round", "square" => "Square", "long" => "Long" }.freeze
+  # How a group of tables sells (Ticketing::Tables): seat by seat, to one
+  # party priced per seat, or the whole table for one price.
+  TABLE_SALES = %w[party table seats].freeze
+  TABLE_SALE_LABELS = { "party" => "To one party, priced per seat", "table" => "The whole table for one price", "seats" => "Seat by seat. Parties may share a table." }.freeze
   # The strip across a section's top that carries its name, the gutter down
   # its left for row letters, and the space between tables.
   HEAD = 30
@@ -33,6 +37,8 @@ class SeatSection < ApplicationRecord
   validates :kind, inclusion: { in: KINDS }
   validates :best_order, inclusion: { in: BEST_ORDERS }
   validates :table_shape, inclusion: { in: TABLE_SHAPES }
+  validates :table_sale, inclusion: { in: TABLE_SALES }
+  validates :party_minimum, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 60 }, allow_nil: true
   validates :tables_per_row, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 12 }
   validates :standing_capacity, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
@@ -42,6 +48,9 @@ class SeatSection < ApplicationRecord
   def standing? = kind == "standing"
   def seated? = !standing?
   def tables? = kind == "tables"
+  # Its tables each go to one party (per seat, or for one price).
+  def party_tables? = tables? && table_sale != "seats"
+  def table_sale_label = TABLE_SALE_LABELS.fetch(table_sale)
   def kind_label = KIND_LABELS.fetch(kind)
   def live_seats = seats.where(killed: false)
   def live_seat_count = standing? ? standing_capacity : live_seats.count

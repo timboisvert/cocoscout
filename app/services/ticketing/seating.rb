@@ -42,9 +42,15 @@ module Ticketing
 
     def taken?(seat_id) = tickets_by_seat.key?(seat_id) || holds_by_seat.key?(seat_id)
 
+    # The tables that go to one party (Ticketing::Tables).
+    def tables = @tables ||= Tables.new(self)
+
+    # An empty seat at a party's table: nobody's, and not for sale tonight.
+    def closed?(seat_id) = tables.closed_seat_ids.include?(seat_id)
+
     # The live seats a ticket type sells, free right now, best first.
     def free_seats(tier)
-      seats.values.select { |s| tier.sells_seat?(s) && !taken?(s.id) }.sort_by(&:best_rank)
+      seats.values.select { |s| tier.sells_seat?(s) && !taken?(s.id) && !closed?(s.id) }.sort_by(&:best_rank)
     end
 
     # Seats in the type's zone, free or not (its size is the zone's capacity).
@@ -89,7 +95,7 @@ module Ticketing
         width: @chart.width, height: @chart.height,
         labels: ChartPayload.labels(@chart),
         access_kept: listing.access_seats_kept?,
-        tiers: tiers.map { |t| { id: t.id, name: t.name, price_cents: prices[t.id], color: colors[t.id], lower_price: t.lower_price? } },
+        tiers: tiers.map { |t| { id: t.id, name: t.name, price_cents: prices[t.id], color: colors[t.id], lower_price: t.lower_price? }.merge(table_prices(t)) },
         sections: @chart.sections.map do |section|
           seats = section.standing? ? [] : section.seats.map { |seat| seat_payload(seat, own, ZoneMap.owner(owning, seat) || ZoneMap.owner(tiers, seat)) }
           tier = if section.standing?
@@ -107,6 +113,19 @@ module Ticketing
       }
     end
 
+    # A type that sells tables to one party says how its price reads ("per
+    # seat" or "per table"), and for whole-price tables what a party of each
+    # size pays all in (the table's one price, with each ticket's fee).
+    def table_prices(tier)
+      mine = tables.all.select { |table| table.seats.all? { |seat| tier.sells_seat?(seat) } }
+      return {} if mine.empty? || tier.lower_price?
+
+      whole = mine.select(&:whole?)
+      return { per: "seat" } if whole.empty?
+
+      { per: "table", table_totals: (1..whole.map(&:size).max).to_h { |people| [ people, TicketPricing.all_in_table_cents(listing, tier, people) ] } }
+    end
+
     def seat_payload(seat, own, tier = nil)
       ticket = tickets_by_seat[seat.id]
       hold = holds_by_seat[seat.id]
@@ -114,6 +133,7 @@ module Ticketing
       elsif ticket && own.include?(ticket.id) then "mine"
       elsif ticket then "sold"
       elsif hold then "held"
+      elsif closed?(seat.id) then "closed"
       else "free"
       end
       { id: seat.id, label: seat.label, row: seat.row_label, x: seat.x, y: seat.y, kind: seat.kind, status: status, note: seat.note, tier_id: tier&.id,
