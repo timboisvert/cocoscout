@@ -63,6 +63,7 @@ module Manage
     end
 
     def edit
+      @course_setup = CourseSetup.ensure!(@production)
       @sessions = @course_offering.sessions.includes(:location)
       @instructor_people = @course_offering.instructor_people.to_a
     end
@@ -73,6 +74,7 @@ module Manage
       if @course_offering.update(course_offering_params)
         redirect_to manage_edit_course_offering_path(@course_offering, tab: tab), notice: "Course offering updated."
       else
+        @course_setup = CourseSetup.ensure!(@production)
         @sessions = @course_offering.sessions.includes(:location)
         @instructor_people = @course_offering.instructor_people.to_a
         render :edit, status: :unprocessable_content
@@ -670,27 +672,44 @@ module Manage
     def course_offering_params
       permitted = params.require(:course_offering).permit(
         :title, :subtitle, :description,
-        :early_bird_deadline,
-        :currency, :capacity, :opens_at, :closes_at,
+        :currency, :opens_at, :closes_at,
         :instruction_text, :success_text,
         :instructor_bio, :instructor_preface,
         :delivery_mode, :delivery_delay_minutes, :delivery_scheduled_at,
         :listed_in_directory
       )
 
-      # Convert dollar amounts to cents
-      if params[:course_offering][:price_dollars].present?
-        permitted[:price_cents] = (params[:course_offering][:price_dollars].to_f * 100).round
-      end
+      permitted.merge(prices_and_spots_params)
+    end
 
-      if params[:course_offering][:early_bird_price_dollars].present?
-        permitted[:early_bird_price_cents] = (params[:course_offering][:early_bird_price_dollars].to_f * 100).round
-      elsif params[:course_offering].key?(:early_bird_price_dollars)
-        # Explicitly cleared — set to nil
-        permitted[:early_bird_price_cents] = nil
+    # The Prices and spots tab: this run's own price, spots, and fees, or
+    # its course's (CourseSetup). A switch that is off sends none of its
+    # fields, and the run takes the course's value.
+    def prices_and_spots_params
+      raw = params[:course_offering]
+      setup = CourseSetup.ensure!(@production)
+      attrs = {}
+      if raw.key?(:own_prices)
+        own = raw[:own_prices] == "1"
+        attrs[:own_prices] = own
+        dollars = raw[:price_dollars].to_s.strip
+        if own && dollars.present? && !dollars.to_f.negative?
+          attrs[:price_cents] = (dollars.to_f * 100).round
+        elsif !own && setup&.price_cents
+          attrs[:price_cents] = setup.price_cents
+        end
       end
-
-      permitted
+      if raw.key?(:own_capacity)
+        own = raw[:own_capacity] == "1"
+        attrs[:own_capacity] = own
+        attrs[:capacity] = if !own then setup&.capacity
+        elsif raw[:limit_spots] == "1" && raw[:capacity].to_i.positive? then raw[:capacity].to_i
+        end
+      end
+      if raw.key?(:own_fees)
+        attrs[:fee_mode] = raw[:own_fees] == "1" && CoursePricing::FEE_MODES.include?(raw[:fee_mode]) ? raw[:fee_mode] : nil
+      end
+      attrs
     end
 
     def assign_instructor_to_sessions(course_offering, person = nil)

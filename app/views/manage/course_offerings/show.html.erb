@@ -437,18 +437,16 @@
                 <dt class="text-sm text-gray-500">Price</dt>
                 <dd class="text-sm font-medium text-gray-900"><%= @course_offering.formatted_price %></dd>
               </div>
-              <% if @course_offering.early_bird_price_cents.present? %>
-                <div class="flex justify-between">
-                  <dt class="text-sm text-gray-500">Early Bird</dt>
-                  <dd class="text-sm font-medium text-green-700"><%= @course_offering.formatted_early_bird_price %></dd>
+              <% CoursePrices.schedule(@course_offering).each do |row| %>
+                <div class="flex justify-between gap-4">
+                  <dt class="text-sm text-gray-500"><%= row.period.label %> <span class="text-xs"><%= CoursePrices.days_words(row.period, CoursePrices.first_session(@course_offering)) %></span></dt>
+                  <dd class="text-sm font-medium text-gray-900"><%= number_to_currency(row.period.price_cents / 100.0) %></dd>
                 </div>
-                <% if @course_offering.early_bird_deadline.present? %>
-                  <div class="flex justify-between">
-                    <dt class="text-sm text-gray-500">Early Bird Until</dt>
-                    <dd class="text-sm text-gray-900"><%= @course_offering.early_bird_deadline.strftime("%b %-d, %Y") %></dd>
-                  </div>
-                <% end %>
               <% end %>
+              <div class="flex justify-between">
+                <dt class="text-sm text-gray-500">Prices and spots</dt>
+                <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production), class: "underline hover:text-gray-700") %></dd>
+              </div>
               <div class="flex justify-between">
                 <dt class="text-sm text-gray-500">Capacity</dt>
                 <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} spots" : "Unlimited" %></dd>

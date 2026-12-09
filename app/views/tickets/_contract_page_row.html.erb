@@ -18,9 +18,12 @@
     end
     spots = offering.spots_remaining
     few = open_now && spots && spots.between?(1, 3) ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
-    price = "#{offering.formatted_current_price} per person"
-    if offering.early_bird_active?
-      price += " until #{offering.early_bird_deadline.in_time_zone(row.at.time_zone).strftime('%A, %B %-d')}, then #{offering.formatted_price}"
+    # All in, as the course's own page shows it; a period's price says when it ends and what follows.
+    current = offering.current_price
+    price = "#{ticket_price(course_price_breakdown(offering, current.price_cents).total_cents)} per person"
+    if current.period?
+      later = CoursePrices.current(offering, on: current.last_day + 1)
+      price += " through #{current.last_day.strftime('%A, %B %-d')}, then #{ticket_price(course_price_breakdown(offering, later.price_cents).total_cents)}"
     end
   %>
   <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row data-course-run="<%= offering.id %>">

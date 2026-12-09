@@ -24,7 +24,7 @@
     links: []
   } %>
 
-  <% edit_sections = %w[Basics Instructor Sessions Pricing Details].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
+  <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and spots", "Details" ].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
     <%# The sections: a list down the left from md up, and on a phone a row
         that opens them in a sheet, as on every settings page. %>
     <div data-course-edit-sections>
@@ -731,134 +731,123 @@
     </div>
   </div>
 
-  <%# ==================== TAB 3: PRICING ==================== %>
+  <%# ==================== TAB 3: PRICES AND SPOTS ==================== %>
+  <%# This run uses its course's prices, spots, and fees unless it has its
+      own (CourseSetup; three levels, like ticketing: Courses settings, the
+      course, a run). %>
+  <%
+    run = @course_offering
+    course_setup = @course_setup
+    course_path = manage_course_setup_path(@production)
+    course_fee_mode = course_setup.fee_mode.presence || Current.organization.course_fee_mode
+    run_fee_mode = run.effective_fee_mode
+    pricing_input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+    fee_example = [ { price_cents: 20_000, discount_cents: 0, tax_cents: 0 } ]
+    fee_on_top = TicketPricing.quote(items: fee_example, fee_mode: "buyer")
+    fee_absorbed = TicketPricing.quote(items: fee_example, fee_mode: "org")
+    run_fee_choices = [
+      [ "buyer", "Students pay the fees", "A $200 course costs the student #{number_to_currency(fee_on_top.total_cents / 100.0)}, and you keep the full $200." ],
+      [ "org", "You absorb the fees", "A $200 course costs the student $200, and you keep #{number_to_currency(fee_absorbed.org_net_cents / 100.0)}." ]
+    ]
+    run_periods = run.own_prices? ? run.price_periods.to_a : CoursePricePeriod.of_course(@production.id).to_a
+  %>
   <div data-tabs-target="panel" class="hidden">
-    <%= form_with model: @course_offering, url: manage_course_offering_path(@course_offering), method: :patch, local: true, class: "space-y-6" do |form| %>
+    <%= form_with model: run, url: manage_course_offering_path(run), method: :patch, local: true, class: "space-y-6" do |form| %>
       <%= hidden_field_tag :tab, "3" %>
 
-      <%= tag.div data: course_fee_calculator_data(Current.organization, @course_offering.effective_fee_mode) do %>
-
-        <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-          <%= render "shared/section_heading", padding: "px-5 py-4", title: "Pricing" %>
-          <div class="p-5 space-y-5">
-            <div>
-              <label for="course_offering_price_dollars" class="block text-sm font-medium text-gray-900 mb-1.5">
-                Registration Price <span class="text-pink-500">*</span>
-              </label>
-              <div class="relative w-48">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500 pointer-events-none">$</span>
-                <%= number_field_tag "course_offering[price_dollars]",
-                    @course_offering.price_cents.present? ? format("%.2f", @course_offering.price_cents / 100.0) : nil,
-                    min: 0, step: 0.01,
-                    placeholder: "150.00",
+      <%# Prices %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="prices">
+        <%= render "manage/ticketing/own_switch", title: "Regular price", what: "prices", follows: @production.name, settings_path: course_path,
+              only: "this run", name: "course_offering[own_prices]", id: "run_own_prices", checked: run.own_prices?,
+              intro: "What one registration costs on every day that no period below covers." %>
+        <%= tag.fieldset class: "px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-6 disabled:opacity-60",
+              data: course_fee_calculator_data(Current.organization, run_fee_mode).merge(fieldset_toggle_target: "fields") do %>
+          <div>
+            <label for="course_offering_price_dollars" class="block text-sm font-medium text-gray-700 mb-1.5">Price</label>
+            <div class="relative w-48">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500 pointer-events-none">$</span>
+              <%= number_field_tag "course_offering[price_dollars]",
+                    run.price_cents.present? ? format("%.2f", run.price_cents / 100.0) : nil,
+                    min: 0, step: 0.01, required: true, placeholder: "299.00",
                     data: { fee_calculator_target: "priceInput", action: "input->fee-calculator#calculate" },
-                    class: "block w-full pl-7 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
-              </div>
-              <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
+                    class: "#{pricing_input} pl-7" %>
             </div>
+            <p class="text-xs text-gray-500 mt-1">Enter 0 for a course that costs nothing.</p>
+          </div>
+          <div>
+            <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization), settings_link: false %>
+          </div>
+        <% end %>
+      </div>
 
-            <div class="border-t border-gray-200 pt-5" >
-              <%
-                first_session = @sessions.first
-                first_session_iso = first_session&.date_and_time&.iso8601
-              %>
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-sm font-medium text-gray-900">Also offer early bird pricing</span>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" id="enable_early_bird"
-                         <%= 'checked' if @course_offering.early_bird_price_cents.present? %>
-                         class="sr-only peer"
-                         data-first-session="<%= first_session_iso %>"
-                         onchange="
-                           var fields = document.getElementById('early-bird-fields');
-                           var hint = document.getElementById('early-bird-auto-hint');
-                           fields.classList.toggle('hidden', !this.checked);
-                           if (!this.checked) {
-                             fields.querySelectorAll('input').forEach(function(i) { i.value = ''; });
-                             if (hint) hint.style.display = 'none';
-                           } else {
-                             var deadlineField = document.getElementById('course_offering_early_bird_deadline');
-                             if (deadlineField && !deadlineField.value && this.dataset.firstSession) {
-                               var now = new Date();
-                               var firstSession = new Date(this.dataset.firstSession);
-                               var midpoint = new Date(now.getTime() + (firstSession.getTime() - now.getTime()) / 2);
-                               midpoint.setHours(23, 59, 0, 0);
-                               var y = midpoint.getFullYear();
-                               var m = String(midpoint.getMonth() + 1).padStart(2, '0');
-                               var d = String(midpoint.getDate()).padStart(2, '0');
-                               deadlineField.value = y + '-' + m + '-' + d + 'T23:59';
-                               if (hint) hint.style.display = 'block';
-                             }
-                           }
-                         ">
-                  <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
-                </label>
-              </div>
-              <div id="early-bird-fields" class="<%= 'hidden' unless @course_offering.early_bird_price_cents.present? %>">
-                <div class="grid grid-cols-2 gap-4">
-                  <div>
-                    <label for="course_offering_early_bird_price_dollars" class="block text-sm font-medium text-gray-700 mb-1.5">
-                      Early Bird Price
-                    </label>
-                    <div class="relative">
-                      <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500 pointer-events-none">$</span>
-                      <%= number_field_tag "course_offering[early_bird_price_dollars]",
-                          @course_offering.early_bird_price_cents.present? ? format("%.2f", @course_offering.early_bird_price_cents / 100.0) : nil,
-                          min: 0, step: 0.01,
-                          placeholder: "120.00",
-                                                    class: "block w-full pl-7 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
-                    </div>
-                    <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
-                  </div>
-                  <div>
-                    <label for="course_offering_early_bird_deadline" class="block text-sm font-medium text-gray-700 mb-1.5">
-                      Early Bird Deadline
-                    </label>
-                    <%= form.datetime_local_field :early_bird_deadline,
-                        class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
-                    <p id="early-bird-auto-hint" class="text-xs text-gray-400 mt-1" style="display:none">
-                      We've selected a date halfway between now and the start of your course. Feel free to change it.
-                    </p>
-                  </div>
-                </div>
-              </div>
+      <%# Spots %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="spots">
+        <%= render "manage/ticketing/own_switch", title: "Spots", what: "spots", follows: @production.name, settings_path: course_path,
+              only: "this run", name: "course_offering[own_capacity]", id: "run_own_capacity", checked: run.own_capacity?,
+              intro: "How many students this run takes." %>
+        <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
+          <div class="space-y-4" data-controller="fieldset-toggle">
+            <div class="flex items-center gap-3">
+              <%= render "shared/toggle_switch", name: "course_offering[limit_spots]", checked: run.capacity.present?, hidden_false: true, id: "run_limit_spots",
+                    aria_label: "Limit the spots in this run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+              <label for="run_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the spots in this run</label>
             </div>
-
+            <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
+              <label for="course_offering_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Spots</label>
+              <%= number_field_tag "course_offering[capacity]", run.capacity, id: "course_offering_capacity", min: 1, step: 1, placeholder: "12", class: "#{pricing_input} w-32" %>
+            </fieldset>
           </div>
-        </div>
+        </fieldset>
+      </div>
 
-        <%# What one registration comes to %>
-        <div class="mt-6 bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-          <%= render "shared/section_heading", padding: "px-5 py-4", title: "What one registration comes to" %>
-          <div class="p-5">
-            <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization) %>
+      <%# Fees %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="fees">
+        <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: @production.name, settings_path: course_path,
+              only: "this run", name: "course_offering[own_fees]", id: "run_own_fees", checked: run.fee_mode.present?,
+              intro: "Who pays our 50¢ and card processing on each paid registration." %>
+        <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <% run_fee_choices.each do |value, title, explanation| %>
+              <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                <%= radio_button_tag "course_offering[fee_mode]", value, run_fee_mode == value, id: "run_fee_mode_#{value}",
+                      class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                <span>
+                  <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                  <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+                </span>
+              </label>
+            <% end %>
           </div>
-        </div>
-      <% end %>
+        </fieldset>
+      </div>
 
       <div class="flex items-center gap-3">
-        <%= render "shared/button", text: "Save Pricing", variant: "primary", size: "medium", type: :submit %>
+        <%= render "shared/button", text: "Save prices and spots", variant: "primary", size: "medium", type: :submit %>
       </div>
     <% end %>
+
+    <%# Prices by period: this run's own, or its course's to look at. %>
+    <div class="mt-6 bg-white border border-gray-200 rounded-xl overflow-hidden" data-run-card="periods">
+      <%= render "shared/section_heading", title: "Prices by period",
+            intro: run.own_prices? ? "A different price for a stretch of days, for this run only. Two periods never cover the same day, and a registration keeps the price of the day it was made." :
+                                     "A different price for a stretch of days. These are #{@production.name}'s, with the days they land on for this run." %>
+      <%= render "manage/course_setups/periods", owner: run.own_prices? ? run : @production, periods: run_periods, regular_cents: run.price_cents,
+            first_session: CoursePrices.first_session(run), editable: run.own_prices? && current_user_can_manage?, fee_mode: run_fee_mode %>
+      <% unless run.own_prices? %>
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+          <%= link_to course_path do %>
+            <%= render "shared/button", text: "Change #{possessive(@production.name)} prices", variant: "secondary", size: "small" %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
   </div>
+  <%= yield :course_period_windows %>
 
   <%# ==================== TAB 4: DETAILS ==================== %>
   <div data-tabs-target="panel" class="hidden">
     <%= form_with model: @course_offering, url: manage_course_offering_path(@course_offering), method: :patch, local: true, class: "space-y-6" do |form| %>
       <%= hidden_field_tag :tab, "4" %>
-
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-        <%= render "shared/section_heading", padding: "px-5 py-4", title: "Capacity" %>
-        <div class="p-5">
-          <label for="course_offering_capacity" class="block text-sm font-medium text-gray-900 mb-1.5">
-            Max Registrations
-          </label>
-          <p class="text-xs text-gray-500 mb-2">Leave blank for unlimited spots.</p>
-          <%= form.number_field :capacity, min: 1,
-              placeholder: "12",
-              class: "block w-48 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
-        </div>
-      </div>
 
       <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <%= render "shared/section_heading", padding: "px-5 py-4", title: "Registration Window" %>

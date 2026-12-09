@@ -1,0 +1,97 @@
+# frozen_string_literal: true
+
+# A course's own settings (a course is a production of type "course"; its
+# runs are CourseOfferings): its regular price, its spots, and who pays the
+# fees when that differs from Courses settings. Its price periods are
+# CoursePricePeriods on the production.
+#
+# Three levels, like ticketing: Courses settings, then the course, then a
+# run. A run uses the course's price and spots unless it has its own
+# (own_prices, own_capacity), and they are copied onto the run, so everything
+# that reads a run's price_cents or capacity keeps working.
+class CourseSetup < ApplicationRecord
+  belongs_to :production
+
+  validates :price_cents, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :capacity, numericality: { greater_than: 0 }, allow_nil: true
+  validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
+
+  after_save :copy_to_runs, unless: :skip_copy
+
+  # Set while a course's settings are first written from its runs (ensure!),
+  # when there is nothing to copy back down.
+  attr_accessor :skip_copy
+
+  # Runs whose price and spots can still change: not over, not canceled.
+  LIVE_STATUSES = %w[draft open closed].freeze
+
+  def self.for(production)
+    find_by(production: production) || new(production: production)
+  end
+
+  # A course that has runs but no settings of its own yet (one made before
+  # courses had them) takes its latest run's price and spots, and a run that
+  # differs keeps its own: the same rule the migration applied.
+  def self.ensure!(production)
+    existing = find_by(production: production)
+    return existing if existing
+
+    runs = production.course_offerings.order(created_at: :desc, id: :desc).to_a
+    latest = runs.first
+    setup = new(production: production, price_cents: latest&.price_cents, capacity: latest&.capacity, skip_copy: true)
+    transaction do
+      setup.save!
+      runs.drop(1).each do |run|
+        own_prices = run.price_cents != latest.price_cents
+        own_capacity = run.capacity != latest.capacity
+        run.update_columns(own_prices: own_prices, own_capacity: own_capacity) if own_prices || own_capacity
+      end
+    end
+    setup.skip_copy = false
+    setup
+  end
+
+  def runs
+    production.course_offerings.where(status: LIVE_STATUSES)
+  end
+
+  # A run just set up with a price, spots, and perhaps an early price that
+  # ends on early_last_day (the set-up steps). The first run of a course
+  # gives the course its prices and spots: the early price becomes a period
+  # named "Early bird", counted in days before the first session so it lands
+  # right for every later run. A later run uses the course's when what was
+  # entered matches them, and keeps its own when it differs.
+  #
+  # inherit_when_blank: with no early price entered, the run uses whatever
+  # periods the course has. False when the course's one period was offered
+  # in the form and the person took it out.
+  def self.adopt_run!(offering, early_price_cents: nil, early_last_day: nil, inherit_when_blank: true)
+    production = offering.production
+    first = CoursePrices.first_session(offering)
+    early = early_price_cents && early_last_day ? [ early_price_cents, early_last_day ] : nil
+    setup = production.course_setup
+
+    if setup.nil?
+      create!(production: production, price_cents: offering.price_cents, capacity: offering.capacity)
+      if early
+        days = first && (first - early[1]).to_i
+        ends = days && !days.negative? ? { ends_days_before: days } : { ends_on: early[1] }
+        CoursePricePeriod.create!(production: production, name: "Early bird", price_cents: early[0], **ends)
+      end
+      return
+    end
+
+    course_rows = CoursePricePeriod.of_course(production.id).map { |period| [ period.price_cents, period.last_day(first) ] }
+    same_periods = early ? course_rows == [ early ] : (inherit_when_blank || course_rows.empty?)
+    own_prices = offering.price_cents != setup.price_cents || !same_periods
+    offering.update!(own_prices: own_prices, own_capacity: offering.capacity != setup.capacity)
+    offering.price_periods.create!(name: "Early bird", price_cents: early[0], ends_on: early[1]) if own_prices && early
+  end
+
+  private
+
+  def copy_to_runs
+    runs.where(own_prices: false).update_all(price_cents: price_cents) if saved_change_to_price_cents? && price_cents
+    runs.where(own_capacity: false).update_all(capacity: capacity) if saved_change_to_capacity?
+  end
+end

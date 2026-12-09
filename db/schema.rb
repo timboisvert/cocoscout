@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_235513) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1265,6 +1265,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
     t.bigint "cancelled_by_user_id"
     t.boolean "cancellation_notify_registrants", default: true, null: false
     t.string "fee_mode"
+    t.boolean "own_prices", default: false, null: false
+    t.boolean "own_capacity", default: false, null: false
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1274,6 +1276,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
     t.index ["questionnaire_id"], name: "index_course_offerings_on_questionnaire_id"
     t.index ["short_code"], name: "index_course_offerings_on_short_code", unique: true
     t.index ["status"], name: "index_course_offerings_on_status"
+  end
+
+  create_table "course_price_periods", force: :cascade do |t|
+    t.bigint "production_id"
+    t.bigint "course_offering_id"
+    t.string "name"
+    t.integer "price_cents", null: false
+    t.date "starts_on"
+    t.date "ends_on"
+    t.integer "ends_days_before"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["course_offering_id"], name: "index_course_price_periods_on_course_offering_id"
+    t.index ["production_id"], name: "index_course_price_periods_on_production_id"
   end
 
   create_table "course_registrations", force: :cascade do |t|
@@ -1311,6 +1327,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
     t.integer "processing_cents", default: 0, null: false
     t.integer "buyer_fee_cents", default: 0, null: false
     t.integer "refunded_cents"
+    t.string "price_name"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
@@ -1321,6 +1338,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
     t.index ["stripe_checkout_session_id"], name: "index_course_registrations_on_stripe_checkout_session_id", unique: true
     t.index ["token"], name: "index_course_registrations_on_token", unique: true
     t.index ["user_id"], name: "index_course_registrations_on_user_id"
+  end
+
+  create_table "course_setups", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.integer "price_cents"
+    t.integer "capacity"
+    t.string "fee_mode"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 
   create_table "date_changes", force: :cascade do |t|
@@ -6230,11 +6257,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
   add_foreign_key "course_offerings", "questionnaires"
   add_foreign_key "course_offerings", "users", column: "cancelled_by_user_id"
   add_foreign_key "course_offerings", "users", column: "created_by_user_id"
+  add_foreign_key "course_price_periods", "course_offerings"
+  add_foreign_key "course_price_periods", "productions"
   add_foreign_key "course_registrations", "api_keys"
   add_foreign_key "course_registrations", "course_offerings"
   add_foreign_key "course_registrations", "people"
   add_foreign_key "course_registrations", "users"
   add_foreign_key "course_registrations", "users", column: "added_by_id"
+  add_foreign_key "course_setups", "productions"
   add_foreign_key "date_changes", "contract_date_requests", on_delete: :nullify
   add_foreign_key "date_changes", "contracts", on_delete: :nullify
   add_foreign_key "date_changes", "date_changes", column: "restores_id", on_delete: :nullify

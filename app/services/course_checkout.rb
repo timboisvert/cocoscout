@@ -9,31 +9,28 @@ class CourseCheckout
 
   HOLD = CourseRegistration::HOLD
 
-  # One live hold per person and course: coming back reuses it (repriced if
-  # the early-bird deadline passed meanwhile).
+  # One live hold per person and course: coming back reuses it at the price
+  # it was held at, even if a price period ended meanwhile. A hold that ran
+  # out starts again at the price of the day.
   def self.start!(offering:, user:)
     person = user&.person
     raise Error, "Finish setting up your profile first." unless person
     raise Error, "You're already registered for this course." if offering.course_registrations.confirmed.exists?(person: person)
 
     offering.with_lock do
+      # A hold of theirs that ran out and hasn't been swept yet would block a new one.
+      offering.course_registrations.stale.where(person: person).update_all(status: "expired", updated_at: Time.current)
       held = offering.course_registrations.holding.find_by(person: person)
-      return reprice!(held) if held
+      return held if held
 
       raise Error, offering.registration_closed_reason unless offering.accepting_registrations?
 
+      price = offering.current_price
       offering.course_registrations.create!(
         person: person, user: user, status: "pending", registered_at: Time.current, expires_at: HOLD.from_now,
-        currency: offering.currency.presence || "usd", **CoursePricing.quote(offering).attributes
+        currency: offering.currency.presence || "usd", price_name: price.name,
+        **CoursePricing.quote(offering, price.price_cents).attributes
       )
     end
-  end
-
-  # A hold someone comes back to is quoted again: the price, the tax, and
-  # the fees as they are now.
-  def self.reprice!(registration)
-    registration.assign_attributes(CoursePricing.quote(registration.course_offering).attributes)
-    registration.save! if registration.changed?
-    registration
   end
 end

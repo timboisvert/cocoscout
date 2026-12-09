@@ -2670,6 +2670,14 @@ Rails.application.routes.draw do
     get    "courses/payouts/settings/return",  to: "course_settings#connect_return"
     get    "courses/payouts/settings/refresh", to: "course_settings#connect_refresh"
 
+    # A course's own prices and spots (CourseSetup), and prices by period
+    # for a course or one run (CoursePricePeriod).
+    get    "courses/course/:production_id", to: "course_setups#show",   as: "course_setup"
+    patch  "courses/course/:production_id", to: "course_setups#update"
+    post   "courses/prices",                to: "course_price_periods#create",  as: "course_price_periods"
+    patch  "courses/prices/:id",            to: "course_price_periods#update",  as: "course_price_period"
+    delete "courses/prices/:id",            to: "course_price_periods#destroy"
+
     get "courses",              to: "course_offerings#index",   as: "course_offerings"
 
     # Course Offering Wizard (must be before :id routes so "wizard" isn't captured as :id)

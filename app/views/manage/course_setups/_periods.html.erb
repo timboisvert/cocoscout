@@ -1,0 +1,95 @@
+<%# A course's prices by period, or one run's own: a row per period (its
+    name, its price, the days it holds), then the regular price for every
+    other day. Locals:
+      owner         a course's Production, or one run (CourseOffering)
+      periods       its CoursePricePeriods
+      regular_cents the regular price
+      first_session the day of the first session, when there is one to count from
+      editable      whether to offer Add, Change, and Remove
+      fee_mode      who pays the fees, for the "student pays" figures %>
+<%
+  run = owner.is_a?(CourseOffering)
+  organization = run ? owner.production.organization : owner.organization
+  prefix = run ? "run-#{owner.id}" : "course-#{owner.id}"
+  owner_params = run ? { run_id: owner.id } : { production_id: owner.id }
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  student = ->(cents) { CoursePricing.preview(organization, cents, fee_mode: fee_mode).total_cents }
+  rows = periods.sort_by { |p| [ p.last_day(first_session) || Date.new(9999), p.id ] }
+  pending = params[:split_line].present? && params[:period].respond_to?(:permit) ? params[:period].permit(:name, :price_dollars, :starts_on, :ends, :ends_on, :ends_days_before).to_h : nil
+%>
+<div data-course-periods="<%= prefix %>">
+  <% if pending && editable %>
+    <%# The one confirming line before a price splits another in two. %>
+    <div class="px-6 py-4 border-b border-gray-200 bg-pink-50" data-split-confirm>
+      <p class="text-sm text-gray-900"><%= params[:split_line] %></p>
+      <div class="mt-3 flex items-center gap-2">
+        <%= form_with url: manage_course_price_periods_path(**owner_params), method: :post, data: { turbo_action: "replace" } do %>
+          <%= hidden_field_tag :split, "1", id: nil %>
+          <% pending.each do |key, value| %><%= hidden_field_tag "period[#{key}]", value, id: nil %><% end %>
+          <%= render "shared/button", text: "Split it and add this price", variant: "primary", size: "small", type: :submit %>
+        <% end %>
+        <%= link_to "#{request.path}#{"?tab=#{params[:tab].to_i}" if params[:tab].present?}" do %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small" %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+  <ul class="divide-y divide-gray-200">
+    <% rows.each do |period| %>
+      <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-period="<%= period.id %>">
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-medium text-gray-900"><%= period.label %></div>
+          <div class="text-xs text-gray-600 mt-0.5"><%= CoursePrices.days_words(period, first_session).upcase_first %></div>
+        </div>
+        <div class="text-right">
+          <div class="text-sm font-semibold text-gray-900 tabular-nums"><%= money.(period.price_cents) %></div>
+          <% if student.(period.price_cents) != period.price_cents %>
+            <div class="text-xs text-gray-500 tabular-nums">The student pays <%= money.(student.(period.price_cents)) %></div>
+          <% end %>
+        </div>
+        <% if editable %>
+          <div class="flex items-center gap-2">
+            <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "#{prefix}-period-#{period.id}" } %>
+            <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "#{prefix}-remove-#{period.id}" } %>
+          </div>
+        <% end %>
+      </li>
+    <% end %>
+    <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-period="regular">
+      <div class="min-w-0 flex-1">
+        <div class="text-sm font-medium text-gray-900">Regular price</div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= rows.any? ? "Every other day" : "Every day" %></div>
+      </div>
+      <div class="text-right">
+        <div class="text-sm font-semibold text-gray-900 tabular-nums"><%= regular_cents ? money.(regular_cents) : "Not set" %></div>
+        <% if regular_cents && student.(regular_cents) != regular_cents %>
+          <div class="text-xs text-gray-500 tabular-nums">The student pays <%= money.(student.(regular_cents)) %></div>
+        <% end %>
+      </div>
+    </li>
+  </ul>
+  <% if editable %>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Add a price for a period", variant: "secondary", size: "small", type: :button,
+            data: { controller: "modal", action: "click->modal#open", modal_id: "#{prefix}-period-new" } %>
+    </div>
+  <% end %>
+</div>
+<% if editable %>
+  <% content_for :course_period_windows do %>
+    <%= render "manage/ticket_seasons/window", id: "#{prefix}-period-new", title: "Add a price for a period" do %>
+      <%= render "manage/course_setups/period_form", owner: owner, period: nil, prefix: "#{prefix}-new" %>
+    <% end %>
+    <% rows.each do |period| %>
+      <%= render "manage/ticket_seasons/window", id: "#{prefix}-period-#{period.id}", title: "Change #{period.label}" do %>
+        <%= render "manage/course_setups/period_form", owner: owner, period: period, prefix: "#{prefix}-#{period.id}" %>
+      <% end %>
+      <%= render "shared/confirm_modal", id: "#{prefix}-remove-#{period.id}",
+            title: "Remove #{period.label}?",
+            message: "Registrations from now on cost the regular price on these days. Registrations already made keep the price they were made at.",
+            confirm_text: "Remove", url: manage_course_price_period_path(period), method: :delete %>
+    <% end %>
+  <% end %>
+<% end %>

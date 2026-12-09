@@ -475,8 +475,6 @@ module Manage
           instructor_person: instructor_people.first,
           price_cents: @wizard_state[:price_cents],
           currency: @wizard_state[:currency] || "usd",
-          early_bird_price_cents: @wizard_state[:early_bird_price_cents],
-          early_bird_deadline: @wizard_state[:early_bird_deadline],
           capacity: @wizard_state[:capacity],
           opens_at: reg_opens_at,
           closes_at: reg_closes_at,
@@ -510,6 +508,13 @@ module Manage
 
         # Create shows (sessions) for the course
         create_course_sessions!(contract)
+
+        # The course's prices and spots, or this run's own (CourseSetup).
+        early_deadline = @wizard_state[:early_bird_price_cents].present? && @wizard_state[:early_bird_deadline].present? ? Time.zone.parse(@wizard_state[:early_bird_deadline].to_s) : nil
+        CourseSetup.adopt_run!(@offering,
+                               early_price_cents: (@wizard_state[:early_bird_price_cents] if early_deadline),
+                               early_last_day: early_deadline && (early_deadline - 1.second).in_time_zone(CoursePrices.zone(Current.organization)).to_date,
+                               inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
 
         # For auto registration mode, close registration at the first session start time
         if @wizard_state[:registration_mode] != "custom" && @offering.closes_at.nil?
@@ -636,10 +641,19 @@ module Manage
       @wizard_state[:title] = latest.title
       @wizard_state[:subtitle] = latest.subtitle
       @wizard_state[:description] = latest.description.to_s
-      @wizard_state[:price_cents] = latest.price_cents
-      @wizard_state[:early_bird_price_cents] = latest.early_bird_price_cents
+      # The course's own price and spots (CourseSetup); its one period, when
+      # it has just one, is offered as the early bird price.
+      setup = production.course_setup
+      @wizard_state[:price_cents] = setup&.price_cents || latest.price_cents
       @wizard_state[:currency] = latest.currency
-      @wizard_state[:capacity] = latest.capacity
+      @wizard_state[:capacity] = setup ? setup.capacity : latest.capacity
+      periods = CoursePricePeriod.of_course(production.id).to_a
+      @wizard_state[:course_period_count] = periods.size
+      if periods.size == 1
+        @wizard_state[:early_bird_price_cents] = periods.first.price_cents
+        @wizard_state[:early_bird_days_before] = periods.first.ends_days_before
+        @wizard_state[:early_bird_prefilled] = true
+      end
       @wizard_state[:instructor_name] = latest.instructor_name
       @wizard_state[:instructor_person_ids] = latest.course_offering_instructors.order(:position).map(&:person_id)
     end

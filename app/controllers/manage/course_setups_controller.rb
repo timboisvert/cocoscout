@@ -1,0 +1,63 @@
+# frozen_string_literal: true
+
+module Manage
+  # A course's own settings (CourseSetup): its regular price, its prices by
+  # period, its spots, and who pays the fees. Every run of the course uses
+  # them unless the run has its own (the run's Prices and spots tab). Three
+  # levels, like ticketing: Courses settings, then the course, then a run.
+  class CourseSetupsController < Manage::ManageController
+    before_action :set_course
+    before_action :ensure_user_is_manager, except: :show
+
+    def show
+      @periods = CoursePricePeriod.of_course(@production.id).order(:ends_on, :id).to_a
+      @runs = @production.course_offerings.where(status: CourseSetup::LIVE_STATUSES).order(:created_at).to_a
+    end
+
+    def update
+      case params[:card]
+      when "price" then save_price
+      when "spots" then save_spots
+      when "fees" then save_fees
+      else redirect_to manage_course_setup_path(@production)
+      end
+    end
+
+    private
+
+    def set_course
+      @production = Current.user.accessible_productions.courses.where(organization_id: Current.organization.id).find(params[:production_id])
+      @setup = CourseSetup.ensure!(@production)
+    end
+
+    def save_price
+      dollars = params[:price_dollars].to_s.strip
+      return back(alert: "Enter a price. Enter 0 for a course that costs nothing.") if dollars.blank? || dollars.to_f.negative?
+
+      @setup.update!(price_cents: (dollars.to_f * 100).round)
+      back(notice: "Saved. Every run that uses this course's prices costs #{helpers.number_to_currency(@setup.price_cents / 100.0)}.")
+    end
+
+    def save_spots
+      limited = params[:limit_spots] == "1"
+      spots = params[:capacity].to_i
+      return back(alert: "Enter how many spots each run has.") if limited && spots < 1
+
+      @setup.update!(capacity: limited ? spots : nil)
+      back(notice: limited ? "Saved. Each run that uses this course's spots has #{spots}." : "Saved. Runs that use this course's spots have no limit.")
+    end
+
+    def save_fees
+      own = params[:own_fees] == "1"
+      mode = params[:fee_mode].to_s
+      return back(alert: "Choose who pays the fees.") if own && !CoursePricing::FEE_MODES.include?(mode)
+
+      @setup.update!(fee_mode: own ? mode : nil)
+      back(notice: "Saved.")
+    end
+
+    def back(**flash)
+      redirect_to manage_course_setup_path(@production), **flash
+    end
+  end
+end

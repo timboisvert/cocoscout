@@ -145,8 +145,9 @@
             <div class="w-full lg:w-1/5 px-4 py-3 border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col justify-center">
               <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Price</div>
               <div class="text-sm font-medium text-gray-900"><%= offering.formatted_price %></div>
-              <% if offering.early_bird_price_cents.present? %>
-                <div class="text-[10px] text-green-600">Early bird: <%= offering.formatted_early_bird_price %></div>
+              <% current_price = offering.current_price %>
+              <% if current_price.period? %>
+                <div class="text-[10px] text-gray-600"><%= current_price.name || "Now" %>: <%= number_to_currency(current_price.price_cents / 100.0) %> through <%= current_price.last_day.strftime("%b %-d") %></div>
               <% end %>
             </div>
 

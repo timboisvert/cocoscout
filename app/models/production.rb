@@ -35,6 +35,9 @@ class Production < ApplicationRecord
   has_many :questionnaires, dependent: :destroy
   has_many :sign_up_forms, dependent: :destroy
   has_many :course_offerings, dependent: :destroy
+  # A course's own settings and price periods (CourseSetup, CoursePrices).
+  has_one :course_setup, dependent: :destroy
+  has_many :course_price_periods, dependent: :destroy
   has_many :messages, dependent: :destroy
   has_many :payout_schemes, dependent: :destroy
   has_many :show_payouts, through: :shows

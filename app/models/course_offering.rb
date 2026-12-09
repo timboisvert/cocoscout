@@ -7,6 +7,8 @@ class CourseOffering < ApplicationRecord
   belongs_to :questionnaire, optional: true
   belongs_to :created_by_user, class_name: "User", optional: true
   has_many :course_registrations, dependent: :restrict_with_error
+  # This run's own price periods, used while own_prices is on (CoursePrices).
+  has_many :price_periods, class_name: "CoursePricePeriod", dependent: :destroy
   has_many :course_offering_instructors, dependent: :destroy
   has_one :course_offering_payout, dependent: :destroy
   has_many :org_payouts, dependent: :nullify
@@ -42,7 +44,6 @@ class CourseOffering < ApplicationRecord
   validates :short_code, presence: true, uniqueness: true
   validates :title, presence: true
   validates :price_cents, presence: true, numericality: { greater_than_or_equal_to: 0 }
-  validates :early_bird_price_cents, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :capacity, numericality: { greater_than: 0 }, allow_nil: true
   validates :currency, presence: true
 
@@ -64,21 +65,31 @@ class CourseOffering < ApplicationRecord
   # --- Pricing ---
 
   # Who pays our 50 cents and card processing on a registration: this run's
-  # own choice, or the organization's (Courses settings).
+  # own choice, or the course's, or the organization's (Courses settings).
   validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
 
   def effective_fee_mode
-    fee_mode.presence || production&.organization&.course_fee_mode.presence || "buyer"
+    fee_mode.presence || course_setup&.fee_mode.presence || production&.organization&.course_fee_mode.presence || "buyer"
   end
 
-  def current_price_cents
-    early_bird_active? ? early_bird_price_cents : price_cents
-  end
+  # What a registration costs today: the regular price, or the price of the
+  # period that covers today (CoursePrices, the one place that decides).
+  def current_price = CoursePrices.current(self)
 
-  def early_bird_active?
-    early_bird_price_cents.present? &&
-      early_bird_deadline.present? &&
-      Time.current < early_bird_deadline
+  def current_price_cents = current_price.price_cents
+
+  # The course's own settings (CourseSetup): this run uses its price and
+  # spots unless it has its own.
+  def course_setup = production&.course_setup
+
+  # Takes the course's regular price and spots wherever this run has none
+  # of its own.
+  def take_from_course
+    setup = course_setup
+    return if setup.nil?
+
+    self.price_cents = setup.price_cents if !own_prices? && setup.price_cents
+    self.capacity = setup.capacity unless own_capacity?
   end
 
   def formatted_price
@@ -90,10 +101,6 @@ class CourseOffering < ApplicationRecord
     format_cents(current_price_cents)
   end
 
-  def formatted_early_bird_price
-    return nil unless early_bird_price_cents.present?
-    format_cents(early_bird_price_cents)
-  end
 
   # --- Capacity ---
 

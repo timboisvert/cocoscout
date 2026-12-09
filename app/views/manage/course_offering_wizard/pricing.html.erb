@@ -72,7 +72,10 @@
                     end
                     first_dt = dt if dt && (first_dt.nil? || dt < first_dt)
                   end
-                  if first_dt
+                  if first_dt && @wizard_state[:early_bird_days_before].present?
+                    # The course's early price ends this many days before the first session.
+                    early_bird_val = (first_dt.to_date - @wizard_state[:early_bird_days_before].to_i).strftime("%Y-%m-%d") + "T23:59"
+                  elsif first_dt
                     midpoint = Time.current + ((first_dt.to_time - Time.current) / 2)
                     early_bird_val = midpoint.strftime("%Y-%m-%d") + "T23:59"
                     early_bird_auto_calculated = true
@@ -91,6 +94,10 @@
           </div>
         </div>
       </div>
+
+      <% if @wizard_state[:course_period_count].to_i > 1 %>
+        <p class="text-xs text-gray-500 mt-3">This course has <%= @wizard_state[:course_period_count] %> prices by period. This run uses them, unless you enter an early bird price here, which gives this run its own prices.</p>
+      <% end %>
 
       <%# Fee breakdown - inside the fee-calculator controller scope %>
       <div class="border-t border-gray-200 pt-5 mt-5">
