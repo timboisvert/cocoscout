@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_004417) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2725,7 +2725,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_004417) do
     t.boolean "email_footer_tickets", default: true, null: false
     t.datetime "newsletter_templates_made_at"
     t.string "course_fee_mode", default: "buyer", null: false
-    t.boolean "course_waitlist", default: true, null: false
+    t.boolean "course_waitlist", default: false, null: false
     t.string "course_waitlist_offers", default: "in_line", null: false
     t.integer "course_waitlist_hold_hours", default: 24, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"

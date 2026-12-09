@@ -6,7 +6,7 @@ require "rails_helper"
 RSpec.describe CourseWaitlist do
   include ActiveJob::TestHelper
 
-  let(:org) { create(:organization, name: "Stars & Garters") }
+  let(:org) { create(:organization, name: "Stars & Garters", course_waitlist: true) }
   let(:course) { create(:production, organization: org, name: "Improv 101", production_type: "course") }
   let(:run) { create(:course_offering, production: course, title: "Improv 101", price_cents: 10_000, capacity: 1) }
   let!(:first_class) { create(:show, production: course, course_offering: run, event_type: "class", date_and_time: Time.zone.local(2027, 3, 16, 19, 0)) }
@@ -22,6 +22,18 @@ RSpec.describe CourseWaitlist do
   before do
     travel_to Time.zone.local(2027, 2, 1, 12, 0)
     ActionMailer::Base.deliveries.clear
+  end
+
+  it "is off until an organization enables it, and offered in line once it is" do
+    fresh = create(:organization)
+    expect(fresh).to have_attributes(course_waitlist: false, course_waitlist_offers: "in_line", course_waitlist_hold_hours: 24)
+    theirs = create(:production, organization: fresh, production_type: "course")
+    full = create(:course_offering, production: theirs, capacity: 1)
+    create(:course_registration, course_offering: full)
+    expect(described_class.open?(full.reload)).to be(false)
+    fresh.update!(course_waitlist: true)
+    expect(described_class.open?(full.reload)).to be(true)
+    expect(described_class.settings(theirs.reload)).to be_in_line
   end
 
   it "takes names only while the run is full and the course takes a waitlist" do

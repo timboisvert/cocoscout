@@ -9,7 +9,7 @@ RSpec.describe "A course's page and its lists", type: :request do
 
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
-  let(:org) { create(:organization, name: "Stars & Garters", owner: owner) }
+  let(:org) { create(:organization, name: "Stars & Garters", owner: owner, course_waitlist: true) }
   let(:course) { create(:production, organization: org, name: "Improv 101", production_type: "course") }
   let(:run) { create(:course_offering, production: course, title: "Improv 101", price_cents: 10_000, capacity: 1) }
   let!(:first_class) { create(:show, production: course, course_offering: run, event_type: "class", date_and_time: Time.zone.local(2027, 3, 16, 19, 0)) }
