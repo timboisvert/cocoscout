@@ -32,9 +32,9 @@
             <div class="flex items-center gap-2">
               <% if !holding.season? && holding.credits_left > 1 %>
                 <%= select_tag :people, options_for_select((1..[ holding.credits_left, 10 ].min).to_a, 1), "aria-label": "How many people",
-                      class: "px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+                      class: "px-3 py-2.5 lg:min-h-14 lg:text-base bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
               <% end %>
-              <%= render "shared/button", text: "Use a credit", variant: "primary", size: "small", type: :submit %>
+              <%= render "shared/button", text: "Use a credit", variant: "primary", size: "small", type: :submit, classes: "lg:min-h-14 lg:!px-5 lg:!text-base" %>
             </div>
           <% end %>
         </li>

@@ -4,6 +4,8 @@
     Tapping the name, or the green check once everyone's in, opens the
     party's sheet (door/_party_sheet), where a check-in is taken back
     (Tim, 2026-11-16: no Uncheck button on every row).
+    From tablet width (lg) the taps are 56 pixels tall and the words a
+    size up; a phone keeps its 44.
     Locals: order, listing, ahead (before the door opens: who and what,
     no taps). %>
 <%
@@ -25,17 +27,17 @@
   state = "none" if product_only
   by_type = "Tickets on #{items.filter_map { |i| i.ticket_source&.name }.uniq.to_sentence.presence || 'another site'}" if product_only
 %>
-<li class="py-2.5" data-door-target="party" data-state="<%= state %>" data-deliver="<%= items.any? { |i| !i.fulfilled? } ? 1 : 0 %>"
+<li class="py-2.5 lg:py-3" data-door-target="party" data-state="<%= state %>" data-deliver="<%= items.any? { |i| !i.fulfilled? } ? 1 : 0 %>"
     data-search="<%= [ order.buyer_name, order.buyer_email, order.code ].compact_blank.join(' ').downcase %>">
   <div class="flex items-center gap-3">
     <% if ahead %>
       <%# Nothing to tap until the door opens. %>
     <% elsif product_only %>
-      <div class="flex-shrink-0 w-[4.5rem]" aria-hidden="true"></div>
+      <div class="flex-shrink-0 w-[4.5rem] lg:w-24" aria-hidden="true"></div>
     <% elsif waiting.positive? %>
-      <div class="flex-shrink-0 w-[4.5rem]">
+      <div class="flex-shrink-0 w-[4.5rem] lg:w-24">
         <%= render "shared/button", text: (state == "some" ? "#{inside}/#{tickets.size}" : "Check in"), variant: (state == "some" ? "primary" : "outline-pink"), size: "xs", type: :button,
-              title: (tickets.size > 1 ? "Check in one" : "Check in"), classes: "w-full h-11 !p-0 !rounded-lg !text-xs font-bold tabular-nums disabled:opacity-50",
+              title: (tickets.size > 1 ? "Check in one" : "Check in"), classes: "w-full h-11 lg:h-14 !p-0 !rounded-lg !text-xs lg:!text-sm font-bold tabular-nums disabled:opacity-50",
               data: { action: "click->door#checkInOrder", url: door_check_in_order_path(listing, order_id: order.id, one: 1) } %>
         <% if tickets.size > 1 %>
           <div class="mt-1 flex gap-0.5" aria-hidden="true">
@@ -44,7 +46,7 @@
         <% end %>
       </div>
     <% else %>
-      <button type="button" class="flex-shrink-0 w-[4.5rem] h-11 rounded-lg bg-green-600 flex items-center justify-center text-white cursor-pointer" title="All checked in"
+      <button type="button" class="flex-shrink-0 w-[4.5rem] h-11 lg:w-24 lg:h-14 rounded-lg bg-green-600 flex items-center justify-center text-white cursor-pointer" title="All checked in"
               data-action="click->door#openParty" data-url="<%= door_party_path(listing, order_id: order.id) %>">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
         <span class="sr-only">All checked in. Open to uncheck</span>
@@ -52,26 +54,26 @@
     <% end %>
     <%= tag.send(ahead ? :div : :button, class: "min-w-0 flex-1 text-left#{' cursor-pointer' unless ahead}",
           type: (ahead ? nil : "button"), data: (ahead ? {} : { action: "click->door#openParty", url: door_party_path(listing, order_id: order.id) })) do %>
-      <span class="block font-medium truncate <%= state == 'in' ? 'text-gray-500' : 'text-gray-900' %>"><%= order.buyer_name.presence || "No name" %> <span class="text-xs font-normal text-gray-400"><%= order.code %></span></span>
-      <span class="block text-xs text-gray-500 truncate">
+      <span class="block font-medium lg:text-lg truncate <%= state == 'in' ? 'text-gray-500' : 'text-gray-900' %>"><%= order.buyer_name.presence || "No name" %> <span class="text-xs font-normal text-gray-400"><%= order.code %></span></span>
+      <span class="block text-xs lg:text-sm text-gray-500 truncate">
         <%= by_type %><% if how %> · <%= how %><% end %><% if state == "some" %> · <%= inside %> of <%= tickets.size %> checked in<% elsif state == "in" %> · Checked in<% end %>
       </span>
       <% if order.access_request && !order.access_request.empty? %>
-        <span class="block text-xs text-pink-700 font-medium truncate">Access: <%= order.access_request.words %></span>
+        <span class="block text-xs lg:text-sm text-pink-700 font-medium truncate">Access: <%= order.access_request.words %></span>
       <% end %>
     <% end %>
     <% if state == "some" && !ahead %>
       <%= render "shared/button", text: "All #{waiting}", variant: "secondary", size: "xs", type: :button, title: "Check in all #{waiting}",
-            classes: "h-11 !rounded-lg flex-shrink-0 disabled:opacity-50",
+            classes: "h-11 lg:h-14 lg:!px-4 lg:!text-sm !rounded-lg flex-shrink-0 disabled:opacity-50",
             data: { action: "click->door#checkInOrder", url: door_check_in_order_path(listing, order_id: order.id) } %>
     <% end %>
   </div>
   <%# What they pre-bought (a bottle): big and impossible to miss, with one tap when it's delivered. %>
   <% items.each do |item| %>
-    <div class="mt-2 <%= 'ml-[5.25rem]' unless ahead %> flex items-center justify-between gap-3 rounded-lg px-3 py-2 <%= item.fulfilled? ? 'bg-gray-50 text-gray-500' : 'bg-pink-50 text-pink-900' %>">
+    <div class="mt-2 <%= 'ml-[5.25rem] lg:ml-[6.75rem]' unless ahead %> flex items-center justify-between gap-3 rounded-lg px-3 py-2 <%= item.fulfilled? ? 'bg-gray-50 text-gray-500' : 'bg-pink-50 text-pink-900' %>">
       <div class="text-sm font-medium"><%= item.label %><% if item.fulfilled? %> <span class="text-xs font-normal">· delivered</span><% end %></div>
       <% unless item.fulfilled? || ahead %>
-        <%= render "shared/button", text: "Delivered", variant: "secondary", size: "xs", type: :button,
+        <%= render "shared/button", text: "Delivered", variant: "secondary", size: "xs", type: :button, classes: "lg:min-h-14 lg:!px-4 lg:!text-sm",
               data: { action: "click->door#fulfill", url: door_fulfill_path(listing, item_id: item.id) } %>
       <% end %>
     </div>
