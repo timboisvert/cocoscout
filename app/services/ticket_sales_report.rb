@@ -19,12 +19,14 @@
 #                 Attendance counts them; never in what the theater keeps.
 class TicketSalesReport
   BASES = %w[sale event].freeze
+  GRAINS = %w[day week month].freeze
 
   Summary = Data.define(:tickets, :comps, :orders, :gross_cents, :product_cents, :tax_cents, :platform_fee_cents,
                         :processing_cents, :buyer_fee_cents, :refunded_cents, :net_cents, :outside, :outside_cents)
   ShowRow = Data.define(:listing, :tickets, :outside, :comps, :gross_cents, :outside_cents, :product_cents, :refunded_cents, :net_cents, :money_state)
   TypeRow = Data.define(:name, :tickets, :gross_cents)
   ChannelRow = Data.define(:channel, :label, :orders, :tickets, :gross_cents)
+  DateRow = Data.define(:from, :to, :orders, :tickets, :comps, :gross_cents, :product_cents, :tax_cents, :fee_cents, :refunded_cents, :net_cents)
   BuyerRow = Data.define(:name, :email, :phone, :show, :show_at, :code, :bought_at, :tickets, :products, :total_cents, :channel, :status)
 
   attr_reader :from, :to, :basis
@@ -86,16 +88,47 @@ class TicketSalesReport
     end.sort_by { |row| -row.tickets }
   end
 
-  # Paid tickets per day of the period, for the chart: by the day they sold,
+  # The period a day, a week, or a month at a time, with the money: every
+  # day, week, or month of the period in order, the empty ones too (the chart
+  # draws them as zero). A sale lands on the day it sold or the day of its
+  # show, by the basis. A week starts on Sunday, as everywhere here, and a
+  # week or month that crosses the period's ends is cut to the period.
+  #   gross_cents    — ticket sales, before tax and fees
+  #   tax_cents      — the tax collected, less what refunds gave back; its
+  #                    own column, and never in net_cents
+  #   fee_cents      — our fee and card processing that came out of the
+  #                    organization's sales (what buyers paid on top is not
+  #                    the organization's, so it is not counted), with what
+  #                    refunds changed of it
+  #   net_cents      — what the organization keeps, as in summary
+  # The rows add up to summary, so this report and "by show" agree.
+  def by_date(grain = "day")
+    grain = GRAINS.include?(grain) ? grain : "day"
+    (@by_date ||= {})[grain] ||= begin
+      by_start = orders.group_by { |order| (day = day_of(order)) && bucket_start(day, grain) }
+      buckets(grain).map do |start, finish|
+        rows = by_start.fetch(start, [])
+        ids = rows.map(&:id)
+        row_refunds = ids.flat_map { |id| refunds_by_order.fetch(id, []) }
+        DateRow.new(from: start, to: finish, orders: rows.count { |o| o.channel != "comp" },
+                    tickets: ids.sum { |id| paid_by_order.fetch(id, []).size }, comps: ids.sum { |id| comps_by_order.fetch(id, []).size },
+                    gross_cents: ids.sum { |id| paid_by_order.fetch(id, []).sum { |t| face(t) } },
+                    product_cents: ids.sum { |id| items_by_order.fetch(id, []).sum { |i| product_face(i) } },
+                    tax_cents: rows.sum(&:tax_cents) - row_refunds.sum(&:tax_cents), fee_cents: fee_cents(rows),
+                    refunded_cents: row_refunds.sum(&:amount_cents), net_cents: net_cents(rows, row_refunds))
+      end
+    end
+  end
+
+  # Paid tickets per day of the period, for a chart: by the day they sold,
   # or the day of their show.
   def by_day
-    counts = Hash.new(0)
-    per_order = paid_tickets.group_by(&:ticket_order_id).transform_values(&:size)
-    orders.each do |order|
-      day = basis == "event" ? order.ticket_listing.show.date_and_time.to_date : order.paid_at&.in_time_zone&.to_date
-      counts[day] += per_order.fetch(order.id, 0) if day
-    end
-    (from..to).to_h { |day| [ day.iso8601, counts[day] ] }
+    by_date("day").to_h { |row| [ row.from.iso8601, row.tickets ] }
+  end
+
+  # The fees that came out of the period's sales (see by_date).
+  def total_fee_cents
+    fee_cents(orders)
   end
 
   def to_csv
@@ -225,10 +258,56 @@ class TicketSalesReport
       else 0
       end
     end
-    moved = TicketExchange.where(from_order_id: rows.map(&:id))
-    kept - rows.sum(&:tax_cents) - row_refunds.sum(&:org_debit_cents) + row_refunds.sum(&:tax_cents) -
-      moved.sum(:moved_cents) + moved.sum(:tax_cents)
+    moved = rows.sum { |order| moved_by_order.fetch(order.id, 0) }
+    kept - rows.sum(&:tax_cents) - row_refunds.sum(&:org_debit_cents) + row_refunds.sum(&:tax_cents) - moved
   end
+
+  # What moving tickets to another date took out of each order, without the
+  # tax that went with them: { order id => cents }, read once for the period.
+  def moved_by_order
+    @moved_by_order ||= TicketExchange.where(from_order_id: order_ids).group(:from_order_id)
+                                      .pluck(:from_order_id, Arel.sql("SUM(moved_cents)"), Arel.sql("SUM(tax_cents)"))
+                                      .to_h { |id, moved, tax| [ id, moved.to_i - tax.to_i ] }
+  end
+
+  # Our fee and card processing that came out of these orders' sales. Only
+  # money that came through CocoScout has them; what the buyer paid on top
+  # (buyer_fee_cents) was never the organization's. A refund moves it both
+  # ways: fees given back to the buyer come out of the organization, and
+  # our fee that we waived goes back to it. With nothing moved to another
+  # date, sales and products less these fees is what the organization keeps.
+  def fee_cents(rows)
+    rows.sum do |order|
+      next 0 unless order.money_path == "cocoscout"
+
+      order.platform_fee_cents + order.processing_cents - order.buyer_fee_cents +
+        refunds_by_order.fetch(order.id, []).sum { |refund| refund.fees_cents - refund.platform_fee_waived_cents }
+    end
+  end
+
+  # The day an order counts on: the day it sold, or the day of its show.
+  def day_of(order)
+    basis == "event" ? order.ticket_listing.show.date_and_time.to_date : order.paid_at&.in_time_zone&.to_date
+  end
+
+  def bucket_start(day, grain)
+    start = case grain
+    when "week" then day.beginning_of_week
+    when "month" then day.beginning_of_month
+    else day
+    end
+    [ start, from ].max
+  end
+
+  # Each day, week, or month of the period as [ first day, last day ].
+  def buckets(grain)
+    (from..to).group_by { |day| bucket_start(day, grain) }.map { |start, days| [ start, days.last ] }
+  end
+
+  def paid_by_order = @paid_by_order ||= paid_tickets.group_by(&:ticket_order_id)
+  def comps_by_order = @comps_by_order ||= comp_tickets.group_by(&:ticket_order_id)
+  def items_by_order = @items_by_order ||= items.group_by(&:ticket_order_id)
+  def refunds_by_order = @refunds_by_order ||= refunds.group_by(&:ticket_order_id)
 
   def money_state(listing)
     if listing.status == "canceled" || listing.show.canceled then "Refunding buyers"

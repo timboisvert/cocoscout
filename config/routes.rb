@@ -1542,6 +1542,7 @@ Rails.application.routes.draw do
       get "/payouts-summary",       to: "reports#payouts_summary",       as: "report_payouts_summary"
       get "/course-revenue",        to: "reports#course_revenue",        as: "report_course_revenue"
       get "/ticket-sales-by-show",  to: "reports#ticket_sales_by_show",  as: "report_ticket_sales_by_show"
+      get "/ticket-sales-by-date",  to: "reports#ticket_sales_by_date",  as: "report_ticket_sales_by_date"
       get "/ticket-sales-by-type",  to: "reports#ticket_sales_by_type",  as: "report_ticket_sales_by_type"
       get "/ticket-sales-by-channel", to: "reports#ticket_sales_by_channel", as: "report_ticket_sales_by_channel"
       get "/ticket-buyers",         to: "reports#ticket_buyers",         as: "report_ticket_buyers"

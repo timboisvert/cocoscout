@@ -57,6 +57,51 @@
     <% end %>
   <% end %>
 
+  <%# A report with a chart (Ticket Sales by Date): the period is the pink
+      Period select and each switch a pink dropdown, as on Ticketing's home,
+      and the chart is the shared line chart. Each choice reloads the page
+      with the others kept. %>
+  <% if (chart = @report[:chart]) %>
+    <div class="no-print bg-white border border-gray-200 rounded-xl px-5 py-4 mb-6" data-report-chart>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div class="flex items-center gap-2">
+          <label for="report-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
+          <%= select_tag :period, options_for_select(chart[:periods].map { |p| [ p[:label], p[:key] ] }, chart[:period][:key]),
+                id: "report-period", data: { action: "change->page-frame#choose", page_frame_param: "period" },
+                class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+        </div>
+        <%= render "shared/filters/dropdown_filter", label: "Count each sale by", name: "basis", selected: chart[:basis],
+              options: [ { value: "sale", text: "The day it sold" }, { value: "event", text: "The day of the show" } ],
+              extra_url_params: chart[:params] %>
+        <%= render "shared/filters/dropdown_filter", label: "Add up", name: "grain", selected: chart[:grain],
+              options: chart[:grains].map { |value, words| { value: value, text: words } }, extra_url_params: chart[:params] %>
+        <% if chart[:productions].size > 1 %>
+          <%= render "shared/filters/dropdown_filter", label: "Production", name: "production_id", selected: chart[:production]&.id.to_s,
+                options: [ { value: nil, text: "Every production" } ] + chart[:productions].map { |name, id| { value: id, text: name } },
+                extra_url_params: chart[:params] %>
+        <% end %>
+      </div>
+      <% if chart[:tickets].values.sum.positive? %>
+        <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div>
+            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Tickets sold</div>
+            <div class="mt-2 h-40" data-controller="line-chart" data-line-chart-data-value="<%= chart[:tickets].to_json %>" data-line-chart-label-value="tickets" data-line-chart-singular-value="ticket">
+              <canvas data-line-chart-target="canvas"></canvas>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Ticket sales</div>
+            <div class="mt-2 h-40" data-controller="line-chart" data-line-chart-data-value="<%= chart[:sales].to_json %>" data-line-chart-label-value="ticket sales" data-line-chart-format-value="money">
+              <canvas data-line-chart-target="canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      <% else %>
+        <p class="mt-4 text-sm text-gray-600">No tickets were sold in this period.</p>
+      <% end %>
+    </div>
+  <% end %>
+
   <%# Headline stats %>
   <% if @report[:stats].present? %>
     <div class="grid gap-4 grid-cols-2 sm:grid-cols-4 mb-6">
