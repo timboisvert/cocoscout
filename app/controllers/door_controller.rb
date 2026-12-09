@@ -169,6 +169,35 @@ class DoorController < ApplicationController
     render json: door.counts
   end
 
+  # The guest list as the page saves it on the phone, to work from with no
+  # connection (TicketDoorGuestList): all of it, or with since, the time of
+  # the phone's last copy, only what changed. It carries a fresh token for
+  # the page's requests, since a page the app kept may be days old.
+  def guest_list
+    since = begin
+      params[:since].present? ? Time.zone.iso8601(params[:since].to_s) : nil
+    rescue ArgumentError
+      nil
+    end
+    list = TicketDoorGuestList.new(@listing, Current.user, level: @level, helpers: helpers).as_json(since: since)
+    render json: list.merge(csrf_token: form_authenticity_token)
+  end
+
+  # What the phone did with no connection, sent once it is back
+  # (TicketDoorActions): each action applied once, in order by the phone's
+  # time, and what did not add up kept for the date's list in Ticketing.
+  # Nothing is refused, before the date opens for check-in or after.
+  def apply_actions
+    sent = params[:actions].is_a?(Array) ? params[:actions] : []
+    applied = TicketDoorActions.new(@listing, Current.user, level: @level, device_id: params[:device_id], device_name: device_words).apply(sent)
+    done = applied.map(&:client_id)
+    # An action that can't be read is answered too, so the phone lets it go.
+    unread = sent.first(TicketDoorActions::MAX_PER_BATCH).filter_map { |row| row.respond_to?(:[]) && row[:id].to_s.presence }.uniq - done
+    render json: { results: applied.map(&:as_result) + unread.map { |id| { id: id, outcome: "ignored", needs_look: false, note: nil } },
+                   to_look_at: applied.count(&:to_look_at?), more: sent.size > TicketDoorActions::MAX_PER_BATCH,
+                   counts: door.counts }
+  end
+
   # Selling to someone at the door: cash and comps are recorded and checked
   # in on the spot; card or phone pay holds the seats and shows a QR code the
   # buyer scans to pay on their own phone (card); tap holds them and takes
@@ -433,6 +462,16 @@ class DoorController < ApplicationController
 
   def door
     @door ||= TicketDoor.new(@listing, Current.user)
+  end
+
+  # Which phone, for the record of what it sent: "iPhone app 1.5", "Android browser".
+  def device_words
+    ua = request.user_agent.to_s
+    kind = [ "iPad", "iPhone", "Android" ].find { |name| ua.include?(name) } ||
+           { "Macintosh" => "Mac", "Windows" => "Windows" }.find { |mark, _| ua.include?(mark) }&.last || "Computer"
+    return "#{kind} browser" unless turbo_native_app?
+
+    [ kind, "app", NativeAppVersion.version(ua) ].compact.join(" ")
   end
 
   # What the banner shows after a scan: who, the result, how much of their

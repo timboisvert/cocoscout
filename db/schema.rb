@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_001208) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_004417) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -4940,6 +4940,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_001208) do
     t.index ["token"], name: "index_ticket_donations_on_token", unique: true
   end
 
+  create_table "ticket_door_actions", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "user_id"
+    t.string "client_id", null: false
+    t.string "device_id"
+    t.string "device_name"
+    t.string "kind", null: false
+    t.bigint "ticket_id"
+    t.bigint "ticket_order_id"
+    t.bigint "ticket_order_item_id"
+    t.string "code"
+    t.jsonb "details", default: {}, null: false
+    t.datetime "acted_at", null: false
+    t.datetime "received_at", null: false
+    t.string "outcome", null: false
+    t.boolean "needs_look", default: false, null: false
+    t.text "note"
+    t.datetime "looked_at"
+    t.bigint "looked_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["looked_by_id"], name: "index_ticket_door_actions_on_looked_by_id"
+    t.index ["organization_id"], name: "index_ticket_door_actions_on_organization_id"
+    t.index ["ticket_id"], name: "index_ticket_door_actions_on_ticket_id"
+    t.index ["ticket_listing_id", "acted_at"], name: "index_ticket_door_actions_on_listing_and_time"
+    t.index ["ticket_listing_id", "client_id"], name: "index_ticket_door_actions_once_per_phone_id", unique: true
+    t.index ["ticket_order_id"], name: "index_ticket_door_actions_on_ticket_order_id"
+    t.index ["ticket_order_item_id"], name: "index_ticket_door_actions_on_ticket_order_item_id"
+    t.index ["user_id"], name: "index_ticket_door_actions_on_user_id"
+  end
+
   create_table "ticket_exchanges", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "from_order_id", null: false
@@ -6660,6 +6692,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_001208) do
   add_foreign_key "ticket_donations", "ticket_orders", on_delete: :nullify
   add_foreign_key "ticket_donations", "ticket_purchases", on_delete: :nullify
   add_foreign_key "ticket_donations", "users", column: "recorded_by_id", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "organizations", on_delete: :cascade
+  add_foreign_key "ticket_door_actions", "ticket_listings", on_delete: :cascade
+  add_foreign_key "ticket_door_actions", "ticket_order_items", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "ticket_orders", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "tickets", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "users", column: "looked_by_id", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "users", on_delete: :nullify
   add_foreign_key "ticket_exchanges", "organizations"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "from_order_id"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "to_order_id"

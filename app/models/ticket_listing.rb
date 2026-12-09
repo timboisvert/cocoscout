@@ -45,6 +45,8 @@ class TicketListing < ApplicationRecord
   has_many :ticket_order_items
   has_many :ticket_outside_sales, dependent: :destroy
   has_many :waitlist_entries, class_name: "TicketWaitlistEntry", dependent: :destroy
+  # What phones did while working the door with no connection (TicketDoorActions).
+  has_many :door_actions, class_name: "TicketDoorAction", dependent: :delete_all
   has_many :group_bookings, class_name: "TicketGroupBooking", dependent: :restrict_with_error
   has_many :quantity_holds, class_name: "TicketQuantityHold", dependent: :destroy
   has_many :comp_requests, dependent: :destroy

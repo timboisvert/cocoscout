@@ -50,6 +50,10 @@ module Manage
       @guest_orders = guest_orders(@guest_filter, @query)
       @waitlist_count = @listing.waitlist_entries.live.count
       @group_count = @listing.group_bookings.live.count
+      # What phones did while working the door with no connection, and how
+      # much of it is still to look at (Manage::TicketDoorActionsController).
+      @door_action_count = @listing.door_actions.count
+      @door_actions_to_look_at = @door_action_count.positive? ? @listing.door_actions.to_look_at.count : 0
       # Who bought each product, for its row on the Products card.
       @product_buyers = @listing.ticket_order_items.sold.includes(:ticket_order, :ticket_source).order(:id).group_by(&:name)
       @product_offers = TicketProductAdds.offers(@listing)

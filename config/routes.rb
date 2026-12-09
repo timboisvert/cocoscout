@@ -716,6 +716,11 @@ Rails.application.routes.draw do
   get  "/door/:listing_id/search",        to: "door#search",         as: "door_search"
   get  "/door/:listing_id/list",          to: "door#list",           as: "door_list"
   get  "/door/:listing_id/stats",         to: "door#stats",          as: "door_stats"
+  # Working the door with no connection: the guest list the page saves on
+  # the phone (all of it, or what changed since a time), and the actions the
+  # phone took meanwhile, sent once it is back.
+  get  "/door/:listing_id/guest-list",    to: "door#guest_list",     as: "door_guest_list", defaults: { format: :json }
+  post "/door/:listing_id/actions",       to: "door#apply_actions",  as: "door_actions", defaults: { format: :json }
   post "/door/:listing_id/sell",          to: "door#sell",           as: "door_sell"
   post "/door/:listing_id/use-pass",      to: "door#use_pass",       as: "door_use_pass"
   post "/door/:listing_id/items/:item_id/fulfill", to: "door#fulfill", as: "door_fulfill"
@@ -1825,6 +1830,11 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/guests",          to: "ticket_listings#guests",          as: "ticket_listing_guests"
     get    "ticketing/shows/:id/door-list",       to: "ticket_listings#door_list",       as: "ticket_listing_door_list"
     get    "ticketing/shows/:id/comps/new",       to: "ticket_comps#new",                as: "new_ticket_listing_comps"
+    # What phones did while working the door with no connection, and what
+    # did not add up, for someone to look at.
+    get    "ticketing/shows/:id/no-connection",   to: "ticket_door_actions#index",       as: "ticket_listing_door_actions"
+    post   "ticketing/shows/:id/no-connection/looked-at", to: "ticket_door_actions#looked_at_all", as: "ticket_listing_door_actions_looked_at"
+    post   "ticketing/shows/:id/no-connection/:action_id/looked-at", to: "ticket_door_actions#looked_at", as: "ticket_listing_door_action_looked_at"
     # A date's waitlist: who's waiting, offers out, a note to everyone waiting.
     get    "ticketing/shows/:id/waitlist",        to: "ticket_waitlists#show",           as: "ticket_listing_waitlist"
     post   "ticketing/shows/:id/waitlist/add",    to: "ticket_waitlists#create",         as: "ticket_listing_waitlist_add"
