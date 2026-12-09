@@ -102,14 +102,7 @@
             <% end %>
             <div class="flex justify-between items-center">
               <span class="text-sm text-gray-600">
-                Platform fee
-                <% if @coverage_type == "full" %>
-                  <span class="text-green-600 font-medium">(waived)</span>
-                <% elsif @coverage_type == "platform_only" %>
-                  <span class="text-green-600 font-medium">(processing only)</span>
-                <% else %>
-                  (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>%)
-                <% end %>
+                Fees out of your prices
               </span>
               <span class="text-sm text-gray-900">−<%= @payout.formatted_platform_fee %></span>
             </div>

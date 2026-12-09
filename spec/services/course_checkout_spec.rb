@@ -24,8 +24,11 @@ RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
     expect(registration.token).to be_present
     expect(registration.amount_cents).to eq(10_000)
     expect(registration.tax_cents).to eq(800)
-    expect(registration.total_cents).to eq(10_800)
-    expect(registration.cocoscout_fee_cents).to eq(1_000)
+    # Priced like a ticket: 50 cents and card processing on top, so the
+    # organization gives up nothing out of its price.
+    expect(registration.total_cents).to eq(11_205)
+    expect([ registration.fee_mode, registration.platform_fee_cents, registration.processing_cents, registration.buyer_fee_cents ]).to eq([ "buyer", 50, 355, 405 ])
+    expect(registration.cocoscout_fee_cents).to eq(0)
     expect(registration.expires_at).to be_within(5.seconds).of(10.minutes.from_now)
     expect(offering.reload.spots_remaining).to eq(1)
 
@@ -66,7 +69,7 @@ RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
     expect(registration.stripe_payment_intent_id).to eq("pi_1")
     expect(registration.tax_lines.sum(:tax_cents)).to eq(800)
     expect(enqueued_jobs.count { |j| j["job_class"] == "CourseRegistrationConfirmationJob" }).to eq(1)
-    expect(OrgCashEntry.find_by(source: registration, entry_type: "course_registration").amount_cents).to eq(10_800 - 1_000)
+    expect(OrgCashEntry.find_by(source: registration, entry_type: "course_registration").amount_cents).to eq(10_800)
   end
 
   it "honors a payment that lands after the hold ran out while the spot is still there, and refunds one that doesn't" do

@@ -1,10 +1,15 @@
 # frozen_string_literal: true
 
 class CourseRegistration < ApplicationRecord
-  # Canonical CocoScout platform fee on course transactions. Single source of
-  # truth referenced by the Stripe webhook and CoursePayoutCalculator. Applies
-  # to new transactions only — existing rows store their fee in cocoscout_fee_cents.
-  PLATFORM_FEE_PERCENTAGE = 10.0
+  # A registration is priced like a ticket order of one (CoursePricing): 50
+  # cents and card processing, paid on top by the student (buyer_fee_cents)
+  # or absorbed by the organization. cocoscout_fee_cents is what the
+  # organization gave up out of the price: both fees when it absorbs them,
+  # nothing when the student pays on top. Registrations from before
+  # 2026-12 have no fee_mode, and their cocoscout_fee_cents is the 10% they
+  # were charged then.
+  FEE_MODES = TicketingProfile::FEE_MODES
+  validates :fee_mode, inclusion: { in: FEE_MODES }, allow_nil: true
   # A pending registration is the student's hold on a spot while they pay.
   HOLD = 10.minutes
 
@@ -26,7 +31,7 @@ class CourseRegistration < ApplicationRecord
   # manage page, the Stripe webhook, the console).
   after_save :resync_course_payout, if: :money_changed?
   after_commit -> { CocoScoutLedgerPoster.post_for!(self) },
-               if: -> { (saved_changes.keys & %w[stripe_fee_cents amount_cents tax_cents]).any? }
+               if: -> { (saved_changes.keys & %w[stripe_fee_cents amount_cents tax_cents buyer_fee_cents cocoscout_fee_cents platform_fee_cents]).any? }
   # The organization's servers hear about confirmations and refunds (Webhooks, the API).
   after_commit :publish_api_status, if: -> { saved_change_to_status? && status.in?(%w[confirmed refunded]) }
 
@@ -70,9 +75,30 @@ class CourseRegistration < ApplicationRecord
     pending? && expires_at.present? && expires_at <= Time.current
   end
 
-  # What the student pays: the course and its tax.
+  # What the student pays: the course, its tax, and the fees when they are
+  # added on top.
   def total_cents
-    amount_cents.to_i + tax_cents.to_i
+    amount_cents.to_i + tax_cents.to_i + buyer_fee_cents.to_i
+  end
+
+  # Priced like a ticket (50 cents and card processing), not the old 10%.
+  def ticket_fees? = fee_mode.present?
+
+  # What a refund gives the student: everything they paid, or with the fees
+  # kept, the course and its tax.
+  def refund_amount_cents(keep_fees: false)
+    keep_fees ? amount_cents.to_i + tax_cents.to_i : total_cents
+  end
+
+  # What a refund takes from the organization's balance, as a ticket refund
+  # does (TicketOrderRefund): what the student gets back, less our 50 cents,
+  # which is never kept on a refund. The card processing is not returned to
+  # us, so it stays the organization's. A registration from before courses
+  # were priced like tickets gives back what the organization was credited.
+  def refund_debit_cents(refund_cents = refunded_cents || total_cents)
+    return org_net_cents unless ticket_fees?
+
+    [ refund_cents - platform_fee_cents.to_i, 0 ].max
   end
 
   # Stripe's actual fee on the charge, from its balance transaction. Best
@@ -106,30 +132,11 @@ class CourseRegistration < ApplicationRecord
     course_offering&.production&.organization
   end
 
-  # The platform fee to charge on a registration, honoring the offering's promo
-  # coverage. Single source of truth for the webhook and the success-page
-  # fallback (which used to skip the fee entirely, over-crediting the org).
-  def self.platform_fee_cents_for(offering, amount_cents)
-    if offering.feature_credit_redemption.present?
-      # "full" waives everything; "platform_only" waives CocoScout's cut while
-      # Stripe's own fee still applies. Either way our fee is 0.
-      0
-    else
-      (amount_cents * PLATFORM_FEE_PERCENTAGE / 100.0).round
-    end
-  end
-
   # The org's net share of this registration — what CocoScout holds for them in
   # the shared Stripe balance. Mirrors OrgPayout.owed_cents_for_course, per row.
   # Tax collected is the org's to remit, so it rides along in full.
   def org_net_cents
-    coverage = course_offering.feature_credit_redemption&.feature_credit&.coverage_type
-    net = case coverage
-    when "full" then amount_cents
-    when "platform_only" then amount_cents - stripe_fee_cents.to_i
-    else amount_cents - cocoscout_fee_cents.to_i
-    end
-    net + tax_cents.to_i
+    amount_cents.to_i - cocoscout_fee_cents.to_i + tax_cents.to_i
   end
 
   def cancel!
@@ -137,10 +144,14 @@ class CourseRegistration < ApplicationRecord
     cleanup_questionnaire_invitation
   end
 
-  def refund!(stripe_refund_id: nil)
+  # refunded_cents: what the student got back, when it is less than
+  # everything they paid ("Keep the fees", or a part refund made at the
+  # payment processor).
+  def refund!(stripe_refund_id: nil, refunded_cents: nil)
     update!(
       status: :refunded,
       refunded_at: Time.current,
+      refunded_cents: refunded_cents || self.refunded_cents || total_cents,
       stripe_refund_id: stripe_refund_id.presence || self.stripe_refund_id
     )
     CourseTax.reverse!(self)
@@ -175,7 +186,7 @@ class CourseRegistration < ApplicationRecord
       OrgCashEntry.post!(
         organization: org,
         entry_type: "refund",
-        amount_cents: -net,
+        amount_cents: -refund_debit_cents,
         source: self,
         description: "Refund of course registration ##{id}",
         occurred_at: refunded_at || Time.current

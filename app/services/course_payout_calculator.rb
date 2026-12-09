@@ -3,19 +3,17 @@
 # Calculates what the organization owes a contractor for a course offering.
 #
 # Revenue flow:
-#   Student pays via Stripe → fees are determined by promo code coverage:
-#     - No promo:         CocoScout keeps the platform fee (PLATFORM_FEE_PERCENTAGE, currently 10%)
-#     - coverage "full":  All fees waived, org gets 100%
-#     - "platform_only":  Only Stripe processing fees deducted, no CocoScout fee
+#   A student pays by card, priced like a ticket (CoursePricing): our 50 cents
+#   and card processing are paid on top by the student, or come out of the
+#   organization's share when it absorbs them. Each registration stores what
+#   the organization gave up (cocoscout_fee_cents); registrations from before
+#   December 2026 store the 10% they were charged then.
 #
 # This calculator computes what the org owes the contractor from
 # their share of the net revenue (after applicable fees).
 #
 # No contract = no payout needed (org already has all the money).
 class CoursePayoutCalculator
-  # Canonical rate lives on CourseRegistration; aliased here for readability.
-  PLATFORM_FEE_PERCENTAGE = CourseRegistration::PLATFORM_FEE_PERCENTAGE
-
   attr_reader :course_offering
 
   def initialize(course_offering)
@@ -114,8 +112,7 @@ class CoursePayoutCalculator
     {
       total_revenue_cents: total_revenue_cents,
       platform_fee_cents: platform_fee_cents,
-      net_revenue_cents: net_revenue_cents,
-      coverage_type: coverage_type
+      net_revenue_cents: net_revenue_cents
     }
   end
 
@@ -216,26 +213,10 @@ class CoursePayoutCalculator
     course_offering.course_registrations.confirmed.sum(:amount_cents)
   end
 
-  # Determine the platform fee based on coverage_type from any promo code
+  # The fees these registrations ACTUALLY gave up (stored per registration),
+  # not a re-computed rate, so it stays what was really taken.
   def compute_platform_fee(_effective_revenue)
-    case coverage_type
-    when "full"
-      # Promo covers all fees — org gets 100%
-      0
-    when "platform_only"
-      # Promo covers the CocoScout fee — only actual processing fees apply.
-      course_offering.course_registrations.confirmed.sum(:stripe_fee_cents)
-    else
-      # The CocoScout fee ACTUALLY charged on these registrations (stored per
-      # registration), not a re-computed rate — so it reflects what was really
-      # taken, even as the rate changes over time.
-      course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents)
-    end
-  end
-
-  # Look up the coverage_type from the promo code used to create this course offering
-  def coverage_type
-    @coverage_type ||= course_offering.feature_credit_redemption&.feature_credit&.coverage_type
+    course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents)
   end
 
   def build_revenue_share_line_items(net_revenue_cents)

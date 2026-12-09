@@ -1,12 +1,9 @@
 <%= render layout: "manage/course_offering_wizard/wizard_layout", locals: { step_name: "Pricing" } do %>
   <h2 class="text-lg font-bold text-gray-900 mb-1">Pricing</h2>
-  <p class="text-sm text-gray-600 mb-6">Set the registration fee. You can optionally offer an early bird discount.</p>
+  <p class="text-sm text-gray-600 mb-6">Set the price of one registration. Enter 0 for a course that costs nothing. You can also offer an early bird price.</p>
 
   <%= form_with url: manage_course_wizard_pricing_path, method: :post, local: true do |form| %>
-    <div data-controller="fee-calculator"
-         data-fee-calculator-validate-url-value="<%= manage_course_validate_promo_code_path %>"
-         data-fee-calculator-cocoscout-fee-percent-value="<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE %>"
-         data-fee-calculator-promo-applied-value="<%= @wizard_state[:promo_code].present? %>">
+    <%= tag.div data: course_fee_calculator_data(Current.organization, Current.organization.course_fee_mode) do %>
 
       <div>
         <label for="price_dollars" class="block text-sm font-medium text-gray-900 mb-1.5">
@@ -15,7 +12,7 @@
         <div class="relative w-48">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
           <input type="number" name="price_dollars" id="price_dollars" required
-                 min="0.01" step="0.01"
+                 min="0" step="0.01"
                  value="<%= @wizard_state[:price_cents] ? (@wizard_state[:price_cents].to_f / 100).round(2) : '' %>"
                  placeholder="150.00"
                  data-fee-calculator-target="priceInput"
@@ -25,8 +22,7 @@
         <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
       </div>
 
-      <div class="border-t border-gray-200 pt-5 mt-5" data-fee-calculator-target="earlyBirdSection"
-           <% unless @wizard_state[:price_cents].present? && @wizard_state[:price_cents].to_i > 0 %>style="display:none"<% end %>>
+      <div class="border-t border-gray-200 pt-5 mt-5" >
         <div class="flex items-center justify-between mb-3">
           <span class="text-sm font-medium text-gray-900">Also offer early bird pricing</span>
           <label class="relative inline-flex items-center cursor-pointer">
@@ -49,8 +45,6 @@
                        min="0.01" step="0.01"
                        value="<%= @wizard_state[:early_bird_price_cents] ? (@wizard_state[:early_bird_price_cents].to_f / 100).round(2) : '' %>"
                        placeholder="120.00"
-                       data-fee-calculator-target="earlyBirdInput"
-                       data-action="input->fee-calculator#calculate"
                        class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
               </div>
               <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
@@ -100,13 +94,11 @@
 
       <%# Fee breakdown - inside the fee-calculator controller scope %>
       <div class="border-t border-gray-200 pt-5 mt-5">
-        <p class="text-sm font-medium text-gray-900 mb-3">Processing & Fees</p>
-        <%= render "manage/course_offerings/fee_breakdown",
-                   promo_code: @wizard_state[:promo_code],
-                   promo_field_name: "promo_code" %>
+        <p class="text-sm font-medium text-gray-900 mb-3">What one registration comes to</p>
+        <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization) %>
       </div>
 
-    </div>
+    <% end %>
 
     <div class="mt-8 flex items-center justify-between">
       <%= link_to manage_course_wizard_schedule_path, class: "text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1" do %>

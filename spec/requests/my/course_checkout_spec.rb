@@ -29,8 +29,8 @@ RSpec.describe "Course checkout", type: :request do
     registration = start
     expect(response).to redirect_to(my_course_checkout_show_path(code: offering.short_code, token: registration.token))
     follow_redirect!
-    expect(response.body).to include("Improv 101", "Tue, Nov 3 · 7:00 PM", "Course fee", "$100.00", "Sales tax 8%", "$8.00", "$108.00",
-                                     "Registering as", "Fox Mulder", "Pay $108.00", "Back to the course", 'data-controller="checkout"',
+    expect(response.body).to include("Improv 101", "Tue, Nov 3 · 7:00 PM", "Course fee", "$100.00", "Sales tax 8%", "$8.00", "Fees", "$4.05", "$112.05",
+                                     "Registering as", "Fox Mulder", "Pay $112.05", "Back to the course", 'data-controller="checkout"',
                                      %(data-checkout-expires-at-value="#{registration.expires_at.iso8601}"))
     expect(response.body).not_to include("buyer_name")
   end
@@ -73,13 +73,13 @@ RSpec.describe "Course checkout", type: :request do
   it "creates one PaymentIntent for the total and settles on the done page" do
     registration = start
     travel 5.seconds
-    intent = Stripe::PaymentIntent.construct_from(id: "pi_course", amount: 10_800, status: "requires_payment_method", client_secret: "pi_course_secret", latest_charge: nil)
-    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(amount: 10_800, metadata: hash_including(type: "course_registration", course_registration_id: registration.id)), anything).and_return(intent)
+    intent = Stripe::PaymentIntent.construct_from(id: "pi_course", amount: 11_205, status: "requires_payment_method", client_secret: "pi_course_secret", latest_charge: nil)
+    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(amount: 11_205, metadata: hash_including(type: "course_registration", course_registration_id: registration.id)), anything).and_return(intent)
     post my_course_checkout_pay_path(code: offering.short_code, token: registration.token), as: :json
     expect(response.parsed_body["client_secret"]).to eq("pi_course_secret")
     expect(registration.reload.stripe_payment_intent_id).to eq("pi_course")
 
-    paid = Stripe::PaymentIntent.construct_from(id: "pi_course", amount: 10_800, status: "succeeded", latest_charge: "ch_course")
+    paid = Stripe::PaymentIntent.construct_from(id: "pi_course", amount: 11_205, status: "succeeded", latest_charge: "ch_course")
     allow(Stripe::PaymentIntent).to receive(:retrieve).with("pi_course").and_return(paid)
     allow(Stripe::Charge).to receive(:retrieve).with("ch_course").and_return(Stripe::Charge.construct_from(id: "ch_course", balance_transaction: "txn_1"))
     allow(Stripe::BalanceTransaction).to receive(:retrieve).with("txn_1").and_return(Stripe::BalanceTransaction.construct_from(id: "txn_1", fee: 343))

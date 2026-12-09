@@ -8,7 +8,7 @@ module Manage
   # Money section. Uses the shared settings layout, so a second topic (refund
   # policy, instructor defaults) is just a new entry in SECTIONS.
   class CourseSettingsController < Manage::ManageController
-    SECTIONS = %w[payments taxes reminders].freeze
+    SECTIONS = %w[payments fees taxes reminders].freeze
     DEFAULT_SECTION = "payments"
 
     before_action :set_section, only: %i[show]
@@ -35,6 +35,17 @@ module Manage
       redirect_to manage_course_settings_section_path(section: "taxes"), notice: rule ? "Tax on courses saved." : "Courses now carry no tax."
     rescue ArgumentError, ActiveRecord::RecordInvalid => e
       redirect_to manage_course_settings_section_path(section: "taxes"), alert: e.message
+    end
+
+    # Who pays our 50 cents and card processing on a registration: the
+    # student on top of the price, or the organization out of it.
+    def update_fees
+      mode = params[:course_fee_mode].to_s
+      return redirect_to(manage_course_settings_section_path(section: "fees"), alert: "Choose who pays the fees.") unless CoursePricing::FEE_MODES.include?(mode)
+
+      Current.organization.update!(course_fee_mode: mode)
+      redirect_to manage_course_settings_section_path(section: "fees"),
+                  notice: mode == "buyer" ? "Students pay the fees on top of your prices." : "The fees come out of your prices."
     end
 
     # How many days before each class session students get their reminder.

@@ -32,7 +32,7 @@ class CocoScoutLedgerPoster
     "TicketDonation" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketRefund" => %w[ticket_refund],
     "TicketGroupBooking" => %w[ticket_fee],
-    "CourseRegistration" => %w[course_fee processing_cost course_refund],
+    "CourseRegistration" => %w[course_fee course_processing processing_cost course_refund],
     "ContractPayment" => %w[contract_processing processing_cost],
     "BillingInvoice" => %w[subscription usage],
     "OrgPayout" => %w[paid_by_hand],
@@ -169,11 +169,21 @@ class CocoScoutLedgerPoster
     credit = cash(registration, "course_registration")
     return {} if credit.nil?
 
-    paid = registration.amount_cents.to_i + registration.tax_cents.to_i
-    entries = { "course_fee" => paid - credit, "processing_cost" => -registration.stripe_fee_cents.to_i }
+    # What the student paid, fees on top included; the rest after the
+    # organization's credit is ours. Priced like a ticket, that is our 50
+    # cents and the processing; before 2026-12 it was one 10% fee.
+    paid = registration.total_cents
+    ours = paid - credit
+    entries = if registration.ticket_fees?
+      { "course_fee" => registration.platform_fee_cents.to_i, "course_processing" => ours - registration.platform_fee_cents.to_i }
+    else
+      { "course_fee" => ours }
+    end
+    entries["processing_cost"] = -registration.stripe_fee_cents.to_i
     if (back = cash(registration, "refund"))
-      # Refunds return everything the student paid; the theater gave back its net.
-      entries["course_refund"] = -(paid + back)
+      # What the student got back, less what the organization's balance gave
+      # up for it: our fee, given back.
+      entries["course_refund"] = -((registration.refunded_cents || paid) + back)
     end
     entries
   end

@@ -189,10 +189,10 @@ RSpec.describe "StripeWebhooksController", type: :request do
 
       registration = CourseRegistration.find_by(stripe_checkout_session_id: "cs_1")
       entry = OrgCashEntry.find_by(source: registration, entry_type: "course_registration")
-      # Net of the 10% platform fee on the price, plus the tax collected for the org.
+      # Net of our 50 cents and card processing on the whole charge, plus the tax collected for the org.
       expect(entry.organization).to eq(org)
       expect(registration.tax_cents).to eq(410)
-      expect(entry.amount_cents).to eq(3_600 + 410)
+      expect(entry.amount_cents).to eq(4_000 - 50 - 158 + 410)
       expect(registration.tax_lines.sole.tax_cents).to eq(410)
 
       # The hourly fee backfill later restates the same row, not a second one.

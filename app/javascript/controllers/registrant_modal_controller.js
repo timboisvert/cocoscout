@@ -21,6 +21,10 @@ export default class extends Controller {
         const refundUrl = el.dataset.registrantRefundUrl
         const resendUrl = el.dataset.registrantResendUrl
         const canRefund = el.dataset.registrantCanRefund === "true"
+        // What a refund gives back, and the fees they paid on top (if any).
+        this.paid = el.dataset.registrantPaid || ""
+        this.withoutFees = el.dataset.registrantWithoutFees || ""
+        this.buyerFee = el.dataset.registrantBuyerFee || ""
         const responseUrl = el.dataset.registrantResponseUrl
 
         // Populate modal
@@ -102,6 +106,7 @@ export default class extends Controller {
         this.confirmPanelTarget.dataset.action = 'cancel'
         this.confirmPanelTarget.querySelector('[data-confirm-title]').textContent = 'Remove Registrant'
         this.confirmPanelTarget.querySelector('[data-confirm-message]').textContent = 'This will remove them from the course without issuing a refund.'
+        this.keepFees(false)
         this.cancelFormTarget.classList.remove('hidden')
         if (this.hasRefundFormTarget) this.refundFormTarget.classList.add('hidden')
     }
@@ -111,13 +116,29 @@ export default class extends Controller {
         this.actionPanelTarget.classList.add('hidden')
         this.confirmPanelTarget.classList.remove('hidden')
         this.confirmPanelTarget.dataset.action = 'refund'
-        this.confirmPanelTarget.querySelector('[data-confirm-title]').textContent = 'Refund & Remove'
-        this.confirmPanelTarget.querySelector('[data-confirm-message]').textContent = 'This will issue a full refund via Stripe and remove them from the course.'
+        this.confirmPanelTarget.querySelector('[data-confirm-title]').textContent = 'Refund and remove'
+        this.confirmPanelTarget.querySelector('[data-confirm-message]').textContent =
+            `This refunds ${this.paid || 'what they paid'} to their card and removes them from the course. Card processing is not returned on a refund, so it comes out of your organization's money.`
+        this.keepFees(Boolean(this.buyerFee))
         if (this.hasRefundFormTarget) this.refundFormTarget.classList.remove('hidden')
         this.cancelFormTarget.classList.add('hidden')
     }
 
+    // The "Keep the fees" choice, offered only on a refund of a registration
+    // whose student paid fees on top.
+    keepFees(show) {
+        const box = this.element.querySelector('[data-keep-fees]')
+        if (!box) return
+
+        box.classList.toggle('hidden', !show)
+        const checkbox = box.querySelector('input[type="checkbox"]')
+        if (checkbox) checkbox.checked = false
+        const label = box.querySelector('[data-keep-fees-label]')
+        if (label && show) label.textContent = `Keep the fees: refund ${this.withoutFees}, not the ${this.buyerFee} of fees they paid on top.`
+    }
+
     showActionPanel() {
+        this.keepFees(false)
         if (this.hasActionPanelTarget) this.actionPanelTarget.classList.remove('hidden')
         if (this.hasConfirmPanelTarget) this.confirmPanelTarget.classList.add('hidden')
         this.cancelFormTarget.classList.add('hidden')

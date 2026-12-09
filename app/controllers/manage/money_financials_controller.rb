@@ -22,7 +22,7 @@ module Manage
           # + instructor payouts) = profit. Same shape as everything else.
           # A course can hold many runs — the one asked for (a "Needs financials"
           # row links to the run that needs settling), else the latest.
-          offerings = @production.course_offerings.includes(feature_credit_redemption: :feature_credit)
+          offerings = @production.course_offerings
           @course_offering = (params[:course_offering_id].present? && offerings.find_by(id: params[:course_offering_id])) ||
                              offerings.order(:created_at).last
           @course = course_financials(@production)

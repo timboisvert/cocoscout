@@ -326,10 +326,11 @@ module Manage
     end
 
     def save_pricing
+      # $0 is a price: a course at $0 carries no fees.
       price_dollars = params[:price_dollars].to_s.strip
-      if price_dollars.blank? || price_dollars.to_f <= 0
+      if price_dollars.blank? || price_dollars.to_f.negative?
         @step = 4
-        flash.now[:alert] = "Please enter a valid price."
+        flash.now[:alert] = "Please enter a price. Enter 0 for a course that costs nothing."
         render :pricing, status: :unprocessable_content
         return
       end
@@ -346,8 +347,6 @@ module Manage
         @wizard_state[:early_bird_deadline] = nil
       end
 
-      @wizard_state[:promo_code] = params[:promo_code].to_s.strip.presence
-      @wizard_state[:promo_coverage_type] = params[:promo_coverage_type].to_s.strip.presence
 
       save_wizard_state
       redirect_to manage_course_wizard_details_path
@@ -507,18 +506,6 @@ module Manage
         if instructor_headshot_blob_ids.any?
           first_blob = ActiveStorage::Blob.find_by(id: instructor_headshot_blob_ids.values.first)
           @offering.instructor_headshot.attach(first_blob) if first_blob
-        end
-
-        # Redeem promo code if provided
-        if @wizard_state[:promo_code].present?
-          credit = FeatureCredit.find_by_normalized_code(@wizard_state[:promo_code])
-          if credit&.redeemable? && credit.feature_type == "courses"
-            redemption = credit.redeem!(
-              organization: Current.organization,
-              redeemable: @offering
-            )
-            @offering.update!(feature_credit_redemption: redemption)
-          end
         end
 
         # Create shows (sessions) for the course

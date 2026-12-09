@@ -22,21 +22,18 @@ class CourseCheckout
 
       raise Error, offering.registration_closed_reason unless offering.accepting_registrations?
 
-      quote = CourseTax.quote(offering)
       offering.course_registrations.create!(
         person: person, user: user, status: "pending", registered_at: Time.current, expires_at: HOLD.from_now,
-        amount_cents: quote.base_cents, tax_cents: quote.tax_cents, currency: offering.currency.presence || "usd",
-        cocoscout_fee_cents: CourseRegistration.platform_fee_cents_for(offering, quote.base_cents)
+        currency: offering.currency.presence || "usd", **CoursePricing.quote(offering).attributes
       )
     end
   end
 
+  # A hold someone comes back to is quoted again: the price, the tax, and
+  # the fees as they are now.
   def self.reprice!(registration)
-    quote = CourseTax.quote(registration.course_offering)
-    if registration.amount_cents != quote.base_cents || registration.tax_cents != quote.tax_cents
-      registration.update!(amount_cents: quote.base_cents, tax_cents: quote.tax_cents,
-                           cocoscout_fee_cents: CourseRegistration.platform_fee_cents_for(registration.course_offering, quote.base_cents))
-    end
+    registration.assign_attributes(CoursePricing.quote(registration.course_offering).attributes)
+    registration.save! if registration.changed?
     registration
   end
 end

@@ -134,9 +134,9 @@ module My
         paid_at: Time.current,
         stripe_checkout_session_id: session.id,
         stripe_payment_intent_id: session.payment_intent,
-        # The webhook path records the platform fee; this fallback used to skip
-        # it, leaving the row (and the org's books) reading gross.
-        cocoscout_fee_cents: CourseRegistration.platform_fee_cents_for(@course_offering, metadata["amount_cents"].to_i)
+        # The webhook path records the fees; this fallback used to skip
+        # them, leaving the row (and the org's books) reading gross.
+        **CoursePricing.absorbed_attributes(base_cents: metadata["amount_cents"].to_i, tax_cents: metadata["tax_cents"].to_i)
       )
       CourseTax.record!(registration)
 

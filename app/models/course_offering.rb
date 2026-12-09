@@ -5,7 +5,6 @@ class CourseOffering < ApplicationRecord
   belongs_to :contract, optional: true
   belongs_to :instructor_person, class_name: "Person", optional: true
   belongs_to :questionnaire, optional: true
-  belongs_to :feature_credit_redemption, optional: true
   belongs_to :created_by_user, class_name: "User", optional: true
   has_many :course_registrations, dependent: :restrict_with_error
   has_many :course_offering_instructors, dependent: :destroy
@@ -49,7 +48,6 @@ class CourseOffering < ApplicationRecord
 
   before_validation :generate_short_code, on: :create
   after_create :ensure_instructor_role
-  after_commit :provision_stripe_resources_if_needed, on: %i[create update]
   # A run under a contract that opens offers the contractor's mailing list
   # on its sign-up page: the list is made here if there isn't one
   # (ContractMailingLists; Newsletters, step 1, item 7).
@@ -64,6 +62,14 @@ class CourseOffering < ApplicationRecord
   scope :listed, -> { where(listed_in_directory: true) }
 
   # --- Pricing ---
+
+  # Who pays our 50 cents and card processing on a registration: this run's
+  # own choice, or the organization's (Courses settings).
+  validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
+
+  def effective_fee_mode
+    fee_mode.presence || production&.organization&.course_fee_mode.presence || "buyer"
+  end
 
   def current_price_cents
     early_bird_active? ? early_bird_price_cents : price_cents
@@ -195,19 +201,6 @@ class CourseOffering < ApplicationRecord
     production.roles.find_or_create_by!(name: "Instructor") do |role|
       role.quantity = 1
     end
-  end
-
-  # Safety net: any path that lands an offering in :open without Stripe set up
-  # provisions resources here. The service is idempotent and only creates what's
-  # missing, so it's safe alongside controller paths that call it explicitly.
-  def provision_stripe_resources_if_needed
-    return unless open?
-    return if stripe_price_id.present? && stripe_product_id.present?
-    return if Stripe.api_key.blank? # safety for test / non-Stripe environments
-
-    CourseOfferingStripeService.new(self).ensure_stripe_resources!
-  rescue CourseOfferingStripeService::StripeError => e
-    Rails.logger.error "[CourseOffering #{id}] Failed to provision Stripe resources: #{e.message}"
   end
 
   def format_cents(cents)

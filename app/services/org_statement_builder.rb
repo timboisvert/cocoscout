@@ -11,7 +11,7 @@
 class OrgStatementBuilder
   INCOME_LABELS = {
     "ticket_fee" => "Ticket fees (50¢ a ticket)", "ticket_processing" => "Card processing on tickets",
-    "ticket_refund" => "Fees given back on refunds", "course_fee" => "Course fees",
+    "ticket_refund" => "Fees given back on refunds", "course_fee" => "Course fees", "course_processing" => "Card processing on courses",
     "course_refund" => "Course fees given back on refunds", "contract_processing" => "Card processing on contract payments",
     "subscription" => "Pro plan", "usage" => "Usage", "other_income" => "Other"
   }.freeze

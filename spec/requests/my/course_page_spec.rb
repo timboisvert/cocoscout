@@ -25,7 +25,7 @@ RSpec.describe "Course page", type: :request do
     follow_redirect!
 
     expect(response.body).to include("Improv 101", "Stars &amp; Garters", "Starts Tuesday, November 3 · 7:00 – 9:00 PM", "2 sessions",
-                                     "The Annex", "Directions", "$108.00", "incl. sales tax 8%", ">Course<", "$100.00", ">Sales tax 8%<", "$8.00",
+                                     "The Annex", "Directions", "$112.05", "incl. sales tax 8% &amp; fees", ">Course<", "$100.00", ">Sales tax 8%<", "$8.00", ">Fees<", "$4.05",
                                      "Only 3 spots left", "Sign in or create an account to register", "Class registration by CocoScout")
     expect(response.body).not_to include("Registering as", "google.com/maps?q=")
   end
@@ -34,7 +34,7 @@ RSpec.describe "Course page", type: :request do
     user = create(:user, password: "Password123!")
     post handle_signin_path, params: { email_address: user.email_address, password: "Password123!" }
     get my_course_show_path(code: offering.short_code)
-    expect(response.body).to include("Registering as", user.person.name, "Register · $108.00", "Not you?")
+    expect(response.body).to include("Registering as", user.person.name, "Register · $112.05", "Not you?")
     expect(response.body).not_to include("Create your account")
   end
 

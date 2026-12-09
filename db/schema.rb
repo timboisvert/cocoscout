@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_230000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_233107) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1264,6 +1264,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_230000) do
     t.datetime "cancelled_at"
     t.bigint "cancelled_by_user_id"
     t.boolean "cancellation_notify_registrants", default: true, null: false
+    t.string "fee_mode"
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1305,6 +1306,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_230000) do
     t.bigint "added_by_id"
     t.jsonb "attended_show_ids", default: [], null: false
     t.jsonb "follow_list_ids"
+    t.string "fee_mode"
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "buyer_fee_cents", default: 0, null: false
+    t.integer "refunded_cents"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
     t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
@@ -2665,6 +2671,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_230000) do
     t.boolean "email_footer_links", default: true, null: false
     t.boolean "email_footer_tickets", default: true, null: false
     t.datetime "newsletter_templates_made_at"
+    t.string "course_fee_mode", default: "buyer", null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true

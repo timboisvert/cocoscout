@@ -39,7 +39,7 @@ RSpec.describe "Course receipt and emails", type: :request do
     post handle_signin_path, params: { email_address: user.email_address, password: password }
     get my_course_success_path(code: offering.short_code, token: registration.token)
     expect(response.body).to include("You&#39;re registered", "Starts Tuesday, November 3 · 7:00 – 9:00 PM", "2 sessions", "The Annex",
-                                     "Tue, Nov 10", "What you paid", "Course fee", "$100.00", "Sales tax 8%", "$8.00", "$108.00",
+                                     "Tue, Nov 10", "What you paid", "Course fee", "$100.00", "Sales tax 8%", "$8.00", "Fees", "$4.05", "$112.05",
                                      "Add to calendar", "Directions", "Email this again")
 
     get my_course_calendar_path(code: offering.short_code, token: registration.token)
@@ -73,7 +73,7 @@ RSpec.describe "Course receipt and emails", type: :request do
     expect(mail.reply_to).to eq([ "classes@starsandgarters.com" ])
     html = mail.html_part.body.to_s
     expect(html).to include("Hi Fox,", "2 sessions starting Tuesday, November 3 at 7:00 PM", ">When<", "Tuesday, November 3", ">Where<", "The Annex",
-                            "Add to calendar", "Every session", "Tue, Nov 10", "What you paid", "$108.00", "Questions about the course?", "classes@starsandgarters.com")
+                            "Add to calendar", "Every session", "Tue, Nov 10", "What you paid", "$112.05", "Questions about the course?", "classes@starsandgarters.com")
     # The in-app notification carries the same words (V1.1 plan §9: a
     # Notification now, not a message).
     expect(Notification.last&.body.to_s).to include("Improv 101")
@@ -84,7 +84,7 @@ RSpec.describe "Course receipt and emails", type: :request do
     registration = registered
     expect { CourseRegistrationRefundService.call(registration) }.to have_enqueued_mail(CourseRegistrationMailer, :refunded)
     mail = CourseRegistrationMailer.refunded(registration.reload)
-    expect(mail.html_part.body.to_s).to include("refunded your registration", "$108.00", "Questions about the course?")
+    expect(mail.html_part.body.to_s).to include("refunded your registration", "$112.05", "Questions about the course?")
 
     second = create(:user, password: password)
     create(:person, user: second, email: "dana@example.com", name: "Dana Scully")

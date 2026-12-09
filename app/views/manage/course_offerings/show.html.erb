@@ -297,6 +297,9 @@
                         data-registrant-refund-url="<%= manage_course_offering_refund_registration_path(@course_offering, registration) %>"
                         data-registrant-resend-url="<%= manage_course_offering_resend_confirmation_path(@course_offering, registration) %>"
                         data-registrant-can-refund="<%= can_refund %>"
+                        data-registrant-paid="<%= number_to_currency(registration.total_cents / 100.0) %>"
+                        data-registrant-without-fees="<%= number_to_currency(registration.refund_amount_cents(keep_fees: true) / 100.0) %>"
+                        data-registrant-buyer-fee="<%= registration.buyer_fee_cents.to_i.positive? ? number_to_currency(registration.buyer_fee_cents / 100.0) : nil %>"
                         data-registrant-response-url="<%= response_url %>">
                   <% if headshot_variant %>
                     <%= image_tag headshot_variant, alt: registration.person.name, class: "w-8 h-8 rounded-lg object-cover" %>
@@ -495,7 +498,7 @@
           </div>
           <% if payout %>
             <div class="flex justify-between text-sm">
-              <span class="text-gray-500">Platform Fee (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>%)</span>
+              <span class="text-gray-500">Fees out of your prices</span>
               <span class="text-gray-900">−<%= number_to_currency(revenue[:platform_fee_cents] / 100.0) %></span>
             </div>
             <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
@@ -518,7 +521,7 @@
               <%# The fee actually taken on each registration: none on money paid by hand. %>
               <% fee_cents = @course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents) %>
               <div class="flex justify-between text-sm">
-                <span class="text-gray-500">Platform Fee (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>% of card payments)</span>
+                <span class="text-gray-500">Fees out of your prices</span>
                 <span class="text-gray-900">−<%= number_to_currency(fee_cents / 100.0) %></span>
               </div>
               <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
@@ -657,8 +660,8 @@
               </svg>
             </div>
             <div>
-              <div class="text-sm font-medium text-gray-900">Refund & remove</div>
-              <div class="text-xs text-gray-500">Issue full refund via Stripe and remove</div>
+              <div class="text-sm font-medium text-gray-900">Refund and remove</div>
+              <div class="text-xs text-gray-500">Refund what they paid to their card and remove them from the course.</div>
             </div>
           </button>
         </div>
@@ -671,6 +674,14 @@
           <h4 class="text-sm font-semibold text-amber-800" data-confirm-title></h4>
           <p class="text-sm text-amber-700 mt-1" data-confirm-message></p>
         </div>
+        <%# Fees a student paid on top can be kept on a refund, as with a ticket. %>
+        <div class="hidden mb-4" data-keep-fees>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" name="keep_fees" value="1" form="registrant-refund-form"
+                   class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+            <span class="text-sm text-gray-700" data-keep-fees-label></span>
+          </label>
+        </div>
         <div class="flex items-center gap-3">
           <button type="button"
                   class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer"
@@ -681,8 +692,8 @@
           <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "cancelForm" }, class: "hidden flex-1" do %>
             <%= render "shared/button", text: "Remove", variant: "secondary", size: "medium", type: :submit, full_width: true %>
           <% end %>
-          <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "refundForm" }, class: "hidden flex-1" do %>
-            <%= render "shared/button", text: "Refund & Remove", variant: "primary", size: "medium", type: :submit, full_width: true %>
+          <%= form_with url: "#", method: :post, id: "registrant-refund-form", authenticity_token: form_authenticity_token, data: { registrant_modal_target: "refundForm" }, class: "hidden flex-1" do %>
+            <%= render "shared/button", text: "Refund and remove", variant: "primary", size: "medium", type: :submit, full_width: true %>
           <% end %>
         </div>
       </div>

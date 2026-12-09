@@ -383,7 +383,7 @@ class StripeWebhooksController < ApplicationController
       paid_at: Time.current,
       stripe_checkout_session_id: session.id,
       stripe_payment_intent_id: session.payment_intent,
-      cocoscout_fee_cents: calculate_cocoscout_fee(offering, metadata["amount_cents"].to_i)
+      **CoursePricing.absorbed_attributes(base_cents: metadata["amount_cents"].to_i, tax_cents: metadata["tax_cents"].to_i)
     )
     CourseTax.record!(registration)
 
@@ -433,11 +433,7 @@ class StripeWebhooksController < ApplicationController
     return unless registration
     return if registration.refunded? # Idempotent
 
-    registration.refund!
+    registration.refund!(refunded_cents: charge.amount_refunded.to_i.positive? ? charge.amount_refunded.to_i : nil)
     CourseRegistrationMailer.refunded(registration, amount_cents: charge.amount_refunded.to_i).deliver_later
-  end
-
-  def calculate_cocoscout_fee(offering, amount_cents)
-    CourseRegistration.platform_fee_cents_for(offering, amount_cents)
   end
 end

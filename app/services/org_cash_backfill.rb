@@ -120,7 +120,7 @@ class OrgCashBackfill
       .where.not(stripe_payment_intent_id: nil)
       .joins(course_offering: :production)
       .where(productions: { organization_id: org.id })
-      .includes(course_offering: { feature_credit_redemption: :feature_credit })
+      .includes(:course_offering)
   end
 
   def self.backfillable_contract_payments(org)

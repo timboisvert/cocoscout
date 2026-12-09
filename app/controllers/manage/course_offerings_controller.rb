@@ -70,26 +70,7 @@ module Manage
     def update
       tab = params[:tab].to_i
 
-      # Handle promo code for pricing tab
-      if tab == 2
-        handle_promo_code_for_update
-      end
-
       if @course_offering.update(course_offering_params)
-        # Re-sync Stripe prices if the offering is already open and pricing fields changed
-        if @course_offering.open? && @course_offering.stripe_product_id.present? &&
-           (@course_offering.saved_change_to_price_cents? ||
-            @course_offering.saved_change_to_early_bird_price_cents? ||
-            @course_offering.saved_change_to_early_bird_deadline? ||
-            @course_offering.saved_change_to_currency?)
-          begin
-            CourseOfferingStripeService.new(@course_offering).ensure_stripe_resources!
-          rescue CourseOfferingStripeService::StripeError => e
-            redirect_to manage_edit_course_offering_path(@course_offering, tab: tab),
-                        alert: "Pricing saved but failed to update Stripe: #{e.message}"
-            return
-          end
-        end
         redirect_to manage_edit_course_offering_path(@course_offering, tab: tab), notice: "Course offering updated."
       else
         @sessions = @course_offering.sessions.includes(:location)
@@ -326,15 +307,8 @@ module Manage
     end
 
     def open_registration
-      # Create/update Stripe product and prices
-      begin
-        CourseOfferingStripeService.new(@course_offering).ensure_stripe_resources!
-        @course_offering.update!(status: :open)
-        redirect_to manage_course_offering_path(@course_offering), notice: "Registration is now open."
-      rescue CourseOfferingStripeService::StripeError => e
-        redirect_to manage_course_offering_path(@course_offering),
-                    alert: "Failed to set up payment processing: #{e.message}"
-      end
+      @course_offering.update!(status: :open)
+      redirect_to manage_course_offering_path(@course_offering), notice: "Registration is now open."
     end
 
     def close_registration
@@ -550,7 +524,7 @@ module Manage
     def refund_registration
       registration = @course_offering.course_registrations.find(params[:registration_id])
 
-      result = CourseRegistrationRefundService.call(registration)
+      result = CourseRegistrationRefundService.call(registration, keep_fees: params[:keep_fees] == "1")
       if result.ok?
         notice = registration.stripe_refund_id.present? ?
           "#{registration.person.name} has been refunded and removed." :
@@ -650,26 +624,6 @@ module Manage
       redirect_to manage_course_offering_questionnaire_path(@course_offering), notice: "Questionnaire settings updated."
     end
 
-    def validate_promo_code
-      code = params[:code].to_s.strip
-      credit = FeatureCredit.find_by_normalized_code(code)
-
-      if credit.nil?
-        render json: { valid: false, error: "Code not found" }
-      elsif !credit.redeemable?
-        render json: { valid: false, error: "This code is no longer valid" }
-      elsif credit.feature_type != "courses"
-        render json: { valid: false, error: "This code does not apply to courses" }
-      else
-        description = if credit.coverage_type == "platform_only"
-          "Promo code applied — CocoScout platform fee waived! Stripe processing fees still apply."
-        else
-          "Promo code applied — all fees waived!"
-        end
-        render json: { valid: true, description: description, coverage_type: credit.coverage_type }
-      end
-    end
-
     private
 
     # Confirmed students, alphabetical.
@@ -737,26 +691,6 @@ module Manage
       end
 
       permitted
-    end
-
-    def handle_promo_code_for_update
-      promo_code = params.dig(:course_offering, :promo_code).to_s.strip
-      existing_redemption = @course_offering.feature_credit_redemption
-
-      if promo_code.present? && existing_redemption.nil?
-        # Applying a new promo code
-        credit = FeatureCredit.find_by_normalized_code(promo_code)
-        if credit&.redeemable? && credit.feature_type == "courses"
-          redemption = credit.redeem!(
-            organization: Current.organization,
-            redeemable: @course_offering
-          )
-          @course_offering.update_column(:feature_credit_redemption_id, redemption.id)
-        end
-      elsif promo_code.blank? && existing_redemption.present?
-        # Removing an existing promo code
-        @course_offering.update_column(:feature_credit_redemption_id, nil)
-      end
     end
 
     def assign_instructor_to_sessions(course_offering, person = nil)

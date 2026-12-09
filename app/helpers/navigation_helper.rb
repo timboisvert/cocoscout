@@ -286,7 +286,6 @@ module NavigationHelper
       ] },
       { label: "Business", items: [
         { label: "Finances", path: finances_path, icon: "money", active: action_name.to_s.start_with?("finances") },
-        { label: "Promo Codes", path: promo_codes_path, icon: "promo", active: action_name.to_s.start_with?("promo_code") },
         { label: "App", path: app_usage_path, icon: "overview", active: action_name == "app_usage" }
       ] },
       { label: "Content", items: [

@@ -736,10 +736,7 @@
     <%= form_with model: @course_offering, url: manage_course_offering_path(@course_offering), method: :patch, local: true, class: "space-y-6" do |form| %>
       <%= hidden_field_tag :tab, "3" %>
 
-      <div data-controller="fee-calculator"
-           data-fee-calculator-validate-url-value="<%= manage_course_validate_promo_code_path %>"
-           data-fee-calculator-cocoscout-fee-percent-value="<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE %>"
-           data-fee-calculator-promo-applied-value="<%= @course_offering.feature_credit_redemption.present? %>">
+      <%= tag.div data: course_fee_calculator_data(Current.organization, @course_offering.effective_fee_mode) do %>
 
         <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
           <%= render "shared/section_heading", padding: "px-5 py-4", title: "Pricing" %>
@@ -760,8 +757,7 @@
               <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
             </div>
 
-            <div class="border-t border-gray-200 pt-5" data-fee-calculator-target="earlyBirdSection"
-                 <% unless @course_offering.price_cents.present? && @course_offering.price_cents > 0 %>style="display:none"<% end %>>
+            <div class="border-t border-gray-200 pt-5" >
               <%
                 first_session = @sessions.first
                 first_session_iso = first_session&.date_and_time&.iso8601
@@ -810,8 +806,7 @@
                           @course_offering.early_bird_price_cents.present? ? format("%.2f", @course_offering.early_bird_price_cents / 100.0) : nil,
                           min: 0, step: 0.01,
                           placeholder: "120.00",
-                          data: { fee_calculator_target: "earlyBirdInput", action: "input->fee-calculator#calculate" },
-                          class: "block w-full pl-7 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+                                                    class: "block w-full pl-7 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
                     </div>
                     <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
                   </div>
@@ -832,19 +827,14 @@
           </div>
         </div>
 
-        <%# Processing & Fees card %>
+        <%# What one registration comes to %>
         <div class="mt-6 bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-          <%= render "shared/section_heading", padding: "px-5 py-4", title: "Processing & Fees" %>
+          <%= render "shared/section_heading", padding: "px-5 py-4", title: "What one registration comes to" %>
           <div class="p-5">
-            <% existing_promo = @course_offering.feature_credit_redemption&.feature_credit&.code %>
-            <% existing_coverage = @course_offering.feature_credit_redemption&.feature_credit&.coverage_type || "none" %>
-            <%= render "manage/course_offerings/fee_breakdown",
-                       promo_code: existing_promo,
-                       promo_field_name: "course_offering[promo_code]",
-                       promo_coverage_type: existing_promo.present? ? existing_coverage : "none" %>
+            <%= render "manage/course_offerings/fee_breakdown", tax_label: course_tax_label(Current.organization) %>
           </div>
         </div>
-      </div>
+      <% end %>
 
       <div class="flex items-center gap-3">
         <%= render "shared/button", text: "Save Pricing", variant: "primary", size: "medium", type: :submit %>

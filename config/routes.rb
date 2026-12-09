@@ -76,17 +76,30 @@ Rails.application.routes.draw do
   constraints(SubdomainConstraint.new("api")) do
     scope "v1", module: "public_api/v1", as: "public_api_v1", defaults: { format: :json } do
       get "organization", to: "organization#show", as: :organization
-      resources :locations, only: %i[index show]
-      resources :productions, only: %i[index show create update]
-      # No changing or canceling a date: that happens in CocoScout, where the
-      # cast, staff, ticket buyers, and students are notified (Tim, 2026-11-26).
+      # The box office itself: open or not, its address, who pays the fees.
+      get "box_office", to: "box_office#show", as: :box_office
+      put "box_office", to: "box_office#update"
+      resources :locations, only: %i[index show create update]
+      resources :productions, only: %i[index show create update] do
+        member do
+          get :ticketing
+          put :ticketing, action: :update_ticketing
+        end
+      end
+      # A date with no cast, staff, contract, sign-ups, or students can be
+      # moved or canceled here, through the app's own cancel-or-move
+      # (Api::DateChanges; Tim, 2026-12-09). Any other date is changed in
+      # CocoScout, where each of them is notified (Tim, 2026-11-26).
       resources :shows, only: %i[index show create] do
         member do
           get :sales
           put :sold_elsewhere
           put :ticketing
+          post :move
+          post :cancel
         end
       end
+      get "reports/ticket_sales", to: "reports#ticket_sales", as: :ticket_sales_report
       resources :ticket_types, only: %i[create update destroy]
       resources :orders, only: %i[index show create] do
         member do
@@ -499,12 +512,6 @@ Rails.application.routes.draw do
 
     # Rake Tasks
 
-    # Promo Codes (Feature Credits)
-    get    "/promo_codes",       to: "superadmin#promo_codes",         as: "promo_codes"
-    get    "/promo_codes/new",   to: "superadmin#promo_code_new",      as: "promo_code_new"
-    post   "/promo_codes",       to: "superadmin#promo_code_create",   as: "promo_code_create"
-    patch  "/promo_codes/:id/deactivate", to: "superadmin#promo_code_deactivate", as: "promo_code_deactivate"
-
     # Finances: CocoScout's money, every org's money, bills, and the Stripe check.
     get    "/finances",               to: "superadmin/finances#cocoscout",      as: "finances"
     # Email: how much mail CocoScout sends against its Mailgun plan, and the
@@ -619,6 +626,9 @@ Rails.application.routes.draw do
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
+    # A test key's checkout link: a sample page that needs no order (Api::SampleCheckout).
+    get  "checkout/sample/:token",      to: "ticket_sample_checkouts#show", as: "sample_checkout"
+    get  "checkout/sample/:token/done", to: "ticket_sample_checkouts#done", as: "sample_checkout_done"
     get  "checkout/:token",            to: "ticket_checkouts#show",   as: "checkout"
     post "checkout/:token/pay",        to: "ticket_checkouts#pay",    as: "checkout_pay"
     get  "checkout/:token/done",       to: "ticket_checkouts#done",   as: "checkout_done"
@@ -2652,6 +2662,7 @@ Rails.application.routes.draw do
     get    "courses/settings/refresh",         to: "course_settings#connect_refresh", as: "course_settings_refresh"
     # Named sections, declared last so the specific routes above win.
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
+    patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
     get    "courses/settings/:section",        to: "course_settings#show",           as: "course_settings_section"
     # Stripe has live onboarding links pointing at the old return/refresh URLs.
@@ -2683,7 +2694,6 @@ Rails.application.routes.draw do
     delete "courses/wizard/cancel",   to: "course_offering_wizard#cancel",          as: "course_wizard_cancel"
 
     # Promo code validation (must be before :id routes)
-    post "courses/validate_promo_code", to: "course_offerings#validate_promo_code", as: "course_validate_promo_code"
 
     # Course Offering CRUD (after wizard so :id doesn't match "wizard")
     get "courses/:id",          to: "course_offerings#show",    as: "course_offering"

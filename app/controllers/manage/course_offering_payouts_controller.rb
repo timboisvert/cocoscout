@@ -19,7 +19,6 @@ module Manage
       @line_items = @payout.line_items.order(:created_at)
       @contract = @course_offering.contract
       @has_contract = @contract&.revenue_share? || @contract&.ticket_revenue_minus_fee?
-      @coverage_type = @course_offering.feature_credit_redemption&.feature_credit&.coverage_type
 
       # Gross (before refunds) and the refunded portion, so the revenue summary
       # can show "$120 gross − $80 refunds = $40 kept" rather than just the net.
