@@ -41,11 +41,11 @@
             <h2 class="text-lg font-semibold text-gray-900"><%= @listing.effective_seat_chart.name %></h2>
             <p class="text-sm text-gray-600">Tap open seats to pick them. Tap a sold seat to see its order.</p>
           </div>
-          <label class="flex items-center gap-2 text-sm font-medium text-gray-700">Show
-            <%= select_tag :view, options_for_select([ [ "Everything", "everything" ], [ "Zones", "zones" ], [ "Subscribers", "subscribers" ] ], "everything"), id: "seat_desk_view",
-                  class: "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500",
-                  data: { seat_desk_target: "view", action: "change->seat-desk#setView" } %>
-          </label>
+          <%# What the map shows: the pink dropdown, switched in place by seat-desk. %>
+          <%= render "shared/filters/dropdown_filter", label: "Show", name: "view", selected: "everything",
+                options: [ [ "Everything", "everything" ], [ "Zones", "zones" ], [ "Subscribers", "subscribers" ] ].map { |words, key|
+                  { value: key, text: words, path: "#", data: { action: "seat-desk#setView", view: key } }
+                } %>
         </div>
         <div class="p-4 overflow-x-auto"><svg data-seat-desk-target="svg" class="w-full h-auto" style="min-height: 240px" role="img" aria-label="Seat map"></svg></div>
         <%# One legend per view; seat-desk shows the one that matches. %>

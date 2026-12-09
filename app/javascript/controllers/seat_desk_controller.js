@@ -21,7 +21,7 @@ const money = (cents) => `$${(cents / 100).toFixed(2)}`
 // "zones" (each seat the color of its price), "subscribers" (their seats
 // and the seats held for them).
 export default class extends Controller {
-  static targets = ["svg", "view", "legend", "bar", "barCount", "barWords", "seats", "windowWords",
+  static targets = ["svg", "legend", "bar", "barCount", "barWords", "seats", "windowWords",
                     "order", "orderSeat", "orderSold", "orderName", "orderParty", "orderButtons", "orderLink", "refund", "refundLink",
                     "moveBox", "moveInputs", "moveWords", "moveButton", "hold"]
   static values = { payload: Object }
@@ -111,8 +111,16 @@ export default class extends Controller {
     return bits.join(" · ")
   }
 
-  setView() {
-    this.view = this.viewTarget.value
+  // An option of the "Show" dropdown (shared/filters/dropdown_filter): the
+  // map changes in place, the button takes the chosen words, the menu closes.
+  setView(event) {
+    event.preventDefault()
+    const option = event.currentTarget
+    this.view = option.dataset.view
+    const dropdown = option.closest("[data-controller~='dropdown']")
+    const label = dropdown?.querySelector("[data-dropdown-filter-label]")
+    if (label) label.textContent = option.textContent.trim()
+    dropdown?.querySelector("[data-dropdown-target='menu']")?.classList.add("hidden")
     this.legendTargets.forEach((legend) => { legend.hidden = legend.dataset.view !== this.view })
     this.draw()
   }
