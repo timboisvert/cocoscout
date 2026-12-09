@@ -31,15 +31,20 @@ module ContractsPage
     # that would pay are named on it.
     # A contract whose payments go into their own organization's balance
     # needs no bank (ContractConnections.pay_target).
-    @paying_organizations = if @payee_contract_ids.any?
+    paying = if @payee_contract_ids.any?
       Contract.where(id: @payee_contract_ids.to_a)
               .where(id: ContractPayment.where(direction: "outgoing").where.not(status: %w[cancelled paid]).select(:contract_id))
               .includes(:organization).reject { |contract| ContractConnections.pay_target(contract) }
-              .map { |contract| contract.organization.name }.uniq.sort
     else
       []
     end
+    @paying_organizations = paying.map { |contract| contract.organization.name }.uniq.sort
     @needs_bank = @paying_organizations.any? && Current.user.people.select(&:can_receive_payouts?).empty?
+    # The bank account is connected in the contractor's own organization
+    # (Tim, 2026-12-08), when these contracts live in one they run.
+    homes = paying.map { |contract| ContractConnections.home_organization(contract) }
+    @bank_home = homes.first if @needs_bank && homes.none?(&:nil?) && homes.uniq.one? &&
+                                ContractConnections.managed_organization_ids(Current.user).include?(homes.first.id)
     # Taxes with each organization whose contracts pay them (MyTaxYears).
     @tax_years = MyTaxYears.for(Current.user, organizations: @contracts.select { |c| @payee_contract_ids.include?(c.id) }.map(&:organization))
     # Live ticket sales for the contracts' upcoming shows, when the theater

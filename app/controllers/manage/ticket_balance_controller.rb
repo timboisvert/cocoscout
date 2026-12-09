@@ -12,7 +12,7 @@ module Manage
       @in_flight = runs_in_flight
       @safe_cents = [ @summary.available_cents - @obligations.sum(&:cents), 0 ].max
       @top_ups = Current.organization.balance_top_ups.order(created_at: :desc).limit(10)
-      @withdrawals = Current.organization.balance_withdrawals.order(created_at: :desc).limit(20).includes(:requested_by)
+      @withdrawals = Current.organization.balance_withdrawals.order(created_at: :desc).limit(20).includes(:requested_by, :to_person)
       @upcoming = upcoming_by_show
     end
 

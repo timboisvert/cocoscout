@@ -17,7 +17,11 @@ class ContractToDos
   # kind: :sign, :report_sales, :pay, :returned, :assets, :bank, :w9. contract is nil
   # for the two that are about the person, not one contract. topic and tone
   # are Home's (Manage::ManageController::TOPIC_ORDER).
-  Item = Data.define(:kind, :contract, :words, :detail, :button, :path, :variant, :topic, :tone)
+  # http_method is :post for a button that has to switch organization first
+  # (the bank account item, from My); everything else is a link.
+  Item = Data.define(:kind, :contract, :words, :detail, :button, :path, :variant, :topic, :tone, :http_method) do
+    def initialize(http_method: nil, **rest) = super(http_method: http_method, **rest)
+  end
 
   # The contracts someone reads in an organization's Contracts section: every
   # one written with it for its managers, the ones they are on for anyone
@@ -40,13 +44,15 @@ class ContractToDos
 
   def self.in_organization(user, organization)
     contracts = contracts_in(user, organization).includes(:contractor, :production, :organization, :contract_payments).to_a
-    new(user: user, contracts: contracts)
+    new(user: user, contracts: contracts, organization: organization)
   end
 
-  def initialize(user:, contracts:, tax_years: nil)
+  # organization: the one whose pages the list is shown on, when it is.
+  def initialize(user:, contracts:, tax_years: nil, organization: nil)
     @user = user
     @contracts = contracts.to_a
     @tax_years = tax_years
+    @organization = organization
   end
 
   def items
@@ -63,6 +69,15 @@ class ContractToDos
   def paid_contracts = @contracts.select { |contract| payee?(contract) }
   def name_of(contract) = ContractsPage.title_for(contract)
   def money(value) = ActiveSupport::NumberHelper.number_to_currency(value)
+
+  # The contractor's own organization these contracts live in, when it is
+  # one organization and they run it: where its bank account is connected.
+  def bank_home(contracts)
+    homes = contracts.map { |contract| ContractConnections.home_organization(contract) }
+    return nil if homes.any?(&:nil?) || homes.uniq.size != 1
+
+    homes.first if ContractConnections.managed_organization_ids(@user).include?(homes.first.id)
+  end
 
   # The dates a contractor who sells their own tickets has played and not
   # reported sales for (Contract#pending_sales_report? counts the ones
@@ -166,6 +181,13 @@ class ContractToDos
   # A bank account to be paid into, and a W-9 for each organization that
   # needs one: about the person the contracts pay, once however many
   # contracts there are.
+  #
+  # The bank account is asked for in the contractor's own organization,
+  # never on My Payments (Tim, 2026-12-08: "Stars and Garters has a contract
+  # with Babs Comedy Club. Not with Emily."). It is needed only when the
+  # payments have no balance to go into (ContractConnections.pay_target)
+  # and the contractor has no bank account yet: the one they already have
+  # for their own pay is used with no step.
   def person_items
     rows = []
     paying = paid_contracts.select do |contract|
@@ -174,9 +196,20 @@ class ContractToDos
     end
     if paying.any? && @user.people.select(&:can_receive_payouts?).empty?
       names = paying.map { |contract| contract.organization.name }.uniq.sort
-      rows << Item.new(kind: :bank, contract: nil, words: "Connect a bank account for your contract payments",
-                       detail: "What #{names.to_sentence} #{names.one? ? 'pays' : 'pay'} you is sent straight to a bank account, and you haven't connected one yet.",
-                       button: "Connect a bank account", path: my_payments_setup_path, variant: "primary", topic: "Money", tone: :pink)
+      home = bank_home(paying)
+      if home
+        here = @organization&.id == home.id
+        income = manage_contract_income_path
+        rows << Item.new(kind: :bank, contract: nil, words: "Connect a bank account for #{home.name}",
+                         detail: "What #{names.to_sentence} #{names.one? ? 'pays under its' : 'pay under their'} #{'contract'.pluralize(paying.size)} with #{home.name} is deposited in a bank account, and #{home.name} doesn't have one yet.",
+                         button: "Connect a bank account", path: (here ? income : set_organization_path(id: home.id, return_to: income)),
+                         http_method: (:post unless here), variant: "primary", topic: "Money", tone: :pink)
+      else
+        # A contract that lives in no organization of theirs yet.
+        rows << Item.new(kind: :bank, contract: nil, words: "Connect a bank account for your contract payments",
+                         detail: "What #{names.to_sentence} #{names.one? ? 'pays' : 'pay'} you is sent straight to a bank account, and you haven't connected one yet.",
+                         button: "Connect a bank account", path: my_payments_setup_path, variant: "primary", topic: "Money", tone: :pink)
+      end
     end
     tax_years.each do |row|
       next if row.w9

@@ -353,7 +353,9 @@ module Manage
         { key: "contract-sign", topic: "Contracts", tone: :pink, text: "Review and sign Laugh-Along, Live!", detail: "Stars & Garters sent it for your signature.", action: { path: manage_contracts_with_you_path } },
         { key: "contract-assets", topic: "Contracts", tone: :pink, text: "Add images and details for Laugh-Along, Live!", detail: "Stars & Garters still requires: Tagline.", action: { path: manage_contracts_with_you_path } },
         { key: "contract-pay", topic: "Money", tone: :amber, text: "Pay Stars & Garters $50.00 for Laugh-Along, Live!", detail: "Rehearsal, due Oct 28, 2026.", action: { path: manage_contracts_with_you_path } },
-        { key: "contract-bank", topic: "Money", tone: :pink, text: "Connect a bank account for your contract payments", action: { path: my_payments_setup_path } }
+        { key: "contract-bank", topic: "Money", tone: :pink, text: "Connect a bank account for #{Current.organization.name}",
+          detail: "What Stars & Garters pays under its contract with #{Current.organization.name} is deposited in a bank account, and #{Current.organization.name} doesn't have one yet.",
+          action: { path: manage_contract_income_path } }
       ].reject { |i| present.include?(i[:key]) }.map { |i| i.merge(example: true) }
     end
 

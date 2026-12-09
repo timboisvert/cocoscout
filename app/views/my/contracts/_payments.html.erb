@@ -31,7 +31,12 @@
   <<%= embedded ? "div" : "section" %> class="<%= embedded ? 'border-t border-gray-100' : 'bg-white border border-gray-200 rounded-lg overflow-hidden' %>" data-contract-payments>
     <% unless embedded %>
       <%= render "shared/section_heading", padding: "px-4 py-3", title: "Payments" do %>
-        <% if payee && to_them.any? %><%= link_to "See these in My Payments", my_payments_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %><% end %>
+        <%# In the contractor's own organization they are listed in its Money (Tim, 2026-12-08). %>
+        <% if payee && to_them.any? && controller_path.start_with?("manage/") %>
+          <%= link_to "See these in Money", manage_contract_income_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+        <% elsif payee && to_them.any? %>
+          <%= link_to "See these in My Payments", my_payments_path, class: "text-sm font-medium text-pink-600 hover:text-pink-700" %>
+        <% end %>
       <% end %>
     <% end %>
     <% if to_them.any? %>
@@ -83,7 +88,7 @@
         <% if into_balance %>
           Payments go into <%= possessive(into_balance.words.delete_prefix("Paid into ")) %> balance on CocoScout.
         <% elsif payee %>
-          <%= needs_bank ? "Payments sent through CocoScout will go to your bank account once you connect one." : "Payments sent through CocoScout go to your bank account." %><%= " Pay handed to you by check or cash shows here once #{org_name} records it." if any_by_hand %>
+          <%= needs_bank ? "Payments sent through CocoScout will be deposited in your bank account once you connect one." : "Payments sent through CocoScout are deposited in your bank account, the one you already have for your own pay." %><%= " Pay handed to you by check or cash shows here once #{org_name} records it." if any_by_hand %>
         <% else %>
           Payments go to <%= who %>. You're on this contract to see its dates, ticket sales, and terms.
         <% end %>

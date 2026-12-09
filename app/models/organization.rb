@@ -470,6 +470,19 @@ class Organization < ApplicationRecord
     feature_available?(:ticketing) && ticketing_profile&.enabled? == true
   end
 
+  # Where a withdrawal from the CocoScout balance is sent: the
+  # organization's own connected bank account when it has one, and
+  # otherwise the bank account its owner already has for their own pay
+  # (Tim, 2026-12-08: "use the same one that I already have", so someone
+  # whose organization is just them isn't set up, and paid for, twice).
+  # Nil when neither is connected.
+  def withdrawal_account
+    return self if can_receive_payouts?
+
+    person = owner&.person
+    person if person&.can_receive_payouts?
+  end
+
   # Whether a given feature (symbol from PAID_FEATURES, or any free feature) is
   # available to this org. Free features and courses are always available.
   def feature_available?(feature)

@@ -1,19 +1,46 @@
 <%# What contracts pay this organization (Manage::ContractIncomeController).
     What Money opens as until the organization tracks money of its own
     (OpenSections). From the controller: @contracts, @payee_contract_ids,
-    @pay_targets, @needs_bank, @tax_years, @started. %>
+    @pay_targets, @balance_cents, @bank_person, @needs_bank, @tax_years,
+    @started. %>
 <% content_for :title, "Money" %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render "shared/section_front_header", section: "Money", section_path: manage_money_index_path, title: "From your contracts", started: @started,
         description: "What your contracts with other organizations pay, payment by payment, and where each one stands." %>
 
-  <% if @needs_bank %>
+  <%# Where this organization is paid (Tim, 2026-12-08): its CocoScout
+      balance on Pro; otherwise the bank account the contractor already has
+      for their own pay, connected here when there is none. %>
+  <% org_name = Current.organization.name %>
+  <% if @balance_cents %>
+    <div class="mb-6 bg-white border border-gray-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4" data-paid-into="balance">
+      <div class="min-w-0">
+        <h2 class="text-base font-semibold text-gray-900"><%= possessive(org_name) %> CocoScout balance</h2>
+        <p class="text-sm text-gray-600 mt-1 max-w-2xl">What your contracts pay <%= org_name %> is added to this balance the moment it is paid, and you are notified each time. It stays there until <%= org_name %> pays people from it or withdraws it to a bank account.</p>
+      </div>
+      <div class="flex items-center gap-4 flex-shrink-0">
+        <div class="text-right">
+          <div class="text-xl font-semibold text-gray-900 tabular-nums"><%= number_to_currency(@balance_cents / 100.0) %></div>
+          <div class="text-xs text-gray-500">available now</div>
+        </div>
+        <%= render "shared/button", text: "Open the balance", variant: "secondary", size: "small", path: manage_ticket_balance_path %>
+      </div>
+    </div>
+  <% elsif @needs_bank %>
     <%= render "shared/alert_panel",
           eyebrow: "Getting paid on your contracts",
-          headline: "Connect a bank account for your contract payments",
-          body: "What your contracts pay is sent straight to a bank account, and you haven't connected one yet.",
-          actions: [ { text: "Connect a bank account", path: my_payments_setup_path } ] %>
+          headline: "Connect a bank account for #{org_name}",
+          body: "What your contracts pay #{org_name} is deposited in a bank account, and #{org_name} doesn't have one yet. The same bank account receives your own pay as a performer or a staff member, so one is all you need.",
+          actions: [ { text: "Connect a bank account", path: my_payments_connect_bank_path(return_to: manage_contract_income_path), method: :post, form: { data: { turbo: false } } } ] %>
+  <% elsif @bank_person %>
+    <div class="mb-6 bg-green-50 border border-green-200 rounded-lg p-5" data-paid-into="bank">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-base font-semibold text-gray-900">Where <%= org_name %> is paid</h2>
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700"><%= possessive(@bank_person.name) %> bank account</span>
+      </div>
+      <p class="text-sm text-gray-700 mt-1 max-w-2xl">What your contracts pay <%= org_name %> is deposited in the bank account <%= @bank_person.name %> already has for work as a performer or a staff member. There is nothing more to set up.</p>
+    </div>
   <% end %>
 
   <div class="space-y-4">
@@ -34,15 +61,11 @@
             <% if target %>
               <%= possessive(contract.organization.name) %> payments go into <%= possessive(target.name) %> CocoScout balance.
             <% elsif payee %>
-              <%= possessive(contract.organization.name) %> payments <%= @needs_bank ? "will go to your bank account once you connect one" : "go to your bank account" %>.
+              <%= possessive(contract.organization.name) %> payments <%= @needs_bank ? "are deposited once #{org_name} has a bank account connected" : "are deposited in #{possessive(@bank_person.name)} bank account" %>.
             <% else %>
               <%= possessive(contract.organization.name) %> payments go to <%= contract.contractor_name.presence || "the contractor" %>.
             <% end %>
           </span>
-          <% if payee %>
-            <% settings = contract.connections.connected.find_by(linked_organization_id: Current.organization.id) %>
-            <%= link_to "Change where payments go", (settings ? manage_connection_path(settings) : manage_connections_path), class: "font-medium text-pink-600 hover:text-pink-700" %>
-          <% end %>
         </div>
       </div>
     <% end %>

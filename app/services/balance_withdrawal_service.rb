@@ -2,7 +2,9 @@
 
 # Sends money from the theater's CocoScout balance to its own bank: one
 # Stripe transfer to the theater's connected account, which Stripe pays out
-# to the bank on its usual schedule. Only spendable money (CocoScoutBalance)
+# to the bank on its usual schedule. An organization with no bank account of
+# its own sends it to the one its owner already has
+# (Organization#withdrawal_account). Only spendable money (CocoScoutBalance)
 # can go, so nothing held for an upcoming show — or for a payout run — ever
 # leaves early.
 class BalanceWithdrawalService
@@ -30,7 +32,10 @@ class BalanceWithdrawalService
   end
 
   def self.withdraw!(organization, amount_cents:, by: nil, automatic: false)
-    raise Error, "Connect your organization's bank first: it's where withdrawals go." unless organization.can_receive_payouts?
+    # The organization's own bank account, or the one its owner already has
+    # (Organization#withdrawal_account).
+    account = organization.withdrawal_account
+    raise Error, "Connect a bank account first: it's where withdrawals go." unless account
 
     amount_cents = amount_cents.to_i
     withdrawal = nil
@@ -41,15 +46,16 @@ class BalanceWithdrawalService
         raise Error, "Only #{ActiveSupport::NumberHelper.number_to_currency(available / 100.0)} is available to withdraw."
       end
 
-      withdrawal = organization.balance_withdrawals.create!(amount_cents: amount_cents, requested_by: by, automatic: automatic)
+      withdrawal = organization.balance_withdrawals.create!(amount_cents: amount_cents, requested_by: by, automatic: automatic,
+                                                            to_person: (account if account.is_a?(Person)))
       OrgCashEntry.post!(organization: organization, entry_type: "transfer", amount_cents: -amount_cents,
                          source: withdrawal, description: "Withdrawal to your bank")
     end
 
     transfer = Stripe::Transfer.create(
-      { amount: amount_cents, currency: "usd", destination: organization.stripe_account_id,
+      { amount: amount_cents, currency: "usd", destination: account.stripe_account_id,
         transfer_group: "org_#{organization.id}",
-        metadata: { balance_withdrawal_id: withdrawal.id, organization_id: organization.id } },
+        metadata: { balance_withdrawal_id: withdrawal.id, organization_id: organization.id, to_person_id: withdrawal.to_person_id }.compact },
       { idempotency_key: "balance-withdrawal-#{withdrawal.id}" }
     )
     withdrawal.update!(status: "sent", stripe_transfer_id: transfer.id)

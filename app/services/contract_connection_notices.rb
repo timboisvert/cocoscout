@@ -15,10 +15,11 @@ class ContractConnectionNotices
     def accepted(connection) = to_contractor(connection, "contract_connection_accepted")
     def declined(connection) = to_contractor(connection, "contract_connection_declined", note: connection.answer_note.to_s)
 
-    # The contractor chose where the contract's payments are sent: the organization that
-    # pays it is notified, not asked.
+    # The contract moved to another of the contractor's organizations, and
+    # with it where its payments go (ContractConnections.pay_target): the
+    # organization that pays it is notified, not asked.
     def pay_to_changed(connection)
-      to_organization(connection, connection.pay_into_balance ? "contract_connection_pay_to_balance" : "contract_connection_pay_to_bank")
+      to_organization(connection, ContractConnections.pay_target(connection.contract) ? "contract_connection_pay_to_balance" : "contract_connection_pay_to_bank")
     end
 
     # A run paid a share into the contractor's organization's balance: the

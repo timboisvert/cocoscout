@@ -166,9 +166,9 @@
           <dt class="text-gray-600">Where your payments to <%= contractor %> go</dt>
           <dd class="text-gray-900 text-right max-w-md">
             <% if ContractConnections.pay_target(@contract) %>
-              Into <%= possessive(theirs) %> CocoScout balance. <%= contractor %> chose this<%= " on #{connection.pay_choice_at.in_time_zone.strftime('%b %-d')}" if connection.pay_choice_at %>. Each payment goes on your payout run as one line and moves out of your balance into theirs, with no bank transfer.
+              Into <%= possessive(theirs) %> CocoScout balance. Each payment goes on your payout run as one line and moves out of your balance into theirs, with no bank transfer.
             <% else %>
-              To <%= possessive(contractor) %> bank, on your payout run, as before.
+              Into <%= possessive(contractor) %> bank account, on your payout run.
             <% end %>
           </dd>
         </div>

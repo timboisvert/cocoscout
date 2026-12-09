@@ -2,11 +2,12 @@
 
 require "rails_helper"
 
-# A connected contract's payments can go into the contractor's own
-# organization's CocoScout balance, in place of the contractor's bank (Tim,
-# 2026-11-17). The contractor chooses. The payment still rides the paying
-# organization's one payout run; when the run pays, the money moves from
-# one balance to the other, with no bank transfer.
+# A connected contract's payments go into the contractor's own
+# organization's CocoScout balance, in place of the contractor's bank
+# account, when that organization has a balance (Pro). Nobody chooses (Tim,
+# 2026-12-08; the contractor chose from 2026-11-17 until then). The payment
+# still rides the paying organization's one payout run; when the run pays,
+# the money moves from one balance to the other, with no bank transfer.
 # landing: false, so the spec makes the connection itself, into the
 # production it names.
 RSpec.describe "Contract payments into the contractor's organization's balance", landing: false do
@@ -48,8 +49,10 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
     allow(CocoScoutBalance).to receive(:held_cents).and_return(0)
   end
 
-  def choose_balance!
-    ContractConnections.set_pay_to!(connection, user: user, balance: true)
+  # The contractor's organization without a balance: the Producer plan.
+  def leave_pro!
+    theirs.update!(comped_indefinitely: false, balance_pooled_at: nil)
+    contract.reload
   end
 
   def run_with_payment!
@@ -58,46 +61,45 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
     result.batch
   end
 
-  describe "the choice" do
-    it "is the contractor's, needs Pro, and notifies the paying organization" do
-      expect(ContractConnections.pay_target(contract)).to be_nil
-      expect { ContractConnections.set_pay_to!(connection, user: owner, balance: true) }.to raise_error(ContractConnections::NotAllowed)
-
-      expect { choose_balance! }.to change(owner.notifications, :count).by(1)
-      expect(owner.notifications.last.title).to eq("Your payments to Thea Example for The Holly Problem will go into The Holly Problem's CocoScout balance")
+  describe "where the payments go" do
+    it "is the organization's balance on Pro and the contractor's bank account without it, with nobody choosing" do
       expect(ContractConnections.pay_target(contract)).to eq(theirs)
+      expect(ContractConnections.home_organization(contract)).to eq(theirs)
+      expect(ContractConnections).not_to respond_to(:set_pay_to!)
 
-      # Off Pro, the next payment goes to the bank again without anyone switching it.
-      theirs.update!(comped_indefinitely: false, balance_pooled_at: nil)
-      expect(ContractConnections.pay_target(contract.reload)).to be_nil
-      expect { ContractConnections.set_pay_to!(connection.reload, user: user, balance: false) }.to change(owner.notifications, :count).by(1)
+      # Off Pro, the next payment goes to the bank account without anyone switching it.
+      leave_pro!
+      expect(ContractConnections.pay_target(contract)).to be_nil
+      expect(ContractConnections.home_organization(contract)).to eq(theirs)
     end
 
-    it "means My Contracts no longer asks the contractor for a bank" do
+    it "means the contractor is asked for a bank account only without a balance" do
       contracts = Contract.where(id: contract.id).includes(:organization)
       paying = ->() { contracts.reload.reject { |c| ContractConnections.pay_target(c) }.map { |c| c.organization.name } }
-      expect(paying.call).to eq([ "Stars and Garters" ])
-      choose_balance!
       expect(paying.call).to be_empty
+      leave_pro!
+      expect(paying.call).to eq([ "Stars and Garters" ])
     end
 
-    it "stops when the contract moves to another organization of the contractor's" do
-      choose_balance!
+    it "changes when the contract moves to an organization of the contractor's without a balance, and the paying organization is notified" do
       elsewhere = create(:organization, owner: user, name: "Another Company")
-      ContractConnections.move!(contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem")
+      expect do
+        ContractConnections.move!(contract: contract, user: user, organization: elsewhere, new_production_name: "The Holly Problem")
+      end.to change(owner.notifications, :count).by(1)
+      expect(owner.notifications.last.title).to eq("Your payments to Thea Example for The Holly Problem will go to Thea Example's bank account again")
       expect(ContractConnections.pay_target(contract.reload)).to be_nil
     end
   end
 
   describe "on the payout run" do
-    it "goes to the contractor's bank, as a person, until the contractor chooses otherwise" do
+    it "goes to the contractor's bank account, as a person, when the organization has no balance" do
+      leave_pro!
       batch = run_with_payment!
       expect(batch.items.sole).to have_attributes(payee: person, amount_cents: 82_500)
       expect(batch.items.sole.partner_organization?).to be(false)
     end
 
     it "names the contractor's organization as the payee, owed like any payee, and funded by the run" do
-      choose_balance!
       batch = run_with_payment!
       item = batch.items.sole
 
@@ -113,7 +115,6 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
     end
 
     it "moves the money from one balance to the other when the run pays, with no bank transfer" do
-      choose_balance!
       batch = run_with_payment!
       batch.update!(status: "funded", funding_status: "succeeded")
       expect(Stripe::Transfer).not_to receive(:create)
@@ -135,7 +136,6 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
     end
 
     it "notifies the people who run the receiving organization" do
-      choose_balance!
       batch = run_with_payment!
       batch.update!(status: "funded", funding_status: "succeeded")
 
@@ -147,9 +147,28 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
       expect(OrgCashEntry.where(organization: venue, entry_type: "transfer").last.description).to end_with("paid into The Holly Problem's CocoScout balance")
     end
 
+    it "counts toward the contractor's year for the paying organization's W-9 request and 1099, with what was paid by hand" do
+      batch = run_with_payment!
+      batch.update!(status: "funded", funding_status: "succeeded")
+      PayoutBatchService.process!(batch)
+      # Paid by check on the same contract: counted too, wherever the contract lives.
+      create(:contract_payment, contract: contract, direction: "outgoing", amount: 100, due_date: Date.current, description: "Deposit back")
+        .pay_offline!(method: "check", paid_on: Date.current)
+
+      year = Tax::YearEarnings.new(venue, Date.current.year)
+      result = year.call.fetch(person.id)
+      expect(result).to have_attributes(paid_cents: 92_500, onchain_cents: 82_500, offline_cents: 10_000)
+      expect(result.kinds_cents).to eq(contract: 92_500)
+      on_the_run = year.payments.find { |line| line.how == :payout_run }
+      expect(on_the_run).to have_attributes(person_id: person.id, kind: :contract, cents: 82_500, counted: true,
+                                            label: "Thea Example — Their share, into The Holly Problem's CocoScout balance")
+      # Nothing is counted for the receiving organization as a payee, and nobody else's year changes.
+      expect(year.call.keys).to eq([ person.id ])
+      expect(MyTaxYears.for(user, organizations: [ venue ]).sole.paid_cents).to eq(92_500)
+    end
+
     it "writes a name that ends in s the right way in the payer's ledger" do
       theirs.update!(name: "Thea Presents")
-      choose_balance!
       batch = run_with_payment!
       batch.update!(status: "funded", funding_status: "succeeded")
       PayoutBatchService.process!(batch)
@@ -158,7 +177,6 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
     end
 
     it "posts it in both organizations' books: paid from one balance, contract income in the other, by production and date" do
-      choose_balance!
       followed = their_production.shows.find_by!(linked_show: contract_show)
       batch = run_with_payment!
       batch.update!(status: "funded", funding_status: "succeeded")
@@ -176,14 +194,18 @@ RSpec.describe "Contract payments into the contractor's organization's balance",
       expect(lines.call(venue, "contractor_pay").sum(:amount_cents)).to eq(82_500)
     end
 
-    it "leaves a payment already on a run where it was going when the choice changes" do
+    it "leaves a payment already on a run where it was going when the organization gains a balance, until the payment is taken out and put back" do
+      leave_pro!
       batch = run_with_payment!
-      choose_balance!
+      theirs.update!(comped_indefinitely: true, balance_pooled_at: Time.current)
       expect(batch.items.sole.payee).to eq(person)
+
+      # What contract_pay:move_unsent does for each one on an unsent run.
+      expect(ContractorPayoutRunService.refresh_contract_payment!(payment.reload).error).to be_nil
+      expect(batch.reload.items.sole).to have_attributes(payee: theirs, amount_cents: 82_500)
     end
 
     it "fails the line, and nothing else, if the receiving organization has left Pro by the time the run pays" do
-      choose_balance!
       batch = run_with_payment!
       batch.update!(status: "funded", funding_status: "succeeded")
       theirs.update!(comped_indefinitely: false, balance_pooled_at: nil)

@@ -169,7 +169,7 @@ RSpec.describe "Ticket money" do
           .to raise_error(BalanceWithdrawalService::Error, /Only \$100.00 is available/)
         org.update!(payouts_enabled: false)
         expect { BalanceWithdrawalService.withdraw!(org, amount_cents: 100) }
-          .to raise_error(BalanceWithdrawalService::Error, /Connect your organization's bank/)
+          .to raise_error(BalanceWithdrawalService::Error, /Connect a bank account first/)
       end
     end
 

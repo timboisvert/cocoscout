@@ -17,7 +17,7 @@ module Manage
   # removed from it.
   class ConnectionsController < Manage::ManageController
     before_action :ensure_org_owner_or_manager
-    before_action :set_connection, only: %i[show update remove_dates answer_date pay_to notify]
+    before_action :set_connection, only: %i[show update remove_dates answer_date notify]
 
     def index
       # One card per contract: its latest connection. A contract unlinked and
@@ -65,23 +65,6 @@ module Manage
       chosen = LinkedSaleNotices.choose!(@connection, params[:user_ids], by: Current.user)
       notice = chosen.empty? ? "Saved. Nobody is notified as tickets sell." : "Saved. #{helpers.pluralize(chosen.size, 'person')} will be notified as tickets sell."
       redirect_to manage_connection_path(@connection), notice: notice
-    end
-
-    # Where the other organization's payments under the contract are sent:
-    # the contractor's bank, or this organization's CocoScout balance. The contractor's own choice
-    # (ContractConnections.set_pay_to!).
-    def pay_to
-      balance = params[:pay_to] == "balance"
-      ContractConnections.set_pay_to!(@connection, user: Current.user, balance: balance)
-      seller = @connection.organization.name
-      notice = if balance
-        "Saved. #{helpers.possessive(seller)} payments for this contract will go into #{helpers.possessive(Current.organization.name)} balance. #{seller} has been notified."
-      else
-        "Saved. #{helpers.possessive(seller)} payments for this contract will go to your bank. #{seller} has been notified."
-      end
-      redirect_to manage_connection_path(@connection), notice: notice
-    rescue ContractConnections::NotAllowed
-      redirect_to manage_connection_path(@connection), alert: "Only the contractor on this contract can choose where its payments are sent."
     end
 
     # A question left open when connecting: is this date of ours the same
