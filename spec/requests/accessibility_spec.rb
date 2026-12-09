@@ -164,7 +164,7 @@ RSpec.describe "Accessibility", type: :request do
     expect(TicketOrderAccessRequest.exists?(request.id)).to be(false)
   end
 
-  # Accessibility plan §3, the last piece: on a date sold by count, places for
+  # Accessibility plan §4, the general admission part: on a date sold by count, places for
   # wheelchair users and their companions stay out of general sale until the
   # rest of the date is sold, and are requested from the date's own page.
   it "holds places for wheelchair users on a date sold by count, sells them from the date's page, and lets them go when the rest is sold" do

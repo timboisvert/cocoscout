@@ -97,7 +97,7 @@ class ProductionTicketing < ApplicationRecord
   # The production's short code is issued the first time it's set up to sell.
   after_create_commit { ShortLink.canonical_for!(production) }
   # Places held for access on each date sold by count (accessibility plan
-  # §3): the dates carry the same two numbers, so the seat counter reads
+  # §4): the dates carry the same two numbers, so the seat counter reads
   # them without coming back here.
   validates :access_wheelchair_places, :access_companion_places, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 200 }, allow_nil: true
   after_save :copy_access_places_to_dates, if: -> { saved_change_to_access_wheelchair_places? || saved_change_to_access_companion_places? }

@@ -127,7 +127,7 @@ class TicketCheckout
     raise Error, (chosen ? "Sorry, one of those seats was just taken. Pick again." : "Sorry, there aren't enough seats left for that. Try fewer tickets.")
   end
 
-  # Places held for access on a date sold by count (accessibility plan §3),
+  # Places held for access on a date sold by count (accessibility plan §4),
   # asked for from "Need a wheelchair space?": at least one wheelchair
   # space, up to three companions for each, every ticket in the order one
   # of them. No proof is asked for.

@@ -107,7 +107,7 @@
             product_buyers: @product_buyers, add_product_modal: ("add-product-modal" if can_add_product) %>
       <%= render "manage/ticket_listings/add_product_modal", id: "add-product-modal", listing: @listing, offers: @product_offers if can_add_product %>
 
-      <%# Places held for access on a date sold by count (accessibility plan §3). %>
+      <%# Places held for access on a date sold by count (accessibility plan §4). %>
       <% access_places = @stats.inventory.access_places %>
       <% if access_places.any? %>
         <% used = @stats.inventory.access_used %>

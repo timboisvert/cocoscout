@@ -64,7 +64,7 @@ class Ticket < ApplicationRecord
   end
 
   # A place held for access on a date sold by count (accessibility plan
-  # §3): "Wheelchair space · front left, level with the stage".
+  # §4): "Wheelchair space · front left, level with the stage".
   ACCESS_PLACE_LABELS = { "wheelchair" => "Wheelchair space", "companion" => "Companion place" }.freeze
 
   def access_place_label

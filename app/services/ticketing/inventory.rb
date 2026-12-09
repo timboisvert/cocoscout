@@ -181,7 +181,7 @@ module Ticketing
     end
 
     # Places a date sold by count holds for wheelchair users and their
-    # companions (accessibility plan §3): { "wheelchair" => 2, "companion" => 2 }.
+    # companions (accessibility plan §4): { "wheelchair" => 2, "companion" => 2 }.
     # A date sold by seat keeps its chart's accessible seats instead.
     def access_places
       @access_places ||= begin
