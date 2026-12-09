@@ -115,6 +115,22 @@ class TicketPricing
     cents
   end
 
+  # Why a type costs what it does on a date right now, for the box office:
+  # the rule (by its place in the list) and a floor or ceiling that held it.
+  # numbers: { rule id => its number on the page }, which counts rules that
+  # are turned off too.
+  def self.reason(listing, tier, at: Time.current, numbers: nil)
+    rule = rule_for(listing, tier, at: at)
+    return "List price" unless rule
+
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    words = "Rule #{numbers&.fetch(rule.id, nil) || listing.price_rules.index(rule) + 1}#{": #{rule.name}" if rule.name.present?}"
+    moved = rule.apply(tier.price_cents)
+    words += ", held at its floor of #{money.call(tier.price_floor_cents)}" if tier.price_floor_cents && moved < tier.price_floor_cents
+    words += ", held at its ceiling of #{money.call(tier.price_ceiling_cents)}" if tier.price_ceiling_cents && moved > tier.price_ceiling_cents
+    words
+  end
+
   def self.rule_for(listing, tier, at: Time.current)
     listing.price_rules.find { |rule| rule.covers?(tier) && rule.matches?(listing, at: at) }
   end

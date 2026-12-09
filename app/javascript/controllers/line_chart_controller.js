@@ -7,7 +7,9 @@ export default class extends Controller {
         color: { type: String, default: "#ec4899" },
         label: { type: String, default: "Count" },
         // The label for exactly one ("ticket" beside "tickets"); the label itself when not given.
-        singular: { type: String, default: "" }
+        singular: { type: String, default: "" },
+        // How a value reads: "money" ($25.00) or "percent" (70%); a count with its label when not given.
+        format: { type: String, default: "" }
     }
 
     async connect() {
@@ -90,6 +92,7 @@ export default class extends Controller {
                                 return ""
                             },
                             label: (context) => {
+                                if (this.formatValue) return this.formatted(context.parsed.y, 2)
                                 const one = context.parsed.y === 1 && this.singularValue
                                 return `${context.parsed.y} ${(one ? this.singularValue : this.labelValue).toLowerCase()}`
                             }
@@ -118,6 +121,7 @@ export default class extends Controller {
                         },
                         ticks: {
                             precision: 0,
+                            callback: (value) => this.formatValue ? this.formatted(value, 0) : value,
                             color: "#9ca3af",
                             font: {
                                 size: 11
@@ -127,6 +131,13 @@ export default class extends Controller {
                 }
             }
         })
+    }
+
+    // A value in the chart's format; money shows cents in the tooltip only.
+    formatted(value, cents) {
+        if (this.formatValue === "money") return "$" + Number(value).toFixed(cents)
+        if (this.formatValue === "percent") return `${value}%`
+        return value
     }
 
     formatLabel(dateStr) {

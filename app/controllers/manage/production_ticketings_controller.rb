@@ -304,19 +304,20 @@ module Manage
       when "add"
         raw = params.require(:rule).permit(:name, :condition, :threshold, :days, :ticket_tier_id, :change_kind, :change_value)
         tier = raw[:ticket_tier_id].present? ? @setup.ticket_tiers.find_by(id: raw[:ticket_tier_id]) : nil
-        value = raw[:change_kind] == "percent" ? raw[:change_value].to_i : (raw[:change_value].to_s.delete("$,").to_f * 100).round
+        value = raw[:change_kind] == "percent" ? raw[:change_value].to_s.delete("%").to_i : (raw[:change_value].to_s.delete("$,").to_f * 100).round
+        value = params[:direction] == "lower" ? -value.abs : value.abs if %w[raise lower].include?(params[:direction])
         rule = @setup.price_rules.create!(organization: Current.organization, ticket_tier: tier, name: raw[:name].to_s.squish, condition: raw[:condition],
                                           threshold: raw[:threshold].to_i, days: raw[:days].to_i, change_kind: raw[:change_kind], change_value: value,
                                           position: (@setup.price_rules.maximum(:position) || 0) + 1)
-        redirect_to section_path("pricing"), notice: "Added: #{rule.words}."
+        redirect_to section_path("pricing"), notice: "Added: #{rule.sentence}"
       when "remove"
         rule = @setup.price_rules.find(params[:rule_id])
         rule.destroy!
-        redirect_to section_path("pricing"), notice: "Removed: #{rule.words}."
+        redirect_to section_path("pricing"), notice: "Removed: #{rule.sentence}"
       when "toggle"
         rule = @setup.price_rules.find(params[:rule_id])
         rule.update!(enabled: !rule.enabled)
-        redirect_to section_path("pricing"), notice: rule.enabled ? "On: #{rule.words}." : "Off: #{rule.words}."
+        redirect_to section_path("pricing"), notice: rule.enabled ? "Turned on: #{rule.sentence}" : "Turned off: #{rule.sentence}"
       when "up", "down"
         rules = @setup.price_rules.in_order.to_a
         i = rules.index { |r| r.id == params[:rule_id].to_i }

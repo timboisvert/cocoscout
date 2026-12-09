@@ -63,6 +63,14 @@ RSpec.describe "Ticket pricing rules", type: :request do
     expect(TicketPricing.current_price_cents(listing, date_vip)).to eq(5_000)
     get manage_edit_production_ticketing_path(production, section: "pricing")
     expect(response.body).to include("Right now", "$18.00", "Early birds")
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("[data-price-rule]").map { |li| li.at_css(".font-semibold").text })
+      .to eq([ "From 7 days before a date, raise every ticket type by $5.00.", "When a date is at least 0% sold, lower General by $5.00." ])
+    now = page.at_css("[data-price-now]").text.squish
+    expect(now).to include("0%", "$18.00 Rule 2: Early birds, held at its floor of $18.00", "$50.00 List price")
+    expect(response.body).to include("Never below, never above", "Price and sales by day", "data-line-chart-format-value=\"money\"", "data-line-chart-format-value=\"percent\"")
+    chart = JSON.parse(page.at_css("[data-line-chart-format-value='money']")["data-line-chart-data-value"])
+    expect(chart).to eq(Time.zone.today.iso8601 => 18.0)
 
     # Six days out: Last week comes first and wins; VIP stops at its ceiling.
     travel_to(show.date_and_time - 6.days) do
@@ -84,7 +92,23 @@ RSpec.describe "Ticket pricing rules", type: :request do
         .to contain_exactly([ "General", 2_000, 2_500, "Last week" ], [ "VIP", 5_000, 5_200, "Last week" ])
       TicketPriceChangeJob.perform_now
       expect(TicketPriceChange.where(ticket_listing: listing).count).to eq(2)
+
+      # The chart: the list price until the day the log says it moved, and how far the date had sold.
+      history = Ticketing::PriceHistory.new(listing, date_vip)
+      expect(history.prices.values.uniq).to eq([ 50.0, 52.0 ])
+      expect(history.prices.to_a.last).to eq([ Time.zone.today.iso8601, 52.0 ])
+      expect(history.sold.values.uniq).to eq([ 0, 10 ])
+      get manage_edit_production_ticketing_path(production, section: "pricing", chart_type: vip.id, period: "this_week")
+      expect(response.body).to include("VIP on #{show.date_and_time.strftime('%A, %B %-d')}", "Rule 1: Last week, held at its ceiling of $52.00", "$20.00 to $25.00")
     end
+
+    # A rule written as a sentence: "Lower" with a plain number.
+    patch url, params: { pricing_action: "add", direction: "lower", rule: { condition: "sold_pct_below_by_days_out", days: 3, threshold: 40, ticket_tier_id: vip.id, change_kind: "percent", change_value: "20%" } }
+    slow = setup.price_rules.in_order.last
+    expect(slow.change_value).to eq(-20)
+    expect(slow.sentence).to eq("From 3 days before a date, while it is under 40% sold, lower VIP by 20%.")
+    expect(flash[:notice]).to eq("Added: #{slow.sentence}")
+    slow.destroy!
 
     # Rules move, switch off and go.
     patch url, params: { pricing_action: "down", rule_id: rules.first.id }
