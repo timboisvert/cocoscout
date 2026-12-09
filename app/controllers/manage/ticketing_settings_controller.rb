@@ -15,7 +15,7 @@ module Manage
     # 1.4's Rooms and seating follows them, at the end.
     SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
-                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
+                       "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
                        "donations" => "Donations" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
@@ -224,7 +224,7 @@ module Manage
       return redirect_to(section_path("door"), alert: "Choose what they can do at the door.") unless level
 
       users = door_candidates
-      return redirect_to(section_path("door"), alert: "Choose someone to give door access to.") if users.empty?
+      return redirect_to(section_path("door"), alert: "Choose who can work the door.") if users.empty?
 
       managers = manager_user_ids
       added = users.reject { |user| managers.include?(user.id) }.count do |user|
@@ -275,7 +275,7 @@ module Manage
       grant = door_grants.find(params[:id])
       level = params[:access_level].presence_in(TicketingAccessGrant::LEVELS)
       grant.update!(access_level: level) if level
-      redirect_to section_path("door"), notice: "Door access updated."
+      redirect_to section_path("door"), notice: "What they can do while working the door is updated."
     end
 
     # When the Door shows in the CocoScout app's menu: smart (show days, from
@@ -284,7 +284,7 @@ module Manage
       attrs = params.require(:ticketing_profile).permit(:door_in_app, :door_hours_before)
       attrs[:door_hours_before] = attrs[:door_hours_before].presence
       if ticketing_profile.update(attrs)
-        redirect_to section_path("door"), notice: "Saved. The app shows the Door #{ticketing_profile.door_in_app == 'always' ? 'all the time' : 'on show days'}."
+        redirect_to section_path("door"), notice: "Saved. The app shows Work the door #{ticketing_profile.door_in_app == 'always' ? 'all the time' : 'on show days'}."
       else
         redirect_to section_path("door"), alert: ticketing_profile.errors.full_messages.to_sentence
       end

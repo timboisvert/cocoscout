@@ -12,7 +12,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
     static targets = ["video", "viewport", "startButton", "stopButton", "banner", "checkedIn", "sold", "comped", "available", "tierLeft", "deliveries",
                       "modeButton", "listPanel", "scanPanel", "filterInput", "filterChip", "deliverChip", "results", "party", "nobody",
-                      "sellPanel", "passHolders", "partySheet", "soundSwitch"]
+                      "sellPanel", "passHolders", "partySheet", "soundSwitch", "here", "codeInput", "lastScans", "lastScansBox"]
     static values = { checkInUrl: String, statsUrl: String, listUrl: String, undoUrl: String, deliveriesUrl: String, listingId: Number,
                       passesUrl: String, inApp: Boolean, ahead: Boolean }
 
@@ -23,6 +23,11 @@ export default class extends Controller {
     }
     static ACTIVE = ["ring-2", "ring-pink-500", "!bg-pink-50", "!text-pink-700"]
     static SOUND_KEY = "cocoscout:door-sound"
+    // A handheld scanner types a ticket's code like a keyboard, far faster
+    // than a person: every key within this many milliseconds of the last.
+    static SCANNER_GAP = 100
+    static LAST_SCANS = 8
+    static SCAN_DOTS = { admitted: "bg-green-500", already: "bg-amber-400", error: "bg-red-500" }
 
     connect() {
         this.recentCodes = new Map()
@@ -37,6 +42,11 @@ export default class extends Controller {
         if (this.hasSoundSwitchTarget) this.soundSwitchTarget.checked = this.soundOn
         this.pollTimer = setInterval(() => this.refreshStats(), 5000)
         this.listTimer = setInterval(() => this.refreshList(), 30000)
+        // The page keeps listening for a handheld scanner while it is open.
+        this.typed = ""
+        this.typedAt = 0
+        this.scannerKey = this.scannerKey.bind(this)
+        document.addEventListener("keydown", this.scannerKey)
     }
 
     disconnect() {
@@ -44,7 +54,40 @@ export default class extends Controller {
         clearInterval(this.listTimer)
         clearTimeout(this.filterTimer)
         clearTimeout(this.bannerTimer)
+        document.removeEventListener("keydown", this.scannerKey)
         this.stopScanning()
+    }
+
+    // A handheld scanner's read: a burst of keys, then Enter. Heard on List
+    // and Scan with nothing being typed into (a person typing is far
+    // slower, so stray keys are never taken for a ticket); in a field, the
+    // field has the keys. Never before the door opens, never while selling.
+    scannerKey(event) {
+        if (this.aheadValue || this.mode === "sell") return
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        if (event.target.closest?.("input, textarea, select, [contenteditable]")) return
+        const now = Date.now()
+        if (event.key === "Enter") {
+            const code = this.typed
+            this.typed = ""
+            if (code.length >= 4) {
+                event.preventDefault()
+                this.scanned(code)
+            }
+            return
+        }
+        if (event.key.length !== 1) return
+        if (now - this.typedAt > this.constructor.SCANNER_GAP) this.typed = ""
+        this.typed += event.key
+        this.typedAt = now
+    }
+
+    // A code typed by hand, or read by a scanner with the field in focus.
+    typedCode(event) {
+        event.preventDefault()
+        const code = this.codeInputTarget.value.trim()
+        this.codeInputTarget.value = ""
+        if (code) this.scanned(code)
     }
 
     // List, Scan or Sell: one lit at a time, each showing its own panel.
@@ -131,6 +174,7 @@ export default class extends Controller {
         try {
             const data = await this.post(this.checkInUrlValue, { code })
             this.showResult(data)
+            this.rememberScan(data)
             this.refreshList()
         } catch {
             this.showBanner("error", "Couldn't reach CocoScout. Check the connection and scan again.")
@@ -254,6 +298,26 @@ export default class extends Controller {
         }
     }
 
+    // "Last scans": the newest first, for whoever looks up from the scanner.
+    rememberScan(data) {
+        if (!this.hasLastScansTarget) return
+        const tone = data.kind === "admitted" ? "admitted" : data.kind === "already" ? "already" : "error"
+        const row = document.createElement("li")
+        row.className = "flex items-center gap-2.5 py-2"
+        const dot = document.createElement("span")
+        dot.className = `inline-block w-2.5 h-2.5 rounded-full shrink-0 ${this.constructor.SCAN_DOTS[tone]}`
+        const words = document.createElement("span")
+        words.className = "min-w-0 flex-1 truncate text-sm text-gray-900"
+        words.textContent = [data.holder, data.seat, data.message].filter(Boolean).join(" · ")
+        const time = document.createElement("span")
+        time.className = "text-xs tabular-nums text-gray-500"
+        time.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        row.append(dot, words, time)
+        this.lastScansTarget.prepend(row)
+        while (this.lastScansTarget.children.length > this.constructor.LAST_SCANS) this.lastScansTarget.lastElementChild.remove()
+        this.lastScansBoxTarget.classList.remove("hidden")
+    }
+
     showResult(data) {
         const tone = data.kind === "admitted" ? "admitted" : data.kind === "already" ? "already" : "error"
         const lines = [data.message]
@@ -280,7 +344,8 @@ export default class extends Controller {
         banner.replaceChildren()
         ;[].concat(lines).forEach((line, index) => {
             const el = document.createElement("div")
-            el.className = index === 0 ? "text-xl font-bold" : "text-sm font-medium mt-1"
+            // Large enough to read from a counter with a scanner in hand.
+            el.className = index === 0 ? "text-xl sm:text-3xl font-bold" : "text-sm sm:text-base font-medium mt-1"
             el.textContent = line
             banner.appendChild(el)
         })
@@ -479,6 +544,8 @@ export default class extends Controller {
         this.soldTarget.textContent = counts.sold
         this.compedTarget.textContent = counts.comped
         this.availableTarget.textContent = counts.available ?? "∞"
+        // "141 of 196 here", on Scan.
+        if (this.hasHereTarget) this.hereTarget.textContent = `${counts.checked_in} of ${counts.sold + counts.comped} here`
         // Each ticket type's seats left, under its name in Sell.
         this.tierLeftTargets.forEach(el => {
             const left = counts.left?.[el.dataset.tierId]

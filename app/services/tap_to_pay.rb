@@ -88,10 +88,11 @@ class TapToPay
   # in-person intents on its own, is the way in.
   # Ahead of the door opening it's presale, so it asks what online checkout
   # asks: their name and a valid email, where their tickets go.
-  def self.start!(listing:, quantities:, user:, products: {}, buyer_name: nil, buyer_email: nil, client_ip: nil, donation_cents: 0)
+  # seats: seat ids picked on the date's map while working the door.
+  def self.start!(listing:, quantities:, user:, products: {}, buyer_name: nil, buyer_email: nil, client_ip: nil, donation_cents: 0, seats: nil, accessible: false)
     buyer = TicketDoor.buyer!(listing, buyer_name, buyer_email, error: Error)
     location_for(listing.organization) # no venue address, no Tap to Pay: say so before holding seats
-    order = TicketCheckout.start!(listing: listing, quantities: quantities, channel: "door_tap", at_door: true, client_ip: client_ip)
+    order = TicketCheckout.start!(listing: listing, quantities: quantities, channel: "door_tap", at_door: true, client_ip: client_ip, seats: seats, accessible: accessible)
     order.update!(**buyer, issued_by: user)
     TicketCheckout.set_items!(order, products) if products.values.any? { |v| v.to_i.positive? }
     # A donation with the tickets rides on the same tap (Ticketing::Donations).

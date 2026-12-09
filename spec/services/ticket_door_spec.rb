@@ -65,7 +65,7 @@ RSpec.describe TicketDoor do
       result = door.check_in(other.tickets.sole.code)
       expect(result.kind).to eq(:wrong_show)
       expect(result.ticket).to be_nil
-      expect(result.message).to eq("This ticket isn't for this theater")
+      expect(result.message).to eq("This ticket isn't for this organization")
       expect(other.tickets.sole.reload.status).to eq("valid")
     end
 

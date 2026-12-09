@@ -50,6 +50,10 @@ class DoorController < ApplicationController
     @ahead = @listing.door_ahead?
     @counts = door.counts
     @tiers = @listing.door_tiers
+    # A date sold by seat: whoever sells picks the seats, best available or on the map.
+    if @listing.seated? && TicketingDoorAccess.at_least?(@level, :box_office) && (seat_tiers = @tiers.reject(&:bundle?)).any?
+      @seat_payload = Ticketing::Seating.new(@listing).payload(tiers: seat_tiers)
+    end
     @offers = @listing.door_product_offers
     # The Donation line in Sell, while donations are requested at this door.
     @donation_settings = DonationSettings.for(@listing)
@@ -178,9 +182,21 @@ class DoorController < ApplicationController
     return sell_donation(kind, donation_cents) if donation_cents.positive? && quantities.values.none? { |v| v.to_i.positive? }
     raise TicketCheckout::Error, "A comp carries no donation. Record the donation by itself." if kind == "comp" && donation_cents.positive?
 
+    # Seats picked for them (best available, or on the map): the seats say
+    # how many of each ticket type, whatever the rows held.
+    seat_ids, by_tier = Ticketing::Seating.picked_by_tier(@listing, params[:seat_ids])
+    if seat_ids.any?
+      raise TicketCheckout::Error, "One of those seats isn't sold as any ticket type." if by_tier.key?(nil)
+
+      quantities = by_tier.to_h { |tier, ids| [ tier.id.to_s, ids.size.to_s ] }
+    end
+    seats = seat_ids.presence
+    accessible = seats.present? && params[:accessible] == "1"
+
     if kind == "tap"
       order = TapToPay.start!(listing: @listing, quantities: quantities, products: products, buyer_name: params[:buyer_name],
-                              buyer_email: params[:buyer_email], user: Current.user, client_ip: request.remote_ip, donation_cents: donation_cents)
+                              buyer_email: params[:buyer_email], user: Current.user, client_ip: request.remote_ip, donation_cents: donation_cents,
+                              seats: seats, accessible: accessible)
       return redirect_to(door_tap_path(@listing, token: order.token))
     end
     if kind == "card"
@@ -189,7 +205,7 @@ class DoorController < ApplicationController
       name = params[:buyer_name].to_s.squish.presence
       email = params[:buyer_email].to_s.strip.downcase.presence
       order = TicketCheckout.start!(listing: @listing, quantities: quantities, channel: "door_card", at_door: true,
-                                    client_ip: request.remote_ip)
+                                    client_ip: request.remote_ip, seats: seats, accessible: accessible)
       order.update!(buyer_name: name, buyer_email: (email if email&.match?(URI::MailTo::EMAIL_REGEXP)), issued_by: Current.user)
       TicketCheckout.set_items!(order, products) if products.values.any? { |v| v.to_i.positive? }
       # They answer "cover the fees?" on their own phone, at checkout.
@@ -197,7 +213,8 @@ class DoorController < ApplicationController
       return redirect_to(door_card_path(@listing, token: order.token))
     end
 
-    order = door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products)
+    sale = -> { door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products) }
+    order = seats ? Ticketing::SeatPlan.with(seats, accessible: accessible, &sale) : sale.call
     Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, order: order) if donation_cents.positive?
     count = order.tickets.size
     extras = order.ticket_order_items.sum(:quantity)
@@ -210,6 +227,9 @@ class DoorController < ApplicationController
     else
       kind == "cash" ? "Sold #{sold} at the door — collect #{cash}." : "Comped #{count} and checked them in."
     end
+    # On a date sold by seat, the seats they were given.
+    seat_labels = order.tickets.includes(:seat).sort_by { |t| [ t.seat&.row_label.to_s, t.seat&.number.to_i, t.id ] }.filter_map(&:seat_label).uniq
+    notice = "#{notice} #{seat_labels.one? ? 'Seat' : 'Seats'}: #{seat_labels.to_sentence}." if @listing.seated? && seat_labels.any?
     redirect_to door_path(@listing), notice: notice
   rescue TicketCheckout::Error, TapToPay::Error, Ticketing::Donations::Error => e
     redirect_to door_path(@listing), alert: e.message

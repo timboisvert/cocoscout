@@ -8,7 +8,7 @@ import { orderTotalCents, money } from "controllers/lib/ticket_pricing"
 // their own phone).
 export default class extends Controller {
     static targets = ["row", "input", "count", "minus", "plus", "cardButton", "cashButton", "compButton", "tapButton", "buyerName", "buyerEmail", "buyerError",
-                      "donation", "donationWords", "donationButton", "donationOtherButton", "donationOther", "donationAmount"]
+                      "donation", "donationWords", "donationButton", "donationOtherButton", "donationOther", "donationAmount", "seatsPicked"]
     static values = { feeMode: String, platformFee: Number, perMille: Number, fixed: Number, tapPerMille: Number, tapFixed: Number,
                       cardLabel: { type: String, default: "Card or phone pay" }, tapLabel: { type: String, default: "Tap to Pay on iPhone" },
                       buyerRequired: Boolean }
@@ -50,8 +50,27 @@ export default class extends Controller {
         this.step(event, -1)
     }
 
+    // Seats picked for them on a date sold by seat (seat-map:change, from
+    // Best available or the map): the seats set how many of each ticket
+    // type, and − / + wait until the seats are cleared.
+    seats({ detail: { seats } }) {
+        const byTier = new Map()
+        seats.forEach((seat) => byTier.set(String(seat.tier_id), (byTier.get(String(seat.tier_id)) || 0) + 1))
+        const picked = seats.length > 0
+        if (picked || this.seated) {
+            this.rowTargets.forEach((row) => {
+                if (row.dataset.product === "1") return
+                row.querySelector("[data-door-sell-target='input']").value = picked ? (byTier.get(row.dataset.tierId) || 0) : 0
+            })
+        }
+        this.seated = picked
+        if (this.hasSeatsPickedTarget) this.seatsPickedTarget.classList.toggle("hidden", !picked)
+        this.render()
+    }
+
     step(event, by) {
         const row = event.currentTarget.closest("[data-door-sell-target='row']")
+        if (this.seated && row.dataset.product !== "1") return
         const input = row.querySelector("[data-door-sell-target='input']")
         const max = Number(row.dataset.max)
         input.value = Math.min(max, Math.max(0, Number(input.value) + by))
@@ -121,8 +140,9 @@ export default class extends Controller {
             cash += n * (price + Number(row.dataset.cashTax ?? row.dataset.tax))
             if (price > 0 && !product) paid += n * admits
             row.querySelector("[data-door-sell-target='count']").textContent = n
-            row.querySelector("[data-door-sell-target='minus']").disabled = n === 0
-            row.querySelector("[data-door-sell-target='plus']").disabled = n >= Number(row.dataset.max)
+            const fromSeats = this.seated && !product
+            row.querySelector("[data-door-sell-target='minus']").disabled = n === 0 || fromSeats
+            row.querySelector("[data-door-sell-target='plus']").disabled = n >= Number(row.dataset.max) || fromSeats
         })
 
         // The donation goes on top of each way of paying. A card's fee
