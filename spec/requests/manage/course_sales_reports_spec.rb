@@ -106,7 +106,7 @@ RSpec.describe "Course sales reports (manage)", type: :request do
 
   it "is offered from Courses, and from Reports in place of Course Revenue & Fees" do
     get manage_course_offerings_path
-    expect(response.body).to include("Course Sales", manage_course_sales_by_date_path)
+    expect(response.body).to include("Reports", manage_course_sales_by_date_path)
     titles = Manage::ReportsController::REPORT_CATALOG.flat_map { |group| group[:reports].map { |report| report[:title] } }
     expect(titles).to include("Course Sales by Date", "Course Sales by Course")
     expect(titles).not_to include("Course Revenue & Fees")

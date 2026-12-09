@@ -98,10 +98,10 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     get manage_edit_course_offering_path(run, tab: 3)
     expect(response).to have_http_status(:ok)
     prices = doc.at_css("[data-run-card='prices']")
-    expect(prices.text.squish).to include("Override Improv 101's prices for this run")
+    expect(prices.text.squish).to include("Override the course's prices for this run")
     expect(prices.at_css("#run_own_prices")["checked"]).to be_nil
-    expect(doc.at_css("[data-run-card='spots']").text.squish).to include("Override Improv 101's spots for this run", "Limit the spots in this run")
-    expect(doc.at_css("[data-run-card='fees']").text.squish).to include("Override Improv 101's fees for this run")
+    expect(doc.at_css("[data-run-card='spots']").text.squish).to include("Override the course's spots for this run", "Limit the spots in this run")
+    expect(doc.at_css("[data-run-card='fees']").text.squish).to include("Override the course's fees for this run")
     periods = doc.at_css("[data-run-card='periods']").text.squish
     expect(periods).to include("These are Improv 101's", "Early bird", "Through Tuesday, March 2", "Change Improv 101's prices")
     expect(periods).not_to include("Add a price for a period")

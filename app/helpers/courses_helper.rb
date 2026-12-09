@@ -2,6 +2,23 @@
 
 # The public course page, in the storefront's words and numbers.
 module CoursesHelper
+  # The day a run's first session is on, in the organization's time zone.
+  def course_run_first_day(offering)
+    first = offering.offering_shows.filter_map(&:date_and_time).min
+    first&.in_time_zone(CoursePrices.zone(offering.production.organization))&.to_date
+  end
+
+  # What one run of a course is called beside its course, which every run
+  # shares its name with (Tim, 2026-12-09, reading three rows all named
+  # "Card Magic for Beginners": "those are the same course with ... different
+  # runs, right?"): "Run starting January 10, 2027".
+  def course_run_words(offering)
+    day = course_run_first_day(offering)
+    return "Run with no sessions yet" unless day
+
+    "Run #{day >= CoursePrices.today(offering) ? 'starting' : 'that started'} #{day.strftime('%B %-d, %Y')}"
+  end
+
   # What one registration costs, all in: the course, its tax, and the fees a
   # student pays on top, adding up to the price shown (CoursePricing's own
   # math). One row means nothing to break down.

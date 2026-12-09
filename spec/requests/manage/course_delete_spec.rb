@@ -36,7 +36,7 @@ RSpec.describe "Manage::CourseOfferings delete", type: :request do
     expect(offering.reload.status).to eq("archived")
 
     get manage_course_offerings_path
-    expect(response.body).to include("Archived courses")
+    expect(response.body).to include("Archived runs")
   end
 
   it "restores an archived course" do

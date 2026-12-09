@@ -18,7 +18,7 @@
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [
       ["Courses", manage_course_offerings_path],
-      [@course_offering.title, manage_course_offering_path(@course_offering)]
+      ["#{@course_offering.production.name}: #{course_run_words(@course_offering).downcase_first}", manage_course_offering_path(@course_offering)]
     ],
     text: "Edit",
     links: []
@@ -755,9 +755,15 @@
     <%= form_with model: run, url: manage_course_offering_path(run), method: :patch, local: true, class: "space-y-6" do |form| %>
       <%= hidden_field_tag :tab, "3" %>
 
+      <%# Which level this is, said once: the course above, this run here. %>
+      <div class="rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-run-level>
+        <p class="text-sm text-gray-700"><strong class="font-semibold text-gray-900">This is one run of <%= @production.name %>.</strong> It uses the course's price, spots, and fees. Switch one on below only to give this run its own.</p>
+        <%= render "shared/button", text: "The course's prices and spots", variant: "secondary", size: "small", path: course_path %>
+      </div>
+
       <%# Prices %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="prices">
-        <%= render "manage/ticketing/own_switch", title: "Regular price", what: "prices", follows: @production.name, settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Regular price", what: "prices", follows: "the course", settings_path: course_path,
               only: "this run", name: "course_offering[own_prices]", id: "run_own_prices", checked: run.own_prices?,
               intro: "What one registration costs on every day that no period below covers." %>
         <%= tag.fieldset class: "px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-6 disabled:opacity-60",
@@ -782,7 +788,7 @@
 
       <%# Spots %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="spots">
-        <%= render "manage/ticketing/own_switch", title: "Spots", what: "spots", follows: @production.name, settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Spots", what: "spots", follows: "the course", settings_path: course_path,
               only: "this run", name: "course_offering[own_capacity]", id: "run_own_capacity", checked: run.own_capacity?,
               intro: "How many students this run takes." %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
@@ -802,7 +808,7 @@
 
       <%# Fees %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="fees">
-        <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: @production.name, settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: "the course", settings_path: course_path,
               only: "this run", name: "course_offering[own_fees]", id: "run_own_fees", checked: run.fee_mode.present?,
               intro: "Who pays our 50¢ and card processing on each paid registration." %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">

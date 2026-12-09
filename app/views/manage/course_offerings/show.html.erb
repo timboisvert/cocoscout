@@ -61,7 +61,7 @@
     breadcrumbs: [
       ["Courses", manage_course_offerings_path]
     ],
-    text: @course_offering.title,
+    text: "#{@course_offering.production.name}: #{course_run_words(@course_offering).downcase_first}",
     links: top_links
   } %>
 

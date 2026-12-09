@@ -21,7 +21,7 @@ module Manage
     def index
       all_offerings = Current.user.accessible_productions
         .courses
-        .includes(course_offerings: [ :course_registrations, :course_offering_payout ])
+        .includes(:organization, course_offerings: [ :course_registrations, :course_offering_payout, :offering_shows ])
         .flat_map(&:course_offerings)
         .sort_by(&:created_at)
         .reverse
@@ -34,6 +34,9 @@ module Manage
       # Archived runs are hidden from the main list (collapsed section at the bottom).
       @archived_offerings = all_offerings.select(&:archived?)
       @course_offerings = all_offerings - @archived_offerings
+      # One card per course, its runs underneath, newest first: a course is
+      # the production, and each teaching of it is a run (CourseOffering).
+      @courses = @course_offerings.group_by(&:production).sort_by { |_course, runs| runs.map(&:created_at).max }.reverse
 
       # Payouts overview: active courses, and which ones still owe money that
       # hasn't been sent to a payout run yet.
