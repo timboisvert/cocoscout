@@ -147,8 +147,14 @@ class SeatChart < ApplicationRecord
   end
 
   # One label for a seat: "Orchestra C 14" when the chart has more than one
-  # seated section, else "C 14".
+  # seated section, else "C 14". A seat at a table that goes to one party is
+  # its table ("Front tables, Table 9"): the party has the whole table.
   def seat_label(seat)
-    sections.reject(&:standing?).size > 1 ? "#{seat.seat_section.name} #{seat.label}" : seat.label
+    several = sections.reject(&:standing?).size > 1
+    if seat.seat_section.party_tables?
+      table = seat.row_label.match?(/\AT\d+\z/) ? "Table #{seat.row_label[1..]}" : "Table #{seat.row_label}"
+      return several ? "#{seat.seat_section.name}, #{table}" : table
+    end
+    several ? "#{seat.seat_section.name} #{seat.label}" : seat.label
   end
 end

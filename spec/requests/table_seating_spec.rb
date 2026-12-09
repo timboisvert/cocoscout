@@ -101,7 +101,7 @@ RSpec.describe "Table seating", type: :request do
     expect(seating.free_seats(date_front).map(&:label)).to contain_exactly("T1 4", "T2 3", "T2 4", "T3 3", "T3 4")
     late = pick(at("T1", 4))
     expect(response).to redirect_to(tickets_checkout_path(token: late.token))
-    expect(late.tickets.sole).to have_attributes(seat_label: "Front tables T1 4", price_cents: 4_500)
+    expect(late.tickets.sole).to have_attributes(seat_label: "Front tables, Table 1", price_cents: 4_500)
   end
 
   it "sells a whole table for one price, whatever the party's size, online and at the box office" do
@@ -119,6 +119,36 @@ RSpec.describe "Table seating", type: :request do
     # Bar seats in the same room still sell seat by seat.
     stools = pick(at("A", 3))
     expect(stools.tickets.sole).to have_attributes(seat_label: "Bar A 3", price_cents: 2_500)
+  end
+
+  it "leads a date's seat map with its tables, and names a party's table at the door" do
+    party = pick(at("T1", 1, 2, 3))
+    party.update!(buyer_name: "Dana Okafor", buyer_email: "okafor@example.com")
+    TicketOrderSettlement.settle!(party, payment_intent_id: "pi_1")
+    expect(party.tickets.first.seat_label).to eq("Front tables, Table 1")
+    hold = listing.seat_holds.create!(organization: org, name: "Headliner's guests", kind: "house", created_by: owner)
+    at("T2", 1, 2, 3, 4).each { |seat| hold.hold_seats.create!(ticket_listing: listing, seat_id: seat.id) }
+
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    get manage_path
+    get manage_ticket_listing_seats_path(listing)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("By table", "Dana Okafor", "party of 3", "Not here yet", "1 empty seat closed", "Headliner&#39;s guests", "Open · seats 4",
+                                     "of 5 reserved", "1 table held by name and 1 empty seat closed at parties&#39; tables", "seat-desk#pickTable", "Closed at a party&#39;s table")
+
+    # Someone joins the party at its whole-price booth: the booth is already paid for.
+    booth_party = pick(at("T4", 1, 2))
+    booth_party.update!(buyer_name: "Sam Reyes", buyer_email: "reyes@example.com")
+    TicketOrderSettlement.settle!(booth_party, payment_intent_id: "pi_2")
+    post manage_ticket_listing_seat_sell_path(listing), params: { seat_ids: at("T4", 3).map(&:id), pay: "cash", buyer_name: "Sam Reyes", buyer_email: "reyes@example.com" }
+    expect(flash[:notice]).to include("1 seat sold")
+    joined = TicketOrder.order(:id).last
+    expect(joined.tickets.sole).to have_attributes(price_cents: 0, seat_label: "Booths, Table 4")
+
+    # The door's list says where to walk a party.
+    listing.show.update!(date_and_time: 1.hour.from_now)
+    get door_path(listing)
+    expect(response.body).to include("3 Front tables · Table 1")
   end
 
   it "chooses how a group of tables sells on the chart" do

@@ -14,6 +14,8 @@
   items = order.ticket_order_items.select(&:sold?)
   state = inside.zero? ? "out" : (waiting.zero? ? "in" : "some")
   by_type = tickets.group_by(&:type_label).map { |name, rows| "#{rows.size} #{name}" }.join(", ")
+  # A party with a table: where to walk them.
+  by_type = [ by_type, party_table_words(listing, tickets) ].compact.join(" · ")
   how = if order.channel == "comp" then "Comp"
   elsif order.channel.to_s.start_with?("door") then "Door"
   end

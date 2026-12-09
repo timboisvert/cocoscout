@@ -20,11 +20,21 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_listing_breadcrumbs(@listing), text: "Seat map", links: [ { text: "The chart", path: manage_seat_chart_path(@listing.effective_seat_chart), icon: "cog" } ] } %>
 
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-    <% [ [ "Sold", @sold, "of #{pluralize(@seat_count, 'seat')}", "bg-white border-gray-200" ],
+  <%
+    # A room with tables that go to one party leads with them: how many are
+    # reserved, and what is held by name or closed at a party's table.
+    reserved_tables = @tables.count { |row| row[:state] == "reserved" }
+    held_tables = @tables.count { |row| row[:state] == "held" }
+    closed_seats = @tables.sum { |row| row[:closed] }
+    table_words = [ (pluralize(held_tables, "table") + " held by name" if held_tables.positive?),
+                    ("#{pluralize(closed_seats, 'empty seat')} closed at parties' tables" if closed_seats.positive?) ].compact.to_sentence.presence || (reserved_tables.zero? ? "No table is reserved yet" : "of the tables in this room")
+    table_tile = @tables.any? ? [ [ "Tables", reserved_tables, "of #{@tables.size} reserved · #{table_words}", "bg-pink-50 border-pink-100" ] ] : []
+  %>
+  <div class="grid grid-cols-2 <%= @tables.any? ? 'lg:grid-cols-5' : 'lg:grid-cols-4' %> gap-3 mb-6">
+    <% (table_tile + [ [ "Sold", @sold, "of #{pluralize(@seat_count, 'seat')}", "bg-white border-gray-200" ],
          [ "For sale", @for_sale, @for_sale_words, "bg-white border-gray-200" ],
          [ "Held", @held, (@held.positive? ? @held_words : "No seats are held"), (@held.positive? ? "bg-amber-50 border-amber-100" : "bg-white border-gray-200") ],
-         [ "Kept for access", @kept, (@kept.positive? ? "until the rest of their zone sells out" : (@listing.access_seats_kept? ? (@access_seats.positive? ? "None are waiting right now" : "This chart has none") : "Let go to everyone on this date")), (@kept.positive? ? "bg-sky-50 border-sky-100" : "bg-white border-gray-200") ] ].each do |label, number, words, tone| %>
+         [ "Kept for access", @kept, (@kept.positive? ? "until the rest of their zone sells out" : (@listing.access_seats_kept? ? (@access_seats.positive? ? "None are waiting right now" : "This chart has none") : "Let go to everyone on this date")), (@kept.positive? ? "bg-sky-50 border-sky-100" : "bg-white border-gray-200") ] ]).each do |label, number, words, tone| %>
       <div class="rounded-lg border px-4 py-3 <%= tone %>">
         <div class="text-xs font-medium text-gray-600"><%= label %></div>
         <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number_with_delimiter(number) %></div>
@@ -52,7 +62,8 @@
         <div class="border-t border-gray-100 px-5 py-3 text-xs text-gray-700">
           <div data-seat-desk-target="legend" data-view="everything">
             <div class="flex flex-wrap gap-x-4 gap-y-1.5">
-              <% [ [ "For sale", "bg-white border border-gray-400" ], [ "Sold", "bg-gray-400" ], [ "Held", "bg-amber-300" ], [ "A group", "bg-violet-400" ], [ "Access", "bg-sky-200 border border-sky-400" ], [ "Picked", "bg-pink-600" ] ].each do |label, dot| %>
+              <% [ [ "For sale", "bg-white border border-gray-400" ], [ "Sold", "bg-gray-400" ], [ "Held", "bg-amber-300" ], [ "A group", "bg-violet-400" ], [ "Access", "bg-sky-200 border border-sky-400" ],
+                    ([ "Closed at a party's table", "bg-gray-200 border border-gray-400" ] if @tables.any?), [ "Picked", "bg-pink-600" ] ].compact.each do |label, dot| %>
                 <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full <%= dot %>"></span><%= label %></span>
               <% end %>
             </div>
@@ -129,6 +140,42 @@
           </div>
         </div>
       </div>
+
+      <% if @tables.any? %>
+        <%# Tonight's room, table by table: who has each one, who is here, a table held by name, an open one. %>
+        <div class="bg-white border border-gray-200 rounded-lg mb-6" data-seat-desk-tables>
+          <%= render "shared/section_heading", title: "By table", intro: "Tap an open table on the map, or pick it here, to hold it by name or sell it." %>
+          <% several = @tables.map { |row| row[:table].section.id }.uniq.size > 1 %>
+          <ul class="divide-y divide-gray-100 max-h-[28rem] overflow-y-auto">
+            <% @tables.each do |row| %>
+              <% table = row[:table] %>
+              <li class="flex items-center gap-3 px-5 py-3">
+                <span class="w-14 shrink-0 text-sm font-semibold text-gray-900"><%= table.name.sub("Table ", "T") %></span>
+                <span class="min-w-0 flex-1 text-sm">
+                  <% if row[:state] == "reserved" %>
+                    <% row[:parties].each do |party| %>
+                      <% order = @payload[:orders][party[:order_id]] %>
+                      <span class="block text-gray-900"><span class="font-medium"><%= order ? order[:name] : "Being purchased now" %></span> · party of <%= party[:people] %></span>
+                      <span class="block text-xs <%= party[:here] == party[:people] ? 'text-green-700' : 'text-gray-600' %>"><%= if party[:here].zero? then "Not here yet" elsif party[:here] == party[:people] then "All here" else "#{party[:here]} of #{party[:people]} here" end %><%= " · #{pluralize(row[:closed], 'empty seat')} closed" if row[:closed].positive? && party.equal?(row[:parties].last) %></span>
+                    <% end %>
+                  <% elsif row[:state] == "held" %>
+                    <span class="block text-gray-900"><span class="font-medium">Held:</span> <%= row[:hold].name %></span>
+                    <span class="block text-xs text-gray-600"><%= row[:hold].release_at ? ends_words.call(row[:hold].release_at.in_time_zone) : "until you let it go" %></span>
+                  <% else %>
+                    <span class="block text-gray-700">Open · seats <%= table.size %></span>
+                    <% if several %><span class="block text-xs text-gray-600"><%= table.section.name %></span><% end %>
+                  <% end %>
+                </span>
+                <% if row[:state] == "reserved" && (order = @payload[:orders][row[:parties].first[:order_id]]) %>
+                  <%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: order[:url] %>
+                <% elsif row[:state] == "open" %>
+                  <%= render "shared/button", text: "Pick", variant: "secondary", size: "xs", type: :button, data: { action: "seat-desk#pickTable", seats: table.seat_ids.join(",") } %>
+                <% end %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
 
       <div class="bg-white border border-gray-200 rounded-lg">
         <%= render "shared/section_heading", title: "Held on this date" %>

@@ -87,6 +87,8 @@ export default class extends Controller {
     switch (seat.status) {
       case "sold": return "fill-gray-400 stroke-gray-500 text-white"
       case "held": return seat.hold?.kind === "group" ? "fill-violet-400 stroke-violet-500 text-white" : "fill-amber-300 stroke-amber-400 text-amber-900"
+      // An empty seat at a party's table: closed to buyers for this date.
+      case "closed": return "fill-gray-200 stroke-gray-400 text-gray-500"
       default: return seat.kept ? "fill-sky-200 stroke-sky-400 text-sky-800" : "fill-white stroke-gray-400 text-gray-700"
     }
   }
@@ -106,6 +108,7 @@ export default class extends Controller {
     if (seat.status === "sold") bits.push(`sold to ${this.order(seat)?.name || "someone"}`)
     if (seat.status === "held") bits.push(`held: ${seat.hold?.name || ""}`)
     if (seat.status === "killed") bits.push("not for sale")
+    if (seat.status === "closed") bits.push("closed: an empty seat at a party's table")
     if (seat.kept) bits.push("kept for access")
     if (seat.note) bits.push(seat.note)
     return bits.join(" · ")
@@ -137,10 +140,53 @@ export default class extends Controller {
     } else {
       this.orderId = null
       this.holdId = null
-      this.picked.has(seat.id) ? this.picked.delete(seat.id) : this.picked.set(seat.id, { seat, section })
+      // A tap on an open table that goes to one party picks the whole
+      // table; a tap on one of its picked seats lets that seat go.
+      const table = this.openTable(seat, section)
+      if (table) table.forEach((other) => this.picked.set(other.id, { seat: other, section }))
+      else this.picked.has(seat.id) ? this.picked.delete(seat.id) : this.picked.set(seat.id, { seat, section })
     }
     this.draw()
     this.sync()
+  }
+
+  // What the picked seats cost at full price: each seat its price, and a
+  // whole-price table its one price for the people picked at it.
+  totalCents(list) {
+    let cents = 0
+    const parties = new Map()
+    for (const { seat, section } of list) {
+      const tier = this.tiers.get(this.tierId(seat, section))
+      if (section.kind === "tables" && section.table_sale === "table") {
+        const key = `${section.id}:${seat.row}`
+        if (!parties.has(key)) parties.set(key, { tier, people: 0 })
+        parties.get(key).people += 1
+      } else {
+        cents += tier?.price_cents || 0
+      }
+    }
+    for (const { tier, people } of parties.values()) cents += tier?.table_totals?.[people] ?? tier?.price_cents ?? 0
+    return cents
+  }
+
+  // The seats of a party table nobody has, when none of them is picked yet.
+  openTable(seat, section) {
+    if (section.kind !== "tables" || !(section.table_sale === "party" || section.table_sale === "table")) return null
+    const seats = (section.seats || []).filter((other) => other.row === seat.row && other.status !== "killed")
+    return seats.every((other) => other.status === "free" && !this.picked.has(other.id)) ? seats : null
+  }
+
+  // "Pick" on an open table in the list beside the room.
+  pickTable(event) {
+    const ids = new Set(event.currentTarget.dataset.seats.split(",").map(Number))
+    this.orderId = null
+    this.holdId = null
+    for (const section of this.payloadValue.sections || []) {
+      for (const seat of section.seats || []) if (ids.has(seat.id) && seat.status === "free") this.picked.set(seat.id, { seat, section })
+    }
+    this.draw()
+    this.sync()
+    if (this.hasBarTarget) this.barTarget.scrollIntoView({ block: "nearest" })
   }
 
   clear() {
@@ -239,7 +285,7 @@ export default class extends Controller {
     const list = [ ...this.picked.values() ]
     // The bar and the three windows.
     this.barTarget.hidden = list.length === 0
-    const cents = list.reduce((sum, { seat, section }) => sum + (this.tiers.get(this.tierId(seat, section))?.price_cents || 0), 0)
+    const cents = this.totalCents(list)
     const types = [ ...new Set(list.map(({ seat, section }) => this.tiers.get(this.tierId(seat, section))?.name).filter(Boolean)) ]
     const count = `${list.length} ${list.length === 1 ? "seat" : "seats"} picked:`
     const words = [ this.seatWords(list), sentence(types), list.length ? money(cents) : "" ].filter(Boolean).join(" · ")

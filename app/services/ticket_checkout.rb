@@ -57,7 +57,8 @@ class TicketCheckout
     held = replacing.present? ? listing.ticket_orders.holding.find_by(token: replacing.to_s) : nil
     return held if held && same_request?(held, requests, discount) && picked_seat_ids.empty?
 
-    chosen = picked_seat_ids.any? && listing.seated? ? chosen_seats!(listing, requests, picked_seat_ids, accessible) : nil
+    # The box office (a card sale from a date's seat map) may seat any party at any table.
+    chosen = picked_seat_ids.any? && listing.seated? ? chosen_seats!(listing, requests, picked_seat_ids, accessible, box_office: channel.to_s.start_with?("door")) : nil
     upgrade = false
     if membership && listing.seated? && chosen.nil?
       # Better seats: the members' block, best first. Else a section up.
@@ -122,7 +123,7 @@ class TicketCheckout
   # refused), as many as asked for of each type; wheelchair spaces and
   # companion seats only to someone who needs them, while other seats are
   # free (28 CFR 36.302(f)).
-  def self.chosen_seats!(listing, requests, seat_ids, accessible)
+  def self.chosen_seats!(listing, requests, seat_ids, accessible, box_office: false)
     seating = Ticketing::Seating.new(listing)
     by_tier = Hash.new { |h, k| h[k] = [] }
     seat_ids.uniq.each do |id|
@@ -139,7 +140,7 @@ class TicketCheckout
       raise Error, "Pick #{count} #{'seat'.pluralize(count)} for #{tier.name}, or fewer tickets." if by_tier[tier].size > count * tier.admits.to_i.clamp(1, 20)
     end
     # Tables that go to one party: a whole table nobody has, with enough people.
-    seating.tables.check!(seat_ids.uniq) if seating.tables.any?
+    seating.tables.check!(seat_ids.uniq) if !box_office && seating.tables.any?
     by_tier
   end
 

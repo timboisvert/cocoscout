@@ -179,6 +179,8 @@ module Manage
         end
       }.to_sentence
       @payload[:orders] = orders_behind(seats)
+      # A room with tables that go to one party leads with them.
+      @tables = seating.tables.rows
       @payload[:subscriber_hold_ids] = @holds.select { |hold| hold.kind == "subscription" || hold.ticket_subscription_id }.map(&:id)
     end
 

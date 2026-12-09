@@ -86,6 +86,18 @@ module Ticketing
       end
     end
 
+    # Tonight's room, table by table, for the box office: who has each
+    # table, how many of them are here, a table held by name, an open one.
+    def rows
+      all.map do |table|
+        tickets = tickets_at(table)
+        hold = table.seats.filter_map { |seat| @seating.holds_by_seat[seat.id]&.ticket_seat_hold }.first
+        { table: table, state: (if tickets.any? then "reserved" elsif hold then "held" else "open" end),
+          parties: tickets.group_by(&:ticket_order_id).map { |order_id, list| { order_id: order_id, people: list.size, here: list.count(&:checked_in?) } },
+          hold: (hold if tickets.empty?), closed: table.seats.count { |seat| closed_seat_ids.include?(seat.id) } }
+      end
+    end
+
     # "parties of 2 to 4", "a party of 4"
     def self.party_words(table)
       table.minimum == table.size ? "a party of #{table.size}" : "parties of #{table.minimum} to #{table.size}"
@@ -158,10 +170,15 @@ module Ticketing
       seats = Seat.where(id: plan[:seats]).includes(:seat_section).select { |seat| seat.seat_section.table_sale == "table" && seat.seat_section.tables? && base.sells_seat?(seat) }
       return [] if seats.empty?
 
-      parties = seats.group_by { |seat| [ seat.seat_section_id, seat.row_label ] }.values
-      ids = parties.flatten.map(&:id)
+      parties = seats.group_by { |seat| [ seat.seat_section_id, seat.row_label ] }
+      ids = parties.values.flatten.map(&:id)
       plan[:seats] = ids + (plan[:seats] - ids)
-      parties.flat_map { |party| TicketTier.split(price_cents, party.size) }
+      parties.flat_map do |(section_id, label), party|
+        # Someone joining a party at its table: the table is already paid for.
+        paid = Ticket.where(ticket_listing_id: tier.ticket_listing_id, status: Ticket::SOLD_STATUSES)
+                     .where(seat_id: Seat.where(seat_section_id: section_id, row_label: label).select(:id)).exists?
+        paid ? Array.new(party.size, 0) : TicketTier.split(price_cents, party.size)
+      end
     end
   end
 end

@@ -198,9 +198,22 @@ module TicketingHelper
   end
 
   # " · Orchestra C 14, C 15" after a line of tickets with seats.
+  # A party's table is named once, however many of them sit at it.
   def seat_words(tickets)
-    labels = tickets.filter_map(&:seat_label)
+    labels = tickets.filter_map(&:seat_label).uniq
     labels.any? ? " · #{labels.join(', ')}" : ""
+  end
+
+  # "Table 9" (or "Tables 9 and 10") when these tickets sit at tables that
+  # go to one party on this date; nil otherwise. One query for the date.
+  def party_table_words(listing, tickets)
+    @party_table_labels ||= {}
+    at_tables = Seat.joins(:seat_section).where(seat_sections: { kind: "tables", table_sale: %w[party table] })
+    labels = @party_table_labels[listing.id] ||= listing.seated? ? at_tables.where(seat_sections: { seat_chart_id: listing.effective_seat_chart.id }).pluck(:id, :row_label).to_h : {}
+    tables = tickets.filter_map { |ticket| labels[ticket.seat_id] }.uniq
+    return nil if tables.empty?
+
+    "#{'Table'.pluralize(tables.size)} #{tables.map { |label| label.sub(/\AT(?=\d)/, '') }.to_sentence}"
   end
 
   def ticket_summary_lines(order)
