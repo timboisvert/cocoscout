@@ -144,8 +144,11 @@ RSpec.describe "Ticket seasons", type: :request do
     delete manage_ticket_season_series_path(pass, saturday)
     expect(flash[:alert]).to eq("Saturday has subscribers, so it stays.")
 
+    # The old list is the sub page now.
     get manage_ticket_passes_path
-    expect(response.body).to include("Seasons and multi-show passes", "New season", "A season · 1 subscriber", "from $40.00")
+    expect(response).to redirect_to(manage_ticket_programs_path)
+    follow_redirect!
+    expect(response.body).to include("Seasons, memberships, and groups", "New season", "2027 Season", "1 subscriber")
     expect(BooksReconciliation.check(org)).to be_empty
   end
 

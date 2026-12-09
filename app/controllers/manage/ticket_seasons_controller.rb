@@ -13,13 +13,13 @@ module Manage
 
     def create
       name = params[:name].to_s.squish
-      return redirect_to(manage_ticket_passes_path, alert: "Give the season a name.") if name.blank?
+      return redirect_to(manage_ticket_programs_path, alert: "Give the season a name.") if name.blank?
 
       pass = Current.organization.ticket_passes.new(name: name, kind: "subscription", status: "draft", price_cents: 0)
       if pass.save
         redirect_to manage_ticket_pass_path(pass), notice: "#{pass.name} is ready to set up."
       else
-        redirect_to manage_ticket_passes_path, alert: pass.errors.full_messages.to_sentence
+        redirect_to manage_ticket_programs_path, alert: pass.errors.full_messages.to_sentence
       end
     end
 

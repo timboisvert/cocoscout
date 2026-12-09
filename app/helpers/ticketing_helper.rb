@@ -198,11 +198,10 @@ module TicketingHelper
   end
 
   # " · Orchestra C 14, C 15" after a line of tickets with seats.
-  # Where a season and a multi-show pass sit under Ticketing. One place, so
-  # the page that will hold seasons, multi-show passes, memberships, and
-  # group sales together (Tim, 2026-12-09) changes it once.
+  # Where a season, a multi-show pass, and memberships sit under Ticketing:
+  # the one page that holds them with group sales (Tim, 2026-12-09).
   def ticket_programs_breadcrumbs(pass = nil)
-    crumbs = [ [ "Ticketing", manage_ticketing_path ], [ "Seasons and multi-show passes", manage_ticket_passes_path ] ]
+    crumbs = [ [ "Ticketing", manage_ticketing_path ], [ Ticketing::ProgramsPage::NAME, manage_ticket_programs_path ] ]
     crumbs << [ pass.name, manage_ticket_pass_path(pass) ] if pass
     crumbs
   end

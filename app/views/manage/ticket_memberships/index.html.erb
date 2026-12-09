@@ -17,7 +17,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ], text: "Memberships",
+    breadcrumbs: ticket_programs_breadcrumbs, text: "Memberships",
     links: [ { text: "See the members page", path: @members_url, color: "white" } ]
   } %>
 

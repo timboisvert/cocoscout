@@ -16,7 +16,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Memberships", manage_ticket_memberships_path ] ], text: name
+    breadcrumbs: ticket_programs_breadcrumbs + [ [ "Memberships", manage_ticket_memberships_path ] ], text: name
   } %>
 
   <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">

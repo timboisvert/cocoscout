@@ -1757,6 +1757,9 @@ Rails.application.routes.draw do
     patch  "ticketing/passes/:id",                to: "ticket_passes#update"
     delete "ticketing/passes/:id",                to: "ticket_passes#destroy"
     post   "ticketing/passes/:id/holdings/:holding_id/refund", to: "ticket_passes#refund_holding", as: "ticket_pass_holding_refund"
+    # Seasons, memberships, and groups: the one page for what is sold around the tickets.
+    get    "ticketing/programs",                      to: "ticket_programs#index",      as: "ticket_programs"
+    get    "ticketing/programs/group",                to: "ticket_programs#group",      as: "ticket_programs_group"
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"

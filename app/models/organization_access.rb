@@ -209,7 +209,7 @@ class OrganizationAccess
     "manage/directory" => "contacts", "manage/people" => "contacts", "manage/groups" => "contacts", "manage/questionnaires" => "contacts",
     "manage/ticketing" => "ticketing", "manage/ticketing_settings" => "ticketing", "manage/ticket_listings" => "ticketing",
     "manage/production_ticketings" => "ticketing", "manage/ticket_orders" => "ticketing", "manage/ticket_comps" => "ticketing", "manage/ticket_taxes" => "ticketing",
-    "manage/ticket_offers" => "ticketing", "manage/ticket_offer_wizard" => "ticketing", "manage/ticket_passes" => "ticketing", "manage/ticket_seasons" => "ticketing", "manage/ticket_products" => "ticketing",
+    "manage/ticket_offers" => "ticketing", "manage/ticket_offer_wizard" => "ticketing", "manage/ticket_passes" => "ticketing", "manage/ticket_seasons" => "ticketing", "manage/ticket_programs" => "ticketing", "manage/ticket_products" => "ticketing",
     "manage/ticket_sales_viewers" => "ticketing", "manage/short_links" => "ticketing", "manage/ticket_gift_certificates" => "ticketing",
     "manage/ticket_waitlists" => "ticketing", "manage/ticket_group_bookings" => "ticketing",
     "manage/seat_charts" => "ticketing", "manage/ticket_seat_maps" => "ticketing", "manage/ticket_memberships" => "ticketing",

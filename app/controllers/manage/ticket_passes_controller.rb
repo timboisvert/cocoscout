@@ -7,8 +7,10 @@ module Manage
   class TicketPassesController < Manage::TicketingBaseController
     before_action :set_pass, only: %i[show edit update destroy refund_holding]
 
+    # The list is on "Seasons, memberships, and groups" now.
     def index
-      @passes = Current.organization.ticket_passes.order(created_at: :desc).to_a
+      flash.keep
+      redirect_to manage_ticket_programs_path
     end
 
     def new
@@ -70,10 +72,10 @@ module Manage
       name = @pass.name
       if @pass.tickets.exists? || @pass.holdings.exists? || @pass.subscriptions.exists?
         @pass.update_columns(status: "closed", updated_at: Time.current)
-        redirect_to manage_ticket_passes_path, notice: "#{name} is closed. Its buyers keep their tickets."
+        redirect_to manage_ticket_programs_path, notice: "#{name} is closed. Its buyers keep their tickets."
       else
         @pass.destroy!
-        redirect_to manage_ticket_passes_path, notice: "#{name} deleted."
+        redirect_to manage_ticket_programs_path, notice: "#{name} deleted."
       end
     end
 
