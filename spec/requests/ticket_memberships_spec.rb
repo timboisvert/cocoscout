@@ -40,6 +40,83 @@ RSpec.describe "Ticket memberships", type: :request do
     get tickets_membership_purchase_done_path(token: purchase.token)
   end
 
+  it "edits every level in one grid, leaves today's members their perks, and opens a member's page" do
+    sign_in_manager
+    post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Friend" } }
+    post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Patron" } }
+    friend, patron = org.ticket_membership_levels.in_order.to_a
+    expect(friend).to have_attributes(status: "draft", price_cents: 0, discount_percent: 0)
+    expect(flash[:notice]).to include("Patron added")
+
+    column = ->(extra) { { name: "Friend", status: "on_sale", price: "60", period_months: "12", discount_on: "0", discount_percent: "", presale_on: "0", presale_days: "",
+                           free_exchanges: "0", better_seats: "0", section_upgrade: "0", extras: "" }.merge(extra) }
+    patch manage_ticket_membership_levels_path, params: { levels: {
+      friend.id => column.call(discount_on: "1", discount_percent: "10", presale_on: "1", presale_days: "2"),
+      patron.id => column.call(name: "Patron", price: "150.00", discount_on: "1", discount_percent: "15", free_exchanges: "1", extras: "A drink at every show")
+    } }
+    expect(response).to redirect_to(manage_ticket_memberships_path)
+    expect(friend.reload).to have_attributes(status: "on_sale", price_cents: 6_000, discount_percent: 10, presale_days: 2, free_exchanges: false)
+    expect(patron.reload).to have_attributes(price_cents: 15_000, discount_percent: 15, presale_days: 0, free_exchanges: true, extras: "A drink at every show")
+
+    # Two members: Bella joined Friend at 10% off; Marcus is a Patron whose membership ended.
+    bella = org.ticket_memberships.create!(level: friend, holder_name: "Bella Swan", holder_email: "bella@example.com", status: "active", paid_at: Time.current,
+                                           starts_on: Date.current, ends_on: Date.current + 20.days, price_cents: 6_000, renewal_reminders: 1)
+    marcus = org.ticket_memberships.create!(level: patron, holder_name: "Marcus Okafor", holder_email: "marcus@example.com", status: "expired", paid_at: 13.months.ago,
+                                            starts_on: Date.current - 13.months, ends_on: Date.current - 1.month, price_cents: 15_000)
+    expect(bella.perks).to include("discount_percent" => 10, "presale_days" => 2)
+
+    # The switch off sends the number to none, and a bad column saves nothing.
+    patch manage_ticket_membership_levels_path, params: { levels: {
+      friend.id => column.call(discount_on: "0", discount_percent: "10", presale_on: "1", presale_days: "5", extras: "A poster"),
+      patron.id => column.call(name: "", price: "150")
+    } }
+    expect(flash[:alert]).to include("Name can't be blank")
+    expect(friend.reload.discount_percent).to eq(10)
+    patch manage_ticket_membership_levels_path, params: { levels: { friend.id => column.call(discount_on: "0", discount_percent: "10", presale_on: "1", presale_days: "5", extras: "A poster") } }
+    expect(friend.reload).to have_attributes(discount_percent: 0, presale_days: 5, extras: "A poster")
+    expect(friend.perk_words).to eq([ "Tickets 5 days before everyone else", "A poster" ])
+    # Bella keeps what she joined with until her membership ends.
+    expect(bella.reload.discount_percent).to eq(10)
+    expect(bella.perk_words).to eq([ "10% off tickets", "Tickets 2 days before everyone else" ])
+    # Her tickets carry her 10%.
+    order = TicketCheckout.start!(listing: listing, quantities: { date_general.id.to_s => "2" }, membership: bella)
+    order.update!(status: "paid", buyer_name: "Bella Swan", buyer_email: "bella@example.com")
+    order.tickets.update_all(status: "valid")
+
+    get manage_ticket_memberships_path
+    expect(response.body).to include("Levels and their perks", "A percentage off tickets", "Early access", "Members-only seats", "Anything else", "Save the levels",
+                                     "Up for renewal", "Dues this year", "$60.00", "in Books as Membership dues", "Tickets at the member price", "See the members page",
+                                     "Bella Swan", "reminded", "1 member")
+    expect(response.body).not_to include("Marcus Okafor")
+    expect(Nokogiri::HTML(response.body).css("[data-membership-grid] thead th").size).to eq(3)
+    get manage_ticket_memberships_path(show: "ended")
+    expect(response.body).to include("Marcus Okafor", "Expired")
+    expect(response.body).not_to include("bella@example.com")
+    get manage_ticket_memberships_path(level: patron.id, show: "everyone", q: "marc")
+    expect(response.body).to include("Marcus Okafor")
+
+    get manage_ticket_membership_path(bella.token)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("Bella Swan", "The membership", "Friend", "Active", "10% off tickets", "Tickets purchased with it", "Boylesque", "2 tickets", "$4.00 off",
+                                     "Reminded once", "End the membership", "does not refund")
+    post manage_cancel_ticket_membership_path(bella.token)
+    expect(response).to redirect_to(manage_ticket_membership_path(bella.token))
+    expect(bella.reload.status).to eq("canceled")
+    # Another organization's member is not found.
+    other = create(:organization, :pro)
+    level = other.ticket_membership_levels.create!(name: "Theirs", price_cents: 100)
+    theirs = other.ticket_memberships.create!(level: level, status: "active", starts_on: Date.current, ends_on: Date.current + 1.year)
+    get manage_ticket_membership_path(theirs.token)
+    expect(response).to have_http_status(:not_found)
+
+    # A level with members is closed, not removed; one with none is removed.
+    delete manage_ticket_membership_level_path(friend)
+    expect(friend.reload.status).to eq("closed")
+    post manage_ticket_membership_levels_path, params: { ticket_membership_level: { name: "Empty" } }
+    delete manage_ticket_membership_level_path(org.ticket_membership_levels.find_by!(name: "Empty"))
+    expect(org.ticket_membership_levels.pluck(:name)).to match_array(%w[Friend Patron])
+  end
+
   it "sells a level built from perks, books the dues, signs the member in, and prices their tickets" do
     sign_in_manager
     get manage_ticket_memberships_path

@@ -1759,11 +1759,11 @@ Rails.application.routes.draw do
     post   "ticketing/passes/:id/holdings/:holding_id/refund", to: "ticket_passes#refund_holding", as: "ticket_pass_holding_refund"
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
-    get    "ticketing/memberships/levels/new",        to: "ticket_memberships#new",     as: "new_ticket_membership_level"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
-    get    "ticketing/memberships/levels/:id/edit",   to: "ticket_memberships#edit",    as: "edit_ticket_membership_level"
-    patch  "ticketing/memberships/levels/:id",        to: "ticket_memberships#update",  as: "ticket_membership_level"
-    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy"
+    # The grid of levels by perks, saved whole.
+    patch  "ticketing/memberships/levels",            to: "ticket_memberships#update"
+    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
+    get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
     post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
     get    "ticketing/deals",                     to: "ticket_offers#index",             as: "ticket_offers"
     # New and edit both run through the deal wizard.

@@ -1,62 +1,202 @@
 <% content_for :title, "Memberships" %>
-<% badge = { "draft" => "bg-gray-100 text-gray-700", "on_sale" => "bg-green-100 text-green-800", "closed" => "bg-gray-100 text-gray-500" } %>
+<%#
+  Memberships (Tim, 2026-12-09, the redrawn page): every level side by
+  side, with the menu of perks down the left. The grid is the editor, and
+  it is what the members page shows a buyer. Then the members.
+%>
+<%
+  input = "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  small = "w-16 px-2 py-1.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  periods = [ [ "per year", 12 ], [ "per 6 months", 6 ], [ "per 3 months", 3 ], [ "per month", 1 ] ]
+  n = @numbers
+  filters = { level: @level&.id, show: (@view unless @view == "active"), q: @q.presence }.compact
+  name_of = ->(m) { m.holder_name.presence || m.holder_email.presence || "No name given" }
+  perk_row = "px-5 py-3 align-top"
+  cell = "px-3 py-3 align-top"
+%>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ], text: "Memberships", links: [ { text: "New level", path: manage_new_ticket_membership_level_path } ] } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ] ], text: "Memberships",
+    links: [ { text: "See the members page", path: @members_url, color: "white" } ]
+  } %>
 
-  <div class="max-w-3xl space-y-6">
-    <p class="text-sm text-gray-600">A membership is whatever you make it: pick its perks from the menu, name it, price it. Members join and sign in at <%= link_to @members_url, @members_url, class: "text-pink-600 hover:text-pink-700 break-all" %>, with an emailed code instead of a password. Every membership sold costs fifty cents, like a ticket.</p>
+  <p class="text-sm text-gray-600 mb-6 max-w-3xl">A membership is a paid year (or less) of perks that you choose: a member price on tickets, tickets before everyone else, and whatever else you offer. Members join and sign in on your members page with an emailed code, with no password.</p>
 
-    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-      <%= render "shared/section_heading", title: "Levels" %>
-      <% if @levels.empty? %>
-        <%= render "shared/empty_state", compact: true, title: "No levels yet.", body: "Make one, turn on its perks, and put it on sale." %>
-      <% else %>
-        <ul class="divide-y divide-gray-100">
-          <% @levels.each do |level| %>
-            <li class="px-5 py-3 flex items-center gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-gray-900"><%= level.name %> <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-xs font-medium <%= badge[level.status] %>"><%= level.status_label %></span></p>
-                <p class="text-xs text-gray-500"><%= number_to_currency(level.price_cents / 100.0) %> for <%= level.period_words %> · <%= pluralize(@counts[level.id].to_i, "member") %> · <%= level.perk_words.to_sentence.presence || "no perks yet" %></p>
-              </div>
-              <%= link_to manage_edit_ticket_membership_level_path(level) do %><%= render "shared/button", text: "Edit", variant: "secondary", size: "xs" %><% end %>
-              <% cid = "remove-level-#{level.id}" %>
-              <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
-            </li>
-          <% end %>
-        </ul>
-      <% end %>
-    </div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <% [ [ "Members", number_with_delimiter(n[:members]), "#{number_with_delimiter(n[:joined])} joined this month" ],
+         [ "Up for renewal", number_with_delimiter(n[:renewing]), "in the next 30 days" ],
+         [ "Dues this year", number_to_currency(n[:dues_cents] / 100.0), "in Books as Membership dues" ],
+         [ "Tickets at the member price", number_with_delimiter(n[:tickets]), "this year" ] ].each do |label, number, words| %>
+      <div class="rounded-lg border border-gray-200 bg-white px-4 py-3">
+        <div class="text-xs font-medium text-gray-600"><%= label %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number %></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+      </div>
+    <% end %>
+  </div>
 
-    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
-      <%= render "shared/section_heading", title: "Members" do %>
-        <%= form_with url: manage_ticket_memberships_path, method: :get, data: { turbo: false }, class: "flex gap-2" do %>
-          <%= text_field_tag :q, @q, placeholder: "Name or email", "aria-label": "Find a member", class: "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500" %>
-          <%= render "shared/button", text: "Find", variant: "secondary", size: "small", type: :submit %>
-        <% end %>
-      <% end %>
-      <% if @memberships.empty? %>
-        <p class="px-5 py-5 text-sm text-gray-500"><%= @q.present? ? "Nobody matches." : "No members yet." %></p>
-      <% else %>
-        <ul class="divide-y divide-gray-100">
-          <% @memberships.each do |m| %>
-            <li class="px-5 py-3 flex items-center gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-gray-900 truncate"><%= m.holder_name.presence || m.holder_email %></p>
-                <p class="text-xs text-gray-500 truncate"><%= m.holder_email %> · <%= m.level.name %> · <%= m.status_label %> · <%= m.starts_on.strftime("%b %-d, %Y") %> to <%= m.ends_on.strftime("%b %-d, %Y") %></p>
-              </div>
-              <% if m.status == "active" %>
-                <% cid = "cancel-#{m.id}" %>
-                <%= render "shared/button", text: "End", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
-                <%= render "shared/confirm_modal", id: cid, title: "End this membership?", message: "#{m.holder_name.presence || m.holder_email} loses the perks today. Any refund is yours to give from the purchase.", confirm_text: "End it", url: manage_cancel_ticket_membership_path(m.token), method: :post %>
+  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-membership-grid>
+    <%= render "shared/section_heading", title: "Levels and their perks", intro: "Change anything in place, then save. Nothing is in a level until you turn it on. Today's members keep the perks they joined with until their membership ends." do %>
+      <%= render "shared/button", text: "Add a level", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "level-new" } %>
+    <% end %>
+    <% if @levels.empty? %>
+      <%= render "shared/empty_state", compact: true, title: "No levels yet.", body: "Add one, such as Friend or Patron, turn on its perks, and put it on sale." %>
+    <% else %>
+      <%= form_with url: manage_ticket_membership_levels_path, method: :patch, data: { turbo: false, controller: "show-when" } do %>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-200 text-left">
+                <th class="px-5 py-3 w-64 font-medium text-gray-600">Level</th>
+                <% @levels.each do |level| %>
+                  <th class="<%= cell %> min-w-[14rem] font-normal">
+                    <%= text_field_tag "levels[#{level.id}][name]", level.name, id: nil, required: true, maxlength: 80, "aria-label": "Name of the level", class: "#{input} font-semibold" %>
+                    <%= select_tag "levels[#{level.id}][status]", options_for_select(TicketMembershipLevel::STATUS_LABELS.map { |key, words| [ words, key ] }, level.status), id: nil,
+                          "aria-label": "#{level.name}: status", class: "#{input} mt-2" %>
+                  </th>
+                <% end %>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr>
+                <td class="<%= perk_row %> font-medium text-gray-900">Price</td>
+                <% @levels.each do |level| %>
+                  <td class="<%= cell %>">
+                    <div class="flex items-center gap-2">
+                      <span class="text-gray-500">$</span>
+                      <%= text_field_tag "levels[#{level.id}][price]", number_with_precision(level.price_cents / 100.0, precision: 2), id: nil, inputmode: "decimal", "aria-label": "#{level.name}: price", class: "#{small} !w-24" %>
+                      <%= select_tag "levels[#{level.id}][period_months]", options_for_select(periods, level.period_months), id: nil, "aria-label": "#{level.name}: how long it runs", class: "#{input} !w-auto" %>
+                    </div>
+                  </td>
+                <% end %>
+              </tr>
+              <% [ [ :discount, "A percentage off tickets", "Not on top of a discount code", :discount_percent, "%", 100 ],
+                   [ :presale, "Early access", "Days before everyone else can purchase", :presale_days, "days", 365 ] ].each do |key, title, hint, field, unit, most| %>
+                <tr>
+                  <td class="<%= perk_row %>"><div class="font-medium text-gray-900"><%= title %></div><div class="text-xs text-gray-600"><%= hint %></div></td>
+                  <% @levels.each do |level| %>
+                    <% switch = "level-#{level.id}-#{key}" %>
+                    <td class="<%= cell %>">
+                      <div class="flex items-center gap-3 min-h-[2.25rem]">
+                        <%= render "shared/toggle_switch", name: "levels[#{level.id}][#{key}_on]", id: switch, checked: level.public_send(field).positive?, hidden_false: true, aria_label: "#{level.name}: #{title}" %>
+                        <div data-show-when="<%= switch %>">
+                          <div class="flex items-center gap-1.5 text-gray-700">
+                            <%= number_field_tag "levels[#{level.id}][#{field}]", (level.public_send(field).positive? ? level.public_send(field) : nil), id: nil, min: 1, max: most, inputmode: "numeric", "aria-label": "#{level.name}: #{title}", class: small %>
+                            <span><%= unit %></span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  <% end %>
+                </tr>
               <% end %>
-            </li>
-          <% end %>
-        </ul>
+              <% [ [ :free_exchanges, "Free date exchanges", "A member moves to another date at no charge" ],
+                   [ :better_seats, "Members-only seats", "A block held for them on a seated date" ],
+                   [ :section_upgrade, "Free section upgrade", "One zone up when seats are open there" ] ].each do |field, title, hint| %>
+                <tr>
+                  <td class="<%= perk_row %>"><div class="font-medium text-gray-900"><%= title %></div><div class="text-xs text-gray-600"><%= hint %></div></td>
+                  <% @levels.each do |level| %>
+                    <td class="<%= cell %>">
+                      <%= render "shared/toggle_switch", name: "levels[#{level.id}][#{field}]", id: "level-#{level.id}-#{field}", checked: level.public_send(field), hidden_false: true, aria_label: "#{level.name}: #{title}" %>
+                    </td>
+                  <% end %>
+                </tr>
+              <% end %>
+              <tr>
+                <td class="<%= perk_row %>"><div class="font-medium text-gray-900">Anything else</div><div class="text-xs text-gray-600">One perk on each line, in your words</div></td>
+                <% @levels.each do |level| %>
+                  <td class="<%= cell %>"><%= text_area_tag "levels[#{level.id}][extras]", level.extras, id: nil, rows: 3, placeholder: "A drink at every show", "aria-label": "#{level.name}: anything else", class: input %></td>
+                <% end %>
+              </tr>
+              <tr>
+                <td class="<%= perk_row %>"><div class="font-medium text-gray-900">What its box says</div><div class="text-xs text-gray-600">A line or two above the perks on the members page</div></td>
+                <% @levels.each do |level| %>
+                  <td class="<%= cell %>"><%= text_area_tag "levels[#{level.id}][description]", level.description, id: nil, rows: 2, "aria-label": "#{level.name}: what its box says", class: input %></td>
+                <% end %>
+              </tr>
+              <tr class="bg-gray-50">
+                <td class="px-5 py-3 text-xs font-medium text-gray-600">Members</td>
+                <% @levels.each do |level| %>
+                  <td class="px-3 py-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <%= link_to pluralize(@counts[level.id].to_i, "member"), manage_ticket_memberships_path(level: level.id, anchor: "members"), class: "tabular-nums text-gray-900 underline decoration-gray-300 hover:decoration-gray-500" %>
+                      <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "remove-level-#{level.id}" } %>
+                    </div>
+                  </td>
+                <% end %>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-200">
+          <%= render "shared/button", text: "Save the levels", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" id="members">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-200">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-base font-semibold text-gray-900 mr-2">Members</h2>
+        <%= render "shared/filters/dropdown_filter", label: "Level", name: "level", selected: @level&.id.to_s,
+              options: [ { value: "", text: "Every level" } ] + @levels.map { |level| { value: level.id.to_s, text: level.name } },
+              extra_url_params: filters.except(:level).merge(anchor: "members") %>
+        <%= render "shared/filters/dropdown_filter", label: "Show", name: "show", selected: @view,
+              options: Manage::TicketMembershipsController::VIEWS.map { |key, words| { value: key, text: words } },
+              extra_url_params: filters.except(:show).merge(anchor: "members") %>
+      </div>
+      <%= form_with url: manage_ticket_memberships_path(anchor: "members"), method: :get, data: { turbo: false }, class: "flex gap-2" do %>
+        <% filters.except(:q).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
+        <%= text_field_tag :q, @q, placeholder: "Name or email", "aria-label": "Find a member", class: "#{input} !w-56" %>
+        <%= render "shared/button", text: "Find", variant: "secondary", size: "small", type: :submit %>
       <% end %>
     </div>
+    <% if @memberships.empty? %>
+      <p class="px-5 py-6 text-sm text-gray-600"><%= @q.present? || @level || @view != "active" ? "Nobody matches." : "No members yet." %></p>
+    <% else %>
+      <ul class="divide-y divide-gray-100">
+        <% @memberships.each do |m| %>
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-gray-900 truncate"><%= name_of.call(m) %><% if m.holder_name.present? && m.holder_email.present? %> <span class="font-normal text-gray-600">· <%= m.holder_email %></span><% end %></p>
+            </div>
+            <span class="text-sm text-gray-700 w-32"><%= m.level.name %></span>
+            <span class="text-sm text-gray-600 w-80">
+              <% if m.status == "active" %>
+                <%= m.ends_on < Date.current ? "Ended" : "Through" %> <%= m.ends_on.strftime("%B %-d, %Y") %><%= " · reminded" if m.renewal_reminders.positive? && m.ends_on >= Date.current %>
+              <% else %>
+                <%= m.status_label %> · ran through <%= m.ends_on.strftime("%B %-d, %Y") %>
+              <% end %>
+            </span>
+            <%= render "shared/button", text: "Open", variant: "secondary", size: "xs", path: manage_ticket_membership_path(m.token) %>
+          </li>
+        <% end %>
+      </ul>
+      <% if @member_count > @memberships.size %>
+        <p class="px-5 py-3 border-t border-gray-100 text-xs text-gray-600">The first <%= @memberships.size %> of <%= number_with_delimiter(@member_count) %>. Find someone by name or email.</p>
+      <% end %>
+    <% end %>
   </div>
 </div>
+
 <% @levels.each do |level| %>
-  <%= render "shared/confirm_modal", id: "remove-level-#{level.id}", title: "Remove #{level.name}?", message: "A level with members is closed instead, so they keep what they paid for.", confirm_text: "Remove", url: manage_ticket_membership_level_path(level), method: :delete %>
+  <%= render "shared/confirm_modal", id: "remove-level-#{level.id}", title: "Remove #{level.name}?",
+        message: (@counts[level.id].to_i.positive? || level.memberships.exists? ? "#{level.name} has members, so it is closed instead: nobody new can join, and its members keep what they paid for." : "Nobody has joined #{level.name}, so it is removed."),
+        confirm_text: "Remove", url: manage_ticket_membership_level_path(level), method: :delete %>
+<% end %>
+
+<%= render "manage/ticket_seasons/window", id: "level-new", title: "Add a level" do %>
+  <%= form_with url: manage_ticket_membership_levels_path, method: :post, data: { turbo: false } do %>
+    <div class="px-6 py-5 space-y-2">
+      <label class="block text-sm font-medium text-gray-700" for="level-new-name">The level's name</label>
+      <%= text_field_tag "ticket_membership_level[name]", nil, id: "level-new-name", required: true, maxlength: 80, placeholder: "Friend, Patron, Inner Circle", class: input %>
+      <p class="text-xs text-gray-600">It joins the grid as a draft with no perks. Nobody can join it until you put it on sale.</p>
+    </div>
+    <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+      <%= render "shared/button", text: "Add the level", variant: "primary", type: :submit %>
+    </div>
+  <% end %>
 <% end %>

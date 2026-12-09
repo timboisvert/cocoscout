@@ -18,7 +18,7 @@
 
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">
     <h2 class="font-semibold text-gray-900">Your perks</h2>
-    <% perks = @level.perk_words %>
+    <% perks = @membership.perk_words %>
     <% if perks.any? %>
       <ul class="mt-2 text-sm text-gray-800 space-y-1"><% perks.each do |w| %><li>· <%= w %></li><% end %></ul>
     <% else %><p class="mt-2 text-sm text-gray-600">Your organization lists them on its members page.</p><% end %>

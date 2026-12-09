@@ -21,6 +21,10 @@ class TicketMembership < ApplicationRecord
   validates :holder_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
 
   before_validation { self.token ||= SecureRandom.urlsafe_base64(24) }
+  # A member keeps the perks they joined with until their membership ends
+  # (Tim, 2026-12-09); a renewal is a new membership, with the level's perks
+  # as they are that day.
+  before_create { self.perks = level.perks_now if perks.blank? }
 
   scope :active, -> { where(status: "active") }
   scope :live, ->(on = Date.current) { active.where("ends_on >= ?", on) }
@@ -42,10 +46,14 @@ class TicketMembership < ApplicationRecord
 
   def days_left(on = Date.current) = (ends_on - on).to_i
 
+  # Their own copy of a perk (the level's, for a membership made before copies were kept).
+  def perk(name) = perks.key?(name.to_s) ? perks[name.to_s] : level.public_send(name)
+  def perk_words = TicketMembershipLevel.perk_words(perks.presence || level.perks_now)
+
   # Perks, asked by the checkout, the seat picker and the exchange flow.
-  def discount_percent = usable? ? level.discount_percent : 0
-  def presale? = usable? && level.presale_days.positive?
-  def better_seats? = usable? && level.better_seats
-  def section_upgrade? = usable? && level.section_upgrade
-  def free_exchanges? = usable? && level.free_exchanges
+  def discount_percent = usable? ? perk(:discount_percent).to_i : 0
+  def presale? = usable? && perk(:presale_days).to_i.positive?
+  def better_seats? = usable? && perk(:better_seats) == true
+  def section_upgrade? = usable? && perk(:section_upgrade) == true
+  def free_exchanges? = usable? && perk(:free_exchanges) == true
 end

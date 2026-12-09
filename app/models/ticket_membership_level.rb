@@ -26,15 +26,25 @@ class TicketMembershipLevel < ApplicationRecord
 
   def extras_list = extras.to_s.lines.map(&:strip).reject(&:blank?)
 
+  PERKS = %w[discount_percent presale_days free_exchanges better_seats section_upgrade extras].freeze
+
+  # The perks as they are today: what a membership copies when it is made.
+  def perks_now = attributes.slice(*PERKS)
+
   # The perks, one line each, in plain words.
-  def perk_words
+  def perk_words = self.class.perk_words(perks_now)
+
+  def self.perk_words(perks)
+    perks = perks.to_h.with_indifferent_access
+    percent = perks[:discount_percent].to_i
+    days = perks[:presale_days].to_i
     words = []
-    words << "#{discount_percent}% off tickets" if discount_percent.positive?
-    words << "Tickets #{presale_days} #{'day'.pluralize(presale_days)} before everyone else" if presale_days.positive?
-    words << "Free date exchanges" if free_exchanges
-    words << "Better seats: a block held for members" if better_seats
-    words << "A free section upgrade when seats are free" if section_upgrade
-    words + extras_list
+    words << "#{percent}% off tickets" if percent.positive?
+    words << "Tickets #{days} #{'day'.pluralize(days)} before everyone else" if days.positive?
+    words << "Free date exchanges" if perks[:free_exchanges]
+    words << "Better seats: a block held for members" if perks[:better_seats]
+    words << "A free section upgrade when seats are free" if perks[:section_upgrade]
+    words + perks[:extras].to_s.lines.map(&:strip).reject(&:blank?)
   end
 
   def period_words

@@ -21,7 +21,7 @@ class TicketMembershipMailer < ApplicationMailer
 
   def variables(membership)
     { first_name: membership.first_name, organization_name: membership.organization.name, level_name: membership.level.name,
-      ends_on: membership.ends_on.strftime("%B %-d, %Y"), perks: membership.level.perk_words.to_sentence.presence || "the perks your organization lists",
+      ends_on: membership.ends_on.strftime("%B %-d, %Y"), perks: membership.perk_words.to_sentence.presence || "the perks your organization lists",
       membership_url: tickets_membership_url(token: membership.token),
       members_url: tickets_members_url(org: TicketingProfile.for(membership.organization).slug) }
   end
