@@ -122,6 +122,16 @@ RSpec.describe "Ticket group sales", type: :request do
     expect(order.tickets.order(:id).first.reload.holder_name).to eq("Zed First")
   end
 
+  it "takes the whole fee when any payment was made online, whichever payment finishes the invoice" do
+    booking = book
+    booking.invoice.receive!(amount_cents: 30_000, on: Date.current, via: "online")
+    expect(OrgCashEntry.where(source: booking, entry_type: "ticket_sale")).to be_empty
+    booking.invoice.reload.receive!(amount_cents: 10_000, on: Date.current, via: "check", by: owner)
+    expect(booking.invoice.reload).to be_paid
+    expect(booking.reload.status).to eq("ticketed")
+    expect(OrgCashEntry.where(source: booking, entry_type: "ticket_sale").pluck(:amount_cents)).to eq([ -1_000 ])
+  end
+
   it "takes no fee on a check, and a trusted group can have its tickets before paying" do
     booking = book
     post manage_issue_ticket_listing_group_path(listing, booking)

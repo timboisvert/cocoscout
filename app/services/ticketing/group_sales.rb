@@ -224,7 +224,10 @@ module Ticketing
       return unless booking
 
       ticket!(booking) if booking.booked?
-      fee!(booking) if payment&.via == "online"
+      # Our 50¢ per paid seat, once, when any payment on the invoice came
+      # through our pay page, whichever payment finished it (Tim,
+      # 2026-12-10). An invoice paid entirely by check or cash carries none.
+      fee!(booking) if payment&.via == "online" || booking.invoice&.invoice_payments&.where(via: "online")&.exists?
     end
 
     # The block as one ticket order on the group's name, the leader's names
