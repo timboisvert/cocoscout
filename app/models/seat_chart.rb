@@ -92,10 +92,16 @@ class SeatChart < ApplicationRecord
   def next_y = [ bottom + MARGIN, MARGIN ].max
 
   # Place every section's seats again where the section sits, and rank them
-  # (SeatSection#layout!). Called when the sections' order changes, since a
-  # seat's rank leads with its section's place.
+  # (SeatSection#layout!).
   def relayout!
     sections.reload.each(&:layout!)
+  end
+
+  # Rank every section's seats again (SeatSection#rank!). Called when the
+  # sections' order changes, since a seat's rank leads with its section's
+  # place. No seat moves.
+  def rerank!
+    sections.reload.each(&:rank!)
   end
 
   # The sections in a new order (ids, top first): the order Best available
@@ -105,7 +111,7 @@ class SeatChart < ApplicationRecord
     ordered = sections.sort_by { |section| [ wanted.index(section.id) || wanted.size, section.position, section.id ] }
     transaction do
       ordered.each_with_index { |section, i| section.update_columns(position: i + 1, updated_at: Time.current) }
-      relayout!
+      rerank!
     end
   end
 

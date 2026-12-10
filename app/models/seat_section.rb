@@ -179,6 +179,32 @@ class SeatSection < ApplicationRecord
     save!(validate: false)
   end
 
+  # Rank every seat for Best available, moving none of them: the section's
+  # place in the chart, then the row from the front, then the distance from
+  # the row's middle (or from its first seat). A table's seats rank by
+  # table, then by seat. The same numbers layout! gives (the golden file in
+  # spec/fixtures/files/seat_layouts.json pins both).
+  def rank!
+    seats.reset
+    base = position.to_i * 100_000
+    now = Time.current
+    ranks.each { |seat, rank| seat.update_columns(best_rank: base + rank, updated_at: now) unless seat.best_rank == base + rank }
+  end
+
+  # [[seat, rank within the section], ...] in row order.
+  def ranks
+    return [] if standing?
+
+    rows.each_with_index.flat_map do |(_, row), r|
+      row.each_with_index.map do |seat, i|
+        next [ seat, r * 100 + i ] if tables?
+
+        from_middle = (i - (row.size - 1) / 2.0).abs
+        [ seat, best_order == "front" ? r * 1000 + i : r * 1000 + (from_middle * 2).round ]
+      end
+    end
+  end
+
   # Slide the section, and its seats with it, to a new top left corner.
   def move_to!(new_x, new_y)
     new_x = new_x.to_i.clamp(0, 3_000)
