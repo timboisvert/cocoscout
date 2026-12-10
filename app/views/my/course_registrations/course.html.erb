@@ -32,12 +32,6 @@
   panel_class = "mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 space-y-1"
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   og_description = strip_tags(offering.description.to_s).squish.truncate(200)
-  cois = offering.course_offering_instructors.includes(:person)
-  instructors = cois.map(&:person)
-  coi_by_person = cois.index_by(&:person_id)
-  show_individual = offering.show_individual_photos? || offering.show_individual_bios?
-  show_group_photo = offering.show_group_photo? && offering.group_photo.attached? && instructors.size > 1 && group_photo.nil?
-  show_preface = offering.show_group_bio? && offering.instructor_preface.present? && instructors.size > 1
 %>
 <% content_for :title, "#{offering.title} · #{organization.name}" %>
 <% content_for :head do %>
@@ -202,56 +196,7 @@
     </div>
   <% end %>
 
-  <% if (instructors.any? || offering.instructor_name.present?) && (show_individual || show_group_photo || show_preface || instructors.empty?) %>
-    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-4">
-      <h2 class="font-semibold text-gray-900"><%= instructors.size > 1 ? "Instructors" : "Instructor" %></h2>
-      <% if instructors.any? %>
-        <% if show_group_photo %>
-          <%= image_tag offering.group_photo.variant(resize_to_limit: [ 1200, 1200 ]), alt: "Instructors", class: "w-full h-auto rounded-xl" %>
-        <% end %>
-        <% if show_preface %>
-          <div class="prose prose-sm max-w-none text-gray-700"><%= offering.instructor_preface %></div>
-        <% end %>
-        <% if show_individual %>
-          <% instructors.each do |instructor| %>
-            <% coi = coi_by_person[instructor.id] %>
-            <% headshot = coi&.headshot&.attached? ? coi.headshot.variant(resize_to_limit: [ 200, 400 ]) : instructor.safe_headshot_variant(:tile) %>
-            <% show_photo = offering.show_individual_photos? && headshot && !coi&.hide_photo? %>
-            <% show_bio = offering.show_individual_bios? && coi&.bio.present? %>
-            <div class="flex items-start gap-4">
-              <% if show_photo %>
-                <%= image_tag headshot, alt: instructor.name, class: "w-20 rounded-lg flex-shrink-0" %>
-              <% end %>
-              <div class="min-w-0 flex-1">
-                <p class="font-medium text-gray-900"><%= instructor.name %></p>
-                <% if show_bio %>
-                  <div data-controller="text-expand" data-text-expand-max-height-value="120">
-                    <div class="relative">
-                      <div data-text-expand-target="content" class="prose prose-sm max-w-none text-gray-600 mt-1 overflow-hidden" style="max-height: 120px;"><%= coi.bio %></div>
-                      <div data-text-expand-target="fade" class="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
-                    </div>
-                    <button type="button" data-action="text-expand#toggle" data-text-expand-target="toggleBtn" class="text-xs text-pink-700 hover:text-pink-800 font-medium mt-1">Show more</button>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-        <% end %>
-      <% else %>
-        <div class="flex items-start gap-4">
-          <div class="w-20 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-xl flex-shrink-0">
-            <%= offering.instructor_name.to_s.split(" ").map { |n| n[0] }.join("").first(2).upcase %>
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="font-medium text-gray-900"><%= offering.instructor_name %></p>
-            <% if offering.instructor_bio.present? %>
-              <div class="prose prose-sm max-w-none text-gray-600 mt-1"><%= offering.instructor_bio %></div>
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-    </div>
-  <% end %>
+  <%= render "course_pages/instructors", offering: offering, hero_is_group_photo: group_photo.present? %>
 
   <% if offering.description.present? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">

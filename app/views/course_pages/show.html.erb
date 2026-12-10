@@ -22,6 +22,10 @@
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 prose prose-sm max-w-none text-gray-800"><%= described.description %></div>
   <% end %>
 
+  <%# Who teaches it, with the photo and bio the registration page shows:
+      said once for the course, from the run its description comes from. %>
+  <% if described %><%= render "course_pages/instructors", offering: described %><% end %>
+
   <% if @runs.empty? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center" data-no-runs>
       <p class="font-medium text-gray-900">No run of <%= course.name %> is open for registration right now.</p>

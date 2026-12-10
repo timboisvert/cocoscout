@@ -25,6 +25,20 @@ RSpec.describe "A course's page and its lists", type: :request do
   end
 
   describe "the public page" do
+    it "shows who teaches the course, with the bio the registration page shows" do
+      dan = create(:person, name: "Dan Feltey")
+      row = run.course_offering_instructors.create!(person: dan)
+      row.update!(bio: "Dan has taught sleight of hand for twenty years.")
+      run.update!(show_individual_bios: true)
+
+      get course_page_path(key: course.public_key)
+      box = doc.at_css("[data-course-instructors]")
+      expect(box.text.squish).to include("Instructor", "Dan Feltey", "Dan has taught sleight of hand for twenty years.")
+
+      get my_course_entry_path(code: run.short_code)
+      expect(doc.at_css("[data-course-instructors]").text.squish).to include("Dan Feltey", "Dan has taught sleight of hand for twenty years.")
+    end
+
     it "lists a run's sessions, says only what they share, and names a date's own instructors" do
       dan = create(:person, name: "Dan Feltey")
       maya = create(:person, name: "Maya Ortiz")
