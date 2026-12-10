@@ -11,7 +11,7 @@
         <p class="text-xs text-gray-500 mb-2">Leave blank for unlimited seats.</p>
         <input type="number" name="capacity" id="capacity"
                min="1"
-               value="<%= @wizard_state[:capacity] || 12 %>"
+               value="<%= @wizard_state[:capacity] || Current.organization.course_capacity || 12 %>"
                placeholder="12"
                class="block w-48 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
       </div>
@@ -73,7 +73,7 @@
 
       <div class="border-t border-gray-200 pt-5" data-wizard-approval>
         <% if @existing_course %>
-          <% approving = CourseSetup.find_by(production: @existing_course)&.approval_required? %>
+          <% approving = CourseSetup.for(@existing_course).approval? %>
           <p class="text-sm font-medium text-gray-900">Approval</p>
           <p class="text-xs text-gray-500 mt-0.5">
             <%= approving ? "#{@existing_course.name} approves each registration before the student is charged, and this run does too." : "Students register and pay for #{@existing_course.name} straight away." %>
@@ -86,7 +86,7 @@
               <p class="text-xs text-gray-500 mt-0.5">For a course you choose the students for. A student requests a seat and saves a card, and the card is charged only when you approve the request.</p>
             </div>
             <div class="flex-shrink-0 ml-4">
-              <%= render "shared/toggle_switch", name: "approval_required", checked: @wizard_state[:approval_required] == true, hidden_false: true, id: "wizard_approval_required",
+              <%= render "shared/toggle_switch", name: "approval_required", checked: (@wizard_state[:approval_required].nil? ? Current.organization.course_approval_required? : @wizard_state[:approval_required] == true), hidden_false: true, id: "wizard_approval_required",
                     aria_label: "Approve each registration before the student is charged" %>
             </div>
           </div>

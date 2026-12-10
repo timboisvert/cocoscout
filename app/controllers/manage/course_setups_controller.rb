@@ -69,11 +69,17 @@ module Manage
     end
 
     def save_spots
+      # Courses settings' seats, in place of the course's own.
+      if params[:own_seats] == "0"
+        @setup.update!(own_seats: false, capacity: Current.organization.course_capacity)
+        return back(notice: "Saved. #{@production.name} uses Courses settings' seats.")
+      end
+
       limited = params[:limit_spots] == "1"
       seats = params[:capacity].to_i
       return back(alert: "Enter how many seats each run has.") if limited && seats < 1
 
-      attrs = { capacity: limited ? seats : nil }
+      attrs = { own_seats: true, capacity: limited ? seats : nil }
       # Sent only while the seats are limited: with no limit there is no number to show.
       attrs[:show_seats_left] = params[:show_seats_left] == "1" if params.key?(:show_seats_left)
       @setup.update!(attrs)
@@ -91,8 +97,14 @@ module Manage
 
     # Each registration is approved before the student is charged (CourseApproval).
     def save_approval
+      # Courses settings' approval, in place of the course's own.
+      if params[:own_approval] == "0"
+        @setup.update!(own_approval: false, approval_required: Current.organization.course_approval_required)
+        return back(notice: "Saved. #{@production.name} uses Courses settings' approval.")
+      end
+
       on = params[:approval_required] == "1"
-      @setup.update!(approval_required: on)
+      @setup.update!(own_approval: true, approval_required: on)
       back(notice: on ? "Saved. Each registration for #{@production.name} waits for your approval, and the student is charged only then." :
                         "Saved. Students register and pay for #{@production.name} straight away.")
     end

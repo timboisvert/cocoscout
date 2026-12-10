@@ -19,7 +19,7 @@ class CourseApproval
 
   class << self
     def required?(offering)
-      offering.course_setup&.approval_required? || false
+      (offering.course_setup || CourseSetup.new(production: offering.production)).approval?
     end
 
     # Whether this registration's checkout saves a card and requests a seat,

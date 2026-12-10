@@ -1,14 +1,17 @@
-<%# Each registration waits for the team (CourseApproval). Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
-<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-approval">
-  <%= render "shared/section_heading", title: "Approval",
-        intro: "For a course you choose the students for. A student requests a seat and saves a card; the seat is held, and the card is charged only when you approve the request on the run's page. A request you decline is never charged." %>
+<%# Each registration waits for the team (CourseApproval): Courses
+    settings', or the course's own. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-approval" data-controller="fieldset-toggle">
   <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
     <%= hidden_field_tag :card, "approval", id: nil %>
-    <div class="px-6 py-5 flex items-center gap-3">
-      <%= render "shared/toggle_switch", name: "approval_required", checked: setup.approval_required?, hidden_false: true, id: "course_approval_required",
+    <%= render "manage/ticketing/own_switch", title: "Approval", what: "approval", follows: "Courses settings",
+          settings_path: manage_course_settings_section_path(section: "approval"), only: course.name,
+          name: "own_approval", id: "course_own_approval", checked: setup.own_approval?,
+          intro: "For a course you choose the students for. A student requests a seat and saves a card; the seat is held, and the card is charged only when you approve the request on the run's page. A request you decline is never charged." %>
+    <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 flex items-center gap-3 disabled:opacity-50" <%= "disabled" unless setup.own_approval? %>>
+      <%= render "shared/toggle_switch", name: "approval_required", checked: setup.approval?, hidden_false: true, id: "course_approval_required",
             aria_label: "Approve each registration before the student is charged" %>
       <label for="course_approval_required" class="text-sm font-medium text-gray-900 cursor-pointer">Approve each registration before the student is charged</label>
-    </div>
+    </fieldset>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
     </div>

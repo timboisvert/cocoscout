@@ -523,8 +523,10 @@ module Manage
                                inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
 
         # A new course that approves each registration (CourseApproval).
-        if @wizard_state[:existing_course_production_id].blank? && @wizard_state[:approval_required] == true
-          CourseSetup.ensure!(@production).update!(approval_required: true)
+        # Only when it differs from Courses settings': otherwise the course uses theirs.
+        approving = @wizard_state[:approval_required]
+        if @wizard_state[:existing_course_production_id].blank? && !approving.nil? && approving != Current.organization.course_approval_required
+          CourseSetup.ensure!(@production).update!(approval_required: approving)
         end
 
         # For auto registration mode, close registration at the first session start time

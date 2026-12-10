@@ -1,0 +1,16 @@
+<%# Whether each registration waits for the team, for every course
+    (CourseApproval): the default a course can override in its own settings. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="courses-approval">
+  <%= render "shared/section_heading", title: "Approval",
+        intro: "For courses you choose the students for. A student requests a seat and saves a card; the seat is held, and the card is charged only when you approve the request on the run's page. A request you decline is never charged. A course can have its own in its settings." %>
+  <%= form_with url: manage_course_settings_approval_path, method: :patch do %>
+    <div class="px-6 py-5 flex items-center gap-3">
+      <%= render "shared/toggle_switch", name: "approval_required", checked: @organization.course_approval_required?, hidden_false: true, id: "courses_approval_required",
+            aria_label: "Approve each registration before the student is charged" %>
+      <label for="courses_approval_required" class="text-sm font-medium text-gray-900 cursor-pointer">Approve each registration before the student is charged</label>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

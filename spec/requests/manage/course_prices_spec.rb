@@ -130,6 +130,59 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(response).to have_http_status(:ok)
   end
 
+  it "takes seats and approval from Courses settings, unless the course has its own" do
+    # The course was set up with 12 seats, which Courses settings do not have: its own.
+    setup = CourseSetup.ensure!(course)
+    expect(setup.reload.own_seats?).to be(true)
+    get manage_course_setup_path(course, section: "seats")
+    card = doc.at_css("[data-settings-card='course-spots']")
+    expect(card.at_css("[data-override-line]").text.squish).to eq("Override Courses settings' seats for Improv 101")
+    expect(card.at_css("#course_own_seats")["checked"]).to be_present
+    expect(card.at_css("#course_capacity")["value"]).to eq("12")
+
+    # Courses settings' seats: every course without its own takes them, and this one keeps its 12.
+    get manage_course_settings_section_path(section: "seats")
+    expect(doc.at_css("[data-settings-card='courses-seats']").text.squish).to include("Limit the seats in each run", "Show students how many seats are left")
+    patch manage_course_settings_seats_path, params: { limit_spots: "1", capacity: "10", show_seats_left: "0" }
+    expect(flash[:notice]).to eq("Saved. Each run has 10 seats, unless its course or the run has its own.")
+    expect(org.reload.attributes.slice("course_capacity", "course_show_seats_left")).to eq("course_capacity" => 10, "course_show_seats_left" => false)
+    expect(run.reload.capacity).to eq(12)
+    expect(run.seats_left_shown?).to be(true)
+
+    # The override switched off: the course and its run take Courses settings'.
+    patch manage_course_setup_path(course), params: { card: "spots", own_seats: "0" }
+    expect(flash[:notice]).to eq("Saved. Improv 101 uses Courses settings' seats.")
+    expect(setup.reload.attributes.slice("own_seats", "capacity")).to eq("own_seats" => false, "capacity" => 10)
+    expect(run.reload.capacity).to eq(10)
+    expect(run.seats_left_shown?).to be(false)
+    get manage_course_setup_path(course, section: "seats")
+    expect(doc.at_css("#course_own_seats")["checked"]).to be_nil
+    expect(doc.at_css("#course_capacity")["value"]).to eq("10")
+    patch manage_course_settings_seats_path, params: { limit_spots: "1", capacity: "14", show_seats_left: "1" }
+    expect(run.reload.capacity).to eq(14)
+    patch manage_course_settings_seats_path, params: { limit_spots: "0" }
+    expect(flash[:notice]).to eq("Saved. Runs have no limit, unless a course or a run has its own.")
+    expect(run.reload.capacity).to be_nil
+    patch manage_course_settings_seats_path, params: { limit_spots: "1", capacity: "" }
+    expect(flash[:alert]).to eq("Enter how many seats each run has.")
+
+    # Approval: off in Courses settings and on for this course, then the same as Courses settings.
+    expect(run.approval_required?).to be(false)
+    patch manage_course_settings_approval_path, params: { approval_required: "1" }
+    expect(flash[:notice]).to eq("Saved. Each registration waits for your approval, unless a course has its own setting.")
+    expect(run.reload.approval_required?).to be(true)
+    patch manage_course_setup_path(course), params: { card: "approval", own_approval: "1", approval_required: "0" }
+    expect(setup.reload.own_approval?).to be(true)
+    expect(run.reload.approval_required?).to be(false)
+    get manage_course_setup_path(course, section: "approval")
+    expect(doc.at_css("[data-settings-card='course-approval'] [data-override-line]").text.squish).to eq("Override Courses settings' approval for Improv 101")
+    patch manage_course_setup_path(course), params: { card: "approval", own_approval: "0" }
+    expect(flash[:notice]).to eq("Saved. Improv 101 uses Courses settings' approval.")
+    expect(run.reload.approval_required?).to be(true)
+    get manage_course_settings_section_path(section: "approval")
+    expect(doc.at_css("#courses_approval_required")["checked"]).to be_present
+  end
+
   it "saves the course's price, seats, and fees, and every run without its own takes them" do
     patch manage_course_setup_path(course), params: { card: "price", price_dollars: "325" }
     expect(flash[:notice]).to eq("Saved. Every run that uses this course's prices costs $325.00.")

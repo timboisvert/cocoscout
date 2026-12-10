@@ -2699,6 +2699,8 @@ Rails.application.routes.draw do
     # Named sections, declared last so the specific routes above win.
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
     patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
+    patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
+    patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
     get    "courses/settings/:section",        to: "course_settings#show",           as: "course_settings_section"
     # Stripe has live onboarding links pointing at the old return/refresh URLs.

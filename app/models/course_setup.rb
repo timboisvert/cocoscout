@@ -16,6 +16,7 @@ class CourseSetup < ApplicationRecord
   validates :capacity, numericality: { greater_than: 0 }, allow_nil: true
   validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
 
+  before_save :own_what_differs
   after_save :copy_to_runs, unless: :skip_copy
 
   # Set while a course's settings are first written from its runs (ensure!),
@@ -55,6 +56,26 @@ class CourseSetup < ApplicationRecord
     production.course_offerings.where(status: LIVE_STATUSES)
   end
 
+  # Seats and approval come from Courses settings unless the course has its
+  # own (own_seats, own_approval), as its fees and waitlist do. While a
+  # course uses Courses settings' seats its capacity is kept the same as
+  # theirs (and copied to its runs), so everything that reads the course's
+  # or a run's capacity keeps working.
+  def seats_left_shown?
+    own_seats? ? show_seats_left? : production.organization.course_show_seats_left?
+  end
+
+  def approval?
+    own_approval? ? approval_required? : production.organization.course_approval_required?
+  end
+
+  # Courses settings' seats changed: every course without its own takes them.
+  def self.take_courses_settings_seats!(organization)
+    joins(:production).where(productions: { organization_id: organization.id }, own_seats: false).find_each do |setup|
+      setup.update!(capacity: organization.course_capacity)
+    end
+  end
+
   # A run just set up with a price, seats, and perhaps an early price that
   # ends on early_last_day (the set-up steps). The first run of a course
   # gives the course its prices and seats: the early price becomes a period
@@ -89,6 +110,14 @@ class CourseSetup < ApplicationRecord
   end
 
   private
+
+  # Seats or approval written straight onto the course (the set-up steps, a
+  # course's only run) are its own once they differ from Courses settings'.
+  def own_what_differs
+    organization = production.organization
+    self.own_seats = true if capacity_changed? && !own_seats_changed? && capacity != organization.course_capacity
+    self.own_approval = true if approval_required_changed? && !own_approval_changed? && approval_required != organization.course_approval_required
+  end
 
   def copy_to_runs
     runs.where(own_prices: false).update_all(price_cents: price_cents) if saved_change_to_price_cents? && price_cents
