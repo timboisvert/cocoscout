@@ -33,7 +33,7 @@ module Ticketing
       seats = section.seats.to_a
       section_shape(section).merge(
         kind_label: section.kind_label, position: section.position, best_order: section.best_order,
-        table_shape: section.table_shape, tables_per_row: section.tables_per_row,
+        table_shape: section.table_shape, tables_per_row: section.tables_per_row, table_sides: (section.tables? ? section.seat_sides : []),
         table_sale: section.table_sale, party_minimum: section.party_minimum, reopen_empty_seats: (section.reopen_empty_seats ? "1" : "0"),
         rows: section.row_count, per_row: section.per_row, first_row: section.first_row, first_number: section.first_number,
         count: section.standing? ? section.standing_capacity : seats.count { |s| !s.killed },

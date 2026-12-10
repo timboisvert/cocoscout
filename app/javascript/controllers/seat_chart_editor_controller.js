@@ -29,7 +29,7 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 
 export default class extends Controller {
   static targets = [ "svg", "zoomWords", "zoomOut", "zoomIn", "name", "summary", "saved", "checks", "list", "listEmpty", "side",
-    "previewButton", "previewNote", "nothing", "sectionPanel", "sectionKind", "field", "only", "sale", "shape", "locked",
+    "previewButton", "previewNote", "nothing", "sectionPanel", "sectionKind", "field", "only", "sale", "shape", "tableSide", "locked",
     "labelPanel", "labelText", "seatBox", "seatWords", "kind", "killed", "note" ]
   static values = { payload: Object, url: String }
 
@@ -337,6 +337,7 @@ export default class extends Controller {
     // What goes with the way these tables sell.
     for (const box of this.saleTargets) box.hidden = !box.dataset.sales.split(" ").includes(section.table_sale)
     for (const button of this.shapeTargets) button.setAttribute("aria-pressed", button.dataset.shape === section.table_shape)
+    for (const button of this.tableSideTargets) button.setAttribute("aria-pressed", (section.table_sides || []).includes(button.dataset.side))
     this.lockedTarget.hidden = !section.locked || section.kind === "standing"
   }
 
@@ -351,6 +352,16 @@ export default class extends Controller {
 
   setShape(event) {
     if (this.section) this.send("PATCH", `/sections/${this.section.id}`, { seat_section: { table_shape: event.currentTarget.dataset.shape } })
+  }
+
+  // A side of each table gets its seats, or loses them. One side always keeps them.
+  toggleSide(event) {
+    const section = this.section
+    if (!section) return
+    const side = event.currentTarget.dataset.side
+    const now = section.table_sides || []
+    const next = now.includes(side) ? now.filter((one) => one !== side) : [ ...now, side ]
+    if (next.length) this.send("PATCH", `/sections/${section.id}`, { seat_section: { table_sides: next.join(" ") } })
   }
 
   async removeSection() {

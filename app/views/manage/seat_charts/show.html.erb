@@ -146,6 +146,18 @@
               </div>
             </div>
 
+            <%# Where the seats are in relation to each table (Tim, 2026-12-10):
+                the sides that have seats, as the room is drawn. At least one stays on. %>
+            <div data-seat-chart-editor-target="only" data-kinds="tables">
+              <p class="<%= label %>">Seats on</p>
+              <div class="flex flex-wrap gap-2">
+                <% SeatSection::TABLE_SIDE_LABELS.each do |side, words| %>
+                  <button type="button" class="<%= choice %>" aria-pressed="false" data-seat-chart-editor-target="tableSide" data-side="<%= side %>" data-action="seat-chart-editor#toggleSide"><%= words %></button>
+                <% end %>
+              </div>
+              <p class="text-xs text-gray-500 mt-1">The sides of each table that have seats, as the room is drawn. A long table with seats only on its left and right stands upright.</p>
+            </div>
+
             <%# How these tables sell (Ticketing::Tables): chosen here once, for every production in the room. %>
             <div data-seat-chart-editor-target="only" data-kinds="tables">
               <label class="<%= label %>" for="section-table-sale">How these tables sell</label>

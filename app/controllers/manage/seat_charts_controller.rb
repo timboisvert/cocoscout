@@ -95,11 +95,13 @@ module Manage
     def update_section
       section = @chart.sections.find(params[:section_id])
       p = params.require(:seat_section).permit(:name, :standing_capacity, :best_order, :table_shape, :tables_per_row, :rows, :per_row, :first_row, :first_number, :x, :y,
-                                               :table_sale, :party_minimum, :reopen_empty_seats)
+                                               :table_sale, :party_minimum, :reopen_empty_seats, :table_sides)
       SeatSection.transaction do
         section.name = p[:name].to_s.squish if p.key?(:name)
         section.best_order = p[:best_order] if p.key?(:best_order)
         section.table_shape = p[:table_shape] if p.key?(:table_shape)
+        # The sides of each table that have seats, sent as "top bottom".
+        section.seat_sides = p[:table_sides].to_s.split if section.tables? && p.key?(:table_sides)
         section.tables_per_row = p[:tables_per_row].to_i if p.key?(:tables_per_row)
         if section.tables?
           section.table_sale = p[:table_sale] if p.key?(:table_sale)
@@ -112,7 +114,7 @@ module Manage
           section.renumber!(first_row: p[:first_row], first_number: p[:first_number]) if p.key?(:first_row) || p.key?(:first_number)
           if p.key?(:rows) || p.key?(:per_row)
             section.resize!(count: p[:rows].presence || section.row_count, per_row: p[:per_row].presence || section.per_row)
-          elsif p.key?(:best_order) || p.key?(:table_shape) || p.key?(:tables_per_row)
+          elsif p.key?(:best_order) || p.key?(:table_shape) || p.key?(:tables_per_row) || p.key?(:table_sides)
             section.layout!
           end
         end

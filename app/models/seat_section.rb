@@ -7,7 +7,9 @@
 #
 # A section sits where it is dragged (x, y are its top left corner); its
 # seats are placed from there by layout!. Tables have a shape (round,
-# square, long) and so many in each row across the room.
+# square, long), so many in each row across the room, and the sides of each
+# table that have seats (table_sides: "top bottom", as the room is drawn;
+# empty is the shape's usual).
 class SeatSection < ApplicationRecord
   class Locked < StandardError; end
 
@@ -16,6 +18,12 @@ class SeatSection < ApplicationRecord
   BEST_ORDERS = %w[center front].freeze
   TABLE_SHAPES = %w[round square long].freeze
   TABLE_SHAPE_LABELS = { "round" => "Round", "square" => "Square", "long" => "Long" }.freeze
+  # The sides of a table that can have seats, clockwise from the top of the
+  # picture, and where each side's middle is around a round table.
+  TABLE_SIDES = %w[top right bottom left].freeze
+  TABLE_SIDE_LABELS = { "top" => "Top", "right" => "Right", "bottom" => "Bottom", "left" => "Left" }.freeze
+  SIDE_ANGLES = { "top" => -90, "right" => 0, "bottom" => 90, "left" => 180 }.freeze
+  SIDE_VECTORS = { "top" => [ 0, -1 ], "right" => [ 1, 0 ], "bottom" => [ 0, 1 ], "left" => [ -1, 0 ] }.freeze
   # How a group of tables sells (Ticketing::Tables): seat by seat, to one
   # party priced per seat, or the whole table for one price.
   TABLE_SALES = %w[party table seats].freeze
@@ -51,6 +59,17 @@ class SeatSection < ApplicationRecord
   # Its tables each go to one party (per seat, or for one price).
   def party_tables? = tables? && table_sale != "seats"
   def table_sale_label = TABLE_SALE_LABELS.fetch(table_sale)
+
+  # The sides of each table that have seats: the ones chosen, else the
+  # shape's usual (all the way around; a long table's two long sides).
+  def usual_seat_sides = table_shape == "long" ? %w[top bottom] : TABLE_SIDES
+  def seat_sides = (TABLE_SIDES & table_sides.to_s.split).presence || usual_seat_sides
+
+  # Choosing the shape's usual sides, or none, stores nothing.
+  def seat_sides=(sides)
+    chosen = TABLE_SIDES & Array(sides).map(&:to_s)
+    self.table_sides = chosen.empty? || chosen == usual_seat_sides ? nil : chosen.join(" ")
+  end
   def kind_label = KIND_LABELS.fetch(kind)
   def live_seats = seats.where(killed: false)
   def live_seat_count = standing? ? standing_capacity : live_seats.count
@@ -227,48 +246,111 @@ class SeatSection < ApplicationRecord
     [ [ across * cell_w, HEAD + [ lines, 1 ].max * cell_h - GAP / 2 ], places, tops ]
   end
 
-  # A table top big enough for `count` seats: [width, height, how far a
-  # seat's middle sits from the table's middle, across and down].
+  # A table top big enough for `count` seats on the sides that have them:
+  # [width, height, how far a seat's middle sits from the table's middle,
+  # across and down].
   def table_top(count)
+    sides = seat_sides
     case table_shape
     when "square"
-      side = [ (count / 4.0).ceil * 26, 44 ].max
+      side = [ (count / sides.size.to_f).ceil * 26, 44 ].max
       [ side, side, side / 2 + 15, side / 2 + 15 ]
     when "long"
-      length = [ (count / 2.0).ceil * 26, 52 ].max
-      [ length, 34, length / 2, 17 + 15 ]
+      counts = long_table_counts(count, sides)
+      length = [ counts.values_at(*long_sides(sides)).max.to_i * 26, 52 ].max
+      if upright_table?(sides)
+        [ 34, length, 17 + 15, length / 2 ]
+      else
+        [ length, 34, length / 2 + ((sides & %w[left right]).any? ? 15 : 0), 17 + 15 ]
+      end
     else
-      ring = [ (count * 26 / (2 * Math::PI)).ceil + 4, 34 ].max
+      around = round_runs(sides).sum { |_, span| span } * Math::PI / 180
+      ring = [ (count * 26 / around).ceil + 4, 34 ].max
       [ 2 * (ring - 15), 2 * (ring - 15), ring, ring ]
     end
   end
 
-  # Where each of a table's seats sits, from the table's middle.
+  # A long table with seats only on its left and right stands upright: its
+  # length runs down the picture. Otherwise it lies across, and a left or
+  # right side that has seats is an end with one seat.
+  def upright_table?(sides) = (sides & %w[top bottom]).empty?
+  def long_sides(sides) = upright_table?(sides) ? sides : sides & %w[top bottom]
+
+  # A long table's seats by side: one at each end that has seats (leaving at
+  # least one for the long sides), the rest split between the long sides.
+  def long_table_counts(count, sides)
+    long = long_sides(sides)
+    ends = (sides - long).first([ count - 1, 0 ].max)
+    rest = count - ends.size
+    first = (rest / long.size.to_f).ceil
+    counts = ends.index_with { 1 }
+    long.each_with_index { |side, i| counts[side] = i.zero? ? first : rest - first }
+    counts
+  end
+
+  # Where each of a table's seats sits, from the table's middle: around the
+  # sides that have seats, clockwise from the top.
   def seat_offsets(count, top_w, top_h)
+    sides = seat_sides
     case table_shape
     when "square"
-      per_side = (count / 4.0).ceil
-      sides = [ [ 0, -1 ], [ 1, 0 ], [ 0, 1 ], [ -1, 0 ] ]
+      per_side = (count / sides.size.to_f).ceil
       (0...count).map do |i|
-        ax, ay = sides[i / per_side]
+        ax, ay = SIDE_VECTORS.fetch(sides[i / per_side])
         on_side = [ count - (i / per_side) * per_side, per_side ].min
         along = top_w * ((i % per_side) + 0.5) / on_side - top_w / 2.0
         ax.zero? ? [ along.round, ay * (top_h / 2 + 15) ] : [ ax * (top_w / 2 + 15), along.round ]
       end
     when "long"
-      above = (count / 2.0).ceil
-      (0...count).map do |i|
-        top = i < above
-        on_side = top ? above : count - above
-        along = top_w * ((top ? i : i - above) + 0.5) / on_side - top_w / 2.0
-        [ along.round, (top ? -1 : 1) * (top_h / 2 + 15) ]
+      counts = long_table_counts(count, sides)
+      upright = upright_table?(sides)
+      sides.flat_map do |side|
+        on_side = counts[side].to_i
+        ax, ay = SIDE_VECTORS.fetch(side)
+        (0...on_side).map do |i|
+          if ax.zero?
+            [ (top_w * (i + 0.5) / on_side - top_w / 2.0).round, ay * (top_h / 2 + 15) ]
+          else
+            [ ax * (top_w / 2 + 15), upright ? (top_h * (i + 0.5) / on_side - top_h / 2.0).round : 0 ]
+          end
+        end
       end
     else
       ring = top_w / 2 + 15
-      (0...count).map do |i|
-        angle = 2 * Math::PI * i / count - Math::PI / 2
-        [ (ring * Math.cos(angle)).round, (ring * Math.sin(angle)).round ]
-      end
+      round_seat_angles(count, sides).map { |angle| [ (ring * Math.cos(angle)).round, (ring * Math.sin(angle)).round ] }
+    end
+  end
+
+  # The stretches of a round table's edge that have seats, as [start, span]
+  # in degrees, clockwise from the top. A side is a quarter of the way
+  # around; sides that touch make one stretch, and a stretch reaches a
+  # little past its ends (SPILL) into a side with no seats, so one side
+  # alone seats a party without the table growing to fit them.
+  SPILL = 30
+  def round_runs(sides)
+    return [ [ -90, 360 ] ] if sides.size == TABLE_SIDES.size
+
+    starts = sides.reject { |side| sides.include?(TABLE_SIDES[TABLE_SIDES.index(side) - 1]) }
+    starts.map do |side|
+      length = 1
+      length += 1 while sides.include?(TABLE_SIDES[(TABLE_SIDES.index(side) + length) % TABLE_SIDES.size])
+      [ SIDE_ANGLES.fetch(side) - 45 - SPILL, 90 * length + 2 * SPILL ]
+    end
+  end
+
+  # The angle of each seat around a round table. All the way around, the
+  # seats are spread evenly from the top. Otherwise each stretch takes its
+  # share of the seats, spread evenly along it.
+  def round_seat_angles(count, sides)
+    return (0...count).map { |i| 2 * Math::PI * i / count - Math::PI / 2 } if sides.size == TABLE_SIDES.size
+
+    runs = round_runs(sides)
+    total = runs.sum { |_, span| span }
+    shares = runs.map { |_, span| count * span / total.to_f }
+    seats = shares.map(&:floor)
+    shares.each_index.sort_by { |i| [ seats[i] - shares[i], i ] }.first(count - seats.sum).each { |i| seats[i] += 1 }
+    runs.each_with_index.flat_map do |(start, span), r|
+      (0...seats[r]).map { |i| (start + span * (i + 0.5) / seats[r]) * Math::PI / 180 }
     end
   end
 end

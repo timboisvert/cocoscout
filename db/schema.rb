@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_001500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3779,6 +3779,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_001500) do
     t.string "table_shape", default: "round", null: false
     t.integer "tables_per_row", default: 4, null: false
     t.string "table_sale", default: "seats", null: false
+    t.string "table_sides"
     t.integer "party_minimum"
     t.boolean "reopen_empty_seats", default: false, null: false
     t.index ["seat_chart_id"], name: "index_seat_sections_on_seat_chart_id"

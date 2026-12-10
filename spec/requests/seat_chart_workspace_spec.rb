@@ -132,6 +132,52 @@ RSpec.describe "The seat chart workspace", type: :request do
     expect(Seat.where(seat_section_id: chart.sections.select(:id)).pluck(:x, :y).uniq.size).to eq(chart.seats.count)
   end
 
+  it "puts a table's seats on the sides that are chosen" do
+    sent(:post, manage_sections_seat_chart_path(chart), seat_section: { kind: "tables" })
+    tables = chart.sections.reload.last
+    top_of = ->(body) { section_named(body, "Tables")["tables"].first }
+    seats_of = -> { tables.seats.reload.select { |s| s.row_label == "T1" } }
+
+    # A round table's seats go all the way around until sides are chosen.
+    get manage_seat_chart_path(chart)
+    expect(response.body).to include("Seats on")
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { rows: 2, per_row: 4 })
+    expect(section_named(body, "Tables")).to include("table_sides" => %w[top right bottom left])
+    top = top_of.(body)
+    expect(seats_of.call.map { |s| s.y <=> top["cy"] }).to eq([ -1, 0, 1, 0 ])
+
+    # Only the bottom: every seat is below the table's middle, facing up the room.
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_sides: "bottom" })
+    expect(section_named(body, "Tables")).to include("table_sides" => %w[bottom])
+    expect(tables.reload.table_sides).to eq("bottom")
+    top = top_of.(body)
+    expect(seats_of.call).to all(satisfy { |s| s.y > top["cy"] })
+
+    # Two sides that do not touch share the seats.
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_sides: "left right" })
+    top = top_of.(body)
+    expect(seats_of.call.map { |s| s.x <=> top["cx"] }.tally).to eq(1 => 2, -1 => 2)
+
+    # A long table with seats only on its left and right stands upright; with
+    # an end chosen as well as its long sides, the end has one seat.
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_shape: "long" })
+    top = top_of.(body)
+    expect(top["height"]).to be > top["width"]
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_sides: "top bottom left", per_row: 5 })
+    top = top_of.(body)
+    expect(top["width"]).to be > top["height"]
+    ends = seats_of.call.select { |s| s.y == top["cy"] }
+    expect(ends.size).to eq(1)
+    expect(ends.first.x).to be < top["cx"] - top["width"] / 2
+
+    # The shape's usual sides store nothing, and no side at all is the usual again.
+    sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_sides: "top bottom" })
+    expect(tables.reload.table_sides).to be_nil
+    body = sent(:patch, manage_section_seat_chart_path(chart, tables), seat_section: { table_sides: "" })
+    expect(section_named(body, "Tables")).to include("table_sides" => %w[top bottom])
+    expect(Seat.where(seat_section_id: tables.id).pluck(:x, :y).uniq.size).to eq(tables.seats.count)
+  end
+
   it "adds, moves, renames, and removes labels" do
     body = sent(:post, manage_labels_seat_chart_path(chart), kind: "bar")
     bar = body["chart"]["labels"].find { |l| l["kind"] == "bar" }
