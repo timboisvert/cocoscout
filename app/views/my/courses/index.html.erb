@@ -5,7 +5,8 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%= render "shared/module_header", title: "My Courses",
-        actions: [ { icon: "book", text: "Find a course", path: my_courses_directory_path, variant: "secondary" } ] %>
+        actions: [ { icon: "book", text: "Find a course", path: my_courses_directory_path, variant: "secondary" },
+                   { icon: "calendar", text: "Sync my calendar", path: my_calendar_sync_path, variant: "secondary" } ] %>
 
   <% if @upcoming_courses.any? || @past_courses.any? %>
 
