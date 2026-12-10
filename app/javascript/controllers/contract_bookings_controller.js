@@ -174,6 +174,9 @@ export default class extends Controller {
                     if (!isNaN(lastDate.getTime())) {
                         lastDate.setDate(lastDate.getDate() + 1)
                         startsAtInput.value = this.formatDateTimeLocal(lastDate)
+                        item.dataset.startsAt = startsAtInput.value
+                        // The show's own times come along, a day later too.
+                        this.carryEventTimes(lastSingle, clone, 1)
                     }
                 } else {
                     // From a recurring series: no single date to advance — the
@@ -275,6 +278,75 @@ export default class extends Controller {
         // Focus the start date input — everything else is pre-filled.
         const startDateInput = this.bookingsListTarget.lastElementChild.querySelector('[data-field="start_date"]')
         if (startDateInput) startDateInput.focus()
+    }
+
+    // A single event whose show runs at its own times: the next event keeps
+    // those times, moved by the same number of days as the rental.
+    carryEventTimes(source, target, days) {
+        const sourceToggle = source.querySelector('[data-field="event_time_toggle"]')
+        if (!sourceToggle?.checked) return
+
+        const toggle = target.querySelector('[data-field="event_time_toggle"]')
+        const row = target.querySelector('[data-event-time-row]')
+        if (toggle) toggle.checked = true
+        if (row) row.classList.remove("hidden")
+
+        for (const field of ["event_starts_at", "event_ends_at"]) {
+            const from = source.querySelector(`[data-field="${field}"]`)?.value
+            const to = target.querySelector(`[data-field="${field}"]`)
+            if (from && to) to.value = this.shiftDays(from, days)
+        }
+        this.boundEventTimes(target)
+    }
+
+    // A datetime-local value moved by whole days, the time of day kept.
+    shiftDays(value, days) {
+        const date = new Date(value)
+        if (isNaN(date.getTime())) return value
+        date.setDate(date.getDate() + days)
+        return this.formatDateTimeLocal(date)
+    }
+
+    // The show's times stay inside the rental: its start and its end.
+    boundEventTimes(item) {
+        const startsAt = item.querySelector('[data-field="starts_at"]')?.value
+        if (!startsAt) return
+        const start = new Date(startsAt)
+        if (isNaN(start.getTime())) return
+        const duration = parseFloat(item.querySelector('[data-field="duration"]')?.value) || 2
+        const rentalEnd = this.formatDateTimeLocal(new Date(start.getTime() + duration * 60 * 60 * 1000))
+        for (const field of ["event_starts_at", "event_ends_at"]) {
+            const input = item.querySelector(`[data-field="${field}"]`)
+            if (input) {
+                input.min = startsAt
+                input.max = rentalEnd
+            }
+        }
+    }
+
+    // A single event's date changed: the show's own times move to the new
+    // day with it, so they are never left behind on the old one.
+    itemStartChanged(event) {
+        const item = event.currentTarget.closest(".booking-item")
+        if (!item) return
+        const previous = item.dataset.startsAt
+        const current = event.currentTarget.value
+        item.dataset.startsAt = current
+        if (!previous || !current) return
+
+        const day = (value) => {
+            const [ year, month, date ] = value.split("T")[0].split("-").map(Number)
+            return Date.UTC(year, month - 1, date)
+        }
+        const days = Math.round((day(current) - day(previous)) / 86400000)
+        if (!days || isNaN(days)) return
+        if (!item.querySelector('[data-field="event_time_toggle"]')?.checked) return
+
+        for (const field of ["event_starts_at", "event_ends_at"]) {
+            const input = item.querySelector(`[data-field="${field}"]`)
+            if (input?.value) input.value = this.shiftDays(input.value, days)
+        }
+        this.boundEventTimes(item)
     }
 
     // The most recent rule of a type ("single" | "recurring"), or null.
@@ -451,7 +523,10 @@ export default class extends Controller {
         const notesInput = clone.querySelector('[data-field="notes"]')
 
         if (locationSelect && data.location_id) locationSelect.value = data.location_id
-        if (startsAtInput && data.starts_at) startsAtInput.value = data.starts_at
+        if (startsAtInput && data.starts_at) {
+            startsAtInput.value = data.starts_at
+            item.dataset.startsAt = startsAtInput.value
+        }
         if (durationSelect && data.duration) this.setDurationField(durationSelect, data.duration)
         if (notesInput && data.notes) notesInput.value = data.notes
 
