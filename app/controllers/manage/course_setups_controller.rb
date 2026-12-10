@@ -27,8 +27,11 @@ module Manage
     before_action :ensure_user_is_manager, except: :show
 
     def show
-      @section = params[:section].presence || SECTIONS.keys.first
-      return redirect_to(manage_course_setup_path(@production)) unless SECTIONS.key?(@section)
+      # The section is one of SECTIONS' own names, never the address's text,
+      # since the page renders the partial of that name.
+      asked = params[:section].presence || SECTIONS.keys.first
+      @section = SECTIONS.keys.find { |name| name == asked }
+      return redirect_to(manage_course_setup_path(@production)) if @section.nil?
 
       @periods = CoursePricePeriod.of_course(@production.id).order(:ends_on, :id).to_a
       @runs = @production.course_offerings.where(status: CourseSetup::LIVE_STATUSES).order(:created_at).to_a
