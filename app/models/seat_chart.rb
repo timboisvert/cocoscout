@@ -40,18 +40,6 @@ class SeatChart < ApplicationRecord
 
   def room = location_space
 
-  # The room sells on this chart: every date there, unless a production or
-  # a date chooses for itself (RoomTicketingSetting).
-  def room_setting = RoomTicketingSetting.find_by(location_space_id: location_space_id)
-  def sells_the_room? = room_setting.then { |setting| setting.present? && setting.seated? && setting.default_seat_chart_id == id }
-
-  # Where this chart's prices are set: the productions selling tickets that
-  # have a date still to come in its room, by name. Each one paints its
-  # ticket types onto the chart on its Seating tab.
-  def productions_playing
-    coming = Show.where(location_space_id: location_space_id, canceled: false).where("date_and_time > ?", Time.current)
-    organization.productions.active.joins(:production_ticketing).where(id: coming.select(:production_id)).order(:name)
-  end
   def active? = status == "active"
   def archived? = status == "archived"
 

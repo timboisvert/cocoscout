@@ -60,9 +60,6 @@
                   </label>
                 <% end %>
               </div>
-              <% if setting.seated? && (sold_on = charts.find { |chart| chart.id == setting.default_seat_chart_id }) %>
-                <div class="mt-3"><%= render "manage/seat_charts/prices", chart: sold_on, productions: sold_on.productions_playing.to_a, selling: true %></div>
-              <% end %>
               <% if seating_built %>
                 <div class="mt-3 flex flex-wrap items-center gap-3">
                   <%= link_to manage_new_seat_chart_path(room_id: room.id) do %><%= render "shared/button", text: (charts.any? ? "Draw another chart" : "Draw a chart"), variant: "secondary", size: "small", type: :button %><% end %>

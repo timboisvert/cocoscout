@@ -14,13 +14,11 @@
   field = ->(name, **more) { { seat_chart_editor_target: "field", field: name, action: "change->seat-chart-editor#changeField" }.merge(more) }
   only = ->(kinds) { { seat_chart_editor_target: "only", kinds: kinds } }
   status_color = { "active" => "green", "archived" => "gray" }.fetch(@chart.status, "yellow")
-  # Where the chart was opened from, and where it leads (Tim, 2026-12-10).
+  # Where the chart was opened from (Tim, 2026-12-10).
   room_name = @chart.location_space.known_as
   rooms_path = manage_ticketing_settings_path(section: "rooms")
   crumbs = [ [ "Ticketing", manage_ticketing_path ], [ "Settings", manage_ticketing_settings_path ], [ "Rooms and seating", rooms_path ] ]
   crumbs << [ "#{@for_production.name}: seating", manage_edit_production_ticketing_path(@for_production, section: "seating") ] if @for_production
-  sells_room = @chart.sells_the_room?
-  other_chart = @room_setting&.seated? && !sells_room ? @room_setting.default_seat_chart : nil
 %>
 <div class="w-full mb-10" data-controller="seat-chart-editor" data-seat-chart-editor-url-value="<%= manage_seat_chart_path(@chart) %>" data-seat-chart-editor-payload-value="<%= @payload.to_json %>">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
@@ -52,35 +50,16 @@
     </div>
   </div>
 
-  <%# What comes after the drawing (Tim, 2026-12-10: "revisit that flow of
-      how you go to create a seating chart and then get to the pricing and
-      how you get back to it afterward"): where the chart sells, said and
-      changed here, and where its prices are set. %>
-  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4 space-y-3" data-chart-next>
+  <%# The chart is only the room (Tim, 2026-12-10: "The chart has nothing
+      to do with pricing ... I should be setting which chart is being used
+      by which production"). One line says where it is chosen and priced. %>
+  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4" data-chart-next>
     <% if @chart.active? %>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-chart-room>
-        <p class="text-sm text-gray-700 min-w-0">
-          <span class="font-semibold text-gray-900">Where it sells.</span>
-          <% if sells_room %>
-            <%= room_name %> sells on this chart: every date there, unless a production or a single date chooses for itself.
-          <% elsif other_chart %>
-            <%= room_name %> sells on <%= other_chart.name %> today. A production or a single date can still choose this chart for itself.
-          <% else %>
-            <%= room_name %> sells general admission today, so nothing sells from this chart yet.
-          <% end %>
-        </p>
-        <% unless sells_room %>
-          <%= form_with url: manage_room_seat_chart_path(@chart, production_id: @for_production&.id), method: :post, data: { turbo: false } do %>
-            <%= render "shared/button", text: "Sell #{room_name} on this chart", variant: "primary", size: "xs", type: :submit %>
-          <% end %>
-        <% end %>
-        <%= link_to rooms_path do %><%= render "shared/button", text: "Rooms and seating", variant: "secondary", size: "xs", type: :button %><% end %>
-      </div>
-      <%= render "manage/seat_charts/prices", chart: @chart, productions: @productions_playing, selling: sells_room %>
+      <p class="text-sm text-gray-700">This chart is only the room. Rooms and seating is where <%= room_name %> is set to sell on a chart, and each production sets its prices on the Seating tab of its Ticketing settings.</p>
     <% elsif @chart.archived? %>
       <p class="text-sm text-gray-700"><span class="font-semibold text-gray-900">Archived.</span> Dates already selling on this chart keep it, and nothing new can choose it.</p>
     <% else %>
-      <p class="text-sm text-gray-700"><span class="font-semibold text-gray-900">A draft.</span> Draw the room, then choose Make it active. After that, this is where you choose that <%= room_name %> sells on the chart, and where each production's prices are set.</p>
+      <p class="text-sm text-gray-700"><span class="font-semibold text-gray-900">A draft.</span> Draw the room, then choose Make it active, so that <%= room_name %> or a production can sell on it.</p>
     <% end %>
   </div>
 

@@ -33,8 +33,6 @@ module Manage
 
     def show
       @payload = Ticketing::ChartPayload.for(@chart)
-      @room_setting = @chart.room_setting
-      @productions_playing = ([ @for_production ] + @chart.productions_playing.to_a).compact.uniq
     end
 
     def update
@@ -54,17 +52,7 @@ module Manage
       return redirect_to(chart_path, alert: "Add at least one seat or standing area first.") if to == "active" && @chart.seat_count.zero? && @chart.standing_capacity.zero?
 
       @chart.update!(status: to)
-      redirect_to chart_path, notice: { "active" => "#{@chart.name} is active. Next, choose where it sells and set its prices, below.", "archived" => "#{@chart.name} is archived.", "draft" => "Back to a draft." }[to]
-    end
-
-    # The room sells on this chart from now on: the same choice as on Rooms
-    # and seating, made from the chart itself (Tim, 2026-12-10: after
-    # making a chart active, the room still only sold general admission).
-    def use_for_room
-      return redirect_to(chart_path, alert: "Make #{@chart.name} active first.") unless @chart.active?
-
-      RoomTicketingSetting.for(@chart.location_space).update!(seating_mode: @chart.kind, default_seat_chart: @chart)
-      redirect_to chart_path, notice: "#{@chart.location_space.known_as} sells on #{@chart.name} from now on."
+      redirect_to chart_path, notice: { "active" => "#{@chart.name} is active. A room or a production can sell on it now.", "archived" => "#{@chart.name} is archived.", "draft" => "Back to a draft." }[to]
     end
 
     def destroy
@@ -206,7 +194,7 @@ module Manage
     end
 
     # The production the chart was opened from, carried along so the
-    # chart's page can lead back to its seating and prices.
+    # chart's page can lead back to its seating.
     def set_for_production
       @for_production = params[:production_id].present? ? Current.organization.productions.find_by(id: params[:production_id]) : nil
     end
