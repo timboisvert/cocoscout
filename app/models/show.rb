@@ -304,8 +304,10 @@ class Show < ApplicationRecord
   # A room only makes sense within its own location — drop it if the location
   # changed (or was cleared, e.g. when the show went online)
   before_validation :clear_mismatched_location_space
-  # A new show with a location but no room lands in the location's default
-  # room (advanced ticketing plan §0). Entire-venue rentals keep nil.
+  # A new show with a location but no room lands in the location's room when
+  # it has one. Where it has several, no room is "Entire venue": the date
+  # takes every room, and stays that way (Tim, 2026-12-10: "definitely keep
+  # it meaning the entire venue").
   before_validation :default_room, on: :create
 
   # Scope to find all shows in a recurrence group
@@ -945,6 +947,7 @@ class Show < ApplicationRecord
 
   def default_room
     return if location.nil? || location_space_id.present? || is_online
+    return if location.several_rooms?
 
     self.location_space = location.default_room
   end

@@ -28,11 +28,14 @@ class RoomsForEveryLocation < ActiveRecord::Migration[8.1]
       WHERE s.id = (SELECT MIN(id) FROM location_spaces s2 WHERE s2.location_id = s.location_id)
         AND NOT EXISTS (SELECT 1 FROM location_spaces d WHERE d.location_id = s.location_id AND d."default" = TRUE)
     SQL
-    # A show with a location but no room lands in the location's default room.
+    # A show with a location but no room lands in the location's room when it
+    # has only one. Where it has several, no room means "Entire venue" (the
+    # date takes every room), and those shows are left as they are.
     execute <<~SQL
       UPDATE shows SET location_space_id = d.id
       FROM location_spaces d
       WHERE shows.location_id = d.location_id AND d."default" = TRUE AND shows.location_space_id IS NULL
+        AND (SELECT COUNT(*) FROM location_spaces n WHERE n.location_id = d.location_id) = 1
     SQL
   end
 

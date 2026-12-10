@@ -215,7 +215,10 @@ module PublicApi
                    current_organization.locations.create!(Api::Params.location_attributes(given).merge(name: name))
         show.is_online = false
         show.location = location
-        show.location_space = body[:room_id].present? ? location.location_spaces.find(body[:room_id]) : location.default_room
+        # No room named: the location's one room, or the entire venue where it has several (Show#default_room's rule).
+        show.location_space = if body[:room_id].present? then location.location_spaces.find(body[:room_id])
+        elsif !location.several_rooms? then location.default_room
+        end
         true
       end
 
