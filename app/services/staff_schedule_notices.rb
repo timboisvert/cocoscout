@@ -125,7 +125,7 @@ class StaffScheduleNotices
       organization: organization,
       message_type: :system,
       visibility: :personal,
-      mailer_class: StaffingNoticeMailer.with(organization_id: organization.id),
+      mailer_class: StaffingNoticeMailer.with(organization_id: organization.id, template_key: "staff_shift_added"),
       mailer_method: :notice
     )
     true
@@ -229,7 +229,7 @@ class StaffScheduleNotices
       message_type: :system,
       visibility: :personal,
       custom_words: custom_words,
-      mailer_class: StaffingNoticeMailer.with(organization_id: organization.id),
+      mailer_class: StaffingNoticeMailer.with(organization_id: organization.id, template_key: template_key),
       mailer_method: :notice
     )
   end

@@ -15,8 +15,9 @@ class ShowChangeMailer < ApplicationMailer
     @production = production
     @organization = Organization.find_by(id: params[:organization_id]) if params.is_a?(Hash) && params[:organization_id]
     @email_batch_id = email_batch_id
-    # A changed date: the foot of the email offers Sync my calendar.
-    @sync_calendar_note = true
+    # Which notice this is, when the sender says: the foot of an email that
+    # gives a date offers Sync my calendar (PersonalCalendar::EMAIL_KEYS).
+    @template_key = params[:template_key] if params.is_a?(Hash)
     return if person.email.blank?
 
     mail(to: person.email, subject: subject) do |format|

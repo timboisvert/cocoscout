@@ -7,6 +7,7 @@ module Manage
       @production = production
       @email_body = email_body
       @email_batch_id = email_batch_id
+      @template_key = "audition_added_to_cast"
 
       headers["X-Email-Batch-ID"] = email_batch_id.to_s if email_batch_id.present?
 
@@ -24,6 +25,7 @@ module Manage
       @production = production
       @email_body = email_body
       @email_batch_id = email_batch_id
+      @template_key = "audition_invitation"
 
       headers["X-Email-Batch-ID"] = email_batch_id.to_s if email_batch_id.present?
 

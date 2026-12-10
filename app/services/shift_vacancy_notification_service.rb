@@ -128,7 +128,7 @@ class ShiftVacancyNotificationService
         # system_generated would hide it from; a staffer's is the usual
         # automated notice. :system keeps the attribution automated either way.
         system_generated: !for_managers,
-        mailer_class: StaffingNoticeMailer.with(organization_id: organization.id),
+        mailer_class: StaffingNoticeMailer.with(organization_id: organization.id, template_key: template_key),
         mailer_method: :notice
       )
     end

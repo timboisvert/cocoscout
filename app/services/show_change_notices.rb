@@ -159,7 +159,7 @@ class ShowChangeNotices
         template_key: section.template, variables: body_vars, sender: (sender if custom), recipients: [ recipient.person ],
         organization: organization, production: (shows.first.production if shows.map(&:production_id).uniq.one?),
         show: (shows.first if shows.one?), message_type: :system, visibility: :personal, custom_words: custom,
-        mailer_class: ShowChangeMailer.with(organization_id: organization.id), mailer_method: :notice,
+        mailer_class: ShowChangeMailer.with(organization_id: organization.id, template_key: section.template), mailer_method: :notice,
         subject_override: ContentTemplate.interpolate(their_subject, subject_vars).squish,
         body_override: ContentTemplate.interpolate(their_body, body_vars)
       )

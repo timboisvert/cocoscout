@@ -42,14 +42,16 @@ class PersonalCalendar < ApplicationRecord
     "start_at_call" => "Start the block at call time"
   }.freeze
 
-  # The emails that give a person a date of their own: each carries one line
-  # at its foot offering Sync my calendar (layouts/mailer). Only emails sent
-  # through AppMailer name their template; ShowChangeMailer sets the line
-  # itself.
-  EMAIL_KEYS = %w[cast_notification casting_table_notification show_moved show_back_on show_new_place
+  # The notices that give a person a date of their own. An email carrying
+  # one has a line at its foot offering Sync my calendar (layouts/mailer):
+  # each mailer names its template in @template_key, and the unread-messages
+  # email looks at the messages it lists, since cast and sign-up notices
+  # arrive as messages. A canceled or removed date is not in the list.
+  EMAIL_KEYS = %w[cast_notification casting_table_notification show_moved show_back_on show_new_place vacancy_invitation
                   sign_up_confirmation sign_up_slot_assigned sign_up_slot_changed audition_invitation audition_added_to_cast
-                  course_registration_confirmed staff_shift_added staff_shift_changed staff_schedule_notification
-                  staff_schedule_changes shift_claim_confirmed shift_moved shift_back_on shift_new_place].freeze
+                  course_registration_confirmed course_session_changed course_session_reminder
+                  staff_shift_added staff_shift_changed staff_schedule_notification staff_schedule_changes
+                  shift_claim_confirmed shift_moved shift_back_on shift_new_place shift_vacancy_invitation].freeze
 
   # A sync asked for this long ago and never run is asked for again.
   STALE_REQUEST = 10.minutes
