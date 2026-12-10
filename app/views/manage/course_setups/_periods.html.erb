@@ -8,6 +8,9 @@
       editable      whether to offer Add, Change, and Remove
       back_run      (optional) the run whose settings show a course's periods
                     as its own (its only run): a change returns there
+      each_run      (optional) true on the course's own page: a period says
+                    its rule ("Ends 28 days before each run's first
+                    session"), then the day that is for each run
       fee_mode      who pays the fees, for the "student pays" figures %>
 <%
   run = owner.is_a?(CourseOffering)
@@ -18,6 +21,7 @@
   owner_params = owner_params.merge(back)
   money = ->(cents) { number_to_currency(cents / 100.0) }
   student = ->(cents) { CoursePricing.preview(organization, cents, fee_mode: fee_mode).total_cents }
+  lands = run ? [] : CoursePrices.runs_using(owner)
   rows = periods.sort_by { |p| [ p.last_day(first_session) || Date.new(9999), p.id ] }
   pending = params[:split_line].present? && params[:period].respond_to?(:permit) ? params[:period].permit(:name, :price_dollars, :starts_on, :ends, :ends_on, :ends_days_before).to_h : nil
 %>
@@ -43,7 +47,18 @@
       <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-period="<%= period.id %>">
         <div class="min-w-0 flex-1">
           <div class="text-sm font-medium text-gray-900"><%= period.label %></div>
-          <div class="text-xs text-gray-600 mt-0.5"><%= CoursePrices.days_words(period, first_session).upcase_first %></div>
+          <% if !local_assigns[:each_run] && period.ends_days_before && first_session %>
+            <%# For one run: the day, then how it is counted. %>
+            <div class="text-xs text-gray-600 mt-0.5" data-period-rule>Through <%= CoursePrices.day_words(period.last_day(first_session)) %> (<%= period.ends_days_before.zero? ? "the day of the first session" : "#{pluralize(period.ends_days_before, 'day')} before the first session" %>)</div>
+          <% elsif !local_assigns[:each_run] || period.ends_days_before.nil? %>
+            <div class="text-xs text-gray-600 mt-0.5"><%= CoursePrices.days_words(period, first_session).upcase_first %></div>
+          <% else %>
+            <%# The rule, then the day it is for each run that uses the course's prices. %>
+            <div class="text-xs text-gray-600 mt-0.5" data-period-rule><%= CoursePrices.rule_words(period) %></div>
+            <% lands.first(4).each do |_, first| %>
+              <div class="text-xs text-gray-500 mt-0.5" data-period-lands><%= CoursePrices.day_words(first - period.ends_days_before) %> for the run starting <%= first.strftime("%B %-d, %Y") %></div>
+            <% end %>
+          <% end %>
         </div>
         <div class="text-right">
           <div class="text-sm font-semibold text-gray-900 tabular-nums"><%= money.(period.price_cents) %></div>

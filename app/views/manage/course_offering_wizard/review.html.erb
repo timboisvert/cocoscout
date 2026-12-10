@@ -230,9 +230,10 @@
             <dt class="text-gray-500">Early Bird Price</dt>
             <dd class="font-medium text-green-700">
               $<%= "%.2f" % (@wizard_state[:early_bird_price_cents].to_f / 100) %>
-              <% if @wizard_state[:early_bird_deadline].present? %>
-                <span class="text-gray-500 font-normal">until <%= DateTime.parse(@wizard_state[:early_bird_deadline]).strftime("%B %-d, %Y") rescue @wizard_state[:early_bird_deadline] %></span>
-              <% end %>
+              <% early_days = (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE).to_i %>
+              <span class="text-gray-500 font-normal" data-review-early-bird>
+                <%= early_days.zero? ? "through the day of the first session" : "until #{pluralize(early_days, 'day')} before the first session" %>
+              </span>
             </dd>
           </div>
         <% end %>

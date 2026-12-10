@@ -49,49 +49,42 @@
               </div>
               <p class="text-xs text-gray-400 mt-1">plus applicable tax</p>
             </div>
-            <div>
-              <label for="early_bird_deadline" class="block text-sm font-medium text-gray-700 mb-1.5">
-                Early Bird Deadline
-              </label>
-              <%
-                early_bird_val = @wizard_state[:early_bird_deadline]
-                early_bird_auto_calculated = false
-                if early_bird_val.blank?
-                  # Compute smart default: halfway between now and first session, at 11:59 PM
-                  first_dt = nil
-                  rules = @wizard_state[:session_rules] || []
-                  rules.each do |r|
-                    rt = r[:type] || r["type"]
-                    if rt == "single"
-                      dt_str = r[:datetime] || r["datetime"]
-                      dt = DateTime.parse(dt_str) rescue nil if dt_str.present?
-                    elsif rt == "recurring"
-                      sd = r[:start_date] || r["start_date"]
-                      tm = r[:time] || r["time"]
-                      dt = DateTime.parse("#{sd}T#{tm}") rescue nil if sd.present? && tm.present?
-                    end
-                    first_dt = dt if dt && (first_dt.nil? || dt < first_dt)
-                  end
-                  if first_dt && @wizard_state[:early_bird_days_before].present?
-                    # The course's early price ends this many days before the first session.
-                    early_bird_val = (first_dt.to_date - @wizard_state[:early_bird_days_before].to_i).strftime("%Y-%m-%d") + "T23:59"
-                  elsif first_dt
-                    midpoint = Time.current + ((first_dt.to_time - Time.current) / 2)
-                    early_bird_val = midpoint.strftime("%Y-%m-%d") + "T23:59"
-                    early_bird_auto_calculated = true
-                  end
+            <%
+              # The first session of the run being set up, from its schedule.
+              first_dt = nil
+              (@wizard_state[:session_rules] || []).each do |r|
+                rt = r[:type] || r["type"]
+                if rt == "single"
+                  dt_str = r[:datetime] || r["datetime"]
+                  dt = DateTime.parse(dt_str) rescue nil if dt_str.present?
+                elsif rt == "recurring"
+                  sd = r[:start_date] || r["start_date"]
+                  tm = r[:time] || r["time"]
+                  dt = DateTime.parse("#{sd}T#{tm}") rescue nil if sd.present? && tm.present?
                 end
-              %>
-              <input type="datetime-local" name="early_bird_deadline" id="early_bird_deadline"
-                     value="<%= early_bird_val %>"
-                     class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
-              <% if early_bird_auto_calculated %>
-                <p class="text-xs text-gray-400 mt-1">
-                  We've selected a date halfway between now and the start of your course. Feel free to change it.
-                </p>
-              <% end %>
+                first_dt = dt if dt && (first_dt.nil? || dt < first_dt)
+              end
+              first_day = first_dt&.to_date
+              early_days = (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE).to_i
+              early_runs = first_day ? [ { name: "", day: first_day.iso8601 } ] : []
+            %>
+            <div data-controller="days-before" data-days-before-runs-value="<%= early_runs.to_json %>" data-early-bird-days>
+              <label for="early_bird_days_before" class="block text-sm font-medium text-gray-700 mb-1.5">
+                Early Bird Ends
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" name="early_bird_days_before" id="early_bird_days_before"
+                       min="0" step="1" value="<%= early_days %>"
+                       data-days-before-target="days" data-action="input->days-before#show"
+                       class="block !w-24 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+                <span class="text-sm text-gray-600">days before the first session</span>
+              </div>
+              <p class="text-xs text-gray-700 mt-1" data-days-before-target="lands">
+                <% if first_day %><span class="block">For this run, that is <%= CoursePrices.day_words(first_day - early_days) %>.</span><% end %>
+              </p>
             </div>
           </div>
+          <p class="text-xs text-gray-500 mt-3">Counted in days, the early bird price ends on the right day for every later run of the course too.</p>
         </div>
       </div>
 

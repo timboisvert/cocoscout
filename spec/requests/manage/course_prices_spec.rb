@@ -52,8 +52,15 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(doc.at_css("[data-settings-card='course-spots']").text.squish).to include("Limit the seats in each run")
     get manage_course_setup_path(course, section: "periods")
     periods = doc.at_css("[data-settings-card='course-periods']").text.squish
-    expect(periods).to include("Early bird", "Through Tuesday, March 2", "$249.00", "The student pays $257.26", "Regular price", "Every other day", "$299.00", "The student pays $308.75",
-                               "Add a price for a period")
+    # The course's period says its rule, then the day that is for each run that uses it.
+    expect(periods).to include("Early bird", "Ends 14 days before each run's first session", "Tuesday, March 2 for the run starting March 16, 2027",
+                               "$249.00", "The student pays $257.26", "Regular price", "Every other day", "$299.00", "The student pays $308.75", "Add a price for a period")
+    # The window to add one asks for days before the first session, 28 to start, and has no date to choose.
+    window = doc.at_css("#course-#{course.id}-new_ends_days_before")
+    expect(window["value"]).to eq("28")
+    expect(doc.at_css("#course-#{course.id}-new_ends_on")).to be_nil
+    expect(doc.at_css("#course-#{course.id}-new_starts_on")).to be_nil
+    expect(window.ancestors("form").first.at_css("[data-period-lands]").text.squish).to eq("For this run, that is Tuesday, February 16.")
     get manage_course_setup_path(course, section: "fees")
     expect(doc.at_css("[data-settings-card='course-fees']").text.squish).to include("Override Courses settings' fees for Improv 101", "Students pay the fees")
     get manage_course_setup_path(course, section: "runs")
@@ -210,14 +217,28 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(run.reload.effective_fee_mode).to eq("buyer")
   end
 
-  it "adds a period, asks before splitting another, changes one, and removes one" do
+  it "saves a course's period in days before the first session, whatever date is sent" do
+    post manage_course_price_periods_path(production_id: course.id), params: { period: { name: "Early bird", price_dollars: "249", ends: "date", ends_on: "2027-03-02" } }
+    expect(flash[:alert]).to eq("Enter how many days before the first session this price ends.")
     post manage_course_price_periods_path(production_id: course.id),
+         params: { period: { name: "Early bird", price_dollars: "249", starts_on: "2027-02-01", ends: "date", ends_on: "2027-03-02", ends_days_before: "28" } }
+    expect(flash[:notice]).to eq("Early bird saved.")
+    expect(CoursePricePeriod.of_course(course.id).sole.attributes.slice("starts_on", "ends_on", "ends_days_before")).to eq("starts_on" => nil, "ends_on" => nil, "ends_days_before" => 28)
+    post manage_course_price_periods_path(production_id: course.id), params: { period: { name: "Late", price_dollars: "279", ends_days_before: "28" } }
+    expect(flash[:alert]).to eq("Early bird already ends on that day. Two prices can't end on the same day.")
+    post manage_course_price_periods_path(production_id: course.id), params: { period: { name: "Late", price_dollars: "279", ends_days_before: "7" } }
+    expect(flash[:notice]).to eq("Late saved.")
+  end
+
+  it "adds a period to a run's own prices, asks before splitting another, changes one, and removes one" do
+    run.update!(own_prices: true)
+    post manage_course_price_periods_path(run_id: run.id),
          params: { period: { name: "Early bird", price_dollars: "249", starts_on: "2027-02-01", ends: "date", ends_on: "2027-03-02" } }
     expect(flash[:notice]).to eq("Early bird saved.")
-    early = CoursePricePeriod.of_course(course.id).sole
+    early = run.price_periods.sole
 
     inside = { name: "Flash sale", price_dollars: "199", starts_on: "2027-02-10", ends: "date", ends_on: "2027-02-12" }
-    post manage_course_price_periods_path(production_id: course.id), params: { period: inside }
+    post manage_course_price_periods_path(run_id: run.id), params: { period: inside }
     expect(CoursePricePeriod.count).to eq(1)
     follow_redirect!
     confirm = doc.at_css("[data-split-confirm]")
@@ -225,8 +246,8 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     fields = confirm.css("input[type=hidden]").to_h { |input| [ input["name"], input["value"] ] }
     expect(fields).to include("split" => "1", "period[name]" => "Flash sale", "period[ends_on]" => "2027-02-12")
 
-    post manage_course_price_periods_path(production_id: course.id), params: { split: "1", period: inside }
-    expect(CoursePricePeriod.of_course(course.id).order(:ends_on).pluck(:name)).to eq([ "Early bird", "Flash sale", "Early bird" ])
+    post manage_course_price_periods_path(run_id: run.id), params: { split: "1", period: inside }
+    expect(run.price_periods.order(:ends_on).pluck(:name)).to eq([ "Early bird", "Flash sale", "Early bird" ])
 
     patch manage_course_price_period_path(early), params: { period: { name: "Early bird", price_dollars: "239", starts_on: "2027-02-01", ends: "date", ends_on: "2027-02-09" } }
     expect(early.reload.price_cents).to eq(23_900)
@@ -240,7 +261,7 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
 
   it "keeps a price to its own organization" do
     other = create(:production, organization: create(:organization), production_type: "course")
-    theirs = CoursePricePeriod.create!(production: other, price_cents: 100, ends_on: Date.new(2027, 3, 1))
+    theirs = CoursePricePeriod.create!(production: other, price_cents: 100, ends_days_before: 7)
     delete manage_course_price_period_path(theirs)
     expect(response).to have_http_status(:not_found)
     post manage_course_price_periods_path(production_id: other.id), params: { period: { price_dollars: "1", ends: "date", ends_on: "2027-03-01" } }

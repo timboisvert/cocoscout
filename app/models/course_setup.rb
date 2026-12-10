@@ -77,36 +77,31 @@ class CourseSetup < ApplicationRecord
   end
 
   # A run just set up with a price, seats, and perhaps an early price that
-  # ends on early_last_day (the set-up steps). The first run of a course
-  # gives the course its prices and seats: the early price becomes a period
-  # named "Early bird", counted in days before the first session so it lands
-  # right for every later run. A later run uses the course's when what was
-  # entered matches them, and keeps its own when it differs.
+  # ends early_days_before the first session (the set-up steps). The first
+  # run of a course gives the course its prices and seats: the early price
+  # becomes a period named "Early bird", which lands right for every later
+  # run. A later run uses the course's when what was entered matches them,
+  # and keeps its own when it differs.
   #
   # inherit_when_blank: with no early price entered, the run uses whatever
   # periods the course has. False when the course's one period was offered
   # in the form and the person took it out.
-  def self.adopt_run!(offering, early_price_cents: nil, early_last_day: nil, inherit_when_blank: true)
+  def self.adopt_run!(offering, early_price_cents: nil, early_days_before: nil, inherit_when_blank: true)
     production = offering.production
-    first = CoursePrices.first_session(offering)
-    early = early_price_cents && early_last_day ? [ early_price_cents, early_last_day ] : nil
+    early = early_price_cents && early_days_before ? [ early_price_cents, [ early_days_before.to_i, 0 ].max ] : nil
     setup = production.course_setup
 
     if setup.nil?
       create!(production: production, price_cents: offering.price_cents, capacity: offering.capacity)
-      if early
-        days = first && (first - early[1]).to_i
-        ends = days && !days.negative? ? { ends_days_before: days } : { ends_on: early[1] }
-        CoursePricePeriod.create!(production: production, name: "Early bird", price_cents: early[0], **ends)
-      end
+      CoursePricePeriod.create!(production: production, name: "Early bird", price_cents: early[0], ends_days_before: early[1]) if early
       return
     end
 
-    course_rows = CoursePricePeriod.of_course(production.id).map { |period| [ period.price_cents, period.last_day(first) ] }
+    course_rows = CoursePricePeriod.of_course(production.id).map { |period| [ period.price_cents, period.ends_days_before ] }
     same_periods = early ? course_rows == [ early ] : (inherit_when_blank || course_rows.empty?)
     own_prices = offering.price_cents != setup.price_cents || !same_periods
     offering.update!(own_prices: own_prices, own_capacity: offering.capacity != setup.capacity)
-    offering.price_periods.create!(name: "Early bird", price_cents: early[0], ends_on: early[1]) if own_prices && early
+    offering.price_periods.create!(name: "Early bird", price_cents: early[0], ends_days_before: early[1]) if own_prices && early
   end
 
   private

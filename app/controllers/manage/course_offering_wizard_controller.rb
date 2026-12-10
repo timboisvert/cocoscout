@@ -340,12 +340,16 @@ module Manage
 
       early_bird_dollars = params[:early_bird_price_dollars].to_s.strip
       if early_bird_dollars.present? && early_bird_dollars.to_f > 0
+        # The early price ends a number of days before the first session
+        # (CoursePricePeriod), never on a date typed here.
+        days = params[:early_bird_days_before].to_s.strip
         @wizard_state[:early_bird_price_cents] = (early_bird_dollars.to_f * 100).round
-        @wizard_state[:early_bird_deadline] = params[:early_bird_deadline].presence
+        @wizard_state[:early_bird_days_before] = days.match?(/\A\d+\z/) ? days.to_i : CoursePricePeriod::DEFAULT_DAYS_BEFORE
       else
         @wizard_state[:early_bird_price_cents] = nil
-        @wizard_state[:early_bird_deadline] = nil
+        @wizard_state[:early_bird_days_before] = nil
       end
+      @wizard_state[:early_bird_deadline] = nil
 
 
       save_wizard_state
@@ -516,10 +520,10 @@ module Manage
         create_course_sessions!(contract)
 
         # The course's prices and seats, or this run's own (CourseSetup).
-        early_deadline = @wizard_state[:early_bird_price_cents].present? && @wizard_state[:early_bird_deadline].present? ? Time.zone.parse(@wizard_state[:early_bird_deadline].to_s) : nil
+        early_price = @wizard_state[:early_bird_price_cents].presence
         CourseSetup.adopt_run!(@offering,
-                               early_price_cents: (@wizard_state[:early_bird_price_cents] if early_deadline),
-                               early_last_day: early_deadline && (early_deadline - 1.second).in_time_zone(CoursePrices.zone(Current.organization)).to_date,
+                               early_price_cents: early_price,
+                               early_days_before: early_price && (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE),
                                inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
 
         # A new course that approves each registration (CourseApproval).

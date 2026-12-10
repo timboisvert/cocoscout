@@ -65,6 +65,22 @@ class CoursePrices
     "#{from}until #{period.ends_days_before} #{'day'.pluralize(period.ends_days_before)} before the first session"
   end
 
+  # A course's period in the words of its rule, which holds for every run:
+  # "Ends 14 days before each run's first session".
+  def self.rule_words(period, each_run: true)
+    whose = each_run ? "each run's first session" : "the first session"
+    return "Ends on the day of #{whose}" if period.ends_days_before.to_i.zero?
+
+    "Ends #{period.ends_days_before} #{'day'.pluralize(period.ends_days_before)} before #{whose}"
+  end
+
+  # The runs a course's periods land on, soonest first: each live run that
+  # uses the course's prices and has a first session, as [run, first day].
+  def self.runs_using(production)
+    production.course_offerings.where(status: CourseSetup::LIVE_STATUSES, own_prices: false)
+              .filter_map { |run| (first = first_session(run)) && [ run, first ] }.sort_by { |_, first| first }
+  end
+
   def self.day_words(day) = day.strftime(day.year == Date.current.year ? "%A, %B %-d" : "%A, %B %-d, %Y")
 
   # Adds a period to a course (a Production) or to one run (a
@@ -81,6 +97,12 @@ class CoursePrices
     clash = others.find { |other| days.any? { |first| overlap?(period, other, first) } }
     return save_alone(period) if clash.nil?
 
+    # Two periods with no first day are steps: the one that ends sooner
+    # comes first, so only the same last day is a clash.
+    if period.starts_on.nil? && clash.starts_on.nil?
+      return Result.new(period: period, split: nil,
+                        error: "#{clash.label} already ends on that day. Two prices can't end on the same day.")
+    end
     unless days.all? { |first| inside?(period, clash, first) } && period.ends_on
       return Result.new(period: period, split: nil,
                         error: "These days overlap #{clash.label} (#{days_words(clash, days.first)}). Two prices can't cover the same day.")
@@ -119,6 +141,10 @@ class CoursePrices
   def self.overlap?(one, other, first)
     a = range(one, first)
     b = range(other, first)
+    # With no first day on either, the one that ends sooner holds first and
+    # the other from the day after it.
+    return a[1] == b[1] if one.starts_on.nil? && other.starts_on.nil?
+
     a[0] <= b[1] && b[0] <= a[1]
   end
 

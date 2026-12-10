@@ -1,6 +1,7 @@
 <%# The fields of one price period, inside its window: an optional name, the
-    price, an optional first day, and the last day as a date or as days
-    before the first session. Locals: period (or nil for a new one), owner
+    price, and the last day. A course's ends a number of days before the
+    first session; a run's own can end on a date, and can have a first day.
+    Locals: period (or nil for a new one), owner
     (a course's Production or one run), prefix (a DOM id prefix), back
     (optional: from_run, the run's settings to return to). %>
 <%
@@ -27,6 +28,7 @@
               min: 0, step: 0.01, required: true, placeholder: "250.00", class: "#{input_class} pl-7" %>
       </div>
     </div>
+    <% if run %>
     <div>
       <label for="<%= prefix %>_starts_on" class="block text-sm font-medium text-gray-700 mb-1.5">First day <span class="font-normal text-gray-500">(optional)</span></label>
       <%= date_field_tag "period[starts_on]", period&.starts_on, id: "#{prefix}_starts_on", class: "#{input_class} max-w-xs" %>
@@ -41,14 +43,37 @@
         <%= date_field_tag "period[ends_on]", period&.ends_on, id: "#{prefix}_ends_on", class: "#{input_class} max-w-xs", aria: { label: "Last day" } %>
       </div>
       <div class="mt-2 flex items-center gap-2" data-form-toggle-target="section" data-toggle-value="days">
-        <%= number_field_tag "period[ends_days_before]", period&.ends_days_before, id: "#{prefix}_ends_days_before", min: 0, step: 1, placeholder: "14",
+        <%= number_field_tag "period[ends_days_before]", period&.ends_days_before, id: "#{prefix}_ends_days_before", min: 0, step: 1, placeholder: CoursePricePeriod::DEFAULT_DAYS_BEFORE.to_s,
               class: "#{input_class} !w-24", aria: { label: "Days before the first session" } %>
         <span class="text-sm text-gray-600">days before the first session</span>
       </div>
-      <% unless run %>
-        <p class="text-xs text-gray-500 mt-1">Counted in days, the price ends on the right day for every run of the course.</p>
-      <% end %>
     </div>
+    <% else %>
+    <%# A course's price ends a number of days before the first session, so
+        it lands on the right day for every run. Under the number, the day
+        that is for each run that uses the course's prices. %>
+    <%
+      days = period&.ends_days_before || CoursePricePeriod::DEFAULT_DAYS_BEFORE
+      lands = CoursePrices.runs_using(owner)
+      one = lands.size == 1
+      runs_json = lands.map { |_, first| { name: (one ? "" : "the run starting #{first.strftime('%B %-d, %Y')}"), day: first.iso8601 } }
+    %>
+    <div data-controller="days-before" data-days-before-runs-value="<%= runs_json.to_json %>">
+      <label for="<%= prefix %>_ends_days_before" class="block text-sm font-medium text-gray-700 mb-1.5">Last day</label>
+      <%= hidden_field_tag "period[ends]", "days", id: nil %>
+      <div class="flex items-center gap-2">
+        <%= number_field_tag "period[ends_days_before]", days, id: "#{prefix}_ends_days_before", min: 0, step: 1, required: true,
+              class: "#{input_class} !w-24", data: { days_before_target: "days", action: "input->days-before#show" } %>
+        <span class="text-sm text-gray-600">days before the first session</span>
+      </div>
+      <p class="text-sm text-gray-900 mt-2" data-days-before-target="lands" data-period-lands>
+        <% lands.each do |_, first| %>
+          <span class="block">For <%= one ? "this run" : "the run starting #{first.strftime('%B %-d, %Y')}" %>, that is <%= CoursePrices.day_words(first - days) %>.</span>
+        <% end %>
+      </p>
+      <p class="text-xs text-gray-500 mt-1">Counted from each run's own first session, so the price ends on the right day for every run of the course. A run can have its own price that ends on a date, in the run's settings.</p>
+    </div>
+    <% end %>
   </div>
   <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3">
     <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>

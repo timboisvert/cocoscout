@@ -48,6 +48,9 @@ module Manage
 
       attrs = period_attrs
       return redirect_to(back_path, alert: "Enter this price's amount.") if attrs[:price_cents].nil?
+      if @owner.is_a?(Production) && attrs[:ends_days_before].nil?
+        return redirect_to(back_path, alert: "Enter how many days before the first session this price ends.")
+      end
 
       result = CoursePrices.save!(@owner, attrs, period: period, split: params[:split] == "1")
       if result.ok?
@@ -65,11 +68,14 @@ module Manage
 
     def period_attrs
       raw = params.require(:period).permit(*PERMITTED)
-      by_days = raw[:ends] == "days"
+      # A course's price is counted in days before the first session and has
+      # no first day; a run's own can end on a date (CoursePricePeriod).
+      course = @owner.is_a?(Production)
+      by_days = course || raw[:ends] == "days"
       dollars = raw[:price_dollars].to_s.strip
       { name: raw[:name].to_s.squish.presence,
         price_cents: dollars.blank? || dollars.to_f.negative? ? nil : (dollars.to_f * 100).round,
-        starts_on: parse_day(raw[:starts_on]),
+        starts_on: course ? nil : parse_day(raw[:starts_on]),
         ends_on: by_days ? nil : parse_day(raw[:ends_on]),
         ends_days_before: by_days ? raw[:ends_days_before].presence&.to_i : nil }
     end

@@ -27,7 +27,7 @@ RSpec.describe "Checkout for a course under contract that was already open", typ
   let(:password) { "Password123!" }
 
   before do
-    CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 3_900, ends_on: Date.new(2027, 1, 3))
+    CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 3_900, ends_days_before: 14)
     CourseOfferingInstructor.create!(course_offering: run, person: dan, position: 0)
   end
 

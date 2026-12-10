@@ -129,7 +129,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       patch manage_course_settings_fees_path, params: { course_fee_mode: "buyer", course_price_display: "all_in" }
       get signout_path
       # A period's price says its last day beside what is added, and the price that comes after is set apart under it.
-      CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 8_000, ends_on: Date.new(2027, 2, 20))
+      CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 8_000, ends_days_before: 24)
       get course_page_path(key: course.public_key)
       panel = doc.at_css("[data-run='#{run.short_code}'] [data-run-price]")
       # The price with its note beside it, the last day on a line of its own,
