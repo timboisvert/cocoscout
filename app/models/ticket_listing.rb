@@ -22,6 +22,12 @@ class TicketListing < ApplicationRecord
   belongs_to :show
   belongs_to :production
   belongs_to :contract, optional: true
+  # This date's own way of selling seats; nil uses the production's, then
+  # the room's (advanced ticketing §1).
+  belongs_to :seat_chart, optional: true
+  validates :seating_mode, inclusion: { in: RoomTicketingSetting::SEATING_MODES }, allow_nil: true
+  has_many :seat_holds, class_name: "TicketSeatHold", dependent: :destroy
+
   # A date's own tagline and description are the show's (Show#tagline,
   # Show#description; moved there 2026-12-01). The old column stays one
   # release, unread, and is dropped after.
@@ -33,10 +39,16 @@ class TicketListing < ApplicationRecord
 
   has_many :ticket_tiers, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :ticket_listing
   has_many :ticket_orders, dependent: :restrict_with_error
+  has_many :ticket_donations, dependent: :nullify
   has_many :tickets
   has_many :ticket_discount_codes, dependent: :destroy
   has_many :ticket_order_items
   has_many :ticket_outside_sales, dependent: :destroy
+  has_many :waitlist_entries, class_name: "TicketWaitlistEntry", dependent: :destroy
+  # What phones did while working the door with no connection (TicketDoorActions).
+  has_many :door_actions, class_name: "TicketDoorAction", dependent: :delete_all
+  has_many :group_bookings, class_name: "TicketGroupBooking", dependent: :restrict_with_error
+  has_many :quantity_holds, class_name: "TicketQuantityHold", dependent: :destroy
   has_many :comp_requests, dependent: :destroy
 
   # Prices are edited in place on the listing page; an empty new row is skipped.
@@ -63,6 +75,7 @@ class TicketListing < ApplicationRecord
   before_validation :take_production_and_organization_from_show, on: :create
   before_validation :default_slug, on: :create
   before_validation :default_off_sale_at, on: :create
+  before_create :take_access_places_from_production
   # A date with nothing sold can go with its show, taking its abandoned
   # checkouts and given-back comps along; once anyone has really bought, the
   # show has to be cancelled (and refunded) instead.
@@ -333,6 +346,22 @@ class TicketListing < ApplicationRecord
     effective_price_display == "base"
   end
 
+  # When members may buy (advanced ticketing §2b): the date's own time, else
+  # public on-sale less the longest early access any level on sale gives.
+  def effective_members_on_sale_at
+    return members_on_sale_at if members_on_sale_at
+    return nil unless on_sale_at
+
+    days = organization.ticket_membership_levels.on_sale.maximum(:presale_days).to_i
+    days.positive? ? on_sale_at - days.days : nil
+  end
+
+  # Before public on-sale but inside the members' window.
+  def members_presale_open?(at = Time.current)
+    from = effective_members_on_sale_at
+    status == "on_sale" && !show.canceled && on_sale_at && on_sale_at > at && from && from <= at && (off_sale_at.nil? || at < off_sale_at)
+  end
+
   # Selling online right now: put on sale, inside its window, show not cancelled.
   def selling?(at = Time.current)
     status == "on_sale" && !show.canceled &&
@@ -344,10 +373,81 @@ class TicketListing < ApplicationRecord
     Ticketing::Inventory.new(self)
   end
 
+  # The production's pricing rules, in order, read once per request.
+  def price_rules
+    @price_rules ||= production_ticketing ? production_ticketing.price_rules.enabled.in_order.includes(:ticket_tier).to_a : []
+  end
+
+  # --- Seating ---------------------------------------------------------------
+  #
+  # The chain: this date, then its production, then the room it's in
+  # (RoomTicketingSetting). General admission unless something says seats.
+
+  # A batch reader that already has the room's setting hands it over
+  # (Ticketing::ListingStats.preload_seating); nil means the room has none.
+  attr_writer :room_ticketing_setting
+
+  def room_ticketing_setting
+    return @room_ticketing_setting if defined?(@room_ticketing_setting)
+
+    room = show.location_space
+    @room_ticketing_setting = room && RoomTicketingSetting.find_by(location_space_id: room.id)
+  end
+
+  # Sold tickets with seat numbers on this date: its chart can't change
+  # under them (advanced ticketing §1, "changing one date after sales").
+  def seats_in_use?
+    tickets.where(status: Ticket::SOLD_STATUSES).where.not(seat_id: nil).exists?
+  end
+
+  def effective_seating_mode
+    seating_mode.presence || production_ticketing&.seating_mode.presence || room_ticketing_setting&.seating_mode || "general"
+  end
+
+  def effective_seat_chart
+    return @effective_seat_chart if defined?(@effective_seat_chart)
+
+    @effective_seat_chart = seat_chart || production_ticketing&.seat_chart || room_ticketing_setting&.default_seat_chart
+  end
+
+  # Sold by the seat (reserved or mixed, with a chart to sell from).
+  def seated?
+    effective_seating_mode != "general" && effective_seat_chart.present?
+  end
+
+  def seating_mode_label
+    seated? ? RoomTicketingSetting::SEATING_MODE_LABELS.fetch(effective_seating_mode) : "General admission"
+  end
+
+  # People can join this date's waitlist right now (Ticketing::Waitlist).
+  def waitlist_open?(inventory = self.inventory)
+    Ticketing::Waitlist.open?(self, inventory)
+  end
+
+  # Wheelchair spaces and companion seats wait for someone who needs them
+  # while other seats of their price are free, unless the box office let
+  # them go to everyone on this date (the date's seat map).
+  def access_seats_kept? = access_seats_let_go_at.nil?
+
+  # "2 wheelchair spaces and 2 companion places", for the places a date
+  # sold by count holds for access; nil when it holds none.
+  def access_places_words(places = inventory.access_places)
+    return nil if places.empty?
+
+    places.map { |kind, n| "#{n} #{(kind == 'wheelchair' ? 'wheelchair space' : 'companion place').pluralize(n)}" }.to_sentence
+  end
+
   private
 
   def profile
     organization&.ticketing_profile
+  end
+
+  # The places a production holds for access on each date sold by count.
+  def take_access_places_from_production
+    setup = production_ticketing or return
+    self.access_wheelchair_places ||= setup.access_wheelchair_places
+    self.access_companion_places ||= setup.access_companion_places
   end
 
   def take_production_and_organization_from_show
@@ -392,8 +492,8 @@ class TicketListing < ApplicationRecord
       errors.add(:base, "People hold tickets for this show. Cancel it and refund buyers instead.")
       throw :abort
     end
-    if TicketPassShow.where(ticket_listing_id: id).exists? || TicketOffer.where(trigger_listing_id: id).exists?
-      errors.add(:base, "A pass or a deal includes this show. Take it out of those first.")
+    if TicketPassShow.where(ticket_listing_id: id).exists?
+      errors.add(:base, "A season or a multi-show pass includes this show. Take it out of those first.")
       throw :abort
     end
 

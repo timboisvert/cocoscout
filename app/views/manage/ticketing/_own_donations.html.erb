@@ -1,0 +1,51 @@
+<%# A production's or a date's own donation settings, or (override off) the
+    ones above it (DonationSettings). The one override control
+    (manage/ticketing/own_switch); on, it requests a donation with its own
+    words and amounts, or requests none.
+    Locals: url, scope, settings (a DonationSettings), record (the setup or
+    the listing), follows, settings_path, only, where (the words after "on":
+    "this production" or "this date"). %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  own = record.donation_mode.present?
+  mode = record.donation_mode == "none" ? "none" : "request"
+%>
+<% if settings.contract_date? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donations">
+    <div class="px-6 py-4">
+      <h2 class="text-lg font-semibold text-gray-900">Donations</h2>
+      <p class="text-sm text-gray-600 mt-1">No donation is requested on a date booked on another organization's contract.</p>
+    </div>
+  </div>
+<% elsif !settings.enabled? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donations">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Donations</h2>
+      <p class="text-sm text-gray-600 mt-1">Your box office does not request donations yet. Switch them on in Ticketing settings, then come back here to give <%= where %> its own words and amounts.</p>
+    </div>
+    <div class="px-6 py-4 bg-gray-50">
+      <%= render "shared/button", text: "Donation settings", variant: "secondary", size: "small", path: manage_ticketing_settings_section_path(section: "donations") %>
+    </div>
+  </div>
+<% else %>
+  <%= form_with url: url, method: :patch do %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle radio-card" data-settings-card="donations">
+      <%= render "manage/ticketing/own_switch", title: "Donations", what: "donation settings", follows: follows, settings_path: settings_path,
+            intro: "What people getting tickets are requested to donate, at checkout and at the door. Giving is never required to get in.",
+            only: only, name: "#{scope}[own_donations]", id: "#{scope}_own_donations", checked: own %>
+      <div class="px-6 py-5">
+        <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="space-y-3 disabled:opacity-50">
+          <%= render layout: "shared/choice_card", locals: { name: "#{scope}[donation_mode]", value: "request", selected: mode, title: "Request a donation",
+                hint: "With the words and amounts below." } do %>
+            <%= render "manage/ticketing_settings/donation_fields", scope: scope, settings: settings, input_class: input_class %>
+          <% end %>
+          <%= render layout: "shared/choice_card", locals: { name: "#{scope}[donation_mode]", value: "none", selected: mode, title: "No donations on #{where}",
+                hint: "Nobody is requested to donate at its checkout or at its door." } do %><% end %>
+        </fieldset>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

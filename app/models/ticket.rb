@@ -17,11 +17,12 @@ class Ticket < ApplicationRecord
   belongs_to :ticket_listing
   # The pass this ticket came with ("Twilight Double Feature"), if any.
   belongs_to :ticket_pass, optional: true
-  # The deal on another show it was bought with, if any.
-  belongs_to :ticket_offer, optional: true
   # The credit pass it was a credit from (punch card, season pass), if any.
   belongs_to :ticket_pass_holding, optional: true
   belongs_to :checked_in_by, class_name: "User", optional: true
+  # On a seated date: the seat, or the standing area, this ticket is for.
+  belongs_to :seat, optional: true
+  belongs_to :seat_section, optional: true
 
   has_many :tax_lines, as: :taxable, dependent: :delete_all
   # Check-ins taken back at the door, newest last.
@@ -32,6 +33,10 @@ class Ticket < ApplicationRecord
   validates :price_cents, :discount_cents, :tax_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
   before_validation :assign_code, on: :create
+  # On a seated date every new ticket has a seat (or a standing place): the
+  # one chosen for it (Ticketing::SeatPlan), else the best available. Runs
+  # inside Ticketing::Inventory.reserve!'s lock, which checked it fits.
+  before_create :take_a_seat
 
   scope :sold, -> { where(status: SOLD_STATUSES) }
 
@@ -50,7 +55,56 @@ class Ticket < ApplicationRecord
     status == "checked_in"
   end
 
+  # "Orchestra C 14", "Standing floor", or nil on a general-admission date.
+  def seat_label
+    return seat.full_label if seat
+    return seat_section.name if seat_section
+
+    access_place_label
+  end
+
+  # A place held for access on a date sold by count (accessibility plan
+  # §4): "Wheelchair space · front left, level with the stage".
+  ACCESS_PLACE_LABELS = { "wheelchair" => "Wheelchair space", "companion" => "Companion place" }.freeze
+
+  def access_place_label
+    words = ACCESS_PLACE_LABELS[access_place] or return nil
+    where = access_place == "wheelchair" ? ticket_listing.show.location_space&.wheelchair_spaces_note.presence : nil
+    [ words, where ].compact.join(" · ")
+  end
+
   private
+
+  def take_a_seat
+    return if seat_id || seat_section_id || !ticket_listing&.seated?
+
+    seating = Ticketing::Seating.new(ticket_listing)
+    chosen = Ticketing::SeatPlan.take!(ticket_tier, seating)
+    if chosen
+      raise Ticketing::Inventory::SoldOut if seating.taken?(chosen.id) || chosen.killed
+      self.seat = chosen
+      self.seat_section = chosen.seat_section
+      return
+    end
+    # The next person of a party joins its table.
+    if (beside = seating.tables.any? ? seating.tables.next_seat(ticket_tier, ticket_order_id) : nil)
+      self.seat = beside
+      self.seat_section = beside.seat_section
+      return
+    end
+    if ticket_tier.seated_zone?
+      pick = Ticketing::BestAvailable.pick(ticket_listing, ticket_tier, 1, seating: seating, accessible: Ticketing::SeatPlan.accessible?)
+      # Nothing but accessible seats left: they sell to anyone rather than stay empty.
+      pick ||= Ticketing::BestAvailable.pick(ticket_listing, ticket_tier, 1, seating: seating, accessible: true)
+      raise Ticketing::Inventory::SoldOut unless pick
+      self.seat = pick.seats.first
+      self.seat_section = seat.seat_section
+    else
+      area = ticket_tier.zone_sections.select(&:standing?).find { |a| a.standing_capacity - seating.standing_taken([ a.id ]) > 0 }
+      raise Ticketing::Inventory::SoldOut unless area
+      self.seat_section = area
+    end
+  end
 
   def assign_code
     self.code ||= SecureRandom.urlsafe_base64(16)

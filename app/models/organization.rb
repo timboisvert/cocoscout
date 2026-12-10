@@ -113,8 +113,14 @@ class Organization < ApplicationRecord
   has_many :ticket_sales_viewers, dependent: :delete_all
   has_many :ticketing_notification_logs, dependent: :delete_all
   has_one :ticketing_profile, dependent: :destroy
+  has_many :seat_charts, dependent: :destroy
+  has_many :ticket_sets, dependent: :destroy
+  has_many :ticket_donations, dependent: :destroy
+  has_many :ticket_membership_levels, dependent: :destroy
+  has_many :ticket_memberships, dependent: :destroy
+  has_many :ticket_subscriptions, dependent: :destroy
+  has_many :ticket_buyer_verifications, dependent: :destroy
   has_many :ticket_passes, dependent: :destroy
-  has_many :ticket_offers, dependent: :destroy
   has_many :tax_lines, dependent: :delete_all
   has_many :tax_rules, dependent: :delete_all
   has_many :tax_rates, dependent: :delete_all
@@ -605,12 +611,19 @@ class Organization < ApplicationRecord
     }
   end
 
-  # The rooms a calendar colors by: every room of every location, by
-  # location then name.
+  # The rooms a calendar colors by: every room worth naming (the rooms of a
+  # location with two or more; a one-room location's events are "everything
+  # else"), by location then name.
   def calendar_rooms
     @calendar_rooms ||= LocationSpace.joins(:location).where(locations: { organization_id: id, archived_at: nil })
-                                     .order("locations.name, location_spaces.name").includes(:location).to_a
+                                     .order("locations.name, location_spaces.name").includes(location: :location_spaces).to_a
+                                     .select { |room| room.location.several_rooms? }
   end
+
+  # Course prices are shown before taxes and fees, with what is added named
+  # beside them, in place of all in (Courses settings → Fees; the same
+  # choice the Box office makes for tickets).
+  def course_prices_before_extras? = course_price_display == "base"
 
   private
 

@@ -2340,7 +2340,7 @@ class Contract < ApplicationRecord
   def settled_revenue(financials)
     return 0.0 unless financials
 
-    revenue_source == "tickets_and_products" ? financials.total_revenue.to_f : financials.primary_revenue.to_f
+    revenue_source == "tickets_and_products" ? financials.tickets_and_products_revenue : financials.primary_revenue.to_f
   end
 
   # --- Payment model v2: who sells tickets + settlement basis ---

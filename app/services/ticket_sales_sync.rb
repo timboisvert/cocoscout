@@ -11,10 +11,28 @@
 # sees it; any other is a "CocoScout products" line in other revenue, so the
 # show's net is right but no split ever touches it. The same lines with a
 # site's name hold the products sold on that site (TicketOutsideSales).
+#
+# Donations given for the show (at its checkout or its door) are a
+# "CocoScout donations" line in other revenue, what the organization keeps
+# of them: in the show's net, never in a split (Tim, 2026-12-08).
 class TicketSalesSync
   SOURCE_KEY = "cocoscout"
   SOURCE_NAME = "CocoScout Tickets"
   PRODUCTS_LABEL = "CocoScout products"
+  DONATIONS_LABEL = "CocoScout donations"
+  # The other revenue lines Ticketing keeps up: never typed, never posted to
+  # the books a second time (each sale and donation posts itself).
+  KEPT_LABELS = [ PRODUCTS_LABEL, DONATIONS_LABEL ].freeze
+
+  # Is this other revenue line one Ticketing keeps up?
+  def self.kept?(item) = item.is_a?(Hash) && KEPT_LABELS.include?(item["description"])
+
+  # What a show's kept line comes to, in cents.
+  def self.kept_cents(financials, label)
+    return 0 unless financials
+
+    financials.normalized_other_revenue_details.select { |i| i.is_a?(Hash) && i["description"] == label }.sum { |i| (i["amount"].to_f * 100).round }
+  end
 
   def self.source_for(organization)
     organization.ticket_sources.find_by(system_key: SOURCE_KEY) ||
@@ -60,6 +78,7 @@ class TicketSalesSync
       line.update!(tickets_sold: count, amount: (face_cents + counted) / 100.0)
     end
     sync_other_revenue!(financials, other)
+    sync_other_revenue!(financials, donation_cents(listing), DONATIONS_LABEL)
     # A contract settling off this show's sales (a revenue share, a minus-fee
     # deal) follows every sale, refund and exchange, not just worksheet saves.
     ContractPaymentSyncService.new(show).call unless Show.skip_contract_payment_sync?
@@ -79,6 +98,9 @@ class TicketSalesSync
     face = items.group(:counts_toward_ticket_revenue).sum("unit_price_cents * quantity")
     [ face.fetch(true, 0) - included_tax.fetch(true, 0), face.fetch(false, 0) - included_tax.fetch(false, 0) ]
   end
+
+  # What the organization keeps of the donations given for this show.
+  def self.donation_cents(listing) = TicketDonation.given.where(ticket_listing_id: listing.id).sum(:org_net_cents)
 
   # The one "CocoScout products" entry among the show's other revenue, kept
   # in step; the theater's own entries are left alone.

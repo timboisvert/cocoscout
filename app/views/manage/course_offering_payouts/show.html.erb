@@ -34,10 +34,7 @@
 <div class="w-full mb-10" data-controller="modal">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Courses", manage_course_offerings_path],
-      [@course_offering.title, manage_course_offering_path(@course_offering)]
-    ],
+    breadcrumbs: course_breadcrumbs(@course_offering.production, run: @course_offering),
     text: "Payout",
     links: [ { text: "Money statement", path: manage_course_money_path(@course_offering) } ]
   } %>
@@ -102,14 +99,7 @@
             <% end %>
             <div class="flex justify-between items-center">
               <span class="text-sm text-gray-600">
-                Platform fee
-                <% if @coverage_type == "full" %>
-                  <span class="text-green-600 font-medium">(waived)</span>
-                <% elsif @coverage_type == "platform_only" %>
-                  <span class="text-green-600 font-medium">(processing only)</span>
-                <% else %>
-                  (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>%)
-                <% end %>
+                Fees out of your prices
               </span>
               <span class="text-sm text-gray-900">−<%= @payout.formatted_platform_fee %></span>
             </div>

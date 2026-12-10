@@ -1,6 +1,8 @@
 <p>A test key reads your real shows, and anything it changes is undone right away: the answer is exactly what a live key would get, and nothing stays. No emails go out and no webhooks are sent. Test keys start with <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">cs_test_</code> and, like live keys, come with Pro.</p>
 <ul class="list-disc pl-5 space-y-2">
   <li>Checkouts, recorded sales, comps, check-ins, codes, followers, and new dates all work, and leave nothing behind.</li>
+  <li>A checkout's <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">checkout_url</code> opens a sample checkout page: the date, the tickets, and every cent, with no seats held and no card charged.</li>
+  <li>Canceling a date with card buyers says what would be refunded and stops: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">"canceled": false</code>.</li>
   <li>Refunds give the quote and stop: <code class="font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5">"refunded": false</code>. Moves describe where the tickets would go and stop.</li>
   <li>Make one in Organization settings → Integrations → Create a key → Test.</li>
 </ul>

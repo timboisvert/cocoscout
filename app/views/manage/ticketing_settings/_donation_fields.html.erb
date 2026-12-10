@@ -1,0 +1,54 @@
+<%# The words, the amounts, and the fee choice of a donation request, shared
+    by the box office and a production or a date that sets its own
+    (DonationSettings). Inside the caller's form.
+    Locals: scope (the param prefix), settings (a DonationSettings), input_class. %>
+<%
+  amounts = settings.amounts.map { |cents| cents / 100 }
+  dollar_class = "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+%>
+<div class="space-y-5">
+  <div class="space-y-3">
+    <div>
+      <label for="<%= scope %>_donation_heading" class="block text-sm font-medium text-gray-700 mb-1.5">What people read above the amounts</label>
+      <%= text_field_tag "#{scope}[donation_heading]", settings.heading, id: "#{scope}_donation_heading", maxlength: DonationSettings::HEADING_LIMIT,
+            placeholder: "Support #{settings.organization.name}", class: input_class %>
+    </div>
+    <div>
+      <label for="<%= scope %>_donation_message" class="block text-sm font-medium text-gray-700 mb-1.5">A sentence or two under it <span class="font-normal text-gray-500">(optional)</span></label>
+      <%= text_area_tag "#{scope}[donation_message]", settings.message, id: "#{scope}_donation_message", rows: 2, maxlength: DonationSettings::MESSAGE_LIMIT,
+            placeholder: "Every donation keeps our shows open to the whole neighborhood.", class: input_class %>
+    </div>
+  </div>
+
+  <div>
+    <p class="block text-sm font-medium text-gray-700 mb-1.5">Amounts to suggest</p>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-xl">
+      <% DonationSettings::MAX_AMOUNTS.times do |index| %>
+        <div class="relative">
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+          <%= number_field_tag "#{scope}[donation_amounts][]", amounts[index], id: "#{scope}_donation_amount_#{index + 1}", min: 1, max: TicketDonation::MAX_CENTS / 100, step: 1,
+                inputmode: "numeric", class: dollar_class, "aria-label": "Amount #{index + 1}, in dollars" %>
+        </div>
+      <% end %>
+    </div>
+    <p class="text-xs text-gray-600 mt-1.5">Up to four amounts, in whole dollars. Leave a box empty to suggest fewer. "Another amount" and "No donation today" are always offered.</p>
+  </div>
+
+  <div class="space-y-3">
+    <div class="flex items-start gap-3">
+      <%= render "shared/toggle_switch", name: "#{scope}[donation_cover_fees]", checked: settings.cover_fees?, hidden_false: true, id: "#{scope}_donation_cover_fees", aria_label: "Let people cover the fees" %>
+      <label for="<%= scope %>_donation_cover_fees" class="min-w-0 cursor-pointer">
+        <span class="block text-sm font-medium text-gray-900">Let people cover the fees</span>
+        <span class="block text-xs text-gray-600 mt-0.5">They choose between two buttons, and neither is chosen for them. Switched off, the fees come out of each donation and nobody is asked.</span>
+      </label>
+    </div>
+    <div>
+      <p class="block text-sm font-medium text-gray-700 mb-1.5">When someone covers the fees, they pay</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <% DonationSettings::ROUNDINGS.each do |value, title, hint| %>
+          <%= render layout: "shared/choice_card", locals: { name: "#{scope}[donation_cover_rounding]", value: value, selected: settings.rounding, title: title, hint: hint, radio_data: {} } do %><% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

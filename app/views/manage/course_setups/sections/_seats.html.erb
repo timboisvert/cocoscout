@@ -1,0 +1,23 @@
+<%# How many students each run of the course takes: Courses settings', or
+    the course's own. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<%
+  own = setup.own_seats?
+  organization = Current.organization
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-spots" data-controller="fieldset-toggle">
+  <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :card, "spots", id: nil %>
+    <%= render "manage/ticketing/own_switch", title: "Seats", what: "seats", follows: "Courses settings",
+          settings_path: manage_course_settings_section_path(section: "seats"), only: course.name,
+          name: "own_seats", id: "course_own_seats", checked: own,
+          intro: "How many students each run takes." %>
+    <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50" <%= "disabled" unless own %>>
+      <%= render "manage/course_settings/seats_fields", dom: "course",
+            capacity: own ? setup.capacity : organization.course_capacity,
+            show_left: own ? setup.show_seats_left? : organization.course_show_seats_left? %>
+    </fieldset>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

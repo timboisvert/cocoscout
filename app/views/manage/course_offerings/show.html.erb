@@ -37,7 +37,7 @@
       { text: "Financials", path: manage_money_production_financials_path(@production), feature: :money, locked: !money_ok }
     ]
     if can_manage
-      top_links << { text: "Edit Course", path: manage_edit_course_offering_path(@course_offering) }
+      top_links << { text: "Run settings", path: manage_edit_course_offering_path(@course_offering) }
       top_links << { text: "Manage Questionnaire", path: manage_course_offering_questionnaire_path(@course_offering) }
     end
     # A contract-backed run is cancelled through its contract; anything else
@@ -58,10 +58,8 @@
   %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Courses", manage_course_offerings_path]
-    ],
-    text: @course_offering.title,
+    breadcrumbs: course_breadcrumbs(@course_offering.production),
+    text: course_run_words(@course_offering),
     links: top_links
   } %>
 
@@ -146,7 +144,7 @@
           </span>
           <span class="text-sm text-gray-500">
             <% if has_capacity %>
-              <%= confirmed_count %> of <%= @course_offering.capacity %> spots filled
+              <%= confirmed_count %> of <%= @course_offering.capacity %> seats filled
             <% else %>
               <%= confirmed_count %> registration<%= confirmed_count == 1 ? '' : 's' %>
             <% end %>
@@ -262,6 +260,9 @@
     <% end %>
   </div>
 
+  <%= render "manage/course_offerings/approvals", run: @course_offering %>
+  <%= render "manage/course_offerings/waitlist", run: @course_offering %>
+
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <%# Left Column - Registrations %>
     <div class="space-y-6">
@@ -297,6 +298,9 @@
                         data-registrant-refund-url="<%= manage_course_offering_refund_registration_path(@course_offering, registration) %>"
                         data-registrant-resend-url="<%= manage_course_offering_resend_confirmation_path(@course_offering, registration) %>"
                         data-registrant-can-refund="<%= can_refund %>"
+                        data-registrant-paid="<%= number_to_currency(registration.total_cents / 100.0) %>"
+                        data-registrant-without-fees="<%= number_to_currency(registration.refund_amount_cents(keep_fees: true) / 100.0) %>"
+                        data-registrant-buyer-fee="<%= registration.buyer_fee_cents.to_i.positive? ? number_to_currency(registration.buyer_fee_cents / 100.0) : nil %>"
                         data-registrant-response-url="<%= response_url %>">
                   <% if headshot_variant %>
                     <%= image_tag headshot_variant, alt: registration.person.name, class: "w-8 h-8 rounded-lg object-cover" %>
@@ -336,6 +340,8 @@
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Refunded</span>
                   <% when "cancelled" %>
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Cancelled</span>
+                  <% when "declined" %>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Declined</span>
                   <% end %>
                   <button type="button" class="cursor-pointer"
                           data-action="click->registrant-modal#open"
@@ -434,21 +440,19 @@
                 <dt class="text-sm text-gray-500">Price</dt>
                 <dd class="text-sm font-medium text-gray-900"><%= @course_offering.formatted_price %></dd>
               </div>
-              <% if @course_offering.early_bird_price_cents.present? %>
-                <div class="flex justify-between">
-                  <dt class="text-sm text-gray-500">Early Bird</dt>
-                  <dd class="text-sm font-medium text-green-700"><%= @course_offering.formatted_early_bird_price %></dd>
+              <% CoursePrices.schedule(@course_offering).each do |row| %>
+                <div class="flex justify-between gap-4">
+                  <dt class="text-sm text-gray-500"><%= row.period.label %> <span class="text-xs"><%= CoursePrices.days_words(row.period, CoursePrices.first_session(@course_offering)) %></span></dt>
+                  <dd class="text-sm font-medium text-gray-900"><%= number_to_currency(row.period.price_cents / 100.0) %></dd>
                 </div>
-                <% if @course_offering.early_bird_deadline.present? %>
-                  <div class="flex justify-between">
-                    <dt class="text-sm text-gray-500">Early Bird Until</dt>
-                    <dd class="text-sm text-gray-900"><%= @course_offering.early_bird_deadline.strftime("%b %-d, %Y") %></dd>
-                  </div>
-                <% end %>
               <% end %>
               <div class="flex justify-between">
+                <dt class="text-sm text-gray-500">Prices and seats</dt>
+                <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production, section: "price"), class: "underline hover:text-gray-700") %></dd>
+              </div>
+              <div class="flex justify-between">
                 <dt class="text-sm text-gray-500">Capacity</dt>
-                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} spots" : "Unlimited" %></dd>
+                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} seats" : "Unlimited" %></dd>
               </div>
               <% if @course_offering.instructor_name.present? %>
                 <div class="flex justify-between">
@@ -495,7 +499,7 @@
           </div>
           <% if payout %>
             <div class="flex justify-between text-sm">
-              <span class="text-gray-500">Platform Fee (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>%)</span>
+              <span class="text-gray-500">Fees out of your prices</span>
               <span class="text-gray-900">−<%= number_to_currency(revenue[:platform_fee_cents] / 100.0) %></span>
             </div>
             <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
@@ -518,7 +522,7 @@
               <%# The fee actually taken on each registration: none on money paid by hand. %>
               <% fee_cents = @course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents) %>
               <div class="flex justify-between text-sm">
-                <span class="text-gray-500">Platform Fee (<%= CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i %>% of card payments)</span>
+                <span class="text-gray-500">Fees out of your prices</span>
                 <span class="text-gray-900">−<%= number_to_currency(fee_cents / 100.0) %></span>
               </div>
               <div class="flex justify-between text-sm border-t border-gray-100 pt-2">
@@ -657,8 +661,8 @@
               </svg>
             </div>
             <div>
-              <div class="text-sm font-medium text-gray-900">Refund & remove</div>
-              <div class="text-xs text-gray-500">Issue full refund via Stripe and remove</div>
+              <div class="text-sm font-medium text-gray-900">Refund and remove</div>
+              <div class="text-xs text-gray-500">Refund what they paid to their card and remove them from the course.</div>
             </div>
           </button>
         </div>
@@ -671,6 +675,14 @@
           <h4 class="text-sm font-semibold text-amber-800" data-confirm-title></h4>
           <p class="text-sm text-amber-700 mt-1" data-confirm-message></p>
         </div>
+        <%# Fees a student paid on top can be kept on a refund, as with a ticket. %>
+        <div class="hidden mb-4" data-keep-fees>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" name="keep_fees" value="1" form="registrant-refund-form"
+                   class="mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+            <span class="text-sm text-gray-700" data-keep-fees-label></span>
+          </label>
+        </div>
         <div class="flex items-center gap-3">
           <button type="button"
                   class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer"
@@ -681,8 +693,8 @@
           <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "cancelForm" }, class: "hidden flex-1" do %>
             <%= render "shared/button", text: "Remove", variant: "secondary", size: "medium", type: :submit, full_width: true %>
           <% end %>
-          <%= form_with url: "#", method: :post, authenticity_token: form_authenticity_token, data: { registrant_modal_target: "refundForm" }, class: "hidden flex-1" do %>
-            <%= render "shared/button", text: "Refund & Remove", variant: "primary", size: "medium", type: :submit, full_width: true %>
+          <%= form_with url: "#", method: :post, id: "registrant-refund-form", authenticity_token: form_authenticity_token, data: { registrant_modal_target: "refundForm" }, class: "hidden flex-1" do %>
+            <%= render "shared/button", text: "Refund and remove", variant: "primary", size: "medium", type: :submit, full_width: true %>
           <% end %>
         </div>
       </div>

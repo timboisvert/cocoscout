@@ -32,6 +32,12 @@ development:
     class: CompRequestExpiryJob
     schedule: every 15 minutes
 
+  # Runs close themselves at their closing time, and course waitlists move
+  # along: a lapsed offer passes to the next person in line.
+  course_waitlist:
+    class: CourseWaitlistJob
+    schedule: every 10 minutes
+
   course_offering_completion:
     class: CourseOfferingCompletionJob
     schedule: every hour
@@ -86,6 +92,26 @@ development:
   expire_ticket_holds:
     class: ExpireTicketHoldsJob
     schedule: every 5 minutes
+
+  waitlist_offers:
+    class: WaitlistOfferJob
+    schedule: every 5 minutes
+
+  ticket_price_changes:
+    class: TicketPriceChangeJob
+    schedule: every hour
+
+  purge_access_requests:
+    class: PurgeAccessRequestsJob
+    schedule: every day at 4am America/Chicago
+
+  membership_sweep:
+    class: MembershipSweepJob
+    schedule: every day at 8am America/Chicago
+
+  group_hold_release:
+    class: GroupHoldReleaseJob
+    schedule: at 9am every day America/Chicago
 
   ticket_money_release:
     class: TicketMoneyReleaseJob
@@ -191,6 +217,12 @@ production:
   comp_request_expiry:
     class: CompRequestExpiryJob
     schedule: every 15 minutes
+
+  # Runs close themselves at their closing time, and course waitlists move
+  # along: a lapsed offer passes to the next person in line.
+  course_waitlist:
+    class: CourseWaitlistJob
+    schedule: every 10 minutes
 
   course_offering_completion:
     class: CourseOfferingCompletionJob
@@ -299,6 +331,26 @@ production:
   expire_ticket_holds:
     class: ExpireTicketHoldsJob
     schedule: every 5 minutes
+
+  waitlist_offers:
+    class: WaitlistOfferJob
+    schedule: every 5 minutes
+
+  ticket_price_changes:
+    class: TicketPriceChangeJob
+    schedule: every hour
+
+  purge_access_requests:
+    class: PurgeAccessRequestsJob
+    schedule: every day at 4am America/Chicago
+
+  membership_sweep:
+    class: MembershipSweepJob
+    schedule: every day at 8am America/Chicago
+
+  group_hold_release:
+    class: GroupHoldReleaseJob
+    schedule: at 9am every day America/Chicago
 
   # Ticket money for yesterday's shows becomes the theater's to spend.
   ticket_money_release:

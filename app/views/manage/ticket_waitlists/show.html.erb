@@ -1,0 +1,151 @@
+<% content_for :title, "Waitlist · #{@listing.display_title}" %>
+<%#
+  A date's waitlist (redrawn 2026-12-09): the line in the order people
+  joined, with the clock on each offer and what each waiting party is
+  waiting for, so nobody wonders why number 4 was offered seats before
+  number 3. Notices go by email only.
+%>
+<%
+  live = (@offered + @waiting).sort_by { |entry| [ entry.position, entry.id ] }
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700"
+  party = ->(entry) { "party of #{entry.quantity}#{', together' if entry.preference == 'together'}" }
+  on = @listing.production_ticketing&.waitlist?
+  tiles = [
+    [ "Waiting", @waiting.size, (@waiting.any? ? "#{pluralize(@waiting.size, 'party')}, #{pluralize(@waiting.sum(&:quantity), 'seat')}" : "Nobody is waiting") ],
+    [ "Offers out", @offered.size, (@offered.any? ? "#{pluralize(@offered.sum(&:quantity), 'seat')} held for them" : "No seats are held") ],
+    [ "Purchased", @purchased.size, (@purchased.any? ? "#{number_to_currency(@purchased_cents / 100.0)} from returned seats" : "Nothing yet from returned seats") ],
+    [ "Missed", @missed, (@missed.positive? ? "passed to the next in line" : "No offer has run out") ]
+  ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_listing_breadcrumbs(@listing),
+    text: "Waitlist",
+    links: live.any? ? [ { text: "Offer free seats now", path: manage_ticket_listing_waitlist_offer_path(@listing), method: :post, icon: "ticket" } ] : []
+  } %>
+
+  <% unless on %>
+    <%= render "shared/alert_panel", eyebrow: "Waitlist off", headline: "This production's waitlist is off",
+          body: "Sold-out dates don't take names until it is switched on, on Basic info in the production's ticketing settings.",
+          actions: [ { text: "Basic info", path: manage_edit_production_ticketing_path(@listing.production, section: "dates") } ] %>
+  <% end %>
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <% tiles.each do |title, number, words| %>
+      <div class="rounded-lg px-4 py-3 <%= number.positive? ? 'bg-pink-50 border border-pink-100' : 'bg-white border border-gray-200' %>">
+        <div class="text-xs font-medium text-gray-600"><%= title %></div>
+        <div class="text-2xl font-bold tabular-nums text-gray-900 mt-0.5"><%= number %></div>
+        <div class="text-xs text-gray-600 mt-0.5"><%= words %></div>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-waitlist-line>
+        <%= render "shared/section_heading", title: "The line", intro: "In the order people joined. A seat goes to the first party it fits." do %>
+          <% if @open %>
+            <%= render "shared/button", text: "Add someone", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-add" } %>
+          <% end %>
+        <% end %>
+        <% if live.empty? %>
+          <p class="px-5 py-5 text-sm text-gray-600"><%= @open ? "Nobody is waiting yet. This date is sold out and its page is taking names." : (@sold_out ? "Nobody is waiting." : "Nobody is waiting; this date is not sold out.") %></p>
+        <% else %>
+          <ol class="divide-y divide-gray-100">
+            <% live.each_with_index do |entry, i| %>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
+                <span class="w-6 text-sm font-semibold tabular-nums text-gray-500"><%= i + 1 %></span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold text-gray-900"><%= entry.name %> <span class="font-normal text-gray-600">· <%= party.call(entry) %></span></p>
+                  <p class="text-xs text-gray-600"><%= entry.email %><%= " · #{entry.phone}" if entry.phone.present? %> · joined <%= entry.created_at.strftime("%B %-d at %-l:%M %p") %></p>
+                </div>
+                <p class="text-sm <%= entry.offered? ? 'text-amber-800 font-medium' : 'text-gray-700' %>" data-waitlist-state><%= @words[entry.id] %></p>
+                <% if entry.offered? && entry.offer_order %>
+                  <%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: manage_ticket_order_path(entry.offer_order) %>
+                <% end %>
+                <% cid = "remove-waitlist-#{entry.id}" %>
+                <%= render "shared/button", text: "Remove", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+                <%= render "shared/confirm_modal", id: cid, title: "Take #{entry.name} off the line?", message: "#{entry.first_name} is not offered seats#{', and the seats held for them go to the next party' if entry.offered?}. No email is sent about it.",
+                      confirm_text: "Remove", url: manage_ticket_listing_waitlist_entry_path(@listing, entry), method: :delete %>
+              </li>
+            <% end %>
+          </ol>
+        <% end %>
+      </div>
+
+      <% if @done.any? %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+          <%= render "shared/section_heading", title: "No longer in line" %>
+          <ul class="divide-y divide-gray-100">
+            <% @done.each do |entry| %>
+              <li class="flex items-center gap-3 px-5 py-2.5 text-sm">
+                <span class="min-w-0 flex-1 text-gray-900"><%= entry.name %> <span class="text-gray-600">· <%= party.call(entry) %></span></span>
+                <span class="text-xs text-gray-600"><%= entry.status_label %></span>
+                <% if entry.status == "bought" && entry.offer_order %><%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: manage_ticket_order_path(entry.offer_order) %><% end %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="space-y-4">
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2" data-waitlist-how>
+        <h3 class="font-semibold text-gray-900">How this line works</h3>
+        <ul class="text-sm text-gray-700 space-y-1.5">
+          <li><%= on ? "#{@listing.production.name} takes names when a date sells out." : "#{@listing.production.name} does not take names when a date sells out." %></li>
+          <li>An offer is held for <%= TicketWaitlistEntry::OFFER_WINDOW.in_minutes.to_i %> minutes. When it runs out, the seats pass to the next party by themselves.</li>
+          <li>Everyone is notified by email.</li>
+        </ul>
+        <p class="text-xs text-gray-600">Taking names is set once for the production, on Basic info.</p>
+        <%= render "shared/button", text: "Basic info", variant: "secondary", size: "xs", path: manage_edit_production_ticketing_path(@listing.production, section: "dates") %>
+      </div>
+
+      <% if live.any? %>
+        <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2" data-waitlist-email>
+          <% if @other %>
+            <h3 class="font-semibold text-gray-900">Another date has room</h3>
+            <p class="text-sm text-gray-700"><%= @other.first.show.date_and_time.strftime("%A, %B %-d at %-l:%M %p") %><%= @other.last ? " has #{pluralize(@other.last, 'seat')} left" : " still has seats" %>.</p>
+          <% else %>
+            <h3 class="font-semibold text-gray-900">Email the line</h3>
+            <p class="text-sm text-gray-700">A note to everyone waiting: more seats, another date, or the show moved.</p>
+          <% end %>
+          <%= render "shared/button", text: (@other ? "Email the line about it" : "Email the line"), variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-note" } %>
+          <p class="text-xs text-gray-600">You see who gets it and the email before it goes.</p>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<% if live.any? %>
+  <%= render "shared/send_draft_modal", id: "waitlist-note", title: "Email the line", url: manage_ticket_listing_waitlist_note_path(@listing), submit_text: "Send",
+        recipients: live.map { |e| { id: e.id, name: e.name, email: e.email, detail: party.call(e) } },
+        draft: { subject: @draft[:subject], body: @draft[:body] },
+        hint: "{{first_name}} becomes each person's first name." %>
+<% end %>
+
+<% if @open %>
+  <%= render "manage/ticket_seasons/window", id: "waitlist-add", title: "Add someone to the line" do %>
+    <%= form_with url: manage_ticket_listing_waitlist_add_path(@listing), method: :post, data: { turbo: false } do %>
+      <div class="px-6 py-5 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <label class="<%= label %>"><span>Name</span><%= text_field_tag :name, nil, required: true, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>Email address</span><%= email_field_tag :email, nil, required: true, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>Phone <span class="font-normal text-gray-500">(optional)</span></span><%= telephone_field_tag :phone, nil, class: "#{input} mt-1" %></label>
+          <label class="<%= label %>"><span>How many are they?</span><%= number_field_tag :quantity, 2, min: 1, max: TicketWaitlistEntry::MAX_QUANTITY, required: true, class: "#{input} mt-1" %></label>
+        </div>
+        <% if @listing.seated? %>
+          <label class="flex items-center gap-2 text-sm text-gray-800"><%= check_box_tag :preference, "together", false, id: "waitlist-add-together", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %> Only if they can sit together</label>
+        <% end %>
+        <p class="text-xs text-gray-600">They join at the end of the line and are emailed their place, with a link to leave it. An offer goes to their email address.</p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Add to the line", variant: "primary", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

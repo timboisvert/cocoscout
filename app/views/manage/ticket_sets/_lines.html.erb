@@ -1,0 +1,30 @@
+<%# A set's ticket types, a line each: color, name, seats, description, and
+    price ("Price set per production" when the set leaves it empty). A
+    bundle says what it admits. Locals: set. %>
+<% plain = set.plain_types %>
+<ul class="space-y-1.5">
+  <% plain.each_with_index do |type, i| %>
+    <li class="flex items-start gap-2 text-sm">
+      <span class="mt-1.5 w-2 h-2 rounded-full flex-none" style="background: <%= ticket_set_color(i) %>"></span>
+      <span class="min-w-0 flex-1">
+        <span class="font-medium text-gray-900"><%= type.name %></span>
+        <span class="text-gray-500"><%= type.quantity ? pluralize(number_with_delimiter(type.quantity), "seat") : "no limit" %></span>
+        <% if type.description.present? %><span class="block text-xs text-gray-500"><%= type.description %></span><% end %>
+        <% unless type.price_cents %><span class="block text-xs text-gray-500">Price set per production</span><% end %>
+      </span>
+      <% if type.price_cents %><span class="flex-none tabular-nums font-semibold text-gray-900"><%= number_to_currency(type.price_cents / 100.0) %></span><% end %>
+    </li>
+  <% end %>
+  <% set.bundle_types.each do |type| %>
+    <li class="flex items-start gap-2 text-sm">
+      <span class="mt-1.5 w-2 h-2 rounded-full flex-none border-2" style="border-color: <%= ticket_set_color(plain.index(type.bundle_of).to_i) %>"></span>
+      <span class="min-w-0 flex-1">
+        <span class="font-medium text-gray-900"><%= type.name %></span>
+        <span class="inline-block align-middle px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-[11px] font-medium">Bundle</span>
+        <span class="block text-xs text-gray-500"><%= pluralize(type.admits, "#{type.bundle_of.name} ticket") %>, from <%= possessive(type.bundle_of.name) %> seats<%= ". #{type.description}" if type.description.present? %></span>
+        <% unless type.price_cents %><span class="block text-xs text-gray-500">Price set per production</span><% end %>
+      </span>
+      <% if type.price_cents %><span class="flex-none tabular-nums font-semibold text-gray-900"><%= number_to_currency(type.price_cents / 100.0) %></span><% end %>
+    </li>
+  <% end %>
+</ul>

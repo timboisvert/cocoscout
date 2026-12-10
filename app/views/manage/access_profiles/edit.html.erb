@@ -1,0 +1,102 @@
+<%# Accessibility for a location or a room (accessibility plan §1; redrawn
+    2026-12-09): every answer on one side, saved as it is tapped, and the
+    guide a guest reads on the other, changing with the answers. A room's
+    page is the same page, each line the same as its location until
+    "Different here" is switched on. Nothing here says "compliant". %>
+<% content_for :title, "Accessibility · #{@owner.name}" %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1.5"
+  room = @space
+  url = room ? manage_location_space_access_path(@location, room) : manage_location_access_path(@location)
+  crumbs = [ [ "Locations", manage_locations_path ], [ @location.name, manage_location_path(@location) ] ]
+  crumbs << [ room.name, manage_location_space_path(@location, room) ] if room
+  audience = { "getting_in" => "For guests, performers, and crew", "backstage" => "For performers and crew" }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: crumbs, text: "Accessibility" } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+    <div class="lg:col-span-3 space-y-6">
+      <p class="text-sm text-gray-700">Answer Yes, No, or Ask us. Each answer is saved as you choose it<%= room ? ", and #{room.name} uses #{possessive(@location.name)} answer on every line until you switch on Different here" : ", and every room here uses these answers until one is changed for that room" %>.</p>
+
+      <% AccessFeatures::GROUPS.each do |group| %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-access-group="<%= group[:key] %>">
+          <%= render "shared/section_heading", title: group[:label], intro: audience.fetch(group[:key], "For guests") do %>
+            <%= render "manage/access_profiles/count", group: group, profile: @profile %>
+          <% end %>
+          <ul class="divide-y divide-gray-100">
+            <% group[:features].each do |feature| %>
+              <%= render "manage/access_profiles/row", owner: @owner, location: @location, room: room, feature: feature, profile: @profile, open: false %>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <%= form_with url: url, method: :patch, data: { turbo_action: "replace" } do %>
+        <%= hidden_field_tag :facts, "1", id: nil %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+          <% if room %>
+            <%= render "shared/section_heading", title: "Only in this room", intro: "Facts about #{room.name} itself." %>
+            <div class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <%= label_tag "location_space_wheelchair_spaces", "Wheelchair spaces", class: label_class %>
+                <%= number_field_tag "location_space[wheelchair_spaces]", room.wheelchair_spaces, min: 0, class: input_class, id: "location_space_wheelchair_spaces" %>
+              </div>
+              <div>
+                <%= label_tag "location_space_wheelchair_spaces_note", "Where they are", class: label_class %>
+                <%= text_field_tag "location_space[wheelchair_spaces_note]", room.wheelchair_spaces_note, placeholder: "Front left, level with the stage", class: input_class, id: "location_space_wheelchair_spaces_note" %>
+              </div>
+              <div>
+                <%= label_tag "location_space_stage_access", "Getting onto the stage", class: label_class %>
+                <%= select_tag "location_space[stage_access]", options_for_select([ [ "Not answered", "" ] ] + LocationSpace::STAGE_ACCESS.map { |k| [ LocationSpace::STAGE_ACCESS_LABELS[k], k ] }, room.stage_access), class: input_class, id: "location_space_stage_access" %>
+              </div>
+              <div>
+                <%= label_tag "location_space_floor_label", "Floor", class: label_class %>
+                <%= text_field_tag "location_space[floor_label]", room.floor_label, placeholder: "Ground floor", class: input_class, id: "location_space_floor_label" %>
+              </div>
+            </div>
+          <% else %>
+            <%= render "shared/section_heading", title: "Who to ask", intro: "Shown to guests with access questions, on the access guide." %>
+            <div class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <%= label_tag "location_access_email", "Email address", class: label_class %>
+                <%= email_field_tag "location[access_email]", @location.access_email, class: input_class, id: "location_access_email" %>
+              </div>
+              <div>
+                <%= label_tag "location_access_phone", "Phone", class: label_class %>
+                <%= telephone_field_tag "location[access_phone]", @location.access_phone, class: input_class, id: "location_access_phone" %>
+              </div>
+            </div>
+          <% end %>
+          <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+            <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="lg:col-span-2">
+      <div class="lg:sticky lg:top-4 bg-gray-50 border border-gray-200 rounded-lg overflow-hidden" data-controller="tabs" data-tabs-url-value="false" data-access-guide>
+        <div class="px-5 pt-4">
+          <h2 class="text-lg font-semibold text-gray-900">What people read</h2>
+          <p class="text-sm text-gray-600 mt-0.5">Guests open this from a show's page, behind one quiet "Accessibility" button, and from the PDF ticket. Performers and crew see theirs on their date.</p>
+        </div>
+        <div class="flex border-b border-gray-200 px-5 mt-2" role="tablist">
+          <% [ "Guests", "Performers and crew" ].each_with_index do |words, i| %>
+            <button type="button" role="tab" data-tabs-target="tab" data-action="click->tabs#select" data-index="<%= i %>"
+                    class="px-4 py-3 text-sm font-medium border-b-2 -mb-px <%= i.zero? ? 'border-pink-500 text-pink-600' : 'border-transparent text-gray-500 hover:text-gray-700' %>"><%= words %></button>
+          <% end %>
+        </div>
+        <div data-tabs-target="panel" class="px-5 py-5">
+          <div id="access-guide-guests"><%= render "manage/access_profiles/guide_guests", profile: @profile, owner: @owner %></div>
+        </div>
+        <div data-tabs-target="panel" class="hidden px-5 py-5">
+          <div id="access-guide-backstage"><%= render "manage/access_profiles/guide_backstage", owner: @owner %></div>
+        </div>
+        <p class="px-5 pb-4 text-xs text-gray-600">The guide describes the place; it does not certify it. A question nobody has answered is left out, and so is a No.</p>
+      </div>
+    </div>
+  </div>
+</div>

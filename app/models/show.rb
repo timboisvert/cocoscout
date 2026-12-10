@@ -18,10 +18,20 @@ class Show < ApplicationRecord
   # For course sessions (event_type "class"): the run (CourseOffering) this
   # session belongs to. Nil for non-course shows. Scopes CourseOffering#sessions.
   belongs_to :course_offering, optional: true
+  # A course date's own instructors, in place of its run's (CourseInstructors).
+  has_many :show_instructors, dependent: :destroy
 
   # A show may be referenced as the primary_show in an EventLinkage
   has_one :primary_event_linkage, class_name: "EventLinkage", foreign_key: :primary_show_id, dependent: :nullify
 
+  include ContentNotes::Owner
+  has_many :access_services, class_name: "ShowAccessService", dependent: :destroy
+  accepts_nested_attributes_for :access_services, allow_destroy: true
+
+  # Accessibility (accessibility plan §2): this date's labels, and the
+  # production's content notes plus its own.
+  def access_labels = access_services.map(&:label)
+  def effective_content_note_words = ((production&.content_note_words || []) + content_note_words).uniq
   has_many :email_drafts, dependent: :nullify
   has_many :contract_payments, dependent: :nullify
   # Messages scoped to this show survive it — they're conversation history.
@@ -294,6 +304,11 @@ class Show < ApplicationRecord
   # A room only makes sense within its own location — drop it if the location
   # changed (or was cleared, e.g. when the show went online)
   before_validation :clear_mismatched_location_space
+  # A new show with a location but no room lands in the location's room when
+  # it has one. Where it has several, no room is "Entire venue": the date
+  # takes every room, and stays that way (Tim, 2026-12-10: "definitely keep
+  # it meaning the entire venue").
+  before_validation :default_room, on: :create
 
   # Scope to find all shows in a recurrence group
   scope :in_recurrence_group, ->(group_id) { where(recurrence_group_id: group_id) }
@@ -930,6 +945,13 @@ class Show < ApplicationRecord
     self.attendance_enabled = attendance_enabled_default?
   end
 
+  def default_room
+    return if location.nil? || location_space_id.present? || is_online
+    return if location.several_rooms?
+
+    self.location_space = location.default_room
+  end
+
   # The column's own default is true, so "nobody said" can't be read from the
   # value: casting_enabled_came_from_user? is true only when a caller
   # assigned it.
@@ -1407,6 +1429,32 @@ class Show < ApplicationRecord
 
   # Where it happens: its own location, or the venue of the date it follows.
   def venue_location = location || (linked_show&.location if follows_contract?)
+
+  # Whose accessibility answers a cast member reads for this date: its room
+  # (a room inherits the location's answers), or the location itself. A date
+  # that follows a contract date reads the other organization's venue.
+  def venue_access_owner
+    room = location ? location_space : (linked_show&.location_space if follows_contract?)
+    room || venue_location
+  end
+
+  # The room worth naming: nil at a location with one room (Tim, 2026-11-18;
+  # Location#several_rooms?). Every show with a location sits in a room now,
+  # and "Main room" alone says nothing, so those shows read as their location
+  # the way they did before rooms were on everything.
+  def named_room
+    room = location_space
+    return nil unless room
+
+    place = location_id == room.location_id ? location : room.location
+    room if place&.several_rooms?
+  end
+
+  def room_name = named_room&.name
+
+  # Where it is, in a word: the room at a location with several, else the
+  # location.
+  def place_name = room_name || location&.name
 
   # The organization whose date this follows, for "Booked at …".
   def followed_organization = (linked_show&.production&.organization if follows_contract?)

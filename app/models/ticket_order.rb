@@ -21,9 +21,11 @@ class TicketOrder < ApplicationRecord
   # (Tap to Pay, TapToPay): an in-person charge, at Stripe's in-person rate.
   # pass / door_pass: a credit from a punch card or season pass, used online
   # or at the door (TicketPassCredits): nothing charged then.
+  # group: a block paid on a group invoice (TicketGroupBooking); the money is
+  # the invoice's, so the order's money_path is external.
   # elsewhere: sold and paid for outside CocoScout (another register or box
   # office) and recorded through the API, with money_path "external".
-  CHANNELS = %w[online embed door_cash door_card door_tap comp pass door_pass elsewhere].freeze
+  CHANNELS = %w[online embed api door_cash door_card door_tap comp pass door_pass group elsewhere].freeze
   # Paid standing at the door, by card: they're checked in the moment it's paid.
   DOOR_CARD_CHANNELS = %w[door_card door_tap].freeze
   MONEY_PATHS = %w[cocoscout external cash none].freeze
@@ -37,6 +39,7 @@ class TicketOrder < ApplicationRecord
   # The checkout this order was paid in, with any other shows bought with it.
   belongs_to :ticket_purchase, optional: true, inverse_of: :ticket_orders
   belongs_to :ticket_discount_code, optional: true
+  belongs_to :ticket_membership, optional: true
   # A gift certificate that paid gift_certificate_cents of this order (its
   # checkout's, shared onto each show's order); the card paid the rest.
   belongs_to :ticket_gift_certificate, optional: true
@@ -50,9 +53,12 @@ class TicketOrder < ApplicationRecord
   # The order these tickets were moved from (TicketOrderExchange).
   belongs_to :exchanged_from, class_name: "TicketOrder", optional: true
 
+  has_one :access_request, class_name: "TicketOrderAccessRequest", dependent: :destroy
   has_many :tickets, dependent: :destroy
   has_many :ticket_order_items, dependent: :destroy
   has_many :ticket_refunds, dependent: :delete_all
+  # A donation given with this order (TicketDonation): its own line, its own money.
+  has_many :ticket_donations, dependent: :nullify
   has_many :exchanges_out, class_name: "TicketExchange", foreign_key: :from_order_id, inverse_of: :from_order, dependent: :restrict_with_exception
   has_one :exchange_in, class_name: "TicketExchange", foreign_key: :to_order_id, inverse_of: :to_order, dependent: :restrict_with_exception
 

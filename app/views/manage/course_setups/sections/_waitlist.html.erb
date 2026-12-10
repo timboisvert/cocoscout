@@ -1,0 +1,21 @@
+<%# The course's own waitlist, or Courses settings'. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<% waitlist = CourseWaitlist.settings(course) %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-waitlist" data-controller="fieldset-toggle">
+  <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :card, "waitlist", id: nil %>
+    <%= render "manage/ticketing/own_switch", title: "Waitlist", what: "waitlist", follows: "Courses settings",
+          settings_path: manage_course_settings_section_path(section: "waitlists"), only: course.name,
+          name: "own_waitlist", id: "course_own_waitlist", checked: waitlist.own,
+          intro: "When a run is full, people can leave a name and an email address to be offered a seat that comes back." %>
+    <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 space-y-4 disabled:opacity-50">
+      <div class="flex items-center gap-3">
+        <%= render "shared/toggle_switch", name: "waitlist", checked: waitlist.on, hidden_false: true, id: "course_waitlist_on", aria_label: "A full run takes a waitlist" %>
+        <label for="course_waitlist_on" class="text-sm font-medium text-gray-900 cursor-pointer">A full run takes a waitlist</label>
+      </div>
+      <%= render "manage/course_settings/waitlist_fields", prefix: "waitlist", dom: "course_setup_waitlist", offers: waitlist.offers, hold_hours: waitlist.hold_hours %>
+    </fieldset>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

@@ -11,12 +11,13 @@
 # first). Free orders skip Stripe.
 class TicketCheckoutsController < ApplicationController
   include TicketingEmbeddable
+  include VerifiedBuyer
 
   allow_unauthenticated_access
   # Buying never rides on a signed-in session: the order's secret token is the
   # key. And inside a theater's own website (the embed) browsers don't send
   # our session cookie, so a forgery token could never verify there.
-  skip_forgery_protection only: %i[create pay items apply_gift_certificate remove_gift_certificate]
+  skip_forgery_protection only: %i[create pay items donation apply_gift_certificate remove_gift_certificate]
 
   # Nobody loads checkout, types their details and pays this fast; a script
   # posting straight through does.
@@ -39,9 +40,16 @@ class TicketCheckoutsController < ApplicationController
     listing = profile && profile.organization.ticket_listings.find_by(slug: params[:event])
     raise ActiveRecord::RecordNotFound unless listing && (profile.enabled? || preview_viewer?(profile.organization))
 
-    order = TicketCheckout.start!(listing: listing, quantities: requested_quantities, code: params[:code],
+    seat_ids = Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq
+    # Seats picked on the map, plus any standing room typed beside it.
+    quantities = seat_ids.any? ? requested_quantities.merge(quantities_for_seats(listing, seat_ids)) { |_k, typed, picked| (typed.to_i + picked).to_s } : requested_quantities
+    # "Need a wheelchair space?": so many spaces and companions, all of one ticket type.
+    quantities = { params[:access_tier].to_s => access_places_param.values.sum.to_s } if access_places_param
+    order = TicketCheckout.start!(listing: listing, quantities: quantities, code: params[:code],
                                   client_ip: request.remote_ip, referrer: request.referer, replacing: params[:hold],
-                                  via: cookies[ShortLinksController::COOKIE], campaign: cookies[TicketsController::CAMPAIGN_COOKIE])
+                                  via: cookies[ShortLinksController::COOKIE], campaign: cookies[TicketsController::CAMPAIGN_COOKIE],
+                                  seats: seat_ids.presence, accessible: params[:accessible] == "1", access_places: access_places_param,
+                                  membership: current_membership(listing.organization))
     redirect_to tickets_checkout_path(token: order.token, **embed_params)
   rescue TicketCheckout::Error => e
     redirect_to tickets_event_path(org: params[:org], event: params[:event], code: params[:code].presence, **embed_params), alert: e.message
@@ -51,8 +59,6 @@ class TicketCheckoutsController < ApplicationController
     return redirect_to(tickets_order_path(token: @order.token, **embed_params)) if @order.paid?
 
     @expired = @order.hold_expired? || @order.status != "pending"
-    @deals = @expired ? [] : TicketCheckout.deals_for(@order)
-    TicketOffer.where(id: @deals.map { |offer, _, _| offer.id }).update_all("shown_count = shown_count + 1") if @deals.any?
   end
 
   # Is this hold still the buyer's? The show's page asks when they come back
@@ -75,10 +81,31 @@ class TicketCheckoutsController < ApplicationController
     return render(json: { error: "This order can't be changed anymore." }, status: :unprocessable_content) unless @order.pending? && !@order.hold_expired?
 
     TicketCheckout.set_items!(@order, requested_products)
-    TicketCheckout.set_deals!(@order, requested_deals) if params.key?(:deals)
     @order.reload
     render json: checkout_state.merge(items: @order.ticket_order_items.to_h { |item| [ item.ticket_product_id.to_s, item.quantity ] })
   rescue TicketCheckout::Error => e
+    render json: { error: e.message }, status: :unprocessable_content
+  end
+
+  # The Donation box on the checkout page (Ticketing::Donations): an amount,
+  # the answer to "cover the fees?", "No donation today", or starting over.
+  # The page gets the box again with the new summary and total.
+  def donation
+    return render(json: { error: "This order can't be changed anymore." }, status: :unprocessable_content) unless @order.pending? && !@order.hold_expired?
+
+    if params[:decline].present?
+      Ticketing::Donations.decline!(@order)
+    elsif params[:clear].present?
+      Ticketing::Donations.set!(@order, amount_cents: 0)
+    else
+      covered = params.key?(:covered) ? ActiveModel::Type::Boolean.new.cast(params[:covered]) : nil
+      Ticketing::Donations.set!(@order, amount_cents: (params[:amount].to_s.delete("$, ").to_f * 100).round, covered: covered)
+    end
+    @order.reload
+    box = DonationCheckout.new(@order)
+    render json: checkout_state.merge(donation_html: render_to_string(partial: "ticket_checkouts/donation", formats: [ :html ], locals: { box: box }),
+                                      donation_waiting: box.waiting_words.to_s)
+  rescue Ticketing::Donations::Error => e
     render json: { error: e.message }, status: :unprocessable_content
   end
 
@@ -130,7 +157,15 @@ class TicketCheckoutsController < ApplicationController
       chosen = FollowCheckout.chosen_ids(params, boxes)
       @order.assign_attributes(follow_list_ids: chosen, marketing_opt_in: chosen.any?)
     end
+    # A donation is requested here and the choice isn't made yet (DonationCheckout).
+    if (waiting = DonationCheckout.new(@order).waiting_words)
+      return render(json: { error: waiting.sub(" above.", " first.") }, status: :unprocessable_content)
+    end
     @order.save!
+    # Their access needs for the visit (accessibility plan §4), on every show's order.
+    if params.key?(:access_request_keys) || params.key?(:access_note)
+      TicketOrderAccessRequest.record!(@purchase ? @purchase.ticket_orders.to_a : [ @order ], keys: params[:access_request_keys], note: params[:access_note])
+    end
     # Every show's order in the checkout belongs to the same buyer.
     if @purchase
       @purchase.ticket_orders.where.not(id: @order.id).update_all(buyer_name: @order.buyer_name, buyer_email: @order.buyer_email,
@@ -174,6 +209,28 @@ class TicketCheckoutsController < ApplicationController
   private
 
   # { tier_id => count } from the ticket page's pickers — plain strings only.
+  # Seats picked on the map: one ticket of the type that sells each seat.
+  def quantities_for_seats(listing, seat_ids)
+    tiers = listing.ticket_tiers.active.reject(&:bundle?).select(&:selling?)
+    seats = Seat.where(id: seat_ids).index_by(&:id)
+    counts = Hash.new(0)
+    seat_ids.each do |id|
+      tier = Ticketing::ZoneMap.owner(tiers, seats[id.to_i])
+      raise TicketCheckout::Error, "One of those seats isn't for sale." unless tier
+      counts[tier.id.to_s] += 1
+    end
+    counts.transform_values(&:to_s)
+  end
+
+  # { "wheelchair" => 1, "companion" => 1 } from the access places window, or nil.
+  def access_places_param
+    raw = params[:access]
+    return nil unless raw.respond_to?(:each_pair)
+
+    wanted = Ticketing::Inventory::ACCESS_PLACES.to_h { |kind| [ kind, raw[kind].to_i ] }.select { |_, n| n.positive? }
+    wanted.presence
+  end
+
   def requested_quantities
     raw = params[:quantities]
     return {} unless raw.respond_to?(:each_pair)
@@ -184,14 +241,6 @@ class TicketCheckoutsController < ApplicationController
   # { product_id => count } from the checkout page's steppers.
   def requested_products
     raw = params[:products]
-    return {} unless raw.respond_to?(:each_pair)
-
-    raw.each_pair.to_h { |id, count| [ id.to_s, count.to_s ] }
-  end
-
-  # { offer_id => count } from the checkout page's deal steppers.
-  def requested_deals
-    raw = params[:deals]
     return {} unless raw.respond_to?(:each_pair)
 
     raw.each_pair.to_h { |id, count| [ id.to_s, count.to_s ] }

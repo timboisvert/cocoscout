@@ -99,6 +99,7 @@
                 <div data-controller="no-attachments">
                   <%= form.rich_text_area :description, class: "w-full min-h-[150px]", placeholder: "Describe your production..." %>
                 </div>
+                <%= render "manage/productions/content_notes_fields", form: form, production: @production %>
               </div>
             <% end %>
           </div>

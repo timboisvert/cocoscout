@@ -14,8 +14,8 @@ CODE
        [ "403", "pro_required, read_only_key", "The organization isn't on Pro, or the key can only read." ],
        [ "404", "not_found, no_such_endpoint", "Nothing with that ID belongs to your organization, or no such path." ],
        [ "409", "in_progress", "The same Idempotency-Key is still being handled." ],
-       [ "422", "cannot_sell, cannot_comp, cannot_refund, cannot_move, invalid", "CocoScout couldn't do it, and says why." ],
-       [ "429", "slow_down", "Over the rate limit. Retry-After says when to try again." ] ].each do |status, types, words| %>
+       [ "422", "cannot_sell, cannot_comp, cannot_refund, cannot_move, cannot_change, box_office_closed, change_in_cocoscout, invalid", "CocoScout couldn't do it, and says why." ],
+       [ "429", "slow_down, too_many_held", "Over the rate limit, or holding 50 tickets in open checkouts. Retry-After says when to try again." ] ].each do |status, types, words| %>
     <div class="py-3 grid sm:grid-cols-[60px_260px_1fr] gap-1 sm:gap-4"><div class="font-mono font-semibold text-slate-900"><%= status %></div><div class="font-mono text-slate-700 text-xs pt-0.5"><%= types %></div><div class="text-slate-600"><%= words %></div></div>
   <% end %>
 </div>

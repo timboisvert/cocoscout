@@ -1,0 +1,31 @@
+<%# Joining a sold-out date's waitlist, under the picker's sold-out note
+    (redrawn 2026-12-09): a name, an email address, how many, and, on a date
+    sold by seat, whether the party only wants seats together. Another date
+    with room is offered beside it. Locals: listing, profile. %>
+<% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
+<% other, = Ticketing::Waitlist.date_with_room(listing) %>
+<div class="border-t border-gray-100 px-5 py-4" data-waitlist>
+  <h3 class="font-semibold text-gray-900">Join the waitlist</h3>
+  <p class="text-sm text-gray-600 mt-1">Leave your name. If seats come back, we will email you and hold them for <%= TicketWaitlistEntry::OFFER_WINDOW.in_minutes.to_i %> minutes.</p>
+  <%= form_with url: tickets_join_waitlist_path(org: profile.slug, event: listing.slug), method: :post, data: { turbo: false }, class: "mt-3 space-y-3" do %>
+    <%= hidden_field_tag :embed, "1" if embed? %>
+    <%= render "tickets/bot_trap", id: "waitlist_website" %>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <%= text_field_tag :name, nil, required: true, placeholder: "Your name", "aria-label": "Your name", class: input_class %>
+      <%= email_field_tag :email, nil, required: true, placeholder: "Email address", "aria-label": "Email address", class: input_class %>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <label class="flex items-center gap-2 text-sm text-gray-800">How many are you?
+        <%= select_tag :quantity, options_for_select((1..[ listing.effective_max_per_order, TicketWaitlistEntry::MAX_QUANTITY ].min).to_a, 2), "aria-label": "How many are you?", class: "#{input_class} !w-20" %></label>
+      <% if listing.seated? %>
+        <label class="flex items-center gap-2 text-sm text-gray-800"><%= check_box_tag :preference, "together", false, id: "waitlist-together", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %> Only if we can sit together</label>
+      <% end %>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <%= render "shared/button", text: "Join the waitlist", variant: "primary", size: "medium", type: :submit %>
+      <% if other %>
+        <%= render "shared/button", text: "Or see #{other.show.date_and_time.strftime('%A, %B %-d')}", variant: "secondary", size: "medium", path: tickets_event_path(org: profile.slug, event: other.slug, **embed_params) %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

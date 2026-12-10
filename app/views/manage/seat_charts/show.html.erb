@@ -1,0 +1,224 @@
+<% content_for :title, "#{@chart.name} · Seat chart" %>
+<%#
+  The seat chart's workspace (Tim, 2026-12-08: "a room you arrange, not a
+  form you fill in"). It takes the whole content area: what can be added on
+  the left, the room in the middle, whatever is picked on the right.
+  seat_chart_editor_controller.js runs it; every change saves by itself.
+%>
+<%
+  input = "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 disabled:bg-gray-50 disabled:text-gray-500"
+  label = "block text-xs font-medium text-gray-700 mb-1"
+  heading = "text-xs font-semibold uppercase tracking-wide text-gray-500"
+  add = "w-full text-left px-3 py-2 rounded-lg border border-gray-200 bg-white hover:border-pink-300 hover:bg-pink-50 text-sm text-gray-800 transition-colors cursor-pointer"
+  choice = "px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-sm text-gray-700 hover:bg-gray-50 cursor-pointer aria-pressed:border-pink-400 aria-pressed:bg-pink-50 aria-pressed:text-pink-700"
+  field = ->(name, **more) { { seat_chart_editor_target: "field", field: name, action: "change->seat-chart-editor#changeField" }.merge(more) }
+  only = ->(kinds) { { seat_chart_editor_target: "only", kinds: kinds } }
+  status_color = { "active" => "green", "archived" => "gray" }.fetch(@chart.status, "yellow")
+%>
+<div class="w-full mb-10" data-controller="seat-chart-editor" data-seat-chart-editor-url-value="<%= manage_seat_chart_path(@chart) %>" data-seat-chart-editor-payload-value="<%= @payload.to_json %>">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Settings", manage_ticketing_settings_path ], [ "Rooms and seating", manage_ticketing_settings_path(section: "rooms") ] ], text: "Seat chart", links: [] } %>
+
+  <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="w-full sm:w-64">
+      <%= text_field_tag "chart_name", @chart.name, id: "chart-name", class: input + " font-semibold", maxlength: 80, "aria-label": "The chart's name",
+            data: { seat_chart_editor_target: "name", action: "change->seat-chart-editor#rename" } %>
+    </div>
+    <%= render "shared/badge", text: @chart.status.capitalize, color: status_color %>
+    <p class="text-sm text-gray-600 min-w-0">
+      <span class="text-gray-500"><%= @chart.location_space.place_name %> ·</span>
+      <span data-seat-chart-editor-target="summary"><%= @chart.summary %></span>
+    </p>
+    <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+      <span class="text-sm text-gray-500" role="status" data-seat-chart-editor-target="saved">Saved</span>
+      <%= render "shared/button", text: "See it as a buyer", variant: "secondary", size: "small", type: :button,
+            data: { seat_chart_editor_target: "previewButton", action: "seat-chart-editor#togglePreview" } %>
+      <% if @chart.active? %>
+        <%= form_with url: manage_status_seat_chart_path(@chart, status: "archived"), method: :post, data: { turbo: false } do %>
+          <%= render "shared/button", text: "Archive", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+      <% else %>
+        <%= form_with url: manage_status_seat_chart_path(@chart, status: "active"), method: :post, data: { turbo: false } do %>
+          <%= render "shared/button", text: "Make it active", variant: "primary", size: "small", type: :submit %>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)_18rem] gap-4 items-start">
+    <%# What can be added, and the order Best available offers the sections in. %>
+    <div class="space-y-5 transition-opacity" data-seat-chart-editor-target="side">
+      <div class="space-y-2">
+        <h2 class="<%= heading %>">Add</h2>
+        <% [ [ "rows", "Rows of seats" ], [ "tables", "Tables" ], [ "standing", "A standing area" ] ].each do |kind, words| %>
+          <button type="button" class="<%= add %>" data-action="seat-chart-editor#add" data-seat-chart-editor-kind-param="<%= kind %>"><%= words %></button>
+        <% end %>
+      </div>
+      <div class="space-y-2">
+        <h2 class="<%= heading %>">Labels</h2>
+        <div class="flex flex-wrap gap-2">
+          <% SeatChartLabel::KIND_LABELS.each do |kind, words| %>
+            <button type="button" class="<%= choice %>" data-action="seat-chart-editor#addLabel" data-seat-chart-editor-kind-param="<%= kind %>"><%= words %></button>
+          <% end %>
+        </div>
+        <p class="text-xs text-gray-500">A label sells nothing. It helps a buyer find the way.</p>
+      </div>
+      <div class="space-y-2">
+        <h2 class="<%= heading %>">In this room</h2>
+        <ul class="space-y-1.5" data-seat-chart-editor-target="list"></ul>
+        <div data-seat-chart-editor-target="listEmpty"><p class="text-sm text-gray-500">Nothing yet. Add rows of seats, tables, or a standing area.</p></div>
+        <p class="text-xs text-gray-500">Best seats are offered in this order, top first.</p>
+      </div>
+      <% unless @chart.in_use? %>
+        <div>
+          <%= render "shared/button", text: "Delete this chart", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "delete-chart" } %>
+        </div>
+      <% end %>
+    </div>
+
+    <%# The room. %>
+    <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-4 py-2 border-b border-gray-100">
+        <p class="text-xs text-gray-500">Drag a section or a label to where it sits in the room. The arrow keys move the one that is picked.</p>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer" aria-label="Make the room smaller" data-seat-chart-editor-target="zoomOut" data-action="seat-chart-editor#zoomOut">−</button>
+          <span class="w-12 text-center text-xs tabular-nums text-gray-600" data-seat-chart-editor-target="zoomWords">100%</span>
+          <button type="button" class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer" aria-label="Make the room bigger" data-seat-chart-editor-target="zoomIn" data-action="seat-chart-editor#zoomIn">+</button>
+        </div>
+      </div>
+      <div data-seat-chart-editor-target="previewNote" hidden><p class="px-4 py-2 text-sm text-gray-700 bg-pink-50 border-b border-pink-100">This is the room as a buyer sees it. Prices and what is sold come from each date.</p></div>
+      <div class="overflow-auto bg-gray-50" style="min-height: 420px; max-height: 75vh">
+        <svg data-seat-chart-editor-target="svg" data-action="keydown->seat-chart-editor#nudge" tabindex="0" class="h-auto block focus:outline-none" style="width: 100%" role="img" aria-label="The room, with its sections and labels"></svg>
+      </div>
+      <div class="px-4 py-2.5 border-t border-gray-100 space-y-1 text-xs text-gray-600" data-seat-chart-editor-target="checks" hidden></div>
+    </div>
+
+    <%# Whatever is picked. %>
+    <div class="space-y-4 transition-opacity" data-seat-chart-editor-target="side">
+      <div class="bg-white border border-gray-200 rounded-lg">
+        <div data-seat-chart-editor-target="nothing">
+          <p class="px-4 py-4 text-sm text-gray-600">Pick a section in the room to change its name and its numbers, or add one from the left.</p>
+        </div>
+
+        <div data-seat-chart-editor-target="sectionPanel" hidden>
+          <div class="px-4 py-4 space-y-3">
+            <p class="<%= heading %>" data-seat-chart-editor-target="sectionKind"></p>
+            <div>
+              <label class="<%= label %>" for="section-name">Name</label>
+              <%= text_field_tag "section_name", nil, id: "section-name", class: input, maxlength: 60, data: field.("name") %>
+            </div>
+
+            <div data-seat-chart-editor-target="only" data-kinds="rows tables">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="<%= label %>" for="section-rows"><span data-seat-chart-editor-target="only" data-kinds="rows">Rows</span><span data-seat-chart-editor-target="only" data-kinds="tables">Tables</span></label>
+                  <%= number_field_tag "section_rows", nil, id: "section-rows", min: 1, max: 60, class: input, data: field.("rows") %>
+                </div>
+                <div>
+                  <label class="<%= label %>" for="section-per-row"><span data-seat-chart-editor-target="only" data-kinds="rows">Seats in each row</span><span data-seat-chart-editor-target="only" data-kinds="tables">Seats at each</span></label>
+                  <%= number_field_tag "section_per_row", nil, id: "section-per-row", min: 1, max: 60, class: input, data: field.("per_row") %>
+                </div>
+                <div data-seat-chart-editor-target="only" data-kinds="tables">
+                  <label class="<%= label %>" for="section-tables-per-row">In each row</label>
+                  <%= number_field_tag "section_tables_per_row", nil, id: "section-tables-per-row", min: 1, max: 12, class: input, data: field.("tables_per_row") %>
+                </div>
+                <div>
+                  <label class="<%= label %>" for="section-first-row"><span data-seat-chart-editor-target="only" data-kinds="rows">First row</span><span data-seat-chart-editor-target="only" data-kinds="tables">Numbered from</span></label>
+                  <%= text_field_tag "section_first_row", nil, id: "section-first-row", maxlength: 4, class: input, data: field.("first_row", numbering: "1") %>
+                </div>
+                <div>
+                  <label class="<%= label %>" for="section-first-number">First seat number</label>
+                  <%= number_field_tag "section_first_number", nil, id: "section-first-number", min: 1, max: 9999, class: input, data: field.("first_number", numbering: "1") %>
+                </div>
+              </div>
+            </div>
+
+            <div data-seat-chart-editor-target="locked" hidden>
+              <p class="text-xs text-gray-500">Tickets have been issued for seats here, so the rows and seats keep their numbers.</p>
+            </div>
+
+            <div data-seat-chart-editor-target="only" data-kinds="tables">
+              <p class="<%= label %>">Shape</p>
+              <div class="flex gap-2">
+                <% SeatSection::TABLE_SHAPE_LABELS.each do |shape, words| %>
+                  <button type="button" class="<%= choice %>" aria-pressed="false" data-seat-chart-editor-target="shape" data-shape="<%= shape %>" data-action="seat-chart-editor#setShape"><%= words %></button>
+                <% end %>
+              </div>
+            </div>
+
+            <%# How these tables sell (Ticketing::Tables): chosen here once, for every production in the room. %>
+            <div data-seat-chart-editor-target="only" data-kinds="tables">
+              <label class="<%= label %>" for="section-table-sale">How these tables sell</label>
+              <%= select_tag "section_table_sale", options_for_select(SeatSection::TABLE_SALES.map { |way| [ SeatSection::TABLE_SALE_LABELS.fetch(way), way ] }), id: "section-table-sale", class: input, data: field.("table_sale") %>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="party">A party takes the table and pays for the people who come. The empty seats at its table close for that date.</p>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="table">One price for the table, whatever the party's size up to its seats. The ticket type's price is the price per table, and each person still gets a ticket.</p>
+              <p class="text-xs text-gray-500 mt-1" data-seat-chart-editor-target="sale" data-sales="seats">Any seat at any table. Right for shared tables and long benches.</p>
+              <div class="mt-3" data-seat-chart-editor-target="sale" data-sales="party">
+                <label class="<%= label %>" for="section-party-minimum">Fewest people at a table</label>
+                <%= number_field_tag "section_party_minimum", nil, id: "section-party-minimum", min: 1, max: 60, class: input, data: field.("party_minimum") %>
+                <label class="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                  <%= check_box_tag "section_reopen_empty_seats", "1", false, id: "section-reopen-empty-seats", class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: field.("reopen_empty_seats") %>
+                  <span>Open the empty seats at a party's table again when every other table is taken.</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-seat-chart-editor-target="only" data-kinds="rows">
+              <label class="<%= label %>" for="section-best-order">Best seats are</label>
+              <%= select_tag "section_best_order", options_for_select([ [ "The middle of each row, front first", "center" ], [ "The front, left to right", "front" ] ]), id: "section-best-order", class: input, data: field.("best_order") %>
+            </div>
+
+            <div data-seat-chart-editor-target="only" data-kinds="standing">
+              <label class="<%= label %>" for="section-standing">Room for</label>
+              <%= number_field_tag "section_standing", nil, id: "section-standing", min: 0, class: input, data: field.("standing_capacity") %>
+              <p class="text-xs text-gray-500 mt-1">How many people can stand here. It sells by count, with no seats.</p>
+            </div>
+          </div>
+          <div class="px-4 py-3 border-t border-gray-100">
+            <%= render "shared/button", text: "Remove this section", variant: "secondary", size: "small", type: :button, data: { action: "seat-chart-editor#removeSection" } %>
+          </div>
+        </div>
+
+        <div data-seat-chart-editor-target="labelPanel" hidden>
+          <div class="px-4 py-4 space-y-3">
+            <p class="<%= heading %>">A label</p>
+            <div>
+              <label class="<%= label %>" for="label-text">It reads</label>
+              <%= text_field_tag "label_text", nil, id: "label-text", class: input, maxlength: 30, data: { seat_chart_editor_target: "labelText", action: "change->seat-chart-editor#changeLabel" } %>
+            </div>
+          </div>
+          <div class="px-4 py-3 border-t border-gray-100">
+            <%= render "shared/button", text: "Remove this label", variant: "secondary", size: "small", type: :button, data: { action: "seat-chart-editor#removeLabel" } %>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg px-4 py-4 space-y-3">
+        <p class="<%= heading %>">A picked seat or table</p>
+        <p class="text-sm text-gray-600" data-seat-chart-editor-target="seatWords">Pick a seat, a table, or a row's letter in the room to mark it.</p>
+        <div class="space-y-3 opacity-50 pointer-events-none transition-opacity" data-seat-chart-editor-target="seatBox">
+          <div>
+            <p class="<%= label %>">It is</p>
+            <div class="flex flex-wrap gap-2">
+              <% Seat::KIND_LABELS.each do |kind, words| %>
+                <button type="button" class="<%= choice %>" aria-pressed="false" data-seat-chart-editor-target="kind" data-kind="<%= kind %>" data-action="seat-chart-editor#setKind"><%= words %></button>
+              <% end %>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+            <%= check_box_tag "seat_killed", "1", false, id: "seat-killed", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { seat_chart_editor_target: "killed", action: "change->seat-chart-editor#setKilled" } %>
+            Not for sale
+          </label>
+          <div>
+            <label class="<%= label %>" for="seat-note">A note buyers see</label>
+            <%= text_field_tag "seat_note", nil, id: "seat-note", class: input, maxlength: 120, placeholder: "Behind a pillar, low rail", data: { seat_chart_editor_target: "note", action: "change->seat-chart-editor#setNote" } %>
+          </div>
+          <%= render "shared/button", text: "Clear what is picked", variant: "secondary", size: "small", type: :button, data: { action: "seat-chart-editor#clearPicks" } %>
+        </div>
+        <p class="text-xs text-gray-500">W is a wheelchair space, C a companion seat, and R a restricted view. A seat that is not for sale stays in the picture, greyed, and is never sold.</p>
+      </div>
+    </div>
+  </div>
+
+  <% unless @chart.in_use? %><%= render "shared/confirm_modal", id: "delete-chart", title: "Delete #{@chart.name}?", message: "The chart and every seat on it go. Nothing sells from it yet, so nothing else changes.", confirm_text: "Delete", url: manage_seat_chart_path(@chart), method: :delete %><% end %>
+</div>

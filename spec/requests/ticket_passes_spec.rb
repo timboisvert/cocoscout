@@ -39,8 +39,8 @@ RSpec.describe "Ticket passes", type: :request do
 
       get manage_ticket_pass_path(pass)
       expect(response.body).to include("Twilight Double Feature", "$15.00", "/tickets/starsandgarters/passes/twilight-double-feature")
-      get manage_ticket_passes_path
-      expect(response.body).to include("Twilight Double Feature", "On sale")
+      get manage_ticket_programs_path
+      expect(response.body).to include("Multi-show passes", "Twilight Double Feature", "On sale", "2 shows together")
       get manage_edit_ticket_pass_path(pass)
       expect(response).to have_http_status(:ok)
     end

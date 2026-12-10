@@ -1,0 +1,206 @@
+<%# A course's own page: every run open for registration, a full run's
+    waitlist, and the list for the next run. It stays up between runs. %>
+<%
+  course = @production
+  organization = course.organization
+  described = @runs.first || course.course_offerings.where.not(status: %w[draft cancelled]).order(created_at: :desc).first
+  zone = CoursePrices.zone(organization)
+  on_next_list = "Leave your name and we will email you when the next run opens for registration."
+%>
+<% content_for :title, "#{course.name} · #{organization.name}" %>
+
+<div class="mx-auto max-w-2xl space-y-5" data-course-page>
+  <% if alert.present? %><div class="rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900" role="alert"><%= alert %></div><% end %>
+  <div class="text-center space-y-1.5">
+    <h1 class="text-3xl sm:text-4xl coustard-regular text-gray-900"><%= course.name %></h1>
+    <%# The subtitle describes the course, so it sits with the course's name and not in a run's box. %>
+    <% if described&.subtitle.present? %><p class="text-base text-gray-700" data-course-subtitle><%= described.subtitle %></p><% end %>
+    <p class="text-sm text-gray-600"><%= organization.name %></p>
+  </div>
+
+  <% if described&.description.present? %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 prose prose-sm max-w-none text-gray-800"><%= described.description %></div>
+  <% end %>
+
+  <% if @runs.empty? %>
+    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center" data-no-runs>
+      <p class="font-medium text-gray-900">No run of <%= course.name %> is open for registration right now.</p>
+    </div>
+  <% end %>
+
+  <% @runs.each do |run| %>
+    <%
+      sessions = run.sessions.where(canceled: false).includes(:location, :location_space, show_instructors: :person).to_a
+      run_rows = run.course_offering_instructors.includes(:person).to_a
+      # Where each session is held; said once when they share it.
+      places = sessions.map { |session| session.is_online ? "Online" : [ session.location&.name, session.room_name ].compact.uniq.join(" · ").presence }
+      one_place = places.uniq.size <= 1
+      run_instructors = run_rows.map { |row| row.person.name }.presence&.to_sentence || run.instructor_name.presence
+      price = run.current_price
+      breakdown = course_price_breakdown(run, price.price_cents)
+      price_note = course_price_note(run, price.price_cents)
+      summary_class = "list-none [&::-webkit-details-marker]:hidden cursor-pointer"
+      dotted = "underline decoration-dotted decoration-gray-400 underline-offset-4"
+      later = price.period? ? CoursePrices.current(run, on: price.last_day + 1) : nil
+      seats = run.spots_remaining
+      mine = run.waitlist_entries.where(status: %w[offered invited], token: @place_tokens).first
+      can_register = run.accepting_from?(mine)
+    %>
+    <%# The schedule down the left, and what it costs with Register on the
+        right (Tim, 2026-12-10: "we should actually have something that
+        shows the course schedule in this"). The course's name and subtitle
+        are at the top of the page, so the box says neither. %>
+    <div id="run-<%= run.id %>" class="rounded-2xl border border-gray-200 bg-white overflow-hidden" data-run="<%= run.short_code %>">
+      <%
+        icon = ->(paths) { raw(%(<svg class="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">#{paths}</svg>)) }
+        clock = icon.call('<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>')
+        pin = icon.call('<path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/>')
+        person = icon.call('<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/>')
+        first = sessions.first&.date_and_time
+        fact = "flex items-center gap-2"
+      %>
+      <div class="sm:grid sm:grid-cols-[minmax(0,1fr)_18rem]">
+        <div class="px-5 sm:px-6 py-5 min-w-0 flex items-center" data-run-schedule>
+          <% if sessions.empty? %>
+            <h2 class="text-lg font-semibold text-gray-900">Dates to come</h2>
+          <% elsif sessions.one? %>
+            <% own_words = sessions.first.show_instructors.any? ? CourseInstructors.session_words(sessions.first) : nil %>
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="flex-shrink-0 w-16 rounded-xl bg-pink-50 py-2 text-center" aria-hidden="true">
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-pink-600 leading-none"><%= first.strftime("%b") %></div>
+                <div class="text-2xl font-semibold text-gray-900 leading-tight mt-0.5"><%= first.strftime("%-d") %></div>
+                <div class="text-[11px] text-gray-500 leading-none"><%= first.strftime("%a") %></div>
+              </div>
+              <div class="min-w-0">
+                <h2 class="text-lg font-semibold text-gray-900 leading-snug text-balance"><%= course_schedule_heading(sessions) %></h2>
+                <ul class="mt-1.5 space-y-1 text-sm text-gray-700" data-run-facts>
+                  <li class="<%= fact %>"><%= clock %><span><%= first.strftime("%-l:%M %p") %></span></li>
+                  <% if places.first %><li class="<%= fact %>"><%= pin %><span><%= places.first %></span></li><% end %>
+                  <% if own_words || run_instructors %><li class="<%= fact %>"><%= person %><span><%= own_words ? own_words.upcase_first : "With #{run_instructors}" %></span></li><% end %>
+                </ul>
+              </div>
+            </div>
+          <% else %>
+            <div class="w-full min-w-0">
+              <h2 class="text-lg font-semibold text-gray-900 leading-snug text-balance"><%= course_schedule_heading(sessions) %></h2>
+              <ul class="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-700" data-run-facts>
+                <% if one_place && places.first %><li class="<%= fact %>"><%= pin %><span><%= places.first %></span></li><% end %>
+                <% if run_instructors %><li class="<%= fact %>"><%= person %><span>With <%= run_instructors %></span></li><% end %>
+              </ul>
+              <ul class="mt-3.5 divide-y divide-gray-100 border-t border-gray-100">
+                <% sessions.each_with_index do |session, index| %>
+                  <% own_words = session.show_instructors.any? ? CourseInstructors.session_words(session) : nil %>
+                  <% detail = [ (places[index] unless one_place), own_words&.upcase_first ].compact %>
+                  <li class="py-2 flex items-start gap-3" data-session-row>
+                    <span class="flex-shrink-0 w-6 h-6 rounded-full bg-pink-50 text-pink-700 text-xs font-semibold flex items-center justify-center" aria-hidden="true"><%= index + 1 %></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-baseline justify-between gap-3 text-sm">
+                        <span class="font-medium text-gray-900"><%= session.date_and_time.strftime("%A, %B %-d") %></span>
+                        <span class="text-gray-600 tabular-nums whitespace-nowrap"><%= session.date_and_time.strftime("%-l:%M %p") %></span>
+                      </div>
+                      <% if detail.any? %><p class="text-xs text-gray-600 mt-0.5"><%= detail.join(" · ") %></p><% end %>
+                    </div>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
+          <% end %>
+        </div>
+        <%# The price panel, in three groups with one gap between them: the
+            price a student registers at now, the price that comes after, and
+            the seats with Register (Tim, 2026-12-10: "Look at the spacing on
+            the right"). Only the price now is loud. %>
+        <div class="px-5 sm:px-6 py-5 bg-gray-50 border-t sm:border-t-0 sm:border-l border-gray-100 flex flex-col gap-4 <%= 'justify-center' if sessions.size <= 1 %>" data-run-price>
+          <%# The price as tickets show theirs: all in, or the course's own
+              price with what is added named beside it (Courses settings →
+              Fees), and a tap on it opens what it is made of. The last day
+              of a period's price is a line of its own under it. %>
+          <% price_row = "flex flex-wrap items-baseline gap-x-2" %>
+          <div data-price-now>
+            <% if price.period? %>
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-pink-700 mb-1"><%= price.name || "This price" %></p>
+            <% end %>
+            <% if breakdown.rows.size > 1 %>
+              <details data-shown-price>
+                <summary class="<%= summary_class %> <%= price_row %>">
+                  <span class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight <%= dotted %>"><%= ticket_price(course_shown_price_cents(run, price.price_cents)) %></span>
+                  <% if price_note %><span class="text-sm text-gray-600 whitespace-nowrap" data-price-note><%= price_note %></span><% end %>
+                </summary>
+                <%= render "course_pages/breakdown", breakdown: breakdown %>
+              </details>
+            <% else %>
+              <div class="<%= price_row %>" data-shown-price>
+                <span class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight"><%= ticket_price(course_shown_price_cents(run, price.price_cents)) %></span>
+                <% if price_note %><span class="text-sm text-gray-600 whitespace-nowrap" data-price-note><%= price_note %></span><% end %>
+              </div>
+            <% end %>
+            <% if price.period? %><p class="text-sm text-gray-600 mt-1.5" data-price-terms>Through <%= price.last_day.strftime("%B %-d") %></p><% end %>
+          </div>
+          <% if price.period? && later %>
+            <%# The price that comes after: the same shape, quieter, under a line. %>
+            <% later_breakdown = course_price_breakdown(run, later.price_cents) %>
+            <% later_note = course_price_note(run, later.price_cents) %>
+            <div class="pt-4 border-t border-gray-200" data-later-price>
+              <p class="text-xs text-gray-500 mb-0.5">After <%= price.last_day.strftime("%B %-d") %></p>
+              <% if later_breakdown.rows.size > 1 %>
+                <details data-later-breakdown>
+                  <summary class="<%= summary_class %> <%= price_row %>">
+                    <span class="text-base font-medium text-gray-700 tabular-nums <%= dotted %>"><%= ticket_price(course_shown_price_cents(run, later.price_cents)) %></span>
+                    <% if later_note %><span class="text-xs text-gray-500 whitespace-nowrap"><%= later_note %></span><% end %>
+                  </summary>
+                  <%= render "course_pages/breakdown", breakdown: later_breakdown %>
+                </details>
+              <% else %>
+                <div class="<%= price_row %>">
+                  <span class="text-base font-medium text-gray-700 tabular-nums"><%= ticket_price(course_shown_price_cents(run, later.price_cents)) %></span>
+                  <% if later_note %><span class="text-xs text-gray-500 whitespace-nowrap"><%= later_note %></span><% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
+          <% seats_words = seats&.zero? ? "Full" : (seats && run.seats_left_shown? ? "#{pluralize(seats, 'seat')} left" : nil) %>
+          <% if seats_words || can_register %>
+            <div data-seats-and-register>
+              <% if mine&.offered? && can_register %><p class="text-sm text-gray-800 mb-2">A seat is held for you until <%= mine.offer_expires_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %>.</p><% end %>
+              <% if seats_words %><p class="text-sm text-gray-600" <%= "data-seats-left" unless seats&.zero? %>><%= seats_words %></p><% end %>
+              <% if can_register %>
+                <div class="<%= 'mt-2' if seats_words %>"><%= render "shared/button", text: "Register", variant: "primary", size: "medium", classes: "w-full justify-center", path: my_course_entry_path(code: run.short_code) %></div>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+      <% unless can_register %>
+      <div class="border-t border-gray-100 px-5 py-4">
+        <% if run.head_start? %>
+          <p class="text-sm text-gray-800">Registration opens to everyone on <%= run.head_start_until.in_time_zone(zone).strftime("%A, %B %-d") %>. People on the list for this run can register now, from the link in their email.</p>
+        <% elsif CourseWaitlist.open?(run) %>
+          <% settings = CourseWaitlist.settings(course) %>
+          <h3 class="font-semibold text-gray-900">This run is full. Join the waitlist</h3>
+          <p class="text-sm text-gray-600 mt-1">
+            <% if settings.in_line? %>
+              Leave your name. If a seat opens up, we will email you and hold it for <%= settings.hold_hours %> <%= "hour".pluralize(settings.hold_hours) %>.
+            <% else %>
+              Leave your name. If a seat opens up, <%= organization.name %> will email you.
+            <% end %>
+          </p>
+          <%= render "course_pages/list_form", production: course, run: run, button: "Join the waitlist" %>
+        <% else %>
+          <p class="text-sm text-gray-800"><%= run.registration_closed_reason %>.</p>
+        <% end %>
+      </div>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%# Who teaches it, with the photo and bio the registration page shows:
+      said once for the course, from the run its description comes from, and
+      under the runs (Tim, 2026-12-10: "below the big card in the schedule"). %>
+  <% if described %><%= render "course_pages/instructors", offering: described %><% end %>
+
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-next-run-list>
+    <h2 class="font-semibold text-gray-900"><%= @runs.any? ? "Can't make #{@runs.size == 1 ? 'this run' : 'these runs'}?" : "Hear about the next run" %></h2>
+    <p class="text-sm text-gray-600 mt-1"><%= on_next_list %></p>
+    <%= render "course_pages/list_form", production: course, run: nil, button: "Email me about the next run" %>
+  </div>
+</div>

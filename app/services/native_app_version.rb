@@ -53,6 +53,16 @@ module NativeAppVersion
     nav(user_agent).nil? || user_agent.to_s.include?("CocoDoorSound/1")
   end
 
+  # Working the door with no connection (door_controller.js): the page
+  # keeps the guest list on the phone, works from it when the connection
+  # drops, and sends what it did once it is back. On for every browser. An
+  # app build says "CocoDoorSaved/1" once it keeps the page and its saved
+  # lists and opens them with no connection; installs before that keep the
+  # page as it was.
+  def door_saved_list?(user_agent)
+    nav(user_agent).nil? || user_agent.to_s.include?("CocoDoorSaved/1")
+  end
+
   # A page's Section row opens the phone's own menu in the app
   # (bridge/sections_controller.js). iPhone builds before "CocoSections/2"
   # could leave that menu's button behind in the web view, where it opened a

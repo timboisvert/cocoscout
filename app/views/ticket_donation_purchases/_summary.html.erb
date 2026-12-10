@@ -1,0 +1,5 @@
+<%# A donation's checkout, line by line: the donation and the total.
+    Rendered again (over JSON) when the amount or the fee choice changes.
+    Locals: purchase. %>
+<% lines = purchase.ticket_donations.where(status: %w[pending paid]).map { |donation| [ donation.summary_label, donation.total_cents, false ] } %>
+<%= render "shared/checkout/summary", lines: lines, total_cents: purchase.total_cents %>

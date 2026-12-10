@@ -10,6 +10,7 @@ class Production < ApplicationRecord
   has_one :mic, dependent: :nullify
 
   has_many :posters, dependent: :destroy
+  include ContentNotes::Owner
   # Visual asset specifications (Tim, 2026-11-19): what this production has
   # for its organization's list, its own additional files, and the link that
   # asks someone outside for them.
@@ -21,6 +22,7 @@ class Production < ApplicationRecord
   has_many :production_service_needs, dependent: :destroy
   has_many :event_linkages, dependent: :destroy
   has_many :audition_cycles, dependent: :destroy
+  has_many :access_needs, dependent: :destroy
   has_many :audition_requests, through: :audition_cycles
   has_many :talent_pools, dependent: :destroy
   has_many :talent_pool_shares, dependent: :destroy
@@ -33,6 +35,12 @@ class Production < ApplicationRecord
   has_many :questionnaires, dependent: :destroy
   has_many :sign_up_forms, dependent: :destroy
   has_many :course_offerings, dependent: :destroy
+  # A course's own settings and price periods (CourseSetup, CoursePrices).
+  has_one :course_setup, dependent: :destroy
+  # A course's instructors, used by every run that has none of its own (CourseInstructors).
+  has_many :course_instructors, dependent: :destroy
+  has_many :course_price_periods, dependent: :destroy
+  has_many :course_waitlist_entries, dependent: :destroy
   has_many :messages, dependent: :destroy
   has_many :payout_schemes, dependent: :destroy
   has_many :show_payouts, through: :shows

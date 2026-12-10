@@ -100,9 +100,54 @@ class TicketPricing
   # requires fees in the price; including tax as well means no surprise.)
   # A type that admits several people (a 4-pack) is priced as its tickets
   # together: 50¢ for each person, processing once.
+  # The price a type sells at on this date right now (advanced ticketing
+  # §7c): the list price, moved by the first pricing rule that matches,
+  # within the type's floor and ceiling. Tickets keep the price they were
+  # held at, so a flip never moves a checkout under way. Comps, groups,
+  # subscriptions and passes never read this.
+  def self.current_price_cents(listing, tier, at: Time.current)
+    rule = rule_for(listing, tier, at: at)
+    return tier.price_cents unless rule
+
+    cents = rule.apply(tier.price_cents)
+    cents = [ cents, tier.price_floor_cents ].max if tier.price_floor_cents
+    cents = [ cents, tier.price_ceiling_cents ].min if tier.price_ceiling_cents
+    cents
+  end
+
+  # Why a type costs what it does on a date right now, for the box office:
+  # the rule (by its place in the list) and a floor or ceiling that held it.
+  # numbers: { rule id => its number on the page }, which counts rules that
+  # are turned off too.
+  def self.reason(listing, tier, at: Time.current, numbers: nil)
+    rule = rule_for(listing, tier, at: at)
+    return "List price" unless rule
+
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    words = "Rule #{numbers&.fetch(rule.id, nil) || listing.price_rules.index(rule) + 1}#{": #{rule.name}" if rule.name.present?}"
+    moved = rule.apply(tier.price_cents)
+    words += ", held at its floor of #{money.call(tier.price_floor_cents)}" if tier.price_floor_cents && moved < tier.price_floor_cents
+    words += ", held at its ceiling of #{money.call(tier.price_ceiling_cents)}" if tier.price_ceiling_cents && moved > tier.price_ceiling_cents
+    words
+  end
+
+  def self.rule_for(listing, tier, at: Time.current)
+    listing.price_rules.find { |rule| rule.covers?(tier) && rule.matches?(listing, at: at) }
+  end
+
   def self.all_in_price_cents(listing, tier, off: 0)
-    items = tier.seat_prices.zip(tier.seat_prices(off)).map do |cents, seat_off|
+    items = tier.seat_prices(current_price_cents(listing, tier)).zip(tier.seat_prices(off)).map do |cents, seat_off|
       { price_cents: cents, discount_cents: seat_off, tax_cents: TaxCalculator.for_ticket(listing, tier.base_tier, cents - seat_off).added_cents }
+    end
+    quote(items: items, fee_mode: listing.effective_fee_mode).total_cents
+  end
+
+  # What a party of `people` pays, all in, for a table that sells whole for
+  # one price (Ticketing::Tables): the table's price shared across their
+  # tickets, each ticket with its own fee and tax.
+  def self.all_in_table_cents(listing, tier, people)
+    items = TicketTier.split(current_price_cents(listing, tier), people).map do |cents|
+      { price_cents: cents, discount_cents: 0, tax_cents: TaxCalculator.for_ticket(listing, tier.base_tier, cents).added_cents }
     end
     quote(items: items, fee_mode: listing.effective_fee_mode).total_cents
   end
@@ -113,12 +158,12 @@ class TicketPricing
   # off: what a discount code takes off one of them (the picker shows the
   # price with the code beside the price without it).
   def self.shown_price_cents(listing, tier, off: 0)
-    listing.prices_before_extras? ? tier.price_cents - off : all_in_price_cents(listing, tier, off: off)
+    listing.prices_before_extras? ? current_price_cents(listing, tier) - off : all_in_price_cents(listing, tier, off: off)
   end
 
   # The tax added on top of one ticket type (0 when tax is inside the price).
   def self.added_tax_cents(listing, tier, off: 0)
-    tier.seat_prices.zip(tier.seat_prices(off)).sum { |cents, seat_off| TaxCalculator.for_ticket(listing, tier.base_tier, cents - seat_off).added_cents }
+    tier.seat_prices(current_price_cents(listing, tier)).zip(tier.seat_prices(off)).sum { |cents, seat_off| TaxCalculator.for_ticket(listing, tier.base_tier, cents - seat_off).added_cents }
   end
 
   # What one product really adds for a buyer, fees and tax in, by the same

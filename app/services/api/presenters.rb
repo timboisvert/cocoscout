@@ -81,6 +81,9 @@ module Api
         seats_left: inventory&.remaining,
         capacity: inventory&.capacity,
         ticket_types: types,
+        fees: listing ? Api::TicketingSetup::FEE_WORDS[listing.effective_fee_mode] : nil,
+        sales_open_at: listing&.on_sale_at&.iso8601,
+        sales_close_at: listing&.off_sale_at&.iso8601,
         url: listing_url(listing),
         embed_html: listing && listing.status != "draft" ? embed_html(listing, view: embed_view) : nil,
         embed_key: show.date_and_time ? ShortLink.date_suffix(show) : nil,
@@ -171,6 +174,74 @@ module Api
       }
     end
 
+    # A production's ticketing: whether it sells on CocoScout, and what every
+    # date that uses it gets (PUT /v1/productions/:id/ticketing).
+    def production_ticketing(production)
+      setup = production.production_ticketing
+      profile = production.organization.ticketing_profile
+      selling = setup&.enabled? == true
+      tiers = setup ? setup.ticket_tiers.select { |t| t.archived_at.nil? } : []
+      {
+        production_id: production.id,
+        selling: selling,
+        fees: Api::TicketingSetup::FEE_WORDS[setup&.fee_mode.presence || profile&.default_fee_mode || "buyer"],
+        fees_from: setup&.fee_mode.present? ? "production" : "box_office",
+        opens_days_before: setup&.schedule_mode == "relative" ? setup.opens_days_before : nil,
+        closes_minutes_before: setup&.online_close_minutes,
+        max_per_order: setup&.max_per_order || profile&.default_max_per_order,
+        ticket_types: tiers.map do |tier|
+          { id: tier.id, name: tier.name, description: tier.description.presence, price_cents: tier.price_cents, quantity: tier.quantity,
+            hidden: tier.hidden == true, sold_where: tier.sells_at }
+        end,
+        shows_on_sale: selling ? setup.listings.where(status: "on_sale").joins(:show).where("shows.date_and_time > ?", Time.current).count : 0,
+        url: selling && profile&.enabled? && production.ticket_page_key.present? ? url(:tickets_event_url, org: profile.slug, event: production.ticket_page_key) : nil
+      }
+    end
+
+    # The box office itself (GET and PUT /v1/box_office): what every
+    # production and date uses unless it says otherwise. The tax rule is
+    # read-only here; it's set in Money settings.
+    def box_office(org)
+      profile = TicketingProfile.for(org)
+      {
+        open: profile.enabled?,
+        slug: profile.slug,
+        url: profile.enabled? ? url(:tickets_box_office_url, org: profile.slug) : nil,
+        fees: Api::TicketingSetup::FEE_WORDS[profile.default_fee_mode],
+        price_display: profile.price_display,
+        max_per_order: profile.default_max_per_order,
+        support_email: profile.support_email,
+        welcome_line: profile.welcome_line.presence,
+        reminder_days_before: profile.reminder_days_before,
+        refund_policy: profile.refund_policy,
+        refund_window_hours: profile.refund_window_hours,
+        refund_policy_note: profile.refund_policy_note.presence,
+        tax: ticket_tax(org)
+      }
+    end
+
+    # The organization's standard tax on tickets, as its Money settings have it.
+    def ticket_tax(org)
+      rule = org.tax_rules.find_by(money_kind: "tickets", scope_type: nil)
+      return { collected: false, exempt: rule&.exempt == true, included_in_price: false, rates: [] } if rule.nil? || rule.exempt || rule.tax_rates.none?
+
+      { collected: true, exempt: false, included_in_price: rule.included?,
+        rates: rule.tax_rates.order(:id).map { |rate| { name: rate.name, percent: rate.rate_bps / 100.0 } } }
+    end
+
+    # A checkout: an order still holding its seats, with where the buyer
+    # pays. A test key's order is never saved, so its link is the sample
+    # checkout page, which works without it (Api::SampleCheckout).
+    def checkout(order, sample_url: nil)
+      holding = order.status == "pending" && order.expires_at&.future?
+      order(order).merge(
+        status: holding ? "holding" : (order.status == "pending" ? "expired" : order.status),
+        expires_at: holding ? order.expires_at.iso8601 : nil,
+        checkout_token: order.token,
+        checkout_url: holding ? (sample_url || url(:tickets_checkout_url, token: order.token)) : nil
+      )
+    end
+
     def order(order, tickets: true)
       {
         id: order.id,
@@ -250,7 +321,15 @@ module Api
       }
     end
 
+    # A run of a course. price_cents is its regular price; `prices` are its
+    # prices by period (the course's, or the run's own), with the days each
+    # holds for this run; current_price is the one in force today.
+    # early_bird_price_cents and early_bird_until stay for tools written
+    # before prices by period: they describe the period in force, if any.
     def course(offering)
+      current = offering.current_price
+      zone = CoursePrices.zone(offering.production.organization)
+      quote = CoursePricing.quote(offering, current.price_cents)
       {
         id: offering.id,
         title: offering.title,
@@ -260,14 +339,23 @@ module Api
         description: offering.description&.to_plain_text.presence,
         instructor: offering.instructor_name.presence,
         price_cents: offering.price_cents,
-        current_price_cents: offering.current_price_cents,
-        early_bird_price_cents: offering.early_bird_price_cents,
-        early_bird_until: offering.early_bird_deadline&.iso8601,
+        current_price_cents: current.price_cents,
+        current_price: { name: current.name, price_cents: current.price_cents, through: current.last_day&.iso8601 },
+        prices: CoursePrices.schedule(offering).map { |row| { name: row.period.name, price_cents: row.period.price_cents, from: row.first_day&.iso8601, through: row.last_day&.iso8601 } },
+        fees: Api::TicketingSetup::FEE_WORDS[offering.effective_fee_mode],
+        student_pays_cents: quote.total_cents,
+        tax_cents: quote.tax_cents,
+        fees_cents: quote.buyer_fee_cents,
+        early_bird_price_cents: (current.price_cents if current.period?),
+        early_bird_until: (zone.local(current.last_day.year, current.last_day.month, current.last_day.day).end_of_day.iso8601 if current.period?),
         capacity: offering.capacity,
         spots_left: offering.spots_remaining,
         registration_opens_at: offering.opens_at&.iso8601,
         registration_closes_at: offering.closes_at&.iso8601,
         accepting_registrations: offering.accepting_registrations?,
+        head_start_until: (offering.head_start_until.iso8601 if offering.head_start?),
+        waitlist: { open: CourseWaitlist.open?(offering), waiting: offering.waitlist_entries.where(status: "waiting").count },
+        course_url: url(:course_page_url, key: offering.production.public_key),
         sessions: offering.sessions.map { |s| { show_id: s.id, starts_at: s.date_and_time&.iso8601, canceled: s.canceled == true } },
         url: offering.short_code.present? ? url(:course_shortlink_url, code: offering.short_code) : nil
       }
@@ -280,8 +368,10 @@ module Api
         course_id: registration.course_offering_id,
         status: registration.status,
         student: { name: person&.name, email: person&.email.presence || registration.user&.email_address },
+        price_name: registration.price_name,
         amount_cents: registration.amount_cents,
         tax_cents: registration.tax_cents,
+        fees_cents: registration.buyer_fee_cents.to_i,
         total_cents: registration.total_cents,
         channel: registration.channel,
         registered_at: (registration.registered_at || registration.created_at)&.iso8601,

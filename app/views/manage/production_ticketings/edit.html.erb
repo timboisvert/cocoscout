@@ -21,12 +21,18 @@
     <%= render "manage/production_ticketings/sections/sales", setup: @setup, production: @production %>
   <% when "refunds" %>
     <%= render "manage/production_ticketings/sections/refunds", setup: @setup, production: @production %>
+  <% when "donations" %>
+    <%= render "manage/production_ticketings/sections/donations", setup: @setup, production: @production %>
   <% when "codes" %>
     <%= render "manage/production_ticketings/sections/codes", setup: @setup, production: @production %>
   <% when "boxes" %>
     <%= render "manage/production_ticketings/sections/boxes", setup: @setup, production: @production %>
+  <% when "seating" %>
+    <%= render "manage/production_ticketings/sections/seating", setup: @setup, production: @production %>
   <% when "comps" %>
     <%= render "manage/production_ticketings/sections/comps", setup: @setup, production: @production %>
+  <% when "pricing" %>
+    <%= render "manage/production_ticketings/sections/pricing", setup: @setup, production: @production %>
   <% else %>
     <%= render "manage/production_ticketings/sections/dates", setup: @setup, production: @production %>
   <% end %>

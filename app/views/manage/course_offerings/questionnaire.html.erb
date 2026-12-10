@@ -4,10 +4,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Courses", manage_course_offerings_path],
-      [@course_offering.title, manage_course_offering_path(@course_offering)]
-    ],
+    breadcrumbs: course_breadcrumbs(@course_offering.production, run: @course_offering),
     text: "Manage Questionnaire",
     links: []
   } %>

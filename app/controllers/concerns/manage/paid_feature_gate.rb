@@ -52,8 +52,6 @@ module Manage
       "manage/comp_requests" => :ticketing,
       "manage/ticket_balance" => :ticketing,
       "manage/ticket_taxes" => :ticketing,
-      "manage/ticket_offers" => :ticketing,
-      "manage/ticket_offer_wizard" => :ticketing,
       "manage/ticket_passes" => :ticketing,
       "manage/ticket_products" => :ticketing,
       "manage/ticket_sales_viewers" => :ticketing,
@@ -71,6 +69,11 @@ module Manage
       "manage/bills" => :money,
       "manage/invoices" => :money,
       "manage/ticket_gift_certificates" => :ticketing,
+      "manage/ticket_waitlists" => :ticketing,
+      "manage/ticket_group_bookings" => :ticketing,
+      "manage/seat_charts" => :ticketing, "manage/ticket_seat_maps" => :ticketing, "manage/ticket_memberships" => :ticketing,
+      "manage/ticket_sets" => :ticketing,
+      "manage/ticket_donations" => :ticketing,
       # Newsletters: on every plan (Organization::PAID_FEATURES), and here
       # so the section stays its managers' (MANAGER_ONLY_FEATURES).
       "manage/mailing_lists" => :mailing_lists,
@@ -201,7 +204,7 @@ module Manage
         description: "Reports pulls data from across CocoScout into answers you can act on: what's making money, who's performing most, and where your programming is headed.",
         capabilities: [
           { title: "Revenue by production & over time", body: "See which productions drive revenue and how it trends month over month." },
-          { title: "Payouts & course revenue", body: "Track what you've paid out, what's outstanding, and course revenue net of fees." },
+          { title: "Payouts", body: "Track what you've paid out and what's still owed." },
           { title: "Cast participation", body: "See who's in the most shows and how your roster is being used." },
           { title: "Events & programming", body: "Break down your calendar by event type and status to plan what's next." }
         ],

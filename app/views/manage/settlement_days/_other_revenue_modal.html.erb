@@ -1,12 +1,12 @@
 <%# A show's other revenue, on the day's worksheet (Tim, 2026-11-03: the old
     Financials worksheet goes; each thing opens its own). Rows of what it
-    was and how much; the CocoScout products row Ticketing keeps up stays as
-    it is, out of sight. Locals: id, show, financials, return_to %>
+    was and how much; the CocoScout products and donations rows Ticketing keeps up
+    stay as they are, out of sight. Locals: id, show, financials, return_to %>
 <%
   input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   items = financials&.normalized_other_revenue_details&.select { |i| i.is_a?(Hash) } || []
-  products = items.select { |i| i["description"] == TicketSalesSync::PRODUCTS_LABEL }
-  rows = items.reject { |i| i["description"] == TicketSalesSync::PRODUCTS_LABEL }
+  products = items.select { |i| TicketSalesSync.kept?(i) }
+  rows = items.reject { |i| TicketSalesSync.kept?(i) }
   row = lambda do |index, description, amount|
     capture do
 %>
@@ -44,7 +44,7 @@
       <% end %>
       <template data-nested-form-target="template"><%= row.call("NEW_CHILD_RECORD", nil, nil) %></template>
       <div class="p-5 sm:p-6 space-y-3 overflow-y-auto min-h-0 flex-1">
-        <p class="text-sm text-gray-600">Money this show took in besides tickets: a raffle, a sponsor, a program ad, a cover. <% if products.any? %>Products sold at the door are counted on their own line and are not here.<% end %></p>
+        <p class="text-sm text-gray-600">Money this show took in besides tickets: a raffle, a sponsor, a program ad, a cover. <% if products.any? %>Products sold at the door and donations are counted on their own lines and are not here.<% end %></p>
         <div class="space-y-2" data-nested-form-target="children">
           <% rows.each_with_index { |item, i| concat row.call(products.size + i, item["description"], item["amount"]) } %>
           <% if rows.empty? %><%= row.call(products.size, nil, nil) %><% end %>

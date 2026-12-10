@@ -10,17 +10,17 @@
 # production has none.
 module ShowSettingsHelper
   SHOW_TAB_LABELS = {
-    basic: "Basic Information", schedule: "Schedule", location: "Location", visual_assets: "Visual Assets", linked: "Linked Events",
+    basic: "Basic Information", schedule: "Schedule", location: "Location", visual_assets: "Visual Assets", linked: "Linked Events", accessibility: "Accessibility",
     casting: "Casting", tickets: "Tickets", services: "Services", public_listing: "Public Listing", danger_zone: "Danger Zone"
   }.freeze
   SHOW_TAB_GROUPS = {
-    basic: "Details", schedule: "Details", location: "Details", visual_assets: "Details", linked: "Details",
+    basic: "Details", schedule: "Details", location: "Details", visual_assets: "Details", linked: "Details", accessibility: "Details",
     casting: "People", tickets: "Business", services: "Business", public_listing: "Public"
   }.freeze
 
   def show_edit_tabs(show, user = Current.user)
     production = show.production
-    tabs = %i[basic schedule location visual_assets linked]
+    tabs = %i[basic schedule location visual_assets linked accessibility]
     tabs << :casting if production.castable?
     tabs << :tickets
     tabs << :services if production.organization.services_available_to?(user)

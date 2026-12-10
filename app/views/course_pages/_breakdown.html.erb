@@ -1,0 +1,11 @@
+<%# What one registration is made of, under a price that was tapped: the
+    course, its tax, and the fees, adding up to the total, as a ticket's
+    price opens (tickets/_picker). Locals: breakdown (CoursesHelper#course_price_breakdown). %>
+<dl class="mt-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 space-y-1 text-left font-normal" data-price-breakdown>
+  <% breakdown.rows.each do |label, cents| %>
+    <div class="flex justify-between gap-4"><dt><%= label %></dt><dd class="tabular-nums"><%= number_to_currency(cents / 100.0) %></dd></div>
+  <% end %>
+  <div class="flex justify-between gap-4 pt-1 border-t border-gray-200 font-semibold text-gray-900">
+    <dt>Total</dt><dd class="tabular-nums"><%= number_to_currency(breakdown.total_cents / 100.0) %></dd>
+  </div>
+</dl>

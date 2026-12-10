@@ -33,18 +33,19 @@ RSpec.describe CourseTax do
     registration = offering.course_registrations.create!(
       person: create(:person), status: :confirmed, amount_cents: 15_000, tax_cents: 1_538, currency: "usd",
       registered_at: Time.current, paid_at: Time.current, stripe_checkout_session_id: "cs_tax", stripe_payment_intent_id: "pi_tax",
-      cocoscout_fee_cents: CourseRegistration.platform_fee_cents_for(offering, 15_000)
+      **CoursePricing.absorbed_attributes(base_cents: 15_000, tax_cents: 1_538)
     )
     described_class.record!(registration)
     described_class.record!(registration) # once
 
     line = registration.tax_lines.sole
     expect([ line.name, line.rate_bps, line.base_cents, line.tax_cents, line.included ]).to eq([ "Sales tax", 1_025, 15_000, 1_538, false ])
-    # The fee is on the price; the org is owed price − fee + tax.
-    expect(registration.cocoscout_fee_cents).to eq(1_500)
-    expect(registration.org_net_cents).to eq(15_000 - 1_500 + 1_538)
-    expect(OrgPayout.owed_cents_for_course(offering)).to eq(15_000 - 1_500 + 1_538)
-    expect(OrgCashEntry.find_by(source: registration, entry_type: "course_registration").amount_cents).to eq(15_038)
+    # The fees (50 cents, and card processing on the whole charge, tax
+    # included) come out of the price; the org is owed price − fees + tax.
+    expect(registration.cocoscout_fee_cents).to eq(50 + 510)
+    expect(registration.org_net_cents).to eq(15_000 - 560 + 1_538)
+    expect(OrgPayout.owed_cents_for_course(offering)).to eq(15_000 - 560 + 1_538)
+    expect(OrgCashEntry.find_by(source: registration, entry_type: "course_registration").amount_cents).to eq(15_978)
     expect(CoursePayoutCalculator.new(offering).revenue_summary[:total_revenue_cents]).to eq(15_000)
     expect(CourseMoneyStatement.new(offering).totals[:tax_cents]).to eq(1_538)
 

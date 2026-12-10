@@ -1,0 +1,29 @@
+<%# How a seat that comes back is offered, and how long an offer holds it.
+    Shared by Courses settings and a course's own. Locals: prefix (field
+    name prefix), offers, hold_hours, dom (DOM id prefix). %>
+<div class="space-y-4">
+  <fieldset>
+    <legend class="block text-sm font-medium text-gray-700 mb-1.5">A seat that comes back</legend>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <% [ [ "in_line", "Is offered in line", "The next person waiting gets an email with the seat held for them. If the time runs out, it goes to the person after." ],
+           [ "by_hand", "Is offered by you", "Nothing goes out by itself. You choose who is offered the seat, from the run's waitlist." ] ].each do |value, title, explanation| %>
+        <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+          <%= radio_button_tag "#{prefix}_offers", value, offers == value, id: "#{dom}_offers_#{value}",
+                class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+          <span>
+            <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+            <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+          </span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+  <div>
+    <label for="<%= dom %>_hold_hours" class="block text-sm font-medium text-gray-700 mb-1.5">An offer holds its seat for</label>
+    <div class="flex items-center gap-2">
+      <%= number_field_tag "#{prefix}_hold_hours", hold_hours, id: "#{dom}_hold_hours", min: 1, max: 336, step: 1,
+            class: "px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 w-24" %>
+      <span class="text-sm text-gray-600">hours</span>
+    </div>
+  </div>
+</div>

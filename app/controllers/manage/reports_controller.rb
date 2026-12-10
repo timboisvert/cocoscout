@@ -12,8 +12,11 @@ module Manage
   # as CSV (Excel) or printed to PDF (window.print) with no per-report work.
   class ReportsController < Manage::ManageController
     include TicketingPeriods
+    include Manage::ReportPage
 
-    TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
+    TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_date ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
+    # How "Ticket Sales by Date" can add its rows up, in the words of its switch.
+    DATE_GRAINS = { "day" => "By day", "week" => "By week", "month" => "By month" }.freeze
 
     before_action :ensure_reports_access
     # Buyers' emails and phones are the organization's to see: its managers
@@ -29,7 +32,8 @@ module Manage
         reports: [
           { key: :revenue_by_production, title: "Revenue by Production", description: "Ticket and other revenue totaled per production." },
           { key: :revenue_over_time, title: "Revenue Over Time", description: "Monthly revenue across the last 12 months." },
-          { key: :course_revenue, title: "Course Revenue & Fees", description: "Gross, platform fees, and net for every course." }
+          { key: :course_sales_by_date, title: "Course Sales by Date", description: "Registrations and money by day, week, or month." },
+          { key: :course_sales_by_course, title: "Course Sales by Course", description: "Each course's registrations and money, then its runs and its prices." }
         ]
       },
       {
@@ -44,6 +48,7 @@ module Manage
         icon: "ticketing",
         reports: [
           { key: :ticket_sales_by_show, title: "Ticket Sales by Show", description: "Tickets, sales, products, refunds, and what you keep, per show." },
+          { key: :ticket_sales_by_date, title: "Ticket Sales by Date", description: "Tickets and money by day, week, or month, by the day sold or the day of the show." },
           { key: :ticket_sales_by_type, title: "Ticket Sales by Type", description: "How each ticket type sold across a period." },
           { key: :ticket_sales_by_channel, title: "Ticket Sales by Channel", description: "Online, your website, the door, and comps." },
           { key: :ticket_buyers, title: "Ticket Buyers", description: "Everyone who bought in a period, with their contact details." },
@@ -64,11 +69,13 @@ module Manage
     REPORT_PATH_HELPERS = {
       revenue_by_production: :manage_report_revenue_by_production_path,
       revenue_over_time: :manage_report_revenue_over_time_path,
-      course_revenue: :manage_report_course_revenue_path,
+      course_sales_by_date: :manage_course_sales_by_date_path,
+      course_sales_by_course: :manage_course_sales_by_course_path,
       payouts_summary: :manage_report_payouts_summary_path,
       events_summary: :manage_report_events_summary_path,
       cast_participation: :manage_report_cast_participation_path,
       ticket_sales_by_show: :manage_report_ticket_sales_by_show_path,
+      ticket_sales_by_date: :manage_report_ticket_sales_by_date_path,
       ticket_sales_by_type: :manage_report_ticket_sales_by_type_path,
       ticket_sales_by_channel: :manage_report_ticket_sales_by_channel_path,
       ticket_buyers: :manage_report_ticket_buyers_path,
@@ -106,6 +113,48 @@ module Manage
         total_row: [ "Total", s.tickets, s.outside, s.comps, s.gross_cents / 100.0, s.outside_cents / 100.0, s.product_cents / 100.0,
                      s.refunded_cents / 100.0, s.net_cents / 100.0, nil ],
         filters: ticket_filters(report)
+      )
+    end
+
+    # The same sales a day, a week, or a month at a time, with a chart (the
+    # shared line chart): for every production or one of them. A longer
+    # period than the other ticket reports offer, so "By month" has months
+    # to show. Sales are before tax and fees; Tax has its own column and is
+    # never in "You keep".
+    def ticket_sales_by_date
+      chosen_period
+      year = { key: "last-12-months", label: "Last 12 months", from: Date.current.beginning_of_month << 11, to: Date.current.end_of_month }
+      @periods = [ @periods.first, year, *@periods.drop(1) ]
+      @period = year if params[:period] == year[:key]
+      grain = DATE_GRAINS.key?(params[:grain]) ? params[:grain] : "day"
+      one = reportable_productions.find_by(id: params[:production_id]) if params[:production_id].present?
+      report = TicketSalesReport.new(organization, from: @period[:from], to: @period[:to], basis: params[:basis],
+                                                   production_ids: one ? [ one.id ] : (reportable_productions.select(:id) unless reports_org_wide?))
+      s = report.summary
+      dated = report.by_date(grain)
+      rows = dated.select { |row| row.orders.positive? || row.comps.positive? || row.refunded_cents.positive? }.map do |row|
+        [ date_row_label(row, grain), row.orders, row.tickets, row.comps, row.gross_cents / 100.0, row.product_cents / 100.0, row.tax_cents / 100.0,
+          row.fee_cents / 100.0, row.refunded_cents / 100.0, row.net_cents / 100.0 ]
+      end
+      kept = { period: @period[:key], basis: report.basis, grain: grain, production_id: one&.id }.compact
+      render_report(
+        key: :ticket_sales_by_date, title: "Ticket Sales by Date",
+        subtitle: "Tickets and money for each day, week, or month, by the day each sale was made or the day of its show. " \
+                  "Sales are face value, before tax and fees. Tax has its own column and is never part of what you keep. " \
+                  "Fees are our fee and card processing that came out of your sales; what buyers paid on top is not counted.",
+        stats: ticket_stats(s),
+        columns: [ col(DATE_GRAINS.fetch(grain).delete_prefix("By ").capitalize), col("Orders", :number), col("Tickets sold", :number), col("Comps", :number),
+                   col("Ticket sales", :currency), col("Products", :currency), col("Tax", :currency), col("Fees", :currency),
+                   col("Refunded", :currency), col("You keep", :currency) ],
+        rows: rows,
+        total_row: [ @period[:label], s.orders, s.tickets, s.comps, s.gross_cents / 100.0, s.product_cents / 100.0, s.tax_cents / 100.0,
+                     report.total_fee_cents / 100.0, s.refunded_cents / 100.0, s.net_cents / 100.0 ],
+        chart: {
+          period: @period, periods: @periods, basis: report.basis, grain: grain, grains: DATE_GRAINS, production: one,
+          productions: reportable_productions.order(:name).pluck(:name, :id), params: kept,
+          tickets: dated.to_h { |row| [ row.from.iso8601, row.tickets ] },
+          sales: dated.to_h { |row| [ row.from.iso8601, row.gross_cents / 100.0 ] }
+        }
       )
     end
 
@@ -278,32 +327,14 @@ module Manage
       )
     end
 
-    def course_revenue
-      offerings = CourseOffering.where(production_id: reportable_productions.select(:id)).includes(:production)
-
-      rows = offerings.map do |offering|
-        confirmed = offering.course_registrations.where(status: "confirmed")
-        gross = confirmed.sum(:amount_cents)
-        fees = confirmed.sum(:cocoscout_fee_cents)
-        next if confirmed.count.zero?
-
-        [ offering.production.name, confirmed.count, gross / 100.0, fees / 100.0, (gross - fees) / 100.0 ]
-      end.compact.sort_by { |r| -r[2] }
-
-      render_report(
-        key: :course_revenue,
-        title: "Course Revenue & Fees",
-        subtitle: "Gross, platform fees, and net for every course.",
-        columns: [ col("Course"), col("Registrations", :number), col("Gross", :currency), col("Platform fees", :currency), col("Net", :currency) ],
-        rows: rows,
-        total_row: [ "Total", rows.sum { |r| r[1] }, rows.sum { |r| r[2] }, rows.sum { |r| r[3] }, rows.sum { |r| r[4] } ]
-      )
-    end
-
     private
 
     def organization
       Current.organization
+    end
+
+    def report_csv_path(key, params)
+      send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **params)
     end
 
     # The period and basis chosen (TicketingPeriods), scoped to the
@@ -326,6 +357,22 @@ module Manage
     # The period and basis selectors above a ticket report; the CSV keeps them.
     def ticket_filters(report)
       { period: @period, periods: @periods, basis: report.basis, params: { period: @period[:key], basis: report.basis } }
+    end
+
+    # A row's first cell on "Ticket Sales by Date", in full words: a day, the
+    # days of a week, or a month.
+    def date_row_label(row, grain)
+      # A period that runs across two years says which year each row is in.
+      year = @period[:from].year == @period[:to].year ? "" : ", %Y"
+      case grain
+      when "month" then row.from.strftime("%B %Y")
+      when "week"
+        if row.from == row.to then row.from.strftime("%A, %B %-d#{year}")
+        elsif row.from.month == row.to.month then "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%-d#{year}")}"
+        else "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%B %-d#{year}")}"
+        end
+      else row.from.strftime("%A, %B %-d#{year}")
+      end
     end
 
     # Reports are open to org owners/managers (org-wide) AND to production-team
@@ -365,53 +412,6 @@ module Manage
         scope = organization.productions
         reports_org_wide? ? scope : scope.where(id: own_production_ids)
       end
-    end
-
-    # Column descriptor: label + value format (:text, :number, :currency).
-    def col(label, format = :text)
-      { label: label, format: format }
-    end
-
-    # Build the uniform report and respond as HTML (shared template) or CSV.
-    def render_report(key:, title:, subtitle:, columns:, rows:, total_row: nil, stats: [], filters: nil)
-      @report = {
-        key: key,
-        title: title,
-        subtitle: subtitle,
-        stats: stats,
-        columns: columns,
-        rows: rows,
-        total_row: total_row,
-        filters: filters,
-        filename: key.to_s.dasherize,
-        csv_path: send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **(filters&.fetch(:params, {}) || {}))
-      }
-
-      respond_to do |format|
-        format.html { render :show }
-        format.csv { send_data report_to_csv(@report), filename: "#{@report[:filename]}-#{Date.current.iso8601}.csv", type: "text/csv" }
-      end
-    end
-
-    def report_to_csv(report)
-      CSV.generate do |csv|
-        csv << report[:columns].map { |c| c[:label] }
-        report[:rows].each do |row|
-          csv << row.each_with_index.map { |value, i| csv_cell(value, report[:columns][i]) }
-        end
-        if report[:total_row]
-          csv << report[:total_row].each_with_index.map { |value, i| csv_cell(value, report[:columns][i]) }
-        end
-      end
-    end
-
-    # Raw values for CSV (numbers stay numeric; currency as a plain number).
-    def csv_cell(value, _column)
-      value
-    end
-
-    def format_currency(amount)
-      "$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', amount.to_f))}"
     end
 
     # ShowFinancials scoped to the org (optionally to specific productions).

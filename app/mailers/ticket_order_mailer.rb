@@ -16,8 +16,8 @@ class TicketOrderMailer < ApplicationMailer
   # Their tickets, with a receipt: what they paid, line by line.
   def confirmation(order)
     @receipt = order.total_cents.positive?
-    # Deals on another show they can still add (TicketCheckout.deals_after).
-    @deals = TicketCheckout.deals_after(order)
+    # A donation given with these tickets is thanked here: one email, not two.
+    @donations_html = order.ticket_donations.where(status: "paid").order(:id).map { |donation| TicketDonationMailer.with_tickets_html(donation) }
     pdf = pdf_tickets(order)
     attachments[TicketPdf.filename(order)] = { mime_type: "application/pdf", content: pdf } if pdf
     deliver_tickets(order, **render_words("ticket_order_confirmation", self.class.ticket_variables(order).merge(pdf_attached: pdf ? "yes" : "")))
@@ -155,7 +155,7 @@ class TicketOrderMailer < ApplicationMailer
       show_title: listing.display_title,
       show_date: show.date_and_time.strftime("%A, %B %-d"),
       show_time: show.date_and_time.strftime("%-l:%M %p"),
-      venue: [ show.location&.name, show.location_space&.name ].compact.uniq.join(", "),
+      venue: [ show.location&.name, show.room_name ].compact.uniq.join(", "),
       ticket_count: ActionController::Base.helpers.pluralize(count, "ticket"),
       ticket_count_verb: count == 1 ? "is" : "are",
       order_code: order.code,
@@ -278,6 +278,17 @@ class TicketOrderMailer < ApplicationMailer
     h.safe_join(text.to_s.strip.split(/\n{2,}/).map { |paragraph|
       h.content_tag(:p, h.safe_join(paragraph.strip.split("\n"), h.tag.br))
     })
+  end
+
+  # Seats moved by the box office (advanced ticketing §1): the tickets and
+  # codes stay, the new seats are on them.
+  def seats_changed(order, changes, by: nil)
+    @order = order
+    @listing = order.ticket_listing
+    words = render_words("ticket_seats_changed", self.class.ticket_variables(order).merge(
+      changes: changes.map { |from, to| from.present? ? "#{from} is now #{to}" : "now #{to}" }.to_sentence
+    ))
+    deliver_tickets(order, **words)
   end
 
   private

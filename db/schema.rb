@@ -10,12 +10,40 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_231846) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
   enable_extension "pgcrypto"
   enable_extension "uuid-ossp"
+
+  create_table "access_answers", force: :cascade do |t|
+    t.string "owner_type", null: false
+    t.bigint "owner_id", null: false
+    t.string "feature_key", null: false
+    t.string "answer", null: false
+    t.string "note"
+    t.bigint "updated_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["owner_type", "owner_id", "feature_key"], name: "idx_on_owner_type_owner_id_feature_key_af69aa965b", unique: true
+    t.index ["owner_type", "owner_id"], name: "index_access_answers_on_owner"
+    t.index ["updated_by_id"], name: "index_access_answers_on_updated_by_id"
+  end
+
+  create_table "access_needs", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.bigint "production_id", null: false
+    t.bigint "audition_cycle_id"
+    t.text "note", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audition_cycle_id"], name: "index_access_needs_on_audition_cycle_id"
+    t.index ["person_id", "audition_cycle_id"], name: "index_access_needs_one_per_audition", unique: true, where: "(audition_cycle_id IS NOT NULL)"
+    t.index ["person_id", "production_id"], name: "index_access_needs_one_per_production", unique: true, where: "(audition_cycle_id IS NULL)"
+    t.index ["person_id"], name: "index_access_needs_on_person_id"
+    t.index ["production_id"], name: "index_access_needs_on_production_id"
+  end
 
   create_table "action_mailbox_inbound_emails", force: :cascade do |t|
     t.integer "status", default: 0, null: false
@@ -1144,6 +1172,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["status"], name: "index_contracts_on_status"
   end
 
+  create_table "course_instructors", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "person_id", null: false
+    t.integer "position", default: 0, null: false
+    t.string "payout_type", default: "none", null: false
+    t.decimal "payout_percentage", precision: 5, scale: 2
+    t.integer "payout_cents"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_course_instructors_on_person_id"
+    t.index ["production_id", "person_id"], name: "index_course_instructors_on_production_id_and_person_id", unique: true
+    t.index ["production_id"], name: "index_course_instructors_on_production_id"
+  end
+
   create_table "course_offering_instructors", force: :cascade do |t|
     t.bigint "course_offering_id", null: false
     t.bigint "person_id", null: false
@@ -1236,6 +1278,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.datetime "cancelled_at"
     t.bigint "cancelled_by_user_id"
     t.boolean "cancellation_notify_registrants", default: true, null: false
+    t.string "fee_mode"
+    t.boolean "own_prices", default: false, null: false
+    t.boolean "own_capacity", default: false, null: false
+    t.datetime "head_start_until"
+    t.boolean "own_instructors", default: false, null: false
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -1245,6 +1292,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["questionnaire_id"], name: "index_course_offerings_on_questionnaire_id"
     t.index ["short_code"], name: "index_course_offerings_on_short_code", unique: true
     t.index ["status"], name: "index_course_offerings_on_status"
+  end
+
+  create_table "course_price_periods", force: :cascade do |t|
+    t.bigint "production_id"
+    t.bigint "course_offering_id"
+    t.string "name"
+    t.integer "price_cents", null: false
+    t.date "starts_on"
+    t.date "ends_on"
+    t.integer "ends_days_before"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["course_offering_id"], name: "index_course_price_periods_on_course_offering_id"
+    t.index ["production_id"], name: "index_course_price_periods_on_production_id"
   end
 
   create_table "course_registrations", force: :cascade do |t|
@@ -1277,9 +1338,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.bigint "added_by_id"
     t.jsonb "attended_show_ids", default: [], null: false
     t.jsonb "follow_list_ids"
+    t.string "fee_mode"
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "buyer_fee_cents", default: 0, null: false
+    t.integer "refunded_cents"
+    t.string "price_name"
+    t.string "stripe_customer_id"
+    t.string "stripe_setup_intent_id"
+    t.string "stripe_payment_method_id"
+    t.datetime "requested_at"
+    t.datetime "approved_at"
+    t.datetime "declined_at"
+    t.bigint "decided_by_id"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
-    t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
+    t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text, ('declined'::character varying)::text]))"
     t.index ["course_offering_id"], name: "index_course_registrations_on_course_offering_id"
     t.index ["expires_at"], name: "index_course_registrations_on_expires_at", where: "((status)::text = 'pending'::text)"
     t.index ["person_id"], name: "index_course_registrations_on_person_id"
@@ -1287,6 +1361,45 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["stripe_checkout_session_id"], name: "index_course_registrations_on_stripe_checkout_session_id", unique: true
     t.index ["token"], name: "index_course_registrations_on_token", unique: true
     t.index ["user_id"], name: "index_course_registrations_on_user_id"
+  end
+
+  create_table "course_setups", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.integer "price_cents"
+    t.integer "capacity"
+    t.string "fee_mode"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "waitlist"
+    t.string "waitlist_offers"
+    t.integer "waitlist_hold_hours"
+    t.boolean "approval_required", default: false, null: false
+    t.boolean "show_seats_left", default: true, null: false
+    t.boolean "own_seats", default: false, null: false
+    t.boolean "own_approval", default: false, null: false
+    t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
+  end
+
+  create_table "course_waitlist_entries", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_id", null: false
+    t.bigint "course_offering_id"
+    t.bigint "course_registration_id"
+    t.string "name", null: false
+    t.string "email", null: false
+    t.string "token", null: false
+    t.string "status", default: "waiting", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "offered_at"
+    t.datetime "offer_expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["course_offering_id"], name: "index_course_waitlist_entries_on_course_offering_id"
+    t.index ["course_registration_id"], name: "index_course_waitlist_entries_on_course_registration_id"
+    t.index ["organization_id"], name: "index_course_waitlist_entries_on_organization_id"
+    t.index ["production_id", "course_offering_id", "status"], name: "index_course_waitlist_entries_on_line"
+    t.index ["production_id"], name: "index_course_waitlist_entries_on_production_id"
+    t.index ["token"], name: "index_course_waitlist_entries_on_token", unique: true
   end
 
   create_table "date_changes", force: :cascade do |t|
@@ -1931,6 +2044,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.boolean "default", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "wheelchair_spaces"
+    t.string "wheelchair_spaces_note"
+    t.string "stage_access"
+    t.string "floor_label"
     t.index ["location_id", "default"], name: "index_location_spaces_one_default_per_location", unique: true, where: "(\"default\" = true)"
     t.index ["location_id"], name: "index_location_spaces_on_location_id"
   end
@@ -1948,6 +2065,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.bigint "organization_id"
     t.boolean "default", default: false, null: false
     t.datetime "archived_at"
+    t.string "access_email"
+    t.string "access_phone"
     t.index ["organization_id"], name: "index_locations_on_organization_id"
   end
 
@@ -2631,6 +2750,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.boolean "email_footer_links", default: true, null: false
     t.boolean "email_footer_tickets", default: true, null: false
     t.datetime "newsletter_templates_made_at"
+    t.string "course_fee_mode", default: "buyer", null: false
+    t.boolean "course_waitlist", default: false, null: false
+    t.string "course_waitlist_offers", default: "in_line", null: false
+    t.integer "course_waitlist_hold_hours", default: 24, null: false
+    t.string "course_price_display", default: "all_in", null: false
+    t.integer "course_capacity"
+    t.boolean "course_show_seats_left", default: true, null: false
+    t.boolean "course_approval_required", default: false, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -3080,6 +3207,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["user_id"], name: "index_production_permissions_on_user_id"
   end
 
+  create_table "production_seat_holds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_ticketing_id", null: false
+    t.bigint "seat_chart_id", null: false
+    t.string "name", null: false
+    t.string "kind", default: "house", null: false
+    t.bigint "seat_ids", default: [], null: false, array: true
+    t.integer "release_hours_before"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_production_seat_holds_on_organization_id"
+    t.index ["production_ticketing_id"], name: "index_production_seat_holds_on_production_ticketing_id"
+    t.index ["seat_chart_id"], name: "index_production_seat_holds_on_seat_chart_id"
+  end
+
   create_table "production_service_needs", force: :cascade do |t|
     t.bigint "production_id", null: false
     t.bigint "house_service_id", null: false
@@ -3161,9 +3304,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.string "page_text_color"
     t.boolean "team_comp_requests"
     t.boolean "contract_comp_requests"
+    t.boolean "waitlist", default: false, null: false
+    t.string "seating_mode"
+    t.bigint "seat_chart_id"
+    t.bigint "ticket_set_id"
+    t.string "donation_mode"
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", array: true
+    t.boolean "donation_cover_fees"
+    t.string "donation_cover_rounding"
+    t.integer "access_wheelchair_places"
+    t.integer "access_companion_places"
     t.index ["organization_id", "page_key"], name: "index_production_ticketings_on_org_and_page_key", unique: true, where: "(page_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_production_ticketings_on_organization_id"
     t.index ["production_id"], name: "index_production_ticketings_on_production_id", unique: true
+    t.index ["seat_chart_id"], name: "index_production_ticketings_on_seat_chart_id"
+    t.index ["ticket_set_id"], name: "index_production_ticketings_on_ticket_set_id"
   end
 
   create_table "productions", force: :cascade do |t|
@@ -3206,6 +3363,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.string "documents_link_url"
     t.string "documents_link_name"
     t.string "tagline"
+    t.jsonb "content_note_keys", default: [], null: false
+    t.text "content_note_text"
     t.index ["agreement_template_id"], name: "index_productions_on_agreement_template_id"
     t.index ["archived_at"], name: "index_productions_on_archived_at"
     t.index ["casting_mode"], name: "index_productions_on_casting_mode"
@@ -3457,6 +3616,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["show_id"], name: "index_roles_on_show_id"
   end
 
+  create_table "room_ticketing_settings", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "location_space_id", null: false
+    t.string "seating_mode", default: "general", null: false
+    t.bigint "default_seat_chart_id"
+    t.text "buyer_directions"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["location_space_id"], name: "index_room_ticketing_settings_on_location_space_id", unique: true
+    t.index ["organization_id"], name: "index_room_ticketing_settings_on_organization_id"
+  end
+
   create_table "rpush_apps", force: :cascade do |t|
     t.string "name", null: false
     t.string "environment"
@@ -3559,6 +3730,69 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
+  end
+
+  create_table "seat_chart_labels", force: :cascade do |t|
+    t.bigint "seat_chart_id", null: false
+    t.string "kind", default: "stage", null: false
+    t.string "text", null: false
+    t.integer "x", default: 0, null: false
+    t.integer "y", default: 0, null: false
+    t.integer "width", default: 0, null: false
+    t.integer "height", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["seat_chart_id"], name: "index_seat_chart_labels_on_seat_chart_id"
+  end
+
+  create_table "seat_charts", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "location_space_id", null: false
+    t.string "name", null: false
+    t.string "status", default: "draft", null: false
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["location_space_id"], name: "index_seat_charts_on_location_space_id"
+    t.index ["organization_id"], name: "index_seat_charts_on_organization_id"
+  end
+
+  create_table "seat_sections", force: :cascade do |t|
+    t.bigint "seat_chart_id", null: false
+    t.string "name", null: false
+    t.string "kind", default: "rows", null: false
+    t.integer "position", default: 0, null: false
+    t.integer "standing_capacity", default: 0, null: false
+    t.string "best_order", default: "center", null: false
+    t.integer "x", default: 0, null: false
+    t.integer "y", default: 0, null: false
+    t.integer "width", default: 0, null: false
+    t.integer "height", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "table_shape", default: "round", null: false
+    t.integer "tables_per_row", default: 4, null: false
+    t.string "table_sale", default: "seats", null: false
+    t.integer "party_minimum"
+    t.boolean "reopen_empty_seats", default: false, null: false
+    t.index ["seat_chart_id"], name: "index_seat_sections_on_seat_chart_id"
+  end
+
+  create_table "seats", force: :cascade do |t|
+    t.bigint "seat_section_id", null: false
+    t.string "row_label", null: false
+    t.integer "number", null: false
+    t.string "label", null: false
+    t.integer "x", default: 0, null: false
+    t.integer "y", default: 0, null: false
+    t.string "kind", default: "standard", null: false
+    t.string "note"
+    t.integer "best_rank", default: 0, null: false
+    t.boolean "killed", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["seat_section_id", "row_label", "number"], name: "index_seats_on_seat_section_id_and_row_label_and_number", unique: true
+    t.index ["seat_section_id"], name: "index_seats_on_seat_section_id"
   end
 
   create_table "segment_days", force: :cascade do |t|
@@ -3748,6 +3982,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["target_type", "target_id"], name: "index_short_links_on_target_type_and_target_id"
   end
 
+  create_table "show_access_services", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.string "service", null: false
+    t.string "detail"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["show_id", "service"], name: "index_show_access_services_on_show_id_and_service", unique: true
+    t.index ["show_id"], name: "index_show_access_services_on_show_id"
+  end
+
   create_table "show_advance_waivers", force: :cascade do |t|
     t.bigint "show_id", null: false
     t.bigint "person_id", null: false
@@ -3888,6 +4132,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["show_id"], name: "index_show_financials_on_show_id", unique: true
   end
 
+  create_table "show_instructors", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "person_id", null: false
+    t.string "kind", default: "instructor", null: false
+    t.integer "pay_cents"
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_show_instructors_on_person_id"
+    t.index ["show_id", "person_id"], name: "index_show_instructors_on_show_id_and_person_id", unique: true
+    t.index ["show_id"], name: "index_show_instructors_on_show_id"
+  end
+
   create_table "show_payout_line_items", force: :cascade do |t|
     t.bigint "show_payout_id", null: false
     t.string "payee_type"
@@ -4014,6 +4271,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.bigint "linked_show_id"
     t.bigint "released_connection_id"
     t.string "tagline"
+    t.jsonb "content_note_keys", default: [], null: false
+    t.text "content_note_text"
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"
@@ -4676,6 +4935,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["token"], name: "index_team_invitations_on_token", unique: true
   end
 
+  create_table "ticket_buyer_verifications", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "email", null: false
+    t.string "code_digest", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "consumed_at"
+    t.integer "attempts", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "email"], name: "index_ticket_buyer_verifications_on_organization_id_and_email"
+    t.index ["organization_id"], name: "index_ticket_buyer_verifications_on_organization_id"
+  end
+
   create_table "ticket_discount_codes", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "ticket_listing_id"
@@ -4697,6 +4969,79 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["organization_id"], name: "index_ticket_discount_codes_on_organization_id"
     t.index ["production_id"], name: "index_ticket_discount_codes_on_production_id"
     t.index ["ticket_listing_id"], name: "index_ticket_discount_codes_on_ticket_listing_id"
+  end
+
+  create_table "ticket_donations", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_purchase_id"
+    t.bigint "ticket_order_id"
+    t.bigint "ticket_listing_id"
+    t.bigint "production_id"
+    t.bigint "recorded_by_id"
+    t.string "token", null: false
+    t.string "status", default: "pending", null: false
+    t.string "channel", default: "checkout", null: false
+    t.string "donor_name"
+    t.string "donor_email"
+    t.integer "amount_cents", null: false
+    t.boolean "fees_covered", default: false, null: false
+    t.boolean "fees_asked", default: false, null: false
+    t.string "cover_rounding", default: "dollar", null: false
+    t.integer "total_cents", default: 0, null: false
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "org_net_cents", default: 0, null: false
+    t.integer "stripe_fee_cents"
+    t.boolean "tax_receipt", default: false, null: false
+    t.datetime "paid_at"
+    t.datetime "receipt_sent_at"
+    t.datetime "refunded_at"
+    t.integer "refunded_cents", default: 0, null: false
+    t.integer "refund_org_debit_cents", default: 0, null: false
+    t.string "stripe_refund_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "donor_email"], name: "index_ticket_donations_on_organization_id_and_donor_email"
+    t.index ["organization_id", "status", "paid_at"], name: "idx_on_organization_id_status_paid_at_836b0112c1"
+    t.index ["organization_id"], name: "index_ticket_donations_on_organization_id"
+    t.index ["production_id"], name: "index_ticket_donations_on_production_id"
+    t.index ["recorded_by_id"], name: "index_ticket_donations_on_recorded_by_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_donations_on_ticket_listing_id"
+    t.index ["ticket_order_id"], name: "index_ticket_donations_on_ticket_order_id"
+    t.index ["ticket_purchase_id"], name: "index_ticket_donations_on_ticket_purchase_id"
+    t.index ["token"], name: "index_ticket_donations_on_token", unique: true
+  end
+
+  create_table "ticket_door_actions", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "user_id"
+    t.string "client_id", null: false
+    t.string "device_id"
+    t.string "device_name"
+    t.string "kind", null: false
+    t.bigint "ticket_id"
+    t.bigint "ticket_order_id"
+    t.bigint "ticket_order_item_id"
+    t.string "code"
+    t.jsonb "details", default: {}, null: false
+    t.datetime "acted_at", null: false
+    t.datetime "received_at", null: false
+    t.string "outcome", null: false
+    t.boolean "needs_look", default: false, null: false
+    t.text "note"
+    t.datetime "looked_at"
+    t.bigint "looked_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["looked_by_id"], name: "index_ticket_door_actions_on_looked_by_id"
+    t.index ["organization_id"], name: "index_ticket_door_actions_on_organization_id"
+    t.index ["ticket_id"], name: "index_ticket_door_actions_on_ticket_id"
+    t.index ["ticket_listing_id", "acted_at"], name: "index_ticket_door_actions_on_listing_and_time"
+    t.index ["ticket_listing_id", "client_id"], name: "index_ticket_door_actions_once_per_phone_id", unique: true
+    t.index ["ticket_order_id"], name: "index_ticket_door_actions_on_ticket_order_id"
+    t.index ["ticket_order_item_id"], name: "index_ticket_door_actions_on_ticket_order_item_id"
+    t.index ["user_id"], name: "index_ticket_door_actions_on_user_id"
   end
 
   create_table "ticket_exchanges", force: :cascade do |t|
@@ -4767,6 +5112,41 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["voided_by_id"], name: "index_ticket_gift_certificates_on_voided_by_id"
   end
 
+  create_table "ticket_group_bookings", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "ticket_tier_id", null: false
+    t.bigint "invoice_id"
+    t.bigint "ticket_order_id"
+    t.bigint "created_by_id"
+    t.string "name", null: false
+    t.string "contact_name", null: false
+    t.string "contact_email", null: false
+    t.string "contact_phone"
+    t.integer "seat_count", default: 0, null: false
+    t.integer "comp_count", default: 0, null: false
+    t.integer "price_cents", default: 0, null: false
+    t.date "due_on", null: false
+    t.date "release_on", null: false
+    t.text "notes"
+    t.text "names"
+    t.string "status", default: "booked", null: false
+    t.string "token", null: false
+    t.datetime "ticketed_at"
+    t.datetime "released_at"
+    t.datetime "warned_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_ticket_group_bookings_on_created_by_id"
+    t.index ["invoice_id"], name: "index_ticket_group_bookings_on_invoice_id"
+    t.index ["organization_id", "status"], name: "index_ticket_group_bookings_on_organization_id_and_status"
+    t.index ["organization_id"], name: "index_ticket_group_bookings_on_organization_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_group_bookings_on_ticket_listing_id"
+    t.index ["ticket_order_id"], name: "index_ticket_group_bookings_on_ticket_order_id"
+    t.index ["ticket_tier_id"], name: "index_ticket_group_bookings_on_ticket_tier_id"
+    t.index ["token"], name: "index_ticket_group_bookings_on_token", unique: true
+  end
+
   create_table "ticket_listings", force: :cascade do |t|
     t.string "cash_tax"
     t.bigint "organization_id", null: false
@@ -4814,42 +5194,87 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.boolean "team_comp_requests"
     t.boolean "contract_comp_requests"
     t.string "tagline"
+    t.string "seating_mode"
+    t.bigint "seat_chart_id"
+    t.datetime "members_on_sale_at"
+    t.string "donation_mode"
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", array: true
+    t.boolean "donation_cover_fees"
+    t.string "donation_cover_rounding"
+    t.datetime "access_seats_let_go_at"
+    t.integer "access_wheelchair_places"
+    t.integer "access_companion_places"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
     t.index ["organization_id"], name: "index_ticket_listings_on_organization_id"
     t.index ["production_id"], name: "index_ticket_listings_on_production_id"
+    t.index ["seat_chart_id"], name: "index_ticket_listings_on_seat_chart_id"
     t.index ["show_id"], name: "index_ticket_listings_on_show_id", unique: true
   end
 
-  create_table "ticket_offers", force: :cascade do |t|
+  create_table "ticket_membership_levels", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
-    t.string "trigger_scope", default: "production", null: false
-    t.bigint "trigger_listing_id"
-    t.bigint "trigger_production_id"
-    t.string "target_scope", default: "listing", null: false
-    t.bigint "target_tier_id"
-    t.bigint "target_production_id"
-    t.string "target_tier_name"
-    t.string "deal_kind", default: "amount_off", null: false
-    t.integer "amount_cents"
-    t.decimal "percent", precision: 5, scale: 2
-    t.integer "price_cents"
-    t.integer "max_per_order"
-    t.datetime "starts_at"
-    t.datetime "ends_at"
-    t.boolean "active", default: true, null: false
-    t.integer "max_uses"
-    t.integer "after_purchase_days", default: 2, null: false
-    t.integer "shown_count", default: 0, null: false
+    t.text "description"
+    t.integer "price_cents", default: 0, null: false
+    t.integer "period_months", default: 12, null: false
+    t.string "status", default: "draft", null: false
+    t.integer "position", default: 0, null: false
+    t.integer "discount_percent", default: 0, null: false
+    t.integer "presale_days", default: 0, null: false
+    t.boolean "free_exchanges", default: false, null: false
+    t.boolean "better_seats", default: false, null: false
+    t.boolean "section_upgrade", default: false, null: false
+    t.text "extras"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["organization_id"], name: "index_ticket_offers_on_organization_id"
-    t.index ["target_production_id"], name: "index_ticket_offers_on_target_production_id"
-    t.index ["target_tier_id"], name: "index_ticket_offers_on_target_tier_id"
-    t.index ["trigger_listing_id"], name: "index_ticket_offers_on_trigger_listing_id"
-    t.index ["trigger_production_id"], name: "index_ticket_offers_on_trigger_production_id"
+    t.index ["organization_id"], name: "index_ticket_membership_levels_on_organization_id"
+  end
+
+  create_table "ticket_memberships", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_membership_level_id", null: false
+    t.bigint "ticket_purchase_id"
+    t.bigint "follower_id"
+    t.bigint "renewed_from_id"
+    t.string "token", null: false
+    t.string "status", default: "pending", null: false
+    t.string "holder_name"
+    t.string "holder_email"
+    t.date "starts_on", null: false
+    t.date "ends_on", null: false
+    t.integer "price_cents", default: 0, null: false
+    t.integer "tax_cents", default: 0, null: false
+    t.integer "platform_fee_cents", default: 0, null: false
+    t.integer "processing_cents", default: 0, null: false
+    t.integer "buyer_fee_cents", default: 0, null: false
+    t.integer "total_cents", default: 0, null: false
+    t.integer "org_net_cents", default: 0, null: false
+    t.integer "stripe_fee_cents"
+    t.datetime "paid_at"
+    t.integer "renewal_reminders", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.jsonb "perks", default: {}, null: false
+    t.index ["follower_id"], name: "index_ticket_memberships_on_follower_id"
+    t.index ["organization_id", "holder_email"], name: "index_ticket_memberships_on_organization_id_and_holder_email"
+    t.index ["organization_id"], name: "index_ticket_memberships_on_organization_id"
+    t.index ["renewed_from_id"], name: "index_ticket_memberships_on_renewed_from_id"
+    t.index ["ticket_membership_level_id"], name: "index_ticket_memberships_on_ticket_membership_level_id"
+    t.index ["ticket_purchase_id"], name: "index_ticket_memberships_on_ticket_purchase_id"
+    t.index ["token"], name: "index_ticket_memberships_on_token", unique: true
+  end
+
+  create_table "ticket_order_access_requests", force: :cascade do |t|
+    t.bigint "ticket_order_id", null: false
+    t.jsonb "request_keys", default: [], null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ticket_order_id"], name: "index_ticket_order_access_requests_on_ticket_order_id", unique: true
   end
 
   create_table "ticket_order_items", force: :cascade do |t|
@@ -4937,6 +5362,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.jsonb "follow_list_ids", default: [], null: false
     t.bigint "ticket_gift_certificate_id"
     t.integer "gift_certificate_cents", default: 0, null: false
+    t.boolean "waitlist_offer", default: false, null: false
+    t.bigint "ticket_membership_id"
     t.index ["api_key_id"], name: "index_ticket_orders_on_api_key_id"
     t.index ["buyer_email"], name: "index_ticket_orders_on_buyer_email"
     t.index ["code"], name: "index_ticket_orders_on_code", unique: true
@@ -4951,6 +5378,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["ticket_gift_certificate_id"], name: "index_ticket_orders_on_ticket_gift_certificate_id"
     t.index ["ticket_listing_id", "status"], name: "index_ticket_orders_on_ticket_listing_id_and_status"
     t.index ["ticket_listing_id"], name: "index_ticket_orders_on_ticket_listing_id"
+    t.index ["ticket_membership_id"], name: "index_ticket_orders_on_ticket_membership_id"
     t.index ["ticket_purchase_id"], name: "index_ticket_orders_on_ticket_purchase_id"
     t.index ["token"], name: "index_ticket_orders_on_token", unique: true
     t.index ["user_id"], name: "index_ticket_orders_on_user_id"
@@ -5018,6 +5446,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["token"], name: "index_ticket_pass_holdings_on_token", unique: true
   end
 
+  create_table "ticket_pass_series", force: :cascade do |t|
+    t.bigint "ticket_pass_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ticket_pass_id"], name: "index_ticket_pass_series_on_ticket_pass_id"
+  end
+
   create_table "ticket_pass_shows", force: :cascade do |t|
     t.bigint "ticket_pass_id", null: false
     t.bigint "ticket_listing_id", null: false
@@ -5026,9 +5463,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "ticket_pass_series_id"
     t.index ["ticket_listing_id"], name: "index_ticket_pass_shows_on_ticket_listing_id"
     t.index ["ticket_pass_id", "ticket_listing_id"], name: "idx_on_ticket_pass_id_ticket_listing_id_e3b208d33c", unique: true
     t.index ["ticket_pass_id"], name: "index_ticket_pass_shows_on_ticket_pass_id"
+    t.index ["ticket_pass_series_id"], name: "index_ticket_pass_shows_on_ticket_pass_series_id"
     t.index ["ticket_tier_id"], name: "index_ticket_pass_shows_on_ticket_tier_id"
   end
 
@@ -5049,8 +5488,47 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.datetime "updated_at", null: false
     t.integer "credits"
     t.date "ends_on"
+    t.bigint "renews_from_id"
+    t.datetime "renewal_closes_at"
+    t.jsonb "zone_prices", default: {}, null: false
+    t.string "subscriber_dates", default: "series", null: false
     t.index ["organization_id", "slug"], name: "index_ticket_passes_on_organization_id_and_slug", unique: true
     t.index ["organization_id"], name: "index_ticket_passes_on_organization_id"
+    t.index ["renews_from_id"], name: "index_ticket_passes_on_renews_from_id"
+  end
+
+  create_table "ticket_price_changes", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "ticket_tier_id", null: false
+    t.bigint "ticket_price_rule_id"
+    t.integer "from_cents", null: false
+    t.integer "to_cents", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_price_changes_on_organization_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_price_changes_on_ticket_listing_id"
+    t.index ["ticket_price_rule_id"], name: "index_ticket_price_changes_on_ticket_price_rule_id"
+    t.index ["ticket_tier_id"], name: "index_ticket_price_changes_on_ticket_tier_id"
+  end
+
+  create_table "ticket_price_rules", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "production_ticketing_id", null: false
+    t.bigint "ticket_tier_id"
+    t.integer "position", default: 0, null: false
+    t.boolean "enabled", default: true, null: false
+    t.string "name", default: "", null: false
+    t.string "condition", null: false
+    t.integer "threshold", default: 0, null: false
+    t.integer "days", default: 0, null: false
+    t.string "change_kind", null: false
+    t.integer "change_value", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_price_rules_on_organization_id"
+    t.index ["production_ticketing_id"], name: "index_ticket_price_rules_on_production_ticketing_id"
+    t.index ["ticket_tier_id"], name: "index_ticket_price_rules_on_ticket_tier_id"
   end
 
   create_table "ticket_products", force: :cascade do |t|
@@ -5086,16 +5564,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.string "stripe_charge_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.bigint "earned_by_purchase_id"
     t.jsonb "follow_list_ids", default: [], null: false
     t.bigint "ticket_gift_certificate_id"
     t.integer "gift_certificate_cents", default: 0, null: false
-    t.index ["earned_by_purchase_id"], name: "index_ticket_purchases_on_earned_by_purchase_id"
+    t.boolean "donation_declined", default: false, null: false
     t.index ["expires_at"], name: "index_ticket_purchases_on_expires_at", where: "((status)::text = 'pending'::text)"
     t.index ["organization_id"], name: "index_ticket_purchases_on_organization_id"
     t.index ["stripe_payment_intent_id"], name: "index_ticket_purchases_on_stripe_payment_intent_id", unique: true, where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["ticket_gift_certificate_id"], name: "index_ticket_purchases_on_ticket_gift_certificate_id"
     t.index ["token"], name: "index_ticket_purchases_on_token", unique: true
+  end
+
+  create_table "ticket_quantity_holds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "ticket_tier_id"
+    t.integer "quantity", default: 0, null: false
+    t.string "owner_type", null: false
+    t.bigint "owner_id", null: false
+    t.datetime "released_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_quantity_holds_on_organization_id"
+    t.index ["owner_type", "owner_id"], name: "index_ticket_quantity_holds_on_owner_type_and_owner_id"
+    t.index ["ticket_listing_id", "released_at"], name: "idx_on_ticket_listing_id_released_at_2f98408c3e"
+    t.index ["ticket_listing_id"], name: "index_ticket_quantity_holds_on_ticket_listing_id"
+    t.index ["ticket_tier_id"], name: "index_ticket_quantity_holds_on_ticket_tier_id"
   end
 
   create_table "ticket_refunds", force: :cascade do |t|
@@ -5168,6 +5662,69 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["user_id"], name: "index_ticket_sales_viewers_on_user_id"
   end
 
+  create_table "ticket_seat_hold_seats", force: :cascade do |t|
+    t.bigint "ticket_seat_hold_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.bigint "seat_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "lent_until"
+    t.index ["seat_id"], name: "index_ticket_seat_hold_seats_on_seat_id"
+    t.index ["ticket_listing_id", "seat_id"], name: "index_ticket_seat_hold_seats_on_ticket_listing_id_and_seat_id", unique: true
+    t.index ["ticket_listing_id"], name: "index_ticket_seat_hold_seats_on_ticket_listing_id"
+    t.index ["ticket_seat_hold_id"], name: "index_ticket_seat_hold_seats_on_ticket_seat_hold_id"
+  end
+
+  create_table "ticket_seat_holds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.string "name", null: false
+    t.string "kind", default: "house", null: false
+    t.datetime "release_at"
+    t.string "owner_type"
+    t.bigint "owner_id"
+    t.datetime "released_at"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "ticket_subscription_id"
+    t.index ["created_by_id"], name: "index_ticket_seat_holds_on_created_by_id"
+    t.index ["organization_id"], name: "index_ticket_seat_holds_on_organization_id"
+    t.index ["owner_type", "owner_id"], name: "index_ticket_seat_holds_on_owner_type_and_owner_id"
+    t.index ["ticket_listing_id"], name: "index_ticket_seat_holds_on_ticket_listing_id"
+    t.index ["ticket_subscription_id"], name: "index_ticket_seat_holds_on_ticket_subscription_id"
+  end
+
+  create_table "ticket_set_types", force: :cascade do |t|
+    t.bigint "ticket_set_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.integer "price_cents"
+    t.integer "quantity"
+    t.integer "position", default: 0, null: false
+    t.integer "admits", default: 1, null: false
+    t.bigint "bundle_of_tier_id"
+    t.string "sells_at", default: "everywhere", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["bundle_of_tier_id"], name: "index_ticket_set_types_on_bundle_of_tier_id"
+    t.index ["ticket_set_id"], name: "index_ticket_set_types_on_ticket_set_id"
+  end
+
+  create_table "ticket_sets", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "location_space_id"
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "seat_chart_id"
+    t.jsonb "zone_map", default: {}, null: false
+    t.index "organization_id, lower((name)::text)", name: "index_ticket_sets_one_name_per_organization", unique: true
+    t.index ["location_space_id"], name: "index_ticket_sets_on_location_space_id"
+    t.index ["organization_id"], name: "index_ticket_sets_on_organization_id"
+    t.index ["seat_chart_id"], name: "index_ticket_sets_on_seat_chart_id"
+  end
+
   create_table "ticket_sources", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
@@ -5180,6 +5737,52 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["organization_id", "position"], name: "index_ticket_sources_on_organization_id_and_position"
     t.index ["organization_id", "system_key"], name: "index_ticket_sources_on_organization_id_and_system_key", unique: true, where: "(system_key IS NOT NULL)"
     t.index ["organization_id"], name: "index_ticket_sources_on_organization_id"
+  end
+
+  create_table "ticket_subscriptions", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_pass_id", null: false
+    t.bigint "ticket_purchase_id"
+    t.bigint "follower_id"
+    t.bigint "renewed_from_id"
+    t.bigint "renewal_pass_id"
+    t.string "token", null: false
+    t.string "status", default: "pending", null: false
+    t.string "buyer_name"
+    t.string "buyer_email"
+    t.jsonb "seat_ids", default: [], null: false
+    t.integer "quantity", default: 1, null: false
+    t.integer "renewal_reminders", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "ticket_pass_series_id"
+    t.bigint "renewal_series_id"
+    t.bigint "ticket_pass_holding_id"
+    t.string "zone_name"
+    t.text "seat_request"
+    t.datetime "seat_requested_at"
+    t.datetime "seat_request_answered_at"
+    t.index ["follower_id"], name: "index_ticket_subscriptions_on_follower_id"
+    t.index ["organization_id"], name: "index_ticket_subscriptions_on_organization_id"
+    t.index ["renewal_pass_id"], name: "index_ticket_subscriptions_on_renewal_pass_id"
+    t.index ["renewal_series_id"], name: "index_ticket_subscriptions_on_renewal_series_id"
+    t.index ["renewed_from_id"], name: "index_ticket_subscriptions_on_renewed_from_id"
+    t.index ["ticket_pass_holding_id"], name: "index_ticket_subscriptions_on_ticket_pass_holding_id"
+    t.index ["ticket_pass_id"], name: "index_ticket_subscriptions_on_ticket_pass_id"
+    t.index ["ticket_pass_series_id"], name: "index_ticket_subscriptions_on_ticket_pass_series_id"
+    t.index ["ticket_purchase_id"], name: "index_ticket_subscriptions_on_ticket_purchase_id"
+    t.index ["token"], name: "index_ticket_subscriptions_on_token", unique: true
+  end
+
+  create_table "ticket_tier_zones", force: :cascade do |t|
+    t.bigint "ticket_tier_id", null: false
+    t.bigint "seat_section_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "row_labels", default: [], null: false, array: true
+    t.index ["seat_section_id"], name: "index_ticket_tier_zones_on_seat_section_id"
+    t.index ["ticket_tier_id", "seat_section_id"], name: "index_ticket_tier_zones_on_ticket_tier_id_and_seat_section_id", unique: true
+    t.index ["ticket_tier_id"], name: "index_ticket_tier_zones_on_ticket_tier_id"
   end
 
   create_table "ticket_tiers", force: :cascade do |t|
@@ -5204,6 +5807,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.bigint "bundle_of_tier_id"
     t.string "availability", default: "on_sale", null: false
     t.string "sells_at", default: "everywhere", null: false
+    t.integer "price_floor_cents"
+    t.integer "price_ceiling_cents"
+    t.bigint "good_in_tier_ids", default: [], null: false, array: true
     t.index ["bundle_of_tier_id"], name: "index_ticket_tiers_on_bundle_of_tier_id"
     t.index ["production_ticketing_id"], name: "index_ticket_tiers_on_production_ticketing_id"
     t.index ["source_tier_id"], name: "index_ticket_tiers_on_source_tier_id"
@@ -5220,6 +5826,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["ticket_id"], name: "index_ticket_unchecks_on_ticket_id"
     t.index ["ticket_listing_id", "created_at"], name: "index_ticket_unchecks_on_ticket_listing_id_and_created_at"
     t.index ["unchecked_by_id"], name: "index_ticket_unchecks_on_unchecked_by_id"
+  end
+
+  create_table "ticket_waitlist_entries", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_listing_id", null: false
+    t.string "name", null: false
+    t.string "email", null: false
+    t.string "phone"
+    t.integer "quantity", default: 1, null: false
+    t.string "preference", default: "any", null: false
+    t.integer "position", default: 0, null: false
+    t.string "status", default: "waiting", null: false
+    t.datetime "offered_at"
+    t.datetime "offer_expires_at"
+    t.bigint "offer_order_id"
+    t.string "token", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["offer_order_id"], name: "index_ticket_waitlist_entries_on_offer_order_id"
+    t.index ["organization_id"], name: "index_ticket_waitlist_entries_on_organization_id"
+    t.index ["ticket_listing_id", "email"], name: "index_ticket_waitlist_entries_one_live_per_email", unique: true, where: "((status)::text = ANY (ARRAY[('waiting'::character varying)::text, ('offered'::character varying)::text]))"
+    t.index ["ticket_listing_id", "status", "position"], name: "idx_on_ticket_listing_id_status_position_868817f215"
+    t.index ["ticket_listing_id"], name: "index_ticket_waitlist_entries_on_ticket_listing_id"
+    t.index ["token"], name: "index_ticket_waitlist_entries_on_token", unique: true
   end
 
   create_table "ticketing_access_grants", force: :cascade do |t|
@@ -5310,6 +5940,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.boolean "contract_comp_requests", default: false, null: false
     t.boolean "contract_dates", default: true, null: false
     t.jsonb "contract_dates_left_off", default: [], null: false
+    t.boolean "donations_enabled", default: false, null: false
+    t.string "donation_heading"
+    t.text "donation_message"
+    t.integer "donation_amounts", default: [1000, 2000, 5000], null: false, array: true
+    t.boolean "donation_cover_fees", default: true, null: false
+    t.string "donation_cover_rounding", default: "dollar", null: false
+    t.boolean "donations_at_checkout", default: true, null: false
+    t.boolean "donations_at_door", default: true, null: false
+    t.boolean "donation_page", default: true, null: false
+    t.boolean "donation_tax_receipts", default: false, null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true
@@ -5333,14 +5973,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.datetime "updated_at", null: false
     t.bigint "bundle_tier_id"
     t.bigint "ticket_pass_id"
-    t.bigint "ticket_offer_id"
     t.bigint "ticket_pass_holding_id"
+    t.bigint "seat_id"
+    t.bigint "seat_section_id"
+    t.string "access_place"
     t.index ["bundle_tier_id"], name: "index_tickets_on_bundle_tier_id"
     t.index ["checked_in_by_id"], name: "index_tickets_on_checked_in_by_id"
     t.index ["code"], name: "index_tickets_on_code", unique: true
+    t.index ["seat_id"], name: "index_tickets_on_seat_id"
+    t.index ["seat_section_id"], name: "index_tickets_on_seat_section_id"
     t.index ["ticket_listing_id", "external_barcode"], name: "index_tickets_on_ticket_listing_id_and_external_barcode", unique: true, where: "(external_barcode IS NOT NULL)"
+    t.index ["ticket_listing_id", "seat_id"], name: "index_tickets_one_live_ticket_per_seat", unique: true, where: "((seat_id IS NOT NULL) AND ((status)::text = ANY (ARRAY[('reserved'::character varying)::text, ('valid'::character varying)::text, ('checked_in'::character varying)::text])))"
     t.index ["ticket_listing_id", "status"], name: "index_tickets_on_ticket_listing_id_and_status"
-    t.index ["ticket_offer_id"], name: "index_tickets_on_ticket_offer_id"
     t.index ["ticket_order_id"], name: "index_tickets_on_ticket_order_id"
     t.index ["ticket_pass_holding_id"], name: "index_tickets_on_ticket_pass_holding_id"
     t.index ["ticket_pass_id"], name: "index_tickets_on_ticket_pass_id"
@@ -5596,6 +6240,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
     t.index ["short_code"], name: "index_website_forms_on_short_code", unique: true
   end
 
+  add_foreign_key "access_answers", "users", column: "updated_by_id"
+  add_foreign_key "access_needs", "audition_cycles"
+  add_foreign_key "access_needs", "people"
+  add_foreign_key "access_needs", "productions"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "advance_recoveries", "person_advances"
   add_foreign_key "advance_recoveries", "show_payout_line_items"
@@ -5731,6 +6379,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "contracts", "contractors"
   add_foreign_key "contracts", "organizations"
   add_foreign_key "contracts", "productions"
+  add_foreign_key "course_instructors", "people"
+  add_foreign_key "course_instructors", "productions"
   add_foreign_key "course_offering_instructors", "course_offerings"
   add_foreign_key "course_offering_instructors", "people"
   add_foreign_key "course_offering_payout_line_items", "course_offering_payouts"
@@ -5743,11 +6393,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "course_offerings", "questionnaires"
   add_foreign_key "course_offerings", "users", column: "cancelled_by_user_id"
   add_foreign_key "course_offerings", "users", column: "created_by_user_id"
+  add_foreign_key "course_price_periods", "course_offerings"
+  add_foreign_key "course_price_periods", "productions"
   add_foreign_key "course_registrations", "api_keys"
   add_foreign_key "course_registrations", "course_offerings"
   add_foreign_key "course_registrations", "people"
   add_foreign_key "course_registrations", "users"
   add_foreign_key "course_registrations", "users", column: "added_by_id"
+  add_foreign_key "course_setups", "productions"
+  add_foreign_key "course_waitlist_entries", "course_offerings"
+  add_foreign_key "course_waitlist_entries", "course_registrations"
+  add_foreign_key "course_waitlist_entries", "organizations"
+  add_foreign_key "course_waitlist_entries", "productions"
   add_foreign_key "date_changes", "contract_date_requests", on_delete: :nullify
   add_foreign_key "date_changes", "contracts", on_delete: :nullify
   add_foreign_key "date_changes", "date_changes", column: "restores_id", on_delete: :nullify
@@ -5927,6 +6584,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "production_notification_settings", "users"
   add_foreign_key "production_permissions", "productions"
   add_foreign_key "production_permissions", "users"
+  add_foreign_key "production_seat_holds", "organizations"
+  add_foreign_key "production_seat_holds", "production_ticketings", on_delete: :cascade
+  add_foreign_key "production_seat_holds", "seat_charts", on_delete: :cascade
   add_foreign_key "production_service_needs", "house_services"
   add_foreign_key "production_service_needs", "productions"
   add_foreign_key "production_ticketing_products", "production_ticketings"
@@ -5935,6 +6595,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "production_ticketing_shows", "shows"
   add_foreign_key "production_ticketings", "organizations"
   add_foreign_key "production_ticketings", "productions"
+  add_foreign_key "production_ticketings", "seat_charts"
+  add_foreign_key "production_ticketings", "ticket_sets", on_delete: :nullify
   add_foreign_key "productions", "agreement_templates"
   add_foreign_key "productions", "organizations"
   add_foreign_key "question_options", "questions"
@@ -5957,9 +6619,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "role_vacancy_shows", "shows"
   add_foreign_key "roles", "productions"
   add_foreign_key "roles", "shows", on_delete: :cascade
+  add_foreign_key "room_ticketing_settings", "location_spaces"
+  add_foreign_key "room_ticketing_settings", "organizations"
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
   add_foreign_key "sales_tax_schedules", "organizations"
+  add_foreign_key "seat_chart_labels", "seat_charts"
+  add_foreign_key "seat_charts", "location_spaces"
+  add_foreign_key "seat_charts", "organizations"
+  add_foreign_key "seat_sections", "seat_charts"
+  add_foreign_key "seats", "seat_sections"
   add_foreign_key "segment_days", "segments", on_delete: :cascade
   add_foreign_key "segment_members", "followers", on_delete: :cascade
   add_foreign_key "segment_members", "segments", on_delete: :cascade
@@ -5985,6 +6654,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "shifts", "organizations"
   add_foreign_key "short_links", "organizations"
   add_foreign_key "short_links", "users", column: "created_by_id"
+  add_foreign_key "show_access_services", "shows"
   add_foreign_key "show_advance_waivers", "people"
   add_foreign_key "show_advance_waivers", "shows"
   add_foreign_key "show_advance_waivers", "users", column: "waived_by_id"
@@ -6007,6 +6677,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "show_changes", "shows", on_delete: :nullify
   add_foreign_key "show_changes", "users", column: "changed_by_user_id", on_delete: :nullify
   add_foreign_key "show_financials", "shows"
+  add_foreign_key "show_instructors", "people"
+  add_foreign_key "show_instructors", "shows"
   add_foreign_key "show_payout_line_items", "show_payout_line_items", column: "correction_of_id", on_delete: :nullify
   add_foreign_key "show_payout_line_items", "show_payouts"
   add_foreign_key "show_payout_line_items", "users", column: "manually_paid_by_id"
@@ -6089,9 +6761,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "team_invitations", "contracts"
   add_foreign_key "team_invitations", "organizations"
   add_foreign_key "team_invitations", "productions"
+  add_foreign_key "ticket_buyer_verifications", "organizations"
   add_foreign_key "ticket_discount_codes", "organizations"
   add_foreign_key "ticket_discount_codes", "productions"
   add_foreign_key "ticket_discount_codes", "ticket_listings"
+  add_foreign_key "ticket_donations", "organizations"
+  add_foreign_key "ticket_donations", "productions", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_listings", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_orders", on_delete: :nullify
+  add_foreign_key "ticket_donations", "ticket_purchases", on_delete: :nullify
+  add_foreign_key "ticket_donations", "users", column: "recorded_by_id", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "organizations", on_delete: :cascade
+  add_foreign_key "ticket_door_actions", "ticket_listings", on_delete: :cascade
+  add_foreign_key "ticket_door_actions", "ticket_order_items", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "ticket_orders", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "tickets", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "users", column: "looked_by_id", on_delete: :nullify
+  add_foreign_key "ticket_door_actions", "users", on_delete: :nullify
   add_foreign_key "ticket_exchanges", "organizations"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "from_order_id"
   add_foreign_key "ticket_exchanges", "ticket_orders", column: "to_order_id"
@@ -6107,15 +6793,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "ticket_gift_certificates", "organizations"
   add_foreign_key "ticket_gift_certificates", "users", column: "issued_by_id"
   add_foreign_key "ticket_gift_certificates", "users", column: "voided_by_id"
+  add_foreign_key "ticket_group_bookings", "invoices"
+  add_foreign_key "ticket_group_bookings", "organizations"
+  add_foreign_key "ticket_group_bookings", "ticket_listings"
+  add_foreign_key "ticket_group_bookings", "ticket_orders"
+  add_foreign_key "ticket_group_bookings", "ticket_tiers"
+  add_foreign_key "ticket_group_bookings", "users", column: "created_by_id"
   add_foreign_key "ticket_listings", "contracts", on_delete: :nullify
   add_foreign_key "ticket_listings", "organizations"
   add_foreign_key "ticket_listings", "productions"
+  add_foreign_key "ticket_listings", "seat_charts"
   add_foreign_key "ticket_listings", "shows"
-  add_foreign_key "ticket_offers", "organizations"
-  add_foreign_key "ticket_offers", "productions", column: "target_production_id"
-  add_foreign_key "ticket_offers", "productions", column: "trigger_production_id"
-  add_foreign_key "ticket_offers", "ticket_listings", column: "trigger_listing_id"
-  add_foreign_key "ticket_offers", "ticket_tiers", column: "target_tier_id"
+  add_foreign_key "ticket_membership_levels", "organizations"
+  add_foreign_key "ticket_memberships", "followers"
+  add_foreign_key "ticket_memberships", "organizations"
+  add_foreign_key "ticket_memberships", "ticket_membership_levels"
+  add_foreign_key "ticket_memberships", "ticket_memberships", column: "renewed_from_id"
+  add_foreign_key "ticket_memberships", "ticket_purchases"
+  add_foreign_key "ticket_order_access_requests", "ticket_orders"
   add_foreign_key "ticket_order_items", "organizations"
   add_foreign_key "ticket_order_items", "ticket_listings"
   add_foreign_key "ticket_order_items", "ticket_orders"
@@ -6129,6 +6824,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "ticket_orders", "ticket_discount_codes", on_delete: :nullify
   add_foreign_key "ticket_orders", "ticket_gift_certificates"
   add_foreign_key "ticket_orders", "ticket_listings"
+  add_foreign_key "ticket_orders", "ticket_memberships"
   add_foreign_key "ticket_orders", "ticket_orders", column: "exchanged_from_id"
   add_foreign_key "ticket_orders", "ticket_purchases"
   add_foreign_key "ticket_orders", "users", column: "issued_by_id", on_delete: :nullify
@@ -6142,14 +6838,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "ticket_pass_holdings", "organizations"
   add_foreign_key "ticket_pass_holdings", "ticket_passes"
   add_foreign_key "ticket_pass_holdings", "ticket_purchases"
+  add_foreign_key "ticket_pass_series", "ticket_passes", on_delete: :cascade
   add_foreign_key "ticket_pass_shows", "ticket_listings"
+  add_foreign_key "ticket_pass_shows", "ticket_pass_series", on_delete: :cascade
   add_foreign_key "ticket_pass_shows", "ticket_passes"
   add_foreign_key "ticket_pass_shows", "ticket_tiers"
   add_foreign_key "ticket_passes", "organizations"
+  add_foreign_key "ticket_passes", "ticket_passes", column: "renews_from_id"
+  add_foreign_key "ticket_price_changes", "organizations"
+  add_foreign_key "ticket_price_changes", "ticket_listings"
+  add_foreign_key "ticket_price_changes", "ticket_price_rules"
+  add_foreign_key "ticket_price_changes", "ticket_tiers"
+  add_foreign_key "ticket_price_rules", "organizations"
+  add_foreign_key "ticket_price_rules", "production_ticketings"
+  add_foreign_key "ticket_price_rules", "ticket_tiers"
   add_foreign_key "ticket_products", "organizations"
   add_foreign_key "ticket_purchases", "organizations"
   add_foreign_key "ticket_purchases", "ticket_gift_certificates"
-  add_foreign_key "ticket_purchases", "ticket_purchases", column: "earned_by_purchase_id"
+  add_foreign_key "ticket_quantity_holds", "organizations"
+  add_foreign_key "ticket_quantity_holds", "ticket_listings"
+  add_foreign_key "ticket_quantity_holds", "ticket_tiers"
   add_foreign_key "ticket_refunds", "organizations"
   add_foreign_key "ticket_refunds", "ticket_orders"
   add_foreign_key "ticket_refunds", "users", column: "refunded_by_id", on_delete: :nullify
@@ -6159,7 +6867,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "ticket_sales_viewers", "users"
   add_foreign_key "ticket_sales_viewers", "users", column: "granted_by_id"
   add_foreign_key "ticket_sales_viewers", "users", column: "revoked_by_id"
+  add_foreign_key "ticket_seat_hold_seats", "seats"
+  add_foreign_key "ticket_seat_hold_seats", "ticket_listings"
+  add_foreign_key "ticket_seat_hold_seats", "ticket_seat_holds"
+  add_foreign_key "ticket_seat_holds", "organizations"
+  add_foreign_key "ticket_seat_holds", "ticket_listings"
+  add_foreign_key "ticket_seat_holds", "ticket_subscriptions"
+  add_foreign_key "ticket_seat_holds", "users", column: "created_by_id"
+  add_foreign_key "ticket_set_types", "ticket_set_types", column: "bundle_of_tier_id", on_delete: :cascade
+  add_foreign_key "ticket_set_types", "ticket_sets", on_delete: :cascade
+  add_foreign_key "ticket_sets", "location_spaces", on_delete: :nullify
+  add_foreign_key "ticket_sets", "organizations"
+  add_foreign_key "ticket_sets", "seat_charts", on_delete: :nullify
   add_foreign_key "ticket_sources", "organizations"
+  add_foreign_key "ticket_subscriptions", "followers"
+  add_foreign_key "ticket_subscriptions", "organizations"
+  add_foreign_key "ticket_subscriptions", "ticket_pass_holdings", on_delete: :nullify
+  add_foreign_key "ticket_subscriptions", "ticket_pass_series", column: "renewal_series_id", on_delete: :nullify
+  add_foreign_key "ticket_subscriptions", "ticket_pass_series", on_delete: :nullify
+  add_foreign_key "ticket_subscriptions", "ticket_passes"
+  add_foreign_key "ticket_subscriptions", "ticket_passes", column: "renewal_pass_id"
+  add_foreign_key "ticket_subscriptions", "ticket_purchases"
+  add_foreign_key "ticket_subscriptions", "ticket_subscriptions", column: "renewed_from_id"
+  add_foreign_key "ticket_tier_zones", "seat_sections"
+  add_foreign_key "ticket_tier_zones", "ticket_tiers"
   add_foreign_key "ticket_tiers", "production_ticketings"
   add_foreign_key "ticket_tiers", "ticket_listings"
   add_foreign_key "ticket_tiers", "ticket_tiers", column: "bundle_of_tier_id"
@@ -6168,14 +6899,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_143107) do
   add_foreign_key "ticket_unchecks", "tickets", on_delete: :cascade
   add_foreign_key "ticket_unchecks", "users", column: "checked_in_by_id", on_delete: :nullify
   add_foreign_key "ticket_unchecks", "users", column: "unchecked_by_id", on_delete: :nullify
+  add_foreign_key "ticket_waitlist_entries", "organizations"
+  add_foreign_key "ticket_waitlist_entries", "ticket_listings"
+  add_foreign_key "ticket_waitlist_entries", "ticket_orders", column: "offer_order_id"
   add_foreign_key "ticketing_access_grants", "organizations"
   add_foreign_key "ticketing_access_grants", "users", column: "granted_by_id", on_delete: :nullify
   add_foreign_key "ticketing_access_grants", "users", column: "revoked_by_id", on_delete: :nullify
   add_foreign_key "ticketing_access_grants", "users", on_delete: :cascade
   add_foreign_key "ticketing_notification_logs", "organizations"
   add_foreign_key "ticketing_profiles", "organizations"
+  add_foreign_key "tickets", "seat_sections"
+  add_foreign_key "tickets", "seats"
   add_foreign_key "tickets", "ticket_listings"
-  add_foreign_key "tickets", "ticket_offers"
   add_foreign_key "tickets", "ticket_orders"
   add_foreign_key "tickets", "ticket_pass_holdings"
   add_foreign_key "tickets", "ticket_passes"

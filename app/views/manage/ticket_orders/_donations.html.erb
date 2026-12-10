@@ -1,0 +1,59 @@
+<%# The donations given with an order, on its page: what was given, what the
+    organization keeps, and the two things a manager does with one (send
+    the receipt again, refund it). Locals: donations. %>
+<% donations.each do |donation| %>
+  <% refunded = donation.status == "refunded" %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-order-donation="<%= donation.id %>">
+    <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold text-gray-900">Donation</h2>
+        <p class="text-sm text-gray-600 mt-0.5"><%= donation.how_words %>, <%= donation.paid_at.strftime("%b %-d, %-l:%M %p") %><%= ". The donor covered the fees" if donation.fees_covered? %>.</p>
+      </div>
+      <% if refunded %>
+        <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-gray-100 text-gray-600">Refunded <%= donation.refunded_at.strftime("%b %-d") %></span>
+      <% end %>
+    </div>
+    <dl class="px-6 py-4 space-y-1.5 text-sm">
+      <div class="flex justify-between gap-4">
+        <dt class="text-gray-600">Donated</dt><dd class="tabular-nums"><%= number_to_currency(donation.total_cents / 100.0) %></dd>
+      </div>
+      <% if donation.platform_fee_cents.positive? %>
+        <div class="flex justify-between gap-4">
+          <dt class="text-gray-600">CocoScout fee</dt><dd class="tabular-nums">−<%= number_to_currency(donation.platform_fee_cents / 100.0) %></dd>
+        </div>
+      <% end %>
+      <% if donation.processing_cents.positive? %>
+        <div class="flex justify-between gap-4">
+          <dt class="text-gray-600">Card processing</dt><dd class="tabular-nums">−<%= number_to_currency(donation.processing_cents / 100.0) %></dd>
+        </div>
+      <% end %>
+      <div class="flex justify-between gap-4 font-semibold text-gray-900 pt-1.5 border-t border-gray-100">
+        <dt>You keep</dt><dd class="tabular-nums"><%= number_to_currency(donation.org_net_cents / 100.0) %></dd>
+      </div>
+      <% if refunded %>
+        <div class="flex justify-between gap-4 text-gray-600">
+          <dt>Refunded to the donor</dt><dd class="tabular-nums">−<%= number_to_currency(donation.refunded_cents / 100.0) %></dd>
+        </div>
+      <% end %>
+    </dl>
+    <% unless refunded %>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center gap-2">
+        <% if donation.donor_email.present? %>
+          <%= button_to manage_resend_ticket_donation_path(donation), method: :post, form: { class: "inline" } do %>
+            <%= render "shared/button", text: "Resend the receipt", variant: "secondary", size: "small", type: :button %>
+          <% end %>
+        <% end %>
+        <% if current_user_can_manage? %>
+          <% cid = "refund-donation-#{donation.id}" %>
+          <%= render "shared/button", text: "Refund the donation", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+          <%= render "shared/confirm_modal", id: cid,
+                title: "Refund this donation?",
+                message: "#{number_to_currency(donation.total_cents / 100.0)} goes back to #{donation.donor_words}#{donation.cash? ? ', in cash from you' : ", and #{number_to_currency((donation.total_cents - donation.platform_fee_cents) / 100.0)} comes out of your CocoScout balance"}. The tickets on this order stay as they are.",
+                confirm_text: "Refund the donation",
+                url: manage_refund_ticket_donation_path(donation), method: :post %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

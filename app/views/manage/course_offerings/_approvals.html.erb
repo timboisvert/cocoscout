@@ -1,0 +1,38 @@
+<%# Requests waiting for approval in a course that approves each
+    registration (CourseApproval). Locals: run %>
+<% waiting = CourseApproval.waiting(run).to_a %>
+<% if waiting.any? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-run-approvals>
+    <%= render "shared/section_heading", title: "Waiting for your approval",
+          intro: "Each of these people saved a card and holds a seat. Approving charges the card and registers them; declining charges nothing and frees the seat. They are emailed either way." %>
+    <div class="divide-y divide-gray-100">
+      <% waiting.each do |registration| %>
+        <% person = registration.person %>
+        <% headshot_variant = person.safe_headshot_variant(:thumb) %>
+        <% amount = number_to_currency(registration.total_cents / 100.0) %>
+        <div class="flex flex-wrap items-center gap-3 px-6 py-3.5" data-request="<%= registration.id %>">
+          <% if headshot_variant %>
+            <%= image_tag headshot_variant, alt: person.name, class: "w-10 h-10 rounded-lg object-cover" %>
+          <% else %>
+            <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= person.initials %></div>
+          <% end %>
+          <div class="min-w-[12rem] flex-1">
+            <p class="text-sm font-medium text-gray-900"><%= person.name %></p>
+            <p class="text-xs text-gray-500">Requested <%= registration.requested_at&.in_time_zone(CoursePrices.zone(Current.organization))&.strftime("%B %-d at %-l:%M %p") %> · <%= registration.total_cents.positive? ? "#{amount} if approved" : "Nothing to pay" %></p>
+          </div>
+          <% if current_user_can_manage? %>
+            <%= form_with url: manage_course_registration_approve_path(registration), method: :post do %>
+              <%= render "shared/button", text: (registration.total_cents.positive? ? "Approve and charge #{amount}" : "Approve"), variant: "primary", size: "small", type: :submit %>
+            <% end %>
+            <% cid = "decline-request-#{registration.id}" %>
+            <%= render "shared/button", text: "Decline", variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+            <%= render "shared/confirm_modal", id: cid, title: "Decline #{person.name}'s request?",
+                  message: "Nothing is charged, their seat is freed, and they are emailed that the request wasn't approved.",
+                  confirm_text: "Decline", url: manage_course_registration_decline_path(registration), method: :post %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

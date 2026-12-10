@@ -91,6 +91,13 @@ class ShowFinancials < ApplicationRecord
     normalize_details(other_revenue_details)
   end
 
+  # Donations given for the show, the line Ticketing keeps up.
+  def donation_revenue = TicketSalesSync.kept_cents(self, TicketSalesSync::DONATIONS_LABEL) / 100.0
+
+  # What a "tickets and products" split takes: everything the show took in
+  # but its donations, which are never split (Tim, 2026-12-08).
+  def tickets_and_products_revenue = total_revenue.to_f - donation_revenue
+
   # Primary revenue based on type
   def primary_revenue
     if flat_fee?

@@ -2,7 +2,7 @@
 
 # Manages a payee's Stripe Connect Express account — the rail CocoScout uses to
 # pay performers and staff to their bank. Mirrors the direct-Stripe-call style of
-# SubscriptionSyncService / CourseOfferingStripeService.
+# SubscriptionSyncService.
 #
 #   svc = StripeConnectService.new(person)
 #   svc.ensure_account                       # create the Express account if missing

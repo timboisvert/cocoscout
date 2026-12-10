@@ -1,0 +1,45 @@
+<%# An organization's donation page: its words, its amounts, and "Another
+    amount". An amount opens the donation's own checkout, where the fees are
+    chosen and the card is taken. %>
+<% content_for :title, "#{@settings.heading} · #{@organization.name}" %>
+<% content_for :head do %>
+  <meta name="description" content="<%= @settings.message.presence || "Donate to #{@organization.name}." %>">
+<% end %>
+<%
+  input_class = "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<div class="mx-auto max-w-xl space-y-5">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <div class="text-center">
+    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @settings.heading %></h1>
+    <% if @settings.message.present? %><p class="page-text mt-2 text-base text-gray-600"><%= @settings.message %></p><% end %>
+  </div>
+
+  <%= form_with url: tickets_give_path(org: @ticketing_profile.slug, **embed_params), method: :post, class: "rounded-2xl border border-gray-200 bg-white overflow-hidden" do %>
+    <%= render "tickets/bot_trap", id: "give_website" %>
+    <div class="px-5 py-4">
+      <h2 class="font-semibold text-gray-900">Choose an amount</h2>
+      <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <% @settings.amounts.each do |cents| %>
+          <%= render "shared/button", text: number_to_currency(cents / 100.0).delete_suffix(".00"), variant: "secondary", size: "large", type: :submit,
+                name: "amount", value: cents / 100, classes: "w-full justify-center tabular-nums" %>
+        <% end %>
+      </div>
+    </div>
+    <div class="border-t border-gray-100 px-5 py-4">
+      <label for="other_amount" class="block text-sm font-medium text-gray-700 mb-1.5">Another amount, in whole dollars</label>
+      <div class="flex items-center gap-2">
+        <div class="relative w-40">
+          <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+          <%= number_field_tag :other_amount, nil, min: 1, max: TicketDonation::MAX_CENTS / 100, step: 1, inputmode: "numeric", class: input_class %>
+        </div>
+        <%= render "shared/button", text: "Continue", variant: "secondary", size: "medium", type: :submit %>
+      </div>
+    </div>
+    <div class="border-t border-gray-100 bg-gray-50 px-5 py-3">
+      <p class="page-faint text-xs text-gray-500">
+        <% if @settings.cover_fees? %>On the next page you choose whether to cover the fees, and pay by card, Apple Pay, or Google Pay.<% else %>On the next page you pay by card, Apple Pay, or Google Pay.<% end %>
+      </p>
+    </div>
+  <% end %>
+</div>

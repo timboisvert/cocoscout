@@ -1,0 +1,140 @@
+<% content_for :title, "Working the door with no connection · #{@listing.display_title}" %>
+<%#
+  One date's record of working the door with no connection: what phones
+  did from their saved copy of the guest list and sent once they were back
+  (TicketDoorAction). First what did not add up, each until someone marks
+  it looked at; then everything that was sent, newest first.
+%>
+<%
+  who = ->(user) { user && (user.person&.name.presence || user.email_address) }
+  # "iPhone app 1.5 · 3f9a": the kind of phone and the end of its own id,
+  # so two iPhones can be told apart.
+  phone = ->(action) { [ action.device_name, action.device_id.to_s.last(4).presence ].compact.join(" · ").presence }
+  about = lambda do |action|
+    order = action.ticket_order
+    if action.kind == "comp"
+      count = action.details["tickets"] || action.details["quantities"].to_h.values.sum(&:to_i)
+      [ pluralize(count, "comp"), action.details["buyer_name"].presence, order && "order #{order.code}" ].compact.join(" · ")
+    elsif action.kind == "deliver"
+      [ action.ticket_order_item&.label, order && (order.buyer_name.presence || "order #{order.code}") ].compact.join(" · ")
+    elsif action.ticket
+      [ action.ticket.holder_name.presence || order&.buyer_name.presence, action.ticket.ticket_tier&.name, order && "order #{order.code}" ].compact.join(" · ")
+    elsif action.code.present?
+      "Code #{action.code.truncate(40)}"
+    end
+  end
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: ticket_listing_breadcrumbs(@listing),
+    text: "Working the door with no connection",
+    links: []
+  } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-6">
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-door-actions="to-look-at">
+        <%= render "shared/section_heading", title: "To look at",
+              intro: "What a device did with no connection that did not add up once it was sent. Nobody was turned away: each one is recorded here for you to check." do %>
+          <% if @to_look_at.size > 1 %>
+            <%= render "shared/button", text: "Mark all as looked at", variant: "secondary", size: "small",
+                  path: manage_ticket_listing_door_actions_looked_at_path(@listing), method: :post %>
+          <% end %>
+        <% end %>
+        <% if @to_look_at.empty? %>
+          <p class="px-6 py-5 text-sm text-gray-600"><%= @total.zero? ? "No device has sent anything it did with no connection on this date." : "Everything devices sent for this date added up, or has been looked at." %></p>
+        <% else %>
+          <ul class="divide-y divide-gray-100">
+            <% @to_look_at.each do |action| %>
+              <li class="flex flex-wrap items-start gap-x-4 gap-y-2 px-6 py-4">
+                <div class="min-w-0 flex-1 basis-72">
+                  <p class="text-sm font-semibold text-gray-900"><%= action.note %></p>
+                  <p class="mt-0.5 text-xs text-gray-600">
+                    <%= action.kind_words %> · <%= action.outcome_words %><% if (line = about.call(action)).present? %> · <%= line %><% end %><% if (device = phone.call(action)) %> · <%= device %><% end %>
+                    · received <%= action.received_at.strftime("%-l:%M %p") %>
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <% if action.ticket_order %>
+                    <%= render "shared/button", text: "The order", variant: "secondary", size: "xs", path: manage_ticket_order_path(action.ticket_order) %>
+                  <% end %>
+                  <%= render "shared/button", text: "Looked at", variant: "primary", size: "xs",
+                        path: manage_ticket_listing_door_action_looked_at_path(@listing, action_id: action.id), method: :post %>
+                </div>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+
+      <% if @looked_at.any? %>
+        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-door-actions="looked-at">
+          <%= render "shared/section_heading", title: "Looked at" %>
+          <ul class="divide-y divide-gray-100">
+            <% @looked_at.each do |action| %>
+              <li class="flex flex-wrap items-start gap-x-4 gap-y-1 px-6 py-3">
+                <p class="min-w-0 flex-1 basis-72 text-sm text-gray-700"><%= action.note %></p>
+                <p class="text-xs text-gray-600">Looked at <%= action.looked_at.strftime("%B %-d at %-l:%M %p") %><% if (by = who.call(action.looked_by)) %> by <%= by %><% end %></p>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-door-actions="sent">
+        <%= render "shared/section_heading", title: "Everything devices sent",
+              intro: (@total > @sent.size ? "The newest #{@sent.size} of #{@total}, by the device's own clock." : "Newest first, by the device's own clock.") %>
+        <% if @sent.empty? %>
+          <p class="px-6 py-5 text-sm text-gray-600">Nothing yet. A check-in made with a connection is on the ticket itself, as always; this list holds only what a device did while it had none.</p>
+        <% else %>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead>
+                <tr class="text-left text-xs font-medium text-gray-600 border-b border-gray-100">
+                  <th class="px-6 py-2 font-medium">On the device</th>
+                  <th class="px-3 py-2 font-medium">Who</th>
+                  <th class="px-3 py-2 font-medium">What</th>
+                  <th class="px-3 py-2 font-medium">Outcome</th>
+                  <th class="px-3 py-2 font-medium">Device</th>
+                  <th class="px-6 py-2 font-medium">Received</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <% @sent.each do |action| %>
+                  <tr>
+                    <td class="px-6 py-2.5 tabular-nums text-gray-900 whitespace-nowrap"><%= action.acted_at.strftime("%-l:%M:%S %p") %></td>
+                    <td class="px-3 py-2.5 text-gray-900"><%= who.call(action.user) || "Someone no longer on CocoScout" %></td>
+                    <td class="px-3 py-2.5 text-gray-900"><%= action.kind_words %><% if (line = about.call(action)).present? %><span class="block text-xs text-gray-600"><%= line %></span><% end %></td>
+                    <td class="px-3 py-2.5">
+                      <% if action.needs_look %>
+                        <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium <%= action.to_look_at? ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-700' %>"><%= action.outcome_words %></span>
+                      <% else %>
+                        <span class="text-gray-700"><%= action.outcome_words %></span>
+                      <% end %>
+                    </td>
+                    <td class="px-3 py-2.5 text-gray-600 whitespace-nowrap"><%= phone.call(action) || "Not given" %></td>
+                    <td class="px-6 py-2.5 tabular-nums text-gray-600 whitespace-nowrap"><%= action.received_at.strftime("%-l:%M %p") %></td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2" data-door-actions="how">
+        <h3 class="font-semibold text-gray-900">How this works</h3>
+        <ul class="text-sm text-gray-700 space-y-1.5">
+          <li>The page for working the door keeps a copy of this date's guest list on the phone or tablet. With no connection it checks people in from that copy.</li>
+          <li>When the connection is back, the device sends what it did, and each action is recorded once, in the order it happened on the device.</li>
+          <li>Two devices can let the same ticket in while neither has a connection. That, a refunded ticket, a code that is not a ticket, and comps past the limit or the seats left are recorded all the same and listed here.</li>
+          <li>Selling by card or cash and using a pass need a connection.</li>
+        </ul>
+        <%= render "shared/button", text: "Work the door", variant: "secondary", size: "xs", path: door_path(@listing) %>
+      </div>
+    </div>
+  </div>
+</div>

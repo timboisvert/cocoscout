@@ -12,13 +12,15 @@ module Manage
   class TicketingSettingsController < Manage::TicketingBaseController
     # The tabs' order (Tim, 2026-11-13): fees and taxes beside the box office,
     # comps left of refunds, the pages just left of sales visibility.
-    SECTIONS = %w[box_office tax comps refunds notifications door page sharing].freeze
+    # 1.4's Rooms and seating follows them, at the end.
+    SECTIONS = %w[box_office tax comps refunds donations notifications door page sharing rooms sets].freeze
     SECTION_LABELS = { "box_office" => "Basic info", "page" => "Pages", "refunds" => "Refunds", "tax" => "Fees and taxes", "notifications" => "Notifications and emails",
-                       "door" => "Door", "sharing" => "Sales visibility", "comps" => "Comps" }.freeze
+                       "door" => "Work the door", "sharing" => "Sales visibility", "comps" => "Comps", "rooms" => "Rooms and seating", "sets" => "Ticket sets",
+                       "donations" => "Donations" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office",
-                       "tax" => "Money", "comps" => "Money", "refunds" => "Money",
+    SECTION_GROUPS = { "box_office" => "Box office", "page" => "Box office", "door" => "Box office", "rooms" => "Box office", "sets" => "Box office",
+                       "tax" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
                        "notifications" => "Emails and sharing", "sharing" => "Emails and sharing" }.freeze
     DEFAULT_SECTION = "box_office"
 
@@ -28,6 +30,31 @@ module Manage
       @tax = TicketTaxSetting.current(Current.organization) if @section == "tax"
       load_door_access if @section == "door"
       @notifications = TicketingNotifications.new(Current.organization) if @section == "notifications"
+      load_rooms if @section == "rooms"
+      load_ticket_sets if @section == "sets"
+    end
+
+    # Ticketing's side of one room (RoomTicketingSetting): how tickets in it
+    # sell, the chart it opens with, directions for buyers. The room itself is
+    # the organization's, on Organization settings → Locations.
+    def update_room
+      room = LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id }).find(params[:id])
+      setting = RoomTicketingSetting.for(room)
+      attrs = params.require(:room_ticketing_setting).permit(:seating_mode, :default_seat_chart_id, :buyer_directions)
+      attrs[:buyer_directions] = attrs[:buyer_directions].to_s.strip.presence if attrs.key?(:buyer_directions)
+      attrs[:default_seat_chart_id] = attrs[:default_seat_chart_id].presence if attrs.key?(:default_seat_chart_id)
+      # One choice (Tim, 2026-12-08): general admission, or one of the
+      # room's charts, which says by itself whether it is all seats or
+      # seats and standing.
+      if (choice = params.dig(:room_ticketing_setting, :seating_choice)).present?
+        picked = setting.charts.find_by(id: choice)
+        attrs = attrs.merge(seating_mode: picked ? picked.kind : "general", default_seat_chart_id: picked&.id)
+      end
+      if setting.update(attrs)
+        redirect_to section_path("rooms"), notice: "Saved. #{room.known_as} sells #{setting.seating_mode_label.downcase_first}."
+      else
+        redirect_to section_path("rooms"), alert: setting.errors.full_messages.to_sentence
+      end
     end
 
     # One person's or address's Ticketing emails, from its modal on the
@@ -69,6 +96,35 @@ module Manage
         redirect_to section_path("refunds"), notice: "Refund policy saved."
       else
         @section = "refunds"
+        flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
+        render :show, status: :unprocessable_content
+      end
+    end
+
+    # The Donations tab (Tim, 2026-12-08): whether the box office requests
+    # donations, with which words and amounts, where, and (its second box)
+    # whether the thank-you carries the 501(c)(3) sentence (DonationSettings).
+    def update_donations
+      raw = params.require(:ticketing_profile)
+      attrs = if params[:card] == "tax"
+        { donation_tax_receipts: raw[:donation_tax_receipts] == "1" }
+      elsif raw[:donations_enabled] == "1"
+        { donations_enabled: true,
+          donation_heading: raw[:donation_heading].to_s.squish.first(DonationSettings::HEADING_LIMIT).presence,
+          donation_message: raw[:donation_message].to_s.strip.first(DonationSettings::MESSAGE_LIMIT).presence,
+          donation_amounts: DonationSettings.amounts_from(raw[:donation_amounts]).presence || DonationSettings::DEFAULT_AMOUNTS,
+          donation_cover_fees: raw[:donation_cover_fees] == "1",
+          donation_cover_rounding: raw[:donation_cover_rounding].presence_in(TicketDonation::ROUNDINGS) || ticketing_profile.donation_cover_rounding,
+          donations_at_checkout: raw[:donations_at_checkout] == "1", donations_at_door: raw[:donations_at_door] == "1", donation_page: raw[:donation_page] == "1" }
+      else
+        # Off: its words and amounts stay as they were, for when it's on again.
+        { donations_enabled: false }
+      end
+
+      if ticketing_profile.update(attrs)
+        redirect_to section_path("donations"), notice: donations_notice(params[:card] == "tax")
+      else
+        @section = "donations"
         flash.now[:alert] = ticketing_profile.errors.full_messages.to_sentence
         render :show, status: :unprocessable_content
       end
@@ -168,7 +224,7 @@ module Manage
       return redirect_to(section_path("door"), alert: "Choose what they can do at the door.") unless level
 
       users = door_candidates
-      return redirect_to(section_path("door"), alert: "Choose someone to give door access to.") if users.empty?
+      return redirect_to(section_path("door"), alert: "Choose who can work the door.") if users.empty?
 
       managers = manager_user_ids
       added = users.reject { |user| managers.include?(user.id) }.count do |user|
@@ -219,7 +275,7 @@ module Manage
       grant = door_grants.find(params[:id])
       level = params[:access_level].presence_in(TicketingAccessGrant::LEVELS)
       grant.update!(access_level: level) if level
-      redirect_to section_path("door"), notice: "Door access updated."
+      redirect_to section_path("door"), notice: "What they can do while working the door is updated."
     end
 
     # When the Door shows in the CocoScout app's menu: smart (show days, from
@@ -228,7 +284,7 @@ module Manage
       attrs = params.require(:ticketing_profile).permit(:door_in_app, :door_hours_before)
       attrs[:door_hours_before] = attrs[:door_hours_before].presence
       if ticketing_profile.update(attrs)
-        redirect_to section_path("door"), notice: "Saved. The app shows the Door #{ticketing_profile.door_in_app == 'always' ? 'all the time' : 'on show days'}."
+        redirect_to section_path("door"), notice: "Saved. The app shows Work the door #{ticketing_profile.door_in_app == 'always' ? 'all the time' : 'on show days'}."
       else
         redirect_to section_path("door"), alert: ticketing_profile.errors.full_messages.to_sentence
       end
@@ -258,6 +314,26 @@ module Manage
     end
 
     private
+
+    # Every room of the locations in use, by location, with its ticketing
+    # settings (made as needed). An archived location's rooms aren't here.
+    # Ticket sets, grouped by their room (the ones for any room last), how
+    # many productions started from each, and the productions whose own
+    # ticket types could be saved as one.
+    def load_ticket_sets
+      sets = Current.organization.ticket_sets.includes(types: :bundle_of, location_space: { location: :location_spaces }).by_name.to_a
+      @set_groups = sets.group_by(&:location_space).sort_by { |room, _| room ? [ 0, room.place_name.downcase ] : [ 1, "" ] }
+      @set_uses = ProductionTicketing.where(ticket_set_id: sets.map(&:id)).group(:ticket_set_id).count
+      @set_sources = Current.organization.productions.active.joins(production_ticketing: :ticket_tiers)
+                            .where(ticket_tiers: { archived_at: nil }).distinct.order(:name).to_a
+    end
+
+    def load_rooms
+      @locations = Current.organization.locations.active.includes(:location_spaces).order(:name).to_a
+      rooms = @locations.flat_map(&:location_spaces)
+      settings = RoomTicketingSetting.where(location_space_id: rooms.map(&:id)).index_by(&:location_space_id)
+      @room_settings = rooms.to_h { |room| [ room.id, settings[room.id] || RoomTicketingSetting.new(organization: Current.organization, location_space: room) ] }
+    end
 
     # On: tax collected from today on is set aside (an organization already
     # on keeps its start date). Off: nothing is set aside.
@@ -323,6 +399,16 @@ module Manage
       SECTIONS.map { |key| { key: key, label: SECTION_LABELS.fetch(key), path: section_path(key), group: SECTION_GROUPS[key] } }
     end
     helper_method :sections
+
+    # What the Donations tab says it saved.
+    def donations_notice(tax_card)
+      profile = ticketing_profile
+      return profile.donation_tax_receipts? ? "Saved. The thank-you email carries the 501(c)(3) sentence." : "Saved. The thank-you email is sent without the tax sentence." if tax_card
+      return "Saved. Nobody is requested to donate." unless profile.donations_enabled?
+
+      places = [ ("at checkout" if profile.donations_at_checkout?), ("at the door" if profile.donations_at_door?), ("on your donation page" if profile.donation_page?) ].compact
+      places.any? ? "Saved. A donation is requested #{places.to_sentence}." : "Saved. Donations are on, with nowhere chosen to request one yet."
+    end
 
     def section_path(key)
       manage_ticketing_settings_section_path(section: key)

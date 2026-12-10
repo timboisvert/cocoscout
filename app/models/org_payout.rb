@@ -52,29 +52,18 @@ class OrgPayout < ApplicationRecord
   end
 
   # Calculate what CocoScout owes an org for a specific course offering,
-  # respecting promo code coverage types:
-  #   - no promo: org gets gross minus the CocoScout fee (PLATFORM_FEE_PERCENTAGE, currently 10%)
-  #   - coverage_type "full": org gets 100% (all fees waived)
-  #   - coverage_type "platform_only": org gets gross minus actual Stripe fees
+  # gross minus the fees each registration gave up (CoursePricing: our 50
+  # cents and card processing when the organization absorbs them, nothing
+  # when students pay them on top; the 10% before December 2026).
   def self.owed_cents_for_course(course_offering)
     confirmed = course_offering.course_registrations.confirmed
     gross = confirmed.sum(:amount_cents)
     # Tax collected on the registrations is the org's to remit: it's owed in full.
     tax = confirmed.sum(:tax_cents)
-    coverage = course_offering.feature_credit_redemption&.feature_credit&.coverage_type
-
-    case coverage
-    when "full"
-      gross + tax
-    when "platform_only"
-      stripe_fees = confirmed.sum(:stripe_fee_cents)
-      gross - stripe_fees + tax
-    else
-      # Subtract the CocoScout fee ACTUALLY charged on each registration (stored
-      # per row), not a re-computed rate — mirrors CoursePayoutCalculator, and
-      # stays right for registrations charged under an older rate.
-      gross - confirmed.sum(:cocoscout_fee_cents) + tax
-    end
+    # Subtract what each registration actually gave up (stored per row), not
+    # a re-computed rate — mirrors CoursePayoutCalculator, and stays right for
+    # registrations from before courses were priced like tickets.
+    gross - confirmed.sum(:cocoscout_fee_cents) + tax
   end
 
   def self.paid_cents_for_course(course_offering)

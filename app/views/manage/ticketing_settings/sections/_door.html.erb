@@ -106,11 +106,11 @@
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
     <div class="px-6 py-4 border-b border-gray-200">
       <h2 class="text-lg font-semibold text-gray-900">In the CocoScout Mobile App</h2>
-      <p class="text-sm text-gray-600 mt-1">Door people find the Door at the bottom of the app's menu. Choose when it's there. In a phone's browser, cocoscout.com/door always works.</p>
+      <p class="text-sm text-gray-600 mt-1">People who work the door find Work the door at the bottom of the app's menu. Choose when it's there. In a phone's browser, cocoscout.com/door always works.</p>
     </div>
     <%= form_with model: ticketing_profile, url: manage_ticketing_door_in_app_path, method: :patch do |f| %>
       <fieldset class="px-6 py-4">
-        <legend class="sr-only">When the Door shows in the app</legend>
+        <legend class="sr-only">When Work the door shows in the app</legend>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <% in_app_choices.each do |value, title, explanation| %>
             <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
@@ -243,7 +243,7 @@
     <div class="px-6 py-4" data-door-access-search-target="searchSection">
       <%= render "shared/button", text: "Find someone", variant: "secondary", size: "small", type: :button,
             data: { controller: "people-picker-trigger", action: "click->people-picker-trigger#open",
-                    people_picker_trigger_id_value: "door-picker", people_picker_trigger_title_value: "Add someone to the door" } %>
+                    people_picker_trigger_id_value: "door-picker", people_picker_trigger_title_value: "Add someone to work the door" } %>
     </div>
     <%= form_with url: manage_ticketing_door_access_path, method: :post, class: "hidden", data: { door_access_search_target: "form" } do %>
       <%= hidden_field_tag :person_id, nil, data: { door_access_search_target: "personId" } %>
@@ -264,7 +264,7 @@
       </div>
     <% end %>
   </div>
-  <%= render "shared/people_picker", id: "door-picker", title: "Add someone to the door", scope: "users", outside: true, invite: true, invite_name: true,
-        exclude: @door_taken_person_ids, exclude_label: "Has the door",
+  <%= render "shared/people_picker", id: "door-picker", title: "Add someone to work the door", scope: "users", outside: true, invite: true, invite_name: true,
+        exclude: @door_taken_person_ids, exclude_label: "Already works the door",
         hint: "Someone here, anyone on CocoScout by name or exact email, or an email to invite" %>
 </div>

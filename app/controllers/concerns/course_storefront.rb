@@ -28,10 +28,19 @@ module CourseStorefront
     @storefront_brand = "Class registration by CocoScout"
   end
 
+  # A run that isn't open lands on its course's own page, which stays up
+  # between runs (a canceled run keeps its own page, which says so).
   def ensure_course_is_open
     return if @course_offering.open?
+    return redirect_to(my_course_inactive_path(code: @course_offering.short_code), status: :see_other) if @course_offering.cancelled?
 
-    redirect_to my_course_inactive_path(code: @course_offering.short_code), status: :see_other
+    redirect_to course_page_path(key: @production.public_key), status: :see_other
+  end
+
+  # This visitor's place from the waitlist, if they have one for this run: a
+  # seat held for them, or a head start (CourseWaitlist.entry_for).
+  def course_place
+    @course_place ||= CourseWaitlist.entry_for(@course_offering, user: (Current.user if authenticated?), token: session[:course_place_token])
   end
 
   def ensure_user_is_signed_in

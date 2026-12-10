@@ -56,7 +56,7 @@
           </p>
           <p class="text-xs text-gray-500 mt-1">
             <%= @order.paid_at ? "Bought #{@order.paid_at.strftime('%b %-d at %-l:%M %p')}" : "Not paid" %>
-            · <%= { "online" => "Online", "embed" => "On your website", "door_cash" => "Cash at the door", "door_card" => "Card at the door", "door_tap" => "Tapped at the door", "comp" => "Comp at the door", "elsewhere" => "Paid elsewhere" }.fetch(@order.channel, @order.channel) %>
+            · <%= { "online" => "Online", "embed" => "On your website", "api" => "Through your tools", "door_cash" => "Cash at the door", "door_card" => "Card at the door", "door_tap" => "Tapped at the door", "comp" => "Comp at the door", "elsewhere" => "Paid elsewhere" }.fetch(@order.channel, @order.channel) %>
           </p>
         </div>
         <%= render "manage/ticket_orders/status_badge", order: @order %>
@@ -314,6 +314,9 @@
         <% end %>
       </dl>
     </div>
+
+    <%# A donation given with this order: its own box, its own refund. %>
+    <%= render "manage/ticket_orders/donations", donations: @order.ticket_donations.was_given.order(:id) %>
 
     <% if @refunds.any? %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">

@@ -1,0 +1,14 @@
+<%# How many students a run takes, for every course: the default a course
+    can override in its own settings, and a run in its. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="courses-seats">
+  <%= render "shared/section_heading", title: "Seats",
+        intro: "How many students a run takes, for every course. A course can have its own in its settings, and so can a run." %>
+  <%= form_with url: manage_course_settings_seats_path, method: :patch do %>
+    <div class="px-6 py-5">
+      <%= render "manage/course_settings/seats_fields", dom: "courses", capacity: @organization.course_capacity, show_left: @organization.course_show_seats_left? %>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

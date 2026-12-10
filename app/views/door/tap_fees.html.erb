@@ -1,0 +1,43 @@
+<%# Tap to Pay with a donation: the person giving answers "cover the fees?"
+    first, with the door phone in their hand (Tim, 2026-12-08: two buttons,
+    neither chosen for them). Then the phone takes the tap, as it does for a
+    ticket. %>
+<%
+  show = @listing.show
+  donation = @sale.donation
+  box = @sale.alone? ? DonationCheckout.for_purchase(@sale.purchase) : DonationCheckout.new(@order)
+  plain, covered = box.choices.values_at(:plain, :covered)
+  organization = @listing.organization
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+%>
+<% content_for :title, turbo_native_app? ? "Work the door" : "Donation · #{@listing.display_title}" %>
+<% content_for :door_header do %>
+  <% unless turbo_native_app? %>
+    <%= link_to door_path(@listing), class: "flex-shrink-0 -ml-2 p-2 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100", "aria-label": "Back to the door" do %>
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+    <% end %>
+  <% end %>
+  <div class="min-w-0 flex-1">
+    <div class="text-base font-semibold text-gray-900 leading-tight truncate"><%= @listing.display_title %></div>
+    <div class="text-xs text-gray-500 truncate">Donation · <%= show.date_and_time.strftime("%-l:%M %p") %></div>
+  </div>
+<% end %>
+
+<div class="rounded-2xl border border-gray-200 bg-white p-5 text-center" data-door-tap-fees>
+  <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Hand the phone to the person giving</p>
+  <p class="mt-3 text-xl font-semibold text-gray-900">A <%= money.call(donation.amount_cents) %> donation to <%= organization.name %></p>
+  <p class="mt-4 text-base font-medium text-gray-900">Would you like to cover the fees?</p>
+  <div class="mt-3 space-y-2">
+    <%= button_to door_tap_fees_path(@listing, token: @sale.token), method: :post, params: { covered: "0" }, form: { class: "block" } do %>
+      <%= render "shared/button", text: "Give #{money.call(plain.total_cents)}", variant: "secondary", size: "large", type: :button, classes: "w-full justify-center tabular-nums" %>
+    <% end %>
+    <%= button_to door_tap_fees_path(@listing, token: @sale.token), method: :post, params: { covered: "1" }, form: { class: "block" } do %>
+      <%= render "shared/button", text: "Give #{money.call(covered.total_cents)} and cover the fees", variant: "secondary", size: "large", type: :button, classes: "w-full justify-center tabular-nums" %>
+    <% end %>
+  </div>
+  <p class="mt-3 text-sm text-gray-600">With the fees covered, <%= organization.name %> receives <%= money.call(covered.org_net_cents) %>. Without, <%= money.call(plain.org_net_cents) %>.</p>
+  <p class="mt-1 text-xs text-gray-500">Then this phone takes the card.</p>
+  <div class="mt-5 flex justify-center">
+    <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: door_card_cancel_path(@listing, token: @sale.token), method: :post %>
+  </div>
+</div>

@@ -1,7 +1,7 @@
 <% content_for :title, "#{@show.display_name} · #{@show.date_and_time.strftime("%a, %b %-d")} · Settings" %>
 
 <%
-  location_spaces_map = Current.organization.locations.pickable(@show.location_id).includes(:location_spaces).each_with_object({}) { |l, h| h[l.id] = l.location_spaces.map { |s| { id: s.id, name: s.name } } }
+  location_spaces_map = Current.organization.locations.pickable(@show.location_id).includes(:location_spaces).each_with_object({}) { |l, h| h[l.id] = l.several_rooms? ? l.location_spaces.map { |s| { id: s.id, name: s.name } } : [] }
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   when_words = @show.date_and_time.strftime("%a, %b %-d · %-l:%M %p")
   # The sections, in order (ShowSettingsHelper#show_edit_tabs): the same
@@ -9,7 +9,7 @@
   # partial, and whether it has fields to save: Visual Assets saves each
   # item on its own (ShowAssets), and Linked Events and the Danger Zone act
   # through their own buttons and modals.
-  tab_partials = { basic: "tab_details", schedule: "tab_schedule", location: "tab_location", visual_assets: "tab_media", linked: "tab_linked",
+  tab_partials = { basic: "tab_details", schedule: "tab_schedule", location: "tab_location", visual_assets: "tab_media", linked: "tab_linked", accessibility: "tab_access",
                    casting: "tab_casting", tickets: "tab_tickets", services: "tab_services", public_listing: "tab_public_listing",
                    danger_zone: "tab_danger" }
   edit_tabs = show_edit_tabs(@show).map do |key|

@@ -69,6 +69,9 @@ class CoursePayoutSettlement
     when "contract_revenue_share" then "Contract · #{line_item.calculation_details['share_percentage'].to_i}% share"
     when "contract_flat_fee" then "Contract"
     when "instructor" then "Instructor"
+    # What one date pays its own instructor (CourseInstructors).
+    when "session_instructor"
+      "#{ShowInstructor::KINDS[line_item.calculation_details['kind']] || 'Instructor'} · #{line_item.calculation_details['date_words']}"
     else "Payment"
     end
   end

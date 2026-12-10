@@ -322,9 +322,15 @@ class SuperadminController < ApplicationController
       EmailLog.where(organization_id: org_id).delete_all
       Notification.where(organization_id: org_id).delete_all
       OrgCashEntry.where(organization_id: org_id).delete_all
-      redemption_ids = FeatureCreditRedemption.where(organization_id: org_id).pluck(:id)
-      CourseOffering.where(feature_credit_redemption_id: redemption_ids).update_all(feature_credit_redemption_id: nil) if redemption_ids.any?
-      FeatureCreditRedemption.where(id: redemption_ids).delete_all
+      CourseWaitlistEntry.where(organization_id: org_id).delete_all
+      # The fee waiver codes were retired on 2026-12-09; their tables stay as
+      # history, and a redemption still points at its organization.
+      waivers = ActiveRecord::Base.connection
+      waived = waivers.select_values(ActiveRecord::Base.sanitize_sql_array([ "SELECT id FROM feature_credit_redemptions WHERE organization_id = ?", org_id ]))
+      if waived.any?
+        CourseOffering.where(feature_credit_redemption_id: waived).update_all(feature_credit_redemption_id: nil)
+        waivers.execute(ActiveRecord::Base.sanitize_sql_array([ "DELETE FROM feature_credit_redemptions WHERE id IN (?)", waived ]))
+      end
       Message.where(organization_id: org_id).destroy_all
 
       # --- Talent pool self-reference ---
@@ -2171,33 +2177,6 @@ class SuperadminController < ApplicationController
     redirect_to message_detail_path(params[:message_id]), notice: "Subscription marked as unread for #{@subscription.user&.email_address}"
   end
 
-  # ==================== Promo Codes ====================
-
-  def promo_codes
-    @promo_codes = FeatureCredit.order(created_at: :desc)
-  end
-
-  def promo_code_new
-    @promo_code = FeatureCredit.new(feature_type: "courses", scope_type: "course_offering", coverage_type: "platform_only", max_uses: 1)
-  end
-
-  def promo_code_create
-    @promo_code = FeatureCredit.new(promo_code_params)
-    @promo_code.created_by_user_id = Current.user.id
-
-    if @promo_code.save
-      redirect_to promo_codes_path, notice: "Promo code #{@promo_code.code} created."
-    else
-      render :promo_code_new, status: :unprocessable_content
-    end
-  end
-
-  def promo_code_deactivate
-    @promo_code = FeatureCredit.find(params[:id])
-    @promo_code.update!(active: false)
-    redirect_to promo_codes_path, notice: "Promo code #{@promo_code.code} deactivated."
-  end
-
   # ==================== Finances ====================
 
   # A signed superadmin correction to an org's cash ledger (positive or
@@ -2227,7 +2206,7 @@ class SuperadminController < ApplicationController
       .joins(:production)
       .where(productions: { organization_id: @org.id })
       .where.not(status: :draft)
-      .includes(:course_registrations, :org_payouts, { feature_credit_redemption: :feature_credit }, production: :organization)
+      .includes(:course_registrations, :org_payouts, production: :organization)
       .order(created_at: :desc)
 
     @course_summaries = @course_offerings.map { |co| build_course_summary(co) }
@@ -2275,7 +2254,7 @@ class SuperadminController < ApplicationController
   end
 
   def finances_course_detail
-    @course_offering = CourseOffering.includes(:production, :course_registrations, :org_payouts, feature_credit_redemption: :feature_credit).find(params[:course_offering_id])
+    @course_offering = CourseOffering.includes(:production, :course_registrations, :org_payouts).find(params[:course_offering_id])
     @org = @course_offering.organization
     @sessions = @course_offering.sessions
     @summary = build_course_summary(@course_offering)
@@ -2332,10 +2311,12 @@ class SuperadminController < ApplicationController
   def build_course_summary(course_offering)
     gross = course_offering.course_registrations.confirmed.sum(:amount_cents)
     owed = OrgPayout.owed_cents_for_course(course_offering)
-    platform_fee = gross - owed
+    # What the organization gave up out of its prices: both fees when it
+    # absorbs them, nothing when students pay them on top (the 10% before
+    # December 2026).
+    platform_fee = course_offering.course_registrations.confirmed.sum(:cocoscout_fee_cents)
     paid = course_offering.org_payouts.paid.sum(:amount_cents)
     reg_count = course_offering.course_registrations.confirmed.count
-    coverage = course_offering.feature_credit_redemption&.feature_credit&.coverage_type
 
     {
       course_offering: course_offering,
@@ -2344,8 +2325,7 @@ class SuperadminController < ApplicationController
       platform_fee_cents: platform_fee,
       owed_cents: owed,
       paid_cents: paid,
-      balance_cents: owed - paid,
-      coverage_type: coverage
+      balance_cents: owed - paid
     }
   end
 
@@ -2364,12 +2344,5 @@ class SuperadminController < ApplicationController
     else
       (params[:amount].to_f * 100).round
     end
-  end
-
-  def promo_code_params
-    params.require(:feature_credit).permit(
-      :code, :recipient_name, :description,
-      :coverage_type, :max_uses, :expires_at
-    )
   end
 end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # One checkout and its one payment, holding one order per show. A plain ticket
-# purchase has a single order; a pass or a deal on another show adds more.
+# purchase has a single order; a pass adds more.
 # Every order keeps its own show, tickets and money (TicketOrderSettlement
 # settles each); the purchase holds the clock, the totals and the
 # PaymentIntent, and its first order also carries the payment's ids so
@@ -14,11 +14,13 @@ class TicketPurchase < ApplicationRecord
   STATUSES = %w[pending paid expired canceled].freeze
 
   belongs_to :organization
-  # A checkout opened from an earlier purchase's deal (TicketOffer).
-  belongs_to :earned_by_purchase, class_name: "TicketPurchase", optional: true
   has_many :ticket_orders, -> { order(:id) }, inverse_of: :ticket_purchase, dependent: :nullify
   # Credit passes bought in it (no show yet: credits used later).
   has_many :ticket_pass_holdings, -> { order(:id) }, dependent: :nullify
+  has_many :ticket_memberships, -> { order(:id) }, dependent: :nullify
+  has_many :ticket_subscriptions, -> { order(:id) }, dependent: :nullify
+  # A donation given in it (TicketDonation): one more line on the payment.
+  has_many :ticket_donations, -> { order(:id) }, inverse_of: :ticket_purchase, dependent: :nullify
   # A gift certificate paying for (some of) this checkout; the card pays the rest.
   belongs_to :ticket_gift_certificate, optional: true
   has_many :ticket_gift_certificate_redemptions, dependent: :nullify
@@ -60,8 +62,10 @@ class TicketPurchase < ApplicationRecord
   def price!
     orders = ticket_orders.includes(tickets: :tax_lines, ticket_order_items: :tax_lines).to_a
     holdings = ticket_pass_holdings.includes(:tax_lines, :ticket_pass).to_a
-    fee_mode = orders.first&.fee_mode || holdings.first&.ticket_pass&.fee_mode([]) || "buyer"
-    parts = orders.map { |order| TicketCheckout.order_items(order) } + holdings.map { |holding| self.class.holding_items(holding) }
+    memberships = ticket_memberships.to_a
+    fee_mode = orders.first&.fee_mode || holdings.first&.ticket_pass&.fee_mode([]) || (memberships.any? ? TicketingProfile.for(organization).default_fee_mode.presence : nil) || "buyer"
+    parts = orders.map { |order| TicketCheckout.order_items(order) } + holdings.map { |holding| self.class.holding_items(holding) } +
+            memberships.map { |membership| [ { price_cents: membership.price_cents, discount_cents: 0, tax_cents: 0 } ] }
     # A tap on the door phone is one in-person charge (TicketPricing in_person).
     in_person = orders.any? { |order| order.channel == "door_tap" }
     quote = TicketPricing.quote(items: parts.flatten, fee_mode: fee_mode, in_person: in_person)
@@ -91,8 +95,21 @@ class TicketPurchase < ApplicationRecord
                         buyer_fee_cents: buyer_fees[index], total_cents: total,
                         org_net_cents: total - processing[index] - own[index].platform_fee_cents)
       end
-      lines = orders + holdings
-      update!(subtotal_cents: orders.sum(&:subtotal_cents) + holdings.sum(&:price_cents), discount_cents: orders.sum(&:discount_cents),
+      memberships.each_with_index do |membership, offset|
+        index = orders.size + holdings.size + offset
+        total = bases[index] + buyer_fees[index]
+        membership.update!(platform_fee_cents: own[index].platform_fee_cents, processing_cents: processing[index],
+                           buyer_fee_cents: buyer_fees[index], total_cents: total,
+                           org_net_cents: total - processing[index] - own[index].platform_fee_cents)
+      end
+      # A donation is priced last, against what the card already carries: the
+      # tickets keep the price and fees they have, and the gift adds only its
+      # own share of the processing (TicketDonation.quote).
+      rest_cents = (orders + holdings + memberships).sum(&:total_cents) - gift_certificate_cents.to_i
+      donations = ticket_donations.where(status: "pending").to_a
+      donations.each { |donation| donation.price!(alongside_cents: [ rest_cents, 0 ].max) }
+      lines = orders + holdings + memberships + donations
+      update!(subtotal_cents: orders.sum(&:subtotal_cents) + holdings.sum(&:price_cents) + memberships.sum(&:price_cents), discount_cents: orders.sum(&:discount_cents),
               tax_cents: orders.sum(&:tax_cents) + holdings.sum(&:tax_cents), platform_fee_cents: lines.sum(&:platform_fee_cents),
               processing_cents: lines.sum(&:processing_cents), buyer_fee_cents: lines.sum(&:buyer_fee_cents),
               total_cents: lines.sum(&:total_cents), org_net_cents: lines.sum(&:org_net_cents))
@@ -115,7 +132,15 @@ class TicketPurchase < ApplicationRecord
   def expire!(at = Time.current)
     transaction do
       update!(status: "expired", expires_at: at)
+      # Only a checkout still holding: one whose time ran out has given its
+      # borrowed seats back already, and a newer checkout may have them now.
+      ending = ticket_orders.holding(at).to_a
       ticket_orders.where(status: "pending").update_all(status: "expired", expires_at: at, updated_at: at)
+      # Seats it borrowed from a hold go back to the hold now, not when its time would have run out.
+      ending.each { |order| TicketSeatHoldSeat.give_back!(order.ticket_listing_id, order.tickets.where.not(seat_id: nil).pluck(:seat_id)) }
+      ticket_memberships.where(status: "pending").update_all(status: "canceled", updated_at: at)
+      ticket_subscriptions.where(status: "pending").update_all(status: "canceled", updated_at: at)
+      ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: at)
       TicketGiftCertificates.release!(self)
     end
   end

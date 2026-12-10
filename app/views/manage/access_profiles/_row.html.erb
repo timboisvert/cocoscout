@@ -1,0 +1,55 @@
+<%# One accessibility question (redrawn 2026-12-09): Yes, No, or Ask us and
+    a note, saved as it is tapped. On a room each line is the same as its
+    location until "Different here" is switched on.
+    Locals: owner, location, room (nil on a location), feature, profile,
+    open (a room's line just switched to "Different here", nothing chosen yet). %>
+<%
+  url = room ? manage_location_space_access_path(location, room) : manage_location_access_path(location)
+  own = owner.access_answers.find { |a| a.feature_key == feature.key }
+  theirs = room ? location.access_answers.find { |a| a.feature_key == feature.key } : nil
+  different = room && (own || open)
+  answering = !room || different
+  note_class = "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<li id="access-row-<%= feature.key %>" class="px-5 py-3" data-access-row="<%= feature.key %>">
+  <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <div class="min-w-0 flex-1">
+      <div class="text-sm font-medium text-gray-900"><%= feature.label %></div>
+      <% if room && !different %>
+        <div class="text-sm text-gray-600"><%= theirs ? "Same as #{location.name}: #{theirs.answer_label}#{" · #{theirs.note}" if theirs.note.present?}" : "Same as #{location.name}, which has not answered" %></div>
+      <% end %>
+    </div>
+    <% if room %>
+      <%= form_with url: url, method: :patch, data: { controller: "auto-submit" }, class: "flex-shrink-0" do %>
+        <%= hidden_field_tag :feature, feature.key, id: nil %>
+        <%= hidden_field_tag :mode, (different ? "clear" : "open"), id: nil %>
+        <label class="inline-flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+          <%= check_box_tag :different, "1", different.present?, id: "different-#{feature.key}", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { action: "change->auto-submit#submit" } %>
+          Different here
+        </label>
+      <% end %>
+    <% elsif own %>
+      <%= form_with url: url, method: :patch, class: "flex-shrink-0" do %>
+        <%= hidden_field_tag :feature, feature.key, id: nil %>
+        <%= hidden_field_tag :mode, "clear", id: nil %>
+        <%= render "shared/button", text: "Clear", variant: "secondary", size: "xs", type: :submit %>
+      <% end %>
+    <% end %>
+  </div>
+  <% if answering %>
+    <%= form_with url: url, method: :patch, data: { controller: "auto-submit" }, class: "mt-2 flex flex-wrap items-center gap-3" do %>
+      <%= hidden_field_tag :feature, feature.key, id: nil %>
+      <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden bg-white" role="radiogroup" aria-label="<%= feature.label %>">
+        <% AccessFeatures::ANSWERS.each do |answer| %>
+          <label class="cursor-pointer border-l border-gray-300 first:border-l-0">
+            <%= radio_button_tag :answer, answer, own&.answer == answer, id: "answer-#{feature.key}-#{answer}", class: "sr-only peer accent-pink-500", data: { action: "change->auto-submit#submit" } %>
+            <span class="block px-3 py-1.5 text-sm font-medium text-gray-700 peer-checked:bg-pink-500 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-pink-500"><%= AccessFeatures::ANSWER_LABELS[answer] %></span>
+          </label>
+        <% end %>
+      </div>
+      <div class="min-w-[12rem] flex-1">
+        <%= text_field_tag :note, own&.note, id: "note-#{feature.key}", placeholder: "A note (optional)", maxlength: 200, class: note_class, "aria-label": "#{feature.label}: note", data: { action: "change->auto-submit#submit" } %>
+      </div>
+    <% end %>
+  <% end %>
+</li>

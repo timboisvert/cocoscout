@@ -1,0 +1,84 @@
+<%#
+  Prices painted onto the room (Tim, 2026-12-08): a ticket type is a color;
+  choose one, drag across the rows it covers, and the room shows what each
+  seat costs and what a full house is worth. zone_painter_controller.js
+  paints; the map goes with the form this sits in, in the hidden field
+  "zone_map" (Ticketing::ZoneMap).
+
+  It draws the whole white box: the heading with the full-house figure,
+  the ticket types beside the room, and the box's own Save.
+
+  Locals: tiers (the ticket types, in order, no bundles), charts (the
+  charts they sell from), tickets_path (where a ticket type is added).
+%>
+<%
+  colors = Ticketing::ZoneMap.colors(tiers)
+  payloads = charts.map { |chart| [ chart, Ticketing::ChartPayload.for(chart) ] }
+  accessible = charts.any? { |chart| chart.seats.where(kind: Seat::ACCESSIBLE_KINDS, killed: false).exists? }
+  check = "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones" data-controller="zone-painter"
+     data-zone-painter-tiers-value="<%= tiers.map { |t| { id: t.id, name: t.name, price_cents: t.price_cents, color: colors[t.id] } }.to_json %>"
+     data-zone-painter-map-value="<%= Ticketing::ZoneMap.read(tiers).to_json %>">
+  <%= render "shared/section_heading", title: "Zones and prices", intro: "Choose a ticket type, then drag across the rows it covers. A row with no ticket type is not for sale." do %>
+    <p class="text-sm text-gray-600 text-right">A full house at these prices is <span class="block text-lg font-bold tabular-nums text-gray-900" data-zone-painter-target="fullHouse"><%= number_to_currency(charts.sum { |chart| Ticketing::ZoneMap.full_house_cents(tiers, chart) } / 100.0) %></span></p>
+  <% end %>
+  <%= hidden_field_tag "zone_map", "", id: nil, data: { zone_painter_target: "input" } %>
+  <div class="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-6 px-6 py-5">
+    <div class="space-y-3">
+      <% tiers.each do |tier| %>
+        <div class="rounded-lg border border-gray-200">
+          <button type="button" class="w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-gray-50 aria-pressed:bg-pink-50 aria-pressed:ring-2 aria-pressed:ring-pink-400" aria-pressed="false"
+                  data-zone-painter-target="brush" data-tier-id="<%= tier.id %>" data-action="zone-painter#choose">
+            <span class="mt-1 w-4 h-4 rounded-full shrink-0" style="background: <%= colors[tier.id] %>"></span>
+            <span class="min-w-0 flex-1">
+              <span class="block font-medium text-gray-900"><%= tier.name %></span>
+              <span class="block text-xs text-gray-600" data-zone-painter-target="words" data-tier-id="<%= tier.id %>"><%= Ticketing::ZoneMap.words(tier) %></span>
+            </span>
+            <span class="font-semibold tabular-nums text-gray-900"><%= number_to_currency(tier.price_cents / 100.0) %></span>
+          </button>
+          <% if tiers.size > 1 %>
+            <div class="px-3 pb-2.5 pt-1 space-y-2 border-t border-gray-100">
+              <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                <%= check_box_tag "lower_#{tier.id}", "1", tier.lower_price?, id: "zone-lower-#{tier.id}", class: check, data: { zone_painter_target: "lower", tier_id: tier.id, action: "change->zone-painter#toggleLower" } %>
+                A lower price that owns no seats
+              </label>
+              <div data-zone-painter-target="goodInBox" data-tier-id="<%= tier.id %>" <%= "hidden" unless tier.lower_price? %>>
+                <p class="text-xs text-gray-500 mb-1">It is good in the seats of:</p>
+                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                  <% (tiers - [ tier ]).each do |other| %>
+                    <label class="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
+                      <%= check_box_tag "good_#{tier.id}_#{other.id}", "1", tier.good_in_tier_ids.include?(other.id), id: "zone-good-#{tier.id}-#{other.id}", class: check,
+                            data: { zone_painter_target: "goodIn", tier_id: tier.id, other_id: other.id, action: "change->zone-painter#toggleGoodIn" } %>
+                      <%= other.name %>
+                    </label>
+                  <% end %>
+                </div>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <%= link_to tickets_path do %><%= render "shared/button", text: "Add a ticket type", variant: "secondary", size: "small", type: :button %><% end %>
+      <p class="text-xs text-gray-500" data-zone-painter-target="hint">Choose a ticket type, then drag across the rows it covers. Drag across them again to take them back.</p>
+    </div>
+
+    <div class="space-y-5 min-w-0">
+      <% payloads.each do |chart, payload| %>
+        <div>
+          <% if charts.size > 1 %><p class="text-sm font-medium text-gray-900 mb-1"><%= chart.name %> <span class="font-normal text-gray-500">· <%= chart.location_space.place_name %></span></p><% end %>
+          <div class="rounded-lg border border-gray-200 bg-gray-50 overflow-x-auto">
+            <svg data-zone-painter-target="svg" data-chart="<%= payload.to_json %>" class="w-full h-auto block select-none" style="min-height: 200px" role="img" aria-label="<%= chart.name %>, with each ticket type's rows in its color"></svg>
+          </div>
+        </div>
+      <% end %>
+      <% if accessible %>
+        <p class="text-xs text-gray-600">Blue seats are wheelchair spaces (W) and companion seats (C). They sell at their zone's price.</p>
+      <% end %>
+      <p class="text-xs text-gray-600">A row with a dashed outline has no ticket type yet, so it is not for sale.</p>
+    </div>
+  </div>
+  <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+    <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+  </div>
+</div>

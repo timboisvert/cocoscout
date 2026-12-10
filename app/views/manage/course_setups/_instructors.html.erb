@@ -1,0 +1,62 @@
+<%# A course's instructors (CourseInstructors): every run uses them unless
+    the run has its own, and one date of a run can have its own too.
+    Locals: course, editable %>
+<%
+  rows = CourseInstructors.of(course)
+  picker_id = "course-instructor-picker"
+  field = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<div id="instructors" class="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24" data-settings-card="course-instructors">
+  <%= render "shared/section_heading", title: "Instructors",
+        intro: "Who teaches every run of #{course.name}, and what each is paid from a run that is not under a contract. A run can have its own instructors, and so can one date of a run: a guest instructor for a week." %>
+  <div class="px-6 py-5 space-y-3">
+    <% if rows.empty? %>
+      <p class="text-sm text-gray-600" data-no-course-instructors>No instructors are set on the course yet.</p>
+    <% end %>
+    <% rows.each do |row| %>
+      <% person = row.person %>
+      <% headshot_variant = person.safe_headshot_variant(:thumb) %>
+      <div class="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5" data-course-instructor="<%= person.id %>">
+        <% if headshot_variant %>
+          <%= image_tag headshot_variant, alt: person.name, class: "w-10 h-10 rounded-lg object-cover" %>
+        <% else %>
+          <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= person.initials %></div>
+        <% end %>
+        <div class="min-w-[10rem] flex-1">
+          <p class="text-sm font-medium text-gray-900"><%= person.name %></p>
+          <p class="text-xs text-gray-500"><%= row.pay_words %></p>
+        </div>
+        <% if editable %>
+          <%= form_with url: manage_course_instructor_path(course, person_id: person.id), method: :patch, class: "flex flex-wrap items-center gap-2", data: { turbo_action: "replace" } do %>
+            <%= select_tag :payout_type, options_for_select([ [ "No payout", "none" ], [ "% of what a run takes in", "percentage" ], [ "Flat amount ($) per run", "flat" ] ], row.payout_type),
+                  id: nil, class: field, "aria-label": "How #{person.name} is paid" %>
+            <%= number_field_tag :payout_value, (row.payout_type == "percentage" ? row.payout_percentage : (row.payout_cents ? format("%.2f", row.payout_cents / 100.0) : nil)),
+                  id: nil, min: 0, step: 0.01, placeholder: "60 or 250", class: "w-28 #{field}", "aria-label": "Percentage or amount" %>
+            <%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %>
+          <% end %>
+          <%= form_with url: manage_course_instructor_path(course, person_id: person.id), method: :delete, data: { turbo_action: "replace" } do %>
+            <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :submit %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if editable %>
+      <%= form_with url: manage_course_instructors_path(course), method: :post, class: "flex flex-wrap items-center gap-2 pt-2 text-sm",
+            data: { turbo_action: "replace", controller: "person-field", person_field_picker_id_value: picker_id,
+                    action: "people-picker:pick@window->person-field#picked submit->person-field#check" } do %>
+        <%= hidden_field_tag :person_id, nil, id: nil, data: { person_field_target: "field" } %>
+        <span class="text-gray-700">Add an instructor</span>
+        <%= render "shared/button", text: "Choose a person", icon: "search", variant: "secondary", size: "small", type: :button,
+              data: { controller: "people-picker-trigger", action: "click->people-picker-trigger#open",
+                      "people-picker-trigger-id-value": picker_id, person_field_target: "opener" } %>
+        <%= render "shared/button", text: "Add", variant: "primary", size: "small", type: :submit %>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+<% if editable %>
+  <%= render "shared/people_picker", id: picker_id, title: "Add an instructor to #{course.name}", scope: "people", list: "org", outside: true,
+        exclude: rows.map(&:person_id), exclude_label: "Already an instructor",
+        hint: "Someone in your organization, or anyone on CocoScout by name or exact email" %>
+<% end %>

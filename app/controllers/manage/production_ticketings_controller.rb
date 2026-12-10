@@ -12,13 +12,15 @@ module Manage
     # dates, and whether it's selling), Tickets, Fees and taxes, Comps,
     # Refunds, Discount codes, Products, and the ticket page last. "fees" has
     # no save of its own: its box saves through "sales" and comes back.
+    # 1.4's own tabs (Seating, Pricing rules) follow, where they were: at the end.
     SECTIONS = { "dates" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps",
-                 "refunds" => "Refunds", "codes" => "Discount codes", "products" => "Products", "sales" => "Ticket page",
-                 "boxes" => "Checkout boxes" }.freeze
+                 "refunds" => "Refunds", "donations" => "Donations", "codes" => "Discount codes", "products" => "Products", "sales" => "Ticket page",
+                 "boxes" => "Checkout boxes", "seating" => "Seating", "pricing" => "Pricing rules" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
     SECTION_GROUPS = { "dates" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell",
-                       "fees" => "Money", "comps" => "Money", "refunds" => "Money",
+                       "seating" => "What you sell", "pricing" => "Money",
+                       "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money",
                        "sales" => "Buyers' pages", "boxes" => "Buyers' pages" }.freeze
     CLOSE_CHOICES = [ [ "At showtime", 0 ], [ "15 minutes before", 15 ], [ "30 minutes before", 30 ], [ "1 hour before", 60 ],
                       [ "2 hours before", 120 ], [ "The day before", 1440 ] ].freeze
@@ -65,6 +67,7 @@ module Manage
 
     def edit
       @setup = @production.production_ticketing || new_setup
+      load_ticket_sets if @section == "tickets"
     end
 
     def update
@@ -74,9 +77,12 @@ module Manage
       when "tickets" then update_tickets
       when "sales" then update_sales
       when "refunds" then update_refunds
+      when "donations" then update_donations
       when "products" then update_products
       when "comps" then update_comps
       when "boxes" then update_boxes
+      when "seating" then params[:access_card].present? ? update_access_places : update_seating
+      when "pricing" then update_pricing
       else redirect_to section_path("codes")
       end
     rescue ActiveRecord::RecordInvalid => e
@@ -144,7 +150,49 @@ module Manage
       end
     end
 
+    # Held on every date (the Seating section): seats kept off sale on each
+    # coming date of this production until they are let go.
+    def create_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      chart = @setup.charts_in_play.first
+      return redirect_to(section_path("seating"), alert: "Seats are held on a chart. Choose how this production sells seats first.") unless chart && @setup.charts_in_play.one?
+
+      hold = @setup.standing_holds.new(seat_hold_params.merge(organization: Current.organization, seat_chart: chart, created_by: Current.user,
+                                                               seat_ids: Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq))
+      hold.name = hold.kind_label if hold.name.blank? && hold.kind.in?(ProductionSeatHold::KINDS)
+      if hold.save
+        Ticketing::StandingHolds.apply!(@setup)
+        redirect_to section_path("seating"), notice: "#{hold.name}: #{helpers.pluralize(hold.seat_ids.size, 'seat')} held on every date."
+      else
+        redirect_to section_path("seating"), alert: hold.errors.full_messages.to_sentence
+      end
+    end
+
+    def update_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      hold = @setup.standing_holds.find(params[:hold_id])
+      if hold.update(seat_hold_params)
+        Ticketing::StandingHolds.refresh!(hold)
+        redirect_to section_path("seating"), notice: "Saved. #{hold.name}: #{hold.release_words.downcase_first}."
+      else
+        redirect_to section_path("seating"), alert: hold.errors.full_messages.to_sentence
+      end
+    end
+
+    def destroy_seat_hold
+      @setup = ProductionTicketing.for(@production)
+      hold = @setup.standing_holds.find(params[:hold_id])
+      name = hold.name
+      Ticketing::StandingHolds.let_go!(hold).each { |listing| WaitlistOfferJob.perform_later(listing.id) if listing.waitlist_entries.live.exists? }
+      redirect_to section_path("seating"), notice: "#{name} let go on every date."
+    end
+
     private
+
+    def seat_hold_params
+      raw = params.fetch(:seat_hold, {}).permit(:name, :kind, :release_hours_before)
+      { name: raw[:name].to_s, kind: raw[:kind].to_s.presence_in(ProductionSeatHold::KINDS) || "house", release_hours_before: raw[:release_hours_before].presence&.to_i }
+    end
 
     def code_attributes
       TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
@@ -187,18 +235,132 @@ module Manage
     end
 
     # Ticket types, in the order they're listed; every inheriting date follows.
+    # Rows filled in from a ticket set (TicketSet) come with the set's id,
+    # which the production remembers, and with bundles that name a type not
+    # saved yet ("new:General"): the plain types are saved first, then those.
     def update_tickets
-      @setup.update!(ticket_tiers_attributes: tier_rows)
+      rows = tier_rows
+      later = rows.select { |_, row| row["bundle_of_tier_id"].to_s.start_with?("new:") }
+      set = Current.organization.ticket_sets.find_by(id: params.dig(:production_ticketing, :ticket_set_id).presence)
+      ProductionTicketing.transaction do
+        @setup.update!(ticket_tiers_attributes: rows.except(*later.keys))
+        if later.any?
+          by_name = @setup.ticket_tiers.reload.select { |tier| tier.archived_at.nil? && !tier.bundle? }.index_by(&:name)
+          later.each_value { |row| row["bundle_of_tier_id"] = by_name[row["bundle_of_tier_id"].delete_prefix("new:")]&.id }
+          @setup.update!(ticket_tiers_attributes: later)
+        end
+        @setup.update!(ticket_set: set) if set
+      end
       sync = ProductionTicketingSync.sync_all!(@setup)
       result = ProductionTicketingDates.sync!(@setup)
+      # A set saved with its rows painted on this room's chart paints them here.
+      set&.paint!(@setup.reload)
       flash[:alert] = "#{helpers.pluralize(sync.skipped.size, 'date')} kept more seats than you set, because they've already sold more." if sync.skipped.any?
       finish(result)
+    end
+
+    # The Seating tab: how every date sells seats (the override switch off,
+    # each date follows its room), the chart, and each ticket type's zone on
+    # it. Off, the box's fields are disabled and send nothing.
+    # Places held for access on each date sold by count: off, or the two numbers.
+    def update_access_places
+      raw = params.fetch(:production_ticketing, {}).permit(:hold_access_places, :access_wheelchair_places, :access_companion_places)
+      if raw[:hold_access_places] == "1"
+        spaces = raw[:access_wheelchair_places].to_i
+        return redirect_to(section_path("seating"), alert: "Enter how many wheelchair spaces to hold, at least 1.") unless spaces.positive?
+
+        @setup.update!(access_wheelchair_places: spaces, access_companion_places: raw[:access_companion_places].to_i.positive? ? raw[:access_companion_places].to_i : nil)
+        redirect_to section_path("seating"), notice: "Each date sold by count holds #{helpers.pluralize(spaces, 'wheelchair space')}#{" and #{helpers.pluralize(@setup.access_companion_places, 'companion place')}" if @setup.access_companion_places}."
+      else
+        @setup.update!(access_wheelchair_places: nil, access_companion_places: nil)
+        redirect_to section_path("seating"), notice: "No places are held for access on dates sold by count."
+      end
+    end
+
+    def update_seating
+      raw = params.fetch(:production_ticketing, {}).permit(:seating_mode, :seat_chart_id, :own_seating, :seating_choice)
+      # One choice (Tim, 2026-12-08): general admission, or a chart, which
+      # says by itself whether it is all seats or seats and standing.
+      if raw[:seating_choice].present?
+        picked = Current.organization.seat_charts.find_by(id: raw[:seating_choice])
+        raw = raw.merge(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
+      end
+      raw = raw.merge(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
+      chart = raw[:seat_chart_id].present? ? Current.organization.seat_charts.find_by(id: raw[:seat_chart_id]) : nil
+      # Dates with seats sold keep the chart those seats are on.
+      stuck = @setup.production.ticket_listings.select { |l| l.seating_mode.blank? && l.seat_chart_id.nil? && l.seats_in_use? }
+      if stuck.any? { |l| l.effective_seat_chart != chart || raw[:seating_mode].blank? || raw[:seating_mode] == "general" }
+        return redirect_to(section_path("seating"), alert: "#{helpers.pluralize(stuck.size, 'date')} #{stuck.size == 1 ? 'has' : 'have'} seats sold on #{stuck.first.effective_seat_chart.name}. Give #{stuck.size == 1 ? 'it its' : 'them their'} own seating choice first, or refund and move those tickets.")
+      end
+      @setup.update!(seating_mode: raw[:seating_mode].presence, seat_chart: chart)
+      if params[:zones_present] == "1" && (chart || @setup.seat_chart)
+        sections = (chart || @setup.seat_chart).sections.pluck(:id)
+        zones = params.fetch(:zones, {}).to_unsafe_h
+        @setup.ticket_tiers.active.reject(&:bundle?).each do |tier|
+          wanted = Array(zones[tier.id.to_s]).map(&:to_i) & sections
+          tier.zones.where.not(seat_section_id: wanted).delete_all
+          (wanted - tier.zones.pluck(:seat_section_id)).each { |sid| tier.zones.create!(seat_section_id: sid) }
+        end
+      end
+      # Prices painted onto the room (the painter's hidden field).
+      if (map = Ticketing::ZoneMap.parse(params[:zone_map])) && (charts = @setup.reload.charts_in_play).any?
+        Ticketing::ZoneMap.save!(@setup.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, charts, map)
+      end
+      # Started from a set that was painted on this chart, and nothing painted
+      # here yet: the set's rows.
+      @setup.ticket_set&.paint!(@setup.reload)
+      redirect_to section_path("seating"), notice: "Saved. #{@setup.seating_mode.present? ? "Every date sells #{RoomTicketingSetting::SEATING_MODE_LABELS[@setup.seating_mode].downcase}." : 'Each date sells the way its room says.'}"
+    end
+
+    # The Pricing rules tab (advanced ticketing §7c): add, order, switch and
+    # remove rules; each type's floor and ceiling.
+    def update_pricing
+      case params[:pricing_action].to_s
+      when "add"
+        raw = params.require(:rule).permit(:name, :condition, :threshold, :days, :ticket_tier_id, :change_kind, :change_value)
+        tier = raw[:ticket_tier_id].present? ? @setup.ticket_tiers.find_by(id: raw[:ticket_tier_id]) : nil
+        value = raw[:change_kind] == "percent" ? raw[:change_value].to_s.delete("%").to_i : (raw[:change_value].to_s.delete("$,").to_f * 100).round
+        value = params[:direction] == "lower" ? -value.abs : value.abs if %w[raise lower].include?(params[:direction])
+        rule = @setup.price_rules.create!(organization: Current.organization, ticket_tier: tier, name: raw[:name].to_s.squish, condition: raw[:condition],
+                                          threshold: raw[:threshold].to_i, days: raw[:days].to_i, change_kind: raw[:change_kind], change_value: value,
+                                          position: (@setup.price_rules.maximum(:position) || 0) + 1)
+        redirect_to section_path("pricing"), notice: "Added: #{rule.sentence}"
+      when "remove"
+        rule = @setup.price_rules.find(params[:rule_id])
+        rule.destroy!
+        redirect_to section_path("pricing"), notice: "Removed: #{rule.sentence}"
+      when "toggle"
+        rule = @setup.price_rules.find(params[:rule_id])
+        rule.update!(enabled: !rule.enabled)
+        redirect_to section_path("pricing"), notice: rule.enabled ? "Turned on: #{rule.sentence}" : "Turned off: #{rule.sentence}"
+      when "up", "down"
+        rules = @setup.price_rules.in_order.to_a
+        i = rules.index { |r| r.id == params[:rule_id].to_i }
+        j = params[:pricing_action] == "up" ? i - 1 : i + 1
+        rules[i], rules[j] = rules[j], rules[i] if i && j.between?(0, rules.size - 1)
+        rules.each_with_index { |r, n| r.update_columns(position: n + 1) }
+        redirect_to section_path("pricing")
+      when "limits"
+        limits = params.fetch(:limits, {}).to_unsafe_h
+        @setup.ticket_tiers.active.each do |tier|
+          row = limits[tier.id.to_s] or next
+          floor = row["floor"].to_s.delete("$,").presence&.then { |v| (v.to_f * 100).round }
+          ceiling = row["ceiling"].to_s.delete("$,").presence&.then { |v| (v.to_f * 100).round }
+          return redirect_to(section_path("pricing"), alert: "#{tier.name}: the floor is above the ceiling.") if floor && ceiling && floor > ceiling
+          tier.update!(price_floor_cents: floor, price_ceiling_cents: ceiling)
+          tier.copies.update_all(price_floor_cents: floor, price_ceiling_cents: ceiling)
+        end
+        redirect_to section_path("pricing"), notice: "Saved the floors and ceilings."
+      else
+        redirect_to section_path("pricing")
+      end
     end
 
     def update_sales
       raw = params.require(:production_ticketing)
       permitted = raw.permit(:max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold, :title, :description, :page_key,
                              :door_note, :age_note, :accessibility_note).to_h.transform_values(&:presence)
+      permitted[:waitlist] = raw[:waitlist] == "1" if raw.key?(:waitlist)
       if raw.key?(:age_choice)
         age = AgeLimit.value_for(raw[:age_choice], raw[:age_other])
         return redirect_to(section_path("sales"), alert: "Type an age from 1 to 99.") if age == :invalid
@@ -238,6 +400,19 @@ module Manage
       @setup.update!(attrs)
       notice = @setup.refund_policy.present? ? "Saved. #{@production.name} has its own refund policy." : "Saved. #{@production.name} uses your box office's refund policy."
       redirect_to section_path("refunds"), notice: notice
+    end
+
+    # The Donations tab: its own donation settings (the switch on: its own
+    # words and amounts, or none requested), or the box office's
+    # (DonationSettings).
+    def update_donations
+      @setup.update!(DonationSettings.own_attributes(params.require(:production_ticketing)))
+      notice = case @setup.donation_mode
+      when "request" then "Saved. #{@production.name} has its own donation settings."
+      when "none" then "Saved. No donation is requested on #{@production.name}."
+      else "Saved. #{@production.name} uses your box office's donation settings."
+      end
+      redirect_to section_path("donations"), notice: notice
     end
 
     # The Comps tab: its own comp rules (the switch on), or the box office's
@@ -353,6 +528,20 @@ module Manage
         { name: tier["name"], price_cents: (tier["price"].to_f * 100).round, quantity: tier["quantity"].presence&.to_i }
       end
       tiers.presence || [ { name: "General admission", price_cents: 0, quantity: nil } ]
+    end
+
+    # The Tickets tab and ticket sets (TicketSet): the organization's sets,
+    # the room's first; the set whose rows fill the form (from_set, nothing
+    # saved yet); and whether the tab opens as a choice of sets: the first
+    # time, while there are no ticket types, or when asked to (choose), which
+    # is only offered until a ticket is held.
+    def load_ticket_sets
+      @set_room = TicketSet.room_for(@production)
+      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room)
+      @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
+      @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
+      saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }
+      @choosing_set = @ticket_sets.any? && @from_set.nil? && @sets_replaceable && (params[:choose] == "1" || (!saved && params[:enter] != "1"))
     end
 
     def sellable_productions

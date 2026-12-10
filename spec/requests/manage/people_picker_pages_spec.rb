@@ -79,7 +79,7 @@ RSpec.describe "Pages on the shared People Picker", type: :request do
     get manage_ticketing_settings_section_path(section: "door")
     doc = Nokogiri::HTML(response.body)
     wrapper, params = picker(doc, "door-picker")
-    expect(params).to include("scope" => "users", "outside" => "1", "invite" => "1", "invite_name" => "1", "exclude_label" => "Has the door")
+    expect(params).to include("scope" => "users", "outside" => "1", "invite" => "1", "invite_name" => "1", "exclude_label" => "Already works the door")
     expect(doc.at_css("[data-door-access-search-target='searchSection'] [data-people-picker-trigger-id-value='door-picker']")).to be_present
     expect(doc.at_css("[data-door-access-search-target='email']")).to be_present
     expect(doc.at_css("[data-door-access-search-target='input']")).to be_nil

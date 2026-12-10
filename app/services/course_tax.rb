@@ -32,7 +32,16 @@ class CourseTax
   # price_cents: the offering's current price, which includes the tax when
   # the theater said the tax is inside its prices.
   def self.quote(offering, price_cents = offering.current_price_cents)
-    result = TaxCalculator.for_course(offering, price_cents)
+    from(TaxCalculator.for_course(offering, price_cents), price_cents)
+  end
+
+  # A price under the organization's own tax on courses, before there is a
+  # course to ask (the set-up steps, Courses settings).
+  def self.quote_for_organization(organization, price_cents)
+    from(TaxCalculator.quote(TaxCalculator.rule_for(organization, "courses"), price_cents), price_cents)
+  end
+
+  def self.from(result, price_cents)
     if result.mode == "included"
       tax = result.tax_cents
       Quote.new(base_cents: price_cents - tax, tax_cents: tax, mode: "included", result: result)

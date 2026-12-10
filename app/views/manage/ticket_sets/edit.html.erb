@@ -1,0 +1,23 @@
+<% content_for :title, @ticket_set.name_was || @ticket_set.name %>
+<% remove_id = "remove-ticket-set-#{@ticket_set.id}" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Settings", manage_ticketing_settings_path ], [ "Ticket sets", sets_path ] ],
+    text: @ticket_set.name_was || @ticket_set.name,
+    links: []
+  } %>
+  <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
+    <%= form_with url: manage_copy_ticket_set_path(@ticket_set), method: :post, class: "inline" do %>
+      <%= render "shared/button", text: "Copy this set", variant: "secondary", size: "small", type: :submit %>
+    <% end %>
+    <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button,
+          data: { controller: "modal", action: "click->modal#open", modal_id: remove_id } %>
+  </div>
+  <%= render "manage/ticket_sets/form", set: @ticket_set, started: @started %>
+</div>
+<%= render "shared/confirm_modal", id: remove_id,
+      title: "Remove this ticket set?",
+      message: "#{h(@ticket_set.name_was || @ticket_set.name)} leaves your list of sets. Productions that started from it keep their ticket types.",
+      confirm_text: "Remove",
+      url: manage_ticket_set_path(@ticket_set), method: :delete %>

@@ -1,7 +1,7 @@
 <%
   show = @listing.show
   tickets = @order.tickets.select { |t| Ticket::SOLD_STATUSES.include?(t.status) }.sort_by(&:id)
-  place = [ show.location&.name, show.location_space&.name ].compact.uniq.join(" · ")
+  place = [ show.location&.name, show.room_name ].compact.uniq.join(" · ")
   waiting = @order.pending? && @order.stripe_payment_intent_id.present?
   moved = @order.exchanges_out.includes(to_order: { ticket_listing: :show }).order(:id).to_a
   items = @order.ticket_order_items.sold.order(:id).to_a
@@ -74,6 +74,7 @@
       <% tickets.each_with_index do |ticket, index| %>
         <div class="rounded-xl border border-gray-200 bg-white p-4 text-center">
           <div class="text-xs text-gray-500">Ticket <%= index + 1 %> of <%= tickets.size %> · <%= ticket.ticket_tier.name %></div>
+          <% if ticket.seat_label %><div class="mt-1 text-base font-semibold text-gray-900"><%= ticket.seat_label %></div><% end %>
           <%# A door scanner reads dark on white, so in the checkout sheet (a dark one too) the code keeps its own white. %>
           <% if sheet? %>
             <div class="mx-auto mt-3 w-44 rounded-lg p-2" style="background: #ffffff" data-ticket-qr><%= ticket_qr_svg(ticket) %></div>
@@ -101,8 +102,16 @@
       </div>
     <% end %>
 
-    <% if @deals.present? %>
-      <%= render "ticket_orders/deals", order: @order, deals: @deals %>
+    <%# A donation given with these tickets: its own line, never part of a ticket's price. %>
+    <% @order.ticket_donations.was_given.order(:id).each do |donation| %>
+      <div class="mt-6 rounded-xl border border-gray-200 bg-white p-5" data-order-donation>
+        <div class="text-sm font-semibold text-gray-900">Your donation</div>
+        <% if donation.status == "refunded" %>
+          <p class="mt-1 text-sm text-gray-700"><%= number_to_currency(donation.total_cents / 100.0) %> to <%= @order.organization.name %>, refunded on <%= donation.refunded_at.strftime("%B %-d, %Y") %>.</p>
+        <% else %>
+          <p class="mt-1 text-sm text-gray-700"><%= number_to_currency(donation.total_cents / 100.0) %> to <%= @order.organization.name %> on <%= donation.paid_at.strftime("%B %-d, %Y") %>. Thank you.</p>
+        <% end %>
+      </div>
     <% end %>
 
     <%# A pass (or any checkout with several shows): each show's tickets live on

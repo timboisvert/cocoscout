@@ -12,6 +12,7 @@ class TicketPassesController < TicketsController
   def show
     @pass = find_pass
     return render(:credits) if @pass.credit_kind?
+    return season if @pass.subscription?
 
     @rows = @pass.rows
     @selling = @pass.selling?(Time.current, @rows)
@@ -30,15 +31,37 @@ class TicketPassesController < TicketsController
       return redirect_to(tickets_pass_purchase_path(token: purchase.token, **embed_params))
     end
 
-    order = TicketCheckout.start_pass!(pass: pass, quantity: params[:quantity], client_ip: request.remote_ip,
+    # A season's "They choose" subscription: paid now, dates and seats picked later.
+    if pass.subscription? && params[:choose].present?
+      purchase = Ticketing::Subscriptions.start_choice!(pass: pass, zone: params[:zone], quantity: params[:quantity])
+      return redirect_to(tickets_pass_purchase_path(token: purchase.token, **embed_params))
+    end
+
+    seat_ids = Array(params[:seat_ids]).map(&:to_i).reject(&:zero?).uniq
+    quantity = pass.subscription? && seat_ids.any? ? seat_ids.size : params[:quantity]
+    series = pass.subscription? ? pass.series.find_by(id: params[:series_id]) : nil
+    order = TicketCheckout.start_pass!(pass: pass, quantity: quantity, client_ip: request.remote_ip,
                                        referrer: request.referer, via: cookies[ShortLinksController::COOKIE],
-                                       campaign: cookies[TicketsController::CAMPAIGN_COOKIE])
+                                       campaign: cookies[TicketsController::CAMPAIGN_COOKIE], seats: seat_ids.presence, series: series)
     redirect_to tickets_checkout_path(token: order.token, **embed_params)
-  rescue TicketCheckout::Error, TicketPassCredits::Error => e
-    redirect_to tickets_pass_path(org: params[:org], pass: params[:pass], **embed_params), alert: e.message
+  rescue TicketCheckout::Error, TicketPassCredits::Error, Ticketing::Subscriptions::Error => e
+    redirect_to tickets_pass_path(org: params[:org], pass: params[:pass], series: params[:series_id].presence, **embed_params), alert: e.message
   end
 
   private
+
+  # A season's page: one series at a time (its dates and its map), and the
+  # subscription whose buyers choose their own dates.
+  def season
+    @all_series = @pass.sells_series? ? @pass.series.includes(:pass_shows).select { |series| series.pass_shows.size >= 2 } : []
+    @series = @all_series.find { |series| series.id == params[:series].to_i } || @all_series.first
+    @rows = @series ? @series.rows : []
+    @selling = @series.present? && @pass.selling?(Time.current, @rows)
+    @seat_payload = Ticketing::Subscriptions.payload(@pass, @rows) if @selling
+    @choice_selling = @pass.status == "on_sale" && @pass.sells_choice? && @pass.zone_priced? &&
+                      (@pass.sales_end_at.nil? || Time.current < @pass.sales_end_at)
+    render :season
+  end
 
   # A draft is only for a superadmin checking it.
   def find_pass

@@ -24,8 +24,9 @@
     <!-- Play counts a portrait-locked screen as requiring a portrait screen,
          and Stripe's ACCESS_WIFI_STATE as requiring Wi-Fi, and refuses a
          review that shuts tablets, desktops, and Android XR out over them
-         (1.4, 2026-11-23). Neither is needed: the app stays portrait wherever
-         it can, and a phone on cellular data works the same. -->
+         (1.4, 2026-11-23). Neither is needed: a phone stays portrait, a
+         tablet turns freely (MainActivity sets it, 1.5), and a phone on
+         cellular data works the same. -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- Stripe's Bluetooth permissions (for card readers we don't use: Tap to
@@ -47,7 +48,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>

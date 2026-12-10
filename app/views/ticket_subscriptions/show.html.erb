@@ -1,0 +1,102 @@
+<% content_for :title, "#{@pass.name} · #{@organization.name}" %>
+<%#
+  A subscriber's own page: their seats and dates (a series), or a date and
+  seats to pick for each show (they choose); and, while next season's
+  renewal is open for them, Renew and "Request different seats".
+%>
+<%
+  sub = @subscription
+  closes = sub.renewal_pass&.renewal_closes_at
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<div class="mx-auto max-w-xl space-y-5">
+  <div class="text-center space-y-1.5">
+    <p class="text-sm font-medium text-pink-700"><%= @organization.name %></p>
+    <h1 class="text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @pass.name %></h1>
+    <% if sub.chooses_dates? %>
+      <p class="text-base text-gray-800">Your <strong><%= pluralize(sub.quantity, "seat") %> in <%= sub.zone_name %></strong>, on a date you choose for each show</p>
+    <% else %>
+      <p class="text-base text-gray-800"><% if sub.series && @pass.series.size > 1 %><%= sub.series.name %> · <% end %>Your <%= "seat".pluralize(sub.quantity) %>: <strong><%= sub.seat_labels.to_sentence %></strong></p>
+    <% end %>
+    <% if sub.buyer_name.present? %><p class="text-sm text-gray-500"><%= sub.buyer_name %> · <%= sub.status_label %></p><% end %>
+  </div>
+  <% if flash[:alert] %><div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center"><%= flash[:alert] %></div><% end %>
+  <% if flash[:notice] %><div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 text-center"><%= flash[:notice] %></div><% end %>
+
+  <% if sub.renewable? && @renewal.nil? %>
+    <div class="rounded-2xl border border-pink-200 bg-pink-50 px-5 py-4 space-y-3">
+      <% if sub.chooses_dates? %>
+        <p class="text-sm text-gray-800"><strong><%= sub.renewal_pass.name %></strong> is here. Renew<% if closes %> by <%= closes.strftime("%A, %B %-d") %><% end %> for <%= pluralize(sub.quantity, "seat") %> in <%= sub.zone_name %>, and choose your dates and seats for each show as before.</p>
+      <% else %>
+        <p class="text-sm text-gray-800"><strong><%= sub.renewal_pass.name %></strong> is here. <%= sub.seat_labels.to_sentence %><% if sub.renewal_series %> (<%= sub.renewal_series.name %>)<% end %> <%= sub.quantity == 1 ? "is" : "are" %> held for you<% if closes %> until <%= closes.strftime("%A, %B %-d") %><% end %>.</p>
+      <% end %>
+      <%= form_with url: tickets_subscription_renew_path(token: sub.token, **embed_params), method: :post, data: { turbo: false } do %>
+        <%= render "shared/button", text: (sub.chooses_dates? ? "Renew my subscription" : "Renew my seats"), variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+      <% unless sub.chooses_dates? %>
+        <% if sub.seat_request_open? %>
+          <p class="text-sm text-gray-800">You requested: "<%= sub.seat_request %>" The box office will answer before the close. Your seats stay held in the meantime.</p>
+        <% else %>
+          <details class="text-sm">
+            <summary class="cursor-pointer font-medium text-gray-900">Request different seats</summary>
+            <%= form_with url: tickets_subscription_request_seats_path(token: sub.token, **embed_params), method: :post, data: { turbo: false }, class: "mt-3 space-y-2" do %>
+              <label class="block text-sm text-gray-700" for="seat-request-note">Tell the box office what you would like: other seats, more of them, or another night. Your seats stay held while they answer.</label>
+              <%= text_area_tag :note, nil, id: "seat-request-note", rows: 3, required: true, maxlength: 500, class: input %>
+              <%= render "shared/button", text: "Send the request", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          </details>
+        <% end %>
+      <% end %>
+    </div>
+  <% elsif @renewal %>
+    <div class="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700">
+      <span>You renewed for <strong><%= @renewal.ticket_pass.name %></strong>.</span>
+      <%= render "shared/button", text: "Next season", variant: "secondary", size: "small", path: tickets_subscription_path(token: @renewal.token, **embed_params) %>
+    </div>
+  <% end %>
+
+  <% if @choices %>
+    <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+      <div class="px-5 py-4">
+        <h2 class="font-semibold text-gray-900">Your shows</h2>
+        <p class="text-sm text-gray-600">Choose one date of each show, and your seats on it.</p>
+      </div>
+      <ul class="divide-y divide-gray-100 border-t border-gray-100">
+        <% @choices.each do |choice| %>
+          <li class="px-5 py-3.5 space-y-2">
+            <div class="flex items-start justify-between gap-3">
+              <span class="font-medium text-gray-900"><%= choice[:production].name %></span>
+              <% if choice[:order] %>
+                <%= render "shared/button", text: "Tickets", variant: "secondary", size: "xs", path: tickets_order_path(token: choice[:order].token, **embed_params) %>
+              <% end %>
+            </div>
+            <% if choice[:tickets] %>
+              <p class="text-sm text-gray-700"><%= choice[:listing].show.date_and_time.strftime("%A, %B %-d · %-l:%M %p") %><%= seat_words(choice[:tickets]) %></p>
+            <% elsif choice[:dates].empty? %>
+              <p class="text-sm text-gray-600">No dates are on sale yet. Come back to this page when they are.</p>
+            <% elsif sub.status.in?(%w[active renewal_open renewed]) %>
+              <div class="flex flex-wrap gap-2">
+                <% choice[:dates].each do |listing| %>
+                  <%= render "shared/button", text: listing.show.date_and_time.strftime("%a, %b %-d · %-l:%M %p"), variant: "secondary", size: "small",
+                        path: tickets_subscription_choose_path(token: sub.token, listing_id: listing.id, **embed_params) %>
+                <% end %>
+              </div>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% else %>
+    <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+      <div class="px-5 py-4"><h2 class="font-semibold text-gray-900">Your dates</h2></div>
+      <ul class="divide-y divide-gray-100">
+        <% @orders.each do |order| %>
+          <li class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
+            <span><span class="font-medium text-gray-900"><%= order.ticket_listing.display_title %></span> <span class="text-gray-500">· <%= order.ticket_listing.show.date_and_time.strftime("%a %b %-d, %-l:%M %p") %></span></span>
+            <%= render "shared/button", text: "Tickets", variant: "secondary", size: "xs", path: tickets_order_path(token: order.token, **embed_params) %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+</div>

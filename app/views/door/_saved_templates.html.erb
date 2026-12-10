@@ -1,0 +1,97 @@
+<%# What the page for working the door draws from its saved copy of the
+    guest list when there is no connection (door_controller.js): a party's
+    row, a product to hand over, a party's sheet, and a ticket in it. They
+    look like door/_party and door/_party_sheet, which the server draws
+    while there is a connection; here the script fills in the words and
+    shows the one tap that fits (each sits in a plain wrapper, hidden until
+    then). A tap acts on the saved copy and joins the list of actions to
+    send. Locals: listing. %>
+<% check = '<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>'.html_safe %>
+
+<template data-door-target="savedPartyTemplate">
+  <li class="py-2.5 md:py-3" data-door-target="party" data-state="out" data-deliver="0" data-search="">
+    <div class="flex items-center gap-3">
+      <div class="flex-shrink-0 w-[4.5rem] md:w-24" data-saved="tap">
+        <span class="hidden" data-saved="first">
+          <%= render "shared/button", text: "Check in", variant: "outline-pink", size: "xs", type: :button, title: "Check in",
+                classes: "w-full h-11 md:h-14 !p-0 !rounded-lg !text-xs md:!text-sm font-bold tabular-nums",
+                data: { action: "click->door#savedCheckInOne" } %>
+        </span>
+        <span class="hidden" data-saved="some">
+          <%= render "shared/button", text: "0/0", variant: "primary", size: "xs", type: :button, title: "Check in one",
+                classes: "w-full h-11 md:h-14 !p-0 !rounded-lg !text-xs md:!text-sm font-bold tabular-nums",
+                data: { action: "click->door#savedCheckInOne" } %>
+        </span>
+        <span class="hidden" data-saved="done">
+          <button type="button" class="w-full h-11 md:h-14 rounded-lg bg-green-600 flex items-center justify-center text-white cursor-pointer" title="All checked in"
+                  data-action="click->door#savedOpenParty">
+            <%= check %>
+            <span class="sr-only">All checked in. Open to uncheck</span>
+          </button>
+        </span>
+        <div class="hidden" data-saved="barsBox"><div class="mt-1 flex gap-0.5" aria-hidden="true" data-saved="bars"></div></div>
+      </div>
+      <button type="button" class="min-w-0 flex-1 text-left cursor-pointer" data-action="click->door#savedOpenParty">
+        <span class="block font-medium md:text-lg truncate text-gray-900" data-saved="nameLine"><span data-saved="name"></span> <span class="text-xs font-normal text-gray-400" data-saved="code"></span></span>
+        <span class="block text-xs md:text-sm text-gray-500 truncate" data-saved="line"></span>
+        <span class="hidden" data-saved="accessBox"><span class="block text-xs md:text-sm text-pink-700 font-medium truncate" data-saved="access"></span></span>
+      </button>
+      <span class="hidden flex-shrink-0" data-saved="all">
+        <%= render "shared/button", text: "All", variant: "secondary", size: "xs", type: :button, title: "Check in everyone still out",
+              classes: "h-11 md:h-14 md:!px-4 md:!text-sm !rounded-lg",
+              data: { action: "click->door#savedCheckInAll" } %>
+      </span>
+    </div>
+    <div data-saved="items"></div>
+  </li>
+</template>
+
+<template data-door-target="savedItemTemplate">
+  <div class="mt-2 ml-[5.25rem] md:ml-[6.75rem] flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-pink-50 text-pink-900" data-saved="item">
+    <div class="text-sm font-medium" data-saved="label"></div>
+    <span data-saved="deliver">
+      <%= render "shared/button", text: "Delivered", variant: "secondary", size: "xs", type: :button, classes: "md:min-h-14 md:!px-4 md:!text-sm",
+            data: { action: "click->door#savedDeliverTap" } %>
+    </span>
+  </div>
+</template>
+
+<template data-door-target="savedSheetTemplate">
+  <div data-door-party-title="" class="pb-[env(safe-area-inset-bottom)] sm:pb-0">
+    <div class="text-sm text-gray-600"><span class="font-medium text-gray-900" data-saved="code"></span> <span data-saved="summary"></span></div>
+    <ul class="mt-3 divide-y divide-gray-100 border-y border-gray-100" data-saved="tickets"></ul>
+    <div class="hidden" data-saved="bulk">
+      <div class="mt-4 flex flex-col sm:flex-row gap-2 [&>span>*]:w-full sm:[&>span>*]:w-auto">
+        <span class="hidden" data-saved="allIn">
+          <%= render "shared/button", text: "Check in all", variant: "primary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base",
+                data: { action: "click->door#savedSheetAllIn" } %>
+        </span>
+        <span class="hidden" data-saved="allOut">
+          <%= render "shared/button", text: "Uncheck all", variant: "secondary", size: "medium", type: :button, classes: "justify-center md:min-h-14 md:!text-base",
+                data: { action: "click->door#savedSheetAllOut" } %>
+        </span>
+      </div>
+    </div>
+    <p class="mt-3 text-xs text-gray-500" data-saved="foot">From the guest list saved on this device. What you do here is sent when the connection is back.</p>
+  </div>
+</template>
+
+<template data-door-target="savedTicketTemplate">
+  <li class="flex items-center gap-3 py-2.5">
+    <span class="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border-2 border-gray-200" aria-hidden="true" data-saved="mark">
+      <span class="hidden" data-saved="tick"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg></span>
+    </span>
+    <div class="min-w-0 flex-1">
+      <div class="text-sm font-medium text-gray-900 truncate" data-saved="type"></div>
+      <div class="text-xs text-gray-500 truncate" data-saved="when"></div>
+    </div>
+    <span class="hidden flex-shrink-0" data-saved="out">
+      <%= render "shared/button", text: "Uncheck", variant: "secondary", size: "small", type: :button, classes: "md:min-h-14 md:!px-5 md:!text-base",
+            data: { action: "click->door#savedTicketOut" } %>
+    </span>
+    <span class="hidden flex-shrink-0" data-saved="in">
+      <%= render "shared/button", text: "Check in", variant: "outline-pink", size: "small", type: :button, classes: "md:min-h-14 md:!px-5 md:!text-base",
+            data: { action: "click->door#savedTicketIn" } %>
+    </span>
+  </li>
+</template>

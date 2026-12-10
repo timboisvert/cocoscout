@@ -1683,7 +1683,8 @@ module Manage
                                                :recurrence_edit_scope, :recurrence_group_id, :casting_enabled, :casting_source, :casting_mode, :is_online, :online_location_info,
                                                :public_profile_visible, :use_custom_roles, :call_time, :call_time_enabled, :attendance_enabled, :notes,
                                                :tagline, :description,
-                                               :tickets_override, :tickets_mode, :tickets_url)
+                                               :tickets_override, :tickets_mode, :tickets_url, :content_note_text, content_note_keys: [],
+                                               access_services_attributes: %i[id service detail _destroy])
 
       # Basic Information's own tagline and description: a switch that is
       # off sends its "0" and no words, and the date goes back to the

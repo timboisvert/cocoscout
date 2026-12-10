@@ -1,0 +1,82 @@
+<%# The fields of one price period, inside its window: an optional name, the
+    price, and the last day. A course's ends a number of days before the
+    first session; a run's own can end on a date, and can have a first day.
+    Locals: period (or nil for a new one), owner
+    (a course's Production or one run), prefix (a DOM id prefix), back
+    (optional: from_run, the run's settings to return to). %>
+<%
+  period = local_assigns[:period]
+  run = owner.is_a?(CourseOffering)
+  owner_params = run ? { run_id: owner.id } : { production_id: owner.id }
+  back = local_assigns[:back] || {}
+  url = period ? manage_course_price_period_path(period, **back) : manage_course_price_periods_path(**owner_params, **back)
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  by_days = period&.ends_days_before.present?
+%>
+<%= form_with url: url, method: period ? :patch : :post, data: { controller: "form-toggle", turbo_action: "replace" } do %>
+  <div class="px-6 py-5 space-y-4">
+    <div>
+      <label for="<%= prefix %>_name" class="block text-sm font-medium text-gray-700 mb-1.5">Name <span class="font-normal text-gray-500">(optional)</span></label>
+      <%= text_field_tag "period[name]", period&.name, id: "#{prefix}_name", placeholder: "Early bird", class: input_class, maxlength: 60 %>
+      <p class="text-xs text-gray-500 mt-1">Students see the name beside the price.</p>
+    </div>
+    <div>
+      <label for="<%= prefix %>_price" class="block text-sm font-medium text-gray-700 mb-1.5">Price</label>
+      <div class="relative w-40">
+        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500 pointer-events-none">$</span>
+        <%= number_field_tag "period[price_dollars]", period ? format("%.2f", period.price_cents / 100.0) : nil, id: "#{prefix}_price",
+              min: 0, step: 0.01, required: true, placeholder: "250.00", class: "#{input_class} pl-7" %>
+      </div>
+    </div>
+    <% if run %>
+    <div>
+      <label for="<%= prefix %>_starts_on" class="block text-sm font-medium text-gray-700 mb-1.5">First day <span class="font-normal text-gray-500">(optional)</span></label>
+      <%= date_field_tag "period[starts_on]", period&.starts_on, id: "#{prefix}_starts_on", class: "#{input_class} max-w-xs" %>
+      <p class="text-xs text-gray-500 mt-1">Leave it blank for a price that holds from the day registration opens.</p>
+    </div>
+    <div>
+      <label for="<%= prefix %>_ends" class="block text-sm font-medium text-gray-700 mb-1.5">Last day</label>
+      <%= select_tag "period[ends]",
+            options_for_select([ [ "On a date", "date" ], [ "A number of days before the first session", "days" ] ], by_days ? "days" : "date"),
+            id: "#{prefix}_ends", class: "#{input_class} max-w-sm", data: { form_toggle_target: "select", action: "change->form-toggle#toggle" } %>
+      <div class="mt-2" data-form-toggle-target="section" data-toggle-value="date">
+        <%= date_field_tag "period[ends_on]", period&.ends_on, id: "#{prefix}_ends_on", class: "#{input_class} max-w-xs", aria: { label: "Last day" } %>
+      </div>
+      <div class="mt-2 flex items-center gap-2" data-form-toggle-target="section" data-toggle-value="days">
+        <%= number_field_tag "period[ends_days_before]", period&.ends_days_before, id: "#{prefix}_ends_days_before", min: 0, step: 1, placeholder: CoursePricePeriod::DEFAULT_DAYS_BEFORE.to_s,
+              class: "#{input_class} !w-24", aria: { label: "Days before the first session" } %>
+        <span class="text-sm text-gray-600">days before the first session</span>
+      </div>
+    </div>
+    <% else %>
+    <%# A course's price ends a number of days before the first session, so
+        it lands on the right day for every run. Under the number, the day
+        that is for each run that uses the course's prices. %>
+    <%
+      days = period&.ends_days_before || CoursePricePeriod::DEFAULT_DAYS_BEFORE
+      lands = CoursePrices.runs_using(owner)
+      one = lands.size == 1
+      runs_json = lands.map { |_, first| { name: (one ? "" : "the run starting #{first.strftime('%B %-d, %Y')}"), day: first.iso8601 } }
+    %>
+    <div data-controller="days-before" data-days-before-runs-value="<%= runs_json.to_json %>">
+      <label for="<%= prefix %>_ends_days_before" class="block text-sm font-medium text-gray-700 mb-1.5">Last day</label>
+      <%= hidden_field_tag "period[ends]", "days", id: nil %>
+      <div class="flex items-center gap-2">
+        <%= number_field_tag "period[ends_days_before]", days, id: "#{prefix}_ends_days_before", min: 0, step: 1, required: true,
+              class: "#{input_class} !w-24", data: { days_before_target: "days", action: "input->days-before#show" } %>
+        <span class="text-sm text-gray-600">days before the first session</span>
+      </div>
+      <p class="text-sm text-gray-900 mt-2" data-days-before-target="lands" data-period-lands>
+        <% lands.each do |_, first| %>
+          <span class="block">For <%= one ? "this run" : "the run starting #{first.strftime('%B %-d, %Y')}" %>, that is <%= CoursePrices.day_words(first - days) %>.</span>
+        <% end %>
+      </p>
+      <p class="text-xs text-gray-500 mt-1">Counted from each run's own first session, so the price ends on the right day for every run of the course. A run can have its own price that ends on a date, in the run's settings.</p>
+    </div>
+    <% end %>
+  </div>
+  <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3">
+    <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+    <%= render "shared/button", text: period ? "Save" : "Add this price", variant: "primary", size: "medium", type: :submit %>
+  </div>
+<% end %>

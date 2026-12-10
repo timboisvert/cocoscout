@@ -114,11 +114,15 @@
             <%# Footer with price %>
             <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
               <div>
-                <% if offering.early_bird_active? %>
-                  <span class="text-lg font-bold text-pink-600"><%= offering.formatted_early_bird_price %></span>
-                  <span class="text-sm text-gray-400 line-through ml-1"><%= offering.formatted_price %></span>
-                <% else %>
-                  <span class="text-lg font-bold text-gray-900"><%= offering.formatted_price %></span>
+                <%# As the course's own page shows it: all in, or before taxes and fees. %>
+                <% current_price = offering.current_price %>
+                <% later_price = current_price.period? ? CoursePrices.current(offering, on: current_price.last_day + 1) : nil %>
+                <span class="text-lg font-bold text-gray-900"><%= ticket_price(course_shown_price_cents(offering, current_price.price_cents)) %></span>
+                <% if later_price && later_price.price_cents > current_price.price_cents %>
+                  <span class="text-sm text-gray-400 line-through ml-1"><%= ticket_price(course_shown_price_cents(offering, later_price.price_cents)) %></span>
+                <% end %>
+                <% if (directory_note = course_price_note(offering, current_price.price_cents)) && offering.production.organization.course_prices_before_extras? %>
+                  <span class="text-xs text-gray-500 ml-1"><%= directory_note %></span>
                 <% end %>
               </div>
               <span class="text-xs font-medium text-pink-600 group-hover:text-pink-700">View Details →</span>

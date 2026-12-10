@@ -1,0 +1,10 @@
+<% content_for :title, "New ticket set" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Settings", manage_ticketing_settings_path ], [ "Ticket sets", sets_path ] ],
+    text: "New ticket set",
+    links: []
+  } %>
+  <%= render "manage/ticket_sets/form", set: @ticket_set, started: [] %>
+</div>

@@ -38,7 +38,7 @@
   # The chosen date's ages, which can differ from the production's.
   ages = selected ? selected.age_words : setup&.age_words
   show = selected&.show
-  venue = show && [ show.location&.name, show.location_space&.name ].compact.uniq.join(" · ")
+  venue = show && [ show.location&.name, show.room_name ].compact.uniq.join(" · ")
   address = show&.location && [ show.location.address1, show.location.city, show.location.state ].compact_blank.join(", ")
   map_url = address.present? ? "https://www.google.com/maps/search/?api=1&query=#{ERB::Util.url_encode([ show.location.name, address ].compact.join(', '))}" : nil
   # Choosing a date (TicketDatePicker, Tim 2026-11-28): one date is a tile,
@@ -123,6 +123,7 @@
     <% end %>
     <% if notes.any? %><p class="page-text text-sm text-gray-600"><%= notes.join(" · ") %></p><% end %>
     <% if ages %><p class="page-heading text-sm font-semibold text-gray-900"><%= ages %></p><% end %>
+    <% if show %><%= render "tickets/access_modal", show: show, listings: @listings, org_slug: @ticketing_profile.slug %><% end %>
   </div>
 
   <% if @listings.empty? %>
@@ -132,7 +133,7 @@
 
     <% if selected %>
     <%= render "tickets/picker", listing: selected, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,
-          profile: @ticketing_profile, code_url: tickets_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: selected.slug, **embed_params) %>
+          profile: @ticketing_profile, seat_payload: @seat_payload, membership: @membership, members_presale: @members_presale, code_url: tickets_event_path(org: @ticketing_profile.slug, event: @production.ticket_page_key, date: selected.slug, **embed_params) %>
     <% Array(@passes).each do |pass| %>
       <%= render "tickets/pass_card", pass: pass, profile: @ticketing_profile, save: true %>
     <% end %>

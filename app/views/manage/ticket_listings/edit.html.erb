@@ -27,6 +27,8 @@
     <%= render "manage/ticket_listings/settings/fees", listing: @listing, setup: setup %>
   <% when "refunds" %>
     <%= render "manage/ticket_listings/settings/refunds", listing: @listing, setup: setup %>
+  <% when "donations" %>
+    <%= render "manage/ticket_listings/settings/donations", listing: @listing, setup: setup %>
   <% when "products" %>
     <%= render "manage/ticket_listings/settings/products", listing: @listing, setup: setup %>
   <% when "page" %>
@@ -35,6 +37,8 @@
     <%= render "manage/ticket_listings/settings/codes", listing: @listing, setup: setup %>
   <% when "comps" %>
     <%= render "manage/ticket_listings/settings/comps", listing: @listing, setup: setup %>
+  <% when "seating" %>
+    <%= render "manage/ticket_listings/settings/seating", listing: @listing, setup: setup %>
   <% else %>
     <%= render "manage/ticket_listings/settings/sales", listing: @listing, setup: setup %>
   <% end %>

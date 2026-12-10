@@ -18,7 +18,13 @@
     <% if @preview %>
       <span class="inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 mb-2">Preview — not public yet</span>
     <% end %>
-    <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @organization.name %></h1>
+    <%# A Give button beside the name, while the organization's donation page is on. %>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <h1 class="page-heading text-3xl sm:text-4xl coustard-regular text-gray-900"><%= @organization.name %></h1>
+      <% if !@contract_page && DonationSettings.for_organization(@organization).page? %>
+        <%= render "shared/button", text: "Give", variant: "secondary", size: "small", path: tickets_give_path(org: @ticketing_profile.slug, **embed_params), data: { give_button: true } %>
+      <% end %>
+    </div>
     <% if @ticketing_profile.welcome_line.present? %>
       <p class="page-text text-base sm:text-lg text-gray-600 mt-2 max-w-xl"><%= @ticketing_profile.welcome_line %></p>
     <% end %>
@@ -37,6 +43,12 @@
       <%= render "tickets/pass_card", pass: pass, profile: @ticketing_profile %>
     <% end %>
   </div>
+<% end %>
+<% if @organization.ticket_membership_levels.on_sale.exists? %>
+  <%= link_to tickets_members_path(org: @ticketing_profile.slug, **embed_params), class: "mt-4 block rounded-2xl border border-pink-200 bg-pink-50 px-5 py-4 hover:bg-pink-100" do %>
+    <span class="block text-sm font-semibold text-gray-900"><%= current_membership(@organization) ? "Your membership" : "Become a member" %></span>
+    <span class="block text-sm text-gray-700"><%= current_membership(@organization) ? "Signed in: your perks apply at checkout." : @organization.ticket_membership_levels.on_sale.in_order.map(&:name).to_sentence + ". Perks on every ticket." %></span>
+  <% end %>
 <% end %>
 
 <% if @listings.empty? && @course_cards.blank? %>

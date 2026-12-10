@@ -10,7 +10,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Ticketing", manage_ticketing_path ], [ "Passes", manage_ticket_passes_path ] ],
+    breadcrumbs: ticket_programs_breadcrumbs,
     text: @pass.name,
     links: [ { text: "Edit", path: manage_edit_ticket_pass_path(@pass) } ]
   } %>

@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
-# Refunds one confirmed course registration: reserves the money on the org's
+# Refunds one confirmed course registration, as a ticket is refunded
+# (TicketOrderRefund): everything the student paid goes back, or with
+# keep_fees: true the course and its tax only. Our 50 cents is never kept on
+# a refund; card processing is not returned to us, so it comes out of the
+# organization's money.
+#
+# Reserves the money on the org's
 # cash ledger, sends the refund through Stripe, marks the registration refunded
 # (which dissolves what anyone was owed from it — CourseRegistration's payout
 # resync), and releases the reservation if Stripe says no.
@@ -14,13 +20,15 @@ class CourseRegistrationRefundService
     def ok? = ok
   end
 
-  def self.call(registration, notify: true)
-    new(registration, notify: notify).call
+  def self.call(registration, notify: true, keep_fees: false)
+    new(registration, notify: notify, keep_fees: keep_fees).call
   end
 
-  def initialize(registration, notify: true)
+  def initialize(registration, notify: true, keep_fees: false)
     @registration = registration
     @notify = notify
+    # Only fees the student paid on top can be kept.
+    @keep_fees = keep_fees && registration.buyer_fee_cents.to_i.positive?
   end
 
   def call
@@ -35,7 +43,8 @@ class CourseRegistrationRefundService
 
     # The refund leaves the shared Stripe balance, so it must fit within this
     # org's own held money — reserve it on the cash ledger first.
-    net = @registration.org_net_cents
+    back = @registration.refund_amount_cents(keep_fees: @keep_fees)
+    net = @registration.refund_debit_cents(back)
     if net.positive?
       begin
         OrgCashEntry.debit!(
@@ -51,13 +60,14 @@ class CourseRegistrationRefundService
     end
 
     refund = Stripe::Refund.create(
-      payment_intent: @registration.stripe_payment_intent_id,
-      metadata: { organization_id: @registration.organization&.id, course_registration_id: @registration.id }
+      { payment_intent: @registration.stripe_payment_intent_id,
+        metadata: { organization_id: @registration.organization&.id, course_registration_id: @registration.id } }
+        .merge(@keep_fees ? { amount: back } : {})
     )
     # The webhook will also call refund! when charge.refunded fires; marking it
     # here gives immediate feedback and captures the exact Stripe refund id.
-    @registration.refund!(stripe_refund_id: refund.id)
-    tell_student
+    @registration.refund!(stripe_refund_id: refund.id, refunded_cents: back)
+    tell_student(back)
     Result.new(ok: true)
   rescue Stripe::StripeError => e
     # The money never left — release the reservation.
@@ -67,7 +77,7 @@ class CourseRegistrationRefundService
 
   private
 
-  def tell_student
-    CourseRegistrationMailer.refunded(@registration).deliver_later if @notify
+  def tell_student(amount_cents = @registration.total_cents)
+    CourseRegistrationMailer.refunded(@registration, amount_cents: amount_cents).deliver_later if @notify
   end
 end

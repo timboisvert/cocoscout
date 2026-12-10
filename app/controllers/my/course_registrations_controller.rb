@@ -7,7 +7,7 @@ module My
     allow_unauthenticated_access only: %i[entry inactive show]
 
     before_action :ensure_user_is_signed_in, only: %i[show success calendar resend]
-    before_action :ensure_course_is_open, except: %i[entry inactive success]
+    before_action :ensure_course_is_open, except: %i[inactive success]
 
     def entry
       # If the user is already signed in, skip the sign-up page and go to details/checkout
@@ -18,7 +18,8 @@ module My
 
       @user = User.new
       @production = @course_offering.production
-      @all_sessions = @course_offering.sessions.includes(:location, :location_space)
+      @all_sessions = @course_offering.sessions.includes(:location, :location_space, show_instructors: :person)
+      @place = course_place
 
       # Set the return_to path so post-signup redirects to course details
       session[:return_to] = my_course_show_path(code: @course_offering.short_code)
@@ -29,8 +30,9 @@ module My
       @production = @course_offering.production
       @organization = @production.organization
       @sessions = @course_offering.upcoming_sessions
-      @all_sessions = @course_offering.sessions.includes(:location, :location_space)
+      @all_sessions = @course_offering.sessions.includes(:location, :location_space, show_instructors: :person)
       @person = Current.user.person
+      @place = course_place
 
       # Check if already registered (confirmed only)
       @existing_registration = @course_offering.course_registrations
@@ -98,6 +100,8 @@ module My
         redirect_to my_course_entry_path(code: @course_offering.short_code), status: :see_other
         return
       end
+      # A run that is over or not yet open: the course's own page stays up.
+      return redirect_to(course_page_path(key: @course_offering.production.public_key), status: :see_other) unless @course_offering.cancelled?
 
       @production = @course_offering.production
     end
@@ -134,9 +138,9 @@ module My
         paid_at: Time.current,
         stripe_checkout_session_id: session.id,
         stripe_payment_intent_id: session.payment_intent,
-        # The webhook path records the platform fee; this fallback used to skip
-        # it, leaving the row (and the org's books) reading gross.
-        cocoscout_fee_cents: CourseRegistration.platform_fee_cents_for(@course_offering, metadata["amount_cents"].to_i)
+        # The webhook path records the fees; this fallback used to skip
+        # them, leaving the row (and the org's books) reading gross.
+        **CoursePricing.absorbed_attributes(base_cents: metadata["amount_cents"].to_i, tax_cents: metadata["tax_cents"].to_i)
       )
       CourseTax.record!(registration)
 

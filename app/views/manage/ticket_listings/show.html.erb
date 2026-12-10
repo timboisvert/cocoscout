@@ -21,6 +21,10 @@
   actions = [
     ({ text: "Work the door", description: "Scan tickets and sell at the door", path: door_path(@listing), icon: icons[:door] } if live && @listing.status != "draft"),
     { text: "Orders", description: "Every order for this show", path: manage_ticket_orders_path(listing_id: @listing.id), icon: icons[:orders] },
+    ({ text: "Waitlist", description: (@waitlist_count.positive? ? "#{pluralize(@waitlist_count, 'party')} waiting for seats" : "Who's waiting for seats"), path: manage_ticket_listing_waitlist_path(@listing), icon: icons[:orders] } if @listing.production_ticketing&.waitlist? || @waitlist_count.positive?),
+    ({ text: "Working the door with no connection", description: (@door_actions_to_look_at.positive? ? "#{pluralize(@door_actions_to_look_at, 'action')} from working the door with no connection to look at" : "What phones did while working the door with no connection"), path: manage_ticket_listing_door_actions_path(@listing), icon: icons[:door] } if @door_action_count.to_i.positive?),
+    ({ text: "Seat map", description: "Every seat: free, sold, or held; hold house seats", path: manage_ticket_listing_seats_path(@listing), icon: icons[:eye] } if @listing.seated?),
+    ({ text: "Group sales", description: (@group_count.positive? ? "#{pluralize(@group_count, 'group')} holding seats" : "Blocks of seats held on an invoice"), path: manage_ticket_group_sales_path(date: @listing.id), icon: icons[:orders] } if upcoming),
     { text: "Settings", description: "Prices, seats, sales window, page, and image", path: manage_edit_ticket_listing_path(@listing), icon: icons[:cog] },
     { text: "Visibility", description: "Who can see this show's sales", path: manage_ticket_listing_visibility_path(@listing), icon: icons[:share] },
     ({ text: "Cancel or move this show", description: "Refunds or emails the buyers, and notifies everyone else", path: manage_new_date_change_path(@listing.production, show), icon: icons[:cancel], tone: :muted } if @listing.status != "canceled" && !show.canceled && upcoming)
@@ -104,6 +108,30 @@
             product_buyers: @product_buyers, add_product_modal: ("add-product-modal" if can_add_product) %>
       <%= render "manage/ticket_listings/add_product_modal", id: "add-product-modal", listing: @listing, offers: @product_offers if can_add_product %>
 
+      <%# Places held for access on a date sold by count (accessibility plan §4). %>
+      <% access_places = @stats.inventory.access_places %>
+      <% if access_places.any? %>
+        <% used = @stats.inventory.access_used %>
+        <% kept = @listing.access_seats_kept? %>
+        <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-access-held>
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold text-gray-900">Held for access</h2>
+            <p class="text-sm text-gray-700 mt-0.5"><%= @listing.access_places_words(access_places).upcase_first %> <%= access_places.values.sum == 1 ? "is" : "are" %> held on this date, and <%= used.zero? ? "none are taken" : "#{used} #{used == 1 ? 'is' : 'are'} taken" %>.
+              <%= kept ? "The rest go on sale to everyone when every other ticket is sold." : "You let them go: they are on sale to everyone." %></p>
+          </div>
+          <% if live %>
+            <% cid = "access-places-let-go" %>
+            <% if kept %>
+              <%= render "shared/button", text: "Let them go to everyone", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
+              <%= render "shared/confirm_modal", id: cid, title: "Let these places go to everyone?", message: "The places nobody has taken go on general sale for this date. You can hold them again while they are unsold.",
+                    confirm_text: "Let them go", url: manage_ticket_listing_seat_access_path(@listing), method: :post %>
+            <% else %>
+              <%= render "shared/button", text: "Hold them again", variant: "secondary", size: "small", path: manage_ticket_listing_seat_access_path(@listing, keep: 1), method: :post %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+
       <div id="guests" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div class="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-sm font-semibold text-gray-900">Guest list <span class="font-normal text-gray-500">· <%= pluralize(@stats.sold, "ticket") %></span></h2>
@@ -183,7 +211,7 @@
     </span>
     <%= render "shared/action_menu", id: "ticket-listing-#{@listing.id}-actions", items: menu_items, title: "This show" %>
     <% if door_action %>
-      <%= render "shared/button", text: door_phase.in?(%i[presale door]) ? "Open the Door" : "Work the door", variant: "primary", size: "medium", path: door_action[:path], icon: "qr-code" %>
+      <%= render "shared/button", text: "Work the door", variant: "primary", size: "medium", path: door_action[:path], icon: "qr-code" %>
     <% end %>
   </div>
 </div>

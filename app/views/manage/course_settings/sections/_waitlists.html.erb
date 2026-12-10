@@ -1,0 +1,23 @@
+<%# Whether a full run takes a waitlist, and how a seat that comes back is
+    offered (CourseWaitlist). A course can have its own, on its Prices and
+    seats page. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-waitlists" data-controller="fieldset-toggle">
+  <%= render "shared/section_heading", title: "Waitlists",
+        intro: "When a run is full, people can leave a name and an email address on its waitlist. Every course's page also takes names for its next run, whatever is set here." %>
+  <%= form_with url: manage_course_settings_waitlists_path, method: :patch do %>
+    <div class="px-6 py-5 space-y-4">
+      <div class="flex items-center gap-3">
+        <%= render "shared/toggle_switch", name: "course_waitlist", checked: @organization.course_waitlist, hidden_false: true, id: "course_waitlist",
+              aria_label: "A full run takes a waitlist", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+        <label for="course_waitlist" class="text-sm font-medium text-gray-900 cursor-pointer">A full run takes a waitlist</label>
+      </div>
+      <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
+        <%= render "manage/course_settings/waitlist_fields", prefix: "course_waitlist", dom: "course_waitlist",
+              offers: @organization.course_waitlist_offers, hold_hours: @organization.course_waitlist_hold_hours %>
+      </fieldset>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

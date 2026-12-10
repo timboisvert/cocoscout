@@ -68,7 +68,7 @@ RSpec.describe "Course students (manage)", type: :request do
 
     CourseRegistrationRefundService.call(registration)
     mail = CourseRegistrationMailer.refunded(registration.reload)
-    expect(mail.html_part.body.to_s).to include("$108.00. Your spot is released")
+    expect(mail.html_part.body.to_s).to include("$108.00. Your seat is released")
     expect(mail.html_part.body.to_s).not_to include("card you paid with")
   end
 end

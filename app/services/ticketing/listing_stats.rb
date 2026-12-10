@@ -29,8 +29,9 @@ module Ticketing
       def seats_to_sell = seats && [ seats - comps, 0 ].max
     end
     ProductRow = Data.define(:name, :sold, :gross_cents, :handed_over)
-    CHANNELS = { "online" => "Online", "embed" => "Your website", "door_cash" => "Cash at the door",
+    CHANNELS = { "online" => "Online", "embed" => "Your website", "api" => "Your tools", "door_cash" => "Cash at the door",
                  "door_card" => "Card at the door", "door_tap" => "Tapped at the door", "comp" => "Comps", "pass" => "Pass credits", "door_pass" => "Pass credits at the door",
+                 "group" => "Group sales",
                  "elsewhere" => "Paid elsewhere" }.freeze
 
     attr_reader :listing
@@ -40,6 +41,7 @@ module Ticketing
       return {} if listings.empty?
 
       ids = listings.map(&:id)
+      preload_seating(listings)
       tickets = Ticket.joins(:ticket_order).where(ticket_listing_id: ids)
                       .where(ticket_orders: { status: TicketOrder::WAS_PAID })
                       .select("tickets.*, ticket_orders.channel AS order_channel, ticket_orders.money_path AS order_money_path, " \
@@ -69,6 +71,17 @@ module Ticketing
                                    moved_out_cents: moved_out.fetch(listing.id, 0), items: items.fetch(listing.id, []), item_tax: item_tax,
                                    counts: counts[listing.id]) ]
       end
+    end
+
+    # Whether a date sells by the seat walks its production's ticketing, its
+    # show, the room and the room's setting (advanced ticketing §1): read
+    # them for every listing at once, so a week of shows stays a handful of
+    # queries.
+    def self.preload_seating(listings)
+      ActiveRecord::Associations::Preloader.new(records: listings, associations: [ { production: :production_ticketing }, { show: :location_space } ]).call
+      room_ids = listings.filter_map { |l| l.show.location_space_id }.uniq
+      settings = room_ids.any? ? RoomTicketingSetting.where(location_space_id: room_ids).index_by(&:location_space_id) : {}
+      listings.each { |l| l.room_ticketing_setting = settings[l.show.location_space_id] }
     end
 
     # One show's numbers (for many at once, use .for).
@@ -263,6 +276,15 @@ module Ticketing
 
     def product_cents
       @items.sum { |i| i.price_cents - @item_tax.fetch(i.id, 0) }
+    end
+
+    # Donations given for this date (at its checkout or its door):
+    # [how many, what was given, what the organization keeps].
+    def donations = @donations ||= self.class.donations_for(listing)
+
+    def self.donations_for(listing)
+      TicketDonation.given.where(ticket_listing_id: listing.id)
+                    .pick(Arel.sql("COUNT(*)"), Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COALESCE(SUM(org_net_cents), 0)")).map(&:to_i)
     end
 
     def by_product

@@ -1,0 +1,167 @@
+<%# The Details tab of a session's settings: when it is held, where, and
+    what students see it called. One form, saved by one Save
+    (CourseSessionsController#update); a save that fails redraws this with
+    what was entered. When a contract sets the session its day, time, and
+    place are read-only here and the contract is one button away.
+    Locals: show, run, production; dates (optional; CourseSessionDates.manager);
+    locations (optional) the locations to choose from, with their rooms
+    loaded; registered (optional) how many students hold a seat in the run;
+    alert (optional) what was wrong with the last save; entered (optional)
+    what was typed then. %>
+<%
+  dates = local_assigns[:dates] || CourseSessionDates.manager(run)
+  editable = current_user_can_manage?
+  locked = CourseSessionDates.locked?(run, show, dates)
+  followed = show.follows_contract? && !show.released_from_contract?
+  entered = local_assigns[:entered] || {}
+  zone = CoursePrices.zone(Current.organization)
+  at = show.date_and_time.in_time_zone(zone)
+  registered = local_assigns[:registered] || run.course_registrations.confirmed.count
+
+  locations = (local_assigns[:locations] || Current.organization.locations.pickable(show.location_id).includes(:location_spaces).order(:created_at)).to_a
+  locations += [ show.location ] if show.location && locations.none? { |location| location.id == show.location_id }
+  rooms = locations.to_h { |location| [ location.id, location.several_rooms? ? location.location_spaces.map { |space| { id: space.id, name: space.name } } : [] ] }
+  online = entered.key?(:is_online) ? ActiveModel::Type::Boolean.new.cast(entered[:is_online]) : show.is_online
+  location_id = (entered[:location_id].presence || show.location_id).to_i
+  space_id = entered.key?(:location_space_id) ? entered[:location_space_id].presence&.to_i : show.location_space_id
+  here = rooms[location_id] || []
+
+  field = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  shown = "block w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700"
+  label = "block text-xs font-medium text-gray-700 mb-1"
+  foot = "sticky bottom-0 px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2"
+  # The contract that sets it: the booking's own, the run's, or the course's.
+  contract = followed ? show.linked_show&.space_rental&.contract : (show.space_rental&.contract || dates.contract || show.production.contract)
+  contracts_ok = Current.organization.feature_available?(:contracts)
+  on_the_team = Current.organization.organization_roles.exists?(user: Current.user)
+  # A date that follows another organization's contract takes its name from
+  # the contract too, as its own page has it.
+  name_ok = editable && !show.follows_contract?
+  can_save = editable && (!locked || name_ok)
+%>
+<%= form_with url: manage_course_session_path(show), method: :patch, data: { session_details: show.id, controller: "location-modal", location_modal_spaces_value: rooms.to_json } do %>
+  <div class="px-6 py-5 space-y-5">
+    <% if local_assigns[:alert].present? %>
+      <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800" role="alert" data-session-details-alert><%= local_assigns[:alert] %></p>
+    <% end %>
+
+    <% if show.canceled? %>
+      <p class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-session-canceled>
+        <strong class="font-semibold text-gray-900">This session is canceled.</strong> It can be brought back from the button below.
+      </p>
+    <% end %>
+
+    <% if locked %>
+      <div class="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-session-set-by="<%= followed ? 'followed' : 'contract' %>">
+        <p class="text-sm text-pink-900 min-w-0 flex-1">
+          <% if followed %>
+            <% theirs = show.followed_organization&.name.presence || "the organization it is booked with" %>
+            <strong class="font-semibold">This session's day, time, and place are set by <%= possessive(theirs) %> contract.</strong>
+            Request a change from <%= theirs %> in Contracts.
+          <% else %>
+            <strong class="font-semibold">This session's day, time, and place are set by your contract<%= contract ? " with #{contract.contractor_name.presence || 'the contractor'}" : "" %>.</strong>
+            They change when the date is moved on the contract.
+          <% end %>
+        </p>
+        <% if on_the_team %>
+          <% if followed %>
+            <%= render "shared/button", text: (contract ? "Open the contract" : "Open Contracts"), variant: "secondary", size: "small",
+                  path: (contract ? manage_contract_with_you_path(contract) : manage_contracts_with_you_path) %>
+          <% elsif contract %>
+            <span class="inline-flex items-center gap-2">
+              <% unless contracts_ok %><%= render "shared/pro_marker", kind: :lock %><% end %>
+              <%= render "shared/button", text: "Open the contract", variant: "secondary", size: "small", path: manage_contract_path(contract),
+                    data: (contracts_ok ? {} : { action: "click->upgrade-modal#open", upgrade_feature: "contracts" }) %>
+            </span>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <div>
+      <p class="text-sm font-semibold text-gray-900">When</p>
+      <div class="mt-2 grid grid-cols-1 sm:grid-cols-[1.2fr_1fr_auto] gap-3">
+        <% if locked || !editable %>
+          <div><span class="<%= label %>">Day</span><p class="<%= shown %>" data-session-shown="day"><%= at.strftime("%A, %B %-d, %Y") %></p></div>
+          <div><span class="<%= label %>">Starts</span><p class="<%= shown %>"><%= at.strftime("%-l:%M %p") %></p></div>
+          <div><span class="<%= label %>">Runs for</span><p class="<%= shown %>"><%= format_duration(show.duration_minutes).presence || "Not set" %></p></div>
+        <% else %>
+          <label class="block"><span class="<%= label %>">Day</span>
+            <%= date_field_tag :day, entered[:day].presence || at.to_date.iso8601, id: nil, required: true, class: field %></label>
+          <label class="block"><span class="<%= label %>">Starts</span>
+            <%= time_field_tag :starts, entered[:starts].presence || at.strftime("%H:%M"), id: nil, required: true, step: 300, class: field %></label>
+          <div><span class="<%= label %>">Runs for</span>
+            <%= render "shared/duration_field", name: "duration_minutes", value: (entered[:duration_minutes].presence || show.duration_minutes),
+                  max_hours: [ 8, show.duration_minutes.to_i / 60 ].max %></div>
+        <% end %>
+      </div>
+    </div>
+
+    <div>
+      <p class="text-sm font-semibold text-gray-900">Where</p>
+      <% if locked || !editable %>
+        <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <% if show.is_online %>
+            <div class="sm:col-span-2"><span class="<%= label %>">Online</span><p class="<%= shown %>"><%= show.online_location_info.presence || "No link or instructions entered" %></p></div>
+          <% else %>
+            <div><span class="<%= label %>">Location</span><p class="<%= shown %>" data-session-shown="location"><%= show.location&.name || "No location yet" %></p></div>
+            <div><span class="<%= label %>">Room</span><p class="<%= shown %>"><%= show.location_space&.name || "Entire venue" %></p></div>
+          <% end %>
+        </div>
+      <% else %>
+        <%= hidden_field_tag :is_online, online, id: nil, data: { location_modal_target: "isOnlineField" } %>
+        <div class="mt-2 <%= 'hidden' if online %>" data-location-modal-target="inPersonContainer">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block"><span class="<%= label %>">Location</span>
+              <%= select_tag :location_id, options_for_select(locations.map { |location| [ location.name, location.id ] }, location_id),
+                    id: nil, prompt: "Choose a location", class: field,
+                    data: { location_modal_target: "locationSelect", action: "change->location-modal#handleLocationChange" } %></label>
+            <label class="block <%= 'hidden' if here.empty? %>" data-location-modal-target="spaceContainer"><span class="<%= label %>">Room</span>
+              <%= select_tag :location_space_id, options_for_select(here.map { |space| [ space[:name], space[:id] ] }, space_id),
+                    id: nil, include_blank: "Entire venue", class: field, data: { location_modal_target: "spaceSelect" } %></label>
+          </div>
+          <div class="mt-2">
+            <%= render "shared/button", text: "Hold this session online", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->location-modal#toggleLocationType" } %>
+          </div>
+        </div>
+        <div class="mt-2 <%= 'hidden' unless online %>" data-location-modal-target="onlineContainer">
+          <label class="block"><span class="<%= label %>">Online details</span>
+            <%= text_field_tag :online_location_info, (entered.key?(:online_location_info) ? entered[:online_location_info] : show.online_location_info), id: nil,
+                  placeholder: "A link, or how to join", class: field %></label>
+          <div class="mt-2">
+            <%= render "shared/button", text: "Hold this session in person", variant: "secondary", size: "small", type: :button,
+                  data: { action: "click->location-modal#toggleLocationType" } %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div>
+      <p class="text-sm font-semibold text-gray-900">What students see it called</p>
+      <p class="text-xs text-gray-600 mt-0.5">Optional. Shown beside the day on the schedule, for a session that is something other than a class, such as a tech rehearsal.</p>
+      <% if name_ok %>
+        <%= text_field_tag :name, (entered.key?(:name) ? entered[:name] : show.name_subtitle), id: nil, maxlength: 80, class: "mt-2 #{field}", data: { session_name: show.id } %>
+      <% else %>
+        <p class="mt-2 <%= shown %>"><%= show.name_subtitle.presence || "No name of its own" %></p>
+      <% end %>
+    </div>
+
+    <% if editable && !locked && registered.positive? && !show.canceled? && show.date_and_time.future? %>
+      <p class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-session-students>
+        <strong class="font-semibold text-gray-900"><%= pluralize(registered, "student") %> <%= registered == 1 ? "is" : "are" %> registered.</strong>
+        If you change the day, the start, or the place, you review the email about it before anything is sent to them.
+      </p>
+    <% end %>
+  </div>
+
+  <div class="<%= foot %>">
+    <%= render "manage/course_sessions/cancel_button", show: show, run: run, production: production, dates: dates %>
+    <span class="ml-auto flex items-center gap-2">
+      <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+      <% if can_save %>
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+    </span>
+  </div>
+<% end %>

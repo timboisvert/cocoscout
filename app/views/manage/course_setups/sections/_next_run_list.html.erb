@@ -1,0 +1,35 @@
+<%# The course's own page and its next run list. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-next-run-list">
+  <%= render "shared/section_heading", title: "Next run list",
+        intro: "#{possessive(course.name)} own page stays up between runs and takes names for the next one. When you open a run, its page offers to open it to this list." %>
+  <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center gap-3">
+    <span class="text-sm text-gray-900 break-all flex-1 min-w-0"><%= course_page_url(key: course.public_key) %></span>
+    <%= render "shared/button", text: "Open the course's page", variant: "secondary", size: "small", path: course_page_path(key: course.public_key), target: "_blank", rel: "noopener" %>
+  </div>
+  <% if @next_run_list.any? %>
+    <ul class="divide-y divide-gray-200">
+      <% @next_run_list.each do |entry| %>
+        <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-next-run-entry>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-gray-900"><%= entry.name %></div>
+            <div class="text-xs text-gray-600 mt-0.5 break-all"><%= entry.email %></div>
+          </div>
+          <div class="text-xs text-gray-700">Joined <%= entry.created_at.strftime("%B %-d, %Y") %></div>
+          <% if current_user_can_manage? %>
+            <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "next-run-remove-#{entry.id}" } %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="px-6 py-5 text-sm text-gray-600">Nobody is on the list for the next run.</p>
+  <% end %>
+</div>
+<% if current_user_can_manage? %>
+  <% @next_run_list.each do |entry| %>
+    <%= render "shared/confirm_modal", id: "next-run-remove-#{entry.id}", title: "Remove #{entry.name}?",
+          message: "#{entry.name} leaves the next run list and is not emailed.",
+          confirm_text: "Remove", url: manage_course_waitlist_entry_path(token: entry.token), method: :delete %>
+  <% end %>
+<% end %>

@@ -326,10 +326,11 @@ module Manage
     end
 
     def save_pricing
+      # $0 is a price: a course at $0 carries no fees.
       price_dollars = params[:price_dollars].to_s.strip
-      if price_dollars.blank? || price_dollars.to_f <= 0
+      if price_dollars.blank? || price_dollars.to_f.negative?
         @step = 4
-        flash.now[:alert] = "Please enter a valid price."
+        flash.now[:alert] = "Please enter a price. Enter 0 for a course that costs nothing."
         render :pricing, status: :unprocessable_content
         return
       end
@@ -339,15 +340,17 @@ module Manage
 
       early_bird_dollars = params[:early_bird_price_dollars].to_s.strip
       if early_bird_dollars.present? && early_bird_dollars.to_f > 0
+        # The early price ends a number of days before the first session
+        # (CoursePricePeriod), never on a date typed here.
+        days = params[:early_bird_days_before].to_s.strip
         @wizard_state[:early_bird_price_cents] = (early_bird_dollars.to_f * 100).round
-        @wizard_state[:early_bird_deadline] = params[:early_bird_deadline].presence
+        @wizard_state[:early_bird_days_before] = days.match?(/\A\d+\z/) ? days.to_i : CoursePricePeriod::DEFAULT_DAYS_BEFORE
       else
         @wizard_state[:early_bird_price_cents] = nil
-        @wizard_state[:early_bird_deadline] = nil
+        @wizard_state[:early_bird_days_before] = nil
       end
+      @wizard_state[:early_bird_deadline] = nil
 
-      @wizard_state[:promo_code] = params[:promo_code].to_s.strip.presence
-      @wizard_state[:promo_coverage_type] = params[:promo_coverage_type].to_s.strip.presence
 
       save_wizard_state
       redirect_to manage_course_wizard_details_path
@@ -357,6 +360,11 @@ module Manage
     def details
       redirect_to manage_course_wizard_basics_path unless @wizard_state[:title].present?
       @step = 5
+      # Approval is the course's own setting (CourseApproval): chosen here
+      # for a new course, and shown for another run of one that has it.
+      if @wizard_state[:existing_course_production_id].present?
+        @existing_course = Current.organization.productions.courses.find_by(id: @wizard_state[:existing_course_production_id])
+      end
     end
 
     def save_details
@@ -372,6 +380,7 @@ module Manage
       @wizard_state[:instruction_text] = params[:instruction_text].presence
       @wizard_state[:success_text] = params[:success_text].presence
       @wizard_state[:listed_in_directory] = params[:listed_in_directory] == "1"
+      @wizard_state[:approval_required] = params[:approval_required] == "1" if @wizard_state[:existing_course_production_id].blank?
 
       save_wizard_state
       redirect_to manage_course_wizard_review_path
@@ -476,8 +485,6 @@ module Manage
           instructor_person: instructor_people.first,
           price_cents: @wizard_state[:price_cents],
           currency: @wizard_state[:currency] || "usd",
-          early_bird_price_cents: @wizard_state[:early_bird_price_cents],
-          early_bird_deadline: @wizard_state[:early_bird_deadline],
           capacity: @wizard_state[:capacity],
           opens_at: reg_opens_at,
           closes_at: reg_closes_at,
@@ -509,20 +516,22 @@ module Manage
           @offering.instructor_headshot.attach(first_blob) if first_blob
         end
 
-        # Redeem promo code if provided
-        if @wizard_state[:promo_code].present?
-          credit = FeatureCredit.find_by_normalized_code(@wizard_state[:promo_code])
-          if credit&.redeemable? && credit.feature_type == "courses"
-            redemption = credit.redeem!(
-              organization: Current.organization,
-              redeemable: @offering
-            )
-            @offering.update!(feature_credit_redemption: redemption)
-          end
-        end
-
         # Create shows (sessions) for the course
         create_course_sessions!(contract)
+
+        # The course's prices and seats, or this run's own (CourseSetup).
+        early_price = @wizard_state[:early_bird_price_cents].presence
+        CourseSetup.adopt_run!(@offering,
+                               early_price_cents: early_price,
+                               early_days_before: early_price && (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE),
+                               inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
+
+        # A new course that approves each registration (CourseApproval).
+        # Only when it differs from Courses settings': otherwise the course uses theirs.
+        approving = @wizard_state[:approval_required]
+        if @wizard_state[:existing_course_production_id].blank? && !approving.nil? && approving != Current.organization.course_approval_required
+          CourseSetup.ensure!(@production).update!(approval_required: approving)
+        end
 
         # For auto registration mode, close registration at the first session start time
         if @wizard_state[:registration_mode] != "custom" && @offering.closes_at.nil?
@@ -564,6 +573,9 @@ module Manage
             end
           end
         end
+
+        # The course's instructors, or this run's own (CourseInstructors).
+        CourseInstructors.adopt_run!(@offering)
 
         # Add instructors to production team if requested
         if @offering.instructor_on_team
@@ -649,10 +661,19 @@ module Manage
       @wizard_state[:title] = latest.title
       @wizard_state[:subtitle] = latest.subtitle
       @wizard_state[:description] = latest.description.to_s
-      @wizard_state[:price_cents] = latest.price_cents
-      @wizard_state[:early_bird_price_cents] = latest.early_bird_price_cents
+      # The course's own price and seats (CourseSetup); its one period, when
+      # it has just one, is offered as the early bird price.
+      setup = production.course_setup
+      @wizard_state[:price_cents] = setup&.price_cents || latest.price_cents
       @wizard_state[:currency] = latest.currency
-      @wizard_state[:capacity] = latest.capacity
+      @wizard_state[:capacity] = setup ? setup.capacity : latest.capacity
+      periods = CoursePricePeriod.of_course(production.id).to_a
+      @wizard_state[:course_period_count] = periods.size
+      if periods.size == 1
+        @wizard_state[:early_bird_price_cents] = periods.first.price_cents
+        @wizard_state[:early_bird_days_before] = periods.first.ends_days_before
+        @wizard_state[:early_bird_prefilled] = true
+      end
       @wizard_state[:instructor_name] = latest.instructor_name
       @wizard_state[:instructor_person_ids] = latest.course_offering_instructors.order(:position).map(&:person_id)
     end

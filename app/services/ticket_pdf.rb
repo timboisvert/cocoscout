@@ -91,6 +91,10 @@ class TicketPdf
       pdf.move_down 5
       pdf.text winansi(place), size: 10.5, color: BODY
     end
+    if (guide = access_words(show))
+      pdf.move_down 3
+      pdf.text winansi(guide), size: 9, color: GRAY
+    end
     seat_block(pdf, ticket)
     pdf.move_down 12
     holder = ticket.holder_name.presence || order.buyer_name
@@ -98,20 +102,37 @@ class TicketPdf
     pdf.text winansi(line), size: 10, color: BODY
   end
 
-  # The room, then the venue, then its address; online shows say so.
+  # Accessibility, in a line, with the room's access guide (accessibility plan §4).
+  def access_words(show)
+    room = show.location_space || show.location&.default_room
+    return nil unless room
+
+    profile = AccessProfile.for(room)
+    return nil unless profile.answered?
+
+    slug = TicketingProfile.for(show.production.organization).slug
+    "Accessibility: #{profile.guest_summary}. Access guide: #{Rails.application.routes.url_helpers.tickets_access_guide_url(org: slug, room: room.id, **(Rails.application.config.action_mailer.default_url_options || { host: "cocoscout.com" }))}"
+  end
+
+  # The room (where the venue has several), then the venue, then its address;
+  # online shows say so.
   def place_words(show)
     return "Online" if show.is_online
 
     location = show.location
     address = [ location&.address1, [ location&.city, location&.state ].compact_blank.join(", ") ].compact_blank.join(", ")
-    [ show.location_space&.name, location&.name, address ].compact_blank.uniq.join(" · ")
+    [ show.room_name, location&.name, address ].compact_blank.uniq.join(" · ")
   end
 
   # A ticket's seat, as { section:, row:, seat: }. Reserved seating (the
   # advanced-ticketing plan's step 4) fills this in; until then no ticket has
   # a seat and seat_block draws nothing.
-  def seat_for(_ticket)
-    nil
+  def seat_for(ticket)
+    if ticket.seat
+      { section: ticket.seat.seat_section.name, row: ticket.seat.row_label, seat: ticket.seat.number.to_s }
+    elsif ticket.seat_section
+      { section: ticket.seat_section.name, row: nil, seat: nil }
+    end
   end
 
   # Section, row and seat, each in its own box, as the door reads them.

@@ -170,21 +170,17 @@ module TicketingHelper
   def checkout_summary_lines(order)
     orders = order.ticket_purchase ? order.ticket_purchase.ticket_orders.to_a : [ order ]
     tickets = orders.flat_map { |o| o.tickets.to_a }
-    return ticket_summary_lines(order) if orders.size == 1 && tickets.none? { |t| t.ticket_pass_id || t.ticket_offer_id }
+    return ticket_summary_lines(order) if orders.size == 1 && tickets.none?(&:ticket_pass_id)
 
     items = orders.flat_map { |o| o.ticket_order_items.to_a }
     passes, singles = tickets.partition(&:ticket_pass)
-    deals, singles = singles.partition(&:ticket_offer_id)
     lines = passes.group_by(&:ticket_pass).map do |pass, rows|
       people = rows.size / [ rows.map(&:ticket_listing_id).uniq.size, 1 ].max
       [ "#{people} × #{pass.name}", rows.sum { |t| t.price_cents - t.discount_cents }, false ]
     end
-    deals.group_by { |t| [ t.ticket_listing, t.ticket_tier ] }.each do |(listing, tier), rows|
-      lines << [ "#{rows.size} × #{tier.name} · #{listing.display_title} (deal)", rows.sum { |t| t.price_cents - t.discount_cents }, false ]
-    end
     singles.group_by { |t| [ t.ticket_listing, t.bundle_tier || t.ticket_tier ] }.each do |(listing, tier), rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      lines << [ "#{count} × #{tier.name} · #{listing.display_title}", rows.sum(&:price_cents), false ]
+      lines << [ "#{count} × #{tier.name} · #{listing.display_title}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     discount = singles.sum(&:discount_cents)
@@ -197,12 +193,50 @@ module TicketingHelper
     lines
   end
 
+  # " · Orchestra C 14, C 15" after a line of tickets with seats.
+  # Where a season, a multi-show pass, and memberships sit under Ticketing:
+  # the one page that holds them with group sales (Tim, 2026-12-09).
+  def ticket_group_breadcrumbs(booking = nil)
+    crumbs = ticket_programs_breadcrumbs + [ [ "Group sales", manage_ticket_group_sales_path ] ]
+    crumbs << [ booking.name, manage_ticket_listing_group_path(booking.ticket_listing, booking) ] if booking
+    crumbs
+  end
+
+  # "Friday, January 22", with the year when it is not this one.
+  def group_day(date)
+    date.strftime(date.year == Date.current.year ? "%A, %B %-d" : "%A, %B %-d, %Y")
+  end
+
+  def ticket_programs_breadcrumbs(pass = nil)
+    crumbs = [ [ "Ticketing", manage_ticketing_path ], [ Ticketing::ProgramsPage::NAME, manage_ticket_programs_path ] ]
+    crumbs << [ pass.name, manage_ticket_pass_path(pass) ] if pass
+    crumbs
+  end
+
+  # A party's table is named once, however many of them sit at it.
+  def seat_words(tickets)
+    labels = tickets.filter_map(&:seat_label).uniq
+    labels.any? ? " · #{labels.join(', ')}" : ""
+  end
+
+  # "Table 9" (or "Tables 9 and 10") when these tickets sit at tables that
+  # go to one party on this date; nil otherwise. One query for the date.
+  def party_table_words(listing, tickets)
+    @party_table_labels ||= {}
+    at_tables = Seat.joins(:seat_section).where(seat_sections: { kind: "tables", table_sale: %w[party table] })
+    labels = @party_table_labels[listing.id] ||= listing.seated? ? at_tables.where(seat_sections: { seat_chart_id: listing.effective_seat_chart.id }).pluck(:id, :row_label).to_h : {}
+    tables = tickets.filter_map { |ticket| labels[ticket.seat_id] }.uniq
+    return nil if tables.empty?
+
+    "#{'Table'.pluralize(tables.size)} #{tables.map { |label| label.sub(/\AT(?=\d)/, '') }.to_sentence}"
+  end
+
   def ticket_summary_lines(order)
     tickets = order.tickets.to_a
     items = order.ticket_order_items.to_a
     lines = tickets.group_by { |t| t.bundle_tier || t.ticket_tier }.map do |tier, rows|
       count = rows.size / [ tier.admits.to_i, 1 ].max
-      [ "#{count} × #{tier.name}", rows.sum(&:price_cents), false ]
+      [ "#{count} × #{tier.name}#{seat_words(rows)}", rows.sum(&:price_cents), false ]
     end
     items.each { |item| lines << [ "#{item.quantity} × #{item.name}", item.price_cents, false ] }
     if order.discount_cents.positive?
@@ -221,16 +255,17 @@ module TicketingHelper
   # break down.
   def ticket_price_breakdown(listing, tier)
     # A type admitting several people is taxed and priced ticket by ticket.
-    taxes = tier.seat_prices.map { |cents| TaxCalculator.for_ticket(listing, tier.base_tier, cents) }
+    price = tier.current_price_cents(listing)
+    taxes = tier.seat_prices(price).map { |cents| TaxCalculator.for_ticket(listing, tier.base_tier, cents) }
     taxed = taxes.flat_map(&:lines).reject(&:exempt)
     label = ticket_tax_label(taxed, rate: false)
     included = taxed.select(&:included).sum(&:tax_cents)
     added = taxes.sum(&:added_cents)
     total = TicketPricing.all_in_price_cents(listing, tier)
-    fees = total - tier.price_cents - added
+    fees = total - price - added
 
     # Tax inside the price is shown apart too, so the rows always add up.
-    rows = [ [ tier.bundle? ? tier.name : "Ticket", tier.price_cents - included ] ]
+    rows = [ [ tier.bundle? ? tier.name : "Ticket", price - included ] ]
     rows << [ "Fees", fees ] if fees.positive?
     rows << [ label, included + added ] if (included + added).positive?
     PriceBreakdown.new(rows: rows, total_cents: total)
@@ -250,6 +285,16 @@ module TicketingHelper
   end
 
   # How a show's sales read to a buyer: nil when it's simply on sale.
+  # Where a show is, for a public list: the location, with its room when the
+  # location has more than one (every show has a room now, and "Main room"
+  # alone says nothing).
+  def public_place_name(show)
+    location = show.location
+    return nil unless location
+
+    [ location.name, show.room_name ].compact.join(" · ")
+  end
+
   def public_listing_note(listing, inventory = listing.inventory, at: Time.current)
     return "Sold out" if inventory.sold_out?
     return "Not on sale right now" if listing.status == "paused"

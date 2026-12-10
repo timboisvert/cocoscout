@@ -7,8 +7,10 @@ module Manage
   class TicketPassesController < Manage::TicketingBaseController
     before_action :set_pass, only: %i[show edit update destroy refund_holding]
 
+    # The list is on "Ticket packages" now.
     def index
-      @passes = Current.organization.ticket_passes.order(created_at: :desc).to_a
+      flash.keep
+      redirect_to manage_ticket_programs_path
     end
 
     def new
@@ -34,6 +36,12 @@ module Manage
         return render(:credits)
       end
 
+      # A subscription is a season: its own page (the grid).
+      if @pass.subscription?
+        @season = Ticketing::SeasonPage.new(@pass)
+        return render("manage/ticket_seasons/show")
+      end
+
       @rows = @pass.rows
       @shares = @pass.shares(@rows)
       @sold = @pass.sold_count(@rows)
@@ -43,6 +51,9 @@ module Manage
     end
 
     def edit
+      # A season is edited on its own page.
+      return redirect_to(manage_ticket_pass_path(@pass)) if @pass.subscription?
+
       @pass.pass_shows.build if @pass.pass_shows.size < 2
       @pass.coverages.build if @pass.coverages.empty?
     end
@@ -59,12 +70,12 @@ module Manage
     # buyers' tickets keep their pass.
     def destroy
       name = @pass.name
-      if @pass.tickets.exists? || @pass.holdings.exists?
+      if @pass.tickets.exists? || @pass.holdings.exists? || @pass.subscriptions.exists?
         @pass.update_columns(status: "closed", updated_at: Time.current)
-        redirect_to manage_ticket_passes_path, notice: "#{name} is closed. Its buyers keep their tickets."
+        redirect_to manage_ticket_programs_path, notice: "#{name} is closed. Its buyers keep their tickets."
       else
         @pass.destroy!
-        redirect_to manage_ticket_passes_path, notice: "#{name} deleted."
+        redirect_to manage_ticket_programs_path, notice: "#{name} deleted."
       end
     end
 
@@ -88,11 +99,12 @@ module Manage
     # organization's own ticket types.
     def pass_params
       permitted = params.require(:ticket_pass).permit(:name, :slug, :description, :price, :split, :status, :max_sold, :max_per_order,
-                                                      :sales_end_at, :wide_image, :kind, :credits, :ends_on,
+                                                      :sales_end_at, :wide_image, :kind, :credits, :ends_on, :renews_from_id,
                                                       pass_shows_attributes: %i[id ticket_tier_id share _destroy],
                                                       coverages_attributes: %i[id production_id tier_name _destroy])
       permitted[:credits] = permitted[:credits].presence if permitted.key?(:credits)
       permitted[:ends_on] = permitted[:ends_on].presence if permitted.key?(:ends_on)
+      permitted[:renews_from_id] = Current.organization.ticket_passes.where(kind: "subscription").find_by(id: permitted[:renews_from_id])&.id if permitted.key?(:renews_from_id)
       own_productions = Current.organization.productions.select(:id)
       coverage_rows = permitted[:coverages_attributes]
       coverage_rows&.keys&.each do |key|

@@ -7,6 +7,23 @@
       <p class="text-slate-600 mb-8">v1 only ever gains fields and endpoints. Anything that would break waits for v2.</p>
       <div class="border-l-2 border-pink-200 pl-6 space-y-8">
         <div>
+          <div class="text-sm font-semibold text-pink-600">December 9, 2026</div>
+          <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">Run your ticketing from your own tools</h2>
+          <ul class="list-disc pl-5 space-y-1 text-slate-700">
+            <li>PUT /productions/{id}/ticketing starts a production selling, with its ticket types and who pays the fees. GET reads it back.</li>
+            <li>POST /shows takes production (by name), location (by name and address) or online, and ticketing, so one call makes everything a new show needs.</li>
+            <li>GET and PUT /box_office: whether the box office is open, its address, fees, order limit, and refund policy. The tax rule is read-only.</li>
+            <li>POST and PATCH /locations, with rooms.</li>
+            <li>PUT /shows/{id}/ticketing also takes fees, sales_open_at, sales_close_at, and max_per_order. A show has fees, sales_open_at, and sales_close_at.</li>
+            <li>POST /shows/{id}/move and POST /shows/{id}/cancel, for a date with no cast, staff, contract, people signed up, or students. Any other date is moved or canceled in CocoScout.</li>
+            <li>GET /reports/ticket_sales: the totals, then by show, by date, by ticket type, and by channel.</li>
+            <li>Two more webhooks: checkout.expired and show.sold_out.</li>
+            <li>An order from a checkout started through the API has the channel api (it was online). A checkout needs the box office open, and one key holds up to 50 tickets in open checkouts at once.</li>
+            <li>A test key's checkout_url opens a sample checkout page that holds nothing and charges nothing.</li>
+            <li>Connected tools have one more thing they can do: set_up_ticketing.</li>
+          </ul>
+        </div>
+        <div>
           <div class="text-sm font-semibold text-pink-600">December 7, 2026</div>
           <h2 class="text-xl font-bold text-slate-900 mt-1 mb-2">Mailing lists are in Newsletters</h2>
           <ul class="list-disc pl-5 space-y-1 text-slate-700">

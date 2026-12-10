@@ -1,0 +1,73 @@
+<%
+  h2 = "text-2xl font-bold text-slate-900 flex items-center gap-3"
+  dot = "w-8 h-8 rounded-full bg-pink-500 text-white text-base font-bold flex items-center justify-center flex-none"
+  mono = "font-mono text-[13px] bg-slate-100 rounded px-1.5 py-0.5"
+%>
+<p>Everything a box office needs can be set up and run through the API: the box office itself, a place, a production, its dates, its ticket types, and the sales. What you set up here is the same set-up the Ticketing pages show, so you can use either at any time.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">1</span>Open the box office</h2>
+<p>The box office holds what every production and date uses unless it says otherwise: who pays the fees, the most tickets per order, and the refund policy. Buyers can only pay while it's open.</p>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+PUT /v1/box_office
+{ "open": true, "fees": "buyer", "max_per_order": 8 }
+CODE
+%>
+<p><code class="<%= mono %>">fees</code> is <code class="<%= mono %>">buyer</code> when buyers pay the fees on top of the price, and <code class="<%= mono %>">organization</code> when they come out of your sales. The tax on tickets is read here and set in Money settings.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">2</span>Add a date, with its production, its place, and its tickets</h2>
+<p>One call can do all of it. A production is found by its name, or made. A location is found by its name, or made with its address. The ticket types go on the production, so every later date of it sells the same way.</p>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+POST /v1/shows
+{
+  "production": { "name": "Late Night Sketch" },
+  "starts_at": "2026-12-12T20:00:00-06:00",
+  "duration_minutes": 90,
+  "location": { "name": "The Basement", "address1": "1820 W Chicago Ave", "city": "Chicago", "state": "IL", "postal_code": "60622" },
+  "ticketing": {
+    "status": "on_sale",
+    "fees": "buyer",
+    "ticket_types": [
+      { "name": "General", "price_cents": 2000, "quantity": 60 },
+      { "name": "Front row", "price_cents": 3000, "quantity": 8 }
+    ]
+  }
+}
+CODE
+%>
+<p>An online date sends <code class="<%= mono %>">"online": true</code> instead of a location. After the first date, a new one needs only <code class="<%= mono %>">production_id</code> and <code class="<%= mono %>">starts_at</code>: it takes the place, the length, and the ticket types of the production. Send <code class="<%= mono %>">ticketing.ticket_types</code> again only for a date with prices of its own.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">3</span>Change what a production sells</h2>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+PUT /v1/productions/77/ticketing
+{
+  "ticket_types": [{ "name": "General", "price_cents": 2200 }],
+  "opens_days_before": 30,
+  "max_per_order": 6
+}
+CODE
+%>
+<p>Ticket types are matched by name: a new name is added, and a known one is changed. To remove one, <code class="<%= mono %>">DELETE /v1/ticket_types/{id}</code>. One date is paused, closed, or given its own fees and sales window with <code class="<%= mono %>">PUT /v1/shows/{id}/ticketing</code>.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">4</span>Sell</h2>
+<p>Start a checkout and send the buyer to its <code class="<%= mono %>">checkout_url</code>. The seats are held for ten minutes, and one key can hold up to 50 tickets in open checkouts at once.</p>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+POST /v1/checkouts
+{ "show_id": 4812, "tickets": [{ "ticket_type_id": 912, "quantity": 2 }] }
+CODE
+%>
+<p>Your server hears <code class="<%= mono %>">order.paid</code> when the buyer pays, <code class="<%= mono %>">checkout.expired</code> when the ten minutes run out first, and <code class="<%= mono %>">show.sold_out</code> the first time a date sells its last seat. With a test key, <code class="<%= mono %>">checkout_url</code> opens a sample checkout page that holds nothing and charges nothing.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">5</span>Move or cancel a date</h2>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+POST /v1/shows/4812/move
+{ "starts_at": "2026-12-13T19:00:00-06:00" }
+
+POST /v1/shows/4812/cancel
+{ "note_to_buyers": "The building lost power this afternoon." }
+CODE
+%>
+<p>A move keeps every ticket and emails the buyers the new time and place, unless you send <code class="<%= mono %>">email_buyers: false</code>.</p>
+<p><strong>A cancel always refunds and always emails.</strong> It stops sales, refunds every buyer who paid by card, in full, and emails each of them that the date is canceled and what was refunded. There is no cancel through the API without the refunds or the emails, and a refund can't be taken back. A test key refunds and emails nobody and answers with how many orders and how much would be refunded, so try the cancel with a test key first.</p>
+<p><code class="<%= mono %>">note_to_buyers</code> adds a paragraph of your own to either email, such as the reason: plain text, up to 500 characters, placed after the line that says what changed. The rest of the email stays as your organization has it. Both changes are the same ones the pages in CocoScout make, and both are on record there.</p>
+<p>A date with cast, staff, a contract, people signed up, or a class's students is moved or canceled in CocoScout, where each of them is notified. The API answers <code class="<%= mono %>">change_in_cocoscout</code> for one of those.</p>
+<h2 class="<%= h2 %>"><span class="<%= dot %>">6</span>See how it sold</h2>
+<%= render "developers/code", lang: "http", code: <<~'CODE'
+GET /v1/reports/ticket_sales?from=2026-12-01&to=2026-12-31&group_by=week
+CODE
+%>
+<p>The same numbers as Ticketing → Reports: the totals, then by show, by day, week, or month, by ticket type, and by where the orders came from. An order from a checkout started through the API has the channel <code class="<%= mono %>">api</code>.</p>

@@ -17,12 +17,13 @@ module Manage
     # A date's tabs, laid out as its production's are (Tim, 2026-11-13).
     # "sales" is Basic info (when it sells, the order limit) and "page" the
     # ticket page; the keys stay as they were so old links keep working.
-    SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds",
-                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page" }.freeze
+    # 1.4's Seating tab follows, where it was: at the end.
+    SETTINGS = { "sales" => "Basic info", "tickets" => "Tickets", "fees" => "Fees and taxes", "comps" => "Comps", "refunds" => "Refunds", "donations" => "Donations",
+                 "codes" => "Discount codes", "products" => "Products", "page" => "Ticket page", "seating" => "Seating" }.freeze
     # The headings the sections sit under in the side list and the phone's
     # sheet (SectionNavHelper#section_groups).
-    SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell",
-                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "page" => "Buyers' pages" }.freeze
+    SETTINGS_GROUPS = { "sales" => "What you sell", "tickets" => "What you sell", "products" => "What you sell", "codes" => "What you sell", "seating" => "What you sell",
+                        "fees" => "Money", "comps" => "Money", "refunds" => "Money", "donations" => "Money", "page" => "Buyers' pages" }.freeze
 
     before_action :set_listing, only: %i[show guests door_list edit update change_status destroy create_code update_code destroy_code export_codes import_codes cancel
                                            change_review tell_change mark_change_told outside_sales add_product remove_product tier_availability]
@@ -47,6 +48,12 @@ module Manage
       @guest_filter = params[:guests].presence_in(GUEST_FILTERS) || "all"
       @query = params[:q].to_s.strip
       @guest_orders = guest_orders(@guest_filter, @query)
+      @waitlist_count = @listing.waitlist_entries.live.count
+      @group_count = @listing.group_bookings.live.count
+      # What phones did while working the door with no connection, and how
+      # much of it is still to look at (Manage::TicketDoorActionsController).
+      @door_action_count = @listing.door_actions.count
+      @door_actions_to_look_at = @door_action_count.positive? ? @listing.door_actions.to_look_at.count : 0
       # Who bought each product, for its row on the Products card.
       @product_buyers = @listing.ticket_order_items.sold.includes(:ticket_order, :ticket_source).order(:id).group_by(&:name)
       @product_offers = TicketProductAdds.offers(@listing)
@@ -173,6 +180,7 @@ module Manage
       return update_comps if @section == "comps"
       return update_own_codes if @section == "codes"
       return update_refunds if @section == "refunds"
+      return update_donations if @section == "donations"
 
       attrs = listing_params
       notice = "Saved."
@@ -193,8 +201,23 @@ module Manage
       if attrs[:minimum_age] == :invalid
         return redirect_to(settings_path(@section), alert: "Type an age from 1 to 99.")
       end
+      if @section == "seating" && @listing.seats_in_use?
+        was = @listing.effective_seat_chart
+        @listing.assign_attributes(attrs)
+        @listing.remove_instance_variable(:@effective_seat_chart) if @listing.instance_variable_defined?(:@effective_seat_chart)
+        if !@listing.seated? || @listing.effective_seat_chart != was
+          @listing.restore_attributes
+          return redirect_to(settings_path(@section), alert: "Seats on this date are sold. It keeps #{was.name} until those tickets are refunded or moved.")
+        end
+      end
 
       if @listing.update(attrs)
+        # This date's own ticket types, painted onto its chart.
+        if @section == "seating" && !@listing.inherits_tiers && (map = Ticketing::ZoneMap.parse(params[:zone_map]))
+          @listing.remove_instance_variable(:@effective_seat_chart) if @listing.instance_variable_defined?(:@effective_seat_chart)
+          chart = @listing.seated? ? @listing.effective_seat_chart : nil
+          Ticketing::ZoneMap.save!(@listing.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, [ chart ], map) if chart
+        end
         redirect_to settings_path(@section), notice: notice
       else
         flash.now[:alert] = @listing.errors.full_messages.to_sentence
@@ -251,6 +274,19 @@ module Manage
     # "stargazers-2026-11-21", for a file about this date.
     def ticket_listing_file_stem
       "#{@listing.production.name.parameterize}-#{@listing.show.date_and_time.to_date.iso8601}"
+    end
+
+    # The Donations tab: this date's own donation settings (the override on:
+    # its own words and amounts, or none requested), or the ones above it
+    # (DonationSettings).
+    def update_donations
+      @listing.update!(DonationSettings.own_attributes(params.require(:ticket_listing)))
+      notice = case @listing.donation_mode
+      when "request" then "Saved. This date has its own donation settings."
+      when "none" then "Saved. No donation is requested on this date."
+      else "Saved. This date uses the donation settings above it."
+      end
+      redirect_to settings_path("donations"), notice: notice
     end
 
     # The Codes tab's switch: this date's own codes instead of the production's.
@@ -381,7 +417,22 @@ module Manage
 
     # This date's ticket types stop following the production's: the copies
     # it holds become its own, to edit here.
+    # On a chart, each keeps the rows its production's type sold (and a
+    # lower price stays good in the same types), so the date's seats go on
+    # selling and its map can then be painted for itself.
     def give_own_prices!
+      copies = @listing.ticket_tiers.includes(:source_tier).to_a
+      by_source = copies.index_by(&:source_tier_id)
+      copies.each do |copy|
+        source = copy.source_tier
+        next if source.nil? || copy.zones.exists?
+
+        if source.good_in_tier_ids.any?
+          copy.update_columns(good_in_tier_ids: source.good_in_tier_ids.filter_map { |id| by_source[id]&.id })
+        else
+          source.zone_parts.each { |part| copy.zones.create!(seat_section_id: part.seat_section_id, row_labels: part.row_labels) }
+        end
+      end
       @listing.update!(inherits_tiers: false)
       @listing.ticket_tiers.update_all(source_tier_id: nil, updated_at: Time.current)
     end
@@ -426,13 +477,21 @@ module Manage
 
     def listing_params
       permitted = params.require(:ticket_listing).permit(
-        :title, :on_sale_at, :off_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
-        :door_note, :age_note, :accessibility_note, :sell_products,
+        :title, :on_sale_at, :off_sale_at, :members_on_sale_at, :max_per_order, :fee_mode, :cash_tax, :price_display, :low_stock_threshold,
+        :door_note, :age_note, :accessibility_note, :sell_products, :seating_mode, :seat_chart_id,
         ticket_tiers_attributes: %i[id name price quantity admits bundle_of_tier_id description position sells_at _destroy]
       )
       permitted[:fee_mode] = permitted[:fee_mode].presence if permitted.key?(:fee_mode)
       permitted[:cash_tax] = permitted[:cash_tax].presence if permitted.key?(:cash_tax)
       permitted[:price_display] = permitted[:price_display].presence if permitted.key?(:price_display)
+      permitted[:seating_mode] = permitted[:seating_mode].presence if permitted.key?(:seating_mode)
+      permitted[:seat_chart_id] = Current.organization.seat_charts.find_by(id: permitted[:seat_chart_id])&.id if permitted.key?(:seat_chart_id)
+      # One choice (Tim, 2026-12-08): general admission, or a chart, which
+      # says by itself whether it is all seats or seats and standing.
+      if (choice = params.dig(:ticket_listing, :seating_choice)).present?
+        picked = Current.organization.seat_charts.find_by(id: choice)
+        permitted.merge!(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
+      end
       permitted[:max_per_order] = permitted[:max_per_order].presence if permitted.key?(:max_per_order)
       permitted[:low_stock_threshold] = permitted[:low_stock_threshold].presence if permitted.key?(:low_stock_threshold)
       # The Page tab's ages: the production's, all ages here, or an age.
@@ -442,6 +501,7 @@ module Manage
       raw = params[:ticket_listing]
       permitted.merge!(fee_mode: nil, cash_tax: nil, price_display: nil) if raw[:own_fees] == "0"
       permitted.merge!(max_per_order: nil, low_stock_threshold: nil) if raw[:own_orders] == "0"
+      permitted.merge!(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
       permitted.merge!(title: nil, door_note: nil, accessibility_note: nil) if raw[:own_page] == "0"
       if raw[:own_colors] == "0"
         permitted.merge!(HasPageColors.attributes_from(nil))

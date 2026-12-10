@@ -190,8 +190,10 @@ class MyCalendar
     event
   end
 
-  # Every session of the courses they're registered in, then of the ones
-  # they teach and aren't also taking.
+  # Every session of the courses they're registered in, then the sessions
+  # they teach in the ones they aren't also taking. Who teaches a session is
+  # CourseInstructors' rule: the session's own instructors when it has any
+  # (a guest, or someone covering), else its run's.
   def course_events
     return [] unless types.include?("course") && selected_person_ids.any?
 
@@ -203,18 +205,28 @@ class MyCalendar
       events.concat(session_events(registration.course_offering, "Course Session", "course_student"))
     end
 
-    CourseOffering.joins(:course_offering_instructors)
-                  .where(course_offering_instructors: { person_id: selected_person_ids })
-                  .where.not(id: registered.to_a)
-                  .includes(production: :shows).to_a.each do |offering|
-      events.concat(session_events(offering, "Instructor", "course_instructor"))
+    run_ids = CourseOfferingInstructor.where(person_id: selected_person_ids).pluck(:course_offering_id) +
+              Show.joins(:show_instructors).where(show_instructors: { person_id: selected_person_ids }).where.not(course_offering_id: nil).pluck(:course_offering_id)
+    CourseOffering.where(id: run_ids.uniq - registered.to_a).includes(:course_offering_instructors, production: :shows).to_a.each do |offering|
+      run_people = offering.course_offering_instructors.map(&:person_id)
+      events.concat(session_events(offering, "Instructor", "course_instructor", sessions: offering.sessions.includes(:show_instructors)) do |session|
+        own = session.show_instructors.select { |row| selected_person_ids.include?(row.person_id) }
+        next ShowInstructor::KINDS.fetch(own.first.kind) if own.any?
+
+        "Instructor" if session.show_instructors.empty? && (run_people & selected_person_ids).any?
+      end)
     end
     events
   end
 
-  def session_events(offering, subtitle, kind)
-    offering.sessions.filter_map do |session|
+  # With a block, a session is listed only when the block answers with its
+  # subtitle (the sessions someone teaches, not every one in the run).
+  def session_events(offering, subtitle, kind, sessions: offering.sessions)
+    sessions.filter_map do |session|
       next unless session.date_and_time >= from && session.date_and_time <= to
+
+      subtitle = yield(session) if block_given?
+      next unless subtitle
 
       { date: session.date_and_time.to_date, time: session.date_and_time, title: offering.title, subtitle: subtitle,
         path: my_course_path(offering), type: :course, color: "purple",

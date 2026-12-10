@@ -6,6 +6,8 @@ class TicketPassShow < ApplicationRecord
   belongs_to :ticket_pass, inverse_of: :pass_shows
   belongs_to :ticket_listing
   belongs_to :ticket_tier
+  # A season's date sits in one of its series.
+  belongs_to :series, class_name: "TicketPassSeries", foreign_key: :ticket_pass_series_id, optional: true, inverse_of: :pass_shows
 
   validates :share_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
   validates :ticket_listing_id, uniqueness: { scope: :ticket_pass_id, message: "is already in this pass" }

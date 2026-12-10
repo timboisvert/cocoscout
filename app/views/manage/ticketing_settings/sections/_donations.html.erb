@@ -1,0 +1,100 @@
+<%# Ticketing settings → Donations (Tim, 2026-12-08): whether the box office
+    requests donations, the words and amounts, covering the fees, where a
+    donation is requested, and the tax sentence in the thank-you
+    (DonationSettings). A production and a date can use their own on their
+    Donations sections. %>
+<%
+  profile = ticketing_profile
+  settings = DonationSettings.for_organization(Current.organization)
+  tax = Current.organization.tax_setting
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  places = [
+    [ :donations_at_checkout, "At checkout", "A Donation box on the checkout page of every production." ],
+    [ :donations_at_door, "At the door", "A Donation line beside the tickets when you work the door with your phone." ],
+    [ :donation_page, "On a donation page of its own", "An address with no show and no ticket, for a lobby sign, a program, an email, or your website." ]
+  ]
+%>
+<div class="space-y-6">
+  <%= form_with url: manage_ticketing_settings_donations_path, method: :patch, class: "space-y-6", data: { controller: "fieldset-toggle" } do %>
+    <%= hidden_field_tag :card, "donations" %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donations">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Donations</h2>
+        <p class="text-sm text-gray-600 mt-1">Request a donation from people getting tickets, at the door, and on a page of its own. Giving is never required to get in. A production can use its own settings on its Donations section, and a date its own again.</p>
+      </div>
+      <div class="px-6 py-3.5 border-b border-gray-200 bg-gray-50 flex items-center gap-3">
+        <%= render "shared/toggle_switch", name: "ticketing_profile[donations_enabled]", checked: profile.donations_enabled?, hidden_false: true, id: "ticketing_profile_donations_enabled",
+              aria_label: "Request donations", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+        <label for="ticketing_profile_donations_enabled" class="text-sm font-medium text-gray-900 cursor-pointer">Request donations</label>
+      </div>
+      <fieldset <%= "disabled" unless profile.donations_enabled? %> data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50">
+        <%= render "manage/ticketing_settings/donation_fields", scope: "ticketing_profile", settings: settings, input_class: input_class %>
+      </fieldset>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donation-places">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Where a donation is requested</h2>
+      </div>
+      <fieldset <%= "disabled" unless profile.donations_enabled? %> data-fieldset-toggle-target="fields" class="px-6 py-5 space-y-4 disabled:opacity-50">
+        <% places.each do |field, title, hint| %>
+          <div class="flex items-start gap-3">
+            <%= render "shared/toggle_switch", name: "ticketing_profile[#{field}]", checked: profile.public_send(field), hidden_false: true, id: "ticketing_profile_#{field}", aria_label: title %>
+            <label for="ticketing_profile_<%= field %>" class="min-w-0 cursor-pointer">
+              <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+              <span class="block text-xs text-gray-600 mt-0.5"><%= hint %></span>
+            </label>
+          </div>
+        <% end %>
+        <%# The donation page's address, its code, and a sign to print, while it is on. %>
+        <% if settings.page? %>
+          <div class="ml-14 space-y-2" data-donation-page-address>
+            <%= render "shared/copy_url", url: tickets_give_url(org: profile.slug), show_qr: true, qr_title: "Scan to donate" %>
+            <% unless profile.enabled? %><p class="text-xs text-gray-600">The page opens to the public when your box office does.</p><% end %>
+            <%= render "shared/button", text: "Print a sign", variant: "secondary", size: "small", path: manage_ticket_donation_sign_path %>
+          </div>
+        <% end %>
+      </fieldset>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    </div>
+  <% end %>
+
+  <%= form_with url: manage_ticketing_settings_donations_path, method: :patch do %>
+    <%= hidden_field_tag :card, "tax" %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="donation-tax">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Tax receipts</h2>
+        <p class="text-sm text-gray-600 mt-1">Adds the sentence a donor needs for their taxes to the thank-you email. Leave it off if your organization is not a 501(c)(3): the thank-you is sent without it.</p>
+      </div>
+      <div class="px-6 py-5 space-y-4">
+        <div class="flex items-start gap-3">
+          <%= render "shared/toggle_switch", name: "ticketing_profile[donation_tax_receipts]", checked: profile.donation_tax_receipts?, hidden_false: true, id: "ticketing_profile_donation_tax_receipts",
+                aria_label: "We are a 501(c)(3) organization" %>
+          <label for="ticketing_profile_donation_tax_receipts" class="min-w-0 cursor-pointer">
+            <span class="block text-sm font-medium text-gray-900">We are a 501(c)(3) organization</span>
+            <span class="block text-xs text-gray-600 mt-0.5">
+              <% if tax&.ein.present? %>
+                <%= tax.legal_name.presence || Current.organization.name %>, EIN <%= tax.masked_ein %>, from your payer details.
+              <% else %>
+                The sentence carries your legal name and EIN once they are saved in your payer details.
+              <% end %>
+            </span>
+          </label>
+        </div>
+        <p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2">
+          <span class="font-medium text-gray-900">Donors read:</span>
+          <%= tax&.legal_name.presence || Current.organization.name %> is a 501(c)(3) organization<%= ", EIN #{tax.masked_ein}" if tax&.ein.present? %>. No goods or services were provided in exchange for this donation.
+          <% if tax&.ein.present? %><span class="block text-xs text-gray-500 mt-1">The email prints the EIN in full.</span><% end %>
+        </p>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center gap-2">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        <% if module_access?(:staffing) %>
+          <%= render "shared/button", text: "Payer details", variant: "secondary", size: "small", path: manage_staffing_settings_section_path(section: "taxes") %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</div>

@@ -10,6 +10,11 @@
 #   extra_url_params: Hash (optional) - Query params to carry through on every
 #     option link (the page's other filters)
 #
+# A switch that changes the page in place (no reload) gives each option
+# `path: "#"` and `data: { action: "x#choose", ... }`; its controller calls
+# event.preventDefault(), and writes the chosen words into the button's
+# [data-dropdown-filter-label].
+#
 # Example usage:
 #   render "shared/filters/dropdown_filter",
 #     label: "Sort",
@@ -39,7 +44,7 @@
       data-action="click->dropdown#toggle"
       class="inline-flex items-center gap-2 px-3 py-1.5 rounded text-xs font-medium transition cursor-pointer bg-pink-500 text-white hover:bg-pink-600"
     >
-      <span class="max-w-[200px] truncate"><%= selected_text %></span>
+      <span class="max-w-[200px] truncate" data-dropdown-filter-label><%= selected_text %></span>
       <svg class="w-4 h-4 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
       </svg>
@@ -61,8 +66,8 @@
               url_params[:event_type] = data_attributes[:filter_select_event_type_value] if data_attributes[:filter_select_event_type_value]
             end
           %>
-          <%= link_to url_for(url_params),
-                  data: { turbo_prefetch: false },
+          <%= link_to option[:path] || url_for(url_params),
+                  data: { turbo_prefetch: false }.merge(option[:data] || {}),
                   class: "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white transition whitespace-nowrap hover:bg-pink-600 first:rounded-t-lg last:rounded-b-lg" do %>
             <%= option[:text] %>
           <% end %>

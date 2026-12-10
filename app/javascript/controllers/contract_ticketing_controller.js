@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 // The Tickets step's lists (under "On CocoScout"): ticket tiers and discount
 // codes, each managed through a modal. A tier can be edited after it's added,
@@ -156,6 +157,31 @@ export default class extends Controller {
     tierDragEnd() {
         this.draggedTier = null
         this.renderTiers()
+    }
+
+    // "Start from a ticket set" (TicketSet): the set's tiers take the place
+    // of the list, after a yes when there is a list to lose. A discount code
+    // limited to a tier that goes loses that limit, as removing a tier does.
+    async useSet(event) {
+        const button = event.currentTarget
+        const tiers = JSON.parse(button.dataset.tiers || "[]")
+        if (this.tiers.length > 0) {
+            const count = this.tiers.length === 1 ? "The ticket tier here now is" : `The ${this.tiers.length} ticket tiers here now are`
+            const ok = await confirmDialog({
+                title: "Replace the ticket tiers?",
+                message: `${count} replaced with the ones in ${button.dataset.setName}.`,
+                confirmText: "Replace",
+            })
+            if (!ok) return
+        }
+        this.tiers = tiers.map(tier => ({ name: tier.name, price: tier.price, quantity: tier.quantity }))
+        const names = this.tiers.map(tier => tier.name)
+        this.discounts.forEach(d => {
+            if (Array.isArray(d.tier_names)) d.tier_names = d.tier_names.filter(n => names.includes(n))
+        })
+        this.renderTiers()
+        this.renderDiscounts()
+        this.serialize()
     }
 
     removeTier(event) {

@@ -32,6 +32,10 @@ class TicketPassHoldingsController < ApplicationController
     raise ActiveRecord::RecordNotFound if @holding.status == "pending"
 
     @pass = @holding.ticket_pass
+    # A subscriber's credits are used from their subscription's page.
+    if @pass.subscription? && (subscription = TicketSubscription.find_by(ticket_pass_holding_id: @holding.id))
+      return redirect_to(tickets_subscription_path(token: subscription.token, **embed_params))
+    end
     @organization = @holding.organization
     @ticketing_profile = TicketingProfile.for(@organization)
   end

@@ -1,0 +1,7 @@
+<%# The course's prices by period. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-periods">
+  <%= render "shared/section_heading", title: "Prices by period",
+        intro: "A different price for a stretch of days: an early price, a price for the last week. Each ends a number of days before a run's first session, so it lands on the right day for every run. A registration keeps the price of the day it was made." %>
+  <%= render "manage/course_setups/periods", owner: course, periods: @periods, regular_cents: setup.price_cents,
+        first_session: first_session, editable: current_user_can_manage?, fee_mode: fee_mode, each_run: true %>
+</div>

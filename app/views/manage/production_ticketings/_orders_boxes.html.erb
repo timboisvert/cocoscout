@@ -1,7 +1,7 @@
 <%# Under the dates on a production's Basic info (Tim, 2026-11-13): how many
     tickets one order can take, the box office's or (the one override
-    control) its own, and the low seats note. Saved by the ticket page's
-    action, which comes back here (from: "dates").
+    control) its own, the low seats note, and the waitlist (1.4). Saved by the ticket
+    page's action, which comes back here (from: "dates").
     Locals: setup, production. %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
@@ -30,6 +30,20 @@
     <div class="px-6 py-5">
       <label for="production_ticketing_low_stock_threshold" class="block text-sm font-medium text-gray-700 mb-1.5">Show an "Only N left" note</label>
       <%= f.select :low_stock_threshold, options_for_select(low_stock_choices(setup.low_stock_threshold), setup.low_stock_threshold || TicketListing::LOW_STOCK_DEFAULT), {}, class: "#{input_class} max-w-sm" %>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="waitlist">
+    <%= render "shared/section_heading", title: "Waitlist",
+          intro: "When a date sells out, its ticket page takes names for a waitlist. When seats come back from a refund, a moved order, or a checkout that ran out of time, the first party they fit is offered them by email and has #{TicketWaitlistEntry::OFFER_WINDOW.in_minutes.to_i} minutes to buy. An offer nobody takes passes to the next party." %>
+    <div class="px-6 py-5">
+      <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+        <%= f.check_box :waitlist, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+        <span class="block text-sm font-medium text-gray-900">Take names for a waitlist when a date sells out</span>
+      </label>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>

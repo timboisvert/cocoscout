@@ -16,6 +16,29 @@ class ShowChangePlan
       { subject: template.subject.to_s, body: TicketOrderMailer.plain_text(template.body) }
     end
 
+    # The draft with a note from whoever made the change added as its own
+    # paragraph, right after the line that says what changed and before what
+    # happens to the buyer's tickets (the API's note_to_buyers; Tim,
+    # 2026-12-09: "we don't want to rewrite the entire email, but perhaps
+    # there's some part of it that they can pass through about the reason").
+    # An edited template with neither placeholder gets it before its last
+    # paragraph.
+    NOTE_BEFORE = { cancel: "{{what_happens}}", move: "{{changes}}" }.freeze
+    NOTE_LIMIT = 500
+
+    def with_note(kind, note)
+      body = draft(kind)[:body]
+      note = clean_note(note)
+      return body if note.blank?
+
+      paragraphs = body.split(/\n{2,}/)
+      at = paragraphs.index { |paragraph| paragraph.include?(NOTE_BEFORE.fetch(kind)) } || [ paragraphs.size - 1, 0 ].max
+      paragraphs.insert(at, note).join("\n\n")
+    end
+
+    # Plain text only: one paragraph, and no placeholders of its own.
+    def clean_note(note) = note.to_s.gsub(/[{}]/, "").squish
+
     def money(cents) = ActiveSupport::NumberHelper.number_to_currency(cents.to_i / 100.0)
     def tickets(count) = ActionController::Base.helpers.pluralize(count, "ticket")
     def when_words(time) = "#{time.strftime('%A, %B %-d')} at #{time.strftime('%-l:%M %p').strip}"

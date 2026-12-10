@@ -112,7 +112,7 @@ RSpec.describe "Cross-org isolation (ticketing)", type: :request do
 
     body = response.parsed_body
     expect(body["kind"]).to eq("wrong_show")
-    expect(body["message"]).to eq("This ticket isn't for this theater")
+    expect(body["message"]).to eq("This ticket isn't for this organization")
     expect(body.values_at("holder", "order_code", "ticket_id", "party")).to all(be_nil)
     expect(body["items"]).to eq([])
     expect(response.body).not_to include("Dana", victim_order.code, victim_listing.display_title)

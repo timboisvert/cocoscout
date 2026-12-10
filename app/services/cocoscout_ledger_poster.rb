@@ -28,8 +28,11 @@ class CocoScoutLedgerPoster
   TYPES_FOR = {
     "TicketOrder" => %w[ticket_fee ticket_processing processing_cost],
     "TicketPassHolding" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
+    "TicketMembership" => %w[ticket_fee ticket_processing processing_cost],
+    "TicketDonation" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketRefund" => %w[ticket_refund],
-    "CourseRegistration" => %w[course_fee processing_cost course_refund],
+    "TicketGroupBooking" => %w[ticket_fee],
+    "CourseRegistration" => %w[course_fee course_processing processing_cost course_refund],
     "ContractPayment" => %w[contract_processing processing_cost],
     "BillingInvoice" => %w[subscription usage],
     "OrgPayout" => %w[paid_by_hand],
@@ -38,7 +41,7 @@ class CocoScoutLedgerPoster
   }.freeze
 
   # Sources an OrgCashEntry can point at whose CocoScout share depends on it.
-  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketRefund CourseRegistration ContractPayment OrgPayout].freeze
+  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketGroupBooking CourseRegistration ContractPayment OrgPayout].freeze
 
   def self.post_for!(record)
     return if record.nil?
@@ -79,7 +82,10 @@ class CocoScoutLedgerPoster
     case record
     when TicketOrder then ticket_order(record)
     when TicketPassHolding then pass_holding(record)
+    when TicketMembership then membership(record)
+    when TicketDonation then donation(record)
     when TicketRefund then ticket_refund(record)
+    when TicketGroupBooking then group_booking(record)
     when CourseRegistration then course_registration(record)
     when ContractPayment then contract_payment(record)
     when BillingInvoice then billing_invoice(record)
@@ -108,6 +114,13 @@ class CocoScoutLedgerPoster
       "processing_cost" => -order.stripe_fee_cents.to_i }
   end
 
+  # A group's block paid on its invoice through our pay page: the 50¢ a seat
+  # the organization's balance gave up (Ticketing::GroupSales.fee!) is ours.
+  def self.group_booking(booking)
+    debit = cash(booking, "ticket_sale")
+    debit.nil? ? {} : { "ticket_fee" => -debit }
+  end
+
   # A credit pass, like a ticket order: our 50¢ a credit, and the processing.
   def self.pass_holding(holding)
     credit = cash(holding, "pass_sale")
@@ -118,6 +131,29 @@ class CocoScoutLedgerPoster
       "processing_cost" => -holding.stripe_fee_cents.to_i,
       # Refunded: the buyer got back more than the organization gave up.
       "ticket_refund" => -(holding.refunded_cents.to_i - holding.refund_org_debit_cents.to_i) }
+  end
+
+  # A membership (advanced ticketing D4): our 50¢, and the processing.
+  def self.membership(membership)
+    credit = cash(membership, "membership_sale")
+    return {} if credit.nil?
+
+    { "ticket_fee" => membership.platform_fee_cents.to_i,
+      "ticket_processing" => membership.total_cents.to_i - credit - membership.platform_fee_cents.to_i,
+      "processing_cost" => -membership.stripe_fee_cents.to_i }
+  end
+
+  # A donation counts as one paid ticket (Tim, 2026-12-08): our 50¢, and the
+  # processing, taken from the gift or covered by whoever gave it. Refunded,
+  # the donor got back more than the organization gave up: our 50¢.
+  def self.donation(donation)
+    credit = cash(donation, "donation")
+    return {} if credit.nil?
+
+    { "ticket_fee" => donation.platform_fee_cents.to_i,
+      "ticket_processing" => donation.total_cents.to_i - credit - donation.platform_fee_cents.to_i,
+      "processing_cost" => -donation.stripe_fee_cents.to_i,
+      "ticket_refund" => -(donation.refunded_cents.to_i - donation.refund_org_debit_cents.to_i) }
   end
 
   # The buyer got back more than the theater gave up: the difference is the
@@ -133,11 +169,21 @@ class CocoScoutLedgerPoster
     credit = cash(registration, "course_registration")
     return {} if credit.nil?
 
-    paid = registration.amount_cents.to_i + registration.tax_cents.to_i
-    entries = { "course_fee" => paid - credit, "processing_cost" => -registration.stripe_fee_cents.to_i }
+    # What the student paid, fees on top included; the rest after the
+    # organization's credit is ours. Priced like a ticket, that is our 50
+    # cents and the processing; before 2026-12 it was one 10% fee.
+    paid = registration.total_cents
+    ours = paid - credit
+    entries = if registration.ticket_fees?
+      { "course_fee" => registration.platform_fee_cents.to_i, "course_processing" => ours - registration.platform_fee_cents.to_i }
+    else
+      { "course_fee" => ours }
+    end
+    entries["processing_cost"] = -registration.stripe_fee_cents.to_i
     if (back = cash(registration, "refund"))
-      # Refunds return everything the student paid; the theater gave back its net.
-      entries["course_refund"] = -(paid + back)
+      # What the student got back, less what the organization's balance gave
+      # up for it: our fee, given back.
+      entries["course_refund"] = -((registration.refunded_cents || paid) + back)
     end
     entries
   end
@@ -210,7 +256,7 @@ class CocoScoutLedgerPoster
 
   def self.occurred_at_for(record)
     case record
-    when TicketOrder, TicketPassHolding then record.paid_at || record.created_at
+    when TicketOrder, TicketPassHolding, TicketMembership, TicketDonation then record.paid_at || record.created_at
     when CourseRegistration then record.paid_at || record.registered_at || record.created_at
     when ContractPayment then record.paid_date&.in_time_zone || record.updated_at
     # A bill is earned in the month it covers, not the day it's paid.
@@ -240,7 +286,10 @@ class CocoScoutLedgerPoster
     case record
     when TicketOrder then "Ticket order #{record.code}"
     when TicketPassHolding then "Pass #{record.ticket_pass.name} ##{record.id}"
+    when TicketMembership then "Membership #{record.level.name} ##{record.id}"
+    when TicketDonation then "Donation ##{record.id}, #{record.for_words}"
     when TicketRefund then "Ticket refund, order ##{record.ticket_order_id}"
+    when TicketGroupBooking then "Group tickets, #{record.name}"
     when CourseRegistration then "Course registration ##{record.id}"
     when ContractPayment then "Contract payment ##{record.id}"
     when BillingInvoice then [ record.label, record.number ].compact.join(" ")
@@ -250,6 +299,6 @@ class CocoScoutLedgerPoster
     end
   end
 
-  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :ticket_refund, :course_registration, :contract_payment,
+  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :ticket_refund, :group_booking, :course_registration, :contract_payment,
                        :billing_invoice, :org_payout, :billing_refund, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
 end

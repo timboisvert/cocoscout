@@ -44,18 +44,20 @@ class TicketDoor
     admit(ticket)
   end
 
-  def admit(ticket)
+  # at: when the person walked in, for a check-in a phone made with no
+  # connection and sent later (TicketDoorActions); now, otherwise.
+  def admit(ticket, at: nil)
     if ticket.ticket_listing_id != @listing.id
       other = ticket.ticket_listing
       # Another theater's ticket says nothing about it — not the show, not the
       # buyer — so the result carries no ticket.
-      return result(:wrong_show, nil, "This ticket isn't for this theater") if other.organization_id != @listing.organization_id
+      return result(:wrong_show, nil, "This ticket isn't for this organization") if other.organization_id != @listing.organization_id
 
       return result(:wrong_show, ticket, "This ticket is for #{other.display_title}, #{other.starts_at&.strftime('%a %b %-d, %-l:%M %p')}")
     end
 
     changed = Ticket.where(id: ticket.id, status: "valid")
-                    .update_all(status: "checked_in", checked_in_at: Time.current, checked_in_by_id: @user&.id, updated_at: Time.current)
+                    .update_all(status: "checked_in", checked_in_at: at || Time.current, checked_in_by_id: @user&.id, updated_at: Time.current)
     ticket.reload
     if changed == 1
       Webhooks.safely("ticket.checked_in") do
@@ -122,13 +124,19 @@ class TicketDoor
   # what's on sale online, at its online price, to a named buyer with an
   # email, who isn't checked in, keeps the refund policy they were shown and
   # gets their tickets by email (Tim, 2026-10-23).
-  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {})
+  #
+  # already_in: comps a phone issued with no connection, recorded once it
+  # came back (TicketDoorActions). The people are in the room, so nothing
+  # here turns them away: not the comp limit, not the seats left. at: when
+  # the phone issued them.
+  def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil)
     raise ArgumentError, "kind must be cash or comp" unless %w[cash comp].include?(kind)
+    raise ArgumentError, "only comps are recorded after the fact" if already_in && kind != "comp"
     raise TicketCheckout::Error, "This show was canceled." if @listing.status == "canceled" || @listing.show.canceled
 
-    ahead = @listing.door_ahead?
-    buyer = self.class.buyer!(@listing, buyer_name, buyer_email)
-    if kind == "comp"
+    ahead = !already_in && @listing.door_ahead?
+    buyer = already_in ? { buyer_name: buyer_name.to_s.squish.presence, buyer_email: nil } : self.class.buyer!(@listing, buyer_name, buyer_email)
+    if kind == "comp" && !already_in
       # The comp rules (CompRules) hold at the door too.
       raise TicketCheckout::Error, "Comps are off for this show." unless @listing.effective_comps_enabled
       if (left = @listing.comps_left) && left < quantities.to_h.values.sum(&:to_i)
@@ -137,7 +145,10 @@ class TicketDoor
     end
 
     # A type marked sold out or hidden for this date isn't sold at the door either.
-    tiers = (ahead ? @listing.door_tiers : @listing.ticket_tiers.active.select(&:available?)).index_by(&:id)
+    tiers = if already_in then @listing.ticket_tiers.active.to_a
+    elsif ahead then @listing.door_tiers
+    else @listing.ticket_tiers.active.select(&:available?)
+    end.index_by(&:id)
     raise TicketCheckout::Error, "Nothing's on sale for this date yet." if ahead && tiers.empty?
     requests = quantities.to_h.filter_map { |tier_id, count|
       tier = tiers[tier_id.to_i]
@@ -148,16 +159,22 @@ class TicketDoor
 
     order = nil
     seats = TicketCheckout.seat_requests(requests)
-    Ticketing::Inventory.reserve!(@listing, seats) do
+    # Already in the room: the date is locked the same way, and the seats
+    # left are not checked.
+    hold = already_in ? ->(&work) { @listing.with_lock(&work) } : ->(&work) { Ticketing::Inventory.reserve!(@listing, seats, &work) }
+    hold.call do
       order = TicketOrder.create!(organization: @listing.organization, ticket_listing: @listing, status: "paid", paid_at: Time.current,
                                   channel: kind == "cash" ? "door_cash" : "comp", money_path: kind == "cash" ? "cash" : "none",
                                   fee_mode: @listing.effective_fee_mode, **buyer,
                                   refund_policy: (RefundPolicy.for(@listing).to_snapshot if ahead))
       # A 4-pack sold at the door is four tickets, everyone checked in.
-      checked_in = ahead ? { status: "valid" } : { status: "checked_in", checked_in_at: Time.current, checked_in_by: @user }
-      requests.each do |tier, count|
-        count.times do
-          tier.seat_prices.each do |cents|
+      checked_in = ahead ? { status: "valid" } : { status: "checked_in", checked_in_at: at || Time.current, checked_in_by: @user }
+      with_parties_seated(requests) do
+        requests.each do |tier, count|
+          # A party at a whole-price table shares the table's one price.
+          shares = Ticketing::Tables.whole_table_shares(tier, tier.price_cents)
+          prices = shares + Array.new([ count - shares.size, 0 ].max) { tier.seat_prices }.flatten
+          prices.each do |cents|
             ticket = order.tickets.create!(ticket_tier: tier.base_tier, bundle_tier: (tier if tier.bundle?), ticket_listing: @listing,
                                            **checked_in, price_cents: cents, discount_cents: kind == "comp" ? cents : 0)
             record_tax(order, ticket, mode: @listing.cash_tax_mode) if kind == "cash"
@@ -199,6 +216,20 @@ class TicketDoor
   end
 
   private
+
+  # Sold by ticket type and number (no seats picked on the map) where tables
+  # go to one party: the party is seated together at the best table with
+  # room, chosen before its tickets are made. The box office may seat any
+  # party at any table that holds it.
+  def with_parties_seated(requests, &block)
+    return yield if Ticketing::SeatPlan.current || !@listing.seated?
+
+    seating = Ticketing::Seating.new(@listing)
+    chosen = seating.tables.any? ? seating.tables.seats_for(requests, strict: false) : {}
+    return yield if chosen.empty?
+
+    Ticketing::SeatPlan.with(chosen.values.flatten, &block)
+  end
 
   def result(kind, ticket, message)
     Result.new(kind: kind, ticket: ticket, message: message)

@@ -49,6 +49,28 @@ RSpec.describe ContractBookingConflicts do
     expect(service.conflict_days.first.space_name).to eq("Entire Venue")
   end
 
+  # A date left on "Entire venue" where the location has several rooms keeps
+  # no room, so it takes every room; in a one-room location it sits in that
+  # room (Show#default_room; Tim, 2026-12-10).
+  it "flags a room booking against a show left on Entire venue" do
+    mainstage
+    location.location_spaces.create!(name: "The Rouge Room")
+    production = create(:production, organization: org, name: "House Show")
+    show = create(:show, production: production, location: location.reload, date_and_time: Time.zone.parse("2026-08-07 19:00"))
+    expect(location.several_rooms?).to be(true)
+    expect(show.location_space_id).to be_nil
+
+    service = described_class.new(contract_proposing_mainstage)
+    expect(service.any?).to be(true)
+    expect(service.conflict_days.first.conflicting_existing.map(&:sublabel)).to include("Entire Venue")
+  end
+
+  it "puts a show with no room in the room of a location that has only one" do
+    hall = create(:location, organization: org, name: "Riverside Hall")
+    show = create(:show, production: create(:production, organization: org), location: hall)
+    expect(show.location_space).to eq(hall.location_spaces.sole)
+  end
+
   it "does not flag when the existing booking is a different room" do
     rouge = location.location_spaces.create!(name: "The Rouge Room")
     create(:space_rental, contract: existing_contract, location: location, location_space: rouge, **window)

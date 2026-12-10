@@ -1,5 +1,6 @@
 <%# Who's buying: name, email, phone. Locals: name, email, phone, required
-    (false at the door, where they're optional), email_note, and follow_boxes
+    (false at the door, where they're optional), email_note, no_phone (a
+    donation by itself asks for none), and follow_boxes
     (mailing lists to offer, FollowCheckout) with follow_ticked (start
     ticked) and follow_chosen (ids already ticked on this checkout). %>
 <%
@@ -16,10 +17,12 @@
     <%= email_field_tag :buyer_email, email, autocomplete: "email", required: required, class: input_class %>
     <% if email_note %><p class="text-xs text-gray-500 mt-1"><%= email_note %></p><% end %>
   </div>
-  <div>
-    <label for="buyer_phone" class="block text-sm font-medium text-gray-700 mb-1.5">Phone <span class="font-normal text-gray-500">(optional)</span></label>
-    <%= telephone_field_tag :buyer_phone, phone, autocomplete: "tel", class: input_class %>
-  </div>
+  <% unless local_assigns[:no_phone] %>
+    <div>
+      <label for="buyer_phone" class="block text-sm font-medium text-gray-700 mb-1.5">Phone <span class="font-normal text-gray-500">(optional)</span></label>
+      <%= telephone_field_tag :buyer_phone, phone, autocomplete: "tel", class: input_class %>
+    </div>
+  <% end %>
   <% boxes = Array(local_assigns[:follow_boxes]) %>
   <% if boxes.any? %>
     <%# Mailing lists (V1.1): one box per list, naming whose news it is, the

@@ -19,10 +19,10 @@ class SettleUp
   # auto_non_revenue: a show of a production that takes no money
   # (Production#no_revenue) that took none: it settles as no revenue,
   # confirmed, with nothing for anyone to do (Tim, 2026-11-14).
-  ShowPiece = Data.define(:show, :financials, :listing, :ticket_lines, :outside_sources, :products_cents, :other_revenue_cents, :expenses_cents, :flat_fee_cents, :pay_cell, :auto_non_revenue, :income_cell) do
+  ShowPiece = Data.define(:show, :financials, :listing, :ticket_lines, :outside_sources, :products_cents, :donations_cents, :other_revenue_cents, :expenses_cents, :flat_fee_cents, :pay_cell, :auto_non_revenue, :income_cell) do
     def confirmed? = financials&.data_confirmed? == true || auto_non_revenue
     def tickets_cents = ticket_lines.sum { |l| l[:cents] }
-    def in_cents = tickets_cents + products_cents + other_revenue_cents + flat_fee_cents
+    def in_cents = tickets_cents + products_cents + donations_cents + other_revenue_cents + flat_fee_cents
     # A show marked as having no revenue: nothing to count, nobody paid
     # from it, still confirmed like any other.
     def non_revenue? = financials&.non_revenue_override? == true || auto_non_revenue
@@ -390,15 +390,20 @@ class SettleUp
     register_days(organization).where(business_date: dates).includes(:integration, :location).order(:external_location_id).to_a.group_by(&:business_date)
   end
 
-  # Cash at the door by listing, for many days at once: [taken, refunded, orders].
+  # Cash at the door by listing, for many days at once:
+  # [taken, refunded, orders, cash donations, donations given with no order].
   def self.door_cash_by_listing(shows) = door_cash_by_listing_ids(shows.filter_map { |s| s.ticket_listing&.id })
 
   def self.door_cash_by_listing_ids(ids)
     return {} if ids.empty?
 
-    TicketOrder.where(ticket_listing_id: ids, money_path: "cash", status: TicketOrder::WAS_PAID).group(:ticket_listing_id)
-               .pluck(:ticket_listing_id, Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COALESCE(SUM(refunded_cents), 0)"), Arel.sql("COUNT(*)"))
-               .to_h { |id, taken, refunded, count| [ id, [ taken.to_i, refunded.to_i, count.to_i ] ] }
+    gifts = TicketDonation.given.where(ticket_listing_id: ids, channel: "door_cash").group(:ticket_listing_id)
+                          .pluck(:ticket_listing_id, Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COUNT(*) FILTER (WHERE ticket_order_id IS NULL)"))
+                          .to_h { |id, cents, alone| [ id, [ cents.to_i, alone.to_i ] ] }
+    sales = TicketOrder.where(ticket_listing_id: ids, money_path: "cash", status: TicketOrder::WAS_PAID).group(:ticket_listing_id)
+                       .pluck(:ticket_listing_id, Arel.sql("COALESCE(SUM(total_cents), 0)"), Arel.sql("COALESCE(SUM(refunded_cents), 0)"), Arel.sql("COUNT(*)"))
+                       .to_h { |id, taken, refunded, count| [ id, [ taken.to_i, refunded.to_i, count.to_i ] ] }
+    (sales.keys | gifts.keys).to_h { |id| [ id, sales.fetch(id, [ 0, 0, 0 ]) + gifts.fetch(id, [ 0, 0 ]) ] }
   end
 
   # Register days from connected integrations, with something in them.
@@ -533,8 +538,9 @@ class SettleUp
       lines << { label: "Tickets", built_in: false, count: financials.ticket_count.to_i, cents: (financials.ticket_revenue.to_f * 100).round, types: [] }
     end
     outside = listing ? sources.values.select { |s| !s.built_in? && s.archived_at.nil? } : []
-    products = financials ? financials.normalized_other_revenue_details.select { |i| i.is_a?(Hash) && i["description"] == TicketSalesSync::PRODUCTS_LABEL }.sum { |i| (i["amount"].to_f * 100).round } : 0
-    other = financials ? financials.normalized_other_revenue_details.select { |i| i.is_a?(Hash) && i["description"] != TicketSalesSync::PRODUCTS_LABEL }.sum { |i| (i["amount"].to_f * 100).round } : 0
+    products = TicketSalesSync.kept_cents(financials, TicketSalesSync::PRODUCTS_LABEL)
+    donations = TicketSalesSync.kept_cents(financials, TicketSalesSync::DONATIONS_LABEL)
+    other = financials ? financials.normalized_other_revenue_details.select { |i| i.is_a?(Hash) && !TicketSalesSync.kept?(i) }.sum { |i| (i["amount"].to_f * 100).round } : 0
     other += (financials.other_revenue.to_f * 100).round if financials && financials.normalized_other_revenue_details.empty?
     expenses = financials ? (financials.calculated_expenses * 100).round : 0
     fee = financials&.flat_fee? ? (financials.flat_fee.to_f * 100).round : 0
@@ -546,10 +552,10 @@ class SettleUp
     end
     # A production that takes no money: a show of it that took none settles
     # as no revenue on its own. One that did take money is an ordinary show.
-    took_nothing = lines.sum { |l| l[:cents] } + products + other + fee == 0
+    took_nothing = lines.sum { |l| l[:cents] } + products + donations + other + fee == 0
     auto = show.production.no_revenue? && took_nothing && !financials&.data_confirmed?
     ShowPiece.new(show: show, financials: financials, listing: listing, ticket_lines: lines, outside_sources: outside,
-                  products_cents: products, other_revenue_cents: other, expenses_cents: expenses, flat_fee_cents: fee,
+                  products_cents: products, donations_cents: donations, other_revenue_cents: other, expenses_cents: expenses, flat_fee_cents: fee,
                   pay_cell: Cell.new { pay_for(organization, show) }, auto_non_revenue: auto,
                   income_cell: Cell.new { contract_income_for(show) })
   end
@@ -858,16 +864,22 @@ class SettleUp
     [ taken - refunded, count ]
   end
 
-  # Cash taken at the door for the day's shows (tickets and products paid
-  # in cash).
+  # Cash donations taken at one show's door: [cents, how many].
+  def self.door_cash_donations_for(listing)
+    return [ 0, 0 ] unless listing
+
+    gifts = TicketDonation.given.where(ticket_listing_id: listing.id, channel: "door_cash")
+    [ gifts.sum(:total_cents), gifts.count ]
+  end
+
+  # Cash taken at the door for the day's shows (tickets, products, and
+  # donations paid in cash). A donation given with no ticket is a sale of
+  # its own.
   def self.door_cash(organization, date, shows, record, cash: nil)
     listing_ids = shows.filter_map { |s| s.ticket_listing&.id }
-    if cash
-      rows = listing_ids.map { |id| cash.fetch(id, [ 0, 0, 0 ]) }
-      return DoorCash.new(expected_cents: rows.sum { |taken, refunded, _| taken - refunded }, cash_orders_count: rows.sum(&:last), record: record)
-    end
-
-    orders = listing_ids.any? ? TicketOrder.where(ticket_listing_id: listing_ids, money_path: "cash", status: TicketOrder::WAS_PAID) : TicketOrder.none
-    DoorCash.new(expected_cents: orders.sum(:total_cents) - orders.sum(:refunded_cents), cash_orders_count: orders.count, record: record)
+    cash ||= door_cash_by_listing_ids(listing_ids)
+    rows = listing_ids.map { |id| cash.fetch(id, [ 0, 0, 0, 0, 0 ]) }
+    DoorCash.new(expected_cents: rows.sum { |taken, refunded, _, gifts, _| taken - refunded + gifts },
+                 cash_orders_count: rows.sum { |_, _, count, _, alone| count + alone }, record: record)
   end
 end

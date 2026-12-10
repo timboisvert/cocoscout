@@ -1,0 +1,46 @@
+<%# The Tickets tab as a choice of ticket sets (TicketSet): the sets for the
+    room the production plays in first, then the ones for any room, then
+    other rooms'. Choosing one fills the Tickets form; nothing is saved
+    here. "Enter them myself" opens the form as it always was. Locals:
+    production, sets, room (the production's, or nil), saved (the ticket
+    types the production has now; they are replaced only on Save). %>
+<%
+  tickets = ->(extra) { manage_edit_production_ticketing_path(production, { section: "tickets" }.merge(extra)) }
+  groups = sets.group_by { |set| set.location_space_id && set.location_space_id == room&.id ? :room : (set.location_space_id ? :other : :any) }
+  headings = { room: (room ? "For #{room.known_as}, where this production plays" : nil), any: "Any room", other: "Your other rooms" }
+  first = (groups[:room] || groups[:any] || groups[:other]).first
+%>
+<%= form_with url: tickets.call({}), method: :get, data: { turbo_action: "replace" } do %>
+  <%= hidden_field_tag :section, "tickets", id: nil %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="ticket-set-choice">
+    <%= render "shared/section_heading", title: "Ticket types and prices",
+          intro: "Start from one of your ticket sets, or enter them yourself. Either way you can change anything here afterward." %>
+    <div class="px-6 py-5 bg-gray-50 space-y-5">
+      <% %i[room any other].each do |key| %>
+        <% next if groups[key].blank? %>
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2"><%= headings[key] %></h3>
+          <div class="space-y-2">
+            <% groups[key].each do |set| %>
+              <label class="block bg-white border border-gray-300 rounded-xl p-4 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors" data-ticket-set-choice="<%= set.id %>">
+                <span class="flex items-center gap-3">
+                  <%= radio_button_tag :from_set, set.id, set == first, id: "from_set_#{set.id}", class: "accent-pink-500" %>
+                  <span class="min-w-0 flex-1 text-lg text-gray-900 coustard-regular"><%= set.name %></span>
+                  <span class="flex-none text-xs text-gray-500"><%= [ (set.seat_count ? pluralize(number_with_delimiter(set.seat_count), "seat") : "No limit on seats"), (set.location_space && key == :other ? set.location_space.known_as : nil), (set.priced? ? nil : "price entered here") ].compact.join(" · ") %></span>
+                </span>
+                <span class="block mt-3 space-y-3">
+                  <%= render "manage/ticket_sets/bar", set: set %>
+                  <%= render "manage/ticket_sets/lines", set: set %>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+      <%= render "shared/button", text: (saved.any? ? "Keep what is here" : "Enter them myself"), variant: "secondary", size: "small", path: tickets.call(saved.any? ? {} : { enter: 1 }) %>
+      <%= render "shared/button", text: "Start from this set", variant: "primary", size: "small", type: :submit %>
+    </div>
+  </div>
+<% end %>

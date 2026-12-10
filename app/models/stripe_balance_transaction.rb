@@ -17,6 +17,7 @@ class StripeBalanceTransaction < ApplicationRecord
   # What the line was for, in words.
   CATEGORIES = {
     "ticket_order" => "Ticket sale",
+    "donation" => "Donation",
     "course_registration" => "Course registration",
     "contract_payment" => "Contract payment collected",
     "top_up" => "Theater added funds",

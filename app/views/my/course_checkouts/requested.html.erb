@@ -1,0 +1,29 @@
+<%# A request for a seat in a course that approves each registration
+    (CourseApproval): it is in, or it was turned down. %>
+<%
+  offering = @course_offering
+  registration = @registration
+  organization = @storefront_organization
+  amount = number_to_currency(registration.total_cents / 100.0)
+%>
+<% content_for :title, "Your request · #{offering.title}" %>
+<div class="mx-auto max-w-xl space-y-5">
+  <h1 class="text-center text-3xl sm:text-4xl coustard-regular text-gray-900"><%= registration.declined? ? "Your request" : "Your request is in" %></h1>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-3 text-center" data-request-state="<%= registration.status %>">
+    <p class="font-semibold text-gray-900"><%= offering.title %></p>
+    <% if registration.declined? %>
+      <p class="text-sm text-gray-700"><%= organization.name %> wasn't able to approve your request for a seat. Nothing was charged.</p>
+    <% else %>
+      <p class="text-sm text-gray-700">
+        <%= organization.name %> approves each registration for this course, and your seat is held while it decides.
+        <% if registration.total_cents.positive? %>
+          Your card is saved and nothing has been charged. It is charged <%= amount %> only if your request is approved.
+        <% end %>
+      </p>
+      <p class="text-sm text-gray-700">We'll email <%= registration.person&.email.presence || Current.user.email_address %> as soon as there is an answer.</p>
+    <% end %>
+    <div class="pt-2">
+      <%= render "shared/button", text: "Back to the course", variant: "secondary", size: "medium", path: my_course_show_path(code: offering.short_code) %>
+    </div>
+  </div>
+</div>

@@ -230,39 +230,37 @@
             <dt class="text-gray-500">Early Bird Price</dt>
             <dd class="font-medium text-green-700">
               $<%= "%.2f" % (@wizard_state[:early_bird_price_cents].to_f / 100) %>
-              <% if @wizard_state[:early_bird_deadline].present? %>
-                <span class="text-gray-500 font-normal">until <%= DateTime.parse(@wizard_state[:early_bird_deadline]).strftime("%B %-d, %Y") rescue @wizard_state[:early_bird_deadline] %></span>
-              <% end %>
+              <% early_days = (@wizard_state[:early_bird_days_before] || CoursePricePeriod::DEFAULT_DAYS_BEFORE).to_i %>
+              <span class="text-gray-500 font-normal" data-review-early-bird>
+                <%= early_days.zero? ? "through the day of the first session" : "until #{pluralize(early_days, 'day')} before the first session" %>
+              </span>
             </dd>
           </div>
         <% end %>
       </dl>
 
-      <%# Fee breakdown summary %>
-      <% price_dollars = @wizard_state[:price_cents].to_f / 100 %>
-      <% has_promo = @wizard_state[:promo_code].present? %>
-      <% fee_percent = has_promo ? 0 : CourseRegistration::PLATFORM_FEE_PERCENTAGE %>
-      <% cocoscout_fee = price_dollars * (fee_percent / 100) %>
-      <% producer_net = price_dollars - cocoscout_fee %>
-      <% if price_dollars > 0 %>
+      <%# What one registration comes to, priced like a ticket (CoursePricing). %>
+      <% price_cents = @wizard_state[:price_cents].to_i %>
+      <% if price_cents.positive? %>
+        <% priced = CoursePricing.preview(Current.organization, price_cents) %>
+        <% fee_mode = priced.fee_mode %>
+        <% tax_cents = priced.tax_cents %>
         <div class="mt-3 pt-3 border-t border-gray-100 space-y-1">
           <div class="flex justify-between text-xs text-gray-500">
-            <span>CocoScout fee (<%= has_promo ? "waived" : "#{CourseRegistration::PLATFORM_FEE_PERCENTAGE.to_i}%" %>)</span>
-            <span class="<%= has_promo ? 'text-green-600 font-medium' : '' %>">-$<%= "%.2f" % cocoscout_fee %></span>
+            <span>Our 50¢ and card processing, <%= fee_mode == "buyer" ? "added for the student" : "out of your price" %></span>
+            <span><%= fee_mode == "buyer" ? "+" : "−" %><%= number_to_currency((priced.platform_fee_cents + priced.processing_cents) / 100.0) %></span>
+          </div>
+          <div class="flex justify-between text-xs text-gray-500">
+            <span>The student pays<%= " (with #{course_tax_label(Current.organization).downcase})" if tax_cents.positive? %></span>
+            <span><%= number_to_currency(priced.total_cents / 100.0) %></span>
           </div>
           <div class="flex justify-between text-sm font-semibold">
-            <span class="text-gray-700">Net revenue per registration</span>
-            <span class="text-pink-600">$<%= "%.2f" % producer_net %></span>
+            <span class="text-gray-700">You keep per registration</span>
+            <span class="text-gray-900"><%= number_to_currency((priced.org_net_cents - tax_cents) / 100.0) %></span>
           </div>
-          <% if has_promo %>
-            <div class="mt-1">
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
-                Promo code: <%= @wizard_state[:promo_code] %>
-              </span>
-            </div>
-          <% end %>
         </div>
+      <% elsif @wizard_state[:price_cents] %>
+        <p class="mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">A course at $0 carries no fees.</p>
       <% end %>
     </div>
 
@@ -277,7 +275,7 @@
       <dl class="space-y-2 text-sm">
         <div>
           <dt class="text-gray-500">Capacity</dt>
-          <dd class="font-medium text-gray-900"><%= @wizard_state[:capacity].present? ? "#{@wizard_state[:capacity]} spots" : "Unlimited" %></dd>
+          <dd class="font-medium text-gray-900"><%= @wizard_state[:capacity].present? ? "#{@wizard_state[:capacity]} seats" : "Unlimited" %></dd>
         </div>
         <div>
           <dt class="text-gray-500">Registration Window</dt>
@@ -298,6 +296,12 @@
             <% end %>
           </dd>
         </div>
+        <% if @wizard_state[:existing_course_production_id].blank? && @wizard_state[:approval_required] == true %>
+          <div data-review-approval>
+            <dt class="text-gray-500">Approval</dt>
+            <dd class="font-medium text-gray-900">Each registration waits for your approval, and the student is charged only then.</dd>
+          </div>
+        <% end %>
         <div>
           <dt class="text-gray-500">Course Directory</dt>
           <dd class="font-medium text-gray-900">

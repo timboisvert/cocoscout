@@ -76,17 +76,30 @@ Rails.application.routes.draw do
   constraints(SubdomainConstraint.new("api")) do
     scope "v1", module: "public_api/v1", as: "public_api_v1", defaults: { format: :json } do
       get "organization", to: "organization#show", as: :organization
-      resources :locations, only: %i[index show]
-      resources :productions, only: %i[index show create update]
-      # No changing or canceling a date: that happens in CocoScout, where the
-      # cast, staff, ticket buyers, and students are notified (Tim, 2026-11-26).
+      # The box office itself: open or not, its address, who pays the fees.
+      get "box_office", to: "box_office#show", as: :box_office
+      put "box_office", to: "box_office#update"
+      resources :locations, only: %i[index show create update]
+      resources :productions, only: %i[index show create update] do
+        member do
+          get :ticketing
+          put :ticketing, action: :update_ticketing
+        end
+      end
+      # A date with no cast, staff, contract, sign-ups, or students can be
+      # moved or canceled here, through the app's own cancel-or-move
+      # (Api::DateChanges; Tim, 2026-12-09). Any other date is changed in
+      # CocoScout, where each of them is notified (Tim, 2026-11-26).
       resources :shows, only: %i[index show create] do
         member do
           get :sales
           put :sold_elsewhere
           put :ticketing
+          post :move
+          post :cancel
         end
       end
+      get "reports/ticket_sales", to: "reports#ticket_sales", as: :ticket_sales_report
       resources :ticket_types, only: %i[create update destroy]
       resources :orders, only: %i[index show create] do
         member do
@@ -499,12 +512,6 @@ Rails.application.routes.draw do
 
     # Rake Tasks
 
-    # Promo Codes (Feature Credits)
-    get    "/promo_codes",       to: "superadmin#promo_codes",         as: "promo_codes"
-    get    "/promo_codes/new",   to: "superadmin#promo_code_new",      as: "promo_code_new"
-    post   "/promo_codes",       to: "superadmin#promo_code_create",   as: "promo_code_create"
-    patch  "/promo_codes/:id/deactivate", to: "superadmin#promo_code_deactivate", as: "promo_code_deactivate"
-
     # Finances: CocoScout's money, every org's money, bills, and the Stripe check.
     get    "/finances",               to: "superadmin/finances#cocoscout",      as: "finances"
     # Email: how much mail CocoScout sends against its Mailgun plan, and the
@@ -617,14 +624,17 @@ Rails.application.routes.draw do
     get  "orders/:token/calendar",     to: "ticket_orders#calendar",  as: "order_calendar"
     get  "orders/:token/pdf",          to: "ticket_orders#pdf",       as: "order_pdf"
     post "orders/:token/resend",       to: "ticket_orders#resend",    as: "order_resend"
-    post "orders/:token/deals/:offer", to: "ticket_orders#add_deal",  as: "order_add_deal"
     get  "orders/:token/reminders",    to: "ticket_orders#reminders", as: "order_reminders"
     post "orders/:token/reminders/stop", to: "ticket_orders#stop_reminders", as: "order_stop_reminders"
+    # A test key's checkout link: a sample page that needs no order (Api::SampleCheckout).
+    get  "checkout/sample/:token",      to: "ticket_sample_checkouts#show", as: "sample_checkout"
+    get  "checkout/sample/:token/done", to: "ticket_sample_checkouts#done", as: "sample_checkout_done"
     get  "checkout/:token",            to: "ticket_checkouts#show",   as: "checkout"
     post "checkout/:token/pay",        to: "ticket_checkouts#pay",    as: "checkout_pay"
     get  "checkout/:token/done",       to: "ticket_checkouts#done",   as: "checkout_done"
     get  "checkout/:token/hold",       to: "ticket_checkouts#hold",   as: "checkout_hold", defaults: { format: :json }
     patch "checkout/:token/items",     to: "ticket_checkouts#items",  as: "checkout_items", defaults: { format: :json }
+    patch "checkout/:token/donation",  to: "ticket_checkouts#donation", as: "checkout_donation", defaults: { format: :json }
     post   "checkout/:token/gift-certificate", to: "ticket_checkouts#apply_gift_certificate",  as: "checkout_gift_certificate", defaults: { format: :json }
     delete "checkout/:token/gift-certificate", to: "ticket_checkouts#remove_gift_certificate", defaults: { format: :json }
     get  "v/:code",                    to: "tickets#ticket",          as: "ticket"
@@ -635,9 +645,46 @@ Rails.application.routes.draw do
     get  "pass-checkout/:token/done",  to: "ticket_pass_purchases#done", as: "pass_purchase_done"
     get  "my-pass/:token",             to: "ticket_pass_holdings#show",  as: "pass_holding"
     post "my-pass/:token/use",         to: "ticket_pass_holdings#use",   as: "pass_holding_use"
+    # Memberships (advanced ticketing §2b): paying for one, and the member's own card.
+    get  "membership-checkout/:token",      to: "ticket_membership_purchases#show", as: "membership_purchase"
+    post "membership-checkout/:token/pay",  to: "ticket_membership_purchases#pay",  as: "membership_purchase_pay"
+    get  "membership-checkout/:token/done", to: "ticket_membership_purchases#done", as: "membership_purchase_done"
+    get  "my-membership/:token",            to: "ticket_memberships#show",          as: "membership"
+    get  "my-subscription/:token",          to: "ticket_subscriptions#show",        as: "subscription"
+    post "my-subscription/:token/renew",    to: "ticket_subscriptions#renew",       as: "subscription_renew"
+    # While renewal is open, a note to the box office requesting other seats.
+    post "my-subscription/:token/request-seats", to: "ticket_subscriptions#request_seats", as: "subscription_request_seats"
+    # A subscriber who chooses their dates: one date of a production, and their seats on it.
+    get  "my-subscription/:token/choose/:listing_id", to: "ticket_subscriptions#choose", as: "subscription_choose"
+    post "my-subscription/:token/choose/:listing_id", to: "ticket_subscriptions#take"
+    post "my-membership/:token/renew",      to: "ticket_memberships#renew",         as: "membership_renew"
+    # The waitlist (advanced ticketing plan §7b): join from a sold-out date; a place on the list has its own page.
+    get    "waitlist/:token",          to: "ticket_waitlists#show",   as: "waitlist"
+    # A group's page (advanced ticketing §3): the invoice, paying, names, tickets.
+    get    "group/:token",             to: "ticket_groups#show",      as: "group"
+    patch  "group/:token/names",       to: "ticket_groups#names",     as: "group_names"
+    delete "waitlist/:token",          to: "ticket_waitlists#destroy"
+    # Donations (Tim, 2026-12-08): a donation by itself is a checkout with no
+    # show; given, it has a thank-you page of its own. The organization's
+    # donation page is /tickets/<org>/give.
+    get   "donation-checkout/:token",          to: "ticket_donation_purchases#show",     as: "donation_purchase"
+    patch "donation-checkout/:token/donation", to: "ticket_donation_purchases#donation", as: "donation_purchase_donation", defaults: { format: :json }
+    post  "donation-checkout/:token/pay",      to: "ticket_donation_purchases#pay",      as: "donation_purchase_pay"
+    get   "donation-checkout/:token/done",     to: "ticket_donation_purchases#done",     as: "donation_purchase_done"
+    get   "donation/:token",                   to: "ticket_donations#show",              as: "donation"
     get  ":org",                       to: "tickets#box_office",      as: "box_office"
+    get  ":org/give",                  to: "ticket_giving#show",      as: "give"
+    post ":org/give",                  to: "ticket_giving#create"
     # The Follow box on an organization's ticket page (TicketPageFollow).
     post ":org/follow",                to: "ticket_page_follows#create", as: "page_follow"
+    # The members page (advanced ticketing §2b): join, or sign in with an emailed code.
+    get    ":org/members",             to: "ticket_members#show",     as: "members"
+    post   ":org/members/join",        to: "ticket_members#join",     as: "members_join"
+    post   ":org/members/code",        to: "ticket_members#code",     as: "members_code"
+    post   ":org/members/verify",      to: "ticket_members#verify",   as: "members_verify"
+    delete ":org/members/session",     to: "ticket_members#signout",  as: "members_signout"
+    # A room's access guide (accessibility plan §4).
+    get  ":org/access/:room",          to: "ticket_access_guides#show", as: "access_guide"
     # A pass: several shows sold together (TicketPass).
     get  ":org/passes/:pass",          to: "ticket_passes#show",      as: "pass"
     post ":org/passes/:pass/checkout", to: "ticket_passes#checkout",  as: "pass_checkout"
@@ -645,6 +692,7 @@ Rails.application.routes.draw do
     # (never an internal id).
     get  ":org/:event",                to: "tickets#event",           as: "event"
     post ":org/:event/checkout",       to: "ticket_checkouts#create", as: "start_checkout"
+    post ":org/:event/waitlist",       to: "ticket_waitlists#create", as: "join_waitlist"
   end
 
   # The door on show night: check-in and door sales, for managers and anyone a
@@ -668,6 +716,11 @@ Rails.application.routes.draw do
   get  "/door/:listing_id/search",        to: "door#search",         as: "door_search"
   get  "/door/:listing_id/list",          to: "door#list",           as: "door_list"
   get  "/door/:listing_id/stats",         to: "door#stats",          as: "door_stats"
+  # Working the door with no connection: the guest list the page saves on
+  # the phone (all of it, or what changed since a time), and the actions the
+  # phone took meanwhile, sent once it is back.
+  get  "/door/:listing_id/guest-list",    to: "door#guest_list",     as: "door_guest_list", defaults: { format: :json }
+  post "/door/:listing_id/actions",       to: "door#apply_actions",  as: "door_actions", defaults: { format: :json }
   post "/door/:listing_id/sell",          to: "door#sell",           as: "door_sell"
   post "/door/:listing_id/use-pass",      to: "door#use_pass",       as: "door_use_pass"
   post "/door/:listing_id/items/:item_id/fulfill", to: "door#fulfill", as: "door_fulfill"
@@ -679,9 +732,17 @@ Rails.application.routes.draw do
   get  "/door/:listing_id/tap/connection-token", to: "door#tap_connection_token", as: "door_tap_connection_token"
   get  "/door/:listing_id/tap/:token",        to: "door#tap",            as: "door_tap"
   post "/door/:listing_id/tap/:token/settle", to: "door#tap_settle",     as: "door_tap_settle"
+  post "/door/:listing_id/tap/:token/fees",   to: "door#tap_fees",       as: "door_tap_fees"
 
   # Short URL for course registrations
   get "/c/:code", to: "course_shortlink#show", as: "course_shortlink"
+
+  # A course's own page, which stays up between runs, and a person's place
+  # on a run's waitlist or the course's next run list (CourseWaitlist).
+  get    "/course-list/:token", to: "course_pages#place", as: "course_place"
+  delete "/course-list/:token", to: "course_pages#leave"
+  get    "/course/:key",        to: "course_pages#show",  as: "course_page"
+  post   "/course/:key/list",   to: "course_pages#join",  as: "course_page_join"
 
   # Selection interface (under manage namespace)
   scope "/select" do
@@ -792,6 +853,7 @@ Rails.application.routes.draw do
     get   "/courses/:id",                   to: "courses#show",             as: "course"
     get   "/shows",                         to: "shows#index",              as: "shows"
     get   "/shows/:id",                     to: "shows#show",              as: "show"
+    patch "/shows/:id/access_need",         to: "shows#access_need",       as: "show_access_need"
     # One date's ticket sales for someone it's shared with or who is on its
     # contract: a sub-page of the show, reached from the show's own page
     # (Tim, 2026-11-17). There is no list of them.
@@ -873,6 +935,7 @@ Rails.application.routes.draw do
       get  "/checkout/:token",      to: "course_checkouts#show",   as: "course_checkout_show"
       post "/checkout/:token/pay",  to: "course_checkouts#pay",    as: "course_checkout_pay"
       get  "/checkout/:token/done", to: "course_checkouts#done",   as: "course_checkout_done"
+      get  "/checkout/:token/requested", to: "course_checkouts#requested", as: "course_checkout_requested"
       get "/success",  to: "course_registrations#success",  as: "course_success"
       get "/calendar", to: "course_registrations#calendar", as: "course_calendar"
       post "/resend",  to: "course_registrations#resend",   as: "course_resend"
@@ -1519,8 +1582,8 @@ Rails.application.routes.draw do
       get "/events-summary",        to: "reports#events_summary",        as: "report_events_summary"
       get "/cast-participation",    to: "reports#cast_participation",    as: "report_cast_participation"
       get "/payouts-summary",       to: "reports#payouts_summary",       as: "report_payouts_summary"
-      get "/course-revenue",        to: "reports#course_revenue",        as: "report_course_revenue"
       get "/ticket-sales-by-show",  to: "reports#ticket_sales_by_show",  as: "report_ticket_sales_by_show"
+      get "/ticket-sales-by-date",  to: "reports#ticket_sales_by_date",  as: "report_ticket_sales_by_date"
       get "/ticket-sales-by-type",  to: "reports#ticket_sales_by_type",  as: "report_ticket_sales_by_type"
       get "/ticket-sales-by-channel", to: "reports#ticket_sales_by_channel", as: "report_ticket_sales_by_channel"
       get "/ticket-buyers",         to: "reports#ticket_buyers",         as: "report_ticket_buyers"
@@ -1669,9 +1732,36 @@ Rails.application.routes.draw do
     patch "ticketing/settings/page/colors",       to: "ticketing_settings#update_page_colors", as: "ticketing_settings_page_colors"
     patch "ticketing/settings/tax",               to: "ticketing_settings#update_tax",   as: "ticketing_settings_tax"
     patch "ticketing/settings/refunds",           to: "ticketing_settings#update_refunds", as: "ticketing_settings_refunds"
+    patch "ticketing/settings/donations",         to: "ticketing_settings#update_donations", as: "ticketing_settings_donations"
     patch "ticketing/settings/notifications",     to: "ticketing_settings#update_notifications", as: "ticketing_settings_notifications"
     patch "ticketing/settings/sharing",           to: "ticketing_settings#update_sharing", as: "ticketing_settings_sharing"
+    # Seat charts (advanced ticketing §1), drawn for a room from Rooms and seating.
+    get    "ticketing/settings/seat-charts/new",                        to: "seat_charts#new",            as: "new_seat_chart"
+    post   "ticketing/settings/seat-charts",                            to: "seat_charts#create",         as: "seat_charts"
+    get    "ticketing/settings/seat-charts/:id",                        to: "seat_charts#show",           as: "seat_chart"
+    patch  "ticketing/settings/seat-charts/:id",                        to: "seat_charts#update"
+    delete "ticketing/settings/seat-charts/:id",                        to: "seat_charts#destroy"
+    post   "ticketing/settings/seat-charts/:id/status",                 to: "seat_charts#change_status",  as: "status_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/sections",               to: "seat_charts#add_section",    as: "sections_seat_chart"
+    patch  "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#update_section", as: "section_seat_chart"
+    delete "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#remove_section"
+    post   "ticketing/settings/seat-charts/:id/sections/:section_id/rows", to: "seat_charts#add_rows",    as: "rows_seat_chart"
+    patch  "ticketing/settings/seat-charts/:id/seats",                  to: "seat_charts#update_seats",   as: "seats_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/order",                  to: "seat_charts#reorder",        as: "order_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/labels",                 to: "seat_charts#add_label",      as: "labels_seat_chart"
+    patch  "ticketing/settings/seat-charts/:id/labels/:label_id",       to: "seat_charts#update_label",   as: "label_seat_chart"
+    delete "ticketing/settings/seat-charts/:id/labels/:label_id",       to: "seat_charts#remove_label"
+    # Ticket sets (Ticketing → Settings → Ticket sets): saved ticket types a
+    # production or a contract starts from.
+    get    "ticketing/settings/ticket-sets/new",      to: "ticket_sets#new",     as: "new_ticket_set"
+    post   "ticketing/settings/ticket-sets",          to: "ticket_sets#create",  as: "ticket_sets"
+    get    "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#edit",    as: "ticket_set"
+    patch  "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#update"
+    delete "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#destroy"
+    post   "ticketing/settings/ticket-sets/:id/copy", to: "ticket_sets#copy",    as: "copy_ticket_set"
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
+    # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
+    patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"
     get   "ticketing/settings/:section",          to: "ticketing_settings#show",         as: "ticketing_settings_section"
     post   "ticketing/settings/door",             to: "ticketing_settings#grant_door_access", as: "ticketing_door_access"
     post   "ticketing/settings/door/invite",      to: "ticketing_settings#invite_door_access", as: "ticketing_door_invite"
@@ -1686,26 +1776,38 @@ Rails.application.routes.draw do
     post   "ticketing/passes",                    to: "ticket_passes#create"
     get    "ticketing/passes/:id",                to: "ticket_passes#show",              as: "ticket_pass"
     get    "ticketing/passes/:id/edit",           to: "ticket_passes#edit",              as: "edit_ticket_pass"
+    # A season (a subscription): its grid of productions by series, its
+    # prices by zone, and its renewal board (Tim, 2026-12-09).
+    post   "ticketing/seasons",                   to: "ticket_seasons#create",           as: "ticket_seasons"
+    patch  "ticketing/passes/:id/season",         to: "ticket_seasons#update",           as: "ticket_season"
+    post   "ticketing/passes/:id/series",         to: "ticket_seasons#add_series",       as: "ticket_season_series_index"
+    patch  "ticketing/passes/:id/series/:series_id", to: "ticket_seasons#update_series", as: "ticket_season_series"
+    delete "ticketing/passes/:id/series/:series_id", to: "ticket_seasons#remove_series"
+    post   "ticketing/passes/:id/productions",    to: "ticket_seasons#add_production",   as: "ticket_season_productions"
+    delete "ticketing/passes/:id/productions/:production_id", to: "ticket_seasons#remove_production", as: "ticket_season_production"
+    patch  "ticketing/passes/:id/cell",           to: "ticket_seasons#set_cell",         as: "ticket_season_cell"
+    get    "ticketing/passes/:id/renewal",        to: "ticket_seasons#renewal",          as: "ticket_pass_renewal_board"
+    post   "ticketing/passes/:id/renewal",        to: "ticket_seasons#open_renewal",     as: "ticket_pass_renewal"
+    patch  "ticketing/passes/:id/renewal",        to: "ticket_seasons#change_close"
+    get    "ticketing/passes/:id/renewal/remind", to: "ticket_seasons#remind_preview",   as: "ticket_pass_renewal_remind"
+    post   "ticketing/passes/:id/renewal/remind", to: "ticket_seasons#remind"
+    get    "ticketing/passes/:id/renewal/:token/seats", to: "ticket_seasons#find_seats", as: "ticket_pass_renewal_seats"
+    post   "ticketing/passes/:id/renewal/:token/seats", to: "ticket_seasons#move_seats"
+    post   "ticketing/passes/:id/renewal/:token/not-renewing", to: "ticket_seasons#not_renewing", as: "ticket_pass_renewal_not_renewing"
     patch  "ticketing/passes/:id",                to: "ticket_passes#update"
     delete "ticketing/passes/:id",                to: "ticket_passes#destroy"
     post   "ticketing/passes/:id/holdings/:holding_id/refund", to: "ticket_passes#refund_holding", as: "ticket_pass_holding_refund"
-    get    "ticketing/deals",                     to: "ticket_offers#index",             as: "ticket_offers"
-    # New and edit both run through the deal wizard.
-    get    "ticketing/deals/new",                 to: "ticket_offer_wizard#start",       as: "new_ticket_offer"
-    get    "ticketing/deals/:id/edit",            to: "ticket_offer_wizard#start",       as: "edit_ticket_offer"
-    delete "ticketing/deals/:id",                 to: "ticket_offers#destroy",           as: "ticket_offer"
-    scope "ticketing/deals/wizard", as: "ticket_offer_wizard", controller: "ticket_offer_wizard" do
-      get "start", action: :start
-      get "buying", action: :buying
-      post "buying", action: :save_buying, as: "save_buying"
-      get "offer", action: :offer
-      post "offer", action: :save_offer, as: "save_offer"
-      get "deal", action: :deal
-      post "deal", action: :save_deal, as: "save_deal"
-      get "review", action: :review
-      post "save", action: :save, as: "save"
-      delete "cancel", action: :cancel, as: "cancel"
-    end
+    # Ticket packages: the one page for what is sold around the tickets.
+    get    "ticketing/programs",                      to: "ticket_programs#index",      as: "ticket_programs"
+    get    "ticketing/programs/group",                to: "ticket_programs#group",      as: "ticket_programs_group"
+    # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
+    get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
+    post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
+    # The grid of levels by perks, saved whole.
+    patch  "ticketing/memberships/levels",            to: "ticket_memberships#update"
+    delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
+    get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
+    post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
     # Gift certificates (TicketGiftCertificate): issued here, spent at checkout.
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"
@@ -1731,6 +1833,9 @@ Rails.application.routes.draw do
     patch  "ticketing/productions/:production_id/settings/:section", to: "production_ticketings#update", as: "update_production_ticketing"
     # A contractor's box on a production's checkout: the seller's switch, with no amendment (ContractMailingLists).
     patch  "ticketing/productions/:production_id/boxes/:list_id", to: "production_ticketings#offer_box", as: "production_ticketing_box"
+    post   "ticketing/productions/:production_id/seat-holds", to: "production_ticketings#create_seat_hold", as: "production_ticketing_seat_holds"
+    patch  "ticketing/productions/:production_id/seat-holds/:hold_id", to: "production_ticketings#update_seat_hold", as: "production_ticketing_seat_hold"
+    delete "ticketing/productions/:production_id/seat-holds/:hold_id", to: "production_ticketings#destroy_seat_hold"
     post   "ticketing/productions/:production_id/codes", to: "production_ticketings#create_code", as: "production_ticketing_codes"
     get    "ticketing/productions/:production_id/codes/export", to: "production_ticketings#export_codes", as: "production_ticketing_codes_export"
     post   "ticketing/productions/:production_id/codes/import", to: "production_ticketings#import_codes", as: "production_ticketing_codes_import"
@@ -1745,6 +1850,17 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/guests",          to: "ticket_listings#guests",          as: "ticket_listing_guests"
     get    "ticketing/shows/:id/door-list",       to: "ticket_listings#door_list",       as: "ticket_listing_door_list"
     get    "ticketing/shows/:id/comps/new",       to: "ticket_comps#new",                as: "new_ticket_listing_comps"
+    # What phones did while working the door with no connection, and what
+    # did not add up, for someone to look at.
+    get    "ticketing/shows/:id/no-connection",   to: "ticket_door_actions#index",       as: "ticket_listing_door_actions"
+    post   "ticketing/shows/:id/no-connection/looked-at", to: "ticket_door_actions#looked_at_all", as: "ticket_listing_door_actions_looked_at"
+    post   "ticketing/shows/:id/no-connection/:action_id/looked-at", to: "ticket_door_actions#looked_at", as: "ticket_listing_door_action_looked_at"
+    # A date's waitlist: who's waiting, offers out, a note to everyone waiting.
+    get    "ticketing/shows/:id/waitlist",        to: "ticket_waitlists#show",           as: "ticket_listing_waitlist"
+    post   "ticketing/shows/:id/waitlist/add",    to: "ticket_waitlists#create",         as: "ticket_listing_waitlist_add"
+    post   "ticketing/shows/:id/waitlist/note",   to: "ticket_waitlists#send_note",      as: "ticket_listing_waitlist_note"
+    post   "ticketing/shows/:id/waitlist/offer",  to: "ticket_waitlists#offer",          as: "ticket_listing_waitlist_offer"
+    delete "ticketing/shows/:id/waitlist/:entry_id", to: "ticket_waitlists#destroy",     as: "ticket_listing_waitlist_entry"
     # Visibility: who can see a show's (or a whole production's) sales —
     # producers, performers — share, invite, revoke.
     get    "ticketing/shows/:id/visibility",         to: "ticket_sales_viewers#index",   as: "ticket_listing_visibility"
@@ -1779,6 +1895,10 @@ Rails.application.routes.draw do
     get    "ticketing/shows/:id/change",          to: "ticket_listings#change_review",   as: "ticket_listing_change"
     post   "ticketing/shows/:id/change",          to: "ticket_listings#tell_change"
     post   "ticketing/shows/:id/change/told",     to: "ticket_listings#mark_change_told", as: "ticket_listing_change_told"
+    get    "ticketing/donations",                 to: "ticket_donations#index",          as: "ticket_donations"
+    get    "ticketing/donations/sign",            to: "ticket_donations#sign",           as: "ticket_donation_sign"
+    post   "ticketing/donations/:id/resend",      to: "ticket_donations#resend",         as: "resend_ticket_donation"
+    post   "ticketing/donations/:id/refund",      to: "ticket_donations#refund",         as: "refund_ticket_donation"
     get    "ticketing/orders",                    to: "ticket_orders#index",             as: "ticket_orders"
     get    "ticketing/orders/:id",                to: "ticket_orders#show",              as: "ticket_order"
     get    "ticketing/orders/:id/refund",         to: "ticket_orders#refund_review",     as: "ticket_order_refund"
@@ -1810,6 +1930,29 @@ Rails.application.routes.draw do
       query = request.query_string.present? ? "?#{request.query_string}" : ""
       "/manage/money/taxes/sales-tax#{format}#{query}"
     }
+    # A date's seat map and its holds (advanced ticketing §1).
+    get    "ticketing/shows/:id/seats",                    to: "ticket_seat_maps#show",         as: "ticket_listing_seats"
+    post   "ticketing/shows/:id/seats/holds",              to: "ticket_seat_maps#create_hold",  as: "ticket_listing_seat_holds"
+    delete "ticketing/shows/:id/seats/holds/:hold_id",     to: "ticket_seat_maps#release_hold", as: "ticket_listing_seat_hold"
+    post   "ticketing/shows/:id/seats/move",               to: "ticket_seat_maps#move",         as: "ticket_listing_seat_move"
+    post   "ticketing/shows/:id/seats/comps",              to: "ticket_seat_maps#comp",         as: "ticket_listing_seat_comps"
+    post   "ticketing/shows/:id/seats/sell",               to: "ticket_seat_maps#sell",         as: "ticket_listing_seat_sell"
+    post   "ticketing/shows/:id/seats/access",             to: "ticket_seat_maps#access",       as: "ticket_listing_seat_access"
+    # Group sales (advanced ticketing §3): a date's blocks of seats on invoices.
+    # Group sales: every group on one board; a group's own page lives on its date.
+    get    "ticketing/group-sales",                        to: "ticket_group_sales#index",      as: "ticket_group_sales"
+    post   "ticketing/shows/:id/groups/:token/send",       to: "ticket_group_bookings#send_invoice", as: "send_ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/payment",    to: "ticket_group_bookings#payment",  as: "payment_ticket_listing_group"
+    get    "ticketing/shows/:id/groups/:token/seats",      to: "ticket_group_bookings#seats",    as: "seats_ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/seats",      to: "ticket_group_bookings#move_seats"
+    patch  "ticketing/shows/:id/groups/:token",            to: "ticket_group_bookings#update"
+    get    "ticketing/shows/:id/groups",                   to: "ticket_group_bookings#index",   as: "ticket_listing_groups"
+    get    "ticketing/shows/:id/groups/new",               to: "ticket_group_bookings#new",     as: "new_ticket_listing_group"
+    post   "ticketing/shows/:id/groups",                   to: "ticket_group_bookings#create"
+    get    "ticketing/shows/:id/groups/:token",            to: "ticket_group_bookings#show",    as: "ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/issue",      to: "ticket_group_bookings#issue",   as: "issue_ticket_listing_group"
+    post   "ticketing/shows/:id/groups/:token/release",    to: "ticket_group_bookings#release", as: "release_ticket_listing_group"
+    patch  "ticketing/shows/:id/groups/:token/names",      to: "ticket_group_bookings#names",   as: "names_ticket_listing_group"
 
     # Staffing → Availability: the whole staff's availability on a month calendar.
     get   "staffing/availability",                to: "staffing/availability#index",     as: "staffing_availability"
@@ -2500,9 +2643,15 @@ Rails.application.routes.draw do
     post "contracts/:contract_id/wizard/unsign", to: "contract_wizard#unsign", as: "unsign_contract_wizard"
     delete "contracts/:contract_id/wizard/cancel", to: "contract_wizard#cancel", as: "cancel_contract_wizard"
 
+    # Accessibility for a location and for a room (accessibility plan §1).
+    get   "locations/:location_id/accessibility",                  to: "access_profiles#edit",   as: "location_access"
+    patch "locations/:location_id/accessibility",                  to: "access_profiles#update"
+    get   "locations/:location_id/spaces/:space_id/accessibility", to: "access_profiles#edit",   as: "location_space_access"
+    patch "locations/:location_id/spaces/:space_id/accessibility", to: "access_profiles#update"
+
     # Location spaces
     scope "locations/:location_id" do
-      resources :location_spaces, path: "spaces", only: %i[index create update destroy] do
+      resources :location_spaces, path: "spaces", only: %i[index show create update destroy] do
         member do
           post :set_default
         end
@@ -2549,12 +2698,49 @@ Rails.application.routes.draw do
     get    "courses/settings/refresh",         to: "course_settings#connect_refresh", as: "course_settings_refresh"
     # Named sections, declared last so the specific routes above win.
     patch  "courses/settings/tax",             to: "course_settings#update_tax",     as: "course_settings_tax"
+    patch  "courses/settings/fees",            to: "course_settings#update_fees",    as: "course_settings_fees"
+    patch  "courses/settings/seats",           to: "course_settings#update_seats",   as: "course_settings_seats"
+    patch  "courses/settings/approval",        to: "course_settings#update_approval", as: "course_settings_approval"
     patch  "courses/settings/reminders",       to: "course_settings#update_reminders", as: "course_settings_reminders"
     get    "courses/settings/:section",        to: "course_settings#show",           as: "course_settings_section"
     # Stripe has live onboarding links pointing at the old return/refresh URLs.
     get    "courses/payouts/settings",         to: redirect("/manage/courses/settings")
     get    "courses/payouts/settings/return",  to: "course_settings#connect_return"
     get    "courses/payouts/settings/refresh", to: "course_settings#connect_refresh"
+
+    # A run's waitlist and a course's next run list (CourseWaitlist).
+    post   "courses/waitlist/:token/offer", to: "course_waitlists#offer",        as: "course_waitlist_offer"
+    delete "courses/waitlist/:token",       to: "course_waitlists#destroy",      as: "course_waitlist_entry"
+    post   "courses/:id/waitlist/open",     to: "course_waitlists#open_to_list", as: "course_offering_open_to_list"
+    post   "courses/:id/waitlist/move",     to: "course_waitlists#move",         as: "course_offering_move_waitlist"
+    patch  "courses/settings/waitlists",    to: "course_settings#update_waitlists", as: "course_settings_waitlists"
+
+    # Courses' own sales reports, on every plan (Reports lists them on Pro).
+    get "courses/sales/by-date",   to: "course_reports#by_date",   as: "course_sales_by_date"
+    get "courses/sales/by-course", to: "course_reports#by_course", as: "course_sales_by_course"
+    get "courses/sales/course/:production_id", to: "course_reports#course", as: "course_sales_course"
+
+    # A course's own prices and spots (CourseSetup), and prices by period
+    # for a course or one run (CoursePricePeriod).
+    get    "courses/course/:production_id(/:section)", to: "course_setups#show", as: "course_setup",
+           constraints: { section: /price|periods|seats|instructors|approval|fees|waitlist|next_run_list|runs/ }
+    # A course that approves each registration (CourseApproval).
+    post   "courses/registrations/:id/approve", to: "course_approvals#approve", as: "course_registration_approve"
+    post   "courses/registrations/:id/decline", to: "course_approvals#decline", as: "course_registration_decline"
+    # Instructors by level (CourseInstructors): the course's, and one date's own.
+    post   "courses/course/:production_id/instructors",            to: "course_instructors#create",  as: "course_instructors"
+    patch  "courses/course/:production_id/instructors/:person_id", to: "course_instructors#update",  as: "course_instructor"
+    delete "courses/course/:production_id/instructors/:person_id", to: "course_instructors#destroy"
+    patch  "courses/dates/:show_id",                        to: "course_sessions#update",      as: "course_session"
+    get    "courses/dates/:show_id/instructors",            to: "session_instructors#show",    as: "session_instructors"
+    post   "courses/dates/:show_id/instructors",            to: "session_instructors#create"
+    patch  "courses/dates/:show_id/instructors/:person_id", to: "session_instructors#update",  as: "session_instructor"
+    delete "courses/dates/:show_id/instructors/:person_id", to: "session_instructors#destroy"
+    delete "courses/dates/:show_id/instructors",            to: "session_instructors#clear"
+    patch  "courses/course/:production_id", to: "course_setups#update"
+    post   "courses/prices",                to: "course_price_periods#create",  as: "course_price_periods"
+    patch  "courses/prices/:id",            to: "course_price_periods#update",  as: "course_price_period"
+    delete "courses/prices/:id",            to: "course_price_periods#destroy"
 
     get "courses",              to: "course_offerings#index",   as: "course_offerings"
 
@@ -2580,7 +2766,6 @@ Rails.application.routes.draw do
     delete "courses/wizard/cancel",   to: "course_offering_wizard#cancel",          as: "course_wizard_cancel"
 
     # Promo code validation (must be before :id routes)
-    post "courses/validate_promo_code", to: "course_offerings#validate_promo_code", as: "course_validate_promo_code"
 
     # Course Offering CRUD (after wizard so :id doesn't match "wizard")
     get "courses/:id",          to: "course_offerings#show",    as: "course_offering"

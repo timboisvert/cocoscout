@@ -2,14 +2,19 @@
     price (tap it for what it's made of), the total, Continue to checkout,
     and "Have a code?". The date's page and the production's page both
     render it. Locals: listing, tiers, inventory, tax, code, preview,
-    profile, code_url (where the code form goes); on the organization's own
-    page, price_lines (what each price leaves out on lines under it, not
-    behind a tap) and submit_label (embed.js data-view="tickets"); flat
-    (the checkout sheet: no box of its own, the rows on the sheet). %>
+    profile, code_url (where the code form goes), seat_payload (a seated
+    date's map, Ticketing::Seating#payload; nil for general admission); on
+    the organization's own page, price_lines (what each price leaves out on
+    lines under it, not behind a tap) and submit_label (embed.js
+    data-view="tickets"); flat (the checkout sheet: no box of its own, the
+    rows on the sheet). %>
 <%
   show = listing.show
   note = public_listing_note(listing, inventory)
-  selling = listing.selling? && !inventory.sold_out? && !preview
+  membership = local_assigns[:membership]
+  members_presale = local_assigns[:members_presale] && !listing.selling?
+  member_pct = membership ? membership.discount_percent : 0
+  selling = (listing.selling? || (members_presale && membership&.presale?)) && !inventory.sold_out? && !preview
   max_per_order = listing.effective_max_per_order
   taxed = tax && tax.lines.any? { |line| !line.exempt }
   tax_added = taxed && tax.mode == "added"
@@ -37,9 +42,174 @@
     <p class="px-5 py-6 text-center text-gray-700">
       <%= note || (preview ? "This page is a preview. Buyers can't see it until the show is on sale." : "Tickets aren't on sale right now.") %>
     </p>
+    <% if !preview && members_presale && !inventory.sold_out? %>
+      <%= render "tickets/members_presale", listing: listing, profile: profile, membership: membership %>
+    <% elsif !preview && listing.waitlist_open?(inventory) %>
+      <%= render "tickets/waitlist_form", listing: listing, profile: profile %>
+    <% end %>
   <% elsif tiers.empty? %>
     <p class="px-5 py-6 text-center text-gray-700">No tickets are on sale right now.</p>
   <% else %>
+    <% seated = local_assigns[:seat_payload].present? && seat_payload[:sections].any? { |s| s[:tier_id] } %>
+    <% if seated %>
+      <%# A seated date (advanced ticketing §1): pick seats on the map, or
+          let us pick the best available. Two tabs, one tabs controller. %>
+      <%# A seat wears its price (Tim, 2026-12-08): each open seat is its
+          ticket type's color, and the legend under the map says which
+          color is which price. Accessible seating is one quiet button. One
+          seat-map controller holds both tabs, so Best available can find
+          its seats in the same picture and show them before they are taken. %>
+      <%
+        owning_ids = seat_payload[:sections].flat_map { |s| [ s[:tier_id] ] + s[:seats].map { |seat| seat[:tier_id] } }.compact.uniq
+        legend = seat_payload[:tiers].to_a.select { |t| owning_ids.include?(t[:id]) }
+        seat_legend = legend.select { |t| seat_payload[:sections].any? { |s| s[:seats].any? { |seat| seat[:tier_id] == t[:id] && seat[:status] == "free" } } }
+        has_access = seat_payload[:sections].any? { |s| s[:seats].any? { |seat| seat[:kind].in?(Seat::ACCESSIBLE_KINDS) && seat[:status] == "free" } }
+        # What only the list of ticket types can sell: a lower price that
+        # owns no seats, a package, a member's price, a code's price.
+        # The map's prices are all in, whatever the list of types shows.
+        seat_extras = ticket_price_extras(listing, tax_added: tax_added)
+        seat_price_note = seat_extras ? "incl. #{seat_extras}" : (taxed ? "incl. tax" : nil)
+        seat_price_words = seat_extras ? "The price includes #{seat_extras.sub(' & ', ' and ')}." : (taxed ? "The price includes tax." : nil)
+        # Tables that go to one party (Ticketing::Tables): the page asks how
+        # many people first, and a price reads "per seat" or "per table".
+        party_tables = seat_payload[:sections].any? { |s| s[:table_sale].in?(%w[party table]) }
+        per_words = ->(t) { t[:per] ? " per #{t[:per]}" : "" }
+        by_type_first = code.present? || member_pct.positive? || tiers.any? { |t| t.bundle? || legend.none? { |l| l[:id] == t.id } }
+      %>
+      <%# A plain tag, not a block helper: it closes after the list of
+          ticket types below, which dates without seats draw too. %>
+      <div data-controller="tabs seat-map" data-tabs-url-value="false" data-seat-map-mode-value="buy" data-seat-map-colors-value="true"
+           data-seat-map-max-value="<%= max_per_order %>" data-seat-map-payload-value="<%= seat_payload.to_json %>">
+        <div class="flex border-b border-gray-200 px-5" role="tablist">
+          <%# On a phone Best available comes first (seat-map opens it). %>
+          <% [ "Pick your seats", "Best available" ].each_with_index do |label, i| %>
+            <button type="button" role="tab" data-tabs-target="tab" data-action="click->tabs#select" data-index="<%= i %>" <%= "data-best-available-tab" if i == 1 %>
+                    class="px-4 py-3 text-sm font-medium border-b-2 -mb-px <%= "order-first sm:order-none" if i == 1 %> <%= i.zero? ? 'border-pink-500 text-pink-600' : 'border-transparent text-gray-500 hover:text-gray-700' %>"><%= label %></button>
+          <% end %>
+        </div>
+        <div data-tabs-target="panel">
+          <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
+                data: { turbo: false, seat_map_target: "form" } do %>
+            <%= hidden_field_tag :code, code, id: nil if code %>
+            <%= hidden_field_tag :embed, "1", id: nil if embed? %>
+            <%= hidden_field_tag :accessible, "", id: nil, data: { seat_map_target: "accessible" } %>
+            <%= render "tickets/bot_trap", id: "event_site" %>
+            <% if has_access %>
+              <div class="px-5 pt-3 flex justify-end">
+                <%= render "shared/button", text: "Accessible seating", variant: "secondary", size: "xs", type: :button,
+                      classes: "aria-pressed:border-sky-400 aria-pressed:bg-sky-50 aria-pressed:text-sky-800",
+                      data: { seat_map_target: "accessibleButton", action: "seat-map#toggleAccessible" } %>
+              </div>
+              <div data-seat-map-target="accessibleNote" hidden>
+                <p class="mx-5 mt-2 rounded-lg bg-sky-50 border border-sky-100 px-3 py-2 text-sm text-gray-700">The blue seats are wheelchair spaces and the companion seats beside them, at the same price as the seats around them. Picking one says that someone in your party needs it.</p>
+              </div>
+            <% end %>
+            <% if party_tables %>
+              <%# "How many are you?" comes first: the tables the party fits stay lit, and one tap takes a table. %>
+              <div class="px-5 pt-4 flex items-center justify-between gap-3">
+                <span class="text-sm font-semibold text-gray-900">How many are you?</span>
+                <div class="flex items-center gap-2">
+                  <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer person",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findFewer" } %>
+                  <span class="w-6 text-center text-lg font-semibold tabular-nums" data-seat-map-target="findCount" aria-live="polite"><%= [ 2, max_per_order ].min %></span>
+                  <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more person",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findMore" } %>
+                </div>
+              </div>
+              <p class="px-5 pt-1 text-xs text-gray-600">Tap a table to take it for your party. A table your party does not fit is grey.</p>
+              <p class="mx-5 mt-2 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-sm text-gray-800" data-seat-map-target="notice" role="status" hidden></p>
+            <% end %>
+            <div class="px-4 pt-3 overflow-x-auto"><svg data-seat-map-target="svg" class="w-full h-auto" style="min-height: 200px" role="img" aria-label="Seat map"></svg></div>
+            <div class="px-5 py-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700" data-seat-legend>
+              <% legend.each do |t| %>
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="background: <%= t[:color] %>"></span><span class="font-medium text-gray-900"><%= t[:name] %></span> <%= ticket_price(t[:price_cents]) %><%= per_words.(t) %></span>
+              <% end %>
+              <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-gray-400"></span>Taken</span>
+              <span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-pink-600"></span>Yours</span>
+              <% if seat_price_note %><span class="text-gray-600"><%= seat_price_note %></span><% end %>
+            </div>
+            <% standing = seat_payload[:sections].select { |s| s[:kind] == "standing" && s[:tier_id] } %>
+            <% if standing.any? %>
+              <ul class="divide-y divide-gray-100 border-t border-gray-100">
+                <% standing.each do |s| %>
+                  <% s_tier = tiers.find { |t| t.id == s[:tier_id] } %>
+                  <% s_left = [ s[:standing_remaining].to_i, max_per_order ].min %>
+                  <li class="flex items-center gap-3 px-5 py-3">
+                    <div class="min-w-0 flex-1"><div class="font-semibold text-gray-900"><%= s[:name] %> · <%= s[:tier_name] %></div><div class="text-sm text-gray-600"><%= ticket_price(s[:price_cents]) %> · standing, <%= s[:standing_remaining] %> left</div></div>
+                    <% if s_left.positive? %>
+                      <%= select_tag "quantities[#{s[:tier_id]}]", options_for_select((0..s_left).map { |n| [ n, n ] }, 0), class: "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-500", "aria-label": "How many #{s_tier&.name || s[:tier_name]}" %>
+                    <% else %><span class="text-sm font-medium text-gray-600">Sold out</span><% end %>
+                  </li>
+                <% end %>
+              </ul>
+            <% end %>
+            <div class="px-5 py-4 border-t border-gray-100 space-y-3">
+              <div data-seat-map-target="inputs"></div>
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm text-gray-900"><span class="font-semibold"><span class="tabular-nums" data-seat-map-target="count">0</span> picked</span> <span data-seat-map-target="summary"></span></p>
+                  <p class="text-xs text-gray-600"><span data-seat-map-target="types"></span></p>
+                  <p class="text-xs text-gray-600"><%= "#{seat_price_words} " if seat_price_words %>Your seats are held for <%= TicketOrder::HOLD.in_minutes.to_i %> minutes once you continue.</p>
+                </div>
+                <span class="text-lg font-bold tabular-nums text-gray-900" data-seat-map-target="total"></span>
+              </div>
+              <%= render "shared/button", text: "Continue to checkout", variant: "primary", size: "jumbo", type: :submit %>
+              <% if code %><p class="text-xs text-center text-gray-600">Your code <span class="font-medium uppercase"><%= code %></span> is applied at checkout.</p><% end %>
+            </div>
+          <% end %>
+        </div>
+        <div data-tabs-target="panel" class="hidden">
+          <%# Best available shows its seats before they are taken (Tim,
+              2026-12-08): how many, where, the seats found, and two buttons. %>
+          <% if seat_legend.any? %>
+            <div class="px-5 py-4 space-y-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-sm font-semibold text-gray-900"><%= party_tables ? "How many are you?" : "How many?" %></span>
+                <div class="flex items-center gap-2">
+                  <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer seat",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findFewer" } %>
+                  <span class="w-6 text-center text-lg font-semibold tabular-nums" data-seat-map-target="findCount" aria-live="polite"><%= [ 2, max_per_order ].min %></span>
+                  <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more seat",
+                        classes: "w-11 h-11 !p-0 !rounded-full !text-xl", data: { action: "seat-map#findMore" } %>
+                </div>
+              </div>
+              <fieldset>
+                <legend class="text-sm font-semibold text-gray-900">Where?</legend>
+                <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <% seat_legend.each do |t| %>
+                    <label class="flex items-center gap-2.5 rounded-lg border border-gray-200 px-3 py-2.5 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+                      <%= radio_button_tag "best_available_where", t[:id], false, id: "best_available_where_#{t[:id]}",
+                            class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500", data: { action: "change->seat-map#findIn" } %>
+                      <span class="inline-block w-3 h-3 rounded-full shrink-0" style="background: <%= t[:color] %>"></span>
+                      <span class="min-w-0 text-sm"><span class="font-medium text-gray-900"><%= t[:name] %></span> <span class="text-gray-700 tabular-nums"><%= ticket_price(t[:price_cents]) %><%= per_words.(t) %></span></span>
+                    </label>
+                  <% end %>
+                </div>
+              </fieldset>
+              <div data-seat-map-target="findNote">
+                <p class="text-sm text-gray-600">Choose a price and we find the best seats left for your party, together.</p>
+              </div>
+              <div data-seat-map-target="found" hidden>
+                <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3" aria-live="polite">
+                  <p class="font-semibold text-gray-900" data-seat-map-target="foundSeats"></p>
+                  <p class="text-sm text-gray-700" data-seat-map-target="foundWhere"></p>
+                  <p class="mt-1 text-sm font-semibold tabular-nums text-gray-900" data-seat-map-target="foundTotal"></p>
+                  <p class="text-xs text-gray-600"><%= "#{seat_price_words} " if seat_price_words %>Your seats are held for <%= TicketOrder::HOLD.in_minutes.to_i %> minutes once you take them.</p>
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-2">
+                  <div data-seat-map-target="findOthers"><%= render "shared/button", text: "Show me others", variant: "secondary", size: "large", type: :button, classes: "w-full", data: { action: "seat-map#findOthers" } %></div>
+                  <%= render "shared/button", text: "Take these", variant: "primary", size: "large", type: :button, classes: "w-full", data: { action: "seat-map#take" } %>
+                </div>
+              </div>
+            </div>
+          <% end %>
+          <details class="group border-t border-gray-100" <%= "open" if by_type_first || seat_legend.empty? %>>
+            <summary class="<%= summary_class %> px-5 py-3 text-sm font-medium text-gray-700 flex items-center justify-between">
+              <span>Choose by ticket type instead</span>
+              <svg class="w-4 h-4 text-gray-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <p class="px-5 pb-1 text-sm text-gray-600">Choose how many of each ticket, and we seat your party together in the best seats left.</p>
+    <% end %>
     <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post,
           html: (local_assigns[:checkout_page] ? { target: "_blank" } : {}),
           data: { turbo: false, controller: "ticket-picker",
@@ -54,6 +224,7 @@
                   ticket_picker_code_min_value: (discount&.minimum? ? discount.min_tickets : 0),
                   ticket_picker_code_sentence_value: discount&.buyer_sentence.to_s } do %>
       <%= hidden_field_tag :code, code, data: { ticket_picker_target: "code" } if code %>
+      <% if members_presale && selling %><p class="px-5 pt-4 text-sm font-medium text-pink-700">Members first: you're buying before sales open to everyone.</p><% end %>
       <%= hidden_field_tag :hold, nil, id: nil, data: { ticket_picker_target: "holdInput" } %>
       <%= hidden_field_tag :embed, "1" if embed? && !local_assigns[:checkout_page] %>
       <%= hidden_field_tag :card, "1" if local_assigns[:card] && !local_assigns[:checkout_page] %>
@@ -69,17 +240,21 @@
               four of the order's limit. %>
           <% left = tier.marked_sold_out? ? 0 : tier.units_for(inventory.remaining(tier: tier)) %>
           <% most = [ left || tier.units_for(max_per_order), tier.units_for(max_per_order) ].min %>
-          <% added_tax = tax_added ? tier.seat_prices.sum { |cents| TaxCalculator.for_ticket(listing, tier.base_tier, cents).added_cents } : 0 %>
-          <% breakdown = tier.free? ? nil : ticket_price_breakdown(listing, tier) %>
+          <%# The price right now (a pricing rule may have moved it), and a member's own price. %>
+          <% price_now = tier.current_price_cents(listing) %>
+          <% price_now = (price_now * (100 - member_pct) / 100.0).round if member_pct.positive? %>
+          <% added_tax = tax_added ? tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(listing, tier.base_tier, cents).added_cents } : 0 %>
+          <% breakdown = price_now.zero? || member_pct.positive? ? nil : ticket_price_breakdown(listing, tier) %>
           <%# What the code takes off one of these, with the tax and the count
               of paid tickets that go with the lower price (a 4-pack splits
               both across its four tickets, as checkout does). %>
           <% covered = discount&.applies_to?(listing, tier) %>
-          <% off = covered ? discount.discount_cents_for(tier.price_cents) : 0 %>
-          <% off_data = covered ? { counts: 1, off: off, off_tax: (tax_added ? TicketPricing.added_tax_cents(listing, tier, off: off) : 0),
-                                   off_paid: tier.seat_prices.zip(tier.seat_prices(off)).count { |cents, seat_off| cents - seat_off > 0 } } : {} %>
+          <% off = covered ? discount.discount_cents_for(price_now) : 0 %>
+          <% seat_offs = tier.seat_prices(price_now).zip(tier.seat_prices(off)) %>
+          <% off_data = covered ? { counts: 1, off: off, off_tax: (tax_added ? seat_offs.sum { |cents, seat_off| TaxCalculator.for_ticket(listing, tier.base_tier, cents - seat_off).added_cents } : 0),
+                                   off_paid: seat_offs.count { |cents, seat_off| cents - seat_off > 0 } } : {} %>
           <%= tag.li class: "flex items-center gap-3 #{pad} py-4", data: { ticket_picker_target: "row", name: tier.name, tier_id: tier.id,
-                price: tier.price_cents, tax: added_tax, max: [ most, 0 ].max, admits: tier.admits, left: left.to_s,
+                price: price_now, tax: added_tax, max: [ most, 0 ].max, admits: tier.admits, left: left.to_s,
                 per_order: tier.units_for(max_per_order).to_s, **off_data } do %>
             <div class="min-w-0 flex-1">
               <div class="font-semibold text-gray-900"><%= tier.name %></div>
@@ -122,8 +297,10 @@
                 </details>
               <% else %>
                 <div class="text-sm font-semibold text-gray-900 mt-0.5">
-                  <%= ticket_price(TicketPricing.shown_price_cents(listing, tier)) %>
-                  <% if !tier.free? && price_note %><span class="text-xs font-normal text-gray-600"><%= price_note %></span><% end %>
+                  <%# A member's price: all in, or the ticket's own when prices are shown before taxes and fees. %>
+                  <%= ticket_price(member_pct.positive? ? (listing.prices_before_extras? ? price_now : TicketPricing.quote(items: tier.seat_prices(price_now).map { |c| { price_cents: c, discount_cents: 0, tax_cents: TaxCalculator.for_ticket(listing, tier.base_tier, c).added_cents } }, fee_mode: listing.effective_fee_mode).total_cents) : TicketPricing.shown_price_cents(listing, tier)) %>
+                  <% if member_pct.positive? %><span class="text-xs font-normal text-pink-700">member price</span><% end %>
+                  <% if !price_now.zero? && price_note %><span class="text-xs font-normal text-gray-600"><%= price_note %></span><% end %>
                 </div>
               <% end %>
               </div>
@@ -175,6 +352,14 @@
           <p class="text-xs text-center text-gray-600">Your code <span class="font-medium uppercase"><%= code %></span> is applied at checkout.</p>
         <% end %>
       </div>
+    <% end %>
+    <% if seated %>
+          </details>
+        </div>
+      </div>
+    <% end %>
+    <% if !seated && !preview && !flat %>
+      <%= render "tickets/access_places", listing: listing, tiers: tiers, inventory: inventory, profile: profile, code: code %>
     <% end %>
     <%# Applying or removing a code reloads the page, and the tickets already
         chosen come back with it (data-keep-cart, ticket-picker). %>

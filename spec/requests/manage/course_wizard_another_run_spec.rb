@@ -59,6 +59,35 @@ RSpec.describe "Course wizard: another run of an existing course", type: :reques
     expect(state[:price_cents]).to eq(5000)
   end
 
+  # Tim, 2026-12-10: "early bird until X number of days before the course
+  # starts", so the next run's early price lands on its own day.
+  it "asks how many days before the first session the early bird price ends, 28 to start, and saves it on the course" do
+    first = Time.zone.local(2027, 4, 11, 18, 0)
+    travel_to Time.zone.local(2027, 1, 5, 12, 0)
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+    Rails.cache.write(cache_key, {
+      title: "Card Magic", price_cents: 4500, currency: "usd", registration_mode: "custom", is_online: true,
+      session_rules: [ { type: "single", datetime: first.iso8601, duration_minutes: 120 } ]
+    }, expires_in: 1.hour)
+
+    get manage_course_wizard_pricing_path
+    doc = Nokogiri::HTML(response.body)
+    expect(doc.at_css("#early_bird_days_before")["value"]).to eq("28")
+    expect(doc.at_css("#early_bird_deadline")).to be_nil
+    expect(doc.at_css("[data-early-bird-days]").text.squish).to include("days before the first session", "For this run, that is Sunday, March 14.")
+
+    post manage_course_wizard_pricing_path, params: { price_dollars: "45", early_bird_price_dollars: "39", early_bird_days_before: "21" }
+    expect(Rails.cache.read(cache_key).with_indifferent_access.slice(:early_bird_price_cents, :early_bird_days_before)).to eq("early_bird_price_cents" => 3900, "early_bird_days_before" => 21)
+    get manage_course_wizard_review_path
+    expect(Nokogiri::HTML(response.body).at_css("[data-review-early-bird]").text.squish).to eq("until 21 days before the first session")
+
+    expect { post manage_course_wizard_create_path }.to change { Production.count }.by(1)
+    course = Production.order(:id).last
+    expect(CoursePricePeriod.of_course(course.id).sole.attributes.slice("name", "price_cents", "ends_days_before", "ends_on"))
+      .to eq("name" => "Early bird", "price_cents" => 3900, "ends_days_before" => 21, "ends_on" => nil)
+    expect(course.course_offerings.sole.current_price.last_day).to eq(Date.new(2027, 3, 21))
+  end
+
   it "start step redirects to basics for a brand-new course choice" do
     post manage_course_wizard_start_path, params: { course_choice: "new" }
     expect(response).to redirect_to(manage_course_wizard_basics_path)

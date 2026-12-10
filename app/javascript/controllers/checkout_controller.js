@@ -12,7 +12,8 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
     static targets = ["form", "payment", "paymentTitle", "error", "submit", "countdown", "summary",
                       "products", "productRow", "productCount", "productMinus", "productPlus",
-                      "gift", "giftClosed", "giftOpen", "giftCode", "giftApply", "giftError"]
+                      "gift", "giftClosed", "giftOpen", "giftCode", "giftApply", "giftError",
+                      "donation", "donationOther", "donationAmount", "donationError", "donationHint"]
     static values = {
         publishableKey: String,
         // The page's accent (PageColors#accent) for the card form; pink by default.
@@ -22,18 +23,24 @@ export default class extends Controller {
         appearance: { type: Object, default: {} },
         amount: Number,
         free: Boolean,
+        // A course that approves each registration: the card is saved now
+        // and charged on approval (CourseApproval), so Stripe sets it up
+        // rather than taking a payment.
+        saveCard: Boolean,
         returnUrl: String,
         expiresAt: String,
         holdKey: String,
         token: String,
         itemsUrl: String,
-        giftUrl: String
+        giftUrl: String,
+        donationUrl: String
     }
 
     connect() {
         this.rememberHold()
         this.startCountdown()
         this.renderProducts()
+        this.renderDonation()
         if (this.freeValue) return
 
         if (!window.Stripe || !this.publishableKeyValue) {
@@ -43,8 +50,7 @@ export default class extends Controller {
         }
         this.stripe = window.Stripe(this.publishableKeyValue)
         this.elements = this.stripe.elements({
-            mode: "payment",
-            amount: this.amountValue,
+            ...(this.saveCardValue ? { mode: "setup" } : { mode: "payment", amount: this.amountValue }),
             currency: "usd",
             appearance: {
                 theme: this.appearanceValue.theme || "stripe",
@@ -92,7 +98,8 @@ export default class extends Controller {
             // buyer goes on to their tickets from this page. That matters in
             // an embed: Stripe's own redirect moves the whole tab, off the
             // organization's site, instead of this frame.
-            const { error } = await this.stripe.confirmPayment({
+            const confirm = this.saveCardValue ? this.stripe.confirmSetup : this.stripe.confirmPayment
+            const { error } = await confirm.call(this.stripe, {
                 elements: this.elements,
                 clientSecret: data.client_secret,
                 confirmParams: { return_url: this.returnUrlValue },
@@ -182,6 +189,83 @@ export default class extends Controller {
         }
         this.relabelSubmit(cents)
         this.busy(false)
+    }
+
+    // The Donation box (TicketCheckoutsController#donation): an amount, the
+    // answer to "cover the fees?", "No donation today", or starting over.
+    // Every choice is saved at once and the box is drawn again from the
+    // server, with the summary and the total. While a choice is still to be
+    // made (the wrapper's data-waiting says which) the button waits.
+    donate(event) {
+        const button = event.currentTarget
+        const body = { amount: button.dataset.amount }
+        if (button.dataset.covered !== undefined) body.covered = button.dataset.covered === "1"
+        this.saveDonation(body)
+    }
+
+    otherDonation() {
+        this.donationOtherTarget.classList.remove("hidden")
+        this.donationAmountTarget.focus()
+    }
+
+    // Enter in the amount box adds the donation; it never pays.
+    typedDonation(event) {
+        event.preventDefault()
+        const amount = this.donationAmountTarget.value.trim()
+        if (!amount) return this.donationFail("Type an amount in whole dollars.")
+        this.saveDonation({ amount })
+    }
+
+    declineDonation() {
+        this.saveDonation({ decline: true })
+    }
+
+    clearDonation() {
+        this.saveDonation({ clear: true })
+    }
+
+    async saveDonation(body) {
+        if (!this.donationUrlValue) return
+        this.hideError()
+        this.busy(true)
+        try {
+            const response = await fetch(this.donationUrlValue, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": this.csrfToken() },
+                body: JSON.stringify(body)
+            })
+            const data = await response.json()
+            if (data.error) return this.donationFail(data.error)
+            this.donationTarget.innerHTML = data.donation_html
+            this.donationTarget.dataset.waiting = data.donation_waiting || ""
+            this.applyState(data)
+        } catch (_e) {
+            this.donationFail("Couldn't save that. Please try again.")
+        }
+    }
+
+    donationFail(message) {
+        if (this.hasDonationErrorTarget) {
+            this.donationErrorTarget.textContent = message
+            this.donationErrorTarget.classList.remove("hidden")
+        } else {
+            this.showError(message)
+        }
+        this.busy(false)
+    }
+
+    // What the donation box still waits for ("" when nothing).
+    donationWaiting() {
+        return this.hasDonationTarget ? (this.donationTarget.dataset.waiting || "") : ""
+    }
+
+    renderDonation() {
+        const waiting = this.donationWaiting()
+        if (this.hasDonationHintTarget) {
+            this.donationHintTarget.textContent = waiting
+            this.donationHintTarget.classList.toggle("hidden", !waiting)
+        }
+        if (this.hasSubmitTarget) this.submitTarget.disabled = Boolean(waiting)
     }
 
     // A gift certificate (TicketCheckoutsController#apply_gift_certificate):
@@ -280,9 +364,11 @@ export default class extends Controller {
         this.busy(false)
     }
 
+    // Off again, the button still waits for a donation choice not made yet.
     busy(on) {
-        this.submitTarget.disabled = on
+        this.submitTarget.disabled = on || Boolean(this.donationWaiting())
         this.submitTarget.classList.toggle("opacity-60", on)
+        if (!on) this.renderDonation()
     }
 
     showError(message) {

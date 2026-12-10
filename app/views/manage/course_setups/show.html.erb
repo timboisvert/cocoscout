@@ -1,0 +1,50 @@
+<%# A course's own settings, one section to a page, listed down the left
+    (shared/settings_layout). Every run of the course uses them unless the
+    run has its own (the run's settings). The bar at the top says which
+    level this is: the course, not one run. %>
+<%
+  setup = @setup
+  course = @production
+  fee_mode = setup.fee_mode.presence || Current.organization.course_fee_mode
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  using_prices = @runs.reject(&:own_prices?)
+  first_session = using_prices.filter_map { |run| CoursePrices.first_session(run) }.min
+  example = [ { price_cents: 20_000, discount_cents: 0, tax_cents: 0 } ]
+  on_top = TicketPricing.quote(items: example, fee_mode: "buyer")
+  absorbed = TicketPricing.quote(items: example, fee_mode: "org")
+  fee_choices = [
+    [ "buyer", "Students pay the fees", "A $200 course costs the student #{number_to_currency(on_top.total_cents / 100.0)}, and you keep the full $200." ],
+    [ "org", "You absorb the fees", "A $200 course costs the student $200, and you keep #{number_to_currency(absorbed.org_net_cents / 100.0)}." ]
+  ]
+  run_name = ->(run) { (first = CoursePrices.first_session(run)) ? "the run starting #{first.strftime('%B %-d, %Y')}" : run.title }
+  # One run that has not finished, with nothing of its own: there is no
+  # other run to differ from, so nothing here talks about levels
+  # (CourseOffering#only_run?).
+  lone = @runs.first if @runs.size == 1
+  one_and_the_same = lone && !lone.own_prices? && !lone.own_capacity? && !lone.own_instructors? && lone.fee_mode.blank?
+  banner = one_and_the_same ? nil : safe_join([
+    tag.strong("Settings for every run of #{course.name}."), " ",
+    "Each run uses them unless it has its own. ",
+    if @runs.size == 1
+      safe_join([ "To change only #{run_name.call(@runs.first)}, open ",
+                  link_to("that run's settings", manage_edit_course_offering_path(@runs.first), class: "font-medium underline hover:text-pink-700"), "." ])
+    elsif @runs.any?
+      safe_join([ "To change one run only, choose it under ",
+                  link_to("Runs", manage_course_setup_path(course, section: "runs"), class: "font-medium underline hover:text-pink-700"), "." ])
+    end
+  ].compact)
+  shared = { setup: setup, course: course, fee_mode: fee_mode, input_class: input_class, using_prices: using_prices,
+             first_session: first_session, fee_choices: fee_choices, one_and_the_same: one_and_the_same }
+%>
+<% content_for :title, "#{course.name} · Course settings" %>
+
+<%= render layout: "shared/settings_layout", locals: {
+  title: "Settings",
+  breadcrumbs: course_breadcrumbs(course),
+  sections: course_sections,
+  current: @section,
+  banner: banner
+} do %>
+  <%= render "manage/course_setups/sections/#{@section}", **shared %>
+<% end %>
+<%= yield :course_period_windows %>

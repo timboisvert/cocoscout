@@ -25,7 +25,8 @@ RSpec.describe Location, "archiving", type: :model do
 
     expect(show.reload.location).to eq(library)
     expect(show.location_space).to eq(room)
-    expect(library.location_spaces).to contain_exactly(room)
+    # Every location has a Main room from the day it's made (1.4).
+    expect(library.location_spaces.pluck(:name)).to contain_exactly("Main room", "Reading Room")
   end
 
   it "passes the default to the oldest other location in use" do

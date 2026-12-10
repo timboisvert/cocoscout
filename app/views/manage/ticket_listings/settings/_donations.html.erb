@@ -1,0 +1,8 @@
+<%# This date's own donation settings, or (override off) the ones above it:
+    its production's own, else the box office's (DonationSettings.for).
+    Locals: listing, setup. %>
+<% from_production = setup&.donation_mode.present? %>
+<%= render "manage/ticketing/own_donations", url: manage_ticket_listing_path(listing, section: "donations"), scope: "ticket_listing",
+      settings: DonationSettings.for(listing), record: listing, follows: (from_production ? listing.production.name : "your box office"),
+      settings_path: (from_production ? manage_edit_production_ticketing_path(listing.production, section: "donations") : manage_ticketing_settings_section_path(section: "donations")),
+      only: "this date", where: "this date" %>

@@ -19,7 +19,6 @@ module Manage
       @line_items = @payout.line_items.order(:created_at)
       @contract = @course_offering.contract
       @has_contract = @contract&.revenue_share? || @contract&.ticket_revenue_minus_fee?
-      @coverage_type = @course_offering.feature_credit_redemption&.feature_credit&.coverage_type
 
       # Gross (before refunds) and the refunded portion, so the revenue summary
       # can show "$120 gross − $80 refunds = $40 kept" rather than just the net.
@@ -72,7 +71,8 @@ module Manage
             (@course_offering.instructor_person if @course_offering.instructor_person_id.to_s == person_id.to_s)
           next unless person
 
-          line = @payout.line_items.find_by(payee: person)
+          # The person's own line, never what one date pays them (CourseInstructors).
+          line = @payout.line_items.where(payee: person).detect { |item| (item.calculation_details || {})["type"] != "session_instructor" }
 
           if cents <= 0
             line&.destroy! unless line&.paid?

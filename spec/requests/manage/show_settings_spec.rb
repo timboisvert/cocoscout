@@ -34,7 +34,7 @@ RSpec.describe "A show's Settings", type: :request do
       # The type is one row of pills, the chosen one's line under it (shared/radio_pills).
       expect(response.body).to include('data-controller="radio-pills"', 'data-description="A performance for an audience"')
       expect(Nokogiri::HTML(response.body).at("[data-radio-pills-target='hint']").text).to eq("A performance for an audience")
-      expect(ApplicationController.helpers.show_edit_tabs(show, owner)).to eq(%i[basic schedule location visual_assets linked casting tickets services public_listing danger_zone])
+      expect(ApplicationController.helpers.show_edit_tabs(show, owner)).to eq(%i[basic schedule location visual_assets linked accessibility casting tickets services public_listing danger_zone])
     end
 
     it "sets the date's own tagline and description under its name, and puts it back on the production's" do
@@ -97,7 +97,7 @@ RSpec.describe "A show's Settings", type: :request do
     end
 
     it "has no Casting or Public Listing section, as its production has none" do
-      expect(ApplicationController.helpers.show_edit_tabs(show, owner)).to eq(%i[basic schedule location visual_assets linked tickets services danger_zone])
+      expect(ApplicationController.helpers.show_edit_tabs(show, owner)).to eq(%i[basic schedule location visual_assets linked accessibility tickets services danger_zone])
 
       get manage_edit_show_path(production, show)
       expect(response).to have_http_status(:ok)

@@ -319,6 +319,12 @@ nothing) and it adds the next 14.
 - Screenshots: 6.9" and 6.1" iPhone sets from the Simulator (menu, My
   Calendar, a message thread, the door list, the scanner). iPad isn't
   required while the app is iPhone-only.
+- From 1.5 the project builds for iPad too (`TARGETED_DEVICE_FAMILY = "1,2"`,
+  2026-12-09; not yet built or run on an iPad). The first submission with it
+  needs a 13" iPad screenshot set, Apple reviews the whole app on an iPad,
+  and an app that has added iPad is not expected to be able to drop it in a
+  later update: confirm Apple's current rule before that build is submitted.
+  An iPad never registers Tap to Pay on iPhone (`SceneDelegate`).
 - Submit build 5 (`CURRENT_PROJECT_VERSION = 5`; it adds the location and
   Bluetooth purpose strings App Store Connect asked for on build 4). Bump to
   6 for the next upload.

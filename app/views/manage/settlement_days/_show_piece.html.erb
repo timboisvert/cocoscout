@@ -113,6 +113,16 @@
     <div>
       <div class="text-[11px] font-medium uppercase tracking-wide text-gray-500">Everything else for this show</div>
       <%= line.call("Products at the door", (piece.listing ? "from Ticketing" : nil), (piece.listing ? link_to(money.call(piece.products_cents), manage_ticket_listing_path(piece.listing), class: pink) : money.call(piece.products_cents))) %>
+      <%# Donations given for this show, what the organization keeps of them (Tim, 2026-12-08). Said only once one is given. %>
+      <% if piece.donations_cents.positive? %>
+        <% gift_cash, gift_cash_count = SettleUp.door_cash_donations_for(piece.listing) %>
+        <% gift_count, gift_given, gift_kept = piece.listing ? Ticketing::ListingStats.donations_for(piece.listing) : [ 0, 0, 0 ] %>
+        <% gift_words = [ (gift_count.positive? ? "#{pluralize(gift_count, 'donation')} from Ticketing" : "from Ticketing"),
+                          (gift_given > gift_kept ? "after #{money.call(gift_given - gift_kept)} in fees" : nil),
+                          (gift_cash_count.positive? ? "#{money.call(gift_cash)} of it in cash at the door" : nil) ].compact.join(", ") %>
+        <%= line.call("Donations", gift_words,
+              link_to(money.call(piece.donations_cents), manage_ticket_donations_path(production: show.production_id, period: "all_time"), class: pink, data: { turbo_frame: "_top" })) %>
+      <% end %>
       <%# What the contract has them pay us for this show, a rental's fee (Tim, 2026-11-20): paid or still due, with when it was received. %>
       <% piece.contract_income.each do |payment| %>
         <% payer = payment.contract.contractor&.name || payment.contract.contractor_name %>
@@ -120,7 +130,7 @@
         <%= line.call("From #{payer} by contract", [ payment.description.presence, status ].compact.join(" · "),
               link_to(money.call(payment.amount_cents), manage_contract_path(payment.contract), class: pink, data: { turbo_frame: "_top" })) %>
       <% end %>
-      <%= line.call("Other revenue", (fin&.normalized_other_revenue_details&.reject { |i| i.is_a?(Hash) && i["description"] == TicketSalesSync::PRODUCTS_LABEL }&.filter_map { |i| i.is_a?(Hash) ? i["description"] : nil }&.join(", ")),
+      <%= line.call("Other revenue", (fin&.normalized_other_revenue_details&.reject { |i| TicketSalesSync.kept?(i) }&.filter_map { |i| i.is_a?(Hash) ? i["description"] : nil }&.join(", ")),
             (editable ? opens.call("other-revenue-#{show.id}", money.call(piece.other_revenue_cents)) : money.call(piece.other_revenue_cents))) %>
       <%= line.call("Expenses", (fin && fin.expense_items.any? ? pluralize(fin.expense_items.size, "item") : nil),
             (editable ? opens.call("expenses-#{show.id}", money.call(piece.expenses_cents)) : money.call(piece.expenses_cents))) %>

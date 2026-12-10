@@ -8,7 +8,7 @@ module Manage
   # Money section. Uses the shared settings layout, so a second topic (refund
   # policy, instructor defaults) is just a new entry in SECTIONS.
   class CourseSettingsController < Manage::ManageController
-    SECTIONS = %w[payments taxes reminders].freeze
+    SECTIONS = %w[payments fees taxes seats approval waitlists reminders].freeze
     DEFAULT_SECTION = "payments"
 
     before_action :set_section, only: %i[show]
@@ -35,6 +35,69 @@ module Manage
       redirect_to manage_course_settings_section_path(section: "taxes"), notice: rule ? "Tax on courses saved." : "Courses now carry no tax."
     rescue ArgumentError, ActiveRecord::RecordInvalid => e
       redirect_to manage_course_settings_section_path(section: "taxes"), alert: e.message
+    end
+
+    # Who pays our 50 cents and card processing on a registration: the
+    # student on top of the price, or the organization out of it.
+    # Whether a full run takes a waitlist, how a seat that comes back is
+    # offered, and how long an offer holds it (CourseWaitlist). A course can
+    # have its own.
+    def update_waitlists
+      section = manage_course_settings_section_path(section: "waitlists")
+      on = params[:course_waitlist] == "1"
+      offers = params[:course_waitlist_offers].to_s
+      hours = params[:course_waitlist_hold_hours].to_i
+      if on
+        return redirect_to(section, alert: "Choose how a seat that comes back is offered.") unless CourseWaitlist::OFFERS.key?(offers)
+        return redirect_to(section, alert: "Enter how many hours an offer holds a seat, from 1 to 336.") unless CourseWaitlist::HOLD_HOURS.cover?(hours)
+
+        Current.organization.update!(course_waitlist: true, course_waitlist_offers: offers, course_waitlist_hold_hours: hours)
+        redirect_to section, notice: "A full run takes a waitlist."
+      else
+        Current.organization.update!(course_waitlist: false)
+        redirect_to section, notice: "A full run takes no waitlist."
+      end
+    end
+
+    def update_fees
+      mode = params[:course_fee_mode].to_s
+      return redirect_to(manage_course_settings_section_path(section: "fees"), alert: "Choose who pays the fees.") unless CoursePricing::FEE_MODES.include?(mode)
+
+      attrs = { course_fee_mode: mode }
+      # How a course's price is shown to students: all in, or before taxes and fees.
+      attrs[:course_price_display] = params[:course_price_display] if TicketingProfile::PRICE_DISPLAYS.include?(params[:course_price_display].to_s)
+      Current.organization.update!(attrs)
+      redirect_to manage_course_settings_section_path(section: "fees"),
+                  notice: mode == "buyer" ? "Students pay the fees on top of your prices." : "The fees come out of your prices."
+    end
+
+    # How many students a run takes, for every course without its own, and
+    # whether students see how many seats are left.
+    def update_seats
+      organization = Current.organization
+      section = manage_course_settings_section_path(section: "seats")
+      limited = params[:limit_spots] == "1"
+      seats = params[:capacity].to_i
+      return redirect_to(section, alert: "Enter how many seats each run has.") if limited && seats < 1
+
+      attrs = { course_capacity: limited ? seats : nil }
+      # Sent only while the seats are limited: with no limit there is no number to show.
+      attrs[:course_show_seats_left] = params[:show_seats_left] == "1" if params.key?(:show_seats_left)
+      ActiveRecord::Base.transaction do
+        organization.update!(attrs)
+        CourseSetup.take_courses_settings_seats!(organization)
+      end
+      redirect_to section, notice: limited ? "Saved. Each run has #{seats} seats, unless its course or the run has its own." :
+                                             "Saved. Runs have no limit, unless a course or a run has its own."
+    end
+
+    # Whether each registration waits for the team, for every course without its own.
+    def update_approval
+      on = params[:approval_required] == "1"
+      Current.organization.update!(course_approval_required: on)
+      redirect_to manage_course_settings_section_path(section: "approval"),
+                  notice: on ? "Saved. Each registration waits for your approval, unless a course has its own setting." :
+                               "Saved. Students register and pay straight away, unless a course has its own setting."
     end
 
     # How many days before each class session students get their reminder.

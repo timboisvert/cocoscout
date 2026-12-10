@@ -1,7 +1,7 @@
 <% content_for :title, "Add a student · #{@course_offering.title}" %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
-  spots = @course_offering.spots_remaining
+  seats = @course_offering.spots_remaining
   quote = CourseTax.quote(@course_offering)
   price = number_to_currency(quote.total_cents / 100.0)
 %>
@@ -9,7 +9,7 @@
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [ [ "Courses", manage_course_offerings_path ], [ @course_offering.title, manage_course_offering_path(@course_offering) ] ],
+    breadcrumbs: course_breadcrumbs(@course_offering.production, run: @course_offering),
     text: "Add a student",
     links: []
   } %>
@@ -18,7 +18,7 @@
     <div class="px-6 py-4 border-b border-gray-200">
       <h2 class="text-lg font-semibold text-gray-900">Who's joining?</h2>
       <p class="text-sm text-gray-600 mt-1">
-        Someone who paid you cash, a guest of the instructor, a late joiner. They take a spot<%= spots ? " (#{spots} left)" : "" %>, join the course like anyone else, and get the confirmation email with every session. One person at a time; you land back here to add the next.
+        Someone who paid you cash, a guest of the instructor, a late joiner. They take a seat<%= seats ? " (#{seats} left)" : "" %>, join the course like anyone else, and get the confirmation email with every session. One person at a time; you land back here to add the next.
       </p>
     </div>
     <div class="px-6 py-5 space-y-5">

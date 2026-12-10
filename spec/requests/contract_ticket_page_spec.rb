@@ -464,16 +464,17 @@ RSpec.describe "A contractor's ticket page", type: :request, landing: false do
       expect(doc.css("[data-contract-card]").size).to eq(2)
       card = doc.at_css("[data-course-card]")
       expect(card.text.squish).to include("Card Magic for Beginners", "At Main room · Registration with Stars and Garters",
-                                          class_time.strftime("%A, %B %-d"), "at 1:00 PM", "$45 per person", "Register")
+                                          class_time.strftime("%A, %B %-d"), "at 1:00 PM", "$47.17 per person", "Register")
       expect(card.text).not_to include("Starts")
       expect(card.at_css("[data-date-row] a")["href"]).to eq("/c/#{offering.short_code}")
       expect(response.body).to include("Tickets are sold, and registrations taken, by the organization named with each one.")
 
       # The early price is the price while it lasts, with the day it ends.
-      offering.update!(early_bird_price_cents: 3_900, early_bird_deadline: class_time - 2.weeks)
+      offering.update!(own_prices: true)
+      offering.price_periods.create!(name: "Early bird", price_cents: 3_900, ends_on: (class_time - 2.weeks).to_date)
       get page
       expect(doc.at_css("[data-course-card] [data-date-row]").text.squish)
-        .to include("$39 per person until #{(class_time - 2.weeks).strftime('%A, %B %-d')}, then $45")
+        .to include("$40.99 per person through #{(class_time - 2.weeks).strftime('%A, %B %-d')}, then $47.17")
 
       # A second session makes the date the day it starts.
       course.shows.create!(date_and_time: class_time + 1.week, duration_minutes: 120, location: location, event_type: "class", course_offering: offering)

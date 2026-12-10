@@ -29,7 +29,7 @@ class TicketGiftCertificates
   # (TicketPurchase) or, for an order from before checkouts, the order.
   def self.apply!(payable, code)
     raise Error, "This order can't be changed anymore." unless payable.pending? && !payable.hold_expired?
-    raise Error, "There's nothing left to pay." unless payable.total_cents.positive?
+    raise Error, "There's nothing left to pay." unless coverable_cents(payable).positive?
     raise Error, "A gift certificate can't pay for a pass yet." if payable.is_a?(TicketPurchase) && payable.ticket_pass_holdings.exists?
 
     certificate = find_for!(payable, code)
@@ -38,7 +38,7 @@ class TicketGiftCertificates
       certificate.lock!
       raise Error, WRONG_CODE unless certificate.usable?
 
-      amount = [ certificate.remaining_cents, payable.total_cents ].min
+      amount = [ certificate.remaining_cents, coverable_cents(payable) ].min
       certificate.update!(remaining_cents: certificate.remaining_cents - amount)
       certificate.redemptions.create!(amount_cents: amount, status: "held", **owner(payable))
       payable.update!(ticket_gift_certificate: certificate, gift_certificate_cents: amount)
@@ -68,7 +68,7 @@ class TicketGiftCertificates
       certificate = payable.ticket_gift_certificate.lock!
       redemption = held_redemption(payable)
       held = redemption&.amount_cents.to_i
-      want = [ certificate.remaining_cents + held, payable.total_cents ].min
+      want = [ certificate.remaining_cents + held, coverable_cents(payable) ].min
       if redemption && want != held
         certificate.update!(remaining_cents: certificate.remaining_cents + held - want)
         redemption.update!(amount_cents: want)
@@ -172,10 +172,23 @@ class TicketGiftCertificates
                       org_net_cents: order.total_cents - processing[index] - order.platform_fee_cents)
       end
       if payable.is_a?(TicketPurchase)
-        payable.update!(processing_cents: orders.sum(&:processing_cents) + payable.ticket_pass_holdings.sum(:processing_cents),
-                        org_net_cents: orders.sum(&:org_net_cents) + payable.ticket_pass_holdings.sum(:org_net_cents))
+        # A donation in the checkout is the card's alone: priced against what
+        # the card still pays for the tickets.
+        donations = payable.ticket_donations.where(status: "pending").to_a
+        donations.each { |donation| donation.price!(alongside_cents: card) }
+        payable.update!(processing_cents: orders.sum(&:processing_cents) + payable.ticket_pass_holdings.sum(:processing_cents) + donations.sum(&:processing_cents),
+                        org_net_cents: orders.sum(&:org_net_cents) + payable.ticket_pass_holdings.sum(:org_net_cents) + donations.sum(&:org_net_cents),
+                        total_cents: total + payable.ticket_pass_holdings.sum(:total_cents) + donations.sum(&:total_cents))
       end
     end
+  end
+
+  # What a certificate can pay for: everything but a donation, which is
+  # the card's alone (a gift certificate pays for tickets, not for a gift).
+  def self.coverable_cents(payable)
+    return payable.total_cents unless payable.is_a?(TicketPurchase)
+
+    payable.total_cents - payable.ticket_donations.where(status: "pending").sum(:total_cents)
   end
 
   # The code's certificate, when it's good for every show in the checkout.

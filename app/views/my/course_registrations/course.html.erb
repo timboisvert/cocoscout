@@ -10,7 +10,7 @@
   organization = production.organization
   sessions = @all_sessions.to_a
   first = sessions.find { |s| s.date_and_time >= Time.current } || sessions.first
-  venue = first && [ first.location&.name, first.location_space&.name ].compact.uniq.join(" · ")
+  venue = first && [ first.location&.name, first.room_name ].compact.uniq.join(" · ")
   location = sessions.map(&:location).compact.first
   address = location && [ location.address1, location.city, location.state ].compact_blank.join(", ")
   map_url = address.present? ? "https://www.google.com/maps/search/?api=1&query=#{ERB::Util.url_encode([ location.name, address ].compact.join(', '))}" : nil
@@ -21,19 +21,17 @@
   image_url = image && url_for(image)
   breakdown = course_price_breakdown(offering)
   price_note = course_price_note(offering)
-  regular_total = offering.early_bird_active? ? course_price_breakdown(offering, offering.price_cents).total_cents : nil
-  spots = offering.spots_remaining
+  # A period's price (an early bird price) says when it ends, with the price that follows struck through when it is more.
+  current_price = offering.current_price
+  later_price = current_price.period? ? CoursePrices.current(offering, on: current_price.last_day + 1) : nil
+  regular_total = later_price && later_price.price_cents > current_price.price_cents ? course_shown_price_cents(offering, later_price.price_cents) : nil
+  shown_price = course_shown_price_cents(offering)
+  seats = offering.spots_remaining
   signed_in = authenticated? && @person
   summary_class = "list-none [&::-webkit-details-marker]:hidden cursor-pointer"
   panel_class = "mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 space-y-1"
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   og_description = strip_tags(offering.description.to_s).squish.truncate(200)
-  cois = offering.course_offering_instructors.includes(:person)
-  instructors = cois.map(&:person)
-  coi_by_person = cois.index_by(&:person_id)
-  show_individual = offering.show_individual_photos? || offering.show_individual_bios?
-  show_group_photo = offering.show_group_photo? && offering.group_photo.attached? && instructors.size > 1 && group_photo.nil?
-  show_preface = offering.show_group_bio? && offering.instructor_preface.present? && instructors.size > 1
 %>
 <% content_for :title, "#{offering.title} · #{organization.name}" %>
 <% content_for :head do %>
@@ -86,11 +84,11 @@
     <div class="flex items-start justify-between gap-4 px-5 py-4">
       <div class="min-w-0">
         <div class="font-semibold text-gray-900">Course fee</div>
-        <% if offering.early_bird_active? %>
-          <div class="text-sm text-gray-600">Early bird until <%= offering.early_bird_deadline.strftime("%B %-d") %></div>
+        <% if current_price.period? %>
+          <div class="text-sm text-gray-600"><%= current_price.name || "This price" %> through <%= current_price.last_day.strftime("%B %-d") %></div>
         <% end %>
-        <% if spots && spots.positive? && spots <= 10 %>
-          <div class="text-xs font-semibold text-amber-700 mt-0.5">Only <%= pluralize(spots, "spot") %> left</div>
+        <% if seats && seats.positive? && seats <= 10 && offering.seats_left_shown? %>
+          <div class="text-xs font-semibold text-amber-700 mt-0.5">Only <%= pluralize(seats, "seat") %> left</div>
         <% end %>
       </div>
       <div class="text-right flex-shrink-0">
@@ -98,7 +96,7 @@
           <details>
             <summary class="<%= summary_class %> text-lg font-semibold text-gray-900">
               <% if regular_total %><span class="text-sm font-normal text-gray-400 line-through mr-1"><%= number_to_currency(regular_total / 100.0) %></span><% end %>
-              <span class="underline decoration-dotted decoration-gray-400 underline-offset-4"><%= ticket_price(breakdown.total_cents) %></span>
+              <span class="underline decoration-dotted decoration-gray-400 underline-offset-4"><%= ticket_price(shown_price) %></span>
               <% if price_note %><div class="text-xs font-normal text-gray-600"><%= price_note %></div><% end %>
             </summary>
             <dl class="<%= panel_class %> text-left min-w-[13rem]">
@@ -113,15 +111,24 @@
         <% else %>
           <div class="text-lg font-semibold text-gray-900">
             <% if regular_total %><span class="text-sm font-normal text-gray-400 line-through mr-1"><%= number_to_currency(regular_total / 100.0) %></span><% end %>
-            <%= ticket_price(breakdown.total_cents) %>
+            <%= ticket_price(shown_price) %>
           </div>
         <% end %>
       </div>
     </div>
 
     <div class="border-t border-gray-100 px-5 py-5">
-      <% if !offering.accepting_registrations? %>
+      <% if !offering.accepting_from?(@place) %>
         <p class="text-center text-gray-700"><%= offering.registration_closed_reason %></p>
+        <div class="mt-3 text-center">
+          <%= render "shared/button", text: CourseWaitlist.open?(offering) ? "Join the waitlist" : "See every run of #{@production.name}", variant: "secondary", size: "medium",
+                path: course_page_path(key: @production.public_key, anchor: "run-#{offering.id}") %>
+        </div>
+      <% elsif signed_in && (waiting = offering.course_registrations.requested.find_by(person: @person)) %>
+        <div class="text-center space-y-2" data-request-waiting>
+          <p class="font-medium text-gray-900">Your request is in.</p>
+          <p class="text-sm text-gray-600"><%= organization.name %> approves each registration for this course. You'll get an email as soon as there is an answer<%= waiting.total_cents.positive? ? ", and your card is charged only if you're approved" : "" %>.</p>
+        </div>
       <% elsif signed_in && @existing_registration %>
         <div class="text-center space-y-2">
           <p class="font-medium text-gray-900">You're registered.</p>
@@ -145,9 +152,14 @@
           <%= link_to "Not you?", signout_path, class: "text-xs text-pink-700 hover:text-pink-800 flex-shrink-0" %>
         </div>
         <%= form_with url: my_course_checkout_path(code: offering.short_code), method: :post, data: { turbo: false } do %>
-          <%= render "shared/button", text: "Register · #{ticket_price(breakdown.total_cents)}", variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
+          <%= render "shared/button", text: (offering.approval_required? ? "Request a seat · #{ticket_price(breakdown.total_cents)}" : "Register · #{ticket_price(breakdown.total_cents)}"),
+                variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
         <% end %>
-        <p class="mt-2 text-xs text-center text-gray-500">Card payment through our payment provider.</p>
+        <% if offering.approval_required? %>
+          <p class="mt-2 text-xs text-center text-gray-500" data-approval-note><%= organization.name %> approves each registration. Your card is saved when you request a seat, and charged only if you're approved.</p>
+        <% else %>
+          <p class="mt-2 text-xs text-center text-gray-500">Card payment through our payment provider.</p>
+        <% end %>
       <% else %>
         <h2 class="font-semibold text-gray-900">Sign in or create an account to register</h2>
         <p class="mt-1 text-sm text-gray-600"><%= organization.name %> runs its classes on CocoScout. Your free account holds your schedule and anything the instructors send.</p>
@@ -174,6 +186,8 @@
             <span class="text-gray-900">
               <%= session.date_and_time.strftime("%a, %b %-d") %>
               <% if session.name_subtitle.present? %><span class="text-gray-500">· <%= session.name_subtitle %></span><% end %>
+              <%# A date with its own instructors says who (CourseInstructors). %>
+              <% if (with = CourseInstructors.session_words(session)) %><span class="text-gray-500" data-session-instructors>· <%= with %></span><% end %>
             </span>
             <span class="text-gray-600 tabular-nums flex-shrink-0"><%= course_session_time(session) %></span>
           </li>
@@ -182,56 +196,7 @@
     </div>
   <% end %>
 
-  <% if (instructors.any? || offering.instructor_name.present?) && (show_individual || show_group_photo || show_preface || instructors.empty?) %>
-    <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 space-y-4">
-      <h2 class="font-semibold text-gray-900"><%= instructors.size > 1 ? "Instructors" : "Instructor" %></h2>
-      <% if instructors.any? %>
-        <% if show_group_photo %>
-          <%= image_tag offering.group_photo.variant(resize_to_limit: [ 1200, 1200 ]), alt: "Instructors", class: "w-full h-auto rounded-xl" %>
-        <% end %>
-        <% if show_preface %>
-          <div class="prose prose-sm max-w-none text-gray-700"><%= offering.instructor_preface %></div>
-        <% end %>
-        <% if show_individual %>
-          <% instructors.each do |instructor| %>
-            <% coi = coi_by_person[instructor.id] %>
-            <% headshot = coi&.headshot&.attached? ? coi.headshot.variant(resize_to_limit: [ 200, 400 ]) : instructor.safe_headshot_variant(:tile) %>
-            <% show_photo = offering.show_individual_photos? && headshot && !coi&.hide_photo? %>
-            <% show_bio = offering.show_individual_bios? && coi&.bio.present? %>
-            <div class="flex items-start gap-4">
-              <% if show_photo %>
-                <%= image_tag headshot, alt: instructor.name, class: "w-20 rounded-lg flex-shrink-0" %>
-              <% end %>
-              <div class="min-w-0 flex-1">
-                <p class="font-medium text-gray-900"><%= instructor.name %></p>
-                <% if show_bio %>
-                  <div data-controller="text-expand" data-text-expand-max-height-value="120">
-                    <div class="relative">
-                      <div data-text-expand-target="content" class="prose prose-sm max-w-none text-gray-600 mt-1 overflow-hidden" style="max-height: 120px;"><%= coi.bio %></div>
-                      <div data-text-expand-target="fade" class="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
-                    </div>
-                    <button type="button" data-action="text-expand#toggle" data-text-expand-target="toggleBtn" class="text-xs text-pink-700 hover:text-pink-800 font-medium mt-1">Show more</button>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-        <% end %>
-      <% else %>
-        <div class="flex items-start gap-4">
-          <div class="w-20 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-xl flex-shrink-0">
-            <%= offering.instructor_name.to_s.split(" ").map { |n| n[0] }.join("").first(2).upcase %>
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="font-medium text-gray-900"><%= offering.instructor_name %></p>
-            <% if offering.instructor_bio.present? %>
-              <div class="prose prose-sm max-w-none text-gray-600 mt-1"><%= offering.instructor_bio %></div>
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-    </div>
-  <% end %>
+  <%= render "course_pages/instructors", offering: offering, hero_is_group_photo: group_photo.present? %>
 
   <% if offering.description.present? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4">

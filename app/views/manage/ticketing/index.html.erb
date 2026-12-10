@@ -8,6 +8,7 @@
   box_office_url = short_link_url(code: ShortLink.canonical_for!(profile).code)
   coming_up = d.coming_up
   just_played = d.just_played
+  programs = Ticketing::ProgramsPage.new(Current.organization)
 %>
 
 <div class="w-full mb-10">
@@ -20,13 +21,17 @@
         actions: [
           { icon: "calendar", text: "Productions", description: "Each one you sell, and how its dates are going", path: manage_ticket_listings_path, badge: d.drafts_soon.count },
           { icon: "clipboard-list", text: "Orders", description: "Find a buyer, resend tickets, refund", path: manage_ticket_orders_path },
-          { icon: "ticket", text: "Passes", description: "Several shows sold together for less", path: manage_ticket_passes_path },
-          { icon: "dollar-sign", text: "Deals", description: "Another show for less, offered at checkout", path: manage_ticket_offers_path },
+          # Everything sold around the tickets, on one page of its own (Tim, 2026-12-09).
+          { icon: "ticket", text: Ticketing::ProgramsPage::NAME, description: programs.card_line, path: manage_ticket_programs_path, badge: programs.waiting.size },
           { icon: "shopping-bag", text: "Products", description: "Bottles and extras sold with tickets", path: manage_ticket_products_path },
           { icon: "banknotes", text: "Gift certificates", description: "A dollar value spent at checkout instead of a card", path: manage_ticket_gift_certificates_path },
+          # Donations, once they are requested or one was given (a section shows by use).
+          (if profile.donations_enabled? || Current.organization.ticket_donations.was_given.exists?
+             { icon: "heart", text: "Donations", description: "What people gave, by production and by day", path: manage_ticket_donations_path }
+           end),
           { icon: "user-group", text: "Work the door", description: "Check people in and sell at the door", path: door_index_path, badge: d.tonight.size },
           { icon: "cog", text: "Settings", description: "Box office, fees, tax, and door access", path: manage_ticketing_settings_path }
-        ] %>
+        ].compact %>
 
   <%# Dates another organization sells for this one, under a contract
       (LinkedDates): shown first, read-only, and never added to the numbers
@@ -49,7 +54,7 @@
   <% end %>
 
   <%= render "shared/intro_guide", guide_key: "ticketing_intro", title: "How ticketing works",
-        body: %(<ol class="list-decimal pl-5 space-y-1"><li>Set a production up once: its ticket types, prices and seats. Every date goes on sale as soon as it's listed, and new dates join on their own.</li><li>Share the production's short link or QR code; buyers check out here and get QR tickets by email.</li><li>On the night, open the Door on a phone: find people by name, scan tickets, sell at the door.</li><li>Each sale lands in your CocoScout balance and fills in the show's financials; our fee is 50¢ a paid ticket.</li></ol>).html_safe %>
+        body: %(<ol class="list-decimal pl-5 space-y-1"><li>Set a production up once: its ticket types, prices and seats. Every date goes on sale as soon as it's listed, and new dates join on their own.</li><li>Share the production's short link or QR code; buyers check out here and get QR tickets by email.</li><li>On the night, work the door with a phone: find people by name, scan tickets, sell at the door.</li><li>Each sale lands in your CocoScout balance and fills in the show's financials; our fee is 50¢ a paid ticket.</li></ol>).html_safe %>
 
   <% d.alerts.each do |a| %>
     <%= render "shared/alert_panel", eyebrow: a.eyebrow, headline: a.headline, body: a.body, actions: a.actions, tone: a.tone %>
@@ -153,6 +158,8 @@
       <%= render "shared/action_list", items: [
         { text: "Reports", description: "Ticket sales by show, type, and channel, in Reports", path: manage_reports_path,
           icon: "M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
+        { text: "Ticket sales by date", description: "Tickets and money by day, week, or month, with a chart", path: manage_report_ticket_sales_by_date_path,
+          icon: "M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" },
         { text: "Sales tax", description: "What you collected, what's set aside, and how to pay it", path: manage_ticket_taxes_path,
           icon: "M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" },
         (module_access?(:books) ? { text: "Books", description: "All your money, and every dollar in and out", path: manage_money_books_path,

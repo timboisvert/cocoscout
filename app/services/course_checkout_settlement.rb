@@ -2,7 +2,7 @@
 
 # A paid (or free) course registration becomes confirmed: once, whichever
 # arrives first of the done page and the payment_intent.succeeded webhook.
-# A payment that lands after the hold lapsed still counts while the spot is
+# A payment that lands after the hold lapsed still counts while the seat is
 # there; if the course filled meanwhile, the money goes straight back.
 class CourseCheckoutSettlement
   class Error < StandardError; end
@@ -10,7 +10,8 @@ class CourseCheckoutSettlement
   def self.settle!(registration, payment_intent_id: nil, charge_id: nil)
     registration.with_lock do
       return registration if registration.confirmed?
-      raise Error, "This registration can't be paid (#{registration.status})." unless registration.pending? || registration.expired?
+      # requested: approved a moment ago, its saved card just charged (CourseApproval).
+      raise Error, "This registration can't be paid (#{registration.status})." unless registration.pending? || registration.expired? || registration.requested?
 
       offering = registration.course_offering
       if (registration.expired? || registration.hold_expired?) && offering.capacity.present? &&

@@ -51,11 +51,11 @@ RSpec.describe "Manage ticketing door access", type: :request do
     get manage_ticketing_settings_section_path(section: "door")
     picker = Nokogiri::HTML(response.body).at_css("[data-people-picker='door-picker']")
     params = JSON.parse(picker["data-people-picker-params-value"])
-    expect(params).to include("scope" => "users", "outside" => "1", "invite" => "1", "invite_name" => "1", "exclude_label" => "Has the door")
+    expect(params).to include("scope" => "users", "outside" => "1", "invite" => "1", "invite_name" => "1", "exclude_label" => "Already works the door")
     expect(params["exclude"]).not_to include(friend_person.id)
     get manage_people_picker_search_path, params: params.merge(q: "jordan")
     expect(response.body).to include("Jordan Friend")
-    expect(response.body).not_to include("Has the door")
+    expect(response.body).not_to include("Already works the door")
 
     post manage_ticketing_door_access_path, params: { person_id: friend_person.id, access_level: "check_in" }
     expect(flash[:notice]).to eq("Jordan Friend can now check people in at the door.")
@@ -65,7 +65,7 @@ RSpec.describe "Manage ticketing door access", type: :request do
     params = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-people-picker='door-picker']")["data-people-picker-params-value"])
     expect(params["exclude"]).to include(friend_person.id)
     get manage_people_picker_search_path, params: params.merge(q: "jordan")
-    expect(response.body).to include("Has the door")
+    expect(response.body).to include("Already works the door")
   end
 
   it "skips managers, who always have the door" do
@@ -103,7 +103,7 @@ RSpec.describe "Manage ticketing door access", type: :request do
     member = create(:organization_staff_member, organization: other, person: person)
 
     post manage_ticketing_door_access_path, params: { staff_member_ids: [ member.id ], access_level: "check_in" }
-    expect(flash[:alert]).to eq("Choose someone to give door access to.")
+    expect(flash[:alert]).to eq("Choose who can work the door.")
     expect(TicketingAccessGrant.count).to eq(0)
   end
   it "chooses when the Door shows in the app" do

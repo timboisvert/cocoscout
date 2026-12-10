@@ -3,14 +3,35 @@
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   box_office = TicketingDoorAccess.at_least?(@level, :box_office)
   has_products = @listing.ticket_order_items.sold.exists?
+  # From tablet width (Tailwind's md, 768 pixels: a tablet held upright or
+  # on its side, or a laptop at a box office window; Tim, 2026-12-09: "Two
+  # panes from 768") this page is two panes: the list on the
+  # left, and Scan or Sell with the counts and the last result on the right.
+  # Below that it is the one column it always was. Only layout classes do
+  # it: the door controller still shows one of List, Scan, and Sell, and
+  # from md the list stays on screen whichever that is, and Scan stays
+  # beside it unless Sell is showing. Buttons and fields are 56 pixels tall
+  # from lg (44 on a phone).
+  big = "md:min-h-14 md:!text-base"
+  round = "md:w-14 md:h-14 md:!text-2xl"
+  input_class = "#{input_class} md:min-h-14 md:text-base"
+  # Working with no connection (door_controller.js): the page keeps this
+  # date's guest list on the phone, works from it when the connection
+  # drops, and sends what it did once it is back. On in every browser, and
+  # in app builds that keep the page (NativeAppVersion.door_saved_list?);
+  # earlier installs get the page as it was.
+  saved = NativeAppVersion.door_saved_list?(request.user_agent)
 %>
 <% content_for :title, turbo_native_app? ? "Work the door" : "Work the door · #{@listing.display_title}" %>
+<%# The layout gives this page the whole width from lg; the other pages of
+    working the door keep their one column. %>
+<% content_for :door_two_panes, "1" %>
 
 <%# The show being worked, with its poster, so the page reads as that
     show's (Tim, 2026-10-18): the poster, the name, when, where, the ages. %>
 <%
   poster = show.poster.attached? ? show.safe_poster_variant(:small) : @listing.production.safe_poster_variant(:small)
-  room = [ show.location&.name, show.location_space&.name ].compact.uniq.last
+  room = [ show.location&.name, show.room_name ].compact.uniq.last
 %>
 <div class="rounded-2xl border border-gray-200 bg-white px-4 py-3 flex items-center gap-3">
   <% if poster %>
@@ -48,7 +69,8 @@
      <% unless @ahead %>
      data-action="door:scan->bridge--door-scanner#open door:result->bridge--door-scanner#result
                   door-scanner:code->door#nativeCode door-scanner:undo->door#nativeUndo
-                  door-scanner:fulfill->door#nativeFulfill door-scanner:closed->door#nativeClosed"
+                  door-scanner:fulfill->door#nativeFulfill door-scanner:closed->door#nativeClosed
+                  door-scanner:let-in->door#nativeLetIn"
      data-bridge--door-scanner-title-value="<%= @listing.display_title %>"
      data-bridge--door-scanner-subtitle-value="<%= show.date_and_time.to_date == Date.current ? today_or_tonight(show.date_and_time) : show.date_and_time.strftime("%a %b %-d") %> · <%= show.date_and_time.strftime("%-l:%M %p") %>"
      <% end %>
@@ -60,12 +82,37 @@
      data-door-deliveries-url-value="<%= door_deliveries_path(@listing) %>"
      data-door-undo-url-value="<%= door_undo_path(@listing) %>"
      data-door-listing-id-value="<%= @listing.id %>"
+     <% if saved %>
+     data-door-saved-value="true"
+     data-door-guest-list-url-value="<%= door_guest_list_path(@listing) %>"
+     data-door-actions-url-value="<%= door_actions_path(@listing) %>"
+     <% end %>
      data-door-passes-url-value="<%= door_search_path(@listing, passes_only: 1) if @pass_holders_searchable %>">
 
+  <% if saved %>
+    <%# Said plainly, at the top: the page is working with no connection,
+        from which copy of the guest list, and how many actions are waiting
+        to be sent. Also shown, with other words, while actions are being
+        sent or can't be. hidden sits on a plain wrapper. %>
+    <div class="hidden" data-door-target="connectionBar">
+      <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" aria-live="polite">
+        <div class="text-base font-bold" data-door-target="connectionTitle">Working with no connection</div>
+        <div class="mt-0.5" data-door-target="connectionWords">Check-in works from the guest list saved on this device.</div>
+        <div class="mt-1 font-semibold tabular-nums" data-door-target="waitingWords">Nothing is waiting to be sent.</div>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="md:mt-3 md:grid md:grid-cols-2 md:gap-5 md:items-start">
+  <%# The right pane from lg (it comes first, so a phone reads the page in
+      the order it always did): it stays on screen while the list scrolls,
+      under the header a browser keeps at the top, and scrolls by itself
+      when a sale is longer than the screen. %>
+  <div class="min-w-0 md:order-2 md:sticky <%= turbo_native_app? ? 'md:top-3 md:max-h-[calc(100dvh-1.5rem)]' : 'md:top-[4.75rem] md:max-h-[calc(100dvh-5.5rem)]' %> md:overflow-y-auto md:-mx-1 md:px-1 md:pb-1" data-door-pane="work">
   <%# The numbers that matter tonight; refreshed every few seconds. Sold is
       every ticket bought, here or on other sites, comps out; Available is the
       seats still to sell (Tim, 2026-10-21). %>
-  <div class="mt-3 grid grid-cols-4 gap-2 text-center">
+  <div class="mt-3 md:mt-0.5 grid grid-cols-4 gap-2 text-center">
     <% [ [ "checkedIn", @counts[:checked_in], "Checked in" ], [ "sold", @counts[:sold], "Sold" ],
          [ "comped", @counts[:comped], "Comped" ], [ "available", @counts[:available] || "∞", "Available" ] ].each do |target, number, words| %>
       <div class="rounded-xl border border-gray-200 bg-white py-3">
@@ -89,24 +136,34 @@
   <% can_tap = native_bridge_component?("tap-to-pay") && TapToPay.available_for?(@listing.organization) %>
   <% card_label = can_tap ? "Scan to pay" : "Card or phone pay" %>
   <% tabs = 1 + (@ahead ? 0 : 1) + (can_sell ? 1 : 0) %>
-  <div class="mt-4 grid <%= { 1 => 'grid-cols-1', 2 => 'grid-cols-2', 3 => 'grid-cols-3' }[tabs] %> gap-2" role="tablist" aria-label="How to check people in">
-    <%= render "shared/button", text: "List", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-center",
-          data: { door_target: "modeButton", mode: "list", action: "click->door#setMode" } %>
+  <%# From lg the list is always on screen, so List has nothing to switch
+      to: with all three, the buttons are Scan and Sell (and Scan is lit
+      while the page is on List, since Scan is what shows); with fewer,
+      there is nothing to choose and no buttons. hidden sits on plain
+      wrappers, never on the grid or a button. %>
+  <div class="<%= 'md:hidden' unless tabs == 3 %>">
+  <div class="group/modes mt-4 grid <%= { 1 => 'grid-cols-1', 2 => 'grid-cols-2', 3 => 'grid-cols-3 md:grid-cols-2' }[tabs] %> gap-2" role="tablist" aria-label="How to check people in">
+    <div class="md:hidden">
+      <%= render "shared/button", text: "List", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-center",
+            data: { door_target: "modeButton", mode: "list", action: "click->door#setMode" } %>
+    </div>
     <% unless @ahead %>
-      <%= render "shared/button", text: "Scan", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-center",
+      <%= render "shared/button", text: "Scan", variant: "secondary", size: "medium", type: :button,
+            classes: "w-full justify-center #{big} md:group-has-[[data-mode=list][aria-pressed=true]]/modes:ring-2 md:group-has-[[data-mode=list][aria-pressed=true]]/modes:ring-pink-500 md:group-has-[[data-mode=list][aria-pressed=true]]/modes:!bg-pink-50 md:group-has-[[data-mode=list][aria-pressed=true]]/modes:!text-pink-700",
             data: { door_target: "modeButton", mode: "scan", action: "click->door#setMode" } %>
     <% end %>
     <% if can_sell %>
-      <%= render "shared/button", text: "Sell", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-center",
+      <%= render "shared/button", text: "Sell", variant: "secondary", size: "medium", type: :button, classes: "w-full justify-center #{big}",
             data: { door_target: "modeButton", mode: "sell", action: "click->door#setMode" } %>
     <% end %>
+  </div>
   </div>
 
   <% if can_sell %>
     <%# Selling to someone in front of you: pick the tickets, then how they pay. %>
     <% max_per_order = @listing.effective_max_per_order %>
-    <%= form_with url: door_sell_path(@listing), method: :post, class: "hidden mt-4 scroll-mt-3 rounded-xl border border-gray-200 bg-white p-4",
-          data: { controller: "door-sell", door_target: "sellPanel",
+    <%= form_with url: door_sell_path(@listing), method: :post, class: "peer/sell hidden mt-4 #{'md:mt-0.5 md:!block' if @ahead} scroll-mt-3 md:scroll-mt-48 rounded-xl border border-gray-200 bg-white p-4",
+          data: { controller: "door-sell", door_target: "sellPanel", action: ("submit->door#sellSubmit" if saved),
                   door_sell_fee_mode_value: @listing.effective_fee_mode,
                   door_sell_platform_fee_value: TicketPricing::PLATFORM_FEE_CENTS,
                   door_sell_per_mille_value: TicketPricing::PROCESSING_PER_MILLE,
@@ -120,29 +177,33 @@
       <% if @ahead && @tiers.empty? %>
         <p class="py-2 text-center text-sm text-gray-600">Nothing's on sale for this date yet.</p>
       <% end %>
+      <% if @seat_payload %>
+        <%= render "door/seats", payload: @seat_payload, tiers: @tiers, listing: @listing, max: max_per_order %>
+      <% end %>
       <ul class="-mt-3 divide-y divide-gray-100">
         <% @tiers.each do |tier| %>
           <%# Counts are purchases: a 4-pack is four seats and four tickets. %>
           <% left = tier.units_for(@listing.inventory.remaining(tier: tier)) %>
           <% most = [ left || tier.units_for(max_per_order), tier.units_for(max_per_order) ].min %>
-          <% added_tax = tier.seat_prices.sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents).added_cents } %>
+          <% price_now = tier.current_price_cents(@listing) %>
+          <% added_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents).added_cents } %>
           <%# What cash adds: nothing when the box office holds cash's tax included in the price. %>
-          <% cash_tax = tier.seat_prices.sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents, mode: @listing.cash_tax_mode).added_cents } %>
-          <li class="flex items-center gap-3 py-3" data-door-sell-target="row"
-              data-price="<%= tier.price_cents %>" data-tax="<%= added_tax %>" data-cash-tax="<%= cash_tax %>" data-max="<%= [ most, 0 ].max %>" data-admits="<%= tier.admits %>">
+          <% cash_tax = tier.seat_prices(price_now).sum { |cents| TaxCalculator.for_ticket(@listing, tier.base_tier, cents, mode: @listing.cash_tax_mode).added_cents } %>
+          <li class="flex items-center gap-3 py-3" data-door-sell-target="row" data-tier-id="<%= tier.id %>" data-tier-name="<%= tier.name %>"
+              data-price="<%= price_now %>" data-tax="<%= added_tax %>" data-cash-tax="<%= cash_tax %>" data-max="<%= [ most, 0 ].max %>" data-admits="<%= tier.admits %>">
             <%# How many of this type are left, kept current by the stats poll. %>
             <div class="min-w-0 flex-1">
               <div class="font-medium text-gray-900"><%= tier.name %></div>
-              <div class="text-sm text-gray-500"><%= ticket_price(tier.price_cents) %><% unless left.nil? %> · <span class="<%= 'text-red-700 font-medium' if left.zero? %>" data-door-target="tierLeft" data-tier-id="<%= tier.id %>"><%= left.zero? ? "Sold out" : "#{left} left" %></span><% end %></div>
+              <div class="text-sm text-gray-500"><%= ticket_price(price_now) %><% unless left.nil? %> · <span class="<%= 'text-red-700 font-medium' if left.zero? %>" data-door-target="tierLeft" data-tier-id="<%= tier.id %>"><%= left.zero? ? "Sold out" : "#{left} left" %></span><% end %></div>
             </div>
             <%= hidden_field_tag "quantities[#{tier.id}]", 0, id: nil, data: { door_sell_target: "input" } %>
             <div class="flex items-center gap-2">
               <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer #{tier.name}",
-                    classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+                    classes: "w-11 h-11 !p-0 !rounded-full !text-xl #{round} disabled:opacity-40 disabled:cursor-default",
                     data: { door_sell_target: "minus", action: "door-sell#decrement" } %>
-              <span class="w-6 text-center text-lg font-semibold tabular-nums" data-door-sell-target="count" aria-live="polite">0</span>
+              <span class="w-6 md:w-8 text-center text-lg md:text-xl font-semibold tabular-nums" data-door-sell-target="count" aria-live="polite">0</span>
               <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more #{tier.name}",
-                    classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+                    classes: "w-11 h-11 !p-0 !rounded-full !text-xl #{round} disabled:opacity-40 disabled:cursor-default",
                     data: { door_sell_target: "plus", action: "door-sell#increment" } %>
             </div>
           </li>
@@ -163,16 +224,51 @@
               <%= hidden_field_tag "products[#{offer.id}]", 0, id: nil, data: { door_sell_target: "input" } %>
               <div class="flex items-center gap-2">
                 <%= render "shared/button", text: "−", variant: "secondary", size: "xs", type: :button, title: "One fewer #{offer.name}",
-                      classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+                      classes: "w-11 h-11 !p-0 !rounded-full !text-xl #{round} disabled:opacity-40 disabled:cursor-default",
                       data: { door_sell_target: "minus", action: "door-sell#decrement" } %>
-                <span class="w-6 text-center text-lg font-semibold tabular-nums" data-door-sell-target="count" aria-live="polite">0</span>
+                <span class="w-6 md:w-8 text-center text-lg md:text-xl font-semibold tabular-nums" data-door-sell-target="count" aria-live="polite">0</span>
                 <%= render "shared/button", text: "+", variant: "outline-pink", size: "xs", type: :button, title: "One more #{offer.name}",
-                      classes: "w-11 h-11 !p-0 !rounded-full !text-xl disabled:opacity-40 disabled:cursor-default",
+                      classes: "w-11 h-11 !p-0 !rounded-full !text-xl #{round} disabled:opacity-40 disabled:cursor-default",
                       data: { door_sell_target: "plus", action: "door-sell#increment" } %>
               </div>
             </li>
           <% end %>
         </ul>
+      <% end %>
+      <% if @donation_settings.at_door? %>
+        <%# The Donation line (Tim, 2026-12-08): with tickets or by itself.
+            A card answers "cover the fees?" next (the person giving, on the
+            door phone for a tap, on their own phone for a code); cash is
+            recorded with no fees. %>
+        <div class="mt-3 border-t border-gray-100 pt-3" data-door-donation>
+          <div class="flex items-baseline justify-between gap-3">
+            <div class="font-medium text-gray-900">Donation</div>
+            <div class="text-sm text-gray-500 tabular-nums" data-door-sell-target="donationWords">None</div>
+          </div>
+          <%= hidden_field_tag :donation, 0, id: nil, data: { door_sell_target: "donation" } %>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <% @donation_settings.amounts.each do |cents| %>
+              <%= render "shared/button", text: number_to_currency(cents / 100.0).delete_suffix(".00"), variant: "secondary", size: "medium", type: :button,
+                    classes: "!px-4 min-w-[4.5rem] #{big} justify-center tabular-nums aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                    data: { door_sell_target: "donationButton", amount: cents / 100, action: "door-sell#donate" } %>
+            <% end %>
+            <%= render "shared/button", text: "Another amount", variant: "secondary", size: "medium", type: :button,
+                  classes: "!px-4 #{big} justify-center aria-pressed:!border-pink-500 aria-pressed:!bg-pink-50 aria-pressed:!text-pink-700",
+                  data: { door_sell_target: "donationOtherButton", action: "door-sell#otherDonation" } %>
+          </div>
+          <%# hidden sits on a plain wrapper, never on the row itself. %>
+          <div class="hidden" data-door-sell-target="donationOther">
+            <div class="mt-2 flex items-center gap-2">
+              <label for="door_donation_amount" class="sr-only">Another amount, in whole dollars</label>
+              <div class="relative w-36">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+                <input type="number" id="door_donation_amount" min="1" max="<%= TicketDonation::MAX_CENTS / 100 %>" step="1" inputmode="numeric" autocomplete="off"
+                       class="<%= input_class %> !pl-7" data-door-sell-target="donationAmount" data-action="input->door-sell#typedDonation">
+              </div>
+              <span class="text-sm text-gray-500">in whole dollars</span>
+            </div>
+          </div>
+        </div>
       <% end %>
       <% if @ahead %>
         <%# Presale asks what online checkout asks: a name and an email for
@@ -197,59 +293,70 @@
         <% if can_tap %>
           <%# Apple 5.2 to 5.4: first, never greyed out, and named Tap to Pay on iPhone beside the other ways to pay (plain Tap to Pay on Android). %>
           <%= render "shared/button", text: tap_to_pay_name, variant: "primary", size: "large", type: :submit, name: "kind", value: "tap",
-                classes: "w-full justify-center", never_greyed: true, data: { door_sell_target: "tapButton" } %>
+                classes: "w-full justify-center #{big}", never_greyed: true, data: { door_sell_target: "tapButton" } %>
         <% end %>
         <%= render "shared/button", text: card_label, variant: can_tap ? "secondary" : "primary", size: "large", type: :submit, name: "kind", value: "card",
-              classes: "w-full justify-center disabled:opacity-50", data: { door_sell_target: "cardButton" } %>
+              classes: "w-full justify-center #{big} disabled:opacity-50", data: { door_sell_target: "cardButton" } %>
         <div class="grid grid-cols-2 gap-2">
           <%= render "shared/button", text: "Cash", variant: "secondary", size: "large", type: :submit, name: "kind", value: "cash",
-                classes: "w-full justify-center disabled:opacity-50", data: { door_sell_target: "cashButton" } %>
+                classes: "w-full justify-center #{big} disabled:opacity-50", data: { door_sell_target: "cashButton" } %>
           <%= render "shared/button", text: "Comp", variant: "secondary", size: "large", type: :submit, name: "kind", value: "comp",
-                classes: "w-full justify-center disabled:opacity-50", data: { door_sell_target: "compButton" } %>
+                classes: "w-full justify-center #{big} disabled:opacity-50", data: { door_sell_target: "compButton" } %>
         </div>
       </div>
-      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list to check in when the door opens, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.</p>
+      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list to check in when the door opens, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.<% if @donation_settings.at_door? %> A donation can go with tickets or by itself: a card is asked whether to cover the fees before it pays, cash is recorded with no fees, and a comp carries no donation.<% end %></p>
+      <% if saved %>
+        <%# Shown with no connection: what still works here and what waits. %>
+        <div class="hidden" data-door-target="needsConnection">
+          <p class="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span class="font-semibold">Selling needs a connection.</span>
+            <%= [ (tap_to_pay_name if can_tap), card_label, "Cash", "passes" ].compact.to_sentence %> wait until it is back.
+            <span data-door-target="compsSaved">Comps can still be issued: they are checked in here and sent when the connection is back.</span>
+            <span class="hidden" data-door-target="compsNeedConnection">Comps need a connection too on this date.</span>
+          </p>
+        </div>
+      <% end %>
     <% end %>
   <% end %>
 
-  <%# The list: everyone with a ticket, filtered as you type, a box per party. %>
-  <section class="mt-4 rounded-xl border border-gray-200 bg-white p-4" data-door-target="listPanel">
-    <label for="door-filter" class="sr-only">Filter the list</label>
-    <input id="door-filter" type="search" autocomplete="off" placeholder="Filter by name, email, or order code" data-door-target="filterInput"
-           data-action="input->door#filter" class="<%= input_class %>">
-    <div class="mt-3 flex flex-wrap gap-2">
-      <% { "all" => "All", "out" => "Not here yet", "in" => "Checked in" }.each do |key, words| %>
-        <%= render "shared/button", text: words, variant: "secondary", size: "xs", type: :button,
-              data: { door_target: "filterChip", filter: key, action: "click->door#chip" } %>
-      <% end %>
-      <span class="<%= 'hidden' unless has_products && !@ahead %>" data-door-target="deliverChip">
-        <%= render "shared/button", text: "To deliver", variant: "secondary", size: "xs", type: :button,
-              data: { door_target: "filterChip", filter: "deliver", action: "click->door#chip" } %>
+  <%# The camera, and a handheld scanner: it types a ticket's code like a
+      keyboard, and the page listens for it on List and Scan (door#scannerKey). %>
+  <%# From lg it shows beside the list whenever the page is not on Sell. %>
+  <section class="hidden mt-4 <%= 'md:!block md:peer-[:not(.hidden)]/sell:!hidden' unless @ahead %> rounded-xl border border-gray-200 bg-white p-4" data-door-target="scanPanel">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <span class="text-lg font-bold tabular-nums text-gray-900" data-door-target="here"><%= @counts[:checked_in] %> of <%= @counts[:sold] + @counts[:comped] %> here</span>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-green-50 border border-green-200 px-2.5 py-1 text-xs font-medium text-green-800">
+        <span class="inline-block w-2 h-2 rounded-full bg-green-500"></span>Ready for a handheld scanner
       </span>
     </div>
-    <% deliveries = @ahead ? "" : render("door/deliveries", listing: @listing) %>
-    <div class="mt-3 text-sm <%= 'hidden' if deliveries.blank? %>" data-door-target="deliveries"><%= deliveries %></div>
-    <div class="mt-2" data-door-target="results"><%= render "door/list", orders: @orders, listing: @listing, ahead: @ahead %></div>
-    <%# Pass holders matching the filter, who can use a credit on this show. %>
-    <div data-door-target="passHolders"></div>
-  </section>
-
-  <%# The camera. %>
-  <section class="hidden mt-4 rounded-xl border border-gray-200 bg-white p-4" data-door-target="scanPanel">
     <div class="relative overflow-hidden rounded-lg bg-black aspect-square sm:aspect-video hidden" data-door-target="viewport">
       <video data-door-target="video" class="h-full w-full object-cover" muted playsinline></video>
     </div>
     <div class="mt-3 flex gap-2">
       <span class="flex-1" data-door-target="startButton">
-        <%= render "shared/button", text: "Scan tickets", variant: "primary", size: "medium", type: :button, classes: "w-full justify-center",
+        <%= render "shared/button", text: "Scan tickets", variant: "primary", size: "medium", type: :button, classes: "w-full justify-center #{big}",
               data: { action: "click->door#startScanning" } %>
       </span>
       <%# hidden sits on a plain wrapper: on the button itself inline-flex would win. %>
       <span class="hidden" data-door-target="stopButton">
-        <%= render "shared/button", text: "Stop", variant: "secondary", size: "medium", type: :button, data: { action: "click->door#stopScanning" } %>
+        <%= render "shared/button", text: "Stop", variant: "secondary", size: "medium", type: :button, classes: big, data: { action: "click->door#stopScanning" } %>
       </span>
     </div>
-    <p class="mt-3 text-xs text-gray-500">
+    <%# A code typed by hand, when a ticket will not scan. %>
+    <form class="mt-3 flex gap-2" data-action="submit->door#typedCode">
+      <label for="door-code" class="sr-only">A ticket's code</label>
+      <input id="door-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan or type a ticket&#39;s code"
+             data-door-target="codeInput" class="<%= input_class %>">
+      <%= render "shared/button", text: "Check in", variant: "secondary", size: "medium", type: :submit, classes: "flex-shrink-0 #{big}" %>
+    </form>
+    <div class="hidden" data-door-target="lastScansBox">
+      <div class="mt-4 border-t border-gray-100 pt-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Last scans</h2>
+        <ul class="mt-1 divide-y divide-gray-100" data-door-target="lastScans"></ul>
+      </div>
+    </div>
+    <p class="mt-3 text-xs text-gray-500">A handheld scanner needs no set-up here: point it at a ticket's code <span class="md:hidden">while this page shows List or Scan</span><span class="hidden md:inline"><%= can_sell ? "while this page shows Scan" : "at any time" %></span>.</p>
+    <p class="mt-1 text-xs text-gray-500">
       <% if turbo_native_app? %>
         Opens the camera full screen. Point it at the code on their phone or printout; each result shows over the camera with a sound and a buzz.
       <% else %>
@@ -266,13 +373,56 @@
     <div class="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
       <label for="door-sound" class="text-sm text-gray-700">
         <span class="font-medium text-gray-900">Sound</span>
-        <span class="block text-xs text-gray-500">A beep on each scan, even with this phone on silent.</span>
+        <span class="block text-xs text-gray-500">A beep on each scan, even with this device on silent.</span>
       </label>
       <%= render "shared/toggle_switch", id: "door-sound", checked: true, aria_label: "Beep on each scan",
             data: { door_target: "soundSwitch", action: "change->door#setSound" } %>
     </div>
     <% end %>
   </section>
+  </div>
+
+  <%# The list: everyone with a ticket, filtered as you type, a box per party.
+      From lg it is the left pane, on screen whichever of List, Scan, and
+      Sell the page is on. %>
+  <div class="min-w-0 md:order-1" data-door-pane="list">
+  <section class="mt-4 md:mt-0.5 md:!block rounded-xl border border-gray-200 bg-white p-4" data-door-target="listPanel">
+    <label for="door-filter" class="sr-only">Filter the list</label>
+    <input id="door-filter" type="search" autocomplete="off" placeholder="Filter by name, email, or order code" data-door-target="filterInput"
+           data-action="input->door#filter" class="<%= input_class %>">
+    <div class="mt-3 flex flex-wrap gap-2">
+      <% { "all" => "All", "out" => "Not here yet", "in" => "Checked in" }.each do |key, words| %>
+        <%= render "shared/button", text: words, variant: "secondary", size: "xs", type: :button, classes: "md:min-h-14 md:!px-5 md:!text-sm",
+              data: { door_target: "filterChip", filter: key, action: "click->door#chip" } %>
+      <% end %>
+      <span class="<%= 'hidden' unless has_products && !@ahead %>" data-door-target="deliverChip">
+        <%= render "shared/button", text: "To deliver", variant: "secondary", size: "xs", type: :button, classes: "md:min-h-14 md:!px-5 md:!text-sm",
+              data: { door_target: "filterChip", filter: "deliver", action: "click->door#chip" } %>
+      </span>
+    </div>
+    <%# Tonight's access needs, first (accessibility plan §4). %>
+    <% access = TicketOrderAccessRequest.joins(:ticket_order).where(ticket_orders: { ticket_listing_id: @listing.id, status: "paid" }).includes(:ticket_order).reject(&:empty?) %>
+    <% if access.any? %>
+      <div class="mt-3 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 text-sm">
+        <div class="font-semibold text-gray-900">Access needs tonight</div>
+        <ul class="mt-1 space-y-0.5 text-gray-800">
+          <% access.each do |r| %><li><span class="font-medium"><%= r.ticket_order.buyer_name.presence || r.ticket_order.code %></span> · <%= r.words %></li><% end %>
+        </ul>
+      </div>
+    <% end %>
+    <% deliveries = @ahead ? "" : render("door/deliveries", listing: @listing) %>
+    <div class="mt-3 text-sm <%= 'hidden' if deliveries.blank? %>" data-door-target="deliveries"><%= deliveries %></div>
+    <div class="mt-2" data-door-target="results"><%= render "door/list", orders: @orders, listing: @listing, ahead: @ahead %></div>
+    <%# Pass holders matching the filter, who can use a credit on this show. %>
+    <div data-door-target="passHolders"></div>
+    <% if saved %>
+      <%# Whether this phone holds a copy of the guest list, and from when. %>
+      <p class="hidden mt-3 border-t border-gray-100 pt-3 text-xs text-gray-500" data-door-target="savedWords"></p>
+      <%= render "door/saved_templates", listing: @listing %>
+    <% end %>
+  </section>
+  </div>
+  </div>
 
   <%# A party's sheet: filled when a party's name is tapped (door#openParty). %>
   <%= render layout: "shared/sheet", locals: { id: "door-party", title: "Check-in" } do %>

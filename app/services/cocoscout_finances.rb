@@ -146,7 +146,8 @@ class CocoScoutFinances
           [ "Fees given back on refunds", income["ticket_refund"] ]
         ] ],
         [ :courses, "Courses", [
-          [ "Our share of course payments", income["course_fee"] ],
+          [ "Course fees (50¢ per registration; 10% before December 2026)", income["course_fee"] ],
+          [ "Card processing charged on courses", income["course_processing"] ],
           [ "Stripe's card processing on courses", processing[:courses] ],
           [ "Given back on refunds", income["course_refund"] ]
         ] ],

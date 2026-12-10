@@ -1,0 +1,27 @@
+<%# The seats of a run, for Courses settings and for a course's own: the
+    limit is a switch with its number beside it, and whether students see
+    how many are left is a second row that is there only while the seats are
+    limited. Inside a form. Locals: dom (the ids' prefix), capacity (nil for
+    no limit), show_left. %>
+<%
+  number_class = "block !w-20 px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 text-right placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+%>
+<div class="rounded-lg border border-gray-200 divide-y divide-gray-200" data-controller="fieldset-toggle" data-seats-fields>
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 min-h-[3.75rem]">
+    <%= render "shared/toggle_switch", name: "limit_spots", checked: capacity.present?, hidden_false: true, id: "#{dom}_limit_spots",
+          aria_label: "Limit the seats in each run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+    <label for="<%= dom %>_limit_spots" class="flex-1 min-w-[12rem] text-sm font-medium text-gray-900 cursor-pointer">Limit the seats in each run</label>
+    <fieldset data-fieldset-toggle-target="fields" class="flex items-center gap-2 disabled:hidden" <%= "disabled" unless capacity.present? %>>
+      <%= number_field_tag :capacity, capacity, id: "#{dom}_capacity", min: 1, step: 1, placeholder: "12", class: number_class, aria: { label: "Seats per run" } %>
+      <label for="<%= dom %>_capacity" class="text-sm text-gray-600">seats per run</label>
+    </fieldset>
+  </div>
+  <fieldset data-fieldset-toggle-target="fields" class="flex items-start gap-3 px-4 py-3 disabled:hidden" data-show-seats-left <%= "disabled" unless capacity.present? %>>
+    <%= render "shared/toggle_switch", name: "show_seats_left", checked: show_left, hidden_false: true, id: "#{dom}_show_seats_left",
+          aria_label: "Show students how many seats are left" %>
+    <div>
+      <label for="<%= dom %>_show_seats_left" class="text-sm font-medium text-gray-900 cursor-pointer">Show students how many seats are left</label>
+      <p class="text-sm text-gray-500 mt-0.5">On the course's page and where students register. A run that is full says so either way.</p>
+    </div>
+  </fieldset>
+</div>

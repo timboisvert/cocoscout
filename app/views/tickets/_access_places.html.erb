@@ -1,0 +1,55 @@
+<%# "Need a wheelchair space?" on a date sold by count (accessibility plan
+    §4): the places this date holds for wheelchair users and their
+    companions, chosen here and never on general sale while other tickets
+    are left. Same price as the ticket type chosen; no proof is asked for.
+    Locals: listing, tiers, inventory, profile, code. %>
+<%
+  places = inventory.access_places
+  spaces_left = inventory.access_left("wheelchair")
+  companions_left = inventory.access_left("companion")
+  types = tiers.reject(&:bundle?).reject(&:hidden?).select { |tier| tier.selling? && tier.available? }
+  room = listing.show.location_space
+  input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  wid = "access-places-#{listing.id}"
+%>
+<% if places["wheelchair"] && types.any? %>
+  <div class="border-t border-gray-100 px-5 py-3 flex flex-wrap items-center justify-center gap-3 text-sm" data-access-places>
+    <%= render "shared/button", text: "Need a wheelchair space?", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: wid } %>
+  </div>
+  <%= render "manage/ticket_seasons/window", id: wid, title: "Wheelchair spaces" do %>
+    <% if spaces_left.zero? %>
+      <div class="px-6 py-5 space-y-2 text-sm text-gray-700">
+        <p>Every wheelchair space for this date is taken.</p>
+        <% contact = [ room&.location&.access_email, room&.location&.access_phone ].compact_blank %>
+        <% if contact.any? %><p>Ask us and we will help: <span class="font-medium text-gray-900 select-all"><%= contact.join(" · ") %></span></p><% end %>
+      </div>
+    <% else %>
+      <%= form_with url: tickets_start_checkout_path(org: profile.slug, event: listing.slug), method: :post, data: { turbo: false } do %>
+        <%= hidden_field_tag :code, code, id: nil if code %>
+        <%= hidden_field_tag :embed, "1", id: nil if embed? %>
+        <%= render "tickets/bot_trap", id: "access_website_#{listing.id}" %>
+        <div class="px-6 py-5 space-y-4 text-sm text-gray-700">
+          <p><%= pluralize(spaces_left, "wheelchair space") %> <%= spaces_left == 1 ? "is" : "are" %> held for this date<%= room&.wheelchair_spaces_note.present? ? ": #{room.wheelchair_spaces_note.downcase_first}" : "" %>. They cost the same as any other ticket.</p>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block"><span class="block text-sm font-medium text-gray-700 mb-1.5">Wheelchair spaces</span>
+              <%= select_tag "access[wheelchair]", options_for_select((1..spaces_left).to_a, 1), class: input %></label>
+            <label class="block"><span class="block text-sm font-medium text-gray-700 mb-1.5">Companions beside you</span>
+              <%= select_tag "access[companion]", options_for_select((0..[ companions_left, TicketCheckout::MAX_COMPANIONS * spaces_left ].min).to_a, [ companions_left, 1 ].min), class: input %></label>
+          </div>
+          <% if types.size > 1 %>
+            <label class="block"><span class="block text-sm font-medium text-gray-700 mb-1.5">Ticket type</span>
+              <%= select_tag :access_tier, options_for_select(types.map { |tier| [ "#{tier.name} · #{number_to_currency(TicketPricing.shown_price_cents(listing, tier) / 100.0)}", tier.id ] }), class: input %></label>
+          <% else %>
+            <%= hidden_field_tag :access_tier, types.first.id, id: nil %>
+            <p><%= types.first.name %> · <%= number_to_currency(TicketPricing.shown_price_cents(listing, types.first) / 100.0) %> each</p>
+          <% end %>
+          <p class="text-xs text-gray-600">By continuing you are telling us that someone in your party uses a wheelchair and needs this space. We do not ask for proof.</p>
+        </div>
+        <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Continue to checkout", variant: "primary", type: :submit %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

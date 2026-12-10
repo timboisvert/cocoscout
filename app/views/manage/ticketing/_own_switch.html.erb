@@ -24,6 +24,8 @@
     name, id   the switch's param name and DOM id
     checked    on (its own) or off
     intro      an optional sentence under the title
+    plain      true where there is nothing above to differ from (a course's
+               only run): the heading alone, with no override line
     data       extra data for the switch (auto-submit), merged with the toggle's
 %>
 <%
@@ -41,6 +43,7 @@
   </div>
   <%# The switch, then the words; the settings being overridden are a link
       to where they're set. Nothing under the line: the box says the rest. %>
+  <% unless local_assigns[:plain] %>
   <div class="px-6 py-3.5 border-b border-gray-200 bg-gray-50 flex items-center gap-3" data-override-line>
     <%= render "shared/toggle_switch", name: name, checked: checked, hidden_false: true, id: id, aria_label: label, data: switch_data %>
     <span class="text-sm font-medium text-gray-900">
@@ -49,4 +52,5 @@
       <label for="<%= id %>" class="cursor-pointer">for <%= only %></label>
     </span>
   </div>
+  <% end %>
 </div>

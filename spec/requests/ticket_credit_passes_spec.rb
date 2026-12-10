@@ -139,8 +139,8 @@ RSpec.describe "Credit passes", type: :request do
 
       get manage_ticket_pass_path(season)
       expect(response.body).to include("Who has it", "Season passes", "$20.00 a credit")
-      get manage_ticket_passes_path
-      expect(response.body).to include("Season pass, 4 credits")
+      get manage_ticket_programs_path
+      expect(response.body).to include("A seat at up to 4 shows")
     end
   end
 end

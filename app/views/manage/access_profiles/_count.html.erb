@@ -1,0 +1,3 @@
+<%# "3 of 4 answered" on a group's box. Locals: group, profile. %>
+<% answered = group[:features].count { |feature| profile.answer(feature.key) } %>
+<span id="access-count-<%= group[:key] %>" class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium <%= answered == group[:features].size ? 'bg-pink-50 text-pink-700' : 'bg-gray-100 text-gray-700' %>"><%= answered %> of <%= group[:features].size %> answered</span>

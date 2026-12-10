@@ -5,9 +5,11 @@ class CourseOffering < ApplicationRecord
   belongs_to :contract, optional: true
   belongs_to :instructor_person, class_name: "Person", optional: true
   belongs_to :questionnaire, optional: true
-  belongs_to :feature_credit_redemption, optional: true
   belongs_to :created_by_user, class_name: "User", optional: true
   has_many :course_registrations, dependent: :restrict_with_error
+  # This run's own price periods, used while own_prices is on (CoursePrices).
+  has_many :price_periods, class_name: "CoursePricePeriod", dependent: :destroy
+  has_many :waitlist_entries, class_name: "CourseWaitlistEntry", dependent: :destroy
   has_many :course_offering_instructors, dependent: :destroy
   has_one :course_offering_payout, dependent: :destroy
   has_many :org_payouts, dependent: :nullify
@@ -43,13 +45,11 @@ class CourseOffering < ApplicationRecord
   validates :short_code, presence: true, uniqueness: true
   validates :title, presence: true
   validates :price_cents, presence: true, numericality: { greater_than_or_equal_to: 0 }
-  validates :early_bird_price_cents, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :capacity, numericality: { greater_than: 0 }, allow_nil: true
   validates :currency, presence: true
 
   before_validation :generate_short_code, on: :create
   after_create :ensure_instructor_role
-  after_commit :provision_stripe_resources_if_needed, on: %i[create update]
   # A run under a contract that opens offers the contractor's mailing list
   # on its sign-up page: the list is made here if there isn't one
   # (ContractMailingLists; Newsletters, step 1, item 7).
@@ -65,14 +65,66 @@ class CourseOffering < ApplicationRecord
 
   # --- Pricing ---
 
-  def current_price_cents
-    early_bird_active? ? early_bird_price_cents : price_cents
+  # Who pays our 50 cents and card processing on a registration: this run's
+  # own choice, or the course's, or the organization's (Courses settings).
+  validates :fee_mode, inclusion: { in: TicketingProfile::FEE_MODES }, allow_nil: true
+
+  def effective_fee_mode
+    fee_mode.presence || course_setup&.fee_mode.presence || production&.organization&.course_fee_mode.presence || "buyer"
   end
 
-  def early_bird_active?
-    early_bird_price_cents.present? &&
-      early_bird_deadline.present? &&
-      Time.current < early_bird_deadline
+  # What a registration costs today: the regular price, or the price of the
+  # period that covers today (CoursePrices, the one place that decides).
+  def current_price = CoursePrices.current(self)
+
+  def current_price_cents = current_price.price_cents
+
+  # Whether each registration is approved before the student is charged.
+  def approval_required? = CourseApproval.required?(self)
+
+  # Whether students are shown how many seats are left: Courses settings'
+  # choice, or the course's own (its Seats settings). A full run says so
+  # either way.
+  def seats_left_shown?
+    (production.course_setup || CourseSetup.new(production: production)).seats_left_shown?
+  end
+
+  # The course's own settings (CourseSetup): this run uses its price and
+  # seats unless it has its own.
+  def course_setup = production&.course_setup
+
+  # The course's only run that has not finished. There is no other run for
+  # it to differ from, so its pages name no override: a setting it has
+  # nothing of its own for is shown plainly, and saving it saves the
+  # course's (Tim, 2026-12-10: "if a course has only one run ... you don't
+  # show all the override stuff, right?"). A setting the run does have its
+  # own value for still shows its switch, so it can be turned off.
+  def only_run?
+    CourseSetup::LIVE_STATUSES.include?(status.to_s) &&
+      !CourseOffering.where(production_id: production_id, status: CourseSetup::LIVE_STATUSES).where.not(id: id).exists?
+  end
+
+  # A run with one date: that date has no instructors apart from the run's
+  # to choose between (the same rule, one level down).
+  def only_session?(show)
+    show.show_instructors.empty? && lone_session?(show)
+  end
+
+  # No other date of this run is being held.
+  def lone_session?(show)
+    # Read once for a page that draws every session of the run.
+    @held_session_ids ||= sessions.where(canceled: false).pluck(:id)
+    (@held_session_ids - [ show.id ]).empty?
+  end
+
+  # Takes the course's regular price and seats wherever this run has none
+  # of its own.
+  def take_from_course
+    setup = course_setup
+    return if setup.nil?
+
+    self.price_cents = setup.price_cents if !own_prices? && setup.price_cents
+    self.capacity = setup.capacity unless own_capacity?
   end
 
   def formatted_price
@@ -84,10 +136,6 @@ class CourseOffering < ApplicationRecord
     format_cents(current_price_cents)
   end
 
-  def formatted_early_bird_price
-    return nil unless early_bird_price_cents.present?
-    format_cents(early_bird_price_cents)
-  end
 
   # --- Capacity ---
 
@@ -122,10 +170,12 @@ class CourseOffering < ApplicationRecord
     }
   end
 
-  # Confirmed registrations plus live holds (students on the checkout page,
-  # CourseCheckout), so a spot is never sold twice.
+  # Confirmed registrations, live holds (students on the checkout page,
+  # CourseCheckout), requests waiting for approval (CourseApproval), and seats held for people offered one from the
+  # waitlist (CourseWaitlist), so a seat is never sold twice.
   def effective_registrations_count
-    confirmed_registrations_count + course_registrations.holding.count
+    confirmed_registrations_count + course_registrations.holding.count + course_registrations.requested.count +
+      waitlist_entries.holding_a_spot.count
   end
 
   def spots_remaining
@@ -142,8 +192,22 @@ class CourseOffering < ApplicationRecord
   def accepting_registrations?
     open? &&
       !full? &&
+      !head_start? &&
       (opens_at.nil? || Time.current >= opens_at) &&
       (closes_at.nil? || Time.current <= closes_at)
+  end
+
+  # Open only to the people on its course's next run list, until
+  # head_start_until (CourseWaitlist.open_to_list!).
+  def head_start? = head_start_until.present? && Time.current < head_start_until
+
+  # Whether this person, let in by their waitlist entry (an offered seat or
+  # a head start), can register now.
+  def accepting_from?(entry)
+    return accepting_registrations? if entry.nil?
+    return false unless open? && (closes_at.nil? || Time.current <= closes_at)
+
+    entry.offer_live? || (entry.invited? && !full? && (opens_at.nil? || Time.current >= opens_at))
   end
 
   def registration_closed_reason
@@ -151,6 +215,7 @@ class CourseOffering < ApplicationRecord
     return "This course has been cancelled" if cancelled?
     return "Registration is not yet open" unless open?
     return "This course is full" if full?
+    return "Registration opens to everyone on #{head_start_until.in_time_zone(CoursePrices.zone(production.organization)).strftime('%A, %B %-d')}" if head_start?
     return "Registration has not started yet" if opens_at.present? && Time.current < opens_at
     return "Registration has closed" if closes_at.present? && Time.current > closes_at
     "Registration is currently closed"
@@ -195,19 +260,6 @@ class CourseOffering < ApplicationRecord
     production.roles.find_or_create_by!(name: "Instructor") do |role|
       role.quantity = 1
     end
-  end
-
-  # Safety net: any path that lands an offering in :open without Stripe set up
-  # provisions resources here. The service is idempotent and only creates what's
-  # missing, so it's safe alongside controller paths that call it explicitly.
-  def provision_stripe_resources_if_needed
-    return unless open?
-    return if stripe_price_id.present? && stripe_product_id.present?
-    return if Stripe.api_key.blank? # safety for test / non-Stripe environments
-
-    CourseOfferingStripeService.new(self).ensure_stripe_resources!
-  rescue CourseOfferingStripeService::StripeError => e
-    Rails.logger.error "[CourseOffering #{id}] Failed to provision Stripe resources: #{e.message}"
   end
 
   def format_cents(cents)

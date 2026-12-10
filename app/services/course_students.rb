@@ -3,7 +3,7 @@
 # Adding a student to a course by hand: a walk-in who paid cash, a friend of
 # the instructor, someone moved from a waitlist. They get a confirmed
 # registration like anyone else (and the confirmation email, unless the
-# manager says not to), take a spot, and join the production's talent pool.
+# manager says not to), take a seat, and join the production's talent pool.
 # No CocoScout fee: the money, if any, never touched CocoScout.
 class CourseStudents
   class Error < StandardError; end
@@ -27,7 +27,7 @@ class CourseStudents
       person: person, user: person.user, status: "confirmed", channel: "manual", paid_via: paid_via, added_by: by,
       registered_at: Time.current, paid_at: Time.current,
       amount_cents: free ? 0 : quote.base_cents, tax_cents: free ? 0 : quote.tax_cents, cocoscout_fee_cents: 0,
-      currency: offering.currency.presence || "usd"
+      currency: offering.currency.presence || "usd", price_name: (offering.current_price.name unless free)
     )
     CourseTax.record!(registration)
     CourseRegistrationConfirmationJob.perform_later(registration.id, email_student: email_them)

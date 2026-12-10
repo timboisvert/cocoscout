@@ -24,10 +24,21 @@ class ProductionTicketing < ApplicationRecord
 
   belongs_to :organization
   belongs_to :production
+  # How this production's dates sell seats (advanced ticketing §1): nil
+  # follows each room's own setting; else general, reserved or mixed, on
+  # this chart.
+  belongs_to :seat_chart, optional: true
+  # The ticket set its ticket types started from (TicketSet): a memory, not a link.
+  belongs_to :ticket_set, optional: true
+  # Seats held on every date (ProductionSeatHold, Ticketing::StandingHolds).
+  has_many :standing_holds, -> { order(:created_at, :id) }, class_name: "ProductionSeatHold", dependent: :destroy
+  validates :seating_mode, inclusion: { in: RoomTicketingSetting::SEATING_MODES }, allow_nil: true
+
   # The ticket page's own words, when they differ from the production's.
   has_rich_text :description
 
   has_many :ticket_tiers, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :production_ticketing
+  has_many :price_rules, class_name: "TicketPriceRule", dependent: :destroy, inverse_of: :production_ticketing
   has_many :production_ticketing_shows, dependent: :delete_all
   has_many :production_ticketing_products, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :production_ticketing
   has_many :ticket_products, through: :production_ticketing_products
@@ -64,7 +75,8 @@ class ProductionTicketing < ApplicationRecord
   # renamed after its links went out changes it here; the addresses it had
   # (old_page_keys) keep landing on the page.
   PAGE_KEY = /\A[a-z0-9][a-z0-9-]{2,29}\z/
-  RESERVED_PAGE_KEYS = %w[passes checkout embed orders].freeze
+  # "members" and "access" are 1.4's own pages under the box office's address.
+  RESERVED_PAGE_KEYS = %w[passes checkout embed orders members access give].freeze
   normalizes :page_key, with: ->(value) { value.to_s.strip.downcase.presence }
   before_validation { self.page_key = nil if page_key.present? && page_key == production&.public_key }
   validates :page_key, format: { with: PAGE_KEY, message: "must be 3 to 30 lowercase letters, numbers, and hyphens" }, allow_nil: true
@@ -84,6 +96,18 @@ class ProductionTicketing < ApplicationRecord
   before_validation { self.event_type_filter = Array(event_type_filter).compact_blank.map(&:to_s).uniq }
   # The production's short code is issued the first time it's set up to sell.
   after_create_commit { ShortLink.canonical_for!(production) }
+  # Places held for access on each date sold by count (accessibility plan
+  # §4): the dates carry the same two numbers, so the seat counter reads
+  # them without coming back here.
+  validates :access_wheelchair_places, :access_companion_places, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 200 }, allow_nil: true
+  after_save :copy_access_places_to_dates, if: -> { saved_change_to_access_wheelchair_places? || saved_change_to_access_companion_places? }
+
+  def access_places? = access_wheelchair_places.to_i.positive?
+
+  def copy_access_places_to_dates
+    TicketListing.where(production_id: production_id, organization_id: organization_id)
+                 .update_all(access_wheelchair_places: access_wheelchair_places, access_companion_places: access_companion_places, updated_at: Time.current)
+  end
 
   # The production's setup, made (switched off) the first time anyone asks.
   def self.for(production)
@@ -128,6 +152,17 @@ class ProductionTicketing < ApplicationRecord
   # When online sales close for a show that starts at `starts_at`.
   def off_sale_at_for(starts_at)
     starts_at && starts_at - online_close_minutes.minutes
+  end
+
+
+  # The charts this production's ticket types sell from, to paint zones and
+  # prices on: its own chart when it chooses one, else the charts its dates
+  # sell from (each room's), for the dates that take its ticket types.
+  def charts_in_play
+    return [ seat_chart ].compact if seat_chart || seating_mode == "general"
+
+    production.ticket_listings.includes(show: :location).select { |listing| listing.inherits_tiers? && listing.seated? }
+              .map(&:effective_seat_chart).uniq.sort_by(&:name)
   end
 
   private
