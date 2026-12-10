@@ -89,7 +89,35 @@ RSpec.describe "A course's page and its lists", type: :request do
       card = doc.at_css("[data-run='#{run.short_code}']")
       expect(card.at_css("[data-run-schedule] h2").text.squish).to eq("Tuesday, March 16, 2027")
       expect(card.css("[data-run-facts] li").map { |li| li.text.squish }).to eq([ "7:00 PM", first_class.location.name ])
-      expect(card.at_css("[data-run-price]").text.squish).to eq("$103.81 1 seat left Register")
+      # All in until the organization chooses otherwise, and a tap on the price opens what it is made of.
+      expect(card.at_css("[data-run-price] summary").text.squish).to eq("$103.81 incl. fees")
+      expect(card.css("[data-price-breakdown] > div").map { |row| row.css("dt, dd").map(&:text).join(" ") }).to eq([ "Course $100.00", "Fees $3.81", "Total $103.81" ])
+      expect(card.at_css("[data-run-price]").text.squish).to end_with("1 seat left Register")
+
+      # Courses settings → Fees: before taxes and fees, the course's own price with what is added named.
+      sign_in_manager
+      patch manage_course_settings_fees_path, params: { course_fee_mode: "buyer", course_price_display: "base" }
+      expect(org.reload.course_price_display).to eq("base")
+      get manage_course_settings_section_path(section: "fees")
+      expect(doc.at_css("[data-course-price-display] input[checked]")["value"]).to eq("base")
+      get course_page_path(key: course.public_key)
+      card = doc.at_css("[data-run='#{run.short_code}']")
+      expect(card.at_css("[data-run-price] summary").text.squish).to eq("$100.00 + fees")
+      expect(card.css("[data-price-breakdown] > div").last.text.squish).to eq("Total$103.81")
+      # With the fees absorbed the price is the whole price: nothing to add, nothing to open.
+      patch manage_course_settings_fees_path, params: { course_fee_mode: "org", course_price_display: "base" }
+      get course_page_path(key: course.public_key)
+      expect(doc.at_css("[data-run='#{run.short_code}'] [data-shown-price]").text.squish).to eq("$100.00")
+      expect(doc.at_css("[data-run='#{run.short_code}'] [data-price-breakdown]")).to be_nil
+      patch manage_course_settings_fees_path, params: { course_fee_mode: "buyer", course_price_display: "all_in" }
+      get signout_path
+      # With a tax added on top, the words are a ticket's, and the breakdown names the tax.
+      TicketTaxSetting.save!(org, kind: "courses", name: "Sales tax", percent: "8", mode: "added")
+      get course_page_path(key: course.public_key)
+      expect(doc.at_css("[data-run='#{run.short_code}'] [data-run-price] summary").text.squish).to end_with("incl. taxes & fees")
+      expect(doc.css("[data-run='#{run.short_code}'] [data-price-breakdown] dt").map(&:text)).to eq([ "Course", "Sales tax 8%", "Fees", "Total" ])
+      get course_page_path(key: course.public_key)
+      card = doc.at_css("[data-run='#{run.short_code}']")
       expect(card.at_css("a")["href"]).to eq(my_course_entry_path(code: run.short_code))
       expect(doc.at_css("[data-next-run-list]").text.squish).to include("Can't make this run?", "Email me about the next run")
 

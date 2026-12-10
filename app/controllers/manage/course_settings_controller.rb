@@ -63,7 +63,10 @@ module Manage
       mode = params[:course_fee_mode].to_s
       return redirect_to(manage_course_settings_section_path(section: "fees"), alert: "Choose who pays the fees.") unless CoursePricing::FEE_MODES.include?(mode)
 
-      Current.organization.update!(course_fee_mode: mode)
+      attrs = { course_fee_mode: mode }
+      # How a course's price is shown to students: all in, or before taxes and fees.
+      attrs[:course_price_display] = params[:course_price_display] if TicketingProfile::PRICE_DISPLAYS.include?(params[:course_price_display].to_s)
+      Current.organization.update!(attrs)
       redirect_to manage_course_settings_section_path(section: "fees"),
                   notice: mode == "buyer" ? "Students pay the fees on top of your prices." : "The fees come out of your prices."
     end

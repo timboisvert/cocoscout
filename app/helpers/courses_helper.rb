@@ -56,11 +56,39 @@ module CoursesHelper
     TicketingHelper::PriceBreakdown.new(rows: rows, total_cents: quote.total_cents)
   end
 
-  # "incl. sales tax 8% & fees", or nil when the price is the whole price.
-  def course_price_note(offering)
-    quote = CoursePricing.quote(offering)
-    parts = [ (quote.tax.label.downcase if quote.tax_cents.positive?), ("fees" if quote.buyer_pays?) ].compact
-    parts.any? ? "incl. #{parts.join(' & ')}" : nil
+  # The price a student is shown: all in, or the course's own price when
+  # the organization shows prices before taxes and fees (Courses settings →
+  # Fees), as TicketPricing.shown_price_cents does for a ticket.
+  def course_shown_price_cents(offering, price_cents = offering.current_price_cents)
+    return price_cents if offering.production.organization.course_prices_before_extras?
+
+    CoursePricing.quote(offering, price_cents).total_cents
+  end
+
+  # What stands beside the shown price, in a ticket's own words
+  # (TicketingHelper#ticket_price_note). All in: what it includes ("incl.
+  # taxes & fees", "incl. fees", "incl. tax"). Before taxes and fees: what
+  # is added ("+ taxes & fees", "+ fees", "+ tax"). Tax that is inside the
+  # price is "incl. tax" either way, and a price that is the whole price has
+  # no note. The tax's own name is in the breakdown the price opens.
+  def course_price_note(offering, price_cents = offering.current_price_cents)
+    quote = CoursePricing.quote(offering, price_cents)
+    taxed = quote.tax_cents.positive?
+    tax_added = taxed && quote.tax.mode == "added"
+    fees = quote.buyer_pays?
+    extras = if fees && tax_added then "taxes & fees"
+    elsif fees then "fees"
+    elsif tax_added then "tax"
+    end
+    if offering.production.organization.course_prices_before_extras?
+      return "+ #{extras}" if extras
+
+      taxed ? "incl. tax" : nil
+    elsif extras
+      "incl. #{extras}"
+    elsif taxed
+      "incl. tax"
+    end
   end
 
   # The lines a registration was paid in: the course, then its tax and the

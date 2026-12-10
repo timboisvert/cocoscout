@@ -37,7 +37,10 @@
       one_place = places.uniq.size <= 1
       run_instructors = run_rows.map { |row| row.person.name }.presence&.to_sentence || run.instructor_name.presence
       price = run.current_price
-      total = course_price_breakdown(run, price.price_cents).total_cents
+      breakdown = course_price_breakdown(run, price.price_cents)
+      price_note = course_price_note(run, price.price_cents)
+      summary_class = "list-none [&::-webkit-details-marker]:hidden cursor-pointer"
+      dotted = "underline decoration-dotted decoration-gray-400 underline-offset-4"
       later = price.period? ? CoursePrices.current(run, on: price.last_day + 1) : nil
       seats = run.spots_remaining
       mine = run.waitlist_entries.where(status: %w[offered invited], token: @place_tokens).first
@@ -107,10 +110,34 @@
           <% if price.period? %>
             <p class="text-[11px] font-semibold uppercase tracking-wide text-pink-700"><%= price.name || "This price" %></p>
           <% end %>
-          <div class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight"><%= ticket_price(total) %></div>
+          <%# The price as tickets show theirs: all in, or the course's own
+              price with what is added named under it (Courses settings →
+              Fees), and a tap on it opens what it is made of. %>
+          <% if breakdown.rows.size > 1 %>
+            <details data-shown-price>
+              <summary class="<%= summary_class %>">
+                <span class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight <%= dotted %>"><%= ticket_price(course_shown_price_cents(run, price.price_cents)) %></span>
+                <% if price_note %><span class="block text-xs text-gray-600 mt-1"><%= price_note %></span><% end %>
+              </summary>
+              <%= render "course_pages/breakdown", breakdown: breakdown %>
+            </details>
+          <% else %>
+            <div class="text-3xl font-semibold text-gray-900 tabular-nums leading-tight" data-shown-price><%= ticket_price(course_shown_price_cents(run, price.price_cents)) %></div>
+          <% end %>
           <% if price.period? %>
-            <p class="text-sm text-gray-600 mt-0.5 whitespace-nowrap">Through <%= price.last_day.strftime("%B %-d") %></p>
-            <% if later %><p class="text-sm text-gray-600 whitespace-nowrap"><%= ticket_price(course_price_breakdown(run, later.price_cents).total_cents) %> from <%= (price.last_day + 1).strftime("%B %-d") %></p><% end %>
+            <p class="text-sm text-gray-600 mt-1.5 whitespace-nowrap">Through <%= price.last_day.strftime("%B %-d") %></p>
+            <% if later %>
+              <% later_breakdown = course_price_breakdown(run, later.price_cents) %>
+              <% later_words = "#{ticket_price(course_shown_price_cents(run, later.price_cents))}" %>
+              <% if later_breakdown.rows.size > 1 %>
+                <details data-later-price>
+                  <summary class="<%= summary_class %> text-sm text-gray-600 whitespace-nowrap"><span class="<%= dotted %>"><%= later_words %></span> from <%= (price.last_day + 1).strftime("%B %-d") %></summary>
+                  <%= render "course_pages/breakdown", breakdown: later_breakdown %>
+                </details>
+              <% else %>
+                <p class="text-sm text-gray-600 whitespace-nowrap" data-later-price><%= later_words %> from <%= (price.last_day + 1).strftime("%B %-d") %></p>
+              <% end %>
+            <% end %>
           <% end %>
           <% if seats&.zero? %>
             <p class="text-sm font-medium text-gray-900 mt-2.5">Full</p>

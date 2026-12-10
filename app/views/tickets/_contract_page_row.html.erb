@@ -18,12 +18,13 @@
     end
     spots = offering.spots_remaining
     few = open_now && spots && spots.between?(1, 3) && offering.seats_left_shown? ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
-    # All in, as the course's own page shows it; a period's price says when it ends and what follows.
+    # As the course's own page shows it (all in, or before taxes and fees with what is added named); a period's price says when it ends and what follows.
     current = offering.current_price
-    price = "#{ticket_price(course_price_breakdown(offering, current.price_cents).total_cents)} per person"
+    added = offering.production.organization.course_prices_before_extras? ? course_price_note(offering, current.price_cents) : nil
+    price = "#{ticket_price(course_shown_price_cents(offering, current.price_cents))}#{" #{added}" if added} per person"
     if current.period?
       later = CoursePrices.current(offering, on: current.last_day + 1)
-      price += " through #{current.last_day.strftime('%A, %B %-d')}, then #{ticket_price(course_price_breakdown(offering, later.price_cents).total_cents)}"
+      price += " through #{current.last_day.strftime('%A, %B %-d')}, then #{ticket_price(course_shown_price_cents(offering, later.price_cents))}"
     end
   %>
   <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 sm:px-5 py-3" data-date-row data-course-run="<%= offering.id %>">

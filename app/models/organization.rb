@@ -620,6 +620,11 @@ class Organization < ApplicationRecord
                                      .select { |room| room.location.several_rooms? }
   end
 
+  # Course prices are shown before taxes and fees, with what is added named
+  # beside them, in place of all in (Courses settings → Fees; the same
+  # choice the Box office makes for tickets).
+  def course_prices_before_extras? = course_price_display == "base"
+
   private
 
   def generate_invite_token

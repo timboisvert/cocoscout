@@ -24,7 +24,8 @@
   # A period's price (an early bird price) says when it ends, with the price that follows struck through when it is more.
   current_price = offering.current_price
   later_price = current_price.period? ? CoursePrices.current(offering, on: current_price.last_day + 1) : nil
-  regular_total = later_price && later_price.price_cents > current_price.price_cents ? course_price_breakdown(offering, later_price.price_cents).total_cents : nil
+  regular_total = later_price && later_price.price_cents > current_price.price_cents ? course_shown_price_cents(offering, later_price.price_cents) : nil
+  shown_price = course_shown_price_cents(offering)
   seats = offering.spots_remaining
   signed_in = authenticated? && @person
   summary_class = "list-none [&::-webkit-details-marker]:hidden cursor-pointer"
@@ -101,7 +102,7 @@
           <details>
             <summary class="<%= summary_class %> text-lg font-semibold text-gray-900">
               <% if regular_total %><span class="text-sm font-normal text-gray-400 line-through mr-1"><%= number_to_currency(regular_total / 100.0) %></span><% end %>
-              <span class="underline decoration-dotted decoration-gray-400 underline-offset-4"><%= ticket_price(breakdown.total_cents) %></span>
+              <span class="underline decoration-dotted decoration-gray-400 underline-offset-4"><%= ticket_price(shown_price) %></span>
               <% if price_note %><div class="text-xs font-normal text-gray-600"><%= price_note %></div><% end %>
             </summary>
             <dl class="<%= panel_class %> text-left min-w-[13rem]">
@@ -116,7 +117,7 @@
         <% else %>
           <div class="text-lg font-semibold text-gray-900">
             <% if regular_total %><span class="text-sm font-normal text-gray-400 line-through mr-1"><%= number_to_currency(regular_total / 100.0) %></span><% end %>
-            <%= ticket_price(breakdown.total_cents) %>
+            <%= ticket_price(shown_price) %>
           </div>
         <% end %>
       </div>

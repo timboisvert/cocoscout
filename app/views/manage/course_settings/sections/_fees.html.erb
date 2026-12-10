@@ -32,6 +32,23 @@
         </div>
         <p class="text-xs text-gray-500 mt-2">Registrations already paid keep the fees they were paid with.</p>
       </fieldset>
+      <%# The same choice the Box office makes for tickets (manage/ticketing/_fees_fields). %>
+      <fieldset class="mt-6" data-course-price-display>
+        <legend class="block text-sm font-medium text-gray-700 mb-1.5">How prices are shown</legend>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <% [ [ "all_in", "All in", "A course shows the most it can cost, with taxes and fees in." ],
+               [ "base", "Before taxes and fees", "A course shows its own price, and names what's added. A tap on the price shows the total." ] ].each do |value, title, explanation| %>
+            <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+              <%= radio_button_tag :course_price_display, value, @organization.course_price_display == value,
+                    class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+              <span>
+                <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+                <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
