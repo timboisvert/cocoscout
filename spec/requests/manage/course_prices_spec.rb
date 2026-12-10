@@ -40,7 +40,11 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(doc.css("a[href='#{manage_course_offering_path(run)}']").map { |a| a.text.squish }).to include("Run starting March 16, 2027")
     expect(doc.css("a[href='#{manage_course_offerings_path(anchor: "course-#{course.id}")}']").map { |a| a.text.squish }).to include("Improv 101")
     get manage_course_setup_path(course)
-    expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Regular price", "Prices by period", "Seats", "Instructors", "Approval", "Fees", "Waitlist", "Next run list", "Runs" ])
+    # Runs first, and the rest under headings (Tim, 2026-12-10). The page opens on Runs.
+    expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Runs", "Instructors", "Regular price", "Prices by period", "Fees", "Seats", "Approval", "Waitlist", "Next run list" ])
+    expect(doc.css("[data-settings-tabs] h3").map { |h| h.text.squish }).to eq([ "The course", "Money", "Registration" ])
+    expect(doc.at_css("[data-settings-card='course-runs']")).to be_present
+    get manage_course_setup_path(course, section: "price")
     expect(doc.at_css("[data-settings-banner]").text.squish).to include("Settings for every run of Improv 101.", "Each run uses them unless it has its own.", "To change one run only, choose it under Runs.")
     expect(doc.at_css("[data-settings-card='course-price']").text.squish).to include("Regular price")
     expect(doc.at_css("[data-settings-card='course-periods']")).to be_nil
@@ -119,7 +123,7 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
 
   it "opens the course's page and a run's prices tab for an organization that taxes its courses" do
     TicketTaxSetting.save!(org, kind: "courses", name: "Sales tax", percent: "10.25", mode: "added")
-    get manage_course_setup_path(course)
+    get manage_course_setup_path(course, section: "price")
     expect(response).to have_http_status(:ok)
     expect(doc.at_css("[data-settings-card='course-price'] [data-controller='fee-calculator']")["data-fee-calculator-tax-bps-value"]).to eq("1025")
     get manage_edit_course_offering_path(run, tab: 3)

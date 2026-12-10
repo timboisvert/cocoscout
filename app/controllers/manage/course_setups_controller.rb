@@ -8,10 +8,18 @@ module Manage
   # run. Each section is its own page, listed down the left
   # (shared/settings_layout; Tim, 2026-12-10).
   class CourseSetupsController < Manage::ManageController
+    # Runs first (Tim, 2026-12-10: "shouldn't runs be at the top of the list
+    # on the left?"), then the rest under headings, as ticketing's settings are.
     SECTIONS = {
-      "price" => "Regular price", "periods" => "Prices by period", "seats" => "Seats", "instructors" => "Instructors",
-      "approval" => "Approval", "fees" => "Fees", "waitlist" => "Waitlist", "next_run_list" => "Next run list", "runs" => "Runs"
+      "runs" => "Runs", "instructors" => "Instructors",
+      "price" => "Regular price", "periods" => "Prices by period", "fees" => "Fees",
+      "seats" => "Seats", "approval" => "Approval", "waitlist" => "Waitlist", "next_run_list" => "Next run list"
     }.freeze
+    # The headings the sections sit under in the side list and the phone's
+    # sheet (SectionNavHelper#section_groups).
+    SECTION_GROUPS = { "runs" => "The course", "instructors" => "The course",
+                       "price" => "Money", "periods" => "Money", "fees" => "Money",
+                       "seats" => "Registration", "approval" => "Registration", "waitlist" => "Registration", "next_run_list" => "Registration" }.freeze
     # Where each card's Save returns to.
     SECTION_OF_CARD = { "price" => "price", "spots" => "seats", "fees" => "fees", "waitlist" => "waitlist", "approval" => "approval" }.freeze
 
@@ -41,7 +49,9 @@ module Manage
     private
 
     def course_sections
-      SECTIONS.map { |key, label| { key: key, label: label, path: manage_course_setup_path(@production, section: (key unless key == SECTIONS.keys.first)) } }
+      SECTIONS.map do |key, label|
+        { key: key, label: label, group: SECTION_GROUPS[key], path: manage_course_setup_path(@production, section: (key unless key == SECTIONS.keys.first)) }
+      end
     end
     helper_method :course_sections
 

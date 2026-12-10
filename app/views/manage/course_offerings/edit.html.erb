@@ -39,7 +39,7 @@
   <div class="mb-5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-pink-900" data-run-level>
     <strong>Settings for the <%= run_words %> only.</strong>
     Anything this run doesn't override uses <%= possessive(@production.name) %> settings.
-    <%= link_to "Change them for every run", manage_course_setup_path(@production), class: "font-medium underline hover:text-pink-700" %>
+    <%= link_to "Change them for every run", manage_course_setup_path(@production, section: "price"), class: "font-medium underline hover:text-pink-700" %>
   </div>
   <% end %>
 
@@ -848,7 +848,7 @@
   <%
     run = @course_offering
     course_setup = @course_setup
-    course_path = manage_course_setup_path(@production)
+    course_path = manage_course_setup_path(@production, section: "price")
     course_fee_mode = course_setup.fee_mode.presence || Current.organization.course_fee_mode
     run_fee_mode = run.effective_fee_mode
     pricing_input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"

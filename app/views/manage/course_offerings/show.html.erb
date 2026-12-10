@@ -448,7 +448,7 @@
               <% end %>
               <div class="flex justify-between">
                 <dt class="text-sm text-gray-500">Prices and seats</dt>
-                <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production), class: "underline hover:text-gray-700") %></dd>
+                <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production, section: "price"), class: "underline hover:text-gray-700") %></dd>
               </div>
               <div class="flex justify-between">
                 <dt class="text-sm text-gray-500">Capacity</dt>
