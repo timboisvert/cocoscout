@@ -1,18 +1,25 @@
 <%# A room's (or a location's) access guide for guests, as plain sections:
     the same words on the buyer's guide page and beside the answers on the
     Accessibility page, so what an organization reads while answering is
-    what a guest reads. A feature answered No or not answered is left out.
+    what a guest reads. A feature that is not answered is left out, and so
+    is one answered No, unless the No has a note: the note is the
+    organization's own words on it ("Venue is just one floor"), so it is
+    shown (Tim, 2026-12-10). The organization's own words, if any, come
+    before and after the list.
     Locals: profile (AccessProfile), organization. %>
 <%
   room = profile.room
   spaces = room&.wheelchair_spaces.to_i
 %>
+<% if profile.guide_intro %>
+  <div class="text-sm text-gray-700 space-y-2" data-access-guide-intro><%= simple_format(profile.guide_intro, {}, wrapper_tag: "p") %></div>
+<% end %>
 <% unless profile.answered? || spaces.positive? %>
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center text-gray-700">Accessibility details for this room aren't listed yet.<% if profile.contact_email || profile.contact_phone %> Ask us and we'll help.<% end %></div>
 <% end %>
 
 <% AccessFeatures::GROUPS.reject { |g| g[:key] == "backstage" }.each do |group| %>
-  <% rows = group[:features].filter_map { |f| a = profile.answer(f.key); a && a != "no" ? [ f, a, profile.note(f.key) ] : nil } %>
+  <% rows = group[:features].filter_map { |f| a = profile.answer(f.key); n = profile.note(f.key); a && (a != "no" || n.present?) ? [ f, a, n ] : nil } %>
   <% next if rows.empty? && !(group[:key] == "seating" && spaces.positive?) %>
   <div class="rounded-2xl border border-gray-200 bg-white overflow-hidden">
     <div class="px-5 py-4"><h2 class="font-semibold text-gray-900"><%= group[:label] %></h2></div>
@@ -24,7 +31,7 @@
         <% next if feature.key == "wheelchair_spaces" && spaces.positive? %>
         <li class="px-5 py-3 flex items-start justify-between gap-3">
           <span><span class="font-medium text-gray-900"><%= feature.label %></span><% if note.present? %> <span class="text-gray-600">· <%= note %></span><% end %></span>
-          <span class="flex-shrink-0 text-xs font-semibold <%= answer == 'yes' ? 'text-pink-700' : 'text-gray-600' %>"><%= answer == "yes" ? "Yes" : "Ask us" %></span>
+          <span class="flex-shrink-0 text-xs font-semibold <%= answer == 'yes' ? 'text-pink-700' : 'text-gray-600' %>"><%= AccessFeatures::ANSWER_LABELS[answer] %></span>
         </li>
       <% end %>
     </ul>
@@ -36,5 +43,8 @@
     <span class="font-semibold">Ask us.</span> Questions about your visit, or something not listed here:
     <% if profile.contact_email %><%= mail_to profile.contact_email, profile.contact_email, class: "text-pink-700 hover:text-pink-800 font-medium" %><% end %><% if profile.contact_email && profile.contact_phone %> · <% end %><% if profile.contact_phone %><%= link_to profile.contact_phone, "tel:#{profile.contact_phone.gsub(/[^+\d]/, '')}", class: "text-pink-700 hover:text-pink-800 font-medium" %><% end %>
   </div>
+<% end %>
+<% if profile.guide_closing %>
+  <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700 space-y-2" data-access-guide-closing><%= simple_format(profile.guide_closing, {}, wrapper_tag: "p") %></div>
 <% end %>
 <p class="text-center text-xs text-gray-500">Described by <%= organization.name %>, feature by feature.</p>

@@ -21,6 +21,9 @@ class LocationSpace < ApplicationRecord
   validates :wheelchair_spaces, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
 
   def access_profile = AccessProfile.for(self)
+  # The access guide's own words (AccessProfile reads them).
+  validates :access_guide_title, length: { maximum: 120 }
+  validates :access_guide_intro, :access_guide_closing, length: { maximum: 1500 }
   def stage_access_label = stage_access.present? ? STAGE_ACCESS_LABELS.fetch(stage_access) : nil
 
   validates :name, presence: true, length: { maximum: 80 }

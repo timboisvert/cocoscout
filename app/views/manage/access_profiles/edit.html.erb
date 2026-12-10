@@ -70,6 +70,31 @@
               </div>
             </div>
           <% end %>
+          <%# The guide's own words (Tim, 2026-12-10): its heading, and words
+              before and after the list. A room uses its location's until it
+              has its own. %>
+          <%
+            scope = room ? "location_space" : "location"
+            theirs = ->(field) { room ? @location.public_send(field).presence : nil }
+          %>
+          <div class="border-t border-gray-200">
+            <%= render "shared/section_heading", title: "The guide's own words", intro: (room ? "The heading and words on #{possessive(room.name)} guide. Anything left empty is the same as #{possessive(@location.name)}." : "The heading and words on the guide guests read, for every room here.") %>
+          </div>
+          <div class="px-6 py-5 space-y-4" data-access-guide-words>
+            <div>
+              <%= label_tag "#{scope}_access_guide_title", "Heading", class: label_class %>
+              <%= text_field_tag "#{scope}[access_guide_title]", @owner.access_guide_title, maxlength: 120, placeholder: (theirs.call(:access_guide_title) || @profile.default_guide_title), class: input_class, id: "#{scope}_access_guide_title" %>
+              <p class="mt-1 text-xs text-gray-600">Empty, the heading is "<%= theirs.call(:access_guide_title) || @profile.default_guide_title %>".</p>
+            </div>
+            <div>
+              <%= label_tag "#{scope}_access_guide_intro", "Before the list", class: label_class %>
+              <%= text_area_tag "#{scope}[access_guide_intro]", @owner.access_guide_intro, rows: 3, maxlength: 1500, placeholder: (theirs.call(:access_guide_intro) || "A welcome, or what to know first."), class: input_class, id: "#{scope}_access_guide_intro" %>
+            </div>
+            <div>
+              <%= label_tag "#{scope}_access_guide_closing", "After the list", class: label_class %>
+              <%= text_area_tag "#{scope}[access_guide_closing]", @owner.access_guide_closing, rows: 3, maxlength: 1500, placeholder: (theirs.call(:access_guide_closing) || "Parking, transit, the best door to use, or anything else worth knowing."), class: input_class, id: "#{scope}_access_guide_closing" %>
+            </div>
+          </div>
           <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
             <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
           </div>
@@ -95,7 +120,7 @@
         <div data-tabs-target="panel" class="hidden px-5 py-5">
           <div id="access-guide-backstage"><%= render "manage/access_profiles/guide_backstage", owner: @owner %></div>
         </div>
-        <p class="px-5 pb-4 text-xs text-gray-600">The guide describes the place; it does not certify it. A question nobody has answered is left out, and so is a No.</p>
+        <p class="px-5 pb-4 text-xs text-gray-600">The guide describes the place; it does not certify it. A question nobody has answered is left out, and so is a No, unless the No has a note.</p>
       </div>
     </div>
   </div>

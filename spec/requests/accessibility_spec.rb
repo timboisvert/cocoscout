@@ -112,12 +112,59 @@ RSpec.describe "Accessibility", type: :request do
     expect(response.body).to include("Accessibility", "Step-free entrance", "2 wheelchair spaces", "Before you come", "Haze or fog", "Interpreted (ASL)",
                                      tickets_access_guide_path(org: "starsandgarters", room: room.id), "access@lodge.example")
     expect(response.body).not_to include("compliant")
+    # The page itself carries one small button with a wheelchair; the list of features is in the pop-up only.
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("[data-access-button] button").text.squish).to eq("Accessibility")
+    expect(page.at_css("[data-access-button] button svg")).to be_present
+    expect(page.at_css("#access-#{show.id}").text.squish).to include("Step-free entrance", "2 wheelchair spaces", "Assistive listening (loop or headsets): Headsets at the bar")
+    page.at_css("#access-#{show.id}").remove
+    expect(page.at_css("[data-access-button]").parent.text).not_to include("Step-free entrance")
 
     get tickets_access_guide_path(org: "starsandgarters", room: room.id)
     expect(response).to have_http_status(:ok)
     # A location's only room goes by the location's name (Tim, 2026-11-18).
     expect(response.body).to include("Getting to The Lodge", "2 wheelchair spaces", "Front left, level with the stage", "Headsets at the bar", "Ask us", "access@lodge.example")
     expect(response.body).not_to include("Accessible restroom for guests")
+  end
+
+  it "shows a No that has a note on the guide, and gives the guide the organization's own heading and words" do
+    location.access_answers.create!(feature_key: "step_free_entry", answer: "yes")
+    location.access_answers.create!(feature_key: "lift", answer: "no", note: "Venue is just one floor")
+    location.access_answers.create!(feature_key: "quiet_room", answer: "no")
+    second = location.location_spaces.create!(name: "Rouge Room", capacity: 40)
+
+    get tickets_access_guide_path(org: "starsandgarters", room: second.id)
+    guide = Nokogiri::HTML(response.body)
+    expect(guide.at_css("h1").text).to eq("Getting to Rouge Room")
+    expect(guide.text.squish).to include("#{AccessFeatures::BY_KEY['lift'].label} · Venue is just one floor No")
+    expect(guide.text).not_to include(AccessFeatures::BY_KEY["quiet_room"].label)
+    expect(guide.at_css("[data-access-guide-intro]")).to be_nil
+
+    # The location's own words are for every room there.
+    get manage_location_access_path(location)
+    expect(Nokogiri::HTML(response.body).at_css("[data-access-guide-words]").parent.text.squish).to include("The guide's own words", 'Empty, the heading is "Getting to The Lodge".')
+    patch manage_location_access_path(location), params: { facts: "1", location: {
+      access_guide_title: "Accessibility at The Lodge", access_guide_intro: "Everyone is welcome here.\n\nTell us what you need.",
+      access_guide_closing: "Street parking on Clark. <b>Ring the bell.</b>"
+    } }
+    expect(response).to redirect_to(manage_location_access_path(location))
+    get tickets_access_guide_path(org: "starsandgarters", room: second.id)
+    guide = Nokogiri::HTML(response.body)
+    expect(guide.at_css("h1").text).to eq("Accessibility at The Lodge")
+    expect(guide.css("[data-access-guide-intro] p").map(&:text)).to eq([ "Everyone is welcome here.", "Tell us what you need." ])
+    expect(guide.at_css("[data-access-guide-closing]").text.squish).to eq("Street parking on Clark. Ring the bell.")
+    expect(response.body).not_to include("Getting to")
+
+    # A room's own heading replaces its location's, for that room only.
+    get manage_location_space_access_path(location, second)
+    expect(Nokogiri::HTML(response.body).at_css("[data-access-guide-words]").text.squish).to include('Empty, the heading is "Accessibility at The Lodge".')
+    patch manage_location_space_access_path(location, second), params: { facts: "1", location_space: { access_guide_title: "Visiting the Rouge Room" } }
+    get tickets_access_guide_path(org: "starsandgarters", room: second.id)
+    guide = Nokogiri::HTML(response.body)
+    expect(guide.at_css("h1").text).to eq("Visiting the Rouge Room")
+    expect(guide.at_css("[data-access-guide-intro]").text).to include("Everyone is welcome here.")
+    get tickets_access_guide_path(org: "starsandgarters", room: room.id)
+    expect(Nokogiri::HTML(response.body).at_css("h1").text).to eq("Accessibility at The Lodge")
   end
 
   it "takes a buyer's access needs at checkout, shows them to the door and box office only, puts the guide on the email, and purges them after the show" do

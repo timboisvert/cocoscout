@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_231846) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_001500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2037,6 +2037,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_231846) do
   end
 
   create_table "location_spaces", force: :cascade do |t|
+    t.text "access_guide_closing"
+    t.text "access_guide_intro"
+    t.string "access_guide_title"
     t.bigint "location_id", null: false
     t.string "name", null: false
     t.text "description"
@@ -2053,6 +2056,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_231846) do
   end
 
   create_table "locations", force: :cascade do |t|
+    t.text "access_guide_closing"
+    t.text "access_guide_intro"
+    t.string "access_guide_title"
     t.string "address1"
     t.string "address2"
     t.string "city"

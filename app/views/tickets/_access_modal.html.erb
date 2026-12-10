@@ -1,20 +1,25 @@
-<%# The show page's one quiet "Accessibility" line and its pop-up
-    (accessibility plan §4, closed by default): the room's features, what to
-    know before you come, each date's access services, the access guide and
-    who to ask. Locals: show, listings, org_slug. %>
+<%# The show page's one small "Accessibility" button and its pop-up
+    (accessibility plan §4, closed by default): the room's features and the
+    organization's notes on them, what to know before you come, each date's
+    access services, the access guide and who to ask. The button is a
+    wheelchair and one word; the list of features that used to follow it on
+    the page is in the pop-up only (Tim, 2026-12-10: "a bit unwieldy").
+    Locals: show, listings, org_slug. %>
 <%
   room = show.location_space || show.location&.default_room
   profile = room ? AccessProfile.for(room) : nil
   chips = profile ? profile.chips(:guests) : []
   notes = show.effective_content_note_words
   dated = listings.select { |l| l.show.access_services.any? }
-  line = [ profile&.guest_summary, (notes.any? ? "content notes" : nil), (dated.any? ? "access services on some dates" : nil) ].compact.join(" · ")
+  # The organization's own notes on a feature guests use, a No's included.
+  noted = profile ? AccessFeatures::CATALOG.select(&:guests?).filter_map { |f| n = profile.note(f.key); n.present? && profile.answer(f.key) ? [ f, n ] : nil } : []
   mid = "access-#{show.id}"
 %>
 <% if room %>
-  <p class="text-sm text-gray-600">
-    <button type="button" class="text-pink-700 hover:text-pink-800 font-medium" data-controller="modal" data-action="click->modal#open" data-modal-id="<%= mid %>">Accessibility</button><% if line.present? %> · <%= line %><% end %>
-  </p>
+  <div class="pt-1" data-access-button>
+    <%= render "shared/button", text: "Accessibility", variant: "secondary", size: "xs", icon: "wheelchair", type: :button,
+          data: { controller: "modal", action: "click->modal#open", modal_id: mid } %>
+  </div>
   <div id="<%= mid %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4" data-controller="modal" data-action="click->modal#closeOnBackdrop">
     <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden max-h-[90vh] overflow-y-auto text-left" data-action="click->modal#stopPropagation">
       <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
@@ -34,6 +39,11 @@
             <p class="mt-1 text-gray-600">Accessibility details not listed yet.</p>
           <% end %>
           <% if room.wheelchair_spaces_note.present? %><p class="mt-2 text-gray-600">Wheelchair spaces: <%= room.wheelchair_spaces_note %>.</p><% end %>
+          <% if noted.any? %>
+            <ul class="mt-2 space-y-1 text-gray-600" data-access-notes>
+              <% noted.each do |feature, note| %><li><span class="text-gray-900"><%= feature.label %>:</span> <%= note %></li><% end %>
+            </ul>
+          <% end %>
         </div>
         <% if notes.any? %>
           <div>
@@ -51,8 +61,10 @@
             </ul>
           </div>
         <% end %>
-        <div class="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <%= link_to "The room's access guide", tickets_access_guide_path(org: org_slug, room: room.id), class: "text-pink-700 hover:text-pink-800 font-medium" %>
+        <div class="pt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <%= link_to tickets_access_guide_path(org: org_slug, room: room.id) do %>
+            <%= render "shared/button", text: "The room's access guide", variant: "secondary", size: "small" %>
+          <% end %>
           <% if profile.contact_email %><span class="text-gray-500">Ask us: <%= mail_to profile.contact_email, profile.contact_email, class: "text-pink-700 hover:text-pink-800" %></span><% end %>
         </div>
       </div>

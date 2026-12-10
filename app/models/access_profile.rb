@@ -26,6 +26,15 @@ class AccessProfile
   def yes?(key) = answer(key) == "yes"
   def answered? = AccessFeatures::KEYS.any? { |k| answer(k) }
 
+  # The guide's own words: the room's, else the location's. The heading is
+  # "Getting to The Lodge" until the organization writes its own.
+  def place_name = room ? room.known_as : location.name
+  def default_guide_title = "Getting to #{place_name}"
+  def guide_title = guide_words(:access_guide_title) || default_guide_title
+  def guide_intro = guide_words(:access_guide_intro)
+  def guide_closing = guide_words(:access_guide_closing)
+  def guide_words(field) = room&.public_send(field).presence || location.public_send(field).presence
+
   # Who to ask: the location's access contact.
   def contact_email = location.access_email.presence
   def contact_phone = location.access_phone.presence

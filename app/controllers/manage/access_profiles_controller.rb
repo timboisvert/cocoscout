@@ -9,6 +9,9 @@ module Manage
     before_action :ensure_user_is_global_manager, only: :update
     before_action :set_owner
 
+    # The guide's own heading and words, on a location or a room.
+    GUIDE_WORDS = %i[access_guide_title access_guide_intro access_guide_closing].freeze
+
     def edit
       @profile = AccessProfile.for(@owner)
     end
@@ -31,9 +34,9 @@ module Manage
           end
         end
         if @space
-          @space.update!(params.fetch(:location_space, {}).permit(:wheelchair_spaces, :wheelchair_spaces_note, :stage_access, :floor_label))
+          @space.update!(params.fetch(:location_space, {}).permit(:wheelchair_spaces, :wheelchair_spaces_note, :stage_access, :floor_label, *GUIDE_WORDS))
         else
-          @location.update!(params.fetch(:location, {}).permit(:access_email, :access_phone))
+          @location.update!(params.fetch(:location, {}).permit(:access_email, :access_phone, *GUIDE_WORDS))
         end
       end
       redirect_to (@space ? manage_location_space_path(@location, @space) : manage_location_path(@location)), notice: "Accessibility saved."
@@ -81,9 +84,9 @@ module Manage
     # small form: back to the same page, where the guide shows them.
     def update_facts
       if @space
-        @space.update!(params.fetch(:location_space, {}).permit(:wheelchair_spaces, :wheelchair_spaces_note, :stage_access, :floor_label))
+        @space.update!(params.fetch(:location_space, {}).permit(:wheelchair_spaces, :wheelchair_spaces_note, :stage_access, :floor_label, *GUIDE_WORDS))
       else
-        @location.update!(params.fetch(:location, {}).permit(:access_email, :access_phone))
+        @location.update!(params.fetch(:location, {}).permit(:access_email, :access_phone, *GUIDE_WORDS))
       end
       redirect_to access_path, notice: "Saved."
     rescue ActiveRecord::RecordInvalid => e

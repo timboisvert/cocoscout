@@ -12,6 +12,9 @@ class Location < ApplicationRecord
 
   # Accessibility (accessibility plan §1): the answers summed up.
   def access_profile = AccessProfile.for(self)
+  # The access guide's own words (AccessProfile reads them).
+  validates :access_guide_title, length: { maximum: 120 }
+  validates :access_guide_intro, :access_guide_closing, length: { maximum: 1500 }
   alias_method :rooms, :location_spaces
 
   validates :name, :address1, :city, :state, :postal_code, presence: true
