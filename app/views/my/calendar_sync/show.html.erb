@@ -1,0 +1,171 @@
+<% content_for :title, "Sync my calendar" %>
+<%
+  calendar = @calendar
+  on_google = calendar.on_google?
+  stamp = ->(time) { time.strftime("%-l:%M %P, %b %-d") }
+  choose_whose = @choices.people.size > 1 || @choices.groups.any?
+  # One switch row: a dot (or none), the name, a line under it, the switch.
+  # It saves the moment it is flipped.
+  row = lambda do |name, label, detail, on, dot: nil|
+    tag.div(class: "flex items-center gap-3 py-3") do
+      safe_join([
+        (tag.span("", class: "h-2.5 w-2.5 flex-none rounded-full #{dot}") if dot),
+        tag.div(class: "min-w-0 flex-1") do
+          safe_join([ tag.div(label, class: "text-sm font-medium text-gray-900"),
+                      (tag.div(detail, class: "text-xs text-gray-600 mt-0.5") if detail.present?) ].compact)
+        end,
+        render("shared/toggle_switch", name: name, checked: on, hidden_false: true, aria_label: label,
+               data: { action: "change->auto-submit#submit" })
+      ].compact)
+    end
+  end
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Home", my_dashboard_path ] ],
+    text: "Sync my calendar",
+    links: []
+  } %>
+
+  <p class="text-sm text-gray-700 mb-5">Your CocoScout dates on your own calendar. A date that is added, moved, or canceled changes there too.</p>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+    <%# Google Calendar: connected with Google's own sign-in, as an organization's is. %>
+    <section class="rounded-xl border <%= !on_google ? 'border-gray-200 bg-white' : (calendar.google_status == 'error' ? 'border-amber-200 bg-amber-50' : 'border-green-200 bg-green-50') %> p-5 space-y-3">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-gray-900 text-sm font-bold text-white">Gc</span>
+        <div class="min-w-0">
+          <div class="font-semibold text-gray-900">Google Calendar</div>
+          <div class="text-sm text-gray-600">
+            <% if !on_google %>
+              Changes arrive within a minute.
+            <% elsif calendar.last_synced_at %>
+              Connected. Up to date <%= stamp.call(calendar.last_synced_at) %>, with <%= pluralize(@event_count, "date") %> on it.
+            <% else %>
+              Connected. Your dates are on their way to it.
+            <% end %>
+          </div>
+        </div>
+      </div>
+      <% if on_google %>
+        <p class="text-sm text-gray-800">CocoScout keeps one calendar, "<%= calendar.calendar_name || PersonalCalendar::NAME %>"<% if calendar.account_email %>, in <%= calendar.account_email %><% end %>. It can't see any other calendar you have. Anything changed in Google is put back overnight.</p>
+        <% if calendar.google_status == "error" %>
+          <p class="text-sm text-amber-900">Your Google calendar is not up to date: <%= calendar.last_error %></p>
+        <% end %>
+        <div class="flex flex-wrap gap-2">
+          <%= form_with url: my_sync_calendar_sync_path, method: :post, data: { turbo_action: "replace" } do %>
+            <%= render "shared/button", text: "Sync now", variant: "secondary", size: "small", type: :submit %>
+          <% end %>
+          <%= render "shared/button", text: "Disconnect", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-disconnect-my-google-calendar" } %>
+        </div>
+      <% else %>
+        <p class="text-sm text-gray-700">You sign in on Google's own page. CocoScout then makes one calendar in your Google account, "<%= PersonalCalendar::NAME %>", and keeps it. It can't see or change any other calendar you have, never sees your Google password, and you can disconnect here any time.</p>
+        <% if (problem = GoogleCalendarApi.setup_problem) %>
+          <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><%= problem %></p>
+        <% else %>
+          <%= form_with url: my_connect_calendar_sync_path, method: :post, data: { turbo: false } do %>
+            <%= render "shared/button", text: "Connect Google Calendar", variant: "primary", size: "small", type: :submit %>
+          <% end %>
+        <% end %>
+      <% end %>
+    </section>
+
+    <%# The private link: for every calendar that isn't Google's. %>
+    <section class="rounded-xl border border-gray-200 bg-white p-5 space-y-3">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-gray-900 text-sm font-bold text-white">Ca</span>
+        <div class="min-w-0">
+          <div class="font-semibold text-gray-900">Apple Calendar, Outlook, and others</div>
+          <div class="text-sm text-gray-600">
+            <% if calendar.feed_read_at %>
+              A calendar last read your link at <%= stamp.call(calendar.feed_read_at) %>.
+            <% else %>
+              A private link that only you have.
+            <% end %>
+          </div>
+        </div>
+      </div>
+      <p class="text-sm text-gray-700">Your calendar subscribes to the link and comes back to it for changes by itself, usually every few hours. "Add to my calendar" opens the calendar app this device uses for calendar links, such as Calendar on an iPhone or a Mac. In Google Calendar, Outlook, or another calendar, copy the link and add it as a calendar from a URL.</p>
+      <%# A device with no calendar app set to open calendar links does nothing
+          with "Add to my calendar"; the note under the buttons then appears
+          (calendar_subscribe_controller). %>
+      <div data-controller="calendar-subscribe">
+      <div class="flex flex-wrap gap-2" data-controller="copy-text" data-copy-text-text-value="<%= @feed_url %>">
+        <%= render "shared/button", text: "Add to my calendar", variant: "primary", size: "small", type: :link, path: @subscribe_url,
+              data: { turbo: false, action: "click->calendar-subscribe#opened" } %>
+        <%= render "shared/button", text: "Copy link", variant: "secondary", size: "small", type: :button, data: { action: "click->copy-text#copy" } %>
+        <%= render "shared/button", text: "Make a new link", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-new-calendar-link" } %>
+      </div>
+      <p class="hidden mt-3 text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5" data-calendar-subscribe-target="note">If nothing opened, this device has no calendar app set to open calendar links. Copy the link and add it in your calendar as a calendar from a URL.</p>
+      </div>
+    </section>
+  </div>
+
+  <%= form_with url: my_calendar_sync_path, method: :patch, data: { controller: "auto-submit", turbo_action: "replace" } do %>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <section class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+        <%= render "shared/section_heading", padding: "px-5 py-3", title: "What goes on my calendar", intro: "The same dates as the calendar on Home. A canceled date leaves your calendar." %>
+        <div class="px-5 divide-y divide-gray-100">
+          <% PersonalCalendar::KINDS.each do |kind, (label, detail)| %>
+            <%= row.call("kinds[#{kind}]", label, detail, calendar.kind?(kind), dot: PersonalCalendar::KIND_COLORS[kind]) %>
+          <% end %>
+        </div>
+      </section>
+
+      <div class="space-y-4">
+        <% if choose_whose %>
+          <section class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+            <%= render "shared/section_heading", padding: "px-5 py-3", title: "Whose dates" %>
+            <div class="px-5 divide-y divide-gray-100">
+              <% @choices.people.each do |person| %>
+                <%= row.call("entities[person_#{person.id}]", person.name, (@choices.people.size > 1 ? "A profile of mine" : nil), calendar.entity?("person_#{person.id}")) %>
+              <% end %>
+              <% @choices.groups.each do |group| %>
+                <%= row.call("entities[group_#{group.id}]", group.name, "A group I'm in", calendar.entity?("group_#{group.id}")) %>
+              <% end %>
+            </div>
+          </section>
+        <% end %>
+
+        <section class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+          <%= render "shared/section_heading", padding: "px-5 py-3", title: "How each event reads" %>
+          <div class="px-5 divide-y divide-gray-100">
+            <% PersonalCalendar::TITLE_PARTS.each do |key, label| %>
+              <%= row.call("title[#{key}]", label, nil, calendar.title_part?(key)) %>
+            <% end %>
+          </div>
+          <div class="px-5 pb-5 pt-2">
+            <% if @preview %>
+              <div class="text-xs text-gray-500 mb-1">Your next date, as it reads on your calendar</div>
+              <div class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                <div class="text-sm font-medium text-gray-900"><%= @preview.title %></div>
+                <div class="text-xs text-gray-600 mt-0.5">
+                  <%= @preview.starts_at.strftime("%a, %b %-d") %> · <%= @preview.starts_at.strftime("%-l:%M %P") %> to <%= @preview.ends_at.strftime("%-l:%M %P") %><% if @preview.place %> · <%= @preview.place %><% end %>
+                </div>
+                <div class="text-xs text-gray-600 mt-0.5">The event links back to this date in CocoScout.</div>
+              </div>
+            <% else %>
+              <p class="text-sm text-gray-600">You have no coming dates yet. When you do, they go on your calendar by themselves.</p>
+            <% end %>
+          </div>
+        </section>
+      </div>
+    </div>
+  <% end %>
+
+  <%= render "shared/confirm_modal", id: "confirm-new-calendar-link",
+        title: "Make a new link?",
+        message: "The link you have now stops working at once. Any calendar that subscribed to it stops getting your dates until you add the new link to it.",
+        confirm_text: "Make a new link",
+        url: my_new_link_calendar_sync_path, method: :post %>
+  <% if on_google %>
+    <%= render "shared/confirm_modal", id: "confirm-disconnect-my-google-calendar",
+          title: "Disconnect Google Calendar?",
+          message: "CocoScout stops keeping the calendar. It stays in your Google account as it is now, for you to keep or delete there. Connect the same Google account again and CocoScout picks it back up and brings it up to date.",
+          confirm_text: "Disconnect",
+          url: my_connect_calendar_sync_path, method: :delete %>
+  <% end %>
+</div>

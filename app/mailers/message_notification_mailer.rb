@@ -7,6 +7,12 @@ class MessageNotificationMailer < ApplicationMailer
   def unread_digest(user:, unread_threads:, notifications: [])
     @user = user
     @unread_threads = unread_threads
+    # Cast and sign-up notices arrive as messages or notifications (a
+    # notification's kind is its template), so this is the email they send.
+    # When one of the unread is a notice that gives a date, the foot of the
+    # email offers Sync my calendar.
+    @sync_calendar_note = (unread_threads.map { |thread| thread[:message].template_key } + notifications.map(&:kind))
+                          .any? { |key| PersonalCalendar::EMAIL_KEYS.include?(key.to_s) }
 
     return unless @user&.email_address
     return if unread_threads.empty? && notifications.empty?

@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class AuditionSession < ApplicationRecord
+  # A session moved reaches the calendars of everyone auditioning in it.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { audition_session_id: id }
+
   belongs_to :audition_cycle
   has_one :production, through: :audition_cycle
   has_many :auditions, dependent: :destroy

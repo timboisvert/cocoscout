@@ -5,6 +5,11 @@
 # a SpaceRental (third-party event), or NULL for free-standing shifts (e.g.
 # "bartender on for the evening" not tied to a single show).
 class Shift < ApplicationRecord
+  # A shift moved or renamed reaches the calendars of whoever works it.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { shift_id: id }
+
   belongs_to :organization
   belongs_to :house_role
   belongs_to :source, polymorphic: true, optional: true

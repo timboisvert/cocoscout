@@ -90,11 +90,7 @@ module Manage
 
     def disconnect
       if @integration
-        begin
-          GoogleCalendarApi.revoke(@integration.refresh_token) if @integration.refresh_token.present?
-        rescue GoogleCalendarApi::Error => e
-          Rails.logger.warn("[Google Calendar] revoke failed: #{e.message}")
-        end
+        GoogleCalendarGrant.release(@integration)
         @integration.calendar_sync_events.delete_all
         @integration.disconnect!
       end

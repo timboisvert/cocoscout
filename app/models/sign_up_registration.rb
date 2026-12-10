@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class SignUpRegistration < ApplicationRecord
+  # A sign-up made or canceled reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { person_ids: [ person_id, person_id_before_last_save ].compact.uniq }
+
   belongs_to :sign_up_slot, optional: true  # Optional for queued registrations (admin_assigns mode)
   belongs_to :sign_up_form_instance, optional: true  # For queued registrations
   belongs_to :person, optional: true

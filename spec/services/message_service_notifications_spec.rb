@@ -32,6 +32,10 @@ RSpec.describe "Automated notices become Notifications" do
   describe "a notice a manager can write (option 3)" do
     let(:manager) { create(:user) }
 
+    # The signed-in manager must not outlive the example: a later spec that
+    # moves a date records who changed it, and this user is gone by then.
+    after { Current.reset }
+
     def send_voiced(custom_words)
       Current.session = create(:session, user: manager) # the manager is the one signed in and sending
       MessageService.send_direct(sender: manager, recipient_person: person, subject: "You're cast in Sketch Night", body: "<p>Call is 6:30.</p>",

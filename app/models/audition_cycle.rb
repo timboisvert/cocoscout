@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 class AuditionCycle < ApplicationRecord
+  # Invitations made final put each audition on its person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { audition_cycle_id: id }
+  def personal_calendar_change? = saved_change_to_finalize_audition_invitations?
+
   has_many :audition_requests, dependent: :destroy
   has_many :access_needs, dependent: :destroy
   has_many :audition_sessions, dependent: :destroy

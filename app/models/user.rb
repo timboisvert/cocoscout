@@ -3,6 +3,8 @@
 class User < ApplicationRecord
   # Multi-profile support: users can have multiple person profiles
   has_many :people, dependent: :nullify
+  # Sync my calendar: their private link, their Google connection, and switches.
+  has_one :personal_calendar, dependent: :destroy
   belongs_to :default_person, class_name: "Person", optional: true
 
   has_secure_password

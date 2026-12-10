@@ -8,7 +8,8 @@
     breadcrumbs: [
       ["My Productions", my_productions_path]
     ],
-    text: @production.name
+    text: @production.name,
+    links: [ { text: "Sync my calendar", path: my_calendar_sync_path } ]
   } %>
 
   <%# The production at a glance, phone-first (Tim, 2026-10-12): poster beside

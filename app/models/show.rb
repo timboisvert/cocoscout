@@ -220,6 +220,11 @@ class Show < ApplicationRecord
   # Cache invalidation - invalidate production dashboard when show changes
   after_commit :invalidate_production_caches
   include KeptOnGoogleCalendar
+  # The same change reaches the Google calendars of the people in it (Sync
+  # my calendar), when it is one a calendar shows.
+  include KeptOnPersonalCalendars
+  PERSONAL_CALENDAR_COLUMNS = %w[date_and_time duration_minutes canceled location_id location_space_id secondary_name
+                                 event_type is_online call_time call_time_enabled production_id course_offering_id space_rental_id].freeze
 
   # Contract payment sync - update revenue-share contract payments when show or its financials change
   after_commit :sync_contract_payments, on: [ :create, :update ]
@@ -879,6 +884,12 @@ class Show < ApplicationRecord
   end
 
   def google_calendar_organization_id = production&.organization_id
+
+  def personal_calendar_whose = { production_id: production_id }
+
+  def personal_calendar_change?
+    destroyed? || previously_new_record? || (saved_changes.keys & PERSONAL_CALENDAR_COLUMNS).any?
+  end
 
   private
 

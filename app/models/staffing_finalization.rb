@@ -5,6 +5,12 @@
 # least once; re-finalizing updates finalized_at (the last time staff were
 # notified). Until a week is finalized, staff can't see their draft assignments.
 class StaffingFinalization < ApplicationRecord
+  # A week made final (or taken back to a draft) puts its shifts on, or
+  # takes them off, the calendars of the people scheduled.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { organization_id: organization_id, week_start: week_start.to_s }
+
   belongs_to :organization
   belongs_to :finalized_by, class_name: "User", optional: true
 

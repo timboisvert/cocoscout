@@ -10,6 +10,7 @@ class VacancyInvitationMailer < ApplicationMailer
     @person = invitation.person
     @claim_url = claim_vacancy_url(invitation.token)
     @email_batch_id = email_batch_id
+    @template_key = "vacancy_invitation"
 
     rendered = ContentTemplateService.render("vacancy_invitation", build_template_vars)
 

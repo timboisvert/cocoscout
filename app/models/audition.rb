@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 class Audition < ApplicationRecord
+  # An audition time given, moved, or taken away reaches that person's own
+  # calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = personal_calendar_owner(auditionable_type, auditionable_id)
+
   belongs_to :auditionable, polymorphic: true
   # Optional: open-signup auditions are booked directly from a slot pick and have
   # no AuditionRequest behind them. Curated auditions always set it.

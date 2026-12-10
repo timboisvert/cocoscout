@@ -67,7 +67,9 @@ RSpec.describe "The module header", type: :request do
     get my_courses_path
     header = Nokogiri::HTML(response.body).at_css("[data-module-header]")
     expect(header.at_css("h1").text.squish).to eq("My Courses")
-    expect(header.at_css("[data-module-buttons]").text.squish).to eq("Find a course")
+    # Two actions are still buttons in the title row: the second is Sync my
+    # calendar, on each My page that lists dates (Tim, 2026-12-10).
+    expect(header.at_css("[data-module-buttons]").text.squish).to eq("Find a course Sync my calendar")
   end
 
   it "puts Home first on both Home pages, then what needs attention" do

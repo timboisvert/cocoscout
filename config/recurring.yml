@@ -56,6 +56,11 @@ development:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Sync my calendar: every person's own Google calendar written again, an
+  # hour after the organizations', so the two never crowd Google together.
+  personal_calendar_nightly:
+    class: PersonalCalendarNightlyJob
+    schedule: every day at 5:30am
   # Newsletters: each segment's daily record, who joined and who left since
   # the day before (SegmentRecord).
   segment_daily_record:
@@ -237,6 +242,11 @@ production:
   google_calendar_nightly:
     class: GoogleCalendarNightlyJob
     schedule: every day at 4am
+  # Sync my calendar: every person's own Google calendar written again, an
+  # hour after the organizations', so the two never crowd Google together.
+  personal_calendar_nightly:
+    class: PersonalCalendarNightlyJob
+    schedule: every day at 5:30am
   # Newsletters: each segment's daily record, who joined and who left since
   # the day before (SegmentRecord).
   segment_daily_record:

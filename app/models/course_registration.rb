@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class CourseRegistration < ApplicationRecord
+  # A course joined or left reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { person_ids: [ person_id, person_id_before_last_save ].compact.uniq }
+
   # A registration is priced like a ticket order of one (CoursePricing): 50
   # cents and card processing, paid on top by the student (buyer_fee_cents)
   # or absorbed by the organization. cocoscout_fee_cents is what the

@@ -153,6 +153,13 @@
       <% app_sessions = @app_sessions.to_a %>
       <div class="<%= row_class %>">
         <div class="min-w-0">
+          <div class="text-sm font-medium text-gray-900">Your calendar</div>
+          <div class="text-sm text-gray-600">Your CocoScout dates on Google Calendar, Apple Calendar, Outlook, or another calendar.</div>
+        </div>
+        <%= render "shared/button", text: "Sync my calendar", variant: "secondary", size: "small", path: my_calendar_sync_path %>
+      </div>
+      <div class="<%= row_class %>">
+        <div class="min-w-0">
           <div class="text-sm font-medium text-gray-900">Where you're signed in</div>
           <div class="text-sm text-gray-600">
             Here, on <%= Current.session.label %><% if others.any? || app_sessions.any? %>, and <%= pluralize(others.size + app_sessions.size, "other place") %><% end %>.
