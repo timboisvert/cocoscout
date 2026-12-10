@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_191742) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_194127) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1374,6 +1374,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_191742) do
     t.string "waitlist_offers"
     t.integer "waitlist_hold_hours"
     t.boolean "approval_required", default: false, null: false
+    t.boolean "show_seats_left", default: true, null: false
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 

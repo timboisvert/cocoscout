@@ -25,6 +25,26 @@ RSpec.describe "A course's page and its lists", type: :request do
   end
 
   describe "the public page" do
+    it "puts the subtitle with the course's name, and leaves out the seats left when the course switches that off" do
+      run.update!(subtitle: "A crash course in saying yes.")
+      get course_page_path(key: course.public_key)
+      expect(doc.at_css("[data-course-subtitle]").text.squish).to eq("A crash course in saying yes.")
+      card = doc.at_css("[data-run='#{run.short_code}']")
+      expect(card.text).not_to include("A crash course in saying yes.")
+      expect(card.at_css("[data-seats-left]").text.squish).to eq("1 seat left")
+
+      CourseSetup.ensure!(course).update!(show_seats_left: false)
+      get course_page_path(key: course.public_key)
+      expect(doc.at_css("[data-run='#{run.short_code}']").text).not_to include("seat left")
+      get my_course_entry_path(code: run.short_code)
+      expect(response.body).not_to include("seat left")
+
+      # A full run still says so.
+      create(:course_registration, course_offering: run, status: "confirmed")
+      get course_page_path(key: course.public_key)
+      expect(doc.at_css("[data-run='#{run.short_code}']").text.squish).to include("Full")
+    end
+
     it "shows each open run with what a student pays, and takes names for the next run" do
       get course_page_path(key: course.public_key)
       expect(response).to have_http_status(:ok)

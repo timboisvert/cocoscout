@@ -73,7 +73,10 @@ module Manage
       seats = params[:capacity].to_i
       return back(alert: "Enter how many seats each run has.") if limited && seats < 1
 
-      @setup.update!(capacity: limited ? seats : nil)
+      attrs = { capacity: limited ? seats : nil }
+      # Sent only while the seats are limited: with no limit there is no number to show.
+      attrs[:show_seats_left] = params[:show_seats_left] == "1" if params.key?(:show_seats_left)
+      @setup.update!(attrs)
       back(notice: limited ? "Saved. Each run that uses this course's seats has #{seats}." : "Saved. Runs that use this course's seats have no limit.")
     end
 

@@ -92,7 +92,7 @@
         <% if current_price.period? %>
           <div class="text-sm text-gray-600"><%= current_price.name || "This price" %> through <%= current_price.last_day.strftime("%B %-d") %></div>
         <% end %>
-        <% if seats && seats.positive? && seats <= 10 %>
+        <% if seats && seats.positive? && seats <= 10 && offering.seats_left_shown? %>
           <div class="text-xs font-semibold text-amber-700 mt-0.5">Only <%= pluralize(seats, "seat") %> left</div>
         <% end %>
       </div>

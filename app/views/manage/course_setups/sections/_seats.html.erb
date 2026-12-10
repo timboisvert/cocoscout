@@ -12,6 +12,14 @@
       <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
         <label for="course_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Seats per run</label>
         <%= number_field_tag :capacity, setup.capacity, id: "course_capacity", min: 1, step: 1, placeholder: "12", class: "#{input_class} !w-32" %>
+        <div class="flex items-start gap-3 mt-5" data-show-seats-left>
+          <%= render "shared/toggle_switch", name: "show_seats_left", checked: setup.show_seats_left?, hidden_false: true, id: "course_show_seats_left",
+                aria_label: "Show students how many seats are left" %>
+          <div>
+            <label for="course_show_seats_left" class="text-sm font-medium text-gray-900 cursor-pointer">Show students how many seats are left</label>
+            <p class="text-sm text-gray-500 mt-0.5">On the course's page and where students register. A run that is full says so either way.</p>
+          </div>
+        </div>
       </fieldset>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">

@@ -17,7 +17,7 @@
     elsif !open_now then "Registration is closed"
     end
     spots = offering.spots_remaining
-    few = open_now && spots && spots.between?(1, 3) ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
+    few = open_now && spots && spots.between?(1, 3) && offering.seats_left_shown? ? (spots == 1 ? "1 place left" : "#{spots} places left") : nil
     # All in, as the course's own page shows it; a period's price says when it ends and what follows.
     current = offering.current_price
     price = "#{ticket_price(course_price_breakdown(offering, current.price_cents).total_cents)} per person"

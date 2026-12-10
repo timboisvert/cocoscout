@@ -137,6 +137,15 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
 
     patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "1", capacity: "16" }
     expect(run.reload.capacity).to eq(16)
+    # Whether students see how many seats are left is the course's choice, shown until it is switched off.
+    expect(run.seats_left_shown?).to be(true)
+    patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "1", capacity: "16", show_seats_left: "0" }
+    expect(run.reload.seats_left_shown?).to be(false)
+    get manage_course_setup_path(course, section: "seats")
+    expect(doc.at_css("[data-show-seats-left]").text.squish).to include("Show students how many seats are left")
+    expect(doc.at_css("#course_show_seats_left")["checked"]).to be_nil
+    patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "1", capacity: "16", show_seats_left: "1" }
+    expect(run.reload.seats_left_shown?).to be(true)
     patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "0" }
     expect(run.reload.capacity).to be_nil
     patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "1", capacity: "" }

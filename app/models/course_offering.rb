@@ -82,6 +82,13 @@ class CourseOffering < ApplicationRecord
   # Whether each registration is approved before the student is charged.
   def approval_required? = CourseApproval.required?(self)
 
+  # Whether students are shown how many seats are left: the course's choice
+  # (its Seats settings). A full run says so either way.
+  def seats_left_shown?
+    setup = production.course_setup
+    setup.nil? || setup.show_seats_left?
+  end
+
   # The course's own settings (CourseSetup): this run uses its price and
   # seats unless it has its own.
   def course_setup = production&.course_setup
