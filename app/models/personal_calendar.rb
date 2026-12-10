@@ -21,10 +21,10 @@ class PersonalCalendar < ApplicationRecord
     "rehearsal" => [ "Rehearsals I'm in", nil ],
     "meeting" => [ "Meetings I'm in", nil ],
     "other" => [ "Other dates from my productions", "Even when I'm not in them" ],
-    "course_student" => [ "Courses I'm taking", "Every session" ],
-    "course_instructor" => [ "Courses I'm teaching", "Every session" ],
+    "course_student" => [ "Courses I'm taking", nil ],
+    "course_instructor" => [ "Courses I'm teaching", nil ],
     "audition" => [ "Auditions", "Once my time is confirmed" ],
-    "shift" => [ "Shifts I'm scheduled for", "Once the week is final" ],
+    "shift" => [ "Shifts I'm scheduled for", "Once the schedule has been finalized" ],
     "mic" => [ "Open mics I've saved", nil ]
   }.freeze
   # Everything Home shows is on until someone switches it off. Home hides
