@@ -75,9 +75,14 @@
       <div class="min-w-0">
         <div class="text-xs font-medium uppercase tracking-wide text-gray-400">Sending to</div>
         <div class="font-semibold text-gray-900 truncate"><%= @signer_person.name %></div>
-        <div class="text-sm text-gray-500 truncate"><%= @signer_person.email %><% unless @signer_person.user %> · <span class="text-amber-600">invited, hasn't joined yet</span><% end %></div>
+        <div class="text-sm text-gray-500 truncate"><%= @signer_person.email %><% if @signer_person.user && @signer_invited %> · <span class="text-amber-600">invited, hasn't joined yet</span><% end %></div>
       </div>
     </div>
+    <%# Nobody was invited when the person was attached: the invitation goes
+        with the contract (Tim, 2026-12-10). %>
+    <% unless @signer_person.user %>
+      <p class="mt-2 text-sm text-gray-600"><%= @signer_person.name %> has no CocoScout account yet, so an invitation to CocoScout is sent with the contract.</p>
+    <% end %>
 
     <%# The deadline is real: when it passes the link stops working and this
         comes back to you ready to re-send. Defaults to the org's setting.
