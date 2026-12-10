@@ -113,7 +113,12 @@ module Manage
     end
 
     def update_instructor
+      # The run's own instructors, or the course's (CourseInstructors): with
+      # the switch off, the people and their pay are the course's whatever
+      # the form listed; the bios and photos are still this run's.
+      own_instructors = params[:own_instructors] != "0"
       person_ids = Array(params[:instructor_person_ids]).map(&:to_i).reject(&:zero?)
+      person_ids = CourseInstructors.of(@course_offering.production).map(&:person_id) unless own_instructors
       instructor_on_team = params[:instructor_on_team] == "1"
       bios = params[:instructor_bios] || {}
       headshots = params[:instructor_headshots] || {}
@@ -131,6 +136,7 @@ module Manage
         updates[:instructor_name] = nil
       end
       updates[:instructor_on_team] = instructor_on_team
+      updates[:own_instructors] = own_instructors
       updates[:instructor_preface] = params[:instructor_preface].presence
       updates[:show_individual_photos] = params[:show_individual_photos] == "1"
       updates[:show_individual_bios] = params[:show_individual_bios] == "1"
@@ -183,10 +189,15 @@ module Manage
           assign_instructor_to_sessions(@course_offering, person)
         end
 
+        # The course's people and pay, or this run's own; then each coming
+        # date's Instructor role is held by whoever teaches it.
+        own_instructors ? CourseInstructors.changed!(@course_offering) : CourseInstructors.copy_to_run!(@course_offering)
+
         # Manage production team membership for all instructors
         manage_instructor_team_membership(@course_offering, person_ids)
 
-        redirect_to manage_edit_course_offering_path(@course_offering, tab: 1), notice: "Instructor updated."
+        redirect_to manage_edit_course_offering_path(@course_offering, tab: 1),
+                    notice: own_instructors ? "Saved. This run has its own instructors." : "Saved. This run uses the course's instructors."
       else
         redirect_to manage_edit_course_offering_path(@course_offering, tab: 1), alert: "Failed to update instructor."
       end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_160347) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1172,6 +1172,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
     t.index ["status"], name: "index_contracts_on_status"
   end
 
+  create_table "course_instructors", force: :cascade do |t|
+    t.bigint "production_id", null: false
+    t.bigint "person_id", null: false
+    t.integer "position", default: 0, null: false
+    t.string "payout_type", default: "none", null: false
+    t.decimal "payout_percentage", precision: 5, scale: 2
+    t.integer "payout_cents"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_course_instructors_on_person_id"
+    t.index ["production_id", "person_id"], name: "index_course_instructors_on_production_id_and_person_id", unique: true
+    t.index ["production_id"], name: "index_course_instructors_on_production_id"
+  end
+
   create_table "course_offering_instructors", force: :cascade do |t|
     t.bigint "course_offering_id", null: false
     t.bigint "person_id", null: false
@@ -1268,6 +1282,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
     t.boolean "own_prices", default: false, null: false
     t.boolean "own_capacity", default: false, null: false
     t.datetime "head_start_until"
+    t.boolean "own_instructors", default: false, null: false
     t.index ["cancelled_by_user_id"], name: "index_course_offerings_on_cancelled_by_user_id"
     t.index ["contract_id"], name: "index_course_offerings_on_contract_id"
     t.index ["created_by_user_id"], name: "index_course_offerings_on_created_by_user_id"
@@ -4073,6 +4088,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
     t.index ["show_id"], name: "index_show_financials_on_show_id", unique: true
   end
 
+  create_table "show_instructors", force: :cascade do |t|
+    t.bigint "show_id", null: false
+    t.bigint "person_id", null: false
+    t.string "kind", default: "instructor", null: false
+    t.integer "pay_cents"
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_show_instructors_on_person_id"
+    t.index ["show_id", "person_id"], name: "index_show_instructors_on_show_id_and_person_id", unique: true
+    t.index ["show_id"], name: "index_show_instructors_on_show_id"
+  end
+
   create_table "show_payout_line_items", force: :cascade do |t|
     t.bigint "show_payout_id", null: false
     t.string "payee_type"
@@ -6306,6 +6334,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
   add_foreign_key "contracts", "contractors"
   add_foreign_key "contracts", "organizations"
   add_foreign_key "contracts", "productions"
+  add_foreign_key "course_instructors", "people"
+  add_foreign_key "course_instructors", "productions"
   add_foreign_key "course_offering_instructors", "course_offerings"
   add_foreign_key "course_offering_instructors", "people"
   add_foreign_key "course_offering_payout_line_items", "course_offering_payouts"
@@ -6600,6 +6630,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_013641) do
   add_foreign_key "show_changes", "shows", on_delete: :nullify
   add_foreign_key "show_changes", "users", column: "changed_by_user_id", on_delete: :nullify
   add_foreign_key "show_financials", "shows"
+  add_foreign_key "show_instructors", "people"
+  add_foreign_key "show_instructors", "shows"
   add_foreign_key "show_payout_line_items", "show_payout_line_items", column: "correction_of_id", on_delete: :nullify
   add_foreign_key "show_payout_line_items", "show_payouts"
   add_foreign_key "show_payout_line_items", "users", column: "manually_paid_by_id"

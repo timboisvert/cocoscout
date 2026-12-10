@@ -71,7 +71,8 @@ module Manage
             (@course_offering.instructor_person if @course_offering.instructor_person_id.to_s == person_id.to_s)
           next unless person
 
-          line = @payout.line_items.find_by(payee: person)
+          # The person's own line, never what one date pays them (CourseInstructors).
+          line = @payout.line_items.where(payee: person).detect { |item| (item.calculation_details || {})["type"] != "session_instructor" }
 
           if cents <= 0
             line&.destroy! unless line&.paid?

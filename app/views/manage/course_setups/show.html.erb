@@ -24,7 +24,7 @@
 
 <div class="space-y-6">
   <p class="text-sm text-gray-600 max-w-3xl">
-    These are <%= course.name %>'s own prices and spots. Every run of the course uses them, unless the run has its own.
+    These are <%= course.name %>'s own prices, spots, and instructors. Every run of the course uses them, unless the run has its own.
     <% if own_prices.any? %>
       <%= own_prices.size == 1 ? "One run has its own prices:" : "#{own_prices.size} runs have their own prices:" %>
       <%= safe_join(own_prices.map { |run|
@@ -88,6 +88,8 @@
       </div>
     <% end %>
   </div>
+
+  <%= render "manage/course_setups/instructors", course: course, editable: current_user_can_manage? %>
 
   <%# Fees %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-fees" data-controller="fieldset-toggle">

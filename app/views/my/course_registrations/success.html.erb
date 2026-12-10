@@ -48,7 +48,7 @@
       <ul class="border-t border-gray-100 divide-y divide-gray-100">
         <% sessions.each do |session| %>
           <li class="flex items-baseline justify-between gap-3 px-5 py-2.5 text-sm">
-            <span class="text-gray-900"><%= session.date_and_time.strftime("%a, %b %-d") %><% if session.name_subtitle.present? %> <span class="text-gray-500">· <%= session.name_subtitle %></span><% end %></span>
+            <span class="text-gray-900"><%= session.date_and_time.strftime("%a, %b %-d") %><% if session.name_subtitle.present? %> <span class="text-gray-500">· <%= session.name_subtitle %></span><% end %><% if (with = CourseInstructors.session_words(session)) %> <span class="text-gray-500">· <%= with %></span><% end %></span>
             <span class="text-gray-600 tabular-nums flex-shrink-0"><%= course_session_time(session) %></span>
           </li>
         <% end %>

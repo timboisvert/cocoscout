@@ -181,13 +181,33 @@
           <% end %>
         </div>
 
-        <div class="space-y-4">
+        <%# The run's instructors are the course's unless this switch is on
+            (CourseInstructors). The switch carries data-own-instructors, which
+            the hiding below reads (Tailwind turns an underscore in an id into
+            a space, so an id can't be used). Off, nobody is added or removed here and the
+            pay is the course's; the photos and bios below stay this run's. %>
+        <% course_instructor_names = CourseInstructors.of(@production).map { |row| row.person.name } %>
+        <div class="space-y-4 group" data-run-instructors>
+
+          <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="instructors">
+            <%= render "manage/ticketing/own_switch", title: "Who teaches this run", what: "instructors", follows: "the course",
+                  settings_path: manage_course_setup_path(@production, anchor: "instructors"),
+                  only: "this run", name: "own_instructors", id: "run_own_instructors", checked: @course_offering.own_instructors?,
+                  data: { own_instructors: true },
+                  intro: "This is one run of #{@production.name}. It uses the course's instructors unless you give it its own. One date can have its own too, on the Sessions tab." %>
+            <p class="px-6 py-3.5 text-sm text-gray-700 group-has-[[data-own-instructors]:checked]:hidden" data-uses-course-instructors>
+              <%= course_instructor_names.any? ? "The course's instructors: #{course_instructor_names.to_sentence}." : "The course has no instructors yet." %>
+              Saving with this off gives this run the course's instructors and their pay.
+            </p>
+          </div>
 
           <%# ── Card 1: Instructors ── %>
           <div class="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
             <%= render "shared/section_heading", padding: "px-5 py-4", title: "Instructors" do %>
-              <%= render "shared/button", text: "Add Instructor", variant: "outline-pink", size: "small", icon: "plus",
-                    type: :button, data: { action: "instructor-search#openAddModal" } %>
+              <span class="group-has-[[data-own-instructors]:not(:checked)]:hidden">
+                <%= render "shared/button", text: "Add Instructor", variant: "outline-pink", size: "small", icon: "plus",
+                      type: :button, data: { action: "instructor-search#openAddModal" } %>
+              </span>
             <% end %>
             <div class="p-5">
               <div class="space-y-2" data-instructor-search-target="selectedList">
@@ -234,7 +254,7 @@
                       <button type="button"
                               data-action="instructor-search#removeInstructor"
                               data-person-id="<%= person.id %>"
-                              class="flex-shrink-0 p-1.5 text-gray-300 hover:text-red-500 transition-colors cursor-pointer" title="Remove">
+                              class="flex-shrink-0 p-1.5 text-gray-300 hover:text-red-500 transition-colors cursor-pointer group-has-[[data-own-instructors]:not(:checked)]:hidden" title="Remove">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                         </svg>
@@ -398,7 +418,7 @@
           <%# ── Instructor payout (standalone / no-contract courses) ── %>
           <% instructors_for_pay = @course_offering.course_offering_instructors.includes(:person).to_a %>
           <% if instructors_for_pay.any? %>
-            <div class="border-t border-gray-200 pt-5">
+            <div class="border-t border-gray-200 pt-5 group-has-[[data-own-instructors]:not(:checked)]:hidden">
               <h3 class="text-sm font-semibold text-gray-900">Instructor payout</h3>
               <p class="text-xs text-gray-500 mt-0.5 mb-3">How each instructor is paid when this course <strong>isn't tied to a contract</strong>. Contract-based courses use the contract's terms instead.</p>
               <div class="space-y-3">
@@ -538,6 +558,7 @@
           </p>
 
           <% if @sessions.any? %>
+            <% run_instructor_rows = @course_offering.course_offering_instructors.includes(:person).to_a %>
             <div class="space-y-2">
               <% @sessions.each do |show| %>
                 <div class="flex items-center gap-3 py-2 px-3 border border-gray-100 rounded-lg hover:bg-gray-50">
@@ -562,6 +583,16 @@
                   <% if show.name_subtitle.present? %>
                     <span class="text-xs text-gray-400"><%= show.name_subtitle %></span>
                   <% end %>
+                  <%# Who teaches this date: this run's instructors, or its own. %>
+                  <% date_instructors = CourseInstructors.for_session(show, run_rows: run_instructor_rows) %>
+                  <span class="text-xs text-gray-600 text-right" data-date-instructors="<%= show.id %>">
+                    <% if date_instructors.any?(&:own) %>
+                      <%= date_instructors.map { |entry| entry.guest? ? "#{entry.person.name} (guest instructor)" : entry.person.name }.to_sentence %>
+                    <% else %>
+                      This run's instructors
+                    <% end %>
+                  </span>
+                  <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", path: manage_session_instructors_path(show) %>
                 </div>
               <% end %>
             </div>

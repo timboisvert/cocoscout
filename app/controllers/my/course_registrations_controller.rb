@@ -18,7 +18,7 @@ module My
 
       @user = User.new
       @production = @course_offering.production
-      @all_sessions = @course_offering.sessions.includes(:location, :location_space)
+      @all_sessions = @course_offering.sessions.includes(:location, :location_space, show_instructors: :person)
       @place = course_place
 
       # Set the return_to path so post-signup redirects to course details
@@ -30,7 +30,7 @@ module My
       @production = @course_offering.production
       @organization = @production.organization
       @sessions = @course_offering.upcoming_sessions
-      @all_sessions = @course_offering.sessions.includes(:location, :location_space)
+      @all_sessions = @course_offering.sessions.includes(:location, :location_space, show_instructors: :person)
       @person = Current.user.person
       @place = course_place
 

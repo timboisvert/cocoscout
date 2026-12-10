@@ -37,6 +37,8 @@ class Production < ApplicationRecord
   has_many :course_offerings, dependent: :destroy
   # A course's own settings and price periods (CourseSetup, CoursePrices).
   has_one :course_setup, dependent: :destroy
+  # A course's instructors, used by every run that has none of its own (CourseInstructors).
+  has_many :course_instructors, dependent: :destroy
   has_many :course_price_periods, dependent: :destroy
   has_many :course_waitlist_entries, dependent: :destroy
   has_many :messages, dependent: :destroy

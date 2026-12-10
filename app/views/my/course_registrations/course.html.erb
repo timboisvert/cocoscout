@@ -181,6 +181,8 @@
             <span class="text-gray-900">
               <%= session.date_and_time.strftime("%a, %b %-d") %>
               <% if session.name_subtitle.present? %><span class="text-gray-500">· <%= session.name_subtitle %></span><% end %>
+              <%# A date with its own instructors says who (CourseInstructors). %>
+              <% if (with = CourseInstructors.session_words(session)) %><span class="text-gray-500" data-session-instructors>· <%= with %></span><% end %>
             </span>
             <span class="text-gray-600 tabular-nums flex-shrink-0"><%= course_session_time(session) %></span>
           </li>

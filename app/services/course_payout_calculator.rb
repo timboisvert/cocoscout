@@ -58,6 +58,13 @@ class CoursePayoutCalculator
         payout.line_items.each { |li| drop_line_item(li) }
       else
         payout.line_items.each { |li| rederive_line_item(li, result) }
+        # A date given its own paid instructor after the payout was set up.
+        result[:line_items].each do |attrs|
+          next unless attrs.dig(:calculation_details, :type) == "session_instructor"
+          next if payout.line_items.any? { |li| same_line?(attrs, li) }
+
+          payout.line_items.create!(attrs)
+        end
       end
 
       # The org's own remainder rides the run as a contribution sourced from the
@@ -164,12 +171,14 @@ class CoursePayoutCalculator
     case details["type"]
     when "contract_revenue_share", "contract_flat_fee" then true
     when "instructor" then details["payout_type"].present?
+    when "session_instructor" then true
     else false
     end
   end
 
   def same_line?(attrs, line_item)
-    attrs[:payee_type] == line_item.payee_type && attrs[:payee_id] == line_item.payee_id
+    attrs[:payee_type] == line_item.payee_type && attrs[:payee_id] == line_item.payee_id &&
+      attrs.dig(:calculation_details, :show_id) == (line_item.calculation_details || {})["show_id"]
   end
 
   # Pull the payout's own contributions (the org remainder) off an open run.
@@ -195,8 +204,11 @@ class CoursePayoutCalculator
     else
       # No revenue contract — pay instructors per their standalone per-run split.
       line_items = build_standalone_instructor_line_items(net_revenue_cents)
-      total_payout_cents = line_items.sum { |li| li[:amount_cents] }
     end
+    # What a date pays its own instructor is owed whatever the run's split
+    # or contract says: a line of its own for each person and date.
+    line_items += build_session_instructor_line_items
+    total_payout_cents = line_items.sum { |li| li[:amount_cents] }
 
     {
       total_revenue_cents: total_revenue_cents,
@@ -258,6 +270,28 @@ class CoursePayoutCalculator
           instructor_person_id: coi.person_id,
           payout_type: coi.payout_type,
           net_revenue_cents: net_revenue_cents
+        }
+      }
+    end
+  end
+
+  # A date with its own instructors (ShowInstructor) pays each of them what
+  # was entered for that date.
+  def build_session_instructor_line_items
+    rows = ShowInstructor.where(show_id: course_offering.offering_shows.select(:id)).where("pay_cents > 0").includes(:person, :show)
+    zone = CoursePrices.zone(course_offering.production.organization)
+    rows.sort_by { |row| [ row.show.date_and_time, row.position, row.id ] }.map do |row|
+      {
+        payee_type: "Person",
+        payee_id: row.person_id,
+        amount_cents: row.pay_cents,
+        label: row.person.name,
+        calculation_details: {
+          type: "session_instructor",
+          show_id: row.show_id,
+          kind: row.kind,
+          date_words: row.show.date_and_time.in_time_zone(zone).strftime("%B %-d"),
+          instructor_person_id: row.person_id
         }
       }
     end

@@ -2701,6 +2701,15 @@ Rails.application.routes.draw do
     # A course's own prices and spots (CourseSetup), and prices by period
     # for a course or one run (CoursePricePeriod).
     get    "courses/course/:production_id", to: "course_setups#show",   as: "course_setup"
+    # Instructors by level (CourseInstructors): the course's, and one date's own.
+    post   "courses/course/:production_id/instructors",            to: "course_instructors#create",  as: "course_instructors"
+    patch  "courses/course/:production_id/instructors/:person_id", to: "course_instructors#update",  as: "course_instructor"
+    delete "courses/course/:production_id/instructors/:person_id", to: "course_instructors#destroy"
+    get    "courses/dates/:show_id/instructors",            to: "session_instructors#show",    as: "session_instructors"
+    post   "courses/dates/:show_id/instructors",            to: "session_instructors#create"
+    patch  "courses/dates/:show_id/instructors/:person_id", to: "session_instructors#update",  as: "session_instructor"
+    delete "courses/dates/:show_id/instructors/:person_id", to: "session_instructors#destroy"
+    delete "courses/dates/:show_id/instructors",            to: "session_instructors#clear"
     patch  "courses/course/:production_id", to: "course_setups#update"
     post   "courses/prices",                to: "course_price_periods#create",  as: "course_price_periods"
     patch  "courses/prices/:id",            to: "course_price_periods#update",  as: "course_price_period"

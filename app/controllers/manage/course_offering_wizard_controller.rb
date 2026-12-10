@@ -557,6 +557,9 @@ module Manage
           end
         end
 
+        # The course's instructors, or this run's own (CourseInstructors).
+        CourseInstructors.adopt_run!(@offering)
+
         # Add instructors to production team if requested
         if @offering.instructor_on_team
           instructor_people.each do |instructor_person|

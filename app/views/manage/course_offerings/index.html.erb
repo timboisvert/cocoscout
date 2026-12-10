@@ -122,6 +122,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <% if current_user_can_manage?(course) %>
               <%= render "shared/button", text: "Prices and spots", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
+              <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", path: manage_course_setup_path(course, anchor: "instructors") %>
               <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_course_wizard_start_path(course_id: course.id) %>
             <% end %>
             <%= render "shared/button", text: "Public page", variant: "secondary", size: "small", path: course_page_path(key: course.public_key), target: "_blank", rel: "noopener" %>

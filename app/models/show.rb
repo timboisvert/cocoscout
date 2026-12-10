@@ -18,6 +18,8 @@ class Show < ApplicationRecord
   # For course sessions (event_type "class"): the run (CourseOffering) this
   # session belongs to. Nil for non-course shows. Scopes CourseOffering#sessions.
   belongs_to :course_offering, optional: true
+  # A course date's own instructors, in place of its run's (CourseInstructors).
+  has_many :show_instructors, dependent: :destroy
 
   # A show may be referenced as the primary_show in an EventLinkage
   has_one :primary_event_linkage, class_name: "EventLinkage", foreign_key: :primary_show_id, dependent: :nullify
