@@ -38,6 +38,7 @@ class SeatSection < ApplicationRecord
 
   belongs_to :seat_chart, inverse_of: :sections
   has_many :seats, -> { order(:row_label, :number) }, dependent: :destroy, inverse_of: :seat_section
+  has_many :tables, -> { order(:id) }, class_name: "SeatTable", dependent: :destroy, inverse_of: :seat_section
   has_many :ticket_tier_zones, dependent: :destroy
   has_many :tickets, dependent: :restrict_with_error
 
@@ -167,16 +168,17 @@ class SeatSection < ApplicationRecord
   def layout!
     seats.reset
     fresh = width.to_i.zero? && height.to_i.zero?
-    size, places = geometry
+    size, places, tops = geometry
     self.width, self.height = size
     if fresh
-      self.x = [ (SeatChart::WIDTH - width) / 2, 20 ].max
+      self.x = [ (SeatChart::WIDTH - width.to_i) / 2, 20 ].max
       self.y = seat_chart.next_y
     end
     base = position.to_i * 100_000
     now = Time.current
     places.each { |seat, dx, dy, rank| seat.update_columns(x: x + dx, y: y + dy, best_rank: base + rank, updated_at: now) }
     save!(validate: false)
+    place_tables!(tops) if tables?
   end
 
   # Rank every seat for Best available, moving none of them: the section's
@@ -215,12 +217,21 @@ class SeatSection < ApplicationRecord
 
     transaction do
       seats.update_all([ "x = x + ?, y = y + ?, updated_at = ?", dx, dy, Time.current ])
+      tables.update_all([ "x = x + ?, y = y + ?, updated_at = ?", dx, dy, Time.current ])
       update_columns(x: new_x, y: new_y, updated_at: Time.current)
     end
   end
 
-  # Each table's top, for the picture: where its middle is, and its size.
+  # Each table's top, for the picture: where its middle is, its size, and
+  # how far it is turned. Read from the tables' own records, in table order.
   def table_tops
+    return [] unless tables?
+
+    tables.sort_by { |table| [ table.label.length, table.label ] }.map(&:top)
+  end
+
+  # Where the layout's own maths puts each table's top, on the chart.
+  def computed_table_tops
     return [] unless tables?
 
     table_geometry.last.map { |top| top.merge(cx: x + top[:cx], cy: y + top[:cy]) }
@@ -228,10 +239,23 @@ class SeatSection < ApplicationRecord
 
   private
 
+  # A SeatTable for each top the layout just placed, where it was placed;
+  # a table that is gone loses its record.
+  def place_tables!(tops)
+    have = tables.reload.index_by(&:label)
+    sides = seat_sides.join(" ")
+    tops.each do |top|
+      table = have.delete(top[:label]) || tables.build(label: top[:label])
+      table.update!(x: x + top[:cx], y: y + top[:cy], width: top[:width], height: top[:height], shape: top[:shape], sides: sides, rotation: 0, hand: false)
+    end
+    have.each_value(&:destroy!)
+    tables.reset
+  end
+
   # [[width, height], [[seat, dx, dy, rank], ...]] from the section's corner.
   def geometry
-    return [ (width.to_i.zero? ? STANDING_SIZE : [ width, height ]), [] ] if standing?
-    return table_geometry.first(2) if tables?
+    return [ (width.to_i.zero? ? STANDING_SIZE : [ width, height ]), [], [] ] if standing?
+    return table_geometry if tables?
 
     pitch = SeatChart::PITCH
     groups = rows
@@ -247,7 +271,7 @@ class SeatSection < ApplicationRecord
         places << [ seat, offset + i * pitch, HEAD + r * pitch, rank ]
       end
     end
-    [ [ GUTTER + inner + 10, HEAD + [ groups.size - 1, 0 ].max * pitch + 18 ], places ]
+    [ [ GUTTER + inner + 10, HEAD + [ groups.size - 1, 0 ].max * pitch + 18 ], places, [] ]
   end
 
   # Tables in rows across the section, `tables_per_row` to a row; every

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_041733) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3742,12 +3742,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
     t.bigint "seat_chart_id", null: false
     t.string "kind", default: "stage", null: false
     t.string "text", null: false
-    t.integer "x", default: 0, null: false
-    t.integer "y", default: 0, null: false
-    t.integer "width", default: 0, null: false
-    t.integer "height", default: 0, null: false
+    t.float "x", default: 0.0, null: false
+    t.float "y", default: 0.0, null: false
+    t.float "width", default: 0.0, null: false
+    t.float "height", default: 0.0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "key", default: -> { "gen_random_uuid()" }, null: false
+    t.float "rotation", default: 0.0, null: false
+    t.string "shape"
+    t.index ["seat_chart_id", "key"], name: "index_seat_chart_labels_on_seat_chart_id_and_key", unique: true
     t.index ["seat_chart_id"], name: "index_seat_chart_labels_on_seat_chart_id"
   end
 
@@ -3759,6 +3763,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
     t.integer "lock_version", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "designed_at"
     t.index ["location_space_id"], name: "index_seat_charts_on_location_space_id"
     t.index ["organization_id"], name: "index_seat_charts_on_organization_id"
   end
@@ -3770,19 +3775,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
     t.integer "position", default: 0, null: false
     t.integer "standing_capacity", default: 0, null: false
     t.string "best_order", default: "center", null: false
-    t.integer "x", default: 0, null: false
-    t.integer "y", default: 0, null: false
-    t.integer "width", default: 0, null: false
-    t.integer "height", default: 0, null: false
+    t.float "x", default: 0.0, null: false
+    t.float "y", default: 0.0, null: false
+    t.float "width", default: 0.0, null: false
+    t.float "height", default: 0.0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "table_shape", default: "round", null: false
     t.integer "tables_per_row", default: 4, null: false
     t.string "table_sale", default: "seats", null: false
-    t.string "table_sides"
     t.integer "party_minimum"
     t.boolean "reopen_empty_seats", default: false, null: false
+    t.string "table_sides"
+    t.uuid "key", default: -> { "gen_random_uuid()" }, null: false
+    t.float "rotation", default: 0.0, null: false
+    t.float "curve", default: 0.0, null: false
+    t.uuid "around_label_key"
+    t.float "seat_pitch"
+    t.float "row_pitch"
+    t.jsonb "numbering", default: {}, null: false
+    t.jsonb "row_counts"
+    t.jsonb "arrangement", default: {}, null: false
+    t.index ["seat_chart_id", "key"], name: "index_seat_sections_on_seat_chart_id_and_key", unique: true
     t.index ["seat_chart_id"], name: "index_seat_sections_on_seat_chart_id"
+  end
+
+  create_table "seat_tables", force: :cascade do |t|
+    t.bigint "seat_section_id", null: false
+    t.uuid "key", default: -> { "gen_random_uuid()" }, null: false
+    t.string "label", null: false
+    t.float "x", default: 0.0, null: false
+    t.float "y", default: 0.0, null: false
+    t.float "rotation", default: 0.0, null: false
+    t.string "shape", default: "round", null: false
+    t.float "width", default: 0.0, null: false
+    t.float "height", default: 0.0, null: false
+    t.string "sides"
+    t.boolean "hand", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["seat_section_id", "key"], name: "index_seat_tables_on_seat_section_id_and_key", unique: true
+    t.index ["seat_section_id", "label"], name: "index_seat_tables_on_seat_section_id_and_label", unique: true
+    t.index ["seat_section_id"], name: "index_seat_tables_on_seat_section_id"
   end
 
   create_table "seats", force: :cascade do |t|
@@ -3790,14 +3824,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
     t.string "row_label", null: false
     t.integer "number", null: false
     t.string "label", null: false
-    t.integer "x", default: 0, null: false
-    t.integer "y", default: 0, null: false
+    t.float "x", default: 0.0, null: false
+    t.float "y", default: 0.0, null: false
     t.string "kind", default: "standard", null: false
     t.string "note"
     t.integer "best_rank", default: 0, null: false
     t.boolean "killed", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "key", default: -> { "gen_random_uuid()" }, null: false
+    t.boolean "hand", default: false, null: false
+    t.index ["seat_section_id", "key"], name: "index_seats_on_seat_section_id_and_key", unique: true
     t.index ["seat_section_id", "row_label", "number"], name: "index_seats_on_seat_section_id_and_row_label_and_number", unique: true
     t.index ["seat_section_id"], name: "index_seats_on_seat_section_id"
   end
@@ -6635,6 +6672,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_003000) do
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"
   add_foreign_key "seat_sections", "seat_charts"
+  add_foreign_key "seat_tables", "seat_sections"
   add_foreign_key "seats", "seat_sections"
   add_foreign_key "segment_days", "segments", on_delete: :cascade
   add_foreign_key "segment_members", "followers", on_delete: :cascade
