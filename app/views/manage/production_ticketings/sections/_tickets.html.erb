@@ -42,6 +42,14 @@
       A new price applies to sales from now on. Leave seats empty for no limit.
       <% if started_from %><span data-started-from-set>Started from <span class="font-semibold text-gray-900"><%= started_from.name %></span>.</span><% end %>
     </p>
+    <%# Sold by the seat: which seats each ticket type covers is chosen on
+        the Seating tab, on the chart (Tim, 2026-12-10). %>
+    <% if setup.persisted? && (seat_charts = setup.charts_in_play).any? %>
+      <div class="mt-3 flex flex-wrap items-center gap-3" data-seating-pointer>
+        <p class="text-sm text-gray-600">Dates sell by the seat on <%= seat_charts.map(&:name).to_sentence %>. The rows each ticket type covers are chosen on the chart.</p>
+        <%= link_to manage_edit_production_ticketing_path(production, section: "seating") do %><%= render "shared/button", text: "Seating and prices", variant: "secondary", size: "xs", type: :button %><% end %>
+      </div>
+    <% end %>
   </div>
   <% if from_set %>
     <%= f.hidden_field :ticket_set_id, value: from_set.id %>

@@ -1742,6 +1742,7 @@ Rails.application.routes.draw do
     patch  "ticketing/settings/seat-charts/:id",                        to: "seat_charts#update"
     delete "ticketing/settings/seat-charts/:id",                        to: "seat_charts#destroy"
     post   "ticketing/settings/seat-charts/:id/status",                 to: "seat_charts#change_status",  as: "status_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/room",                   to: "seat_charts#use_for_room",   as: "room_seat_chart"
     post   "ticketing/settings/seat-charts/:id/sections",               to: "seat_charts#add_section",    as: "sections_seat_chart"
     patch  "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#update_section", as: "section_seat_chart"
     delete "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#remove_section"

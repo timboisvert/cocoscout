@@ -86,6 +86,57 @@ RSpec.describe "Seating", type: :request do
     expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "mixed", default_seat_chart_id: chart.id)
   end
 
+  it "lists a new chart on Rooms and seating at once, and leads from the chart to the room and to each production's prices" do
+    # The room's card has never been saved, and the chart is still listed (Tim, 2026-12-10).
+    listing
+    post manage_seat_charts_path, params: { seat_chart: { location_space_id: room.id, name: "Cabaret layout" } }
+    chart = SeatChart.find_by!(name: "Cabaret layout")
+    expect(RoomTicketingSetting.where(location_space_id: room.id)).to be_empty
+    get manage_ticketing_settings_path(section: "rooms")
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("#room_#{room.id}_seating_choice_#{chart.id}")).to be_present
+    expect(response.body).to include("Seats on Cabaret layout", "Draw another chart")
+
+    # A draft says what comes next; an active chart says where it sells and where its prices are.
+    get manage_seat_chart_path(chart)
+    expect(Nokogiri::HTML(response.body).at_css("[data-chart-next]").text.squish).to include("A draft.", "Make it active")
+    post manage_sections_seat_chart_path(chart), params: { seat_section: { name: "Floor", kind: "rows", rows: 2, per_row: 4 } }
+    post manage_status_seat_chart_path(chart), params: { status: "active" }
+    follow_redirect!
+    next_steps = Nokogiri::HTML(response.body).at_css("[data-chart-next]")
+    expect(next_steps.text.squish).to include("The Lodge sells general admission today, so nothing sells from this chart yet.", "Prices.", production.name)
+    expect(next_steps.at_css("form[action='#{manage_room_seat_chart_path(chart)}'] button").text.squish).to eq("Sell The Lodge on this chart")
+    expect(next_steps.at_css("a[href='#{manage_edit_production_ticketing_path(production, section: 'seating')}']")).to be_present
+
+    # One button, and the room sells on the chart: the same choice as on Rooms and seating.
+    post manage_room_seat_chart_path(chart)
+    expect(response).to redirect_to(manage_seat_chart_path(chart))
+    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "reserved", default_seat_chart_id: chart.id)
+    follow_redirect!
+    next_steps = Nokogiri::HTML(response.body).at_css("[data-chart-next]")
+    expect(next_steps.text.squish).to include("The Lodge sells on this chart")
+    expect(next_steps.at_css("form")).to be_nil
+    get manage_ticketing_settings_path(section: "rooms")
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("#room_#{room.id}_seating_choice_#{chart.id}")["checked"]).to be_present
+    expect(page.at_css("[data-chart-prices='#{chart.id}'] a[href='#{manage_edit_production_ticketing_path(production, section: 'seating')}']")).to be_present
+
+    # The production's own pages lead to the chart and back.
+    get manage_edit_production_ticketing_path(production, section: "seating")
+    expect(Nokogiri::HTML(response.body).at_css("[data-room-charts] a[href='#{manage_seat_chart_path(chart, production_id: production.id)}']").text.squish).to eq("Arrange Cabaret layout")
+    get manage_seat_chart_path(chart, production_id: production.id)
+    expect(response.body).to include(ERB::Util.html_escape("#{production.name}: seating"))
+    get manage_edit_production_ticketing_path(production, section: "tickets")
+    pointer = Nokogiri::HTML(response.body).at_css("[data-seating-pointer]")
+    expect(pointer.text.squish).to include("Dates sell by the seat on Cabaret layout.")
+    expect(pointer.at_css("a")["href"]).to eq(manage_edit_production_ticketing_path(production, section: "seating"))
+
+    # A draft cannot take the room.
+    draft = SeatChart.create!(organization: org, location_space: room, name: "Concert layout")
+    post manage_room_seat_chart_path(draft)
+    expect(RoomTicketingSetting.for(room).default_seat_chart_id).to eq(chart.id)
+  end
+
   it "sells by the seat once the production picks the chart and zones, and counts seats, holds and standing room" do
     chart = draw_chart
     orchestra, balcony, floor = zone!(chart)

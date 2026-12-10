@@ -14,6 +14,7 @@ module Manage
   # actions still take a plain form and redirect.
   class SeatChartsController < Manage::TicketingBaseController
     before_action :set_chart, except: %i[new create]
+    before_action :set_for_production
 
     def new
       @room = org_rooms.find(params[:room_id])
@@ -24,7 +25,7 @@ module Manage
       @room = org_rooms.find(params.dig(:seat_chart, :location_space_id))
       @chart = Current.organization.seat_charts.new(location_space: @room, name: params.dig(:seat_chart, :name).to_s.squish.presence || "#{@room.known_as} seating")
       if @chart.save
-        redirect_to manage_seat_chart_path(@chart), notice: "#{@chart.name} is started. Add its rows, tables and standing areas."
+        redirect_to chart_path, notice: "#{@chart.name} is started. Add its rows, tables and standing areas."
       else
         render :new, status: :unprocessable_entity
       end
@@ -32,6 +33,8 @@ module Manage
 
     def show
       @payload = Ticketing::ChartPayload.for(@chart)
+      @room_setting = @chart.room_setting
+      @productions_playing = ([ @for_production ] + @chart.productions_playing.to_a).compact.uniq
     end
 
     def update
@@ -47,11 +50,21 @@ module Manage
     # can't any more; dates already on it keep selling), archived → active.
     def change_status
       to = params[:status].to_s
-      return redirect_to(manage_seat_chart_path(@chart), alert: "That can't be done.") unless to.in?(SeatChart::STATUSES)
-      return redirect_to(manage_seat_chart_path(@chart), alert: "Add at least one seat or standing area first.") if to == "active" && @chart.seat_count.zero? && @chart.standing_capacity.zero?
+      return redirect_to(chart_path, alert: "That can't be done.") unless to.in?(SeatChart::STATUSES)
+      return redirect_to(chart_path, alert: "Add at least one seat or standing area first.") if to == "active" && @chart.seat_count.zero? && @chart.standing_capacity.zero?
 
       @chart.update!(status: to)
-      redirect_to manage_seat_chart_path(@chart), notice: { "active" => "#{@chart.name} is active: productions and dates can sell from it.", "archived" => "#{@chart.name} is archived.", "draft" => "Back to a draft." }[to]
+      redirect_to chart_path, notice: { "active" => "#{@chart.name} is active. Next, choose where it sells and set its prices, below.", "archived" => "#{@chart.name} is archived.", "draft" => "Back to a draft." }[to]
+    end
+
+    # The room sells on this chart from now on: the same choice as on Rooms
+    # and seating, made from the chart itself (Tim, 2026-12-10: after
+    # making a chart active, the room still only sold general admission).
+    def use_for_room
+      return redirect_to(chart_path, alert: "Make #{@chart.name} active first.") unless @chart.active?
+
+      RoomTicketingSetting.for(@chart.location_space).update!(seating_mode: @chart.kind, default_seat_chart: @chart)
+      redirect_to chart_path, notice: "#{@chart.location_space.known_as} sells on #{@chart.name} from now on."
     end
 
     def destroy
@@ -191,6 +204,14 @@ module Manage
     def set_chart
       @chart = Current.organization.seat_charts.includes(:location_space).find(params[:id])
     end
+
+    # The production the chart was opened from, carried along so the
+    # chart's page can lead back to its seating and prices.
+    def set_for_production
+      @for_production = params[:production_id].present? ? Current.organization.productions.find_by(id: params[:production_id]) : nil
+    end
+
+    def chart_path = manage_seat_chart_path(@chart, production_id: @for_production&.id)
 
     def org_rooms
       LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id })

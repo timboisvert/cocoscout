@@ -333,6 +333,8 @@ module Manage
       rooms = @locations.flat_map(&:location_spaces)
       settings = RoomTicketingSetting.where(location_space_id: rooms.map(&:id)).index_by(&:location_space_id)
       @room_settings = rooms.to_h { |room| [ room.id, settings[room.id] || RoomTicketingSetting.new(organization: Current.organization, location_space: room) ] }
+      # Every room's charts, by room: a chart is listed as soon as it is drawn.
+      @room_charts = RoomTicketingSetting.seating_built? ? SeatChart.where(location_space_id: rooms.map(&:id)).order(:name).group_by(&:location_space_id) : {}
     end
 
     # On: tax collected from today on is set aside (an organization already

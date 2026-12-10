@@ -1,0 +1,31 @@
+<%# Where a chart's prices are set (Tim, 2026-12-10: "I can't figure out
+    where to set the prices on my seating chart"): a seat's price is its
+    ticket type's, and each production chooses the rows its ticket types
+    cover on its own Seating tab. One light button per production with a
+    date still to come in the chart's room, six at most.
+    Locals: chart, productions (in order), selling (the room sells on the
+    chart; its dates have seats to price). %>
+<%
+  room = chart.location_space.known_as
+  shown = productions.first(6)
+  more = productions.size - shown.size
+%>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-chart-prices="<%= chart.id %>">
+  <p class="text-sm text-gray-700 min-w-0">
+    <span class="font-semibold text-gray-900">Prices.</span>
+    A seat's price is its ticket type's.
+    <% if productions.empty? %>
+      When a production has dates in <%= room %>, the Seating tab of its Ticketing settings is where the rows each ticket type covers are chosen.
+    <% elsif selling %>
+      Open a production's seating to choose the rows each ticket type covers:
+    <% else %>
+      Once <%= room %> sells on this chart, a production's seating is where the rows each ticket type covers are chosen:
+    <% end %>
+  </p>
+  <% shown.each do |production| %>
+    <%= link_to manage_edit_production_ticketing_path(production, section: "seating") do %>
+      <%= render "shared/button", text: production.name, variant: "secondary", size: "xs", type: :button %>
+    <% end %>
+  <% end %>
+  <% if more.positive? %><p class="text-sm text-gray-600">and <%= pluralize(more, "other production") %> with dates in <%= room %>.</p><% end %>
+</div>

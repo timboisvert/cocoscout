@@ -14,6 +14,10 @@
   painted = setup.charts_in_play
   rooms_path = manage_ticketing_settings_section_path(section: "rooms")
   tickets_path = manage_edit_production_ticketing_path(production, section: "tickets")
+  # The room most of its dates are in, and that room's charts: the way to a
+  # chart and back from it (Tim, 2026-12-10).
+  room = TicketSet.room_for(production)
+  room_charts = room ? charts.select { |chart| chart.location_space_id == room.id } : []
 %>
 <%= form_with model: setup, scope: :production_ticketing, url: manage_update_production_ticketing_path(production, section: "seating"), method: :patch, data: { turbo: false }, class: "space-y-6" do |f| %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="seating">
@@ -27,7 +31,20 @@
               options_for_select([ [ "General admission, by count", "general" ] ] + charts.map { |c| [ "Seats on #{c.name} (#{c.location_space.place_name}, #{pluralize(c.seat_count, 'seat')}#{", standing room for #{c.standing_capacity}" if c.standing_capacity.positive?})", c.id ] }, choice),
               id: "production_ticketing_seating_choice", class: input_class + " sm:max-w-xl" %>
       </fieldset>
-      <% if charts.empty? %>
+      <% if room && room_charts.any? %>
+        <div class="flex flex-wrap items-center gap-2" data-room-charts>
+          <p class="text-sm text-gray-600"><%= room_charts.one? ? "#{possessive(room.known_as)} chart:" : "#{possessive(room.known_as)} charts:" %></p>
+          <% room_charts.each do |chart| %>
+            <%= link_to manage_seat_chart_path(chart, production_id: production.id) do %><%= render "shared/button", text: "Arrange #{chart.name}", variant: "secondary", size: "xs", type: :button %><% end %>
+          <% end %>
+          <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw another chart", variant: "secondary", size: "xs", type: :button %><% end %>
+        </div>
+      <% elsif room %>
+        <div class="flex flex-wrap items-center gap-3" data-room-charts>
+          <p class="text-sm text-gray-600"><%= room.known_as %> has no chart yet. To sell it by the seat, draw its chart first.</p>
+          <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw a chart for #{room.known_as}", variant: "secondary", size: "small", type: :button %><% end %>
+        </div>
+      <% elsif charts.empty? %>
         <div class="flex flex-wrap items-center gap-3">
           <p class="text-sm text-gray-600">There is no chart to pick yet. A chart is drawn for a room.</p>
           <%= link_to rooms_path do %><%= render "shared/button", text: "Rooms and seating", variant: "secondary", size: "small", type: :button %><% end %>
@@ -47,6 +64,15 @@
       <div class="px-6 py-5 flex flex-wrap items-center gap-3">
         <p class="text-sm text-gray-600">There are no ticket types yet. Add them first, then paint the rows each one covers.</p>
         <%= link_to tickets_path do %><%= render "shared/button", text: "Ticket types", variant: "secondary", size: "small", type: :button %><% end %>
+      </div>
+    </div>
+  <% elsif setup.persisted? %>
+    <%# No date sells by the seat: say where the prices will be, so the
+        way from a chart to its prices is never a dead end (Tim, 2026-12-10). %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones">
+      <%= render "shared/section_heading", title: "Zones and prices" %>
+      <div class="px-6 py-5">
+        <p class="text-sm text-gray-600">No date of <%= production.name %> sells by the seat, so there are no seats to price. When its room sells on a chart, or <%= production.name %> chooses a chart above, the chart is drawn here and you choose the rows each ticket type covers.</p>
       </div>
     </div>
   <% end %>
