@@ -22,10 +22,6 @@
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 prose prose-sm max-w-none text-gray-800"><%= described.description %></div>
   <% end %>
 
-  <%# Who teaches it, with the photo and bio the registration page shows:
-      said once for the course, from the run its description comes from. %>
-  <% if described %><%= render "course_pages/instructors", offering: described %><% end %>
-
   <% if @runs.empty? %>
     <div class="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center" data-no-runs>
       <p class="font-medium text-gray-900">No run of <%= course.name %> is open for registration right now.</p>
@@ -176,6 +172,11 @@
       <% end %>
     </div>
   <% end %>
+
+  <%# Who teaches it, with the photo and bio the registration page shows:
+      said once for the course, from the run its description comes from, and
+      under the runs (Tim, 2026-12-10: "below the big card in the schedule"). %>
+  <% if described %><%= render "course_pages/instructors", offering: described %><% end %>
 
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5" data-next-run-list>
     <h2 class="font-semibold text-gray-900"><%= @runs.any? ? "Can't make #{@runs.size == 1 ? 'this run' : 'these runs'}?" : "Hear about the next run" %></h2>

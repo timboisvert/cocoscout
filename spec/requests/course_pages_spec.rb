@@ -34,6 +34,9 @@ RSpec.describe "A course's page and its lists", type: :request do
       get course_page_path(key: course.public_key)
       box = doc.at_css("[data-course-instructors]")
       expect(box.text.squish).to include("Instructor", "Dan Feltey", "Dan has taught sleight of hand for twenty years.")
+      # Under the run's box, above the next run list.
+      order = doc.css("[data-run], [data-course-instructors], [data-next-run-list]").map { |node| node.keys.find { |key| key.start_with?("data-") } }
+      expect(order).to eq(%w[data-run data-course-instructors data-next-run-list])
 
       get my_course_entry_path(code: run.short_code)
       expect(doc.at_css("[data-course-instructors]").text.squish).to include("Dan Feltey", "Dan has taught sleight of hand for twenty years.")
