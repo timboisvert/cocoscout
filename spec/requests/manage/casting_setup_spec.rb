@@ -573,7 +573,6 @@ RSpec.describe "Casting set-up", type: :request do
       expect(response.body).not_to include("No Casting Needed")
 
       post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "yes" }
       post manage_productions_wizard_save_schedule_path,
            params: { schedule_type: "single", details: { event_type: "show", is_online: "true" }, shows: { "0" => { date_and_time: 3.weeks.from_now.strftime("%Y-%m-%dT%H:%M") } } }
       post manage_productions_wizard_create_path
@@ -591,7 +590,6 @@ RSpec.describe "Casting set-up", type: :request do
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
       post manage_productions_wizard_save_casting_style_path, params: { casting_mode: "role_based" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "yes" }
       post manage_productions_wizard_save_schedule_path,
            params: { schedule_type: "single", details: { event_type: "rehearsal", is_online: "true" }, shows: { "0" => { date_and_time: 3.weeks.from_now.strftime("%Y-%m-%dT%H:%M") } } }
       post manage_productions_wizard_create_path

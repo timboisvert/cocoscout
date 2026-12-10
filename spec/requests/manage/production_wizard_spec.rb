@@ -55,10 +55,9 @@ RSpec.describe "Production wizard", type: :request do
       set_up_org(pro: true)
 
       post manage_productions_wizard_save_name_path, params: { name: "Fourth Wall", genre: "improv" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       expect(Production.find_by(name: "Fourth Wall").genre).to eq("improv")
@@ -70,10 +69,9 @@ RSpec.describe "Production wizard", type: :request do
       set_up_org(pro: true)
 
       post manage_productions_wizard_save_name_path, params: { name: "Mystery", genre: "polka" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       expect(Production.find_by(name: "Mystery").genre).to be_nil
@@ -88,10 +86,9 @@ RSpec.describe "Production wizard", type: :request do
 
       get manage_productions_wizard_path(next: "show_wizard")
       post manage_productions_wizard_save_name_path, params: { name: "Late Night" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
 
-      get manage_productions_wizard_shows_path
+      get manage_productions_wizard_schedule_path
       expect(response).to redirect_to(manage_productions_wizard_tickets_path)
 
       get manage_productions_wizard_tickets_path
@@ -113,10 +110,9 @@ RSpec.describe "Production wizard", type: :request do
       get manage_productions_wizard_path(next: "show_wizard")
       get manage_productions_wizard_path, headers: { "HTTP_REFERER" => "http://www.example.com/manage/productions" }
       post manage_productions_wizard_save_name_path, params: { name: "Plain" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
 
-      get manage_productions_wizard_shows_path
+      get manage_productions_wizard_schedule_path
       expect(response).to have_http_status(:ok)
     end
   end
@@ -124,7 +120,6 @@ RSpec.describe "Production wizard", type: :request do
   describe "casting style" do
     def walk_to_casting_style(name: "Velvet Hour")
       post manage_productions_wizard_save_name_path, params: { name: name }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
     end
 
@@ -141,10 +136,9 @@ RSpec.describe "Production wizard", type: :request do
     it "skips style, roles and pay entirely when there is no casting" do
       set_up_org(pro: true)
       post manage_productions_wizard_save_name_path, params: { name: "Rental" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
 
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
     end
 
     it "saves act_based and stamps it on the production" do
@@ -160,7 +154,7 @@ RSpec.describe "Production wizard", type: :request do
 
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       expect(Production.find_by(name: "Velvet Hour")).to be_act_based
@@ -172,7 +166,7 @@ RSpec.describe "Production wizard", type: :request do
       post manage_productions_wizard_save_casting_style_path, params: { casting_mode: "sideways" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       expect(Production.find_by(name: "Velvet Hour")).to be_role_based
@@ -196,7 +190,7 @@ RSpec.describe "Production wizard", type: :request do
       expect(response.body).to include("Acts")
 
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       production = Production.find_by(name: "Velvet Hour")
@@ -216,7 +210,7 @@ RSpec.describe "Production wizard", type: :request do
         roles: { "0" => { name: "Pause", quantity: "2", category: "break" } }
       }
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       role = Production.find_by(name: "Velvet Hour").roles.first
@@ -228,7 +222,6 @@ RSpec.describe "Production wizard", type: :request do
   describe "pay step" do
     def walk_to_pay(name: "Velvet Hour")
       post manage_productions_wizard_save_name_path, params: { name: name }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
       post manage_productions_wizard_save_casting_style_path, params: { casting_mode: "role_based" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
@@ -238,9 +231,9 @@ RSpec.describe "Production wizard", type: :request do
       set_up_org(pro: false)
       walk_to_pay
 
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
       get manage_productions_wizard_pay_path
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
     end
 
     it "is shown for a Pro org" do
@@ -285,12 +278,12 @@ RSpec.describe "Production wizard", type: :request do
       walk_to_pay
 
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "yes", pay_choice: "new" }
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
 
       get manage_productions_wizard_review_path
       expect(response.body).to include("New calculation — set up right after creating")
 
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       production = Production.find_by(name: "Velvet Hour")
@@ -313,12 +306,12 @@ RSpec.describe "Production wizard", type: :request do
       expect(response.body).not_to include("Not ours")
 
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "yes", pay_choice: "existing", payout_scheme_id: scheme.id }
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
 
       get manage_productions_wizard_review_path
       expect(response.body).to include("Existing calculation: Door split")
 
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       production = Production.find_by(name: "Velvet Hour")
@@ -338,7 +331,7 @@ RSpec.describe "Production wizard", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.body).to include("or set up a new one")
 
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       production = Production.find_by(name: "Velvet Hour")
@@ -349,12 +342,12 @@ RSpec.describe "Production wizard", type: :request do
       set_up_org(pro: true)
       walk_to_pay
       post manage_productions_wizard_save_pay_path, params: { pays_performers: "yes", pay_choice: "later" }
-      expect(response).to redirect_to(manage_productions_wizard_shows_path)
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
 
       get manage_productions_wizard_review_path
       expect(response.body).to include("Decide later")
 
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
 
       production = Production.find_by(name: "Velvet Hour")
@@ -371,7 +364,7 @@ RSpec.describe "Production wizard", type: :request do
 
       expect(response.body).to include("Not paid")
 
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "no" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
       post manage_productions_wizard_create_path
       expect(Production.find_by(name: "Velvet Hour").pays_performers).to be(false)
     end
@@ -386,11 +379,9 @@ RSpec.describe "Production wizard", type: :request do
 
     def walk_to_schedule
       post manage_productions_wizard_save_name_path, params: { name: "Velvet Hour" }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "talent_pool" }
       post manage_productions_wizard_save_casting_style_path, params: { casting_mode: "role_based" }
       post manage_productions_wizard_save_roles_path, params: { has_roles: "no" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "yes" }
     end
 
     it "offers duration, call time, space and online fields on the step" do
@@ -460,13 +451,42 @@ RSpec.describe "Production wizard", type: :request do
     end
   end
 
+  # Tim, 2026-12-10: the poster is not collected here any more, and "Do you
+  # know when your first shows are?" is part of the one Shows step.
+  describe "the steps that were dropped" do
+    it "goes from the name straight to casting, with no Poster step and one Shows step" do
+      set_up_org
+      post manage_productions_wizard_save_name_path, params: { name: "Fourth Wall" }
+      expect(response).to redirect_to(manage_productions_wizard_casting_path)
+      follow_redirect!
+      steps = Nokogiri::HTML(response.body).text
+      expect(steps).not_to include("Poster")
+      expect { get "/manage/productions/wizard/poster" }.to raise_error(ActionController::RoutingError).or change { response.status }.to(404)
+
+      post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
+      expect(response).to redirect_to(manage_productions_wizard_schedule_path)
+      follow_redirect!
+      expect(response.body).to include("When are your first shows?", "Single event", "Repeating event", "I'll add shows later")
+
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "later" }
+      expect(response).to redirect_to(manage_productions_wizard_tickets_path)
+      get manage_productions_wizard_schedule_path
+      expect(Nokogiri::HTML(response.body).at_css("input[name='schedule_type'][value='later']")["checked"]).to be_present
+      get manage_productions_wizard_review_path
+      expect(response.body).to include("No shows scheduled yet")
+      expect(response.body).not_to include("No poster added")
+      post manage_productions_wizard_create_path
+      production = Production.find_by!(name: "Fourth Wall")
+      expect(production.shows).to be_empty
+      expect(production.posters).to be_empty
+    end
+  end
+
   # Round 9 §3 (2026-10-06): the Tickets question is a step of its own.
   describe "the Tickets step" do
     def walk_to_tickets(name)
       post manage_productions_wizard_save_name_path, params: { name: name }
-      post manage_productions_wizard_save_poster_path, params: { skip: "true" }
       post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
-      post manage_productions_wizard_save_shows_path, params: { has_shows: "yes" }
       post manage_productions_wizard_save_schedule_path, params: { schedule_type: "single", details: { event_type: "show", is_online: "true", online_location_info: "Zoom" },
                                                                    shows: { "0" => { date_and_time: 10.days.from_now.change(hour: 19).iso8601 } } }
       expect(response).to redirect_to(manage_productions_wizard_tickets_path)
@@ -490,6 +510,43 @@ RSpec.describe "Production wizard", type: :request do
       expect(production.production_ticketing).to have_attributes(enabled: true, schedule_mode: "immediate")
       expect(production.shows.sole.ticket_listing).to have_attributes(status: "on_sale", on_sale_at: nil)
       expect(TicketingProfile.for(org).enabled?).to be(true)
+    end
+
+    it "starts from a ticket set: only the sets for the room the dates are in, and the set's types made as they are" do
+      org = set_up_org(pro: true)
+      location = create(:location, organization: org, name: "The Lodge")
+      room = location.location_spaces.create!(name: "Main Stage", capacity: 60)
+      other = location.location_spaces.create!(name: "The Cellar", capacity: 30)
+      set = org.ticket_sets.create!(name: "A: General and VIP", location_space: room)
+      general = set.types.create!(name: "General", price_cents: 2500, quantity: 44, position: 0)
+      set.types.create!(name: "4-pack", price_cents: 8000, admits: 4, bundle_of: general, position: 1)
+      org.ticket_sets.create!(name: "Cellar prices", location_space: other).types.create!(name: "General", price_cents: 1500)
+      org.ticket_sets.create!(name: "Any room set").types.create!(name: "Standing", price_cents: 1000)
+      org.ticket_sets.create!(name: "No prices yet").types.create!(name: "Student", quantity: 20)
+
+      post manage_productions_wizard_save_name_path, params: { name: "Velvet Hour" }
+      post manage_productions_wizard_save_casting_path, params: { casting_source: "none" }
+      post manage_productions_wizard_save_schedule_path, params: { schedule_type: "single", shows: { "0" => { date_and_time: 10.days.from_now.change(hour: 19).iso8601 } },
+                                                                   details: { event_type: "show", is_online: "false", location_id: location.id, location_space_id: room.id } }
+      get manage_productions_wizard_tickets_path
+      buttons = Nokogiri::HTML(response.body).css("[data-ticket-sets] button")
+      expect(buttons.map { |b| b.text.squish }).to eq([ "A: General and VIP", "Any room set" ])
+      expect(buttons.first["data-summary"]).to eq("General $25.00 and 4-pack $80.00")
+
+      post manage_productions_wizard_save_tickets_path, params: { tickets: { mode: "cocoscout", fee_mode: "buyer", schedule_mode: "immediate", ticket_set_id: set.id,
+                                                                            tiers: { "0" => { name: "General", price: "", seats: "" } } } }
+      get manage_productions_wizard_tickets_path
+      expect(Nokogiri::HTML(response.body).at_css("[data-tickets-question-target='setSummary']").text.squish).to include("Starting from A: General and VIP: General $25.00 and 4-pack $80.00.")
+      get manage_productions_wizard_review_path
+      expect(response.body).to include("starting from A: General and VIP")
+
+      post manage_productions_wizard_create_path
+      setup = Production.find_by!(name: "Velvet Hour").production_ticketing
+      expect(setup).to have_attributes(enabled: true, ticket_set_id: set.id)
+      tiers = setup.ticket_tiers.order(:position)
+      expect(tiers.map { |t| [ t.name, t.price_cents, t.quantity, t.admits ] }).to eq([ [ "General", 2500, 44, 1 ], [ "4-pack", 8000, nil, 4 ] ])
+      expect(tiers.last.bundle_of).to eq(tiers.first)
+      expect(setup.production.shows.sole.ticket_listing.status).to eq("on_sale")
     end
 
     it "offers only a link or no tickets on a free plan, and keeps the answer" do

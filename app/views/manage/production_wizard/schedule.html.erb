@@ -1,5 +1,7 @@
 <%#
-  Production wizard — Schedule step. Collects the same fields as the show
+  Production wizard — Shows step (one step since 2026-12-10: a single event,
+  a repeating series, or "I'll add shows later", which used to be a yes or
+  no page of its own before this one). Collects the same fields as the show
   wizard (event type, duration, call time, location + space or online info,
   show name) so shows created here aren't second-class. Single vs
   repeating only decides WHEN; the details block below applies to every show.
@@ -17,16 +19,19 @@
   suggested_show_name = Show.suggested_name(production_name: @wizard_state[:name],
                                             event_type: d.call(:event_type) || "show")
   show_name_value = d.call(:secondary_name).nil? ? suggested_show_name : d.call(:secondary_name)
+  type = @wizard_state[:schedule_type].presence_in(%w[single repeating later]) || "single"
+  picked = "border-pink-500 bg-pink-50"
+  unpicked = "border-gray-200 bg-gray-50"
 %>
-<%= render layout: "manage/production_wizard/wizard_layout", locals: { current_step: :schedule, step_name: "Schedule" } do %>
+<%= render layout: "manage/production_wizard/wizard_layout", locals: { current_step: :schedule, step_name: "Shows" } do %>
   <div class="text-center mb-6">
     <div class="w-16 h-16 bg-pink-100 rounded-full flex items-center justify-center mx-auto mb-4">
       <svg class="w-8 h-8 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
       </svg>
     </div>
-    <h2 class="text-xl font-bold text-gray-900 coustard-regular">Schedule your shows</h2>
-    <p class="text-gray-600 mt-2">Is this a single event or a repeating series?</p>
+    <h2 class="text-xl font-bold text-gray-900 coustard-regular">When are your first shows?</h2>
+    <p class="text-gray-600 mt-2">Add a single event or a repeating series now, or add shows later. You can always add more.</p>
   </div>
 
   <div data-controller="location-modal" data-location-modal-event-type-value="event">
@@ -35,10 +40,10 @@
     <div class="space-y-4">
       <!-- Single event option -->
       <label class="block cursor-pointer">
-        <div id="single-event-option" class="p-4 rounded-lg border-2 transition-colors <%= @wizard_state[:schedule_type] == 'single' || @wizard_state[:schedule_type].nil? ? 'border-pink-500 bg-pink-50' : 'border-gray-200 bg-gray-50' %> hover:border-pink-300">
+        <div id="single-event-option" data-schedule-option="single" class="p-4 rounded-lg border-2 transition-colors <%= type == "single" ? picked : unpicked %> hover:border-pink-300">
           <div class="flex items-start">
             <input type="radio" name="schedule_type" value="single"
-                   <%= "checked" if @wizard_state[:schedule_type] == 'single' || @wizard_state[:schedule_type].nil? %>
+                   <%= "checked" if type == "single" %>
                    class="mt-1 h-4 w-4 text-pink-500 border-gray-300 focus:ring-pink-500 accent-pink-500">
             <div class="ml-3">
               <p class="font-medium text-gray-900">Single event</p>
@@ -50,10 +55,10 @@
 
       <!-- Repeating event option -->
       <label class="block cursor-pointer">
-        <div id="repeating-event-option" class="p-4 rounded-lg border-2 transition-colors <%= @wizard_state[:schedule_type] == 'repeating' ? 'border-pink-500 bg-pink-50' : 'border-gray-200 bg-gray-50' %> hover:border-pink-300">
+        <div id="repeating-event-option" data-schedule-option="repeating" class="p-4 rounded-lg border-2 transition-colors <%= type == "repeating" ? picked : unpicked %> hover:border-pink-300">
           <div class="flex items-start">
             <input type="radio" name="schedule_type" value="repeating"
-                   <%= "checked" if @wizard_state[:schedule_type] == 'repeating' %>
+                   <%= "checked" if type == "repeating" %>
                    class="mt-1 h-4 w-4 text-pink-500 border-gray-300 focus:ring-pink-500 accent-pink-500">
             <div class="ml-3">
               <p class="font-medium text-gray-900">Repeating event</p>
@@ -63,8 +68,23 @@
         </div>
       </label>
 
+      <!-- Later option -->
+      <label class="block cursor-pointer">
+        <div id="later-option" data-schedule-option="later" class="p-4 rounded-lg border-2 transition-colors <%= type == "later" ? picked : unpicked %> hover:border-pink-300">
+          <div class="flex items-start">
+            <input type="radio" name="schedule_type" value="later"
+                   <%= "checked" if type == "later" %>
+                   class="mt-1 h-4 w-4 text-pink-500 border-gray-300 focus:ring-pink-500 accent-pink-500">
+            <div class="ml-3">
+              <p class="font-medium text-gray-900">I'll add shows later</p>
+              <p class="text-sm text-gray-500 mt-1">Make the production now and schedule it afterward.</p>
+            </div>
+          </div>
+        </div>
+      </label>
+
       <!-- Single Event: when -->
-      <div id="single-event-form" class="<%= @wizard_state[:schedule_type] == 'repeating' ? 'hidden' : '' %>">
+      <div id="single-event-form" class="<%= type == "single" ? '' : 'hidden' %>">
         <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
           <% show = @wizard_state[:shows]&.first || {} %>
           <label class="block text-sm font-medium text-gray-700 mb-1">Date & Time</label>
@@ -76,7 +96,7 @@
       </div>
 
       <!-- Repeating Event: when -->
-      <div id="repeating-event-form" class="<%= @wizard_state[:schedule_type] == 'repeating' ? '' : 'hidden' %> space-y-4">
+      <div id="repeating-event-form" class="<%= type == "repeating" ? '' : 'hidden' %> space-y-4">
         <div class="bg-pink-50 border border-pink-200 rounded-lg p-4">
           <p class="text-sm text-pink-800">
             <strong>Tip:</strong> You can always add more dates and extend your recurring series later. Just get started with what you know now!
@@ -138,7 +158,7 @@
       </div>
 
       <!-- Details — apply to every show created here -->
-      <div class="pt-2">
+      <div id="schedule-details" class="pt-2 <%= 'hidden' if type == "later" %>">
         <h3 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-1">Details</h3>
         <p class="text-xs text-gray-500 mb-3">These apply to every show you're adding now. Each one can be changed on its own afterwards.</p>
 
@@ -259,7 +279,7 @@
     </div>
 
     <div class="mt-8 flex justify-between items-center">
-      <%= link_to manage_productions_wizard_shows_path, class: "text-gray-500 hover:text-gray-700 text-sm py-2" do %>
+      <%= link_to schedule_back_path, class: "text-gray-500 hover:text-gray-700 text-sm py-2" do %>
         ← Back
       <% end %>
       <%= render "shared/button", text: "Next", variant: "primary", size: "medium", type: :submit %>
@@ -273,8 +293,6 @@
 
 <script>
 (function() {
-  const singleOption = document.getElementById('single-event-option');
-  const repeatingOption = document.getElementById('repeating-event-option');
   const singleForm = document.getElementById('single-event-form');
   const repeatingForm = document.getElementById('repeating-event-form');
   const frequencySelect = document.getElementById('recurring-frequency');
@@ -310,23 +328,22 @@
     startDateInput.addEventListener('change', updateWeekOrdinalFromDate);
   }
 
+  // One event, a series, or later: the picked card is pink, and only its
+  // fields show (later has none, and no details either).
+  const options = document.querySelectorAll('[data-schedule-option]');
+  const details = document.getElementById('schedule-details');
   document.querySelectorAll('input[name="schedule_type"]').forEach(radio => {
     radio.addEventListener('change', function() {
-      if (this.value === 'repeating') {
-        repeatingOption.classList.add('border-pink-500', 'bg-pink-50');
-        repeatingOption.classList.remove('border-gray-200', 'bg-gray-50');
-        singleOption.classList.remove('border-pink-500', 'bg-pink-50');
-        singleOption.classList.add('border-gray-200', 'bg-gray-50');
-        singleForm.classList.add('hidden');
-        repeatingForm.classList.remove('hidden');
-      } else {
-        singleOption.classList.add('border-pink-500', 'bg-pink-50');
-        singleOption.classList.remove('border-gray-200', 'bg-gray-50');
-        repeatingOption.classList.remove('border-pink-500', 'bg-pink-50');
-        repeatingOption.classList.add('border-gray-200', 'bg-gray-50');
-        singleForm.classList.remove('hidden');
-        repeatingForm.classList.add('hidden');
-      }
+      options.forEach(option => {
+        const on = option.dataset.scheduleOption === this.value;
+        option.classList.toggle('border-pink-500', on);
+        option.classList.toggle('bg-pink-50', on);
+        option.classList.toggle('border-gray-200', !on);
+        option.classList.toggle('bg-gray-50', !on);
+      });
+      singleForm.classList.toggle('hidden', this.value !== 'single');
+      repeatingForm.classList.toggle('hidden', this.value !== 'repeating');
+      if (details) details.classList.toggle('hidden', this.value === 'later');
     });
   });
 })();

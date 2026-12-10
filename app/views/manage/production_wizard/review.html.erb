@@ -26,23 +26,6 @@
       <%= link_to "Edit", manage_productions_wizard_path, class: "text-sm text-pink-500 hover:text-pink-600" %>
     </div>
 
-    <!-- Poster -->
-    <div class="flex items-start justify-between py-3 border-b border-gray-200">
-      <div>
-        <p class="text-sm font-medium text-gray-500">Poster</p>
-        <% if @wizard_state[:poster_data].present? %>
-          <div class="mt-2">
-            <img src="data:<%= @wizard_state[:poster_content_type] %>;base64,<%= @wizard_state[:poster_data] %>"
-                 alt="Poster preview"
-                 class="max-h-20 rounded-lg border border-gray-200">
-          </div>
-        <% else %>
-          <p class="text-sm text-gray-500">No poster added</p>
-        <% end %>
-      </div>
-      <%= link_to "Edit", manage_productions_wizard_poster_path, class: "text-sm text-pink-500 hover:text-pink-600" %>
-    </div>
-
     <!-- Casting -->
     <div class="flex items-start justify-between py-3 border-b border-gray-200">
       <div>
@@ -208,8 +191,7 @@
           <p class="text-sm text-gray-500">No shows scheduled yet</p>
         <% end %>
       </div>
-      <% back_path = @wizard_state[:has_shows] == 'yes' ? manage_productions_wizard_schedule_path : manage_productions_wizard_shows_path %>
-      <%= link_to "Edit", back_path, class: "text-sm text-pink-500 hover:text-pink-600" %>
+      <%= link_to "Edit", manage_productions_wizard_schedule_path, class: "text-sm text-pink-500 hover:text-pink-600" %>
     </div>
     <% end %>
 
@@ -221,7 +203,12 @@
         <% case answer[:mode] %>
         <% when "cocoscout" %>
           <% tiers = Array(answer[:tiers]).select { |r| r["name"].present? } %>
-          <p class="text-sm text-gray-900">Sold on CocoScout<%= ": #{tiers.map { |r| "#{r['name']}#{" $#{r['price'].to_s.delete('$')}" if r['price'].present?}" }.to_sentence}" if tiers.any? %></p>
+          <% ticket_set = wizard_ticket_sets.find { |set| set.id == answer[:ticket_set_id].to_i } %>
+          <% if ticket_set %>
+            <p class="text-sm text-gray-900">Sold on CocoScout, starting from <%= ticket_set.name %>: <%= ticket_set.summary %></p>
+          <% else %>
+            <p class="text-sm text-gray-900">Sold on CocoScout<%= ": #{tiers.map { |r| "#{r['name']}#{" $#{r['price'].to_s.delete('$')}" if r['price'].present?}" }.to_sentence}" if tiers.any? %></p>
+          <% end %>
           <p class="text-xs text-gray-500"><%= answer[:schedule_mode] == "relative" ? "Each date goes on sale #{answer[:opens_days_before].presence || 30} days before" : "Every date goes on sale right away" %> · <%= answer[:fee_mode] == "org" ? "you absorb the fees" : "buyers pay the fees" %></p>
         <% when "elsewhere" %>
           <p class="text-sm text-gray-900">On <%= TicketLink.recognize(answer[:url])&.dig(:name) || "another site" %></p>

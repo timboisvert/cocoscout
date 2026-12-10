@@ -18,7 +18,6 @@
     casting_on = @wizard_state[:casting_source] != "none"
     wizard_steps = [
       { key: :name, name: "Name", path: manage_productions_wizard_path },
-      { key: :poster, name: "Poster", path: manage_productions_wizard_poster_path },
       { key: :casting, name: "Casting", path: manage_productions_wizard_casting_path }
     ]
 
@@ -30,14 +29,7 @@
 
     # A production made on the way to a new show skips Shows: the show wizard
     # comes right after.
-    unless show_first?
-      wizard_steps << { key: :shows, name: "Shows", path: manage_productions_wizard_shows_path }
-
-      # Add Schedule step if user said they have shows
-      if @wizard_state[:has_shows] == "yes"
-        wizard_steps << { key: :schedule, name: "Schedule", path: manage_productions_wizard_schedule_path }
-      end
-    end
+    wizard_steps << { key: :schedule, name: "Shows", path: manage_productions_wizard_schedule_path } unless show_first?
     wizard_steps << { key: :tickets, name: "Tickets", path: manage_productions_wizard_tickets_path }
     wizard_steps << { key: :review, name: "Review", path: manage_productions_wizard_review_path }
 

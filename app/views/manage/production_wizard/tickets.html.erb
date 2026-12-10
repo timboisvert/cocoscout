@@ -8,12 +8,12 @@
       </svg>
     </div>
     <h2 class="text-xl font-bold text-gray-900 coustard-regular">Where do people get tickets for <%= @wizard_state[:name] %>?</h2>
-    <p class="text-gray-600 mt-2">Sell them here, point to where they're sold, or say there aren't any. Every date you add later follows this; you can change it any time on the production's page.</p>
+    <p class="text-gray-600 mt-2">Sell them here, point to where they're sold, or choose No tickets. Every date you add later uses this answer, and you can change it any time on the production's page.</p>
   </div>
 
   <%= form_with url: manage_productions_wizard_save_tickets_path, method: :post, local: true, class: "space-y-3",
         data: { controller: "radio-card tickets-question", tickets_question_sites_value: TicketLink::KNOWN_SITES.to_json } do %>
-    <%= render "shared/ticketing/tickets_fields", organization: Current.organization, name: @wizard_state[:name], answer: @answer, setup: nil %>
+    <%= render "shared/ticketing/tickets_fields", organization: Current.organization, name: @wizard_state[:name], answer: @answer, setup: nil, ticket_sets: @ticket_sets %>
 
     <div class="mt-8 flex justify-between items-center">
       <%= link_to tickets_back_path, class: "text-gray-500 hover:text-gray-700 text-sm py-2" do %>

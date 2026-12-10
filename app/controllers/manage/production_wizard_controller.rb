@@ -53,44 +53,11 @@ module Manage
       end
 
       save_wizard_state
-      redirect_to manage_productions_wizard_poster_path
-    end
-
-    # Step 2: Poster - the production's main image. Logos are legacy; a new
-    # production gets a Poster, which is what every surface renders.
-    def poster
-      # Poster is optional, just show the form
-    end
-
-    def save_poster
-      # Handle skip
-      if params[:skip] == "true"
-        @wizard_state[:skip_poster] = true
-        @wizard_state.delete(:poster_data)
-        @wizard_state.delete(:poster_filename)
-        @wizard_state.delete(:poster_content_type)
-        save_wizard_state
-        redirect_to manage_productions_wizard_casting_path and return
-      end
-
-      # Store poster data directly in cache (shared across web servers),
-      # once it meets the organization's Poster specification (AssetCheck),
-      # as a poster added on Visual Assets must.
-      if params[:poster].present?
-        check = AssetCheck.call(poster_spec, params[:poster])
-        unless check.ok?
-          flash.now[:alert] = check.message
-          render :poster, status: :unprocessable_content and return
-        end
-
-        @wizard_state[:poster_data] = Base64.strict_encode64(params[:poster].read)
-        @wizard_state[:poster_filename] = params[:poster].original_filename
-        @wizard_state[:poster_content_type] = params[:poster].content_type
-      end
-
-      save_wizard_state
       redirect_to manage_productions_wizard_casting_path
     end
+
+    # The poster is no longer collected here (Tim, 2026-12-10): it is added
+    # on the production's Visual Assets once the production exists.
 
     # Step 3: Casting - How do you cast your shows?
     def casting
@@ -111,7 +78,7 @@ module Manage
         @wizard_state[:pays_performers] = "no"
         clear_pay_choice
         save_wizard_state
-        redirect_to manage_productions_wizard_shows_path and return
+        redirect_to manage_productions_wizard_schedule_path and return
       end
 
       save_wizard_state
@@ -139,20 +106,20 @@ module Manage
       store_roles(params[:has_roles], params[:roles])
 
       save_wizard_state
-      redirect_to(pay_step_available? ? manage_productions_wizard_pay_path : manage_productions_wizard_shows_path)
+      redirect_to(pay_step_available? ? manage_productions_wizard_pay_path : manage_productions_wizard_schedule_path)
     end
 
     # Step 4b: Pay - will performers be paid? (Money is a paid feature; the step
     # only exists for orgs that have it.)
     def pay
-      redirect_to manage_productions_wizard_shows_path and return unless pay_step_available?
+      redirect_to manage_productions_wizard_schedule_path and return unless pay_step_available?
 
       @wizard_state[:pays_performers] ||= "no"
       load_pay_step_data
     end
 
     def save_pay
-      redirect_to manage_productions_wizard_shows_path and return unless pay_step_available?
+      redirect_to manage_productions_wizard_schedule_path and return unless pay_step_available?
 
       @wizard_state[:pays_performers] = params[:pays_performers] == "yes" ? "yes" : "no"
       clear_pay_choice
@@ -184,42 +151,19 @@ module Manage
       end
 
       save_wizard_state
-      redirect_to manage_productions_wizard_shows_path
+      redirect_to manage_productions_wizard_schedule_path
     end
 
-    # Step 5: Shows - Do you know when your shows are?
-    def shows
+    # Step 5: Shows - one event, a repeating series, or "I'll add shows
+    # later". It used to be two steps, a yes or no and then the schedule
+    # (Tim, 2026-12-10: "see if there's anything we can drop out of it").
+    def schedule
       # Came here to make a show: that's the very next thing, so don't ask.
       if show_first?
         @wizard_state[:has_shows] = "no"
         @wizard_state[:shows] = []
         save_wizard_state
         redirect_to manage_productions_wizard_tickets_path and return
-      end
-
-      @wizard_state[:has_shows] ||= nil
-    end
-
-    def save_shows
-      @wizard_state[:has_shows] = params[:has_shows]
-
-      save_wizard_state
-
-      # If they have shows, go to schedule step; otherwise on to tickets
-      if @wizard_state[:has_shows] == "yes"
-        redirect_to manage_productions_wizard_schedule_path
-      else
-        @wizard_state[:shows] = []
-        save_wizard_state
-        redirect_to manage_productions_wizard_tickets_path
-      end
-    end
-
-    # Step 6: Schedule - Add actual show dates (only if has_shows == yes)
-    def schedule
-      # Redirect to shows step if they haven't indicated they have shows
-      unless @wizard_state[:has_shows] == "yes"
-        redirect_to manage_productions_wizard_shows_path and return
       end
 
       @wizard_state[:schedule_type] ||= "single"
@@ -230,6 +174,14 @@ module Manage
 
     def save_schedule
       @wizard_state[:schedule_type] = params[:schedule_type]
+      # "I'll add shows later": nothing to schedule, on to tickets.
+      if @wizard_state[:schedule_type] == "later"
+        @wizard_state[:has_shows] = "no"
+        @wizard_state[:shows] = []
+        save_wizard_state
+        redirect_to manage_productions_wizard_tickets_path and return
+      end
+
       # The details block (type, duration, call time, where, subtitle) is
       # shared by every show this step creates — single or the whole series.
       @wizard_state[:details] = parse_show_details(params[:details])
@@ -247,6 +199,7 @@ module Manage
         # Parse single show from form
         @wizard_state[:shows] = parse_shows(params[:shows])
       end
+      @wizard_state[:has_shows] = @wizard_state[:shows].any? ? "yes" : "no"
 
       save_wizard_state
       redirect_to manage_productions_wizard_tickets_path
@@ -257,6 +210,7 @@ module Manage
     # production exists, by TicketsAnswer.
     def tickets
       @answer = (@wizard_state[:tickets] || {}).to_h
+      @ticket_sets = wizard_ticket_sets
     end
 
     def save_tickets
@@ -264,7 +218,9 @@ module Manage
       tiers = t["tiers"].is_a?(Hash) ? t["tiers"].values : Array(t["tiers"])
       @wizard_state[:tickets] = { "mode" => t["mode"].to_s.presence_in(Production::TICKETS_MODES - %w[unset]), "url" => t["url"].to_s.strip,
                                   "fee_mode" => t["fee_mode"], "schedule_mode" => t["schedule_mode"], "opens_days_before" => t["opens_days_before"],
-                                  "tiers" => tiers.map { |r| r.to_h.slice("name", "price", "seats") } }
+                                  "tiers" => tiers.map { |r| r.to_h.slice("name", "price", "seats") },
+                                  # Started from a ticket set: the set's types are made as they are.
+                                  "ticket_set_id" => wizard_ticket_sets.find { |set| set.id.to_s == t["ticket_set_id"].to_s }&.id }
       save_wizard_state
       redirect_to manage_productions_wizard_review_path
     end
@@ -306,22 +262,6 @@ module Manage
         unless @production.save
           flash.now[:alert] = @production.errors.full_messages.join(", ")
           render :review, status: :unprocessable_content and return
-        end
-
-        # Attach the poster if one was picked (held as base64 in the cache).
-        # First poster on a production becomes its primary automatically.
-        if @wizard_state[:poster_data].present?
-          poster = @production.posters.new(name: @production.name)
-          poster.image.attach(
-            io: StringIO.new(Base64.strict_decode64(@wizard_state[:poster_data])),
-            filename: @wizard_state[:poster_filename],
-            content_type: @wizard_state[:poster_content_type]
-          )
-          # A poster that won't take (wrong file type) shouldn't cost them the
-          # production they just spent seven steps describing.
-          unless poster.save
-            Rails.logger.warn("Production wizard poster rejected for production #{@production.id}: #{poster.errors.full_messages.to_sentence}")
-          end
         end
 
         # Create roles (the lineup, in order, for an act-based production —
@@ -408,10 +348,6 @@ module Manage
       @wizard_state = @wizard_state.with_indifferent_access
     end
 
-    def poster_spec
-      AssetSpec.for(Current.organization).find { |spec| spec.builtin == "poster" }
-    end
-
     def save_wizard_state
       Rails.cache.write(wizard_cache_key, @wizard_state.to_h, expires_in: 24.hours)
     end
@@ -443,8 +379,27 @@ module Manage
       return if answer[:mode].blank?
 
       TicketsAnswer.apply!(@production, mode: answer[:mode], url: answer[:url], tiers: answer[:tiers], fee_mode: answer[:fee_mode],
-                           schedule_mode: answer[:schedule_mode], opens_days_before: answer[:opens_days_before])
+                           schedule_mode: answer[:schedule_mode], opens_days_before: answer[:opens_days_before],
+                           ticket_set: wizard_ticket_sets.find { |set| set.id == answer[:ticket_set_id].to_i })
     end
+
+    # The ticket sets the Tickets step starts from (Tim, 2026-12-10): the
+    # ones for the room the dates are in, then the ones for any room. With
+    # no room chosen yet, every set. A set with a price left empty is not
+    # offered, as on a contract.
+    def wizard_ticket_sets
+      @wizard_ticket_sets ||= begin
+        return [] unless Current.organization.feature_available?(:ticketing)
+
+        details = (@wizard_state[:details] || {}).with_indifferent_access
+        location = details[:location_id].present? ? Current.organization.locations.find_by(id: details[:location_id]) : nil
+        room = location && (location.location_spaces.find_by(id: details[:location_space_id]) || location.default_room)
+        room = nil unless @wizard_state[:has_shows] == "yes"
+        TicketSet.for_picker(Current.organization, room)
+                 .select { |set| set.priced? && set.plain_types.any? && (room.nil? || set.location_space_id.nil? || set.location_space_id == room.id) }
+      end
+    end
+    helper_method :wizard_ticket_sets
 
     # Review's Back is always Tickets, the step before it.
     def review_back_path
@@ -452,24 +407,24 @@ module Manage
     end
     helper_method :review_back_path
 
-    # Tickets' Back: the step before it, which is never Shows on a show-first
-    # run (Shows would just bounce straight on).
+    # Tickets' Back: Shows, or on a show-first run (which has no Shows step)
+    # the step before that.
     def tickets_back_path
-      if show_first?
-        if @wizard_state[:casting_source] == "none"
-          manage_productions_wizard_casting_path
-        elsif pay_step_available?
-          manage_productions_wizard_pay_path
-        else
-          manage_productions_wizard_roles_path
-        end
-      elsif @wizard_state[:has_shows] == "yes"
-        manage_productions_wizard_schedule_path
-      else
-        manage_productions_wizard_shows_path
-      end
+      show_first? ? schedule_back_path : manage_productions_wizard_schedule_path
     end
     helper_method :tickets_back_path
+
+    # Shows' Back: the last casting step that was asked.
+    def schedule_back_path
+      if @wizard_state[:casting_source] == "none"
+        manage_productions_wizard_casting_path
+      elsif pay_step_available?
+        manage_productions_wizard_pay_path
+      else
+        manage_productions_wizard_roles_path
+      end
+    end
+    helper_method :schedule_back_path
 
     def org_payout_calculations
       Current.organization.payout_schemes.active

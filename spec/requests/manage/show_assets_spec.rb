@@ -300,16 +300,5 @@ RSpec.describe "A show's own visual assets", type: :request do
       expect(response.body).to include("Add poster", manage_edit_show_path(production, show, tab: 3))
       expect(response.body).not_to include("poster-upload", "upload_poster")
     end
-
-    it "holds the new production's poster to the same size" do
-      post manage_productions_wizard_save_name_path, params: { name: "Fourth Wall", genre: "improv" }
-
-      post manage_productions_wizard_save_poster_path, params: { poster: asset_image(800, 800, name: "square.png") }
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(response.body).to include("which is square", "tall (3:4), 1080 × 1440 or larger")
-
-      post manage_productions_wizard_save_poster_path, params: { poster: asset_image(1080, 1440) }
-      expect(response).to redirect_to(manage_productions_wizard_casting_path)
-    end
   end
 end

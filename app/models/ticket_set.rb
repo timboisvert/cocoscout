@@ -81,6 +81,25 @@ class TicketSet < ApplicationRecord
     end
   end
 
+  # A production with no ticket types yet starts from this set: its types
+  # as they are (bundles after the types they admit), and the set remembered.
+  def start!(setup)
+    transaction do
+      plain, bundles = rows.partition { |row| row[:bundle_of_name].blank? }
+      made = plain.to_h { |row| [ row[:name], setup.ticket_tiers.create!(row.except(:bundle_of_name)) ] }
+      bundles.each do |row|
+        base = made[row[:bundle_of_name]] or next
+        setup.ticket_tiers.create!(row.except(:bundle_of_name).merge(bundle_of: base))
+      end
+      setup.update!(ticket_set: self)
+    end
+  end
+
+  # A line for a picker: "General $25.00, VIP Front Row $40.00, and 4-pack $80.00".
+  def summary
+    (plain_types + bundle_types).map { |type| "#{type.name} #{ActiveSupport::NumberHelper.number_to_currency(type.price_cents.to_i / 100.0)}" }.to_sentence
+  end
+
   # A copy under another name, to change into the next set.
   def copy!(name)
     TicketSet.transaction do

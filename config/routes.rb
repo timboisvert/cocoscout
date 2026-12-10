@@ -1070,8 +1070,6 @@ Rails.application.routes.draw do
     # Productions > Wizard
     get    "/productions/new",                to: "production_wizard#name",          as: "productions_wizard"
     post   "/productions/wizard/name",        to: "production_wizard#save_name",     as: "productions_wizard_save_name"
-    get    "/productions/wizard/poster",      to: "production_wizard#poster",        as: "productions_wizard_poster"
-    post   "/productions/wizard/poster",      to: "production_wizard#save_poster",   as: "productions_wizard_save_poster"
     get    "/productions/wizard/casting",     to: "production_wizard#casting",       as: "productions_wizard_casting"
     post   "/productions/wizard/casting",     to: "production_wizard#save_casting",  as: "productions_wizard_save_casting"
     get    "/productions/wizard/casting_style", to: "production_wizard#casting_style",      as: "productions_wizard_casting_style"
@@ -1080,8 +1078,6 @@ Rails.application.routes.draw do
     post   "/productions/wizard/roles",       to: "production_wizard#save_roles",    as: "productions_wizard_save_roles"
     get    "/productions/wizard/pay",         to: "production_wizard#pay",           as: "productions_wizard_pay"
     post   "/productions/wizard/pay",         to: "production_wizard#save_pay",      as: "productions_wizard_save_pay"
-    get    "/productions/wizard/shows",       to: "production_wizard#shows",         as: "productions_wizard_shows"
-    post   "/productions/wizard/shows",       to: "production_wizard#save_shows",    as: "productions_wizard_save_shows"
     get    "/productions/wizard/schedule",    to: "production_wizard#schedule",      as: "productions_wizard_schedule"
     post   "/productions/wizard/schedule",    to: "production_wizard#save_schedule", as: "productions_wizard_save_schedule"
     get    "/productions/wizard/tickets",     to: "production_wizard#tickets",       as: "productions_wizard_tickets"

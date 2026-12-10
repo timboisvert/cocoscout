@@ -17,16 +17,18 @@ class TicketsAnswer
 
   Result = Struct.new(:mode, :site, :listings, :needs_prices, keyword_init: true)
 
-  def self.apply!(production, mode:, url: nil, tiers: [], fee_mode: nil, schedule_mode: nil, opens_days_before: nil)
+  # ticket_set: the production wizard's "Start from a ticket set": the set's
+  # types are made as they are, in place of the rows.
+  def self.apply!(production, mode:, url: nil, tiers: [], fee_mode: nil, schedule_mode: nil, opens_days_before: nil, ticket_set: nil)
     case mode.to_s
-    when "cocoscout" then sell_here!(production, tiers: tiers, fee_mode: fee_mode, schedule_mode: schedule_mode, opens_days_before: opens_days_before)
+    when "cocoscout" then sell_here!(production, tiers: tiers, fee_mode: fee_mode, schedule_mode: schedule_mode, opens_days_before: opens_days_before, ticket_set: ticket_set)
     when "elsewhere" then elsewhere!(production, url)
     when "none" then none!(production)
     else raise Error, "Pick where people get tickets."
     end
   end
 
-  def self.sell_here!(production, tiers:, fee_mode:, schedule_mode:, opens_days_before:)
+  def self.sell_here!(production, tiers:, fee_mode:, schedule_mode:, opens_days_before:, ticket_set: nil)
     organization = production.organization
     raise Error, "Selling tickets on CocoScout is part of Pro." unless organization.feature_available?(:ticketing)
 
@@ -35,15 +37,18 @@ class TicketsAnswer
     attrs[:fee_mode] = fee_mode if fee_mode.in?(TicketingProfile::FEE_MODES)
     attrs[:schedule_mode] = schedule_mode if schedule_mode.in?(ProductionTicketing::SCHEDULE_MODES)
     attrs[:opens_days_before] = opens_days_before.to_i if schedule_mode == "relative" && opens_days_before.to_i.positive?
-    rows = tier_rows(tiers)
+    ticket_set = nil unless ticket_set && ticket_set.organization_id == organization.id && ticket_set.priced?
+    rows = ticket_set ? [] : tier_rows(tiers)
     # Without prices yet (the production's Tickets tab sends them to Ticketing
     # for that), the setup is made but stays off until the prices are set.
-    needs_prices = setup.ticket_tiers.active.none? && rows.empty?
+    needs_prices = setup.ticket_tiers.active.none? && rows.empty? && ticket_set.nil?
     attrs[:enabled] = false if needs_prices
 
     ProductionTicketing.transaction do
       setup.update!(attrs)
-      rows.each_with_index { |row, i| setup.ticket_tiers.create!(row.merge(position: i)) } if setup.ticket_tiers.active.none?
+      if setup.ticket_tiers.active.none?
+        ticket_set ? ticket_set.start!(setup) : rows.each_with_index { |row, i| setup.ticket_tiers.create!(row.merge(position: i)) }
+      end
       production.update!(tickets_mode: "cocoscout", tickets_url: nil)
       TicketingProfile.for(organization).update!(enabled: true) if setup.enabled?
     end
@@ -52,6 +57,8 @@ class TicketsAnswer
     ProductionTicketingSync.sync_all!(setup)
     ProductionTicketingDates.switch!(setup, on: true)
     result = ProductionTicketingDates.sync!(setup)
+    # A set saved with its rows painted on the room's chart paints them here.
+    ticket_set&.paint!(setup.reload)
     Result.new(mode: "cocoscout", listings: result)
   end
 

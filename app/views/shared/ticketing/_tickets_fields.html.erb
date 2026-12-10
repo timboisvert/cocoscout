@@ -6,7 +6,10 @@
     "fee_mode", "schedule_mode", "opens_days_before", "tiers" }), setup
     (ProductionTicketing or nil), cocoscout_fields (default true; false on
     Production Settings, where prices and dates are Ticketing's: the CocoScout
-    answer just points there), production (optional, for that link). %>
+    answer just points there), production (optional, for that link),
+    ticket_sets (optional: the sets to start from, on the production wizard;
+    a chosen set's id rides in tickets[ticket_set_id] and its types are made
+    as they are, so the rows are put away while one is chosen). %>
 <%
   pro = organization.feature_available?(:ticketing)
   cocoscout_fields = local_assigns.fetch(:cocoscout_fields, true)
@@ -22,6 +25,8 @@
   site = answer["url"].present? ? TicketLink.recognize(answer["url"]) : nil
   rows = Array(answer["tiers"]).map { |r| r.to_h.stringify_keys }.select { |r| r["name"].present? }
   rows = [ { "name" => "General" } ] if rows.empty?
+  ticket_sets = Array(local_assigns[:ticket_sets])
+  chosen_set = ticket_sets.find { |set| set.id.to_s == answer["ticket_set_id"].to_s }
   tier_row = lambda do |index, row|
     capture do
 %>
@@ -52,7 +57,21 @@
       <% if has_tiers %>
         <p class="text-sm text-gray-700"><%= name %> already has its ticket types: <%= setup.ticket_tiers.active.map { |t| "#{t.name} #{number_to_currency(t.price_cents / 100.0)}" }.to_sentence %>. Change them in Ticketing.</p>
       <% else %>
-        <div data-controller="nested-form" class="space-y-2">
+        <% if ticket_sets.any? %>
+          <%= hidden_field_tag "tickets[ticket_set_id]", chosen_set&.id, id: nil, data: { tickets_question_target: "setId" } %>
+          <div class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2" data-ticket-sets>
+            <span class="text-sm font-medium text-gray-900">Start from a ticket set:</span>
+            <% ticket_sets.each do |set| %>
+              <%= render "shared/button", text: set.name, variant: "secondary", size: "xs", type: :button,
+                    data: { action: "click->tickets-question#useSet", set_id: set.id, set_name: set.name, summary: set.summary } %>
+            <% end %>
+          </div>
+          <div class="<%= 'hidden' unless chosen_set %> rounded-lg border border-pink-200 bg-pink-50 px-3 py-2.5 space-y-2" data-tickets-question-target="setSummary">
+            <p class="text-sm text-gray-800">Starting from <span class="font-semibold text-gray-900" data-tickets-question-target="setName"><%= chosen_set&.name %></span>: <span data-tickets-question-target="setWords"><%= chosen_set&.summary %></span>. You can change the ticket types in Ticketing once the production is made.</p>
+            <%= render "shared/button", text: "Enter them myself", variant: "secondary", size: "xs", type: :button, data: { action: "click->tickets-question#clearSet" } %>
+          </div>
+        <% end %>
+        <div data-controller="nested-form" class="space-y-2 <%= 'hidden' if chosen_set %>" data-tickets-question-target="setRows">
           <div class="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_6rem_auto] gap-x-2 text-xs font-medium text-gray-500"><span>Ticket type</span><span>Price</span><span>Seats</span><span></span></div>
           <div class="space-y-2" data-nested-form-target="children"><% rows.each_with_index { |row, i| concat tier_row.call(i, row) } %></div>
           <template data-nested-form-target="template"><%= tier_row.call("NEW_CHILD_RECORD", {}) %></template>
