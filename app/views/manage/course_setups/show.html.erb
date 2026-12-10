@@ -1,5 +1,5 @@
-<%# A course's own prices and spots: every run of the course uses them
-    unless the run has its own (the run's Prices and spots tab). %>
+<%# A course's own prices and seats: every run of the course uses them
+    unless the run has its own (the run's Prices and seats tab). %>
 <%
   setup = @setup
   course = @production
@@ -16,15 +16,15 @@
     [ "org", "You absorb the fees", "A $200 course costs the student $200, and you keep #{number_to_currency(absorbed.org_net_cents / 100.0)}." ]
   ]
 %>
-<% content_for :title, "#{course.name}: prices and spots" %>
+<% content_for :title, "#{course.name}: prices and seats" %>
 <%= render partial: "shared/top_menu", locals: {
   breadcrumbs: [ [ "Courses", manage_course_offerings_path ] ],
-  text: "#{course.name}: prices and spots"
+  text: "#{course.name}: prices and seats"
 } %>
 
 <div class="space-y-6">
   <p class="text-sm text-gray-600 max-w-3xl">
-    These are <%= course.name %>'s own prices, spots, and instructors. Every run of the course uses them, unless the run has its own.
+    These are <%= course.name %>'s own prices, seats, and instructors. Every run of the course uses them, unless the run has its own.
     <% if own_prices.any? %>
       <%= own_prices.size == 1 ? "One run has its own prices:" : "#{own_prices.size} runs have their own prices:" %>
       <%= safe_join(own_prices.map { |run|
@@ -67,19 +67,19 @@
           first_session: first_session, editable: current_user_can_manage?, fee_mode: fee_mode %>
   </div>
 
-  <%# Spots %>
+  <%# Seats %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-spots" data-controller="fieldset-toggle">
-    <%= render "shared/section_heading", title: "Spots", intro: "How many students each run takes." %>
+    <%= render "shared/section_heading", title: "Seats", intro: "How many students each run takes." %>
     <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
       <%= hidden_field_tag :card, "spots", id: nil %>
       <div class="px-6 py-5 space-y-4">
         <div class="flex items-center gap-3">
           <%= render "shared/toggle_switch", name: "limit_spots", checked: setup.capacity.present?, hidden_false: true, id: "course_limit_spots",
-                aria_label: "Limit the spots in each run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
-          <label for="course_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the spots in each run</label>
+                aria_label: "Limit the seats in each run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+          <label for="course_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the seats in each run</label>
         </div>
         <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
-          <label for="course_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Spots per run</label>
+          <label for="course_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Seats per run</label>
           <%= number_field_tag :capacity, setup.capacity, id: "course_capacity", min: 1, step: 1, placeholder: "12", class: "#{input_class} !w-32" %>
         </fieldset>
       </div>
@@ -94,7 +94,7 @@
   <%# Approval: each registration waits for the team (CourseApproval) %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-approval">
     <%= render "shared/section_heading", title: "Approval",
-          intro: "For a course you choose the students for. A student requests a spot and saves a card; the spot is held, and the card is charged only when you approve the request on the run's page. A request you decline is never charged." %>
+          intro: "For a course you choose the students for. A student requests a seat and saves a card; the seat is held, and the card is charged only when you approve the request on the run's page. A request you decline is never charged." %>
     <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
       <%= hidden_field_tag :card, "approval", id: nil %>
       <div class="px-6 py-5 flex items-center gap-3">
@@ -144,7 +144,7 @@
       <%= render "manage/ticketing/own_switch", title: "Waitlist", what: "waitlist", follows: "Courses settings",
             settings_path: manage_course_settings_section_path(section: "waitlists"), only: course.name,
             name: "own_waitlist", id: "course_own_waitlist", checked: waitlist.own,
-            intro: "When a run is full, people can leave a name and an email address to be offered a spot that comes back." %>
+            intro: "When a run is full, people can leave a name and an email address to be offered a seat that comes back." %>
       <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 space-y-4 disabled:opacity-50">
         <div class="flex items-center gap-3">
           <%= render "shared/toggle_switch", name: "waitlist", checked: waitlist.on, hidden_false: true, id: "course_waitlist_on", aria_label: "A full run takes a waitlist" %>
@@ -206,7 +206,7 @@
               <div class="text-xs text-gray-600 mt-0.5">
                 <%= (first = CoursePrices.first_session(run)) ? "Starts #{CoursePrices.day_words(first)}" : "No sessions yet" %>
                 · <%= run.own_prices? ? "Its own prices" : "The course's prices" %>
-                · <%= run.own_capacity? ? "Its own spots" : "The course's spots" %>
+                · <%= run.own_capacity? ? "Its own seats" : "The course's seats" %>
               </div>
             </div>
             <div class="text-right text-sm text-gray-900 tabular-nums">

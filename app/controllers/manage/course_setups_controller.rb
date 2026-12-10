@@ -2,8 +2,8 @@
 
 module Manage
   # A course's own settings (CourseSetup): its regular price, its prices by
-  # period, its spots, and who pays the fees. Every run of the course uses
-  # them unless the run has its own (the run's Prices and spots tab). Three
+  # period, its seats, and who pays the fees. Every run of the course uses
+  # them unless the run has its own (the run's Prices and seats tab). Three
   # levels, like ticketing: Courses settings, then the course, then a run.
   class CourseSetupsController < Manage::ManageController
     before_action :set_course
@@ -43,11 +43,11 @@ module Manage
 
     def save_spots
       limited = params[:limit_spots] == "1"
-      spots = params[:capacity].to_i
-      return back(alert: "Enter how many spots each run has.") if limited && spots < 1
+      seats = params[:capacity].to_i
+      return back(alert: "Enter how many seats each run has.") if limited && seats < 1
 
-      @setup.update!(capacity: limited ? spots : nil)
-      back(notice: limited ? "Saved. Each run that uses this course's spots has #{spots}." : "Saved. Runs that use this course's spots have no limit.")
+      @setup.update!(capacity: limited ? seats : nil)
+      back(notice: limited ? "Saved. Each run that uses this course's seats has #{seats}." : "Saved. Runs that use this course's seats have no limit.")
     end
 
     def save_fees
@@ -78,8 +78,8 @@ module Manage
       offers = params[:waitlist_offers].to_s
       hours = params[:waitlist_hold_hours].to_i
       if on
-        return back(alert: "Choose how a spot that comes back is offered.") unless CourseWaitlist::OFFERS.key?(offers)
-        return back(alert: "Enter how many hours an offer holds a spot, from 1 to 336.") unless CourseWaitlist::HOLD_HOURS.cover?(hours)
+        return back(alert: "Choose how a seat that comes back is offered.") unless CourseWaitlist::OFFERS.key?(offers)
+        return back(alert: "Enter how many hours an offer holds a seat, from 1 to 336.") unless CourseWaitlist::HOLD_HOURS.cover?(hours)
 
         @setup.update!(waitlist: true, waitlist_offers: offers, waitlist_hold_hours: hours)
         back(notice: "Saved. A full run of #{@production.name} takes a waitlist.")

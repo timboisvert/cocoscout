@@ -3,7 +3,7 @@
 # Adding a student to a course by hand: a walk-in who paid cash, a friend of
 # the instructor, someone moved from a waitlist. They get a confirmed
 # registration like anyone else (and the confirmation email, unless the
-# manager says not to), take a spot, and join the production's talent pool.
+# manager says not to), take a seat, and join the production's talent pool.
 # No CocoScout fee: the money, if any, never touched CocoScout.
 class CourseStudents
   class Error < StandardError; end

@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 # A course's own settings (a course is a production of type "course"; its
-# runs are CourseOfferings): its regular price, its spots, and who pays the
+# runs are CourseOfferings): its regular price, its seats, and who pays the
 # fees when that differs from Courses settings. Its price periods are
 # CoursePricePeriods on the production.
 #
 # Three levels, like ticketing: Courses settings, then the course, then a
-# run. A run uses the course's price and spots unless it has its own
+# run. A run uses the course's price and seats unless it has its own
 # (own_prices, own_capacity), and they are copied onto the run, so everything
 # that reads a run's price_cents or capacity keeps working.
 class CourseSetup < ApplicationRecord
@@ -22,7 +22,7 @@ class CourseSetup < ApplicationRecord
   # when there is nothing to copy back down.
   attr_accessor :skip_copy
 
-  # Runs whose price and spots can still change: not over, not canceled.
+  # Runs whose price and seats can still change: not over, not canceled.
   LIVE_STATUSES = %w[draft open closed].freeze
 
   def self.for(production)
@@ -30,7 +30,7 @@ class CourseSetup < ApplicationRecord
   end
 
   # A course that has runs but no settings of its own yet (one made before
-  # courses had them) takes its latest run's price and spots, and a run that
+  # courses had them) takes its latest run's price and seats, and a run that
   # differs keeps its own: the same rule the migration applied.
   def self.ensure!(production)
     existing = find_by(production: production)
@@ -55,9 +55,9 @@ class CourseSetup < ApplicationRecord
     production.course_offerings.where(status: LIVE_STATUSES)
   end
 
-  # A run just set up with a price, spots, and perhaps an early price that
+  # A run just set up with a price, seats, and perhaps an early price that
   # ends on early_last_day (the set-up steps). The first run of a course
-  # gives the course its prices and spots: the early price becomes a period
+  # gives the course its prices and seats: the early price becomes a period
   # named "Early bird", counted in days before the first session so it lands
   # right for every later run. A later run uses the course's when what was
   # entered matches them, and keeps its own when it differs.

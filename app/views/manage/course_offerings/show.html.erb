@@ -146,7 +146,7 @@
           </span>
           <span class="text-sm text-gray-500">
             <% if has_capacity %>
-              <%= confirmed_count %> of <%= @course_offering.capacity %> spots filled
+              <%= confirmed_count %> of <%= @course_offering.capacity %> seats filled
             <% else %>
               <%= confirmed_count %> registration<%= confirmed_count == 1 ? '' : 's' %>
             <% end %>
@@ -449,12 +449,12 @@
                 </div>
               <% end %>
               <div class="flex justify-between">
-                <dt class="text-sm text-gray-500">Prices and spots</dt>
+                <dt class="text-sm text-gray-500">Prices and seats</dt>
                 <dd class="text-sm text-gray-900"><%= @course_offering.own_prices? ? "This run's own prices" : link_to("#{possessive(@production.name)} prices", manage_course_setup_path(@production), class: "underline hover:text-gray-700") %></dd>
               </div>
               <div class="flex justify-between">
                 <dt class="text-sm text-gray-500">Capacity</dt>
-                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} spots" : "Unlimited" %></dd>
+                <dd class="text-sm font-medium text-gray-900"><%= @course_offering.capacity.present? ? "#{@course_offering.capacity} seats" : "Unlimited" %></dd>
               </div>
               <% if @course_offering.instructor_name.present? %>
                 <div class="flex justify-between">

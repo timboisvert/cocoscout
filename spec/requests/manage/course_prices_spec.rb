@@ -2,9 +2,9 @@
 
 require "rails_helper"
 
-# The course's prices and spots page, a run's Prices and spots tab, and the
+# The course's prices and seats page, a run's Prices and seats tab, and the
 # windows that add, change, and remove a price for a period.
-RSpec.describe "Course prices and spots (manage)", type: :request do
+RSpec.describe "Course prices and seats (manage)", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let(:org) { create(:organization, name: "Stars & Garters", owner: owner) }
@@ -21,17 +21,17 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
 
   def doc = Nokogiri::HTML(response.body)
 
-  it "shows the course's regular price, its periods with what the student pays, its spots, its fees, and its runs" do
+  it "shows the course's regular price, its periods with what the student pays, its seats, its fees, and its runs" do
     CourseSetup.ensure!(course)
     CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
     get manage_course_setup_path(course)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Improv 101: prices and spots", "Regular price", "Prices by period", "Limit the spots in each run")
+    expect(response.body).to include("Improv 101: prices and seats", "Regular price", "Prices by period", "Limit the seats in each run")
     periods = doc.at_css("[data-settings-card='course-periods']").text.squish
     expect(periods).to include("Early bird", "Through Tuesday, March 2", "$249.00", "The student pays $257.26", "Regular price", "Every other day", "$299.00", "The student pays $308.75",
                                "Add a price for a period")
     expect(doc.at_css("[data-settings-card='course-fees']").text.squish).to include("Override Courses settings' fees for Improv 101", "Students pay the fees")
-    expect(doc.at_css("[data-settings-card='course-runs']").text.squish).to include("Starts Tuesday, March 16", "The course's prices", "The course's spots", "$249.00", "Early bird through Mar 2")
+    expect(doc.at_css("[data-settings-card='course-runs']").text.squish).to include("Starts Tuesday, March 16", "The course's prices", "The course's seats", "$249.00", "Early bird through Mar 2")
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
   end
 
@@ -44,7 +44,7 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     expect(response).to have_http_status(:ok)
   end
 
-  it "saves the course's price, spots, and fees, and every run without its own takes them" do
+  it "saves the course's price, seats, and fees, and every run without its own takes them" do
     patch manage_course_setup_path(course), params: { card: "price", price_dollars: "325" }
     expect(flash[:notice]).to eq("Saved. Every run that uses this course's prices costs $325.00.")
     expect(run.reload.price_cents).to eq(32_500)
@@ -54,7 +54,7 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "0" }
     expect(run.reload.capacity).to be_nil
     patch manage_course_setup_path(course), params: { card: "spots", limit_spots: "1", capacity: "" }
-    expect(flash[:alert]).to eq("Enter how many spots each run has.")
+    expect(flash[:alert]).to eq("Enter how many seats each run has.")
 
     patch manage_course_setup_path(course), params: { card: "fees", own_fees: "1", fee_mode: "org" }
     expect(run.reload.effective_fee_mode).to eq("org")
@@ -109,7 +109,7 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     prices = doc.at_css("[data-run-card='prices']")
     expect(prices.text.squish).to include("Override the course's prices for this run")
     expect(prices.at_css("#run_own_prices")["checked"]).to be_nil
-    expect(doc.at_css("[data-run-card='spots']").text.squish).to include("Override the course's spots for this run", "Limit the spots in this run")
+    expect(doc.at_css("[data-run-card='spots']").text.squish).to include("Override the course's seats for this run", "Limit the seats in this run")
     expect(doc.at_css("[data-run-card='fees']").text.squish).to include("Override the course's fees for this run")
     periods = doc.at_css("[data-run-card='periods']").text.squish
     expect(periods).to include("These are Improv 101's", "Early bird", "Through Tuesday, March 2", "Change Improv 101's prices")
@@ -130,7 +130,7 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     get manage_edit_course_offering_path(run, tab: 3)
     expect(doc.at_css("[data-run-card='periods']").text.squish).to include("Friends", "Through Wednesday, February 24", "Add a price for a period")
 
-    # Back to the course's: its price and spots return.
+    # Back to the course's: its price and seats return.
     patch manage_course_offering_path(run), params: { tab: "3", course_offering: { own_prices: "0", own_capacity: "0", own_fees: "0" } }
     expect(run.reload.attributes.slice("own_prices", "price_cents", "own_capacity", "capacity", "fee_mode"))
       .to eq("own_prices" => false, "price_cents" => 29_900, "own_capacity" => false, "capacity" => 12, "fee_mode" => nil)

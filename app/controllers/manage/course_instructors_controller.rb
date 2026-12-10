@@ -3,7 +3,7 @@
 module Manage
   # A course's instructors (CourseInstructors): the people who teach every
   # run of the course, unless a run or one of its dates has its own. Set on
-  # the course's own page, next to its prices and spots.
+  # the course's own page, next to its prices and seats.
   class CourseInstructorsController < Manage::ManageController
     before_action :ensure_user_is_manager
     before_action :set_course

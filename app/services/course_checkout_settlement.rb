@@ -2,7 +2,7 @@
 
 # A paid (or free) course registration becomes confirmed: once, whichever
 # arrives first of the done page and the payment_intent.succeeded webhook.
-# A payment that lands after the hold lapsed still counts while the spot is
+# A payment that lands after the hold lapsed still counts while the seat is
 # there; if the course filled meanwhile, the money goes straight back.
 class CourseCheckoutSettlement
   class Error < StandardError; end

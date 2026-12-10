@@ -5,7 +5,7 @@
 # course_offering_instructors rows a run always had), and one date's own
 # (ShowInstructor), each an instructor or a guest instructor.
 #
-# Like the course's prices and spots (CourseSetup), the course's instructors
+# Like the course's prices and seats (CourseSetup), the course's instructors
 # are copied onto every run that has none of its own, so everything that
 # reads a run's instructors keeps working: its public page, its payout, the
 # team, and the Instructor role on its sessions.

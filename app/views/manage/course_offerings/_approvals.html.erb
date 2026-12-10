@@ -4,7 +4,7 @@
 <% if waiting.any? %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-run-approvals>
     <%= render "shared/section_heading", title: "Waiting for your approval",
-          intro: "Each of these people saved a card and holds a spot. Approving charges the card and registers them; declining charges nothing and frees the spot. They are emailed either way." %>
+          intro: "Each of these people saved a card and holds a seat. Approving charges the card and registers them; declining charges nothing and frees the seat. They are emailed either way." %>
     <div class="divide-y divide-gray-100">
       <% waiting.each do |registration| %>
         <% person = registration.person %>
@@ -28,7 +28,7 @@
             <%= render "shared/button", text: "Decline", variant: "secondary", size: "small", type: :button,
                   data: { controller: "modal", action: "click->modal#open", modal_id: cid } %>
             <%= render "shared/confirm_modal", id: cid, title: "Decline #{person.name}'s request?",
-                  message: "Nothing is charged, their spot is freed, and they are emailed that the request wasn't approved.",
+                  message: "Nothing is charged, their seat is freed, and they are emailed that the request wasn't approved.",
                   confirm_text: "Decline", url: manage_course_registration_decline_path(registration), method: :post %>
           <% end %>
         </div>

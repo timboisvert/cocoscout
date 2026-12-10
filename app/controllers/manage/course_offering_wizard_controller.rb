@@ -515,7 +515,7 @@ module Manage
         # Create shows (sessions) for the course
         create_course_sessions!(contract)
 
-        # The course's prices and spots, or this run's own (CourseSetup).
+        # The course's prices and seats, or this run's own (CourseSetup).
         early_deadline = @wizard_state[:early_bird_price_cents].present? && @wizard_state[:early_bird_deadline].present? ? Time.zone.parse(@wizard_state[:early_bird_deadline].to_s) : nil
         CourseSetup.adopt_run!(@offering,
                                early_price_cents: (@wizard_state[:early_bird_price_cents] if early_deadline),
@@ -655,7 +655,7 @@ module Manage
       @wizard_state[:title] = latest.title
       @wizard_state[:subtitle] = latest.subtitle
       @wizard_state[:description] = latest.description.to_s
-      # The course's own price and spots (CourseSetup); its one period, when
+      # The course's own price and seats (CourseSetup); its one period, when
       # it has just one, is offered as the early bird price.
       setup = production.course_setup
       @wizard_state[:price_cents] = setup&.price_cents || latest.price_cents

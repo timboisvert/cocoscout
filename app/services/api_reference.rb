@@ -352,7 +352,7 @@ module ApiReference
                   f("prices", "array", "Prices by period, each with a name, price_cents, and the days it holds for this run. Every other day costs price_cents."),
                   f("fees", "string", "buyer when students pay our fee and card processing on top, organization when they come out of the price."),
                   f("student_pays_cents", "integer", "What a student pays today in all: the price, tax_cents, and fees_cents."),
-                  f("spots_left", "integer or null", "Null for no limit. A spot held for someone offered it from the waitlist counts as taken."),
+                  f("spots_left", "integer or null", "Null for no limit. A seat held for someone offered it from the waitlist counts as taken."),
                   f("waitlist", "object", "Whether a full run is taking names for its waitlist, and how many people are waiting."),
                   f("head_start_until", "time or null", "While set, only people on the course's next run list can register."),
                   f("course_url", "string", "The course's own page, which stays up between runs and takes names for the next one."), f("sessions", "array", "Each class's show_id and time."), f("url", "string or null", "Where students register.") ],

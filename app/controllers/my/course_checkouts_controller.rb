@@ -2,7 +2,7 @@
 
 module My
   # Paying for a course on our own page, the way tickets are bought: the
-  # registration holds the spot for ten minutes (CourseCheckout), Stripe's
+  # registration holds the seat for ten minutes (CourseCheckout), Stripe's
   # Payment Element takes the card, and the done page settles the
   # registration itself (CourseCheckoutSettlement) without waiting for the
   # webhook. A free course settles on the spot.
@@ -18,7 +18,7 @@ module My
     before_action :ensure_course_is_open, only: :create
     before_action :set_registration, except: :create
 
-    # "Register": hold the spot, then the checkout page.
+    # "Register": hold the seat, then the checkout page.
     def create
       registration = CourseCheckout.start!(offering: @course_offering, user: Current.user, entry: course_place)
       redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: registration.token)
@@ -45,7 +45,7 @@ module My
     # secret for Stripe to confirm.
     def pay
       return render(json: { redirect: my_course_success_path(code: @course_offering.short_code, token: @registration.token) }) if @registration.confirmed?
-      return render(json: { error: "Your hold on your spot ran out. Please start again." }, status: :unprocessable_content) if @registration.hold_expired? || !@registration.pending?
+      return render(json: { error: "Your hold on your seat ran out. Please start again." }, status: :unprocessable_content) if @registration.hold_expired? || !@registration.pending?
       return render(json: { error: "Please try again." }, status: :unprocessable_content) unless human_pace?
 
       remember_boxes
@@ -86,7 +86,7 @@ module My
       redirect_to my_course_success_path(code: @course_offering.short_code, token: @registration.token)
     end
 
-    # A request for a spot in a course that approves each registration: it
+    # A request for a seat in a course that approves each registration: it
     # is in, or it was turned down (CourseApproval).
     def requested
       return redirect_to(my_course_success_path(code: @course_offering.short_code, token: @registration.token)) if @registration.confirmed?

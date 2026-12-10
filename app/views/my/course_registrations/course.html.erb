@@ -25,7 +25,7 @@
   current_price = offering.current_price
   later_price = current_price.period? ? CoursePrices.current(offering, on: current_price.last_day + 1) : nil
   regular_total = later_price && later_price.price_cents > current_price.price_cents ? course_price_breakdown(offering, later_price.price_cents).total_cents : nil
-  spots = offering.spots_remaining
+  seats = offering.spots_remaining
   signed_in = authenticated? && @person
   summary_class = "list-none [&::-webkit-details-marker]:hidden cursor-pointer"
   panel_class = "mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 space-y-1"
@@ -92,8 +92,8 @@
         <% if current_price.period? %>
           <div class="text-sm text-gray-600"><%= current_price.name || "This price" %> through <%= current_price.last_day.strftime("%B %-d") %></div>
         <% end %>
-        <% if spots && spots.positive? && spots <= 10 %>
-          <div class="text-xs font-semibold text-amber-700 mt-0.5">Only <%= pluralize(spots, "spot") %> left</div>
+        <% if seats && seats.positive? && seats <= 10 %>
+          <div class="text-xs font-semibold text-amber-700 mt-0.5">Only <%= pluralize(seats, "seat") %> left</div>
         <% end %>
       </div>
       <div class="text-right flex-shrink-0">
@@ -157,11 +157,11 @@
           <%= link_to "Not you?", signout_path, class: "text-xs text-pink-700 hover:text-pink-800 flex-shrink-0" %>
         </div>
         <%= form_with url: my_course_checkout_path(code: offering.short_code), method: :post, data: { turbo: false } do %>
-          <%= render "shared/button", text: (offering.approval_required? ? "Request a spot · #{ticket_price(breakdown.total_cents)}" : "Register · #{ticket_price(breakdown.total_cents)}"),
+          <%= render "shared/button", text: (offering.approval_required? ? "Request a seat · #{ticket_price(breakdown.total_cents)}" : "Register · #{ticket_price(breakdown.total_cents)}"),
                 variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
         <% end %>
         <% if offering.approval_required? %>
-          <p class="mt-2 text-xs text-center text-gray-500" data-approval-note><%= organization.name %> approves each registration. Your card is saved when you request a spot, and charged only if you're approved.</p>
+          <p class="mt-2 text-xs text-center text-gray-500" data-approval-note><%= organization.name %> approves each registration. Your card is saved when you request a seat, and charged only if you're approved.</p>
         <% else %>
           <p class="mt-2 text-xs text-center text-gray-500">Card payment through our payment provider.</p>
         <% end %>

@@ -83,8 +83,8 @@ RSpec.describe CoursePrices do
     expect(described_class.save!(course, { price_cents: 100, starts_on: Date.new(2027, 3, 5), ends_on: Date.new(2027, 3, 1) }).error).to eq("The last day is before the first day.")
   end
 
-  describe "the course's prices and spots, and a run's own" do
-    it "gives the course its first run's price, spots, and early price, counted in days so it lands right for every run" do
+  describe "the course's prices and seats, and a run's own" do
+    it "gives the course its first run's price, seats, and early price, counted in days so it lands right for every run" do
       CourseSetup.adopt_run!(run, early_price_cents: 24_900, early_last_day: Date.new(2027, 3, 2))
       setup = course.reload.course_setup
       expect([ setup.price_cents, setup.capacity ]).to eq([ 29_900, 12 ])
@@ -104,7 +104,7 @@ RSpec.describe CoursePrices do
       expect([ other.reload.own_prices?, other.own_capacity?, other.current_price.price_cents, other.current_price.last_day ]).to eq([ true, true, 27_900, Date.new(2027, 8, 20) ])
     end
 
-    it "carries a change to the course's price and spots to every live run without its own, and to no other" do
+    it "carries a change to the course's price and seats to every live run without its own, and to no other" do
       setup = CourseSetup.ensure!(course.tap { run })
       own = create(:course_offering, production: course, price_cents: 19_900, capacity: 6, own_prices: true, own_capacity: true)
       done = create(:course_offering, production: course, price_cents: 29_900, capacity: 12, status: :completed)
@@ -126,7 +126,7 @@ RSpec.describe CoursePrices do
       expect(run.effective_fee_mode).to eq("org")
     end
 
-    it "gives a course made before this its latest run's price and spots, and leaves a run that differs its own" do
+    it "gives a course made before this its latest run's price and seats, and leaves a run that differs its own" do
       older = create(:course_offering, production: course, price_cents: 25_000, capacity: 10, created_at: 1.year.ago)
       setup = CourseSetup.ensure!(course.tap { run })
       expect([ setup.price_cents, setup.capacity ]).to eq([ 29_900, 12 ])

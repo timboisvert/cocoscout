@@ -2,7 +2,7 @@
 
 module Manage
   # A full run's waitlist and a course's next run list, the organization's
-  # side (CourseWaitlist): offer a spot by hand, take someone off, open a
+  # side (CourseWaitlist): offer a seat by hand, take someone off, open a
   # run to the next run list one of three ways, and move the people still
   # waiting when a run starts to the next run list.
   class CourseWaitlistsController < Manage::ManageController
@@ -12,14 +12,14 @@ module Manage
 
     def offer
       run = @entry.course_offering
-      return redirect_to(back_path, alert: "Only someone waiting for a run can be offered a spot.") unless run && @entry.waiting?
-      return redirect_to(back_path, alert: "This run has no spot to offer. Add spots, or wait for one to come back.") if run.full?
+      return redirect_to(back_path, alert: "Only someone waiting for a run can be offered a seat.") unless run && @entry.waiting?
+      return redirect_to(back_path, alert: "This run has no seat to offer. Add seats, or wait for one to come back.") if run.full?
 
       hours = CourseWaitlist.settings(run.production).hold_hours
       if CourseWaitlist.offer!(@entry)
-        redirect_to back_path, notice: "#{@entry.name} is offered a spot, held for #{hours} #{'hour'.pluralize(hours)}. We emailed #{@entry.email}."
+        redirect_to back_path, notice: "#{@entry.name} is offered a seat, held for #{hours} #{'hour'.pluralize(hours)}. We emailed #{@entry.email}."
       else
-        redirect_to back_path, alert: "This run isn't open for registration, so no spot was offered."
+        redirect_to back_path, alert: "This run isn't open for registration, so no seat was offered."
       end
     end
 
@@ -34,7 +34,7 @@ module Manage
       people = "#{count} #{'person'.pluralize(count)}"
       words = case params[:way]
       when "head_start" then "#{people} on the next run list can register now, #{params[:days].to_i} #{'day'.pluralize(params[:days].to_i)} before everyone else. We emailed them."
-      when "in_line" then "Spots are offered to the #{people} on the next run list in line, each held for #{params[:hours].to_i} #{'hour'.pluralize(params[:hours].to_i)}."
+      when "in_line" then "Seats are offered to the #{people} on the next run list in line, each held for #{params[:hours].to_i} #{'hour'.pluralize(params[:hours].to_i)}."
       else "We emailed the #{people} on the next run list that registration is open."
       end
       redirect_to manage_course_offering_path(@run), notice: words

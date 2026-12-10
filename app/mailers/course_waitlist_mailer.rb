@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The emails of a full run's waitlist and a course's next run list
-# (CourseWaitlist), in the organization's frame: you're on the list, a spot
+# (CourseWaitlist), in the organization's frame: you're on the list, a seat
 # is held for you, the offer passed, and the next run is open. Words from
 # the seeded templates (CourseTemplates).
 class CourseWaitlistMailer < ApplicationMailer
@@ -11,9 +11,9 @@ class CourseWaitlistMailer < ApplicationMailer
     if entry.course_offering
       settings = CourseWaitlist.settings(entry.production)
       how = if settings.in_line?
-        "If a spot opens up, we'll email you a link to register; the spot is held for you for #{hours_words(settings.hold_hours)}."
+        "If a seat opens up, we'll email you a link to register; the seat is held for you for #{hours_words(settings.hold_hours)}."
       else
-        "If a spot opens up, #{entry.organization.name} will email you."
+        "If a seat opens up, #{entry.organization.name} will email you."
       end
       deliver(entry, "course_waitlist_joined", how_offers_work: how)
     else

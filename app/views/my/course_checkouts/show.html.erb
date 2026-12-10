@@ -8,7 +8,7 @@
   pay_text = free ? "Register" : "Pay #{number_to_currency(registration.total_cents / 100.0)}"
   # A course that approves each registration: the card is saved, not charged.
   requesting = @requesting
-  pay_text = "Request a spot" if requesting
+  pay_text = "Request a seat" if requesting
   back_path = my_course_show_path(code: offering.short_code)
   lines = course_registration_lines(registration)
   wide = @production.wide_image.attached? ? @production.safe_wide_image_variant : nil
@@ -21,10 +21,10 @@
 
 <%# Layout A, like a ticket checkout: the same shared/checkout partials. %>
 <div class="mx-auto max-w-xl space-y-5">
-  <h1 class="text-center text-3xl sm:text-4xl coustard-regular text-gray-900"><%= requesting ? "Request a spot" : "Checkout" %></h1>
+  <h1 class="text-center text-3xl sm:text-4xl coustard-regular text-gray-900"><%= requesting ? "Request a seat" : "Checkout" %></h1>
 
   <% if @expired %>
-    <%= render "shared/checkout/expired", held: "your spot", back_path: back_path, back_text: "Back to the course" %>
+    <%= render "shared/checkout/expired", held: "your seat", back_path: back_path, back_text: "Back to the course" %>
   <% else %>
     <%= form_with url: my_course_checkout_pay_path(code: offering.short_code, token: registration.token), method: :post, class: "space-y-5",
           data: {

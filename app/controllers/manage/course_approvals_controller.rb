@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Manage
-  # Approving or declining a request for a spot in a course that approves
+  # Approving or declining a request for a seat in a course that approves
   # each registration (CourseApproval). Approving charges the student's
   # saved card; declining charges nothing.
   class CourseApprovalsController < Manage::ManageController
@@ -15,7 +15,7 @@ module Manage
         paid = @registration.total_cents.positive? ? " Their card was charged #{helpers.number_to_currency(@registration.total_cents / 100.0)}." : ""
         back(notice: "#{name} is registered.#{paid}")
       else
-        back(notice: "#{name} is approved, but their saved card couldn't be charged. Their spot is held for #{CourseApproval::PAY_WITHIN.in_days.to_i} days, and they've been emailed a link to pay.")
+        back(notice: "#{name} is approved, but their saved card couldn't be charged. Their seat is held for #{CourseApproval::PAY_WITHIN.in_days.to_i} days, and they've been emailed a link to pay.")
       end
     rescue CourseApproval::Error, CourseCheckoutSettlement::Error => e
       back(alert: e.message)

@@ -25,7 +25,7 @@ RSpec.describe "Course checkout", type: :request do
     offering.course_registrations.order(:id).last
   end
 
-  it "holds the spot and opens checkout with every cent named" do
+  it "holds the seat and opens checkout with every cent named" do
     registration = start
     expect(response).to redirect_to(my_course_checkout_show_path(code: offering.short_code, token: registration.token))
     follow_redirect!
@@ -67,7 +67,7 @@ RSpec.describe "Course checkout", type: :request do
     post my_course_checkout_pay_path(code: offering.short_code, token: registration.token), as: :json
     expect(response.parsed_body["error"]).to include("ran out")
     get my_course_checkout_show_path(code: offering.short_code, token: registration.token)
-    expect(response.body).to include("Your hold on your spot ran out")
+    expect(response.body).to include("Your hold on your seat ran out")
   end
 
   it "creates one PaymentIntent for the total and settles on the done page" do

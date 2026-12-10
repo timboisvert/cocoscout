@@ -3,17 +3,17 @@
 # A full run's waitlist and a course's next run list (CourseWaitlistEntry),
 # modeled on the ticket waitlist (Ticketing::Waitlist).
 #
-# The waitlist of a full run: a spot that comes back is offered to the
+# The waitlist of a full run: a seat that comes back is offered to the
 # first person in line and held for them (24 hours unless the organization
 # set another length), or the organization offers it by hand. An offer that
-# runs out passes to the next person. A held spot counts as taken
+# runs out passes to the next person. A held seat counts as taken
 # (CourseOffering#effective_registrations_count), and only its person can
 # register in it (CourseCheckout).
 #
 # The next run list of a course: people who want to hear when its next run
 # opens. Opening a run to the list is one of three ways (open_to_list!):
 # email everyone; a head start of some days before everyone else can
-# register; or spots offered in line, each held for some hours.
+# register; or seats offered in line, each held for some hours.
 #
 # Notices to people waiting go by email (they need no account); the
 # organization hears by notification.
@@ -67,8 +67,8 @@ class CourseWaitlist
     entry
   end
 
-  # Spots came back on a run: offer them to the people in line, one each,
-  # while spots last. Nothing when the course offers by hand.
+  # Seats came back on a run: offer them to the people in line, one each,
+  # while seats last. Nothing when the course offers by hand.
   def self.offer_spots!(offering)
     return [] unless offering.open? && settings(offering.production).in_line?
 
@@ -81,8 +81,8 @@ class CourseWaitlist
     offered
   end
 
-  # One person's offer: a spot held for them, emailed. Nil when there is no
-  # spot to hold.
+  # One person's offer: a seat held for them, emailed. Nil when there is no
+  # seat to hold.
   def self.offer!(entry, hours: nil)
     offering = entry.course_offering
     return nil if offering.nil? || !offering.open?
@@ -108,7 +108,7 @@ class CourseWaitlist
     entry
   end
 
-  # They started registering in their held spot: the registration's hold now
+  # They started registering in their held seat: the registration's hold now
   # counts for it, and lasts as long as the offer did.
   def self.claim!(entry, registration)
     if entry.offered?
@@ -152,7 +152,7 @@ class CourseWaitlist
   # Opens a run to its course's next run list, one of three ways:
   #   everyone    everyone on the list hears that registration is open
   #   head_start  they hear now, and can register for +days+ before anyone else
-  #   in_line     spots are offered in line, each held for +hours+; the rest
+  #   in_line     seats are offered in line, each held for +hours+; the rest
   #               wait on the run's waitlist
   # Returns how many people heard.
   def self.open_to_list!(offering, way:, days: nil, hours: nil)
@@ -176,7 +176,7 @@ class CourseWaitlist
       end
     when "in_line"
       hours = hours.to_i
-      raise Error, "Enter how many hours each offer holds a spot." unless HOLD_HOURS.cover?(hours)
+      raise Error, "Enter how many hours each offer holds a seat." unless HOLD_HOURS.cover?(hours)
 
       entries.each_with_index { |entry, index| entry.update!(course_offering: offering, position: index + 1) }
       entries.each do |entry|

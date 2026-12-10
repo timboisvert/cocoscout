@@ -38,7 +38,7 @@ module CourseStorefront
   end
 
   # This visitor's place from the waitlist, if they have one for this run: a
-  # spot held for them, or a head start (CourseWaitlist.entry_for).
+  # seat held for them, or a head start (CourseWaitlist.entry_for).
   def course_place
     @course_place ||= CourseWaitlist.entry_for(@course_offering, user: (Current.user if authenticated?), token: session[:course_place_token])
   end

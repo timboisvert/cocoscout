@@ -697,7 +697,7 @@ module Manage
       permitted.merge(prices_and_spots_params)
     end
 
-    # The Prices and spots tab: this run's own price, spots, and fees, or
+    # The Prices and seats tab: this run's own price, seats, and fees, or
     # its course's (CourseSetup). A switch that is off sends none of its
     # fields, and the run takes the course's value.
     def prices_and_spots_params

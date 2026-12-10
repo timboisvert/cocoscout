@@ -117,11 +117,11 @@
         <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
             <h2 class="text-lg font-semibold text-gray-900 truncate"><%= course.name %></h2>
-            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>. The course's prices and spots apply to every run, unless a run has its own.</p>
+            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>. The course's prices and seats apply to every run, unless a run has its own.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <% if current_user_can_manage?(course) %>
-              <%= render "shared/button", text: "Prices and spots", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
+              <%= render "shared/button", text: "Prices and seats", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
               <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", path: manage_course_setup_path(course, anchor: "instructors") %>
               <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_course_wizard_start_path(course_id: course.id) %>
             <% end %>
@@ -178,7 +178,7 @@
 
                 <%# Panel 4: Capacity %>
                 <div class="w-full lg:w-1/6 px-5 lg:px-4 py-3 border-t lg:border-t-0 lg:border-l border-gray-100 flex flex-col justify-center">
-                  <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Spots Left</div>
+                  <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Seats Left</div>
                   <% if offering.capacity.present? %>
                     <div class="text-sm font-medium <%= offering.spots_remaining > 0 ? 'text-gray-900' : 'text-red-600' %>"><%= offering.spots_remaining %></div>
                   <% else %>

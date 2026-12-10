@@ -8,7 +8,7 @@
         <label for="capacity" class="block text-sm font-medium text-gray-900 mb-1.5">
           Max Registrations
         </label>
-        <p class="text-xs text-gray-500 mb-2">Leave blank for unlimited spots.</p>
+        <p class="text-xs text-gray-500 mb-2">Leave blank for unlimited seats.</p>
         <input type="number" name="capacity" id="capacity"
                min="1"
                value="<%= @wizard_state[:capacity] || 12 %>"
@@ -83,7 +83,7 @@
           <div class="flex items-center justify-between">
             <div>
               <label for="wizard_approval_required" class="text-sm font-medium text-gray-900 cursor-pointer">Approve each registration before the student is charged</label>
-              <p class="text-xs text-gray-500 mt-0.5">For a course you choose the students for. A student requests a spot and saves a card, and the card is charged only when you approve the request.</p>
+              <p class="text-xs text-gray-500 mt-0.5">For a course you choose the students for. A student requests a seat and saves a card, and the card is charged only when you approve the request.</p>
             </div>
             <div class="flex-shrink-0 ml-4">
               <%= render "shared/toggle_switch", name: "approval_required", checked: @wizard_state[:approval_required] == true, hidden_false: true, id: "wizard_approval_required",

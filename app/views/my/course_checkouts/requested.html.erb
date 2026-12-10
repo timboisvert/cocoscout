@@ -1,4 +1,4 @@
-<%# A request for a spot in a course that approves each registration
+<%# A request for a seat in a course that approves each registration
     (CourseApproval): it is in, or it was turned down. %>
 <%
   offering = @course_offering
@@ -12,10 +12,10 @@
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-5 space-y-3 text-center" data-request-state="<%= registration.status %>">
     <p class="font-semibold text-gray-900"><%= offering.title %></p>
     <% if registration.declined? %>
-      <p class="text-sm text-gray-700"><%= organization.name %> wasn't able to approve your request for a spot. Nothing was charged.</p>
+      <p class="text-sm text-gray-700"><%= organization.name %> wasn't able to approve your request for a seat. Nothing was charged.</p>
     <% else %>
       <p class="text-sm text-gray-700">
-        <%= organization.name %> approves each registration for this course, and your spot is held while it decides.
+        <%= organization.name %> approves each registration for this course, and your seat is held while it decides.
         <% if registration.total_cents.positive? %>
           Your card is saved and nothing has been charged. It is charged <%= amount %> only if your request is approved.
         <% end %>

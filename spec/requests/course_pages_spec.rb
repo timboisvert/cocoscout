@@ -29,7 +29,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       get course_page_path(key: course.public_key)
       expect(response).to have_http_status(:ok)
       card = doc.at_css("[data-run='#{run.short_code}']")
-      expect(card.text.squish).to include("Improv 101", "Starts Tuesday, March 16 at 7:00 PM · 1 session", "$103.81", "1 spot left", "Register")
+      expect(card.text.squish).to include("Improv 101", "Starts Tuesday, March 16 at 7:00 PM · 1 session", "$103.81", "1 seat left", "Register")
       expect(card.at_css("a")["href"]).to eq(my_course_entry_path(code: run.short_code))
       expect(doc.at_css("[data-next-run-list]").text.squish).to include("Can't make this run?", "Email me about the next run")
 
@@ -75,7 +75,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       expect(response).to redirect_to(course_page_path(key: course.public_key))
     end
 
-    it "lets the person a spot is held for register in it from their link, though the run is full to everyone else" do
+    it "lets the person a seat is held for register in it from their link, though the run is full to everyone else" do
       registration = create(:course_registration, course_offering: run)
       entry = CourseWaitlist.join!(course, offering: run, name: "Dana Scully", email: "dana@example.com")
       registration.update!(status: "cancelled")
@@ -86,7 +86,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       expect(response.body).to include("This course is full")
 
       get course_place_path(token: entry.token)
-      expect(response.body).to include("A spot in Improv 101 is held for you.", "Tuesday, February 2 at 12:00 PM", "Register now", "Pass this spot on")
+      expect(response.body).to include("A seat in Improv 101 is held for you.", "Tuesday, February 2 at 12:00 PM", "Register now", "Pass this seat on")
       get my_course_entry_path(code: run.short_code)
       expect(response.body).not_to include("This course is full")
 
@@ -105,7 +105,7 @@ RSpec.describe "A course's page and its lists", type: :request do
   describe "the organization's side" do
     before { sign_in_manager }
 
-    it "shows the run's waitlist with who is next, offers a spot by hand, and removes someone through an in-page window" do
+    it "shows the run's waitlist with who is next, offers a seat by hand, and removes someone through an in-page window" do
       org.update!(course_waitlist_offers: "by_hand")
       registration = create(:course_registration, course_offering: run)
       dana = CourseWaitlist.join!(course, offering: run, name: "Dana Scully", email: "dana@example.com")
@@ -113,17 +113,17 @@ RSpec.describe "A course's page and its lists", type: :request do
 
       get manage_course_offering_path(run)
       list = doc.at_css("[data-run-waitlist]")
-      expect(list.text.squish).to include("Waitlist", "You offer a spot that comes back to whoever you choose.", "Dana Scully", "Waiting, number 1 in line", "Fox Mulder", "Waiting, number 2 in line", "Remove")
-      expect(list.text).not_to include("Offer a spot")
+      expect(list.text.squish).to include("Waitlist", "You offer a seat that comes back to whoever you choose.", "Dana Scully", "Waiting, number 1 in line", "Fox Mulder", "Waiting, number 2 in line", "Remove")
+      expect(list.text).not_to include("Offer a seat")
       expect(response.body).not_to include("data-turbo-confirm")
 
       post manage_course_waitlist_offer_path(token: fox.token)
-      expect(flash[:alert]).to eq("This run has no spot to offer. Add spots, or wait for one to come back.")
+      expect(flash[:alert]).to eq("This run has no seat to offer. Add seats, or wait for one to come back.")
       registration.update!(status: "refunded")
       get manage_course_offering_path(run)
-      expect(doc.at_css("[data-run-waitlist]").text).to include("Offer a spot")
+      expect(doc.at_css("[data-run-waitlist]").text).to include("Offer a seat")
       post manage_course_waitlist_offer_path(token: fox.token)
-      expect(flash[:notice]).to eq("Fox Mulder is offered a spot, held for 24 hours. We emailed fox@example.com.")
+      expect(flash[:notice]).to eq("Fox Mulder is offered a seat, held for 24 hours. We emailed fox@example.com.")
       expect(fox.reload).to be_offered
 
       delete manage_course_waitlist_entry_path(token: dana.token)
@@ -136,8 +136,8 @@ RSpec.describe "A course's page and its lists", type: :request do
       CourseWaitlist.join!(course, name: "Fox Mulder", email: "fox@example.com")
       get manage_course_offering_path(run)
       box = doc.at_css("[data-open-to-list]")
-      expect(box.text.squish).to include("2 people are on Improv 101's next run list", "Email everyone on the list", "Give the list a head start", "Offer spots in line",
-                                         "The first 1 person is each offered a spot", "Open this run to the list")
+      expect(box.text.squish).to include("2 people are on Improv 101's next run list", "Email everyone on the list", "Give the list a head start", "Offer seats in line",
+                                         "The first 1 person is each offered a seat", "Open this run to the list")
       expect(doc.text.squish).to include("Open this run to the list?", "We will email the 2 people on Improv 101's next run list about Improv 101.")
 
       post manage_course_offering_open_to_list_path(run), params: { way: "head_start", days: "" }
@@ -152,11 +152,11 @@ RSpec.describe "A course's page and its lists", type: :request do
 
     it "sets the waitlist in Courses settings and for one course, and lists the course's next run list on its page" do
       get manage_course_settings_section_path(section: "waitlists")
-      expect(response.body).to include("A full run takes a waitlist", "Is offered in line", "Is offered by you", "An offer holds its spot for")
+      expect(response.body).to include("A full run takes a waitlist", "Is offered in line", "Is offered by you", "An offer holds its seat for")
       patch manage_course_settings_waitlists_path, params: { course_waitlist: "1", course_waitlist_offers: "by_hand", course_waitlist_hold_hours: "48" }
       expect(org.reload.attributes.slice("course_waitlist", "course_waitlist_offers", "course_waitlist_hold_hours")).to eq("course_waitlist" => true, "course_waitlist_offers" => "by_hand", "course_waitlist_hold_hours" => 48)
       patch manage_course_settings_waitlists_path, params: { course_waitlist: "1", course_waitlist_offers: "in_line", course_waitlist_hold_hours: "0" }
-      expect(flash[:alert]).to eq("Enter how many hours an offer holds a spot, from 1 to 336.")
+      expect(flash[:alert]).to eq("Enter how many hours an offer holds a seat, from 1 to 336.")
 
       entry = CourseWaitlist.join!(course, name: "Dana Scully", email: "dana@example.com")
       get manage_course_setup_path(course)

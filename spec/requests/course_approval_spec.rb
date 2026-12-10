@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # A course that approves each registration (CourseApproval): the student
-# saves a card and requests a spot, and is charged only when someone on the
+# saves a card and requests a seat, and is charged only when someone on the
 # team approves. A declined request is never charged.
 RSpec.describe "Course registration that waits for approval", type: :request do
   let(:password) { "Password123!" }
@@ -28,7 +28,7 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     post handle_signin_path, params: { email_address: user.email_address, password: password }
   end
 
-  # The student requests a spot and saves a card.
+  # The student requests a seat and saves a card.
   def request_spot
     sign_in(student)
     post my_course_checkout_path(code: run.short_code)
@@ -43,16 +43,16 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     registration.reload
   end
 
-  it "saves the student's card, holds the spot, and charges nothing until the request is approved" do
+  it "saves the student's card, holds the seat, and charges nothing until the request is approved" do
     sign_in(student)
     get my_course_show_path(code: run.short_code)
-    expect(response.body).to include("Request a spot · $112.05")
-    expect(doc.at_css("[data-approval-note]").text.squish).to eq("Stars & Garters approves each registration. Your card is saved when you request a spot, and charged only if you're approved.")
+    expect(response.body).to include("Request a seat · $112.05")
+    expect(doc.at_css("[data-approval-note]").text.squish).to eq("Stars & Garters approves each registration. Your card is saved when you request a seat, and charged only if you're approved.")
 
     post my_course_checkout_path(code: run.short_code)
     registration = run.course_registrations.order(:id).last
     get my_course_checkout_show_path(code: run.short_code, token: registration.token)
-    expect(doc.at_css("h1").text).to eq("Request a spot")
+    expect(doc.at_css("h1").text).to eq("Request a seat")
     expect(doc.at_css("[data-request-note]").text.squish).to include("Your card is saved now and charged $112.05 only if your request is approved.")
     expect(doc.at_css("form[data-controller='checkout']")["data-checkout-save-card-value"]).to eq("true")
 
@@ -63,12 +63,12 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(run.reload.spots_remaining).to eq(1)
     expect(response).to redirect_to(my_course_checkout_requested_path(code: run.short_code, token: registration.token))
     follow_redirect!
-    expect(doc.at_css("[data-request-state='requested']").text.squish).to include("your spot is held while it decides", "It is charged $112.05 only if your request is approved.")
+    expect(doc.at_css("[data-request-state='requested']").text.squish).to include("your seat is held while it decides", "It is charged $112.05 only if your request is approved.")
 
     get my_course_show_path(code: run.short_code)
     expect(doc.at_css("[data-request-waiting]").text.squish).to include("Your request is in.")
     post my_course_checkout_path(code: run.short_code)
-    expect(flash[:alert]).to eq("You've already requested a spot in this course.")
+    expect(flash[:alert]).to eq("You've already requested a seat in this course.")
   end
 
   it "charges the saved card and registers the student when the team approves" do
@@ -94,7 +94,7 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(doc.at_css("[data-run-approvals]")).to be_nil
   end
 
-  it "charges nothing and frees the spot when the team declines, and the student can request again" do
+  it "charges nothing and frees the seat when the team declines, and the student can request again" do
     registration = request_spot
     sign_in(owner)
     expect(Stripe::PaymentIntent).not_to receive(:create)
@@ -106,17 +106,17 @@ RSpec.describe "Course registration that waits for approval", type: :request do
 
     sign_in(student)
     get my_course_checkout_requested_path(code: run.short_code, token: registration.token)
-    expect(doc.at_css("[data-request-state='declined']").text.squish).to include("wasn't able to approve your request for a spot. Nothing was charged.")
+    expect(doc.at_css("[data-request-state='declined']").text.squish).to include("wasn't able to approve your request for a seat. Nothing was charged.")
     post my_course_checkout_path(code: run.short_code)
     expect(run.course_registrations.pending.count).to eq(1)
   end
 
-  it "holds the spot and emails a link to pay when the saved card can't be charged" do
+  it "holds the seat and emails a link to pay when the saved card can't be charged" do
     registration = request_spot
     sign_in(owner)
     allow(Stripe::PaymentIntent).to receive(:create).and_raise(Stripe::CardError.new("Your card was declined.", nil, code: "card_declined"))
     expect { post manage_course_registration_approve_path(registration) }.to have_enqueued_mail(CourseRegistrationMailer, :approved_pay)
-    expect(flash[:notice]).to eq("Fox Mulder is approved, but their saved card couldn't be charged. Their spot is held for 3 days, and they've been emailed a link to pay.")
+    expect(flash[:notice]).to eq("Fox Mulder is approved, but their saved card couldn't be charged. Their seat is held for 3 days, and they've been emailed a link to pay.")
     registration.reload
     expect(registration).to be_pending
     expect(registration.expires_at).to be_within(1.minute).of(3.days.from_now)

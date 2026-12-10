@@ -54,7 +54,7 @@ RSpec.describe CourseWaitlist do
     expect(described_class.open?(run.reload)).to be(true)
   end
 
-  it "offers a spot that comes back to the next person, holds it against everyone else, and passes it on when the time runs out" do
+  it "offers a seat that comes back to the next person, holds it against everyone else, and passes it on when the time runs out" do
     registration = create(:course_registration, course_offering: run)
     dana = described_class.join!(course, offering: run, name: "Dana Scully", email: "dana@example.com")
     fox = described_class.join!(course, offering: run, name: "Fox Mulder", email: "fox@example.com")
@@ -63,8 +63,8 @@ RSpec.describe CourseWaitlist do
     perform_enqueued_jobs { described_class.sweep!(run) }
     expect(dana.reload.attributes.slice("status", "offer_expires_at")).to eq("status" => "offered", "offer_expires_at" => 24.hours.from_now)
     expect(fox.reload).to be_waiting
-    expect(emails_to("dana@example.com")).to include("A spot opened up in Improv 101")
-    # The held spot counts as taken: the run stays full to everyone else.
+    expect(emails_to("dana@example.com")).to include("A seat opened up in Improv 101")
+    # The held seat counts as taken: the run stays full to everyone else.
     expect(run.reload.full?).to be(true)
     expect { CourseCheckout.start!(offering: run, user: student("walter@example.com")) }.to raise_error(CourseCheckout::Error, "This course is full")
 
@@ -72,9 +72,9 @@ RSpec.describe CourseWaitlist do
     perform_enqueued_jobs { CourseWaitlistJob.perform_now }
     expect(dana.reload.status).to eq("missed")
     expect(fox.reload.status).to eq("offered")
-    expect(emails_to("dana@example.com")).to include("That spot in Improv 101 went to the next person")
+    expect(emails_to("dana@example.com")).to include("That seat in Improv 101 went to the next person")
 
-    # Fox registers in the held spot, signed in with the email the offer went to.
+    # Fox registers in the held seat, signed in with the email the offer went to.
     user = student("fox@example.com")
     held = CourseCheckout.start!(offering: run, user: user, entry: described_class.entry_for(run, user: user))
     expect(fox.reload.attributes.slice("status", "course_registration_id")).to eq("status" => "claimed", "course_registration_id" => held.id)
@@ -85,7 +85,7 @@ RSpec.describe CourseWaitlist do
     expect(fox.reload.status).to eq("registered")
   end
 
-  it "leaves a returned spot alone when the course offers by hand, until someone is chosen" do
+  it "leaves a returned seat alone when the course offers by hand, until someone is chosen" do
     org.update!(course_waitlist_offers: "by_hand", course_waitlist_hold_hours: 48)
     registration = create(:course_registration, course_offering: run)
     dana = described_class.join!(course, offering: run, name: "Dana Scully", email: "dana@example.com")
@@ -98,7 +98,7 @@ RSpec.describe CourseWaitlist do
     expect(fox.reload.offer_expires_at).to eq(48.hours.from_now)
     expect(described_class.offer!(dana)).to be_nil
 
-    # Passing a held spot on frees it, and by hand nobody is offered it.
+    # Passing a held seat on frees it, and by hand nobody is offered it.
     described_class.leave!(fox)
     expect([ fox.reload.status, dana.reload.status, run.reload.full? ]).to eq([ "removed", "waiting", false ])
   end
@@ -139,7 +139,7 @@ RSpec.describe CourseWaitlist do
       expect(run.reload.accepting_registrations?).to be(true)
     end
 
-    it "offers spots in line, each held for the hours chosen, and the rest wait on the run's waitlist" do
+    it "offers seats in line, each held for the hours chosen, and the rest wait on the run's waitlist" do
       described_class.open_to_list!(run, way: "in_line", hours: 12)
       expect(dana.reload.attributes.slice("status", "course_offering_id", "offer_expires_at")).to eq("status" => "offered", "course_offering_id" => run.id, "offer_expires_at" => 12.hours.from_now)
       expect(fox.reload.attributes.slice("status", "course_offering_id", "position")).to eq("status" => "waiting", "course_offering_id" => run.id, "position" => 2)

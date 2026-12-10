@@ -24,7 +24,7 @@
     links: []
   } %>
 
-  <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and spots", "Details" ].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
+  <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and seats", "Details" ].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
     <%# The sections: a list down the left from md up, and on a phone a row
         that opens them in a sheet, as on every settings page. %>
     <div data-course-edit-sections>
@@ -763,7 +763,7 @@
   </div>
 
   <%# ==================== TAB 3: PRICES AND SPOTS ==================== %>
-  <%# This run uses its course's prices, spots, and fees unless it has its
+  <%# This run uses its course's prices, seats, and fees unless it has its
       own (CourseSetup; three levels, like ticketing: Courses settings, the
       course, a run). %>
   <%
@@ -788,8 +788,8 @@
 
       <%# Which level this is, said once: the course above, this run here. %>
       <div class="rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-run-level>
-        <p class="text-sm text-gray-700"><strong class="font-semibold text-gray-900">This is one run of <%= @production.name %>.</strong> It uses the course's price, spots, and fees. Switch one on below only to give this run its own.</p>
-        <%= render "shared/button", text: "The course's prices and spots", variant: "secondary", size: "small", path: course_path %>
+        <p class="text-sm text-gray-700"><strong class="font-semibold text-gray-900">This is one run of <%= @production.name %>.</strong> It uses the course's price, seats, and fees. Switch one on below only to give this run its own.</p>
+        <%= render "shared/button", text: "The course's prices and seats", variant: "secondary", size: "small", path: course_path %>
       </div>
 
       <%# Prices %>
@@ -817,20 +817,20 @@
         <% end %>
       </div>
 
-      <%# Spots %>
+      <%# Seats %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="spots">
-        <%= render "manage/ticketing/own_switch", title: "Spots", what: "spots", follows: "the course", settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Seats", what: "seats", follows: "the course", settings_path: course_path,
               only: "this run", name: "course_offering[own_capacity]", id: "run_own_capacity", checked: run.own_capacity?,
               intro: "How many students this run takes." %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
           <div class="space-y-4" data-controller="fieldset-toggle">
             <div class="flex items-center gap-3">
               <%= render "shared/toggle_switch", name: "course_offering[limit_spots]", checked: run.capacity.present?, hidden_false: true, id: "run_limit_spots",
-                    aria_label: "Limit the spots in this run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
-              <label for="run_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the spots in this run</label>
+                    aria_label: "Limit the seats in this run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+              <label for="run_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the seats in this run</label>
             </div>
             <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
-              <label for="course_offering_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Spots</label>
+              <label for="course_offering_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Seats</label>
               <%= number_field_tag "course_offering[capacity]", run.capacity, id: "course_offering_capacity", min: 1, step: 1, placeholder: "12", class: "#{pricing_input} !w-32" %>
             </fieldset>
           </div>
@@ -859,7 +859,7 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <%= render "shared/button", text: "Save prices and spots", variant: "primary", size: "medium", type: :submit %>
+        <%= render "shared/button", text: "Save prices and seats", variant: "primary", size: "medium", type: :submit %>
       </div>
     <% end %>
 

@@ -83,10 +83,10 @@ class CourseOffering < ApplicationRecord
   def approval_required? = CourseApproval.required?(self)
 
   # The course's own settings (CourseSetup): this run uses its price and
-  # spots unless it has its own.
+  # seats unless it has its own.
   def course_setup = production&.course_setup
 
-  # Takes the course's regular price and spots wherever this run has none
+  # Takes the course's regular price and seats wherever this run has none
   # of its own.
   def take_from_course
     setup = course_setup
@@ -140,8 +140,8 @@ class CourseOffering < ApplicationRecord
   end
 
   # Confirmed registrations, live holds (students on the checkout page,
-  # CourseCheckout), requests waiting for approval (CourseApproval), and spots held for people offered one from the
-  # waitlist (CourseWaitlist), so a spot is never sold twice.
+  # CourseCheckout), requests waiting for approval (CourseApproval), and seats held for people offered one from the
+  # waitlist (CourseWaitlist), so a seat is never sold twice.
   def effective_registrations_count
     confirmed_registrations_count + course_registrations.holding.count + course_registrations.requested.count +
       waitlist_entries.holding_a_spot.count
@@ -170,7 +170,7 @@ class CourseOffering < ApplicationRecord
   # head_start_until (CourseWaitlist.open_to_list!).
   def head_start? = head_start_until.present? && Time.current < head_start_until
 
-  # Whether this person, let in by their waitlist entry (an offered spot or
+  # Whether this person, let in by their waitlist entry (an offered seat or
   # a head start), can register now.
   def accepting_from?(entry)
     return accepting_registrations? if entry.nil?

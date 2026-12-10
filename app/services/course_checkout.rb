@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Registering for a course, the way tickets are bought: a pending
-# registration holds the spot for ten minutes while the student pays on our
+# registration holds the seat for ten minutes while the student pays on our
 # own page (My::CourseCheckoutsController), then CourseCheckoutSettlement
 # confirms it. Students keep an account, so the hold belongs to a person.
 class CourseCheckout
@@ -14,12 +14,12 @@ class CourseCheckout
   # out starts again at the price of the day.
   #
   # entry: this person's place from the waitlist (CourseWaitlist.entry_for):
-  # a spot held for them, or a head start before everyone else.
+  # a seat held for them, or a head start before everyone else.
   def self.start!(offering:, user:, entry: nil)
     person = user&.person
     raise Error, "Finish setting up your profile first." unless person
     raise Error, "You're already registered for this course." if offering.course_registrations.confirmed.exists?(person: person)
-    raise Error, "You've already requested a spot in this course." if offering.course_registrations.requested.exists?(person: person)
+    raise Error, "You've already requested a seat in this course." if offering.course_registrations.requested.exists?(person: person)
 
     offering.with_lock do
       # A hold of theirs that ran out and hasn't been swept yet would block a new one.

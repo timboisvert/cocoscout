@@ -35,7 +35,7 @@ module Mcp
         description: "Orders by the code read out at the door (like K7Q2), the buyer's email, or part of the buyer's name.",
         inputSchema: { type: "object", required: %w[query], properties: { query: { type: "string" } } } },
       { name: "courses", title: "Courses",
-        description: "Courses with their sessions, price, and spots left. With course_id, that course's students.",
+        description: "Courses with their sessions, price, and seats left. With course_id, that course's students.",
         inputSchema: { type: "object", properties: { course_id: { type: "integer" }, status: { type: "string" } } } },
       { name: "followers", title: "Followers",
         description: "The mailing lists and their followers: who follows, where they came from, and who unsubscribed. since limits to recent changes.",

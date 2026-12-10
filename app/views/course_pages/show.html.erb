@@ -33,7 +33,7 @@
       price = run.current_price
       total = course_price_breakdown(run, price.price_cents).total_cents
       later = price.period? ? CoursePrices.current(run, on: price.last_day + 1) : nil
-      spots = run.spots_remaining
+      seats = run.spots_remaining
       mine = run.waitlist_entries.where(status: %w[offered invited], token: @place_tokens).first
       can_register = run.accepting_from?(mine)
     %>
@@ -56,12 +56,12 @@
           <% if price.period? %>
             <div class="text-xs text-gray-600"><%= price.name || "This price" %> through <%= price.last_day.strftime("%B %-d") %><% if later %>, then <%= ticket_price(course_price_breakdown(run, later.price_cents).total_cents) %><% end %></div>
           <% end %>
-          <% if spots %><div class="text-xs text-gray-600 mt-0.5"><%= spots.zero? ? "Full" : "#{pluralize(spots, 'spot')} left" %></div><% end %>
+          <% if seats %><div class="text-xs text-gray-600 mt-0.5"><%= seats.zero? ? "Full" : "#{pluralize(seats, 'seat')} left" %></div><% end %>
         </div>
       </div>
       <div class="border-t border-gray-100 px-5 py-4">
         <% if can_register %>
-          <% if mine&.offered? %><p class="text-sm text-gray-800 mb-3">A spot is held for you until <%= mine.offer_expires_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %>.</p><% end %>
+          <% if mine&.offered? %><p class="text-sm text-gray-800 mb-3">A seat is held for you until <%= mine.offer_expires_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %>.</p><% end %>
           <%= render "shared/button", text: "Register", variant: "primary", size: "medium", path: my_course_entry_path(code: run.short_code) %>
         <% elsif run.head_start? %>
           <p class="text-sm text-gray-800">Registration opens to everyone on <%= run.head_start_until.in_time_zone(zone).strftime("%A, %B %-d") %>. People on the list for this run can register now, from the link in their email.</p>
@@ -70,9 +70,9 @@
           <h3 class="font-semibold text-gray-900">This run is full. Join the waitlist</h3>
           <p class="text-sm text-gray-600 mt-1">
             <% if settings.in_line? %>
-              Leave your name. If a spot opens up, we will email you and hold it for <%= settings.hold_hours %> <%= "hour".pluralize(settings.hold_hours) %>.
+              Leave your name. If a seat opens up, we will email you and hold it for <%= settings.hold_hours %> <%= "hour".pluralize(settings.hold_hours) %>.
             <% else %>
-              Leave your name. If a spot opens up, <%= organization.name %> will email you.
+              Leave your name. If a seat opens up, <%= organization.name %> will email you.
             <% end %>
           </p>
           <%= render "course_pages/list_form", production: course, run: run, button: "Join the waitlist" %>

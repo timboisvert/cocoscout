@@ -22,18 +22,18 @@
         <% if @run.nil? %>
           We will email <%= @entry.email %> when its registration opens.
         <% elsif @ahead.to_i.zero? %>
-          You are next in line. We will email <%= @entry.email %> if a spot opens up.
+          You are next in line. We will email <%= @entry.email %> if a seat opens up.
         <% else %>
-          <%= pluralize(@ahead, "person") %> <%= @ahead == 1 ? "is" : "are" %> ahead of you. We will email <%= @entry.email %> if a spot opens up for you.
+          <%= pluralize(@ahead, "person") %> <%= @ahead == 1 ? "is" : "are" %> ahead of you. We will email <%= @entry.email %> if a seat opens up for you.
         <% end %>
       </p>
     <% when "offered" %>
       <% if @can_register %>
-        <p class="font-medium text-gray-900">A spot in <%= @run.title %> is held for you.</p>
+        <p class="font-medium text-gray-900">A seat in <%= @run.title %> is held for you.</p>
         <p class="text-sm text-gray-600">It is yours until <%= @entry.offer_expires_at.in_time_zone(zone).strftime("%A, %B %-d at %-l:%M %p") %>. After that it goes to the next person in line.</p>
         <%= render "shared/button", text: "Register now", variant: "primary", size: "jumbo", path: my_course_entry_path(code: @run.short_code), classes: "w-full" %>
       <% else %>
-        <p class="font-medium text-gray-900">The spot held for you has run out.</p>
+        <p class="font-medium text-gray-900">The seat held for you has run out.</p>
       <% end %>
     <% when "invited" %>
       <% if @can_register %>
@@ -49,7 +49,7 @@
     <% when "registered" %>
       <p class="font-medium text-gray-900">You're registered for <%= @run.title %>.</p>
     <% when "missed" %>
-      <p class="font-medium text-gray-900">The spot we held for you went to the next person in line.</p>
+      <p class="font-medium text-gray-900">The seat we held for you went to the next person in line.</p>
     <% else %>
       <p class="font-medium text-gray-900">You are no longer on <%= list %>.</p>
     <% end %>
@@ -59,12 +59,12 @@
   <% if @entry.live? && @entry.status != "claimed" %>
     <% leave_id = "leave-list-#{@entry.id}" %>
     <div class="text-center">
-      <%= render "shared/button", text: @entry.offered? ? "Pass this spot on" : "Leave the list", variant: "secondary", size: "small", type: :button,
+      <%= render "shared/button", text: @entry.offered? ? "Pass this seat on" : "Leave the list", variant: "secondary", size: "small", type: :button,
             data: { controller: "modal", action: "click->modal#open", modal_id: leave_id } %>
     </div>
     <%= render "shared/confirm_modal", id: leave_id,
-          title: @entry.offered? ? "Pass this spot on?" : "Leave the list?",
-          message: @entry.offered? ? "The spot goes to the next person in line, and you leave the waitlist." : "We will stop emailing you about this. You can join again from the course's page.",
+          title: @entry.offered? ? "Pass this seat on?" : "Leave the list?",
+          message: @entry.offered? ? "The seat goes to the next person in line, and you leave the waitlist." : "We will stop emailing you about this. You can join again from the course's page.",
           confirm_text: @entry.offered? ? "Pass it on" : "Leave the list",
           url: course_place_path(token: @entry.token), method: :delete %>
   <% end %>

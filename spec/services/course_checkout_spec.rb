@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# A course registration starts as a ten-minute hold on a spot and is
+# A course registration starts as a ten-minute hold on a seat and is
 # confirmed once paid: by the done page or the webhook, whichever is first.
 RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
   include ActiveJob::TestHelper
@@ -18,7 +18,7 @@ RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
     allow(Stripe::Refund).to receive(:create)
   end
 
-  it "holds a spot for ten minutes, priced with its tax, and reuses the hold on a second try" do
+  it "holds a seat for ten minutes, priced with its tax, and reuses the hold on a second try" do
     registration = CourseCheckout.start!(offering: offering, user: user)
     expect(registration).to be_pending
     expect(registration.token).to be_present
@@ -72,7 +72,7 @@ RSpec.describe "CourseCheckout and CourseCheckoutSettlement" do
     expect(OrgCashEntry.find_by(source: registration, entry_type: "course_registration").amount_cents).to eq(10_800)
   end
 
-  it "honors a payment that lands after the hold ran out while the spot is still there, and refunds one that doesn't" do
+  it "honors a payment that lands after the hold ran out while the seat is still there, and refunds one that doesn't" do
     registration = CourseCheckout.start!(offering: offering, user: user)
     registration.update!(status: "expired")
     allow(registration).to receive(:record_stripe_fee!)

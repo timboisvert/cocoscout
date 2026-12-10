@@ -10,7 +10,7 @@ class CourseRegistration < ApplicationRecord
   # were charged then.
   FEE_MODES = TicketingProfile::FEE_MODES
   validates :fee_mode, inclusion: { in: FEE_MODES }, allow_nil: true
-  # A pending registration is the student's hold on a spot while they pay.
+  # A pending registration is the student's hold on a seat while they pay.
   HOLD = 10.minutes
 
   belongs_to :course_offering
@@ -44,7 +44,7 @@ class CourseRegistration < ApplicationRecord
     refunded: "refunded",
     expired: "expired",
     # A course that approves each registration (CourseApproval): the card is
-    # saved and the spot held until someone on the team approves or declines.
+    # saved and the seat held until someone on the team approves or declines.
     requested: "requested",
     declined: "declined"
   }, default: :pending
@@ -167,7 +167,7 @@ class CourseRegistration < ApplicationRecord
   end
 
   # Post (or restate) this registration's lines in the org cash ledger. Only
-  # money that actually entered the shared Stripe balance counts, so free spots
+  # money that actually entered the shared Stripe balance counts, so free seats
   # and hand-recorded registrations post nothing. A refund keeps both halves on
   # the ledger: the original credit and a matching refund debit.
   # Public so the one-time backfill can replay history through the same code.
@@ -212,7 +212,7 @@ class CourseRegistration < ApplicationRecord
     self.told_sessions = CourseSessionChange.snapshot(course_offering)
   end
 
-  # A registration that is confirmed, or that leaves and frees its spot,
+  # A registration that is confirmed, or that leaves and frees its seat,
   # moves its run's waitlist along (CourseWaitlist), when the run has one.
   def move_waitlist_along
     return unless saved_change_to_status? && CourseWaitlistEntry.live.exists?(course_offering_id: course_offering_id)

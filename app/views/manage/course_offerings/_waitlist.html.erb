@@ -9,7 +9,7 @@
   started = (first = run.sessions.first&.date_and_time) && first < Time.current
   can_change = current_user_can_manage?(course)
   input_class = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 w-20"
-  spots = run.spots_remaining
+  seats = run.spots_remaining
 %>
 <% if next_list.positive? && run.open? && can_change %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-open-to-list data-controller="form-toggle">
@@ -35,11 +35,11 @@
         <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
           <%= radio_button_tag :way, "in_line", false, class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
           <span class="flex-1">
-            <span class="block text-sm font-medium text-gray-900">Offer spots in line</span>
+            <span class="block text-sm font-medium text-gray-900">Offer seats in line</span>
             <span class="block text-xs text-gray-600 mt-0.5">
-              <%= spots ? "The first #{pluralize([ spots, next_list ].min, 'person')} #{[ spots, next_list ].min == 1 ? 'is' : 'are'} each offered a spot" : "Each person is offered a spot" %>, in the order they joined. A spot not taken in time goes to the next person. Each offer holds its spot for:
+              <%= seats ? "The first #{pluralize([ seats, next_list ].min, 'person')} #{[ seats, next_list ].min == 1 ? 'is' : 'are'} each offered a seat" : "Each person is offered a seat" %>, in the order they joined. A seat not taken in time goes to the next person. Each offer holds its seat for:
             </span>
-            <span class="mt-2 flex items-center gap-2 text-sm text-gray-800"><%= number_field_tag :hours, settings.hold_hours, min: 1, max: 336, step: 1, class: input_class, aria: { label: "Hours each offer holds a spot" } %> hours</span>
+            <span class="mt-2 flex items-center gap-2 text-sm text-gray-800"><%= number_field_tag :hours, settings.hold_hours, min: 1, max: 336, step: 1, class: input_class, aria: { label: "Hours each offer holds a seat" } %> hours</span>
           </span>
         </label>
       </div>
@@ -65,8 +65,8 @@
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden mb-6" data-run-waitlist>
     <%= render "shared/section_heading", title: "Waitlist",
           intro: if run.head_start? then "People on the list can register now. Registration opens to everyone on #{run.head_start_until.in_time_zone(CoursePrices.zone(course.organization)).strftime('%A, %B %-d')}."
-                 elsif settings.in_line? then "A spot that comes back is offered to the next person in line and held for #{settings.hold_hours} #{'hour'.pluralize(settings.hold_hours)}."
-                 else "You offer a spot that comes back to whoever you choose. An offer holds the spot for #{settings.hold_hours} #{'hour'.pluralize(settings.hold_hours)}."
+                 elsif settings.in_line? then "A seat that comes back is offered to the next person in line and held for #{settings.hold_hours} #{'hour'.pluralize(settings.hold_hours)}."
+                 else "You offer a seat that comes back to whoever you choose. An offer holds the seat for #{settings.hold_hours} #{'hour'.pluralize(settings.hold_hours)}."
                  end %>
     <ul class="divide-y divide-gray-200">
       <% entries.each_with_index do |entry, index| %>
@@ -79,7 +79,7 @@
           <% if can_change && entry.status != "claimed" %>
             <div class="flex items-center gap-2">
               <% if entry.waiting? && run.open? && !run.full? %>
-                <%= render "shared/button", text: "Offer a spot", variant: "secondary", size: "small", path: manage_course_waitlist_offer_path(token: entry.token), method: :post %>
+                <%= render "shared/button", text: "Offer a seat", variant: "secondary", size: "small", path: manage_course_waitlist_offer_path(token: entry.token), method: :post %>
               <% end %>
               <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :button,
                     data: { controller: "modal", action: "click->modal#open", modal_id: "waitlist-remove-#{entry.id}" } %>
@@ -99,7 +99,7 @@
   <% if can_change %>
     <% entries.reject { |entry| entry.status == "claimed" }.each do |entry| %>
       <%= render "shared/confirm_modal", id: "waitlist-remove-#{entry.id}", title: "Remove #{entry.name}?",
-            message: entry.offered? ? "The spot held for #{entry.name} is released, and goes to the next person in line. #{entry.name} is not emailed." : "#{entry.name} leaves this list and is not emailed.",
+            message: entry.offered? ? "The seat held for #{entry.name} is released, and goes to the next person in line. #{entry.name} is not emailed." : "#{entry.name} leaves this list and is not emailed.",
             confirm_text: "Remove", url: manage_course_waitlist_entry_path(token: entry.token), method: :delete %>
     <% end %>
     <% if started && waiting.any? %>

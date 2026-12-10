@@ -6,11 +6,11 @@
 #
 # The student goes through the same checkout page, but their card is saved,
 # not charged (a SetupIntent), and the registration waits as "requested",
-# holding its spot at the price of that day. Approving charges the saved
+# holding its seat at the price of that day. Approving charges the saved
 # card and confirms the registration the way a payment does
-# (CourseCheckoutSettlement). If the card can't be charged then, the spot is
+# (CourseCheckoutSettlement). If the card can't be charged then, the seat is
 # held for PAY_WITHIN and the student is emailed a link to pay another way.
-# Declining charges nothing and frees the spot.
+# Declining charges nothing and frees the seat.
 class CourseApproval
   class Error < StandardError; end
 
@@ -22,7 +22,7 @@ class CourseApproval
       offering.course_setup&.approval_required? || false
     end
 
-    # Whether this registration's checkout saves a card and requests a spot,
+    # Whether this registration's checkout saves a card and requests a seat,
     # in place of paying now. Once approved, it is an ordinary payment.
     def requesting?(registration)
       required?(registration.course_offering) && registration.approved_at.nil?
@@ -105,7 +105,7 @@ class CourseApproval
       nil
     end
 
-    # Approved, but the saved card couldn't be charged: the spot is theirs
+    # Approved, but the saved card couldn't be charged: the seat is theirs
     # for PAY_WITHIN, and the checkout page takes a payment as usual.
     def needs_payment!(registration)
       registration.update!(status: "pending", expires_at: PAY_WITHIN.from_now, stripe_payment_intent_id: nil)
@@ -121,7 +121,7 @@ class CourseApproval
       Rails.logger.warn("[CourseApproval] registration #{registration.id}: couldn't forget the card: #{e.message}")
     end
 
-    # The course's team hears that someone requested a spot, as a notification.
+    # The course's team hears that someone requested a seat, as a notification.
     def notify_team(registration)
       offering = registration.course_offering
       production = offering.production

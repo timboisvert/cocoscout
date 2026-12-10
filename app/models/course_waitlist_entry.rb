@@ -5,9 +5,9 @@
 # nil), to hear when its next run opens. CourseWaitlist moves them along:
 #
 #   waiting    in line
-#   offered    a spot is held for them until offer_expires_at
-#   invited    told a run is open to them (no spot held)
-#   claimed    they started registering in the held spot (course_registration)
+#   offered    a seat is held for them until offer_expires_at
+#   invited    told a run is open to them (no seat held)
+#   claimed    they started registering in the held seat (course_registration)
 #   registered they registered
 #   missed     the offer ran out
 #   removed    they left, or the organization took them off
@@ -35,7 +35,7 @@ class CourseWaitlistEntry < ApplicationRecord
   scope :live, -> { where(status: LIVE_STATUSES) }
   scope :in_line, -> { where(status: "waiting").order(:position, :id) }
   scope :next_run_list, -> { where(course_offering_id: nil) }
-  # Offers that still hold a spot nobody has started registering in.
+  # Offers that still hold a seat nobody has started registering in.
   scope :holding_a_spot, ->(at = Time.current) { where(status: "offered").where("course_waitlist_entries.offer_expires_at > ?", at) }
 
   def to_param = token
@@ -49,7 +49,7 @@ class CourseWaitlistEntry < ApplicationRecord
   def status_label
     case status
     when "waiting" then "Waiting"
-    when "offered" then "Offered a spot until #{offer_expires_at&.strftime('%A, %B %-d at %-l:%M %p')}"
+    when "offered" then "Offered a seat until #{offer_expires_at&.strftime('%A, %B %-d at %-l:%M %p')}"
     when "invited" then "Notified that registration is open"
     when "claimed" then "Registering now"
     when "registered" then "Registered"

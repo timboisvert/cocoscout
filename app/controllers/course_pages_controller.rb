@@ -4,7 +4,7 @@
 # for registration, a full run's waitlist, and the list for its next run
 # (CourseWaitlist). A run's own links land here whenever the run is not
 # open. A place on a list has its own token address, where the person
-# registers in a spot held for them or leaves the list. No sign-in for
+# registers in a seat held for them or leaves the list. No sign-in for
 # either; a name and an email address join a list.
 class CoursePagesController < ApplicationController
   allow_unauthenticated_access
@@ -33,7 +33,7 @@ class CoursePagesController < ApplicationController
     redirect_to course_page_path(key: @production.public_key), alert: e.message
   end
 
-  # A place on a list. A spot held for them, or a head start, registers
+  # A place on a list. A seat held for them, or a head start, registers
   # through the run's own page, which reads the place from the session.
   def place
     @run = @entry.course_offering

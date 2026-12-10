@@ -11,7 +11,7 @@
   list = @own ? [ [ "Courses", manage_course_offerings_path ], [ "Courses under contract", manage_courses_with_you_path ] ] : [ [ "Courses", manage_courses_with_you_path ] ]
   who = @payee ? "you" : (@contract.contractor_name.presence || "the contractor")
   deal = ContractorPaymentLines.new(@contract, who: who).deal_words
-  spots = offering.spots_remaining
+  seats = offering.spots_remaining
   # Two runs of one course share its name: the page says which.
   heading = @run.first_at ? "#{offering.title}, #{@run.first_at.in_time_zone(zone).strftime('%b %-d, %Y')}" : offering.title
 %>
@@ -27,7 +27,7 @@
       <% end %>
       <div class="grid grid-cols-2 sm:grid-cols-3 divide-x divide-gray-100 border-b border-gray-100">
         <div class="px-4 py-3"><div class="text-xs text-gray-500">Registered</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= @run.shared ? @run.registered : "Not shared" %></div></div>
-        <div class="px-4 py-3"><div class="text-xs text-gray-500">Places</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= offering.capacity.to_i.positive? ? offering.capacity : "No limit" %><% if @run.shared && spots && offering.accepting_registrations? %> <span class="text-xs font-normal text-gray-500">· <%= spots %> left</span><% end %></div></div>
+        <div class="px-4 py-3"><div class="text-xs text-gray-500">Places</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= offering.capacity.to_i.positive? ? offering.capacity : "No limit" %><% if @run.shared && seats && offering.accepting_registrations? %> <span class="text-xs font-normal text-gray-500">· <%= seats %> left</span><% end %></div></div>
         <div class="px-4 py-3 col-span-2 sm:col-span-1 border-t sm:border-t-0 border-gray-100"><div class="text-xs text-gray-500">Price</div><div class="text-base font-bold text-gray-900 tabular-nums"><%= offering.formatted_price %> <span class="text-xs font-normal text-gray-500">per person</span></div></div>
       </div>
       <% if offering.accepting_registrations? %>
