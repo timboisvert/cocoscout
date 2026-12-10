@@ -137,8 +137,7 @@ module Ticketing
       if renewing
         ids = renewing.seat_ids.map(&:to_i)
         raise Error, "Your renewal seats don't match this season's dates." unless ids.size == quantity
-        # Let go of the holds so the checkout can take the seats.
-        TicketSeatHoldSeat.where(ticket_seat_hold_id: renewing.seat_holds.select(:id), seat_id: ids).delete_all
+        # The checkout borrows them from the renewal hold (lend_renewal_seats!).
         return ids
       end
       ids = Array(seat_ids).map(&:to_i).reject(&:zero?).uniq
@@ -149,6 +148,14 @@ module Ticketing
       raise Error, "One of those seats isn't free on every date. Pick again." unless ids.all? { |id| free.key?(id) }
 
       ids
+    end
+
+    # The renewal checkout borrows the seats held for this subscriber for as
+    # long as its hold lasts. Called inside the checkout's transaction: a
+    # checkout that fails takes nothing, and one nobody pays for gives the
+    # seats back to the renewal hold.
+    def self.lend_renewal_seats!(renewing, seat_ids, until_time)
+      TicketSeatHoldSeat.lend!(TicketSeatHoldSeat.where(ticket_seat_hold_id: renewing.seat_holds.select(:id), seat_id: seat_ids), until_time)
     end
 
     def self.settle!(subscription, paid_at:)

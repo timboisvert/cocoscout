@@ -186,6 +186,15 @@ RSpec.describe "A donation at ticket checkout", type: :request do
       expect(doc.at_css("[data-order-donation='#{donation.id}']").text.squish).to include("Refunded to the donor−$22.00")
     end
 
+    it "refuses a refund the organization's balance can't cover" do
+      post handle_signin_path, params: { email_address: owner.email_address, password: password }
+      OrgCashEntry.post!(organization: org, entry_type: "adjustment", amount_cents: -OrgCashEntry.balance_cents(org), source: org, description: "Paid out")
+      expect(Stripe::Refund).not_to receive(:create)
+      post manage_refund_ticket_donation_path(donation)
+      expect(flash[:alert]).to eq("Your CocoScout balance has $0.00, not enough to refund $21.50. This donation's money was already spent or withdrawn.")
+      expect(donation.reload.status).to eq("paid")
+    end
+
     it "keeps another organization's managers out" do
       other_owner = create(:user, password: password)
       other = create(:organization, :pro, owner: other_owner)

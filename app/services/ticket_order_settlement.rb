@@ -33,7 +33,12 @@ class TicketOrderSettlement
         next
       end
 
-      ensure_seats_still_free!(order) if !seats_checked && (order.hold_expired? || order.status == "expired")
+      late = order.hold_expired? || order.status == "expired"
+      ensure_seats_still_free!(order) if !seats_checked && late
+      # A late payment's tickets may have let go of their seats when the
+      # checkout ended (Ticketing::Inventory.void_stale_holds!): the seats
+      # are still free, so the tickets come back.
+      order.tickets.where(status: "void").update_all(status: "reserved", updated_at: Time.current) if late
       # A gift certificate's held money is spent for good (its checkout does
       # this for every order in it; an order on its own does it here).
       redeem_gift!(order) unless order.ticket_purchase
@@ -50,6 +55,8 @@ class TicketOrderSettlement
         order.tickets.where(status: "reserved").update_all(status: "valid", updated_at: Time.current)
       end
       order.ticket_order_items.where(status: "reserved").update_all(status: "valid", updated_at: Time.current)
+      # Seats this checkout borrowed from a hold (the members' block, a renewal) are sold now.
+      TicketSeatHoldSeat.sold!(order.ticket_listing_id, order.tickets.where.not(seat_id: nil).pluck(:seat_id))
       TaxLine.where(taxable_type: "Ticket", taxable_id: order.tickets.select(:id)).update_all(sale_date: Date.current)
       TaxLine.where(taxable_type: "TicketOrderItem", taxable_id: order.ticket_order_items.select(:id)).update_all(sale_date: Date.current)
       post_money!(order)
@@ -116,8 +123,19 @@ class TicketOrderSettlement
   # Seats count as free again once a hold runs out; this order's own tickets
   # are still "reserved", so check the room without them.
   def self.seats_still_free?(order)
+    listing = order.ticket_listing
+    if listing.seated?
+      # Its own seats, one by one: someone else's ticket, or a hold placed
+      # since, means they are gone. A hold that only lent the seat to this
+      # checkout does not count.
+      seating = Ticketing::Seating.new(listing)
+      gone = order.tickets.where.not(seat_id: nil).pluck(:seat_id).any? do |id|
+        seating.tickets_by_seat.key?(id) || seating.holds_by_seat[id]&.lent_until.nil? && seating.holds_by_seat.key?(id)
+      end
+      return false if gone
+    end
     requests = order.tickets.includes(:ticket_tier).group_by(&:ticket_tier).transform_values(&:size)
-    order.ticket_listing.inventory.fits?(requests)
+    listing.inventory.fits?(requests)
   end
 
   def self.ensure_seats_still_free!(order)

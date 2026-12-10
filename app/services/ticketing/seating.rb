@@ -49,7 +49,8 @@ module Ticketing
 
     # seat id => the hold keeping it off sale.
     def holds_by_seat
-      @holds_by_seat ||= TicketSeatHoldSeat.joins(:ticket_seat_hold).merge(TicketSeatHold.live(@at)).where(ticket_listing_id: listing.id)
+      @holds_by_seat ||= TicketSeatHoldSeat.joins(:ticket_seat_hold).merge(TicketSeatHold.live(@at)).merge(TicketSeatHoldSeat.keeping(@at))
+                                           .where(ticket_listing_id: listing.id)
                                            .includes(:ticket_seat_hold).index_by(&:seat_id)
     end
 

@@ -139,12 +139,23 @@ RSpec.describe "Ticket subscriptions", type: :request do
 
     get tickets_subscription_path(token: subscription.token)
     expect(response.body).to include("Renew my seats", "Season seats, next year")
+
+    # A renewal checkout nobody pays for gives the seats back to the renewal hold.
+    post tickets_subscription_renew_path(token: subscription.token)
+    abandoned = TicketOrder.order(:id).last
+    expect(Ticketing::Seating.new(abandoned.ticket_listing).holds_by_seat).not_to have_key(seat("B 3").id)
+    travel TicketOrder::HOLD + 1.minute
+    expect(abandoned.reload.hold_expired?).to be(true)
+    expect(Ticketing::Seating.new(abandoned.ticket_listing).holds_by_seat).to have_key(seat("B 3").id)
+    expect(Ticketing::Subscriptions.free_seats(next_pass).map(&:label)).not_to include("B 3", "B 4")
+
     post tickets_subscription_renew_path(token: subscription.token)
     expect(response).to redirect_to(%r{/tickets/checkout/})
     renewed_order = TicketOrder.order(:id).last
     expect(renewed_order.ticket_purchase.ticket_orders.flat_map { |o| o.tickets.map(&:seat_label).sort }).to eq([ "B 3", "B 4", "B 3", "B 4" ])
     pay!(renewed_order, name: "Bella Swan", email: "bella@example.com")
-    new_sub = next_pass.subscriptions.sole
+    new_sub = next_pass.subscriptions.where(status: "active").sole
+    expect(next_pass.subscriptions.where.not(id: new_sub.id).pluck(:status)).to eq([ "canceled" ])
     expect(new_sub).to have_attributes(status: "active", renewed_from: subscription, seat_ids: [ seat("B 3").id, seat("B 4").id ])
     expect(subscription.reload.status).to eq("renewed")
     expect(subscription.seat_holds.map(&:live?)).to all(be(false))

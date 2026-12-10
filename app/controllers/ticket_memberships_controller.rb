@@ -14,7 +14,13 @@ class TicketMembershipsController < ApplicationController
   before_action :set_membership
 
   def show
-    verify_buyer!(@organization, @membership.holder_email) if @membership.holder_email.present? && verified_buyer_email(@organization) != @membership.holder_email
+    # The card's link signs this browser in to this membership, and to no
+    # other under the same email (VerifiedBuyer#verify_buyer!). A browser
+    # that proved the email with a code keeps that.
+    proved = verified_buyer_email(@organization) == @membership.holder_email && verified_membership_id(@organization).nil?
+    if @membership.holder_email.present? && !proved && verified_membership_id(@organization) != @membership.id
+      verify_buyer!(@organization, @membership.holder_email, membership: @membership)
+    end
     @orders = @membership.ticket_orders.where(status: "paid").includes(ticket_listing: :show).order(created_at: :desc).limit(20).to_a
     @renewal = @membership.renewed_from_id ? nil : TicketMembership.find_by(renewed_from_id: @membership.id)
   end

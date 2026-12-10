@@ -12,7 +12,9 @@ class TicketMembersController < TicketsController
     @levels = @organization.ticket_membership_levels.on_sale.in_order.to_a
     @email = verified_buyer_email(@organization)
     @membership = current_membership(@organization)
-    @past = @email ? @organization.ticket_memberships.where(holder_email: @email).where.not(status: %w[pending active]).includes(:level).order(ends_on: :desc).first : nil
+    # Only for a browser that proved the email with a code: one that came in by a membership's own link sees that membership alone.
+    proved = @email && verified_membership_id(@organization).nil?
+    @past = proved ? @organization.ticket_memberships.where(holder_email: @email).where.not(status: %w[pending active]).includes(:level).order(ends_on: :desc).first : nil
     @asking = params[:email].present?
   end
 

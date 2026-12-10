@@ -128,6 +128,36 @@ RSpec.describe "Seating sales", type: :request do
     expect(BooksReconciliation.check(org)).to eq([])
   end
 
+  it "sells a seat again after the checkout that held it ran out and was swept" do
+    abandoned = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("B 3").id ])
+    by_choice = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" })
+    left = by_choice.tickets.sole.seat
+    travel TicketOrder::HOLD + 1.minute
+    ExpireTicketHoldsJob.perform_now
+    expect(abandoned.reload.status).to eq("expired")
+
+    # Picked on the map, and chosen for the buyer: both seats sell again.
+    again = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("B 3").id ])
+    expect(again.tickets.sole.seat_label).to include("B 3")
+    best = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" })
+    expect(best.tickets.sole.seat).to eq(left)
+  end
+
+  it "takes a payment that lands late while the seat is still free, and refuses it once the seat has sold" do
+    late = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("B 3").id ])
+    gone = TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("B 4").id ])
+    travel TicketOrder::HOLD + 1.minute
+    ExpireTicketHoldsJob.perform_now
+    expect(late.tickets.sole.reload.status).to eq("void")
+
+    pay!(late)
+    expect(late.reload.status).to eq("paid")
+    expect(late.tickets.sole).to have_attributes(status: "valid", seat: seat("B 3"))
+
+    pay!(TicketCheckout.start!(listing: listing, quantities: { date_premium.id.to_s => "1" }, seats: [ seat("B 4").id ]))
+    expect(TicketOrderSettlement.seats_still_free?(gone.reload)).to be(false)
+  end
+
   it "sells picked seats at the box office, moves a whole party at once, and lets the seats kept for access go" do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
     get manage_path

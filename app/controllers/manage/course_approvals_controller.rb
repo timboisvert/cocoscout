@@ -14,6 +14,8 @@ module Manage
       if result == :confirmed
         paid = @registration.total_cents.positive? ? " Their card was charged #{helpers.number_to_currency(@registration.total_cents / 100.0)}." : ""
         back(notice: "#{name} is registered.#{paid}")
+      elsif result == :processing
+        back(notice: "#{name} is approved. Their payment is still going through, and they are registered as soon as it clears.")
       else
         back(notice: "#{name} is approved, but their saved card couldn't be charged. Their seat is held for #{CourseApproval::PAY_WITHIN.in_days.to_i} days, and they've been emailed a link to pay.")
       end

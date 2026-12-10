@@ -65,6 +65,10 @@ class TicketGroupBooking < ApplicationRecord
   # The paid seats still to pay for, by the invoice.
   def paid? = invoice.nil? || invoice.paid? || total_cents.zero?
   def owed_cents = invoice&.open? ? invoice.unpaid_cents : 0
+  # Money has come in on the invoice, but not all of it. Its seats are never
+  # let go by themselves (Ticketing::GroupSales.sweep!): someone at the box
+  # office decides, with the group's money in hand.
+  def part_paid? = !paid? && invoice.paid_cents.to_i.positive?
 
   # The invoice went to the leader (with the "seats held" email, or again
   # as a reminder). One that was never sent reminds nobody (Invoice).

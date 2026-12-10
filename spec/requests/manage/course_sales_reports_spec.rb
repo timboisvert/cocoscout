@@ -104,6 +104,19 @@ RSpec.describe "Course sales reports (manage)", type: :request do
     expect(response).to have_http_status(:not_found)
   end
 
+  it "is closed to someone who can only view the organization's productions" do
+    viewer = create(:user, password: password)
+    create(:organization_role, user: viewer, organization: org, company_role: "viewer")
+    get signout_path
+    post handle_signin_path, params: { email_address: viewer.email_address, password: password }
+    post set_organization_path(id: org.id)
+    [ manage_course_sales_by_date_path, manage_course_sales_by_course_path, manage_course_sales_course_path(improv) ].each do |path|
+      get path
+      expect(response).to redirect_to(manage_path)
+      expect(flash[:notice]).to eq("You do not have permission to access that page.")
+    end
+  end
+
   it "is offered from Courses, and from Reports in place of Course Revenue & Fees" do
     get manage_course_offerings_path
     expect(response.body).to include("Reports", manage_course_sales_by_date_path)

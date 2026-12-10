@@ -65,6 +65,10 @@ RSpec.describe "Donations at the door", type: :request do
     post door_sell_path(listing), params: { kind: "comp", donation: "20" }
     expect(flash[:alert]).to eq("A comp carries no donation. Take the donation by card or cash.")
     expect(org.ticket_donations.count).to eq(2)
+
+    # A donation that can't be recorded stops the sale before any ticket is sold.
+    expect { post door_sell_path(listing), params: { quantities: { general.id.to_s => "2" }, kind: "cash", donation: "2.50" } }.not_to change(Ticket, :count)
+    expect(flash[:alert]).to eq("Enter a donation in whole dollars, from $1 to $10,000.")
   end
 
   it "shows a code for tickets with a donation, and they answer the fee question on their own phone" do

@@ -90,11 +90,17 @@ module Ticketing
     end
 
     # Cash counted at the door: no fees, as a cash ticket carries none.
-    def self.record_cash!(listing:, amount_cents:, by:, order: nil, donor_name: nil, donor_email: nil)
-      settings = DonationSettings.for(listing)
-      raise Error, "Donations aren't requested for this show." unless settings.at_door?
+    # Whether a cash donation of this size can be recorded for this date.
+    # A sale that carries one checks first, before any ticket is sold.
+    def self.check_cash!(listing, amount_cents)
+      raise Error, "Donations aren't requested for this show." unless DonationSettings.for(listing).at_door?
 
       check_amount!(amount_cents.to_i)
+    end
+
+    def self.record_cash!(listing:, amount_cents:, by:, order: nil, donor_name: nil, donor_email: nil)
+      settings = DonationSettings.for(listing)
+      check_cash!(listing, amount_cents)
       donation = TicketDonation.create!(organization: listing.organization, ticket_listing: listing, production: listing.production,
                                         ticket_order: order, channel: "door_cash", amount_cents: amount_cents.to_i,
                                         donor_name: donor_name.to_s.squish.presence || order&.buyer_name,
@@ -155,6 +161,18 @@ module Ticketing
       intent_id = donation.ticket_purchase&.stripe_payment_intent_id
       unless donation.cash?
         OrgCashEntry.with_org_lock(organization) do
+          # The same rule as a ticket refund once its money is out
+          # (TicketOrderRefund.reserve!): what this donation put in the
+          # balance has to be there still, or the refund is refused, never
+          # paid from someone else's money. Card processing is not given
+          # back on a refund, so the debit is a little more than that; the
+          # difference is the organization's own cost, as it is on a ticket.
+          available = OrgCashEntry.available_cents(organization)
+          if available < [ donation.org_net_cents, debit ].min
+            raise Error, "Your CocoScout balance has #{ActiveSupport::NumberHelper.number_to_currency([ available, 0 ].max / 100.0)}, " \
+                         "not enough to refund #{ActiveSupport::NumberHelper.number_to_currency(debit / 100.0)}. " \
+                         "This donation's money was already spent or withdrawn."
+          end
           OrgCashEntry.post!(organization: organization, entry_type: "donation_refund", amount_cents: -debit, source: donation,
                              description: "Donation refunded, #{donation.for_words}")
         end

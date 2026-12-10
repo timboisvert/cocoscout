@@ -75,7 +75,7 @@ class TicketMembershipPurchasesController < ApplicationController
 
   # Paid, the buyer is who they say: the card's link signs them in too.
   def card_path
-    verify_buyer!(@organization, @membership.holder_email) if @purchase.paid? && @membership.holder_email.present?
+    verify_buyer!(@organization, @membership.holder_email, membership: @membership) if @purchase.paid? && @membership.holder_email.present?
     tickets_membership_path(token: @membership.token, **embed_params)
   end
 

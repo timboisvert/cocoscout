@@ -242,6 +242,9 @@ class DoorController < ApplicationController
       return redirect_to(door_card_path(@listing, token: order.token))
     end
 
+    # Checked before anything is sold: a donation refused after the sale
+    # would show an error over tickets that are already in.
+    Ticketing::Donations.check_cash!(@listing, donation_cents) if donation_cents.positive?
     sale = -> { door.sell(quantities, kind: kind, buyer_name: params[:buyer_name], buyer_email: params[:buyer_email], products: products) }
     order = seats ? Ticketing::SeatPlan.with(seats, accessible: accessible, &sale) : sale.call
     Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation_cents, by: Current.user, order: order) if donation_cents.positive?

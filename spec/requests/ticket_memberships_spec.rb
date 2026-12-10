@@ -207,6 +207,35 @@ RSpec.describe "Ticket memberships", type: :request do
     expect(BooksReconciliation.check(org)).to eq([])
   end
 
+  it "signs a new member in to the membership they purchased, never to another under the email they typed" do
+    patron = org.ticket_membership_levels.create!(name: "Patron", price_cents: 50_000, status: "on_sale", discount_percent: 25)
+    friend = org.ticket_membership_levels.create!(name: "Friend", price_cents: 1_000, status: "on_sale", discount_percent: 5)
+    theirs = org.ticket_memberships.create!(level: patron, holder_name: "Marcus Okafor", holder_email: "marcus@example.com", status: "active", paid_at: Time.current,
+                                            starts_on: Date.current, ends_on: Date.current + 5.years, price_cents: 50_000)
+
+    # Someone else joins Friend and types Marcus's email at checkout.
+    post tickets_members_join_path(org: "starsandgarters"), params: { level_id: friend.id }
+    purchase = TicketPurchase.order(:id).last
+    pay_purchase!(purchase, name: "Not Marcus", email: "marcus@example.com")
+    mine = purchase.ticket_memberships.first.reload
+    expect(mine.status).to eq("active")
+    follow_redirect!
+
+    get tickets_members_path(org: "starsandgarters")
+    expect(response.body).to include("Friend")
+    expect(response.body).not_to include(theirs.token)
+    expect(controller.send(:current_membership, org)).to eq(mine)
+
+    # Marcus, who proves the email with the emailed code, reaches his own.
+    reset!
+    perform_enqueued_jobs { post tickets_members_code_path(org: "starsandgarters"), params: { email: "marcus@example.com" } }
+    code = ActionMailer::Base.deliveries.last.subject[/\d{6}/]
+    post tickets_members_verify_path(org: "starsandgarters"), params: { email: "marcus@example.com", code: code }
+    expect(flash[:notice]).to eq("You're signed in.")
+    get tickets_members_path(org: "starsandgarters")
+    expect(controller.send(:current_membership, org)).to eq(theirs)
+  end
+
   it "lets members buy before everyone else, and refuses others until public on-sale" do
     level = org.ticket_membership_levels.create!(name: "Friend", price_cents: 6_000, status: "on_sale", presale_days: 7)
     listing.update!(on_sale_at: 5.days.from_now)
@@ -262,6 +291,13 @@ RSpec.describe "Ticket memberships", type: :request do
     # Everyone else gets B 1 and B 2; the member gets the block.
     other = TicketCheckout.start!(listing: listing, quantities: { date_general.id.to_s => "1" })
     expect(other.tickets.first.seat_label).to eq("Balcony B 2").or eq("Balcony B 3")
+    # A member's checkout nobody pays for gives its seats back to the block.
+    gone = TicketCheckout.start!(listing: listing, quantities: { date_general.id.to_s => "2" }, membership: member)
+    expect(gone.tickets.map(&:seat_label)).to contain_exactly("Balcony B 3", "Balcony B 4")
+    expect(hold.hold_seats.keeping.count).to eq(0)
+    gone.ticket_purchase.expire!
+    expect(hold.hold_seats.keeping.count).to eq(2)
+
     mine = TicketCheckout.start!(listing: listing, quantities: { date_general.id.to_s => "2" }, membership: member)
     expect(mine.tickets.map(&:seat_label)).to contain_exactly("Balcony B 3", "Balcony B 4")
     expect(mine.tickets.map(&:price_cents).uniq).to eq([ 2_000 ])

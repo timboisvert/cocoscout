@@ -12,6 +12,10 @@ module Manage
     include TicketingPeriods
     include Manage::ReportPage
 
+    # Sales figures are for owners, managers, and a role that opens Courses,
+    # the same as every other course page; a viewer reads none of them.
+    before_action :ensure_user_is_manager
+
     GRAINS = { "day" => "By day", "week" => "By week", "month" => "By month" }.freeze
     VIEWS = { "run" => "By run", "price" => "By price" }.freeze
     MONEY = %i[sales_cents tax_cents fee_cents refunded_cents keep_cents].freeze

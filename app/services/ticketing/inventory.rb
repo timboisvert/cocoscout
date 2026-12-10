@@ -285,9 +285,9 @@ module Ticketing
     def self.reserve!(listing, requests, excluding = nil, seats: nil, access: nil)
       listing.with_lock do
         TicketTier.where(id: requests.keys.map(&:id)).order(:id).lock.load
+        void_stale_holds!(listing) if listing.seated?
         if seats.present?
           wanted = seats.values.flatten.map(&:to_i).uniq
-          void_stale_holds!(listing, wanted)
           taken = Seating.new(listing, excluding: excluding)
           gone = wanted.select { |id| taken.taken?(id) || !taken.seats.key?(id) }
           raise SoldOut if gone.any?
@@ -302,18 +302,22 @@ module Ticketing
       end
     end
 
-    # A hold that ran out still has reserved tickets on its seats until the
-    # expiry job gets to it; under the lock, let them go now.
-    def self.void_stale_holds!(listing, seat_ids)
-      stale = Ticket.where(ticket_listing_id: listing.id, seat_id: seat_ids, status: "reserved").joins(:ticket_order).merge(TicketOrder.stale)
-      orders = TicketOrder.where(id: stale.select(:ticket_order_id)).to_a
+    # A checkout that ended without being paid (its hold ran out, the expiry
+    # job marked it, or the buyer started over) still has reserved tickets on
+    # its seats, and a seat takes one live ticket (the tickets table's own
+    # index). Under the lock, those tickets let go now, so the seats sell
+    # again. A payment that lands late brings them back if the seats are
+    # still free (TicketOrderSettlement).
+    def self.void_stale_holds!(listing)
+      dead = Ticket.where(ticket_listing_id: listing.id, status: "reserved").where.not(seat_id: nil).joins(:ticket_order)
+                   .where("ticket_orders.status IN ('expired', 'canceled') OR (ticket_orders.status = 'pending' AND ticket_orders.expires_at <= ?)", Time.current)
+      orders = TicketOrder.where(id: dead.select(:ticket_order_id)).to_a
       return if orders.empty?
 
-      orders.each do |order|
-        order.ticket_purchase ? order.ticket_purchase.expire! : order.update!(status: "expired")
-        order.tickets.where(status: "reserved").update_all(status: "void", updated_at: Time.current)
-      end
-      Webhooks.checkouts_expired(orders)
+      lapsed = orders.select(&:pending?)
+      lapsed.each { |order| order.ticket_purchase ? order.ticket_purchase.expire! : order.update!(status: "expired") }
+      Ticket.where(ticket_order_id: orders.map(&:id), status: "reserved").update_all(status: "void", updated_at: Time.current)
+      Webhooks.checkouts_expired(lapsed) if lapsed.any?
     end
 
     private

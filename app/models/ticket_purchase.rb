@@ -132,7 +132,12 @@ class TicketPurchase < ApplicationRecord
   def expire!(at = Time.current)
     transaction do
       update!(status: "expired", expires_at: at)
+      # Only a checkout still holding: one whose time ran out has given its
+      # borrowed seats back already, and a newer checkout may have them now.
+      ending = ticket_orders.holding(at).to_a
       ticket_orders.where(status: "pending").update_all(status: "expired", expires_at: at, updated_at: at)
+      # Seats it borrowed from a hold go back to the hold now, not when its time would have run out.
+      ending.each { |order| TicketSeatHoldSeat.give_back!(order.ticket_listing_id, order.tickets.where.not(seat_id: nil).pluck(:seat_id)) }
       ticket_memberships.where(status: "pending").update_all(status: "canceled", updated_at: at)
       ticket_subscriptions.where(status: "pending").update_all(status: "canceled", updated_at: at)
       ticket_donations.where(status: "pending").update_all(status: "canceled", updated_at: at)

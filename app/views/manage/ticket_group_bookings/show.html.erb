@@ -22,7 +22,7 @@
     [ "Seats held", group_day(b.created_at.to_date), true ],
     [ "Invoice sent", (b.invoice_sent? ? group_day(@invoice.sent_at.to_date) : "Not sent yet"), b.invoice_sent? ],
     (paid_on ? [ "Paid", group_day(paid_on), true ] : [ "Payment due", group_day(b.due_on), false ]),
-    ([ "Seats let go if unpaid", group_day(b.release_on), false ] if b.booked? && !b.paid?),
+    ([ "Seats let go if unpaid", group_day(b.release_on), false ] if b.booked? && !b.paid? && !b.part_paid?),
     [ "Tickets issued", (b.ticketed_at ? group_day(b.ticketed_at.to_date) : "When paid"), b.ticketed? ],
     [ "The show", group_day(show.date_and_time.to_date), show.date_and_time.past? ]
   ].compact
@@ -130,7 +130,7 @@
         </div>
         <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-3">
           <h3 class="font-semibold text-gray-900">Let the seats go</h3>
-          <p class="text-sm text-gray-600">The seats go back on sale and the invoice is canceled. This happens by itself after <%= group_day(b.release_on) %> if the invoice is not paid.</p>
+          <p class="text-sm text-gray-600">The seats go back on sale and the invoice is canceled. <%= b.part_paid? ? "Part of this invoice is paid, so this never happens by itself: return the group's money first if it is owed back." : "This happens by itself after #{group_day(b.release_on)} if the invoice is not paid." %></p>
           <%= render "shared/button", text: "Let the seats go", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "release-group" } %>
         </div>
       <% elsif b.ticketed? %>

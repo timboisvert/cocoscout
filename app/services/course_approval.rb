@@ -32,6 +32,9 @@ class CourseApproval
     def request!(registration, customer_id: nil, setup_intent_id: nil, payment_method_id: nil)
       changed = registration.with_lock do
         next false unless registration.pending?
+        # A hold that ran out and was not swept yet no longer keeps the seat:
+        # someone else may have requested it since.
+        raise Error, "Your hold on your seat ran out, and the last seat was taken. Nothing was charged." if registration.hold_expired? && registration.course_offering.full?
 
         registration.update!(status: "requested", requested_at: Time.current, expires_at: nil,
                              stripe_customer_id: customer_id || registration.stripe_customer_id,
@@ -50,6 +53,7 @@ class CourseApproval
     # or :needs_payment when the card couldn't be charged.
     def approve!(registration, by:)
       raise Error, "This registration isn't waiting for approval." unless registration.requested?
+      raise Error, "This run was cancelled, so nobody can be approved for it." if registration.course_offering.cancelled?
 
       registration.update!(approved_at: Time.current, decided_by: by)
       if registration.total_cents.zero?
@@ -58,12 +62,29 @@ class CourseApproval
       end
 
       intent = charge(registration)
-      if intent&.status == "succeeded"
+      case intent&.status
+      when "succeeded"
         CourseCheckoutSettlement.settle!(registration, payment_intent_id: intent.id, charge_id: intent.latest_charge)
         :confirmed
+      when "processing"
+        # Still going through: it is neither paid nor refused. The request
+        # stays as it is, and the payment's webhook registers the student
+        # (StripeWebhooksController#handle_course_registration_payment).
+        # Sending a link to pay another way here would charge them twice.
+        :processing
       else
         needs_payment!(registration)
       end
+    end
+
+    # The run was cancelled while this request waited: the request ends, the
+    # saved card is forgotten, and nothing is charged (CourseCancellationJob).
+    def cancel_request!(registration)
+      return registration unless registration.requested?
+
+      registration.cancel!
+      forget_card(registration)
+      registration
     end
 
     def decline!(registration, by:)
@@ -90,13 +111,13 @@ class CourseApproval
         {
           amount: registration.total_cents, currency: registration.currency.presence || "usd",
           customer: registration.stripe_customer_id, payment_method: registration.stripe_payment_method_id,
-          off_session: true, confirm: true,
+          payment_method_types: [ "card" ], off_session: true, confirm: true,
           description: "#{offering.title} · #{organization.name}",
           metadata: { type: "course_registration", course_registration_id: registration.id, course_offering_id: offering.id,
                       person_id: registration.person_id, organization_id: organization.id },
           transfer_group: "org_#{organization.id}"
         },
-        { idempotency_key: "course-approval-#{registration.id}-#{registration.total_cents}" }
+        { idempotency_key: "course-approval-card-#{registration.id}-#{registration.total_cents}" }
       )
       registration.update!(stripe_payment_intent_id: intent.id)
       intent

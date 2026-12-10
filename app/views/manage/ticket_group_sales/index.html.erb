@@ -15,10 +15,14 @@
     invoice = group.invoice
     case group.stage
     when :held
-      group.paid? ? "Nothing is owed. Issue the tickets when the group is ready." : "Seats let go on #{group_day(group.release_on)} unless the invoice is paid."
+      if group.paid? then "Nothing is owed. Issue the tickets when the group is ready."
+      elsif group.part_paid? then "Part of the invoice is paid, so the seats stay held until you let them go."
+      else "Seats let go on #{group_day(group.release_on)} unless the invoice is paid."
+      end
     when :invoiced
       [ (invoice.overdue? ? "Was due #{group_day(group.due_on)}" : "Due #{group_day(group.due_on)}"), reminded.call(group), ("tickets issued early" if group.ticketed?),
-        ("seats let go on #{group_day(group.release_on)} if unpaid" if group.booked?) ].compact.join(" · ")
+        ("seats let go on #{group_day(group.release_on)} if unpaid" if group.booked? && !group.part_paid?),
+        ("part paid, so the seats stay held until you let them go" if group.booked? && group.part_paid?) ].compact.join(" · ")
     when :paid
       names = group.names_list.size
       [ invoice&.paid? ? invoice.status_line : "Nothing was owed", "#{names} of #{group.seats} names" ].join(" · ")

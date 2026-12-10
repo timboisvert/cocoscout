@@ -68,13 +68,21 @@ module Ticketing
     # The seats a members-only block gives this member: free seats held for
     # members in the type's zone, best first, let go of the hold so the
     # checkout can take them.
-    def self.members_block_seats!(listing, tier, count)
+    def self.members_block_seats(listing, tier, count)
       ids = tier.base_tier.zone_sections.map(&:id)
-      rows = TicketSeatHoldSeat.joins(:ticket_seat_hold, :seat).merge(TicketSeatHold.live).where(ticket_listing_id: listing.id, ticket_seat_holds: { kind: "members" })
+      rows = TicketSeatHoldSeat.joins(:ticket_seat_hold, :seat).merge(TicketSeatHold.live).merge(TicketSeatHoldSeat.keeping)
+                               .where(ticket_listing_id: listing.id, ticket_seat_holds: { kind: "members" })
                                .where(seats: { seat_section_id: ids, killed: false }).includes(:seat).order("seats.best_rank").to_a
                                .select { |row| tier.base_tier.sells_seat?(row.seat) }.first(count)
-      TicketSeatHoldSeat.where(id: rows.map(&:id)).delete_all
       rows.map(&:seat_id)
+    end
+
+    # The member's checkout borrows those seats from the block for as long as
+    # its hold lasts. Called inside the checkout's transaction: a checkout
+    # that fails takes nothing, and one nobody pays for gives them back.
+    def self.lend_block_seats!(listing, seat_ids, until_time)
+      rows = TicketSeatHoldSeat.joins(:ticket_seat_hold).merge(TicketSeatHold.live).where(ticket_listing_id: listing.id, seat_id: seat_ids, ticket_seat_holds: { kind: "members" })
+      TicketSeatHoldSeat.lend!(TicketSeatHoldSeat.where(id: rows.select(:id)), until_time)
     end
 
     # One zone up (the next dearer seated type) for a member whose level

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Carries out a course cancellation after the manager confirms it: refunds
-# every paid registrant through Stripe, removes anyone still pending, cancels
+# every paid registrant through Stripe, removes anyone still pending or waiting for approval, cancels
 # the class sessions, and tells the people affected. The payout dissolves on its
 # own as each refund lands (CourseRegistration resyncs it).
 #
@@ -32,6 +32,13 @@ class CourseCancellationJob < ApplicationJob
 
     offering.course_registrations.pending.includes(:person).find_each do |registration|
       registration.cancel!
+      affected << registration
+    end
+
+    # Requests still waiting for approval end here too: nothing was charged,
+    # and the card each one saved is forgotten.
+    offering.course_registrations.requested.includes(:person).find_each do |registration|
+      CourseApproval.cancel_request!(registration)
       affected << registration
     end
 

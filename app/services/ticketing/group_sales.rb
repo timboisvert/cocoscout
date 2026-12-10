@@ -307,8 +307,12 @@ module Ticketing
     # The daily pass (GroupHoldReleaseJob): warn the leader a few days out,
     # release what wasn't paid in time.
     def self.sweep!(today = Date.current)
-      TicketGroupBooking.booked.where(release_on: ...today).includes(:invoice, :quantity_hold, ticket_listing: :show).find_each { |b| release!(b) }
+      # A group that has paid part of its invoice keeps its seats: letting
+      # them go would cancel an invoice with the group's money on it.
+      TicketGroupBooking.booked.where(release_on: ...today).includes(:invoice, :quantity_hold, ticket_listing: :show).find_each { |b| release!(b) unless b.part_paid? }
       TicketGroupBooking.booked.where(warned_at: nil).where(release_on: ..(today + TicketGroupBooking::WARNING_DAYS)).includes(:invoice, ticket_listing: :show).find_each do |booking|
+        next if booking.part_paid?
+
         booking.update!(warned_at: Time.current)
         TicketGroupMailer.release_warning(booking).deliver_later
       end

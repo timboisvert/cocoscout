@@ -61,11 +61,15 @@ class TicketCheckout
     # The box office (a card sale from a date's seat map) may seat any party at any table.
     chosen = picked_seat_ids.any? && listing.seated? ? chosen_seats!(listing, requests, picked_seat_ids, accessible, box_office: channel.to_s.start_with?("door")) : nil
     upgrade = false
+    from_block = nil
     if membership && listing.seated? && chosen.nil?
       # Better seats: the members' block, best first. Else a section up.
       if membership.better_seats?
-        block = requests.to_h { |tier, count| [ tier, Ticketing::Memberships.members_block_seats!(listing, tier, count * tier.admits.to_i.clamp(1, 20)) ] }.reject { |_, ids| ids.empty? }
-        chosen = block if block.any?
+        block = requests.to_h { |tier, count| [ tier, Ticketing::Memberships.members_block_seats(listing, tier, count * tier.admits.to_i.clamp(1, 20)) ] }.reject { |_, ids| ids.empty? }
+        if block.any?
+          chosen = block
+          from_block = block.values.flatten
+        end
       end
       if chosen.nil? && membership.section_upgrade?
         seating = Ticketing::Seating.new(listing)
@@ -92,6 +96,8 @@ class TicketCheckout
       # lapsed hold), and anything else in its checkout goes with it; a
       # SoldOut below rolls this back too.
       held&.ticket_purchase ? held.ticket_purchase.expire! : held&.update!(status: "expired", expires_at: Time.current)
+      # A touch shorter than the order's own hold, so the seats are never free in between.
+      Ticketing::Memberships.lend_block_seats!(listing, from_block, TicketOrder::HOLD.from_now) if from_block
       Ticketing::Inventory.reserve!(listing, seats, seats: (upgrade ? nil : chosen), access: access) do
         Ticketing::SeatPlan.with(chosen&.values&.flatten, accessible: accessible, upgrade: upgrade) do
         expires_at = TicketOrder::HOLD.from_now
@@ -214,6 +220,9 @@ class TicketCheckout
     requests = plan && ->(row) { plan[place[row.id]].group_by { |line| line[1] }.transform_values(&:size) }
     orders = []
     ActiveRecord::Base.transaction do
+      # A renewal takes the seats held for its subscriber, a touch shorter
+      # than the orders' own hold so the seats are never free in between.
+      Ticketing::Subscriptions.lend_renewal_seats!(renewing, seat_ids, TicketOrder::HOLD.from_now) if renewing && seat_ids
       # Shows locked in one order, so two buyers' passes can't deadlock.
       reserve_all!(rows.sort_by(&:ticket_listing_id), quantity, requests: requests) do
         expires_at = TicketOrder::HOLD.from_now

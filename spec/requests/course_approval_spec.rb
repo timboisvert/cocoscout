@@ -128,6 +128,70 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(doc.at_css("form[data-controller='checkout']")["data-checkout-save-card-value"]).to eq("false")
   end
 
+  it "saves cards only, and leaves the request waiting while a payment is still going through" do
+    sign_in(student)
+    post my_course_checkout_path(code: run.short_code)
+    registration = run.course_registrations.order(:id).last
+    travel 5.seconds
+    allow(Stripe::Customer).to receive(:create).and_return(Stripe::Customer.construct_from(id: "cus_1"))
+    expect(Stripe::SetupIntent).to receive(:create).with(hash_including(payment_method_types: [ "card" ], usage: "off_session"), anything)
+      .and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "requires_payment_method", client_secret: "seti_1_secret"))
+    post my_course_checkout_pay_path(code: run.short_code, token: registration.token), as: :json
+    allow(Stripe::SetupIntent).to receive(:retrieve).with("seti_1").and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "succeeded", payment_method: "pm_1"))
+    get my_course_checkout_done_path(code: run.short_code, token: registration.token)
+
+    sign_in(owner)
+    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(payment_method_types: [ "card" ]), anything)
+      .and_return(Stripe::PaymentIntent.construct_from(id: "pi_1", status: "processing"))
+    expect { post manage_course_registration_approve_path(registration) }.not_to have_enqueued_mail(CourseRegistrationMailer, :approved_pay)
+    expect(flash[:notice]).to eq("Fox Mulder is approved. Their payment is still going through, and they are registered as soon as it clears.")
+    registration.reload
+    expect(registration).to be_requested
+    expect(registration.stripe_payment_intent_id).to eq("pi_1")
+  end
+
+  it "takes the request when the card was saved on a try that never came back" do
+    sign_in(student)
+    post my_course_checkout_path(code: run.short_code)
+    registration = run.course_registrations.order(:id).last
+    travel 5.seconds
+    registration.update!(stripe_customer_id: "cus_1", stripe_setup_intent_id: "seti_1")
+    allow(Stripe::SetupIntent).to receive(:retrieve).with("seti_1").and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "succeeded", payment_method: "pm_1"))
+    expect(Stripe::SetupIntent).not_to receive(:create)
+    post my_course_checkout_pay_path(code: run.short_code, token: registration.token), as: :json
+    expect(response.parsed_body["redirect"]).to eq(my_course_checkout_requested_path(code: run.short_code, token: registration.token))
+    registration.reload
+    expect(registration).to be_requested
+    expect(registration.stripe_payment_method_id).to eq("pm_1")
+  end
+
+  it "refuses a request whose hold ran out after the last seat was taken" do
+    run.update!(capacity: 1)
+    sign_in(student)
+    post my_course_checkout_path(code: run.short_code)
+    registration = run.course_registrations.order(:id).last
+    registration.update!(stripe_customer_id: "cus_1", stripe_setup_intent_id: "seti_1", expires_at: 1.minute.ago)
+    create(:course_registration, course_offering: run, person: create(:person), status: "requested", requested_at: Time.current)
+    allow(Stripe::SetupIntent).to receive(:retrieve).with("seti_1").and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "succeeded", payment_method: "pm_1"))
+    get my_course_checkout_done_path(code: run.short_code, token: registration.token)
+    expect(flash[:alert]).to eq("Your hold on your seat ran out, and the last seat was taken. Nothing was charged.")
+    expect(registration.reload).to be_pending
+  end
+
+  it "ends the requests still waiting when the run is cancelled, and approves nobody after" do
+    registration = request_spot
+    run.update!(status: :cancelled, cancelled_at: Time.current, cancellation_notify_registrants: false)
+    sign_in(owner)
+    expect(Stripe::PaymentIntent).not_to receive(:create)
+    post manage_course_registration_approve_path(registration)
+    expect(flash[:alert]).to eq("This run was cancelled, so nobody can be approved for it.")
+
+    expect(Stripe::PaymentMethod).to receive(:detach).with("pm_1")
+    CourseCancellationJob.perform_now(run.id)
+    expect(registration.reload).to be_cancelled
+    expect(CourseApproval.waiting(run)).to be_empty
+  end
+
   it "takes a request with no card for a course that costs nothing" do
     run.update!(price_cents: 0)
     sign_in(student)

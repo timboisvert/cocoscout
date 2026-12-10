@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_183317) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_191742) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5661,6 +5661,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_183317) do
     t.bigint "seat_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "lent_until"
     t.index ["seat_id"], name: "index_ticket_seat_hold_seats_on_seat_id"
     t.index ["ticket_listing_id", "seat_id"], name: "index_ticket_seat_hold_seats_on_ticket_listing_id_and_seat_id", unique: true
     t.index ["ticket_listing_id"], name: "index_ticket_seat_hold_seats_on_ticket_listing_id"

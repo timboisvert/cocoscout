@@ -50,9 +50,16 @@ module My
 
       remember_boxes
       if CourseApproval.requesting?(@registration)
-        return render(json: { client_secret: setup_intent.client_secret }) if @registration.total_cents.positive?
+        if @registration.total_cents.positive?
+          intent = setup_intent
+          # The card was saved on an earlier try that never came back here:
+          # the request is in, with nothing more to confirm.
+          return render(json: { client_secret: intent.client_secret }) unless intent.status == "succeeded"
 
-        CourseApproval.request!(@registration)
+          CourseApproval.request!(@registration, payment_method_id: intent.payment_method)
+        else
+          CourseApproval.request!(@registration)
+        end
         return render(json: { redirect: requested_path })
       end
       if @registration.total_cents.zero?
@@ -111,6 +118,8 @@ module My
         end
       end
       redirect_to requested_path
+    rescue CourseApproval::Error => e
+      redirect_to my_course_show_path(code: @course_offering.short_code), alert: e.message
     rescue Stripe::StripeError => e
       Rails.logger.error("[CourseCheckouts] saved card for registration #{@registration.id}: #{e.message}")
       redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token),
@@ -122,7 +131,7 @@ module My
     def setup_intent
       if @registration.stripe_setup_intent_id.present?
         intent = Stripe::SetupIntent.retrieve(@registration.stripe_setup_intent_id)
-        return intent if %w[requires_payment_method requires_confirmation requires_action].include?(intent.status)
+        return intent if %w[requires_payment_method requires_confirmation requires_action succeeded].include?(intent.status)
       end
 
       person = @registration.person
@@ -131,8 +140,10 @@ module My
                     Stripe::Customer.create({ name: person.name, email: person.email.presence || Current.user.email_address, metadata: metadata },
                                             { idempotency_key: "course-request-customer-#{@registration.id}" }).id
       intent = Stripe::SetupIntent.create(
-        { customer: customer_id, usage: "off_session", automatic_payment_methods: { enabled: true }, metadata: metadata },
-        { idempotency_key: "course-request-#{@registration.id}" }
+        # Cards only: a card charged on approval answers at once, paid or
+        # refused. A bank debit would sit "processing" for days.
+        { customer: customer_id, usage: "off_session", payment_method_types: [ "card" ], metadata: metadata },
+        { idempotency_key: "course-request-card-#{@registration.id}" }
       )
       @registration.update!(stripe_customer_id: customer_id, stripe_setup_intent_id: intent.id)
       intent

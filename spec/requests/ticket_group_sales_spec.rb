@@ -158,6 +158,22 @@ RSpec.describe "Ticket group sales", type: :request do
     expect(response.body).to include("These seats were released")
   end
 
+  it "keeps the seats of a group that has paid part of its invoice, with no warning and no release" do
+    booking = book(due_on: Date.current + 1, release_on: Date.current + 2)
+    booking.invoice.receive!(amount_cents: 10_000, on: Date.current, via: "check", by: owner)
+    expect(booking.reload.part_paid?).to be(true)
+
+    travel_to(Date.current + 3) do
+      expect { perform_enqueued_jobs { GroupHoldReleaseJob.perform_now } }.not_to change { ActionMailer::Base.deliveries.size }
+    end
+    booking.reload
+    expect([ booking.status, booking.warned_at, booking.quantity_hold.released_at ]).to eq([ "booked", nil, nil ])
+    expect(booking.invoice.reload).to be_open
+
+    get manage_ticket_group_sales_path
+    expect(response.body).to include("the seats stay held until you let them go")
+  end
+
   it "lets the box office release a block by hand, and cancelling its invoice does the same" do
     first = book
     second = book

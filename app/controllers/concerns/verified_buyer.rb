@@ -22,9 +22,26 @@ module VerifiedBuyer
     nil
   end
 
-  def verify_buyer!(organization, email)
-    cookies.encrypted["buyer_#{organization.id}"] = { value: { "email" => email.to_s.strip.downcase, "at" => Time.current.iso8601 },
-                                                      expires: COOKIE_DAYS.days.from_now, httponly: true, same_site: :lax }
+  # membership: the browser came in holding one membership's own link (its
+  # card, or the checkout that just paid for it) and proved nothing about
+  # the email, which anyone can type at checkout. It is signed in to that
+  # membership alone. A code from the email itself (no membership) proves
+  # the email, and reaches every membership under it.
+  def verify_buyer!(organization, email, membership: nil)
+    value = { "email" => email.to_s.strip.downcase, "at" => Time.current.iso8601 }
+    value["membership_id"] = membership.id if membership
+    cookies.encrypted["buyer_#{organization.id}"] = { value: value, expires: COOKIE_DAYS.days.from_now, httponly: true, same_site: :lax }
+  end
+
+  # The one membership this browser is signed in to, when it came in by
+  # that membership's link and not by a code sent to the email.
+  def verified_membership_id(organization)
+    return nil unless organization
+
+    data = cookies.encrypted["buyer_#{organization.id}"]
+    data.is_a?(Hash) ? data["membership_id"].presence : nil
+  rescue StandardError
+    nil
   end
 
   def forget_buyer!(organization)
@@ -37,6 +54,8 @@ module VerifiedBuyer
 
     @current_membership_org = organization&.id
     email = verified_buyer_email(organization)
-    @current_membership = email && organization.ticket_memberships.live.where(holder_email: email).includes(:level).order(ends_on: :desc).first
+    scope = email && organization.ticket_memberships.live.where(holder_email: email)
+    scope = scope.where(id: verified_membership_id(organization)) if scope && verified_membership_id(organization)
+    @current_membership = scope && scope.includes(:level).order(ends_on: :desc).first
   end
 end
