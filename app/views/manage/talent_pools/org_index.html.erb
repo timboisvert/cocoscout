@@ -97,18 +97,21 @@
             <% pool = group[:pool] %>
             <% productions = group[:productions] %>
             <% memberships = group[:memberships] %>
-            <% first_production = productions.first %>
-
-            <%= link_to manage_casting_talent_pool_path(first_production), class: "flex flex-col gap-3 sm:flex-row sm:items-stretch px-3 py-3 sm:py-2 border rounded-lg hover:border-gray-400 transition-all group bg-white border-gray-200" do %>
+            <%# Each production opens its own talent pool, so a pool several
+                productions share can be reached from any of them. %>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-stretch px-3 py-3 sm:py-2 border rounded-lg bg-white border-gray-200" data-talent-pool-group="<%= pool.id %>">
               <%# Left Section: Productions that use this pool %>
-              <div class="sm:w-1/2 flex flex-col justify-center gap-2 sm:pr-4">
+              <div class="sm:w-1/2 flex flex-col justify-center gap-1 sm:pr-4">
                 <% productions.each do |production| %>
-                  <div class="flex items-center gap-4">
+                  <%= link_to manage_casting_talent_pool_path(production), class: "group flex items-center gap-4 rounded-lg -mx-1 px-1 py-1 hover:bg-gray-50 transition-colors" do %>
                     <div class="flex-shrink-0">
                       <%= render "shared/production_image", production: production, width: "w-12", initials_class: "text-sm" %>
                     </div>
-                    <span class="font-medium text-gray-900"><%= production.name %></span>
-                  </div>
+                    <span class="font-medium text-gray-900 group-hover:underline"><%= production.name %></span>
+                  <% end %>
+                <% end %>
+                <% if productions.size > 1 %>
+                  <div class="text-xs text-gray-500">These productions share one talent pool.</div>
                 <% end %>
               </div>
 
@@ -121,7 +124,7 @@
                       <% next unless member %>
                       <% member_link = member.is_a?(Person) ? manage_person_path(member) : manage_group_path(member) %>
                       <% headshot = member.safe_headshot_variant(:thumb) if member.respond_to?(:safe_headshot_variant) %>
-                      <span class="cursor-pointer" onclick="event.preventDefault(); event.stopPropagation(); window.location.href='<%= member_link %>';">
+                      <%= link_to member_link do %>
                       <% if headshot %>
                         <%= image_tag headshot,
                             alt: member.name,
@@ -135,14 +138,14 @@
                           <span class="text-xs font-medium text-gray-500"><%= member.respond_to?(:initials) ? member.initials[0] : member.name[0] %></span>
                         </div>
                       <% end %>
-                      </span>
+                      <% end %>
                     <% end %>
                   </div>
                 <% else %>
                   <div class="text-sm text-gray-400">No members yet</div>
                 <% end %>
               </div>
-            <% end %>
+            </div>
           <% end %>
         </div>
       <% else %>

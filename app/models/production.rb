@@ -360,6 +360,20 @@ class Production < ApplicationRecord
     effective_talent_pool.all_productions.where.not(id: id)
   end
 
+  # The pools other productions here already share, which this production
+  # could use in place of its own. None while it is in a shared pool itself:
+  # only one share per production is ever read, so a second would be state
+  # nobody can see.
+  def joinable_shared_pools
+    return TalentPool.none if organization.talent_pool_single? || production_type != "in_house"
+    return TalentPool.none if uses_shared_pool? || shares_talent_pool?
+
+    TalentPool.joins(:production)
+              .where(productions: { organization_id: organization_id, production_type: "in_house" })
+              .where(id: TalentPoolShare.select(:talent_pool_id))
+              .where.not(production_id: id)
+  end
+
   # Sibling productions in the same organization (for sharing UI)
   def sibling_productions
     organization.productions.where.not(id: id).order(:name)

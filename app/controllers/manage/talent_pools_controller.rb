@@ -427,7 +427,7 @@ module Manage
       members_to_merge = []
       productions_to_add.each do |prod_id|
         prod = Current.organization.productions.find(prod_id)
-        next if prod.uses_shared_pool? # Skip if already using another pool
+        next if prod.uses_shared_pool? || prod.shares_talent_pool? # Already in another shared pool
 
         prod_pool = prod.talent_pool
         member_count = prod_pool.cached_member_counts[:total]
@@ -451,6 +451,30 @@ module Manage
 
       # No merge needed, just update the shares
       perform_share_update(productions_to_add, productions_to_remove)
+    end
+
+    # Use a pool other productions already share, in place of this
+    # production's own. The production's own people come along only when asked.
+    def join_shared_pool
+      pool = @production.joinable_shared_pools.find_by(id: params[:talent_pool_id])
+      tab = manage_casting_settings_section_path(production_id: @production, section: "talent_pool")
+      unless pool
+        redirect_to tab, alert: "#{@production.name} can't use that talent pool.", status: :see_other
+        return
+      end
+
+      own_pool = @production.talent_pool
+      ActiveRecord::Base.transaction do
+        if params[:bring_members] == "1"
+          own_pool.people.each { |person| pool.people << person unless pool.people.exists?(person.id) }
+          own_pool.groups.each { |group| pool.groups << group unless pool.groups.exists?(group.id) }
+        end
+        TalentPoolShare.create!(talent_pool: pool, production: @production)
+      end
+
+      others = pool.all_productions.where.not(id: @production.id).order(:name).pluck(:name)
+      redirect_to tab, status: :see_other,
+                       notice: "#{@production.name} now uses the talent pool shared by #{others.to_sentence}."
     end
 
     # Confirm leaving the shared pool
@@ -509,7 +533,7 @@ module Manage
         # Add shares
         productions_to_add.each do |prod_id|
           prod = Current.organization.productions.find(prod_id)
-          next if prod.uses_shared_pool? # Skip if already using another pool
+          next if prod.uses_shared_pool? || prod.shares_talent_pool? # Already in another shared pool
 
           # Merge members if requested
           if merge_all || merge_production_ids.include?(prod_id)

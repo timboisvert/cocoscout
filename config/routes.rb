@@ -1469,6 +1469,7 @@ Rails.application.routes.draw do
     patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
     get  "/casting/:production_id/talent-pools/leave_shared_pool_confirm", to: "talent_pools#leave_shared_pool_confirm", as: "casting_talent_pool_leave_shared_pool_confirm"
     post "/casting/:production_id/talent-pools/leave_shared_pool", to: "talent_pools#leave_shared_pool", as: "casting_talent_pool_leave_shared_pool"
+    post "/casting/:production_id/talent-pools/join_shared_pool", to: "talent_pools#join_shared_pool", as: "casting_talent_pool_join_shared_pool"
 
     # Casting > Shows (new URL pattern: /manage/casting/:production_id/:show_id)
     get  "/casting/:production_id/:show_id/cast", to: "casting#show_cast", as: "casting_show_cast"
