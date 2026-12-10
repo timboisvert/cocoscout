@@ -569,7 +569,7 @@
             <div class="mb-4 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-session-dates="contract">
               <p class="text-sm text-pink-900 min-w-0 flex-1">
                 <strong class="font-semibold">These dates are set by your contract with <%= dates.name %>.</strong>
-                They were booked on the contract and change with it, so a date is added, moved, or removed on the contract. Who teaches each date is still chosen here.
+                They were booked on the contract and change with it, so a date is added, moved, or removed on the contract. Who teaches each session is still chosen here, with Manage session.
               </p>
               <% if on_the_team %>
                 <span class="inline-flex items-center gap-2">
@@ -583,7 +583,7 @@
             <div class="mb-4 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-session-dates="followed">
               <p class="text-sm text-pink-900 min-w-0 flex-1">
                 <strong class="font-semibold">These dates are set by <%= possessive(dates.name) %> contract.</strong>
-                They move or cancel when <%= dates.name %> changes them on the contract, so they can't be added or changed here. Request a change from <%= dates.name %> in Contracts. Who teaches each date is still chosen here.
+                They move or cancel when <%= dates.name %> changes them on the contract, so they can't be added or changed here. Request a change from <%= dates.name %> in Contracts. Who teaches each session is still chosen here, with Manage session.
               </p>
               <% if on_the_team %>
                 <%= render "shared/button", text: (dates.contract ? "Open the contract" : "Open Contracts"), variant: "secondary", size: "small",
@@ -592,14 +592,33 @@
             </div>
           <% else %>
             <p class="text-sm text-gray-600 mb-4" data-session-dates="own">
-              Each session is a date of this run. Add sessions below. Each session has a button for its time and place, and one for who teaches it.
+              Each session is a date of this run. Add sessions below. Manage session on each one changes when it is held, where, and who teaches it.
             </p>
           <% end %>
 
+          <%# A session moved after students registered: nothing is sent
+              until the email is read and sent (CourseSessionChange). %>
+          <% if CourseSessionChange.pending?(@course_offering) %>
+            <div data-session-change-waiting>
+              <%= render "shared/alert_panel",
+                    eyebrow: "A session moved",
+                    headline: "Students registered before a session changed",
+                    body: "Read and edit the email they get, then send it. Nothing goes out by itself.",
+                    actions: [ { text: "Review the email", path: manage_course_offering_change_path(@course_offering) } ] %>
+            </div>
+          <% end %>
+
           <% if @sessions.any? %>
-            <% run_instructor_rows = @course_offering.course_offering_instructors.includes(:person).to_a %>
+            <%
+              run_instructor_rows = @course_offering.course_offering_instructors.includes(:person).to_a
+              # For each session's settings (course_sessions/_modal), read once.
+              session_locations = Current.organization.locations.pickable(@sessions.map(&:location_id)).includes(:location_spaces).order(:created_at).to_a
+              registered = @course_offering.course_registrations.confirmed.count
+              open_session = (params[:session].presence || params[:instructors]).to_i
+              open_part = params[:instructors].present? ? "instructors" : params[:part]
+            %>
             <div class="space-y-2">
-              <% @sessions.each do |show| %>
+              <% @sessions.each_with_index do |show, session_index| %>
                 <div class="flex items-center gap-3 py-2 px-3 border border-gray-100 rounded-lg hover:bg-gray-50">
                   <div class="flex-shrink-0 w-10 h-10 bg-pink-50 border border-pink-100 rounded-md flex flex-col items-center justify-center">
                     <span class="text-[10px] font-medium text-pink-600 uppercase leading-none"><%= show.date_and_time.strftime("%b") %></span>
@@ -607,7 +626,8 @@
                   </div>
                   <div class="flex-1 min-w-0">
                     <p class="text-sm font-medium text-gray-900">
-                      <%= show.date_and_time.strftime("%A, %B %-d, %Y") %>
+                      <span class="<%= 'line-through text-gray-500' if show.canceled? %>"><%= show.date_and_time.strftime("%A, %B %-d, %Y") %></span>
+                      <% if show.canceled? %><span class="ml-1 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700" data-session-canceled-badge>Canceled</span><% end %>
                     </p>
                     <p class="text-xs text-gray-500">
                       <%= show.date_and_time.strftime("%-I:%M %p") %>
@@ -622,21 +642,18 @@
                   <% if show.name_subtitle.present? %>
                     <span class="text-xs text-gray-400"><%= show.name_subtitle %></span>
                   <% end %>
-                  <%# Who teaches this date: this run's instructors, or its own,
-                      managed in a modal (session_instructors/_modal). %>
+                  <%# Who teaches this session: this run's instructors, or its own. %>
                   <span class="text-xs text-gray-600 text-right" id="date-instructors-summary-<%= show.id %>" data-date-instructors="<%= show.id %>">
                     <%= render "manage/session_instructors/summary", show: show, run_rows: run_instructor_rows %>
                   </span>
-                  <%# A session's time and place are changed on the date's own
-                      page (the only way there from Courses), unless a contract sets them. %>
-                  <% if dates.own? && current_user_can_manage? %>
-                    <%= render "shared/button", text: "Time and place", variant: "secondary", size: "small", path: manage_edit_show_path(@production, show),
-                          data: { session_edit: show.id } %>
-                  <% end %>
-                  <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", type: :button,
-                        data: { controller: "modal", action: "click->modal#open", modal_id: "date-instructors-#{show.id}" } %>
-                  <% content_for :date_instructor_modals do %>
-                    <%= render "manage/session_instructors/modal", show: show, run: @course_offering, production: @production, open: params[:instructors].to_i == show.id %>
+                  <%# The session's own settings, the level under the run's: a
+                      modal with its details and its instructors (course_sessions/_modal). %>
+                  <%= render "shared/button", text: "Manage session", variant: "secondary", size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "session-settings-#{show.id}" } %>
+                  <% content_for :session_settings_modals do %>
+                    <%= render "manage/course_sessions/modal", show: show, run: @course_offering, production: @production, dates: dates,
+                          number: session_index + 1, total: @sessions.size, locations: session_locations, registered: registered,
+                          open: open_session == show.id, part: (open_part if open_session == show.id) %>
                   <% end %>
                 </div>
               <% end %>
@@ -1042,5 +1059,5 @@
   </div>
   </div>
   <%# Each date's instructors modal (session_instructors/_modal), outside the panels. %>
-  <%= yield :date_instructor_modals %>
+  <%= yield :session_settings_modals %>
 </div>

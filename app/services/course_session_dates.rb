@@ -29,4 +29,11 @@ class CourseSessionDates
     Manager.new(kind: :followed, name: followed.followed_organization&.name.presence || "the organization they are booked with",
                 contract: followed.linked_show&.space_rental&.contract)
   end
+
+  # Whether one session's day, time, and place are a contract's to set: the
+  # run is under a contract, the session is one of a contract's booked
+  # dates, or it follows another organization's date.
+  def self.locked?(offering, show, dates = manager(offering))
+    dates.contract? || show.space_rental_id.present? || (show.follows_contract? && !show.released_from_contract?)
+  end
 end

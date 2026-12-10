@@ -1,0 +1,13 @@
+<%# The foot's left end in a session's settings: canceling the session, or
+    bringing a canceled one back, through "Cancel or move this date" and its
+    email to students. Not offered when a contract sets the session; the
+    contract is where that is done. Locals: show, run, production, dates. %>
+<% if current_user_can_manage? && !CourseSessionDates.locked?(run, show, dates) %>
+  <% if show.canceled? %>
+    <%= render "shared/button", text: "Bring this session back", variant: "secondary", size: "medium", path: manage_new_date_restore_path(production, show),
+          data: { session_restore: show.id } %>
+  <% else %>
+    <%= render "shared/button", text: "Cancel this session", variant: "secondary", size: "medium", path: manage_new_date_change_path(production, show),
+          data: { session_cancel: show.id } %>
+  <% end %>
+<% end %>

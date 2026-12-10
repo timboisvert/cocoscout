@@ -2710,6 +2710,7 @@ Rails.application.routes.draw do
     post   "courses/course/:production_id/instructors",            to: "course_instructors#create",  as: "course_instructors"
     patch  "courses/course/:production_id/instructors/:person_id", to: "course_instructors#update",  as: "course_instructor"
     delete "courses/course/:production_id/instructors/:person_id", to: "course_instructors#destroy"
+    patch  "courses/dates/:show_id",                        to: "course_sessions#update",      as: "course_session"
     get    "courses/dates/:show_id/instructors",            to: "session_instructors#show",    as: "session_instructors"
     post   "courses/dates/:show_id/instructors",            to: "session_instructors#create"
     patch  "courses/dates/:show_id/instructors/:person_id", to: "session_instructors#update",  as: "session_instructor"

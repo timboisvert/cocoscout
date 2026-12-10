@@ -1,5 +1,5 @@
-<%# What the date's instructors modal holds: which level this date is on,
-    its own instructors, and adding one. Locals: show, run; notice and
+<%# The Instructors tab of a session's settings (course_sessions/_modal):
+    which level this session is on, its own instructors, and adding one. Locals: show, run; notice and
     alert (optional) say what the last change did. %>
 <%
   editable = current_user_can_manage?
@@ -10,32 +10,39 @@
   field = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
   kinds = ShowInstructor::KINDS.map { |value, words| [ words, value ] }
 %>
-<div class="px-6 py-5 space-y-5" data-date-instructors-body="<%= show.id %>">
+<div class="px-6 py-5 space-y-5" data-date-instructors-body="<%= show.id %>" data-controller="toggle-section">
   <% if local_assigns[:alert].present? %>
     <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800" role="alert"><%= local_assigns[:alert] %></p>
   <% elsif local_assigns[:notice].present? %>
     <p class="rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800" role="status" data-date-instructors-notice><%= local_assigns[:notice] %></p>
   <% end %>
 
-  <%# Which level this date is on: the run's instructors, or its own. %>
-  <div class="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 <%= own ? 'border-pink-200 bg-pink-50' : 'border-gray-200 bg-gray-50' %>" data-date-level="<%= own ? 'own' : 'run' %>">
-    <p class="text-sm <%= own ? 'text-pink-900' : 'text-gray-700' %> min-w-0 flex-1">
-      <% if own %>
-        <strong class="font-semibold">This date has its own instructors.</strong>
-        Only the people listed here teach it<%= run_names.any? ? ", in place of this run's (#{run_names.to_sentence})" : "" %>.
-      <% elsif run_names.any? %>
-        <strong class="font-semibold text-gray-900">This date uses this run's instructors:</strong> <%= run_names.to_sentence %>.
-        Add someone below to override them for this date only.
-      <% else %>
-        <strong class="font-semibold text-gray-900">This run has no instructors yet.</strong>
-        Add someone below to teach this date only.
+  <%# Which level this session is on, as a switch: off, it is taught by the
+      run's instructors; on, by the people listed here only. Turning it on
+      shows where to add someone (the session has its own once someone is
+      added); turning it off sends it back to the run's. %>
+  <div class="rounded-xl border border-gray-200 px-4 py-3 flex items-center gap-3" data-date-level="<%= own ? 'own' : 'run' %>">
+    <% if !editable %>
+    <% elsif own %>
+      <%= form_with url: manage_session_instructors_path(show), method: :delete, data: { controller: "auto-submit" } do %>
+        <%= render "shared/toggle_switch", checked: true, aria_label: "Override the run's instructors for this session", data: { action: "change->auto-submit#submit" } %>
       <% end %>
-    </p>
-    <% if own && editable %>
-      <%= form_with url: manage_session_instructors_path(show), method: :delete do %>
-        <%= render "shared/button", text: "Use this run's instructors", variant: "secondary", size: "small", type: :submit %>
-      <% end %>
+    <% else %>
+      <%= render "shared/toggle_switch", checked: false, aria_label: "Override the run's instructors for this session",
+            data: { toggle_section_target: "toggle", action: "change->toggle-section#toggle" } %>
     <% end %>
+    <div class="min-w-0 flex-1">
+      <p class="text-sm font-semibold text-gray-900">Override the run's instructors for this session</p>
+      <p class="text-xs text-gray-600 mt-0.5">
+        <% if own %>
+          On: only the people listed here teach this session<%= run_names.any? ? ", in place of the run's (#{run_names.to_sentence})" : "" %>. Turn it off to use the run's instructors again.
+        <% elsif run_names.any? %>
+          Off: this session is taught by the run's instructors, <%= run_names.to_sentence %>.
+        <% else %>
+          Off: this session uses the run's instructors, and this run has none yet.
+        <% end %>
+      </p>
+    </div>
   </div>
 
   <% if own %>
@@ -52,7 +59,7 @@
             <% end %>
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium text-gray-900 truncate"><%= person.name %></p>
-              <p class="text-xs text-gray-500"><%= row.kind_words %><%= row.pay_cents.to_i.positive? ? ", paid #{number_to_currency(row.pay_cents / 100.0)} for this date" : ", no pay entered for this date" %></p>
+              <p class="text-xs text-gray-500"><%= row.kind_words %><%= row.pay_cents.to_i.positive? ? ", paid #{number_to_currency(row.pay_cents / 100.0)} for this session" : ", no pay entered for this session" %></p>
             </div>
             <% if editable %>
               <%= form_with url: manage_session_instructor_path(show, person_id: person.id), method: :delete do %>
@@ -67,7 +74,7 @@
                 <%= select_tag :kind, options_for_select(kinds, row.kind), id: nil, class: "w-full #{field}" %>
               </label>
               <label class="block">
-                <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this date</span>
+                <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this session</span>
                 <span class="flex items-center gap-1.5"><span class="text-gray-500 text-sm">$</span>
                   <%= number_field_tag :pay_dollars, (row.pay_cents ? format("%.2f", row.pay_cents / 100.0) : nil), id: nil, min: 0, step: 0.01, placeholder: "0.00", class: "w-28 #{field}" %></span>
               </label>
@@ -80,10 +87,10 @@
   <% end %>
 
   <% if editable %>
-    <div class="rounded-xl border border-gray-200 overflow-hidden" data-date-instructor-add>
+    <div class="rounded-xl border border-gray-200 overflow-hidden <%= 'hidden' unless own %>" data-date-instructor-add data-toggle-section-target="content">
       <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
-        <p class="text-sm font-semibold text-gray-900"><%= own ? "Add another person for this date" : "Add someone for this date" %></p>
-        <p class="text-xs text-gray-600 mt-0.5">What you enter as pay is added to this run's payout for that person, for this date.</p>
+        <p class="text-sm font-semibold text-gray-900"><%= own ? "Add another person for this session" : "Who teaches this session" %></p>
+        <p class="text-xs text-gray-600 mt-0.5">What you enter as pay is added to this run's payout for that person, for this session.</p>
       </div>
       <%= form_with url: manage_session_instructors_path(show), method: :post, class: "px-4 py-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 sm:items-end",
             data: { controller: "person-field", person_field_picker_id_value: picker_id,
@@ -100,7 +107,7 @@
           <%= select_tag :kind, options_for_select(kinds, "guest"), id: nil, class: "w-full #{field}" %>
         </label>
         <label class="block">
-          <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this date</span>
+          <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this session</span>
           <span class="flex items-center gap-1.5"><span class="text-gray-500 text-sm">$</span>
             <%= number_field_tag :pay_dollars, nil, id: nil, min: 0, step: 0.01, placeholder: "0.00", class: "w-full #{field}", data: { person_field_target: "next" } %></span>
         </label>

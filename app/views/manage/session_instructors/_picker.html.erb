@@ -2,6 +2,6 @@
 <% if current_user_can_manage? %>
   <% day = show.date_and_time.in_time_zone(CoursePrices.zone(Current.organization)) %>
   <%= render "shared/people_picker", id: "date-instructor-picker-#{show.id}", title: "Who teaches #{day.strftime('%B %-d')}", scope: "people", list: "org", outside: true,
-        exclude: show.show_instructors.map(&:person_id), exclude_label: "Already teaching this date",
+        exclude: show.show_instructors.map(&:person_id), exclude_label: "Already teaching this session",
         hint: "Someone in your organization, or anyone on CocoScout by name or exact email" %>
 <% end %>

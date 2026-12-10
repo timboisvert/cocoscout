@@ -3,16 +3,17 @@
 module Manage
   # One date's own instructors, in place of its run's (CourseInstructors):
   # the week a guest instructor covers. Each is an instructor or a guest
-  # instructor, with what that date pays them. They are managed in a modal
-  # on the run's Sessions list (session_instructors/_modal); each change
-  # answers with a stream that redraws the modal in place.
+  # instructor, with what that date pays them. They are the Instructors tab
+  # of the session's settings, a modal on the run's Sessions list
+  # (course_sessions/_modal); each change answers with a stream that redraws
+  # the tab in place.
   class SessionInstructorsController < Manage::ManageController
     before_action :ensure_user_is_manager, except: :show
     before_action :set_session
 
     # The modal lives on the run's Sessions list: a link here opens it there.
     def show
-      redirect_to manage_edit_course_offering_path(@course_offering, tab: 2, instructors: @show.id)
+      redirect_to manage_edit_course_offering_path(@course_offering, tab: 2, session: @show.id, part: "instructors")
     end
 
     def create
@@ -72,7 +73,7 @@ module Manage
           @alert = alert
           render :change
         end
-        format.html { redirect_to manage_edit_course_offering_path(@course_offering, tab: 2, instructors: @show.id), notice: notice, alert: alert }
+        format.html { redirect_to manage_edit_course_offering_path(@course_offering, tab: 2, session: @show.id, part: "instructors"), notice: notice, alert: alert }
       end
     end
   end
