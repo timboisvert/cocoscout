@@ -132,7 +132,10 @@ RSpec.describe "A course's page and its lists", type: :request do
       CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 8_000, ends_on: Date.new(2027, 2, 20))
       get course_page_path(key: course.public_key)
       panel = doc.at_css("[data-run='#{run.short_code}'] [data-run-price]")
-      expect(panel.at_css("[data-price-terms]").text.squish).to eq("incl. fees, through February 20")
+      # The price with its note beside it, the last day on a line of its own,
+      # and the price after in the same shape.
+      expect(panel.at_css("[data-price-now]").text.squish).to start_with("Early bird $83.21 incl. fees")
+      expect(panel.at_css("[data-price-terms]").text.squish).to eq("Through February 20")
       expect(panel.at_css("[data-later-price]").text.squish).to start_with("After February 20 $103.81 incl. fees")
       CoursePricePeriod.where(production: course).destroy_all
       # With a tax added on top, the words are a ticket's, and the breakdown names the tax.
