@@ -75,7 +75,16 @@ module Manage
     def update
       tab = params[:tab].to_i
 
-      if @course_offering.update(course_offering_params)
+      attrs = course_offering_params
+      saved = CourseOffering.transaction do
+        next false unless @course_offering.update(attrs)
+
+        # The course's only run that has not finished: what was saved in a
+        # box with no override line is the course's (prices_and_spots_params).
+        CourseSetup.ensure!(@production).update!(@course_changes) if @course_changes.present?
+        true
+      end
+      if saved
         redirect_to manage_edit_course_offering_path(@course_offering, tab: tab), notice: "Course offering updated."
       else
         @course_setup = CourseSetup.ensure!(@production)
@@ -118,6 +127,9 @@ module Manage
       # the switch off, the people and their pay are the course's whatever
       # the form listed; the bios and photos are still this run's.
       own_instructors = params[:own_instructors] != "0"
+      # The course's only run that has not finished shows no switch: the
+      # people chosen here are saved for the course (CourseOffering#only_run?).
+      for_course = params[:for_course] == "1" && !@course_offering.own_instructors? && @course_offering.only_run?
       person_ids = Array(params[:instructor_person_ids]).map(&:to_i).reject(&:zero?)
       person_ids = CourseInstructors.of(@course_offering.production).map(&:person_id) unless own_instructors
       instructor_on_team = params[:instructor_on_team] == "1"
@@ -137,7 +149,7 @@ module Manage
         updates[:instructor_name] = nil
       end
       updates[:instructor_on_team] = instructor_on_team
-      updates[:own_instructors] = own_instructors
+      updates[:own_instructors] = own_instructors && !for_course
       updates[:instructor_preface] = params[:instructor_preface].presence
       updates[:show_individual_photos] = params[:show_individual_photos] == "1"
       updates[:show_individual_bios] = params[:show_individual_bios] == "1"
@@ -192,13 +204,23 @@ module Manage
 
         # The course's people and pay, or this run's own; then each coming
         # date's Instructor role is held by whoever teaches it.
-        own_instructors ? CourseInstructors.changed!(@course_offering) : CourseInstructors.copy_to_run!(@course_offering)
+        if for_course
+          rows = @course_offering.course_offering_instructors.reload.sort_by { |row| [ row.position, row.id ] }
+          CourseInstructors.set!(@production, rows.map { |row| row.slice(:person_id, :payout_type, :payout_percentage, :payout_cents).symbolize_keys })
+        elsif own_instructors
+          CourseInstructors.changed!(@course_offering)
+        else
+          CourseInstructors.copy_to_run!(@course_offering)
+        end
 
         # Manage production team membership for all instructors
         manage_instructor_team_membership(@course_offering, person_ids)
 
         redirect_to manage_edit_course_offering_path(@course_offering, tab: 1),
-                    notice: own_instructors ? "Saved. This run has its own instructors." : "Saved. This run uses the course's instructors."
+                    notice: if for_course then "Saved."
+                            elsif own_instructors then "Saved. This run has its own instructors."
+                            else "Saved. This run uses the course's instructors."
+                            end
       else
         redirect_to manage_edit_course_offering_path(@course_offering, tab: 1), alert: "Failed to update instructor."
       end
@@ -708,10 +730,33 @@ module Manage
     # The Prices and seats tab: this run's own price, seats, and fees, or
     # its course's (CourseSetup). A switch that is off sends none of its
     # fields, and the run takes the course's value.
+    #
+    # The course's only run that has not finished has no switch on a
+    # setting it has nothing of its own for (CourseOffering#only_run?): the
+    # box sends course_prices, course_capacity, or course_fees, and what was
+    # entered is the course's (@course_changes, saved by update) and the
+    # run's with it.
     def prices_and_spots_params
       raw = params[:course_offering]
       setup = CourseSetup.ensure!(@production)
       attrs = {}
+      @course_changes = {}
+      only_run = @course_offering.only_run?
+      if only_run && raw[:course_prices] == "1" && !@course_offering.own_prices?
+        dollars = raw[:price_dollars].to_s.strip
+        if dollars.present? && !dollars.to_f.negative?
+          attrs[:price_cents] = (dollars.to_f * 100).round
+          @course_changes[:price_cents] = attrs[:price_cents]
+        end
+      end
+      if only_run && raw[:course_capacity] == "1" && !@course_offering.own_capacity?
+        attrs[:capacity] = raw[:limit_spots] == "1" && raw[:capacity].to_i.positive? ? raw[:capacity].to_i : nil
+        @course_changes[:capacity] = attrs[:capacity]
+      end
+      if only_run && raw[:course_fees] == "1" && @course_offering.fee_mode.blank? && CoursePricing::FEE_MODES.include?(raw[:fee_mode])
+        # The same as Courses settings is no setting of the course's own.
+        @course_changes[:fee_mode] = raw[:fee_mode] == Current.organization.course_fee_mode ? nil : raw[:fee_mode]
+      end
       if raw.key?(:own_prices)
         own = raw[:own_prices] == "1"
         attrs[:own_prices] = own

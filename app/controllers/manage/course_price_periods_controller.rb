@@ -80,7 +80,12 @@ module Manage
       nil
     end
 
+    # from_run: the course's periods were changed on the settings of its
+    # only run, which shows them as its own (CourseOffering#only_run?).
     def back_path(**extra)
+      from_run = @owner.is_a?(Production) && params[:from_run].present? && @owner.course_offerings.find_by(id: params[:from_run])
+      return manage_edit_course_offering_path(from_run, tab: 3, **extra) if from_run
+
       if @owner.is_a?(CourseOffering)
         manage_edit_course_offering_path(@owner, tab: 3, **extra)
       else

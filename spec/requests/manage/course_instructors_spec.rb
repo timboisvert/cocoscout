@@ -75,6 +75,8 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
   end
 
   it "gives one date its own guest instructor, who alone teaches it and is paid for it on the run's payout" do
+    # A second run that has not finished, so this one has a course above it to differ from.
+    create(:course_offering, production: course, title: "Burlesque Workshop", price_cents: 20_000, capacity: 20)
     CourseInstructors.add!(course, harlem)
     create(:course_registration, course_offering: run, status: "confirmed", amount_cents: 20_000, cocoscout_fee_cents: 0)
     CoursePayoutCalculator.new(run).calculate!
@@ -216,6 +218,49 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     CourseInstructors.adopt_run!(different)
     expect(different.reload).to be_own_instructors
     expect(different.instructor_people).to eq([ dee ])
+  end
+
+  # Tim, 2026-12-10: no override lines where there is one run, or one date.
+  it "saves the only run's instructors for the course, with no switch" do
+    CourseInstructors.add!(course, harlem)
+    get manage_edit_course_offering_path(run, tab: 1)
+    expect(doc.at_css("[data-run-card='instructors']")).to be_nil
+    expect(doc.at_css("#run_own_instructors")).to be_nil
+    expect(doc.at_css("input[name='for_course'][form='instructor-form']")["value"]).to eq("1")
+    expect(response.body).not_to include("Override the course's instructors")
+
+    post manage_course_offering_update_instructor_path(run), params: { for_course: "1", instructor_person_ids: [ harlem.id, dee.id ] }
+    expect(flash[:notice]).to eq("Saved.")
+    expect(run.reload.own_instructors?).to be(false)
+    expect(CourseInstructors.of(course).map { |row| row.person.name }).to eq([ "Harlem Knight", "Dee Lovely" ])
+    expect(run.course_offering_instructors.order(:position).map { |row| row.person.name }).to eq([ "Harlem Knight", "Dee Lovely" ])
+    expect(teaching(week_one)).to eq([ "Dee Lovely", "Harlem Knight" ])
+
+    # A run with its own instructors keeps its switch, and a second run brings it back.
+    create(:course_offering, production: course, title: "Burlesque Workshop", price_cents: 20_000, capacity: 20)
+    get manage_edit_course_offering_path(run, tab: 1)
+    expect(doc.at_css("[data-run-card='instructors']").text.squish).to include("Override the course's instructors for this run")
+    post manage_course_offering_update_instructor_path(run), params: { for_course: "1", instructor_person_ids: [ dee.id ] }
+    expect(CourseInstructors.of(course).map { |row| row.person.name }).to eq([ "Harlem Knight", "Dee Lovely" ])
+    expect(run.reload.own_instructors?).to be(true)
+  end
+
+  it "shows a run's only date its run's instructors, with no switch" do
+    CourseInstructors.add!(course, harlem)
+    week_three.update!(canceled: true)
+    get manage_edit_course_offering_path(run, tab: 2, session: week_one.id, part: "instructors")
+    body = doc.at_css("[data-date-instructors-body='#{week_one.id}']")
+    expect(body.at_css("[data-date-level]")["data-date-level"]).to eq("only")
+    expect(body.text.squish).to include("Who teaches this session", "Harlem Knight.", "Change instructors")
+    expect(body.text).not_to include("Override the run's instructors")
+    expect(doc.at_css("#session-settings-#{week_one.id} [data-session-level]")).to be_nil
+    expect(doc.at_css("[data-date-instructors='#{week_one.id}']").text.squish).to eq("Harlem Knight")
+
+    # A second date brings the switch back.
+    week_three.update!(canceled: false)
+    get manage_edit_course_offering_path(run, tab: 2, session: week_one.id, part: "instructors")
+    expect(doc.at_css("[data-date-instructors-body='#{week_one.id}']").text.squish).to include("Override the run's instructors for this session")
+    expect(doc.at_css("[data-date-instructors='#{week_one.id}']").text.squish).to eq("This run's instructors")
   end
 
   it "refuses a date of another organization's course" do

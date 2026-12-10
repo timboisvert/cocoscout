@@ -21,7 +21,12 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
 
   def doc = Nokogiri::HTML(response.body)
 
+  # A second run that has not finished: with it, each run has a course above
+  # it to differ from, and the pages say which level they are.
+  def another_run = create(:course_offering, production: course, title: "Improv 101", price_cents: 29_900, capacity: 12)
+
   it "shows the course's regular price, its periods with what the student pays, its seats, its fees, and its runs" do
+    another_run
     CourseSetup.ensure!(course)
     CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
     # Each of the course's settings is its own page, listed down the left,
@@ -36,7 +41,7 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     expect(doc.css("a[href='#{manage_course_offerings_path(anchor: "course-#{course.id}")}']").map { |a| a.text.squish }).to include("Improv 101")
     get manage_course_setup_path(course)
     expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Regular price", "Prices by period", "Seats", "Instructors", "Approval", "Fees", "Waitlist", "Next run list", "Runs" ])
-    expect(doc.at_css("[data-settings-banner]").text.squish).to include("Settings for every run of Improv 101.", "Each run uses them unless it has its own.", "that run's settings")
+    expect(doc.at_css("[data-settings-banner]").text.squish).to include("Settings for every run of Improv 101.", "Each run uses them unless it has its own.", "To change one run only, choose it under Runs.")
     expect(doc.at_css("[data-settings-card='course-price']").text.squish).to include("Regular price")
     expect(doc.at_css("[data-settings-card='course-periods']")).to be_nil
     get manage_course_setup_path(course, section: "seats")
@@ -50,6 +55,66 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
     get manage_course_setup_path(course, section: "runs")
     expect(doc.at_css("[data-settings-card='course-runs']").text.squish).to include("Run starting March 16, 2027", "The course's prices", "The course's seats", "The course's instructors", "Run settings", "$249.00", "Early bird through Mar 2")
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
+  end
+
+  # Tim, 2026-12-10: "if a course has only one run ... you don't show all
+  # the override stuff, right?"
+  it "shows the only run of a course no override lines, and saves what it enters for the course" do
+    setup = CourseSetup.ensure!(course)
+    CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
+    finished = create(:course_offering, production: course, title: "Improv 101", price_cents: 19_900, capacity: 10, status: "completed", own_prices: true)
+    expect(run.only_run?).to be(true)
+    expect(finished.only_run?).to be(false)
+
+    get manage_edit_course_offering_path(run, tab: 3)
+    expect(doc.at_css("[data-run-level]")).to be_nil
+    %w[prices spots fees].each do |card|
+      box = doc.at_css("[data-run-card='#{card}']")
+      expect(box.at_css("[data-override-line]")).to be_nil
+      expect(box.text).not_to include("Override")
+      expect(box.css("fieldset[disabled]")).to be_empty
+    end
+    periods = doc.at_css("[data-run-card='periods']").text.squish
+    expect(periods).to include("Early bird", "Through Tuesday, March 2", "Add a price for a period")
+    expect(periods).not_to include("These are Improv 101's", "Change Improv 101's prices")
+
+    patch manage_course_offering_path(run), params: { tab: "3", course_offering: { course_prices: "1", price_dollars: "275", course_capacity: "1", limit_spots: "1", capacity: "8",
+                                                                                 course_fees: "1", fee_mode: "org" } }
+    expect(response).to redirect_to(manage_edit_course_offering_path(run, tab: 3))
+    expect(run.reload.attributes.slice("own_prices", "price_cents", "own_capacity", "capacity", "fee_mode"))
+      .to eq("own_prices" => false, "price_cents" => 27_500, "own_capacity" => false, "capacity" => 8, "fee_mode" => nil)
+    expect(setup.reload.attributes.slice("price_cents", "capacity", "fee_mode")).to eq("price_cents" => 27_500, "capacity" => 8, "fee_mode" => "org")
+    expect(run.effective_fee_mode).to eq("org")
+    expect(finished.reload.price_cents).to eq(19_900)
+
+    # A price for a period added there is the course's, and the page comes back to the run.
+    post manage_course_price_periods_path(production_id: course.id, from_run: run.id), params: { period: { name: "Last week", price_dollars: "310", ends: "days", ends_days_before: "0", starts_on: "2027-03-09" } }
+    expect(response).to redirect_to(manage_edit_course_offering_path(run, tab: 3))
+    expect(CoursePricePeriod.of_course(course.id).pluck(:name)).to contain_exactly("Early bird", "Last week")
+    expect(run.price_periods).to be_empty
+
+    # The course's own pages say nothing about levels either.
+    get manage_course_setup_path(course)
+    expect(doc.at_css("[data-settings-banner]")).to be_nil
+    get manage_course_setup_path(course, section: "runs")
+    expect(doc.at_css("[data-settings-card='course-runs']").text).not_to include("The course's prices")
+
+    # A second run brings the levels back, on the run and on the course.
+    another_run
+    get manage_edit_course_offering_path(run, tab: 3)
+    expect(doc.at_css("[data-run-level]").text.squish).to include("Settings for the run starting March 16, 2027 only.")
+    expect(doc.at_css("[data-run-card='prices']").text.squish).to include("Override the course's prices for this run")
+    patch manage_course_offering_path(run), params: { tab: "3", course_offering: { course_prices: "1", price_dollars: "1" } }
+    expect(setup.reload.price_cents).to eq(27_500)
+  end
+
+  it "keeps the switch on a setting the only run has its own value for" do
+    CourseSetup.ensure!(course)
+    run.update!(own_prices: true, price_cents: 25_000)
+    get manage_edit_course_offering_path(run, tab: 3)
+    expect(doc.at_css("[data-run-level]")).to be_present
+    expect(doc.at_css("[data-run-card='prices']").text.squish).to include("Override the course's prices for this run")
+    expect(doc.at_css("[data-run-card='spots']").text).not_to include("Override")
   end
 
   it "opens the course's page and a run's prices tab for an organization that taxes its courses" do
@@ -119,6 +184,7 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
   end
 
   it "shows a run the course's prices until it has its own, then lets it set them" do
+    another_run
     CourseSetup.ensure!(course)
     CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
     get manage_edit_course_offering_path(run, tab: 3)

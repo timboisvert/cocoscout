@@ -6,12 +6,16 @@
       regular_cents the regular price
       first_session the day of the first session, when there is one to count from
       editable      whether to offer Add, Change, and Remove
+      back_run      (optional) the run whose settings show a course's periods
+                    as its own (its only run): a change returns there
       fee_mode      who pays the fees, for the "student pays" figures %>
 <%
   run = owner.is_a?(CourseOffering)
   organization = run ? owner.production.organization : owner.organization
   prefix = run ? "run-#{owner.id}" : "course-#{owner.id}"
   owner_params = run ? { run_id: owner.id } : { production_id: owner.id }
+  back = local_assigns[:back_run] ? { from_run: back_run.id } : {}
+  owner_params = owner_params.merge(back)
   money = ->(cents) { number_to_currency(cents / 100.0) }
   student = ->(cents) { CoursePricing.preview(organization, cents, fee_mode: fee_mode).total_cents }
   rows = periods.sort_by { |p| [ p.last_day(first_session) || Date.new(9999), p.id ] }
@@ -80,16 +84,16 @@
 <% if editable %>
   <% content_for :course_period_windows do %>
     <%= render "manage/ticket_seasons/window", id: "#{prefix}-period-new", title: "Add a price for a period" do %>
-      <%= render "manage/course_setups/period_form", owner: owner, period: nil, prefix: "#{prefix}-new" %>
+      <%= render "manage/course_setups/period_form", owner: owner, period: nil, prefix: "#{prefix}-new", back: back %>
     <% end %>
     <% rows.each do |period| %>
       <%= render "manage/ticket_seasons/window", id: "#{prefix}-period-#{period.id}", title: "Change #{period.label}" do %>
-        <%= render "manage/course_setups/period_form", owner: owner, period: period, prefix: "#{prefix}-#{period.id}" %>
+        <%= render "manage/course_setups/period_form", owner: owner, period: period, prefix: "#{prefix}-#{period.id}", back: back %>
       <% end %>
       <%= render "shared/confirm_modal", id: "#{prefix}-remove-#{period.id}",
             title: "Remove #{period.label}?",
             message: "Registrations from now on cost the regular price on these days. Registrations already made keep the price they were made at.",
-            confirm_text: "Remove", url: manage_course_price_period_path(period), method: :delete %>
+            confirm_text: "Remove", url: manage_course_price_period_path(period, **back), method: :delete %>
     <% end %>
   <% end %>
 <% end %>

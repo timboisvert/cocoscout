@@ -117,7 +117,10 @@
         <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
             <h2 class="text-lg font-semibold text-gray-900 truncate"><%= course.name %></h2>
-            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>. The course's settings (prices, seats, instructors) apply to every run, unless a run has its own.</p>
+            <%# One run that has not finished: nothing to say about which run
+                uses what (CourseOffering#only_run?). %>
+            <% several_live = runs.count { |r| CourseSetup::LIVE_STATUSES.include?(r.status.to_s) } > 1 %>
+            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>.<%= " The course's settings (prices, seats, instructors) apply to every run, unless a run has its own." if several_live %></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <% if current_user_can_manage?(course) %>
@@ -161,7 +164,7 @@
 
                 <%# Panel 2: Price %>
                 <div class="w-full lg:w-1/5 px-5 lg:px-4 py-3 border-t lg:border-t-0 lg:border-l border-gray-100 flex flex-col justify-center">
-                  <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5"><%= offering.own_prices? ? "This run's own price" : "Price" %></div>
+                  <div class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5"><%= offering.own_prices? && (several_live || CourseSetup::LIVE_STATUSES.include?(offering.status.to_s)) ? "This run's own price" : "Price" %></div>
                   <div class="text-sm font-medium text-gray-900"><%= offering.formatted_price %></div>
                   <% current_price = offering.current_price %>
                   <% if current_price.period? %>

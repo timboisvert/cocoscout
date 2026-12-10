@@ -17,7 +17,12 @@
     [ "org", "You absorb the fees", "A $200 course costs the student $200, and you keep #{number_to_currency(absorbed.org_net_cents / 100.0)}." ]
   ]
   run_name = ->(run) { (first = CoursePrices.first_session(run)) ? "the run starting #{first.strftime('%B %-d, %Y')}" : run.title }
-  banner = safe_join([
+  # One run that has not finished, with nothing of its own: there is no
+  # other run to differ from, so nothing here talks about levels
+  # (CourseOffering#only_run?).
+  lone = @runs.first if @runs.size == 1
+  one_and_the_same = lone && !lone.own_prices? && !lone.own_capacity? && !lone.own_instructors? && lone.fee_mode.blank?
+  banner = one_and_the_same ? nil : safe_join([
     tag.strong("Settings for every run of #{course.name}."), " ",
     "Each run uses them unless it has its own. ",
     if @runs.size == 1
@@ -29,7 +34,7 @@
     end
   ].compact)
   shared = { setup: setup, course: course, fee_mode: fee_mode, input_class: input_class, using_prices: using_prices,
-             first_session: first_session, fee_choices: fee_choices }
+             first_session: first_session, fee_choices: fee_choices, one_and_the_same: one_and_the_same }
 %>
 <% content_for :title, "#{course.name} · Course settings" %>
 

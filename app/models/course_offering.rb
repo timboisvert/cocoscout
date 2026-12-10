@@ -86,6 +86,30 @@ class CourseOffering < ApplicationRecord
   # seats unless it has its own.
   def course_setup = production&.course_setup
 
+  # The course's only run that has not finished. There is no other run for
+  # it to differ from, so its pages name no override: a setting it has
+  # nothing of its own for is shown plainly, and saving it saves the
+  # course's (Tim, 2026-12-10: "if a course has only one run ... you don't
+  # show all the override stuff, right?"). A setting the run does have its
+  # own value for still shows its switch, so it can be turned off.
+  def only_run?
+    CourseSetup::LIVE_STATUSES.include?(status.to_s) &&
+      !CourseOffering.where(production_id: production_id, status: CourseSetup::LIVE_STATUSES).where.not(id: id).exists?
+  end
+
+  # A run with one date: that date has no instructors apart from the run's
+  # to choose between (the same rule, one level down).
+  def only_session?(show)
+    show.show_instructors.empty? && lone_session?(show)
+  end
+
+  # No other date of this run is being held.
+  def lone_session?(show)
+    # Read once for a page that draws every session of the run.
+    @held_session_ids ||= sessions.where(canceled: false).pluck(:id)
+    (@held_session_ids - [ show.id ]).empty?
+  end
+
   # Takes the course's regular price and seats wherever this run has none
   # of its own.
   def take_from_course

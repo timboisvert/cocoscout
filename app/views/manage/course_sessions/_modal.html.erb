@@ -38,10 +38,13 @@
     <div class="flex-1 overflow-y-auto" data-controller="tabs" data-tabs-plain-value="true" data-tabs-url-value="false"
          data-tabs-initial-tab-value="<%= on_instructors ? 1 : 0 %>">
       <div class="px-6 pt-4 space-y-3">
-        <%# The level, as the course's settings and the run's say theirs. %>
-        <p class="rounded-lg border border-pink-200 bg-pink-50 px-4 py-2.5 text-sm text-pink-900" data-session-level>
-          <strong class="font-semibold">Settings for this session only.</strong> Everything else comes from this run's settings.
-        </p>
+        <%# The level, as the course's settings and the run's say theirs. A
+            run's only session has no other to tell it from, so nothing is said. %>
+        <% unless run.lone_session?(show) %>
+          <p class="rounded-lg border border-pink-200 bg-pink-50 px-4 py-2.5 text-sm text-pink-900" data-session-level>
+            <strong class="font-semibold">Settings for this session only.</strong> Everything else comes from this run's settings.
+          </p>
+        <% end %>
         <nav class="flex gap-4 border-b border-gray-200" aria-label="Tabs">
           <%= tag.button("Details", type: "button", class: "#{tab_class} #{on_instructors ? 'border-transparent text-gray-500' : 'border-pink-500 text-pink-600'}", data: { tabs_target: "tab", index: 0, action: "tabs#select" }) %>
           <%= tag.button("Instructors", type: "button", class: "#{tab_class} #{on_instructors ? 'border-pink-500 text-pink-600' : 'border-transparent text-gray-500'}", data: { tabs_target: "tab", index: 1, action: "tabs#select" }) %>

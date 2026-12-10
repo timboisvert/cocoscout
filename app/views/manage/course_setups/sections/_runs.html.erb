@@ -6,18 +6,22 @@
 <% end %>
 <% if @runs.any? %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-runs">
-    <%= render "shared/section_heading", title: "Runs", intro: "Each run of #{course.name}: what it takes from the course, what it has of its own, and what a registration costs today. Open a run's settings to change that run only." %>
+    <%= render "shared/section_heading", title: "Runs",
+          intro: local_assigns[:one_and_the_same] ? "The run of #{course.name} that has not finished, and what a registration costs today." :
+                 "Each run of #{course.name}: what it takes from the course, what it has of its own, and what a registration costs today. Open a run's settings to change that run only." %>
     <ul class="divide-y divide-gray-200">
       <% @runs.each do |run| %>
         <% price = run.current_price %>
         <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           <div class="min-w-0 flex-1">
             <%= link_to course_run_words(run), manage_course_offering_path(run), class: "text-sm font-medium text-gray-900 hover:underline" %>
-            <div class="text-xs text-gray-600 mt-0.5">
-              <%= run.own_prices? ? "Its own prices" : "The course's prices" %>
-              · <%= run.own_capacity? ? "Its own seats" : "The course's seats" %>
-              · <%= run.own_instructors? ? "Its own instructors" : "The course's instructors" %>
-            </div>
+            <% unless local_assigns[:one_and_the_same] %>
+              <div class="text-xs text-gray-600 mt-0.5">
+                <%= run.own_prices? ? "Its own prices" : "The course's prices" %>
+                · <%= run.own_capacity? ? "Its own seats" : "The course's seats" %>
+                · <%= run.own_instructors? ? "Its own instructors" : "The course's instructors" %>
+              </div>
+            <% end %>
           </div>
           <div class="text-right text-sm text-gray-900 tabular-nums">
             <%= number_to_currency(price.price_cents / 100.0) %>

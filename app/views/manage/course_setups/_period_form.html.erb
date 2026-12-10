@@ -1,12 +1,14 @@
 <%# The fields of one price period, inside its window: an optional name, the
     price, an optional first day, and the last day as a date or as days
     before the first session. Locals: period (or nil for a new one), owner
-    (a course's Production or one run), prefix (a DOM id prefix). %>
+    (a course's Production or one run), prefix (a DOM id prefix), back
+    (optional: from_run, the run's settings to return to). %>
 <%
   period = local_assigns[:period]
   run = owner.is_a?(CourseOffering)
   owner_params = run ? { run_id: owner.id } : { production_id: owner.id }
-  url = period ? manage_course_price_period_path(period) : manage_course_price_periods_path(**owner_params)
+  back = local_assigns[:back] || {}
+  url = period ? manage_course_price_period_path(period, **back) : manage_course_price_periods_path(**owner_params, **back)
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   by_days = period&.ends_days_before.present?
 %>
