@@ -40,15 +40,15 @@ RSpec.describe "A course's page and its lists", type: :request do
       schedule = doc.at_css("[data-run='#{run.short_code}'] [data-run-schedule]")
       expect(schedule.at_css("h2").text.squish).to eq("Tuesdays at 7:00 PM, starting March 16, 2027")
       expect(schedule.css("[data-session-row]").map { |row| row.text.squish }).to eq(
-        [ "Tuesday, March 16 7:00 PM", "Tuesday, March 23 7:00 PM With Dan Feltey and guest instructor Maya Ortiz", "Tuesday, March 30 7:00 PM" ]
+        [ "1 Tuesday, March 16 7:00 PM", "2 Tuesday, March 23 7:00 PM With Dan Feltey and guest instructor Maya Ortiz", "3 Tuesday, March 30 7:00 PM" ]
       )
-      # The place and the run's instructors are said once, under the list.
-      expect(schedule.text.squish).to end_with("#{place.name} · With Dan Feltey")
+      # The place and the run's instructors are said once, under the heading.
+      expect(schedule.css("[data-run-facts] li").map { |li| li.text.squish }).to eq([ place.name, "With Dan Feltey" ])
 
       week_three.update!(date_and_time: Time.zone.local(2027, 3, 30, 20, 30))
       get course_page_path(key: course.public_key)
       expect(doc.at_css("[data-run-schedule] h2").text.squish).to eq("Tuesdays, starting March 16, 2027")
-      expect(doc.css("[data-session-row]").last.text.squish).to eq("Tuesday, March 30 8:30 PM")
+      expect(doc.css("[data-session-row]").last.text.squish).to eq("3 Tuesday, March 30 8:30 PM")
 
       week_three.update!(date_and_time: Time.zone.local(2027, 4, 1, 19, 0))
       get course_page_path(key: course.public_key)
@@ -58,8 +58,9 @@ RSpec.describe "A course's page and its lists", type: :request do
       elsewhere = create(:location, organization: org, name: "The Annex")
       week_two.update!(location: elsewhere)
       get course_page_path(key: course.public_key)
-      expect(doc.css("[data-session-row]")[1].text.squish).to eq("Tuesday, March 23 7:00 PM The Annex · With Dan Feltey and guest instructor Maya Ortiz")
-      expect(doc.css("[data-session-row]").first.text.squish).to eq("Tuesday, March 16 7:00 PM #{place.name}")
+      expect(doc.css("[data-session-row]")[1].text.squish).to eq("2 Tuesday, March 23 7:00 PM The Annex · With Dan Feltey and guest instructor Maya Ortiz")
+      expect(doc.css("[data-session-row]").first.text.squish).to eq("1 Tuesday, March 16 7:00 PM #{place.name}")
+      expect(doc.css("[data-run-facts] li").map { |li| li.text.squish }).to eq([ "With Dan Feltey" ])
     end
 
     it "puts the subtitle with the course's name, and leaves out the seats left when the course switches that off" do
@@ -86,7 +87,8 @@ RSpec.describe "A course's page and its lists", type: :request do
       get course_page_path(key: course.public_key)
       expect(response).to have_http_status(:ok)
       card = doc.at_css("[data-run='#{run.short_code}']")
-      expect(card.at_css("[data-run-schedule]").text.squish).to eq("Schedule Tuesday, March 16, 2027 7:00 PM · #{first_class.location.name}")
+      expect(card.at_css("[data-run-schedule] h2").text.squish).to eq("Tuesday, March 16, 2027")
+      expect(card.css("[data-run-facts] li").map { |li| li.text.squish }).to eq([ "7:00 PM", first_class.location.name ])
       expect(card.at_css("[data-run-price]").text.squish).to eq("$103.81 1 seat left Register")
       expect(card.at_css("a")["href"]).to eq(my_course_entry_path(code: run.short_code))
       expect(doc.at_css("[data-next-run-list]").text.squish).to include("Can't make this run?", "Email me about the next run")
