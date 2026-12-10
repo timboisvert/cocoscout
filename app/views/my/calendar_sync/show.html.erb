@@ -87,12 +87,19 @@
           </div>
         </div>
       </div>
-      <p class="text-sm text-gray-700">Your calendar subscribes to the link and comes back to it for changes by itself, usually every few hours. On an iPhone or a Mac, "Add to my calendar" opens Calendar. In Outlook or another calendar, copy the link and add it as a calendar from the web.</p>
+      <p class="text-sm text-gray-700">Your calendar subscribes to the link and comes back to it for changes by itself, usually every few hours. "Add to my calendar" opens the calendar app this device uses for calendar links, such as Calendar on an iPhone or a Mac. In Google Calendar, Outlook, or another calendar, copy the link and add it as a calendar from a URL.</p>
+      <%# A device with no calendar app set to open calendar links does nothing
+          with "Add to my calendar"; the note under the buttons then appears
+          (calendar_subscribe_controller). %>
+      <div data-controller="calendar-subscribe">
       <div class="flex flex-wrap gap-2" data-controller="copy-text" data-copy-text-text-value="<%= @feed_url %>">
-        <%= render "shared/button", text: "Add to my calendar", variant: "primary", size: "small", type: :link, path: @subscribe_url, data: { turbo: false } %>
+        <%= render "shared/button", text: "Add to my calendar", variant: "primary", size: "small", type: :link, path: @subscribe_url,
+              data: { turbo: false, action: "click->calendar-subscribe#opened" } %>
         <%= render "shared/button", text: "Copy link", variant: "secondary", size: "small", type: :button, data: { action: "click->copy-text#copy" } %>
         <%= render "shared/button", text: "Make a new link", variant: "secondary", size: "small", type: :button,
               data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-new-calendar-link" } %>
+      </div>
+      <p class="hidden mt-3 text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5" data-calendar-subscribe-target="note">If nothing opened, this device has no calendar app set to open calendar links. Copy the link and add it in your calendar as a calendar from a URL.</p>
       </div>
     </section>
   </div>
