@@ -168,6 +168,31 @@ class TicketSet < ApplicationRecord
     id && LocationSpace.find_by(id: id)
   end
 
+  # The rooms a contract's nights are in: each booking's room, and every room
+  # of the venue for a booking that takes the entire venue (a draft's
+  # bookings, else the dates it holds).
+  def self.room_ids_for_contract(contract)
+    bookings = Array(contract.draft_bookings).select { |booking| booking.respond_to?(:[]) }.map do |booking|
+      [ (booking["location_space_id"].presence || booking["space_id"].presence)&.to_i, booking["location_id"].presence&.to_i ]
+    end
+    bookings = contract.space_rentals.pluck(:location_space_id, :location_id) if bookings.empty?
+    venues = bookings.filter_map { |room, venue| venue unless room }.uniq
+    ids = bookings.filter_map(&:first)
+    ids += LocationSpace.where(location_id: venues).pluck(:id) if venues.any?
+    ids.uniq
+  end
+
+  # A contract's sets to start from: only the ones for the rooms it is
+  # scheduling, then the ones for any room, each by name (Tim, 2026-12-10).
+  # A contract with no room yet is offered every set.
+  def self.for_contract(contract)
+    sets = for_picker(contract.organization, room_for_contract(contract))
+    rooms = room_ids_for_contract(contract)
+    return sets if rooms.empty?
+
+    sets.select { |set| set.location_space_id.nil? || rooms.include?(set.location_space_id) }
+  end
+
   # An organization's sets for a picker: the room's first, then the ones for
   # any room, then other rooms', each by name.
   def self.for_picker(organization, room)

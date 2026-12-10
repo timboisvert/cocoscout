@@ -46,10 +46,11 @@
         <h3 class="text-sm font-semibold text-gray-900 mb-1">Ticket tiers</h3>
         <p class="text-xs text-gray-500 mb-3">The prices people can buy at: General, VIP, and so on. Drag a tier, or use its arrows, to change the order buyers see.</p>
         <%# Ticket sets (TicketSet; Tim, 2026-12-08): one light button per set
-            fills the tiers, the contract's room's sets first. A contract's
+            fills the tiers. Only the sets for the rooms the contract is
+            scheduling are offered, and the ones for any room. A contract's
             tier is a name, a price, and seats, so that is what a set gives
             it, and a set with a price left empty is not offered here. %>
-        <% ticket_sets = TicketSet.for_picker(contract.organization, TicketSet.room_for_contract(contract)).select { |set| set.priced? && set.plain_types.any? } %>
+        <% ticket_sets = TicketSet.for_contract(contract).select { |set| set.priced? && set.plain_types.any? } %>
         <% if ticket_sets.any? %>
           <div class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2" data-ticket-sets>
             <span class="text-sm font-medium text-gray-900">Start from a ticket set:</span>

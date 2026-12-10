@@ -267,6 +267,24 @@ RSpec.describe "Ticket sets", type: :request do
       expect(JSON.parse(buttons.first["data-tiers"])).to eq([ { "name" => "General", "price" => 25.0, "quantity" => 44 }, { "name" => "VIP Front Row", "price" => 40.0, "quantity" => 12 } ])
     end
 
+    it "leaves out the sets that are for a room the contract is not scheduling" do
+      make_set
+      other_room = location.location_spaces.create!(name: "The Cellar", capacity: 30)
+      org.ticket_sets.create!(name: "Cellar prices", location_space: other_room).types.create!(name: "General", price_cents: 1500, quantity: 30)
+      org.ticket_sets.create!(name: "Any room set").types.create!(name: "Standing", price_cents: 1000)
+      names = -> { get manage_tickets_contract_wizard_path(contract); doc.css("[data-ticket-sets] button").map { |b| b.text.squish } }
+
+      contract.update!(draft_data: contract.draft_data.merge("bookings" => [ { "location_id" => room.location_id.to_s, "space_id" => room.id.to_s } ]))
+      expect(names.call).to eq([ "A: General and VIP", "Any room set" ])
+
+      contract.update!(draft_data: contract.draft_data.merge("bookings" => [ { "location_id" => room.location_id.to_s, "space_id" => other_room.id.to_s } ]))
+      expect(names.call).to eq([ "Cellar prices", "Any room set" ])
+
+      # The entire venue takes every room in it, so each room's sets fit.
+      contract.update!(draft_data: contract.draft_data.merge("bookings" => [ { "location_id" => room.location_id.to_s, "space_id" => "" } ]))
+      expect(names.call).to contain_exactly("A: General and VIP", "Cellar prices", "Any room set")
+    end
+
     it "shows nothing about sets while there are none" do
       get manage_tickets_contract_wizard_path(contract)
       expect(doc.at_css("[data-ticket-sets]")).to be_nil
