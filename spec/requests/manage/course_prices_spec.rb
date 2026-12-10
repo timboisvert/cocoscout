@@ -24,14 +24,31 @@ RSpec.describe "Course prices and seats (manage)", type: :request do
   it "shows the course's regular price, its periods with what the student pays, its seats, its fees, and its runs" do
     CourseSetup.ensure!(course)
     CoursePricePeriod.create!(production: course, name: "Early bird", price_cents: 24_900, ends_days_before: 14)
+    # Each of the course's settings is its own page, listed down the left,
+    # under a bar that says these are the course's, not one run's.
     get manage_course_setup_path(course)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Improv 101: prices and seats", "Regular price", "Prices by period", "Limit the seats in each run")
+    # Courses / the course / Settings, as ticketing's settings pages are written.
+    expect(doc.at_css("title").text).to include("Improv 101 · Course settings")
+    expect(doc.css("a[href='#{manage_course_offerings_path(anchor: "course-#{course.id}")}']").map { |a| a.text.squish }).to include("Improv 101")
+    get manage_edit_course_offering_path(run)
+    expect(doc.css("a[href='#{manage_course_offering_path(run)}']").map { |a| a.text.squish }).to include("Run starting March 16, 2027")
+    expect(doc.css("a[href='#{manage_course_offerings_path(anchor: "course-#{course.id}")}']").map { |a| a.text.squish }).to include("Improv 101")
+    get manage_course_setup_path(course)
+    expect(doc.css("[data-settings-tabs] a").map { |a| a.text.squish }).to eq([ "Regular price", "Prices by period", "Seats", "Instructors", "Approval", "Fees", "Waitlist", "Next run list", "Runs" ])
+    expect(doc.at_css("[data-settings-banner]").text.squish).to include("Settings for every run of Improv 101.", "Each run uses them unless it has its own.", "that run's settings")
+    expect(doc.at_css("[data-settings-card='course-price']").text.squish).to include("Regular price")
+    expect(doc.at_css("[data-settings-card='course-periods']")).to be_nil
+    get manage_course_setup_path(course, section: "seats")
+    expect(doc.at_css("[data-settings-card='course-spots']").text.squish).to include("Limit the seats in each run")
+    get manage_course_setup_path(course, section: "periods")
     periods = doc.at_css("[data-settings-card='course-periods']").text.squish
     expect(periods).to include("Early bird", "Through Tuesday, March 2", "$249.00", "The student pays $257.26", "Regular price", "Every other day", "$299.00", "The student pays $308.75",
                                "Add a price for a period")
+    get manage_course_setup_path(course, section: "fees")
     expect(doc.at_css("[data-settings-card='course-fees']").text.squish).to include("Override Courses settings' fees for Improv 101", "Students pay the fees")
-    expect(doc.at_css("[data-settings-card='course-runs']").text.squish).to include("Starts Tuesday, March 16", "The course's prices", "The course's seats", "$249.00", "Early bird through Mar 2")
+    get manage_course_setup_path(course, section: "runs")
+    expect(doc.at_css("[data-settings-card='course-runs']").text.squish).to include("Run starting March 16, 2027", "The course's prices", "The course's seats", "The course's instructors", "Run settings", "$249.00", "Early bird through Mar 2")
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
   end
 

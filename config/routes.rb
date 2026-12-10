@@ -2701,7 +2701,8 @@ Rails.application.routes.draw do
 
     # A course's own prices and spots (CourseSetup), and prices by period
     # for a course or one run (CoursePricePeriod).
-    get    "courses/course/:production_id", to: "course_setups#show",   as: "course_setup"
+    get    "courses/course/:production_id(/:section)", to: "course_setups#show", as: "course_setup",
+           constraints: { section: /price|periods|seats|instructors|approval|fees|waitlist|next_run_list|runs/ }
     # A course that approves each registration (CourseApproval).
     post   "courses/registrations/:id/approve", to: "course_approvals#approve", as: "course_registration_approve"
     post   "courses/registrations/:id/decline", to: "course_approvals#decline", as: "course_registration_decline"

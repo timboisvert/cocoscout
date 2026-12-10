@@ -1,0 +1,8 @@
+<%# Who teaches one date, in a few words, for the run's Sessions list.
+    Locals: show; run_rows (optional) the run's instructor rows, already loaded %>
+<% entries = CourseInstructors.for_session(show, run_rows: local_assigns[:run_rows]) %>
+<% if entries.any?(&:own) %>
+  <%= entries.map { |entry| entry.guest? ? "#{entry.person.name} (guest instructor)" : entry.person.name }.to_sentence %>
+<% else %>
+  This run's instructors
+<% end %>

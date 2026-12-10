@@ -172,7 +172,8 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     expect(run.reload).not_to be_approval_required
     patch manage_course_setup_path(course), params: { card: "approval", approval_required: "1" }
     expect(flash[:notice]).to eq("Saved. Each registration for Burlesque Workshop waits for your approval, and the student is charged only then.")
-    get manage_course_setup_path(course)
+    expect(response).to redirect_to(manage_course_setup_path(course, section: "approval"))
+    get manage_course_setup_path(course, section: "approval")
     expect(doc.at_css("[data-settings-card='course-approval']").text.squish).to include("Approve each registration before the student is charged")
 
     other = create(:production, organization: create(:organization), production_type: "course")

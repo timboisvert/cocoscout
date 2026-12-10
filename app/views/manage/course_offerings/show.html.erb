@@ -37,7 +37,7 @@
       { text: "Financials", path: manage_money_production_financials_path(@production), feature: :money, locked: !money_ok }
     ]
     if can_manage
-      top_links << { text: "Edit Course", path: manage_edit_course_offering_path(@course_offering) }
+      top_links << { text: "Run settings", path: manage_edit_course_offering_path(@course_offering) }
       top_links << { text: "Manage Questionnaire", path: manage_course_offering_questionnaire_path(@course_offering) }
     end
     # A contract-backed run is cancelled through its contract; anything else
@@ -58,10 +58,8 @@
   %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Courses", manage_course_offerings_path]
-    ],
-    text: "#{@course_offering.production.name}: #{course_run_words(@course_offering).downcase_first}",
+    breadcrumbs: course_breadcrumbs(@course_offering.production),
+    text: course_run_words(@course_offering),
     links: top_links
   } %>
 

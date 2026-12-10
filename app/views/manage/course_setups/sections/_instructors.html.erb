@@ -1,0 +1,2 @@
+<%# Who teaches every run of the course. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<%= render "manage/course_setups/instructors", course: course, editable: current_user_can_manage? %>

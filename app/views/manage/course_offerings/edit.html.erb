@@ -1,4 +1,4 @@
-<% content_for :title, "Edit #{@course_offering.title}" %>
+<% content_for :title, "Run settings · #{@course_offering.title}" %>
 
 <div class="w-full pb-24" data-controller="tabs instructor-search"
      data-tabs-initial-tab-value="<%= params[:tab].to_i %>"
@@ -16,13 +16,19 @@
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
 
   <%= render partial: "shared/top_menu", locals: {
-    breadcrumbs: [
-      ["Courses", manage_course_offerings_path],
-      ["#{@course_offering.production.name}: #{course_run_words(@course_offering).downcase_first}", manage_course_offering_path(@course_offering)]
-    ],
-    text: "Edit",
+    breadcrumbs: course_breadcrumbs(@course_offering.production, run: @course_offering),
+    text: "Settings",
     links: []
   } %>
+
+  <%# Which level this is, said once for every section: one run, with the
+      course above it (the course's page says the same from its side). %>
+  <% run_words = course_run_words(@course_offering).downcase_first %>
+  <div class="mb-5 rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-pink-900" data-run-level>
+    <strong>Settings for the <%= run_words %> only.</strong>
+    Anything this run doesn't override uses <%= possessive(@production.name) %> settings.
+    <%= link_to "Change them for every run", manage_course_setup_path(@production), class: "font-medium underline hover:text-pink-700" %>
+  </div>
 
   <% edit_sections = [ "Basics", "Instructor", "Sessions", "Prices and seats", "Details" ].each_with_index.map { |label, i| { label: label, index: i, active: i.zero? } } %>
     <%# The sections: a list down the left from md up, and on a phone a row
@@ -191,7 +197,7 @@
 
           <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="instructors">
             <%= render "manage/ticketing/own_switch", title: "Who teaches this run", what: "instructors", follows: "the course",
-                  settings_path: manage_course_setup_path(@production, anchor: "instructors"),
+                  settings_path: manage_course_setup_path(@production, section: "instructors"),
                   only: "this run", name: "own_instructors", id: "run_own_instructors", checked: @course_offering.own_instructors?,
                   data: { own_instructors: true },
                   intro: "This is one run of #{@production.name}. It uses the course's instructors unless you give it its own. One date can have its own too, on the Sessions tab." %>
@@ -551,11 +557,44 @@
     <div class="space-y-6">
       <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <%= render "shared/section_heading", padding: "px-5 py-4", title: "Class Sessions" %>
+        <%
+          # Who sets this run's dates: the organization itself, one of its
+          # contracts, or another organization's contract (CourseSessionDates).
+          dates = CourseSessionDates.manager(@course_offering, @sessions.to_a)
+          contracts_ok = Current.organization.feature_available?(:contracts)
+          on_the_team = Current.organization.organization_roles.exists?(user: Current.user)
+        %>
         <div class="p-5">
-          <p class="text-sm text-gray-600 mb-4">
-            Sessions are managed as events on this course's production.
-            You can edit dates, times, locations, and other details from the shows page.
-          </p>
+          <% if dates.contract? %>
+            <div class="mb-4 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-session-dates="contract">
+              <p class="text-sm text-pink-900 min-w-0 flex-1">
+                <strong class="font-semibold">These dates are set by your contract with <%= dates.name %>.</strong>
+                They were booked on the contract and change with it, so a date is added, moved, or removed on the contract. Who teaches each date is still chosen here.
+              </p>
+              <% if on_the_team %>
+                <span class="inline-flex items-center gap-2">
+                  <% unless contracts_ok %><%= render "shared/pro_marker", kind: :lock %><% end %>
+                  <%= render "shared/button", text: "Open the contract", variant: "secondary", size: "small", path: manage_contract_path(dates.contract),
+                        data: (contracts_ok ? {} : { action: "click->upgrade-modal#open", upgrade_feature: "contracts" }) %>
+                </span>
+              <% end %>
+            </div>
+          <% elsif dates.followed? %>
+            <div class="mb-4 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-session-dates="followed">
+              <p class="text-sm text-pink-900 min-w-0 flex-1">
+                <strong class="font-semibold">These dates are set by <%= possessive(dates.name) %> contract.</strong>
+                They move or cancel when <%= dates.name %> changes them on the contract, so they can't be added or changed here. Request a change from <%= dates.name %> in Contracts. Who teaches each date is still chosen here.
+              </p>
+              <% if on_the_team %>
+                <%= render "shared/button", text: (dates.contract ? "Open the contract" : "Open Contracts"), variant: "secondary", size: "small",
+                      path: (dates.contract ? manage_contract_with_you_path(dates.contract) : manage_contracts_with_you_path) %>
+              <% end %>
+            </div>
+          <% else %>
+            <p class="text-sm text-gray-600 mb-4" data-session-dates="own">
+              Each session is a date of this run. Add sessions below, and choose who teaches each one with its Instructors button.
+            </p>
+          <% end %>
 
           <% if @sessions.any? %>
             <% run_instructor_rows = @course_offering.course_offering_instructors.includes(:person).to_a %>
@@ -583,16 +622,16 @@
                   <% if show.name_subtitle.present? %>
                     <span class="text-xs text-gray-400"><%= show.name_subtitle %></span>
                   <% end %>
-                  <%# Who teaches this date: this run's instructors, or its own. %>
-                  <% date_instructors = CourseInstructors.for_session(show, run_rows: run_instructor_rows) %>
-                  <span class="text-xs text-gray-600 text-right" data-date-instructors="<%= show.id %>">
-                    <% if date_instructors.any?(&:own) %>
-                      <%= date_instructors.map { |entry| entry.guest? ? "#{entry.person.name} (guest instructor)" : entry.person.name }.to_sentence %>
-                    <% else %>
-                      This run's instructors
-                    <% end %>
+                  <%# Who teaches this date: this run's instructors, or its own,
+                      managed in a modal (session_instructors/_modal). %>
+                  <span class="text-xs text-gray-600 text-right" id="date-instructors-summary-<%= show.id %>" data-date-instructors="<%= show.id %>">
+                    <%= render "manage/session_instructors/summary", show: show, run_rows: run_instructor_rows %>
                   </span>
-                  <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", path: manage_session_instructors_path(show) %>
+                  <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "date-instructors-#{show.id}" } %>
+                  <% content_for :date_instructor_modals do %>
+                    <%= render "manage/session_instructors/modal", show: show, run: @course_offering, production: @production, open: params[:instructors].to_i == show.id %>
+                  <% end %>
                 </div>
               <% end %>
             </div>
@@ -602,8 +641,9 @@
         </div>
       </div>
 
-      <%# Add new sessions %>
-      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+      <%# Add new sessions: only for a run the organization schedules itself. %>
+      <% if dates.own? %>
+      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden" data-add-sessions>
         <%= render "shared/section_heading", padding: "px-5 py-4", title: "Add Sessions" %>
         <div class="p-5">
           <p class="text-sm text-gray-600 mb-3">Add single sessions or a recurring series to this course.</p>
@@ -753,6 +793,7 @@
           <% end %>
         </div>
       </div>
+      <% end %>
 
       <div class="flex items-center gap-3">
         <%= link_to manage_production_shows_path(@course_offering.production) do %>
@@ -786,12 +827,6 @@
     <%= form_with model: run, url: manage_course_offering_path(run), method: :patch, local: true, class: "space-y-6" do |form| %>
       <%= hidden_field_tag :tab, "3" %>
 
-      <%# Which level this is, said once: the course above, this run here. %>
-      <div class="rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-run-level>
-        <p class="text-sm text-gray-700"><strong class="font-semibold text-gray-900">This is one run of <%= @production.name %>.</strong> It uses the course's price, seats, and fees. Switch one on below only to give this run its own.</p>
-        <%= render "shared/button", text: "The course's prices and seats", variant: "secondary", size: "small", path: course_path %>
-      </div>
-
       <%# Prices %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="prices">
         <%= render "manage/ticketing/own_switch", title: "Regular price", what: "prices", follows: "the course", settings_path: course_path,
@@ -819,7 +854,7 @@
 
       <%# Seats %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="spots">
-        <%= render "manage/ticketing/own_switch", title: "Seats", what: "seats", follows: "the course", settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Seats", what: "seats", follows: "the course", settings_path: manage_course_setup_path(@production, section: "seats"),
               only: "this run", name: "course_offering[own_capacity]", id: "run_own_capacity", checked: run.own_capacity?,
               intro: "How many students this run takes." %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
@@ -839,7 +874,7 @@
 
       <%# Fees %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-run-card="fees">
-        <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: "the course", settings_path: course_path,
+        <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: "the course", settings_path: manage_course_setup_path(@production, section: "fees"),
               only: "this run", name: "course_offering[own_fees]", id: "run_own_fees", checked: run.fee_mode.present?,
               intro: "Who pays our 50¢ and card processing on each paid registration." %>
         <fieldset class="px-6 py-5 disabled:opacity-60" data-fieldset-toggle-target="fields">
@@ -1006,4 +1041,6 @@
 
   </div>
   </div>
+  <%# Each date's instructors modal (session_instructors/_modal), outside the panels. %>
+  <%= yield :date_instructor_modals %>
 </div>

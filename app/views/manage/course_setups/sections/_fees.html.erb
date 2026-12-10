@@ -1,0 +1,27 @@
+<%# Who pays the fees. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-fees" data-controller="fieldset-toggle">
+  <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :card, "fees", id: nil %>
+    <%= render "manage/ticketing/own_switch", title: "Fees", what: "fees", follows: "Courses settings",
+          settings_path: manage_course_settings_section_path(section: "fees"), only: course.name,
+          name: "own_fees", id: "course_own_fees", checked: setup.fee_mode.present?,
+          intro: "Who pays our 50¢ and card processing on each paid registration." %>
+    <fieldset data-fieldset-toggle-target="fields" class="px-6 py-5 disabled:opacity-50">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <% fee_choices.each do |value, title, explanation| %>
+          <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
+            <%= radio_button_tag :fee_mode, value, fee_mode == value, id: "course_fee_mode_#{value}",
+                  class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+            <span>
+              <span class="block text-sm font-medium text-gray-900"><%= title %></span>
+              <span class="block text-xs text-gray-600 mt-0.5"><%= explanation %></span>
+            </span>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

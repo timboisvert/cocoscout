@@ -113,16 +113,15 @@
       said once, on the card; a run is called by when it starts. %>
   <div class="space-y-5" data-courses-list>
     <% @courses.each do |course, runs| %>
-      <section class="bg-white rounded-xl border border-gray-200 overflow-hidden" data-course="<%= course.id %>">
+      <section class="bg-white rounded-xl border border-gray-200 overflow-hidden scroll-mt-24" id="course-<%= course.id %>" data-course="<%= course.id %>">
         <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
             <h2 class="text-lg font-semibold text-gray-900 truncate"><%= course.name %></h2>
-            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>. The course's prices and seats apply to every run, unless a run has its own.</p>
+            <p class="text-sm text-gray-500"><%= pluralize(runs.size, "run") %>. The course's settings (prices, seats, instructors) apply to every run, unless a run has its own.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <% if current_user_can_manage?(course) %>
-              <%= render "shared/button", text: "Prices and seats", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
-              <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", path: manage_course_setup_path(course, anchor: "instructors") %>
+              <%= render "shared/button", text: "Course settings", variant: "secondary", size: "small", path: manage_course_setup_path(course) %>
               <%= render "shared/button", text: "Add a run", variant: "secondary", size: "small", path: manage_course_wizard_start_path(course_id: course.id) %>
             <% end %>
             <%= render "shared/button", text: "Public page", variant: "secondary", size: "small", path: course_page_path(key: course.public_key), target: "_blank", rel: "noopener" %>

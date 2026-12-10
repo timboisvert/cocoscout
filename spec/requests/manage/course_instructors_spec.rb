@@ -41,7 +41,8 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     expect(run.instructor_name).to eq("Harlem Knight")
     expect(teaching(week_one)).to eq([ "Harlem Knight" ])
 
-    get manage_course_setup_path(course)
+    get manage_course_setup_path(course, section: "instructors")
+    expect(doc.at_css("[data-settings-sections]").text.squish).to include("Regular price", "Prices by period", "Seats", "Instructors", "Approval")
     card = doc.at_css("[data-settings-card='course-instructors']").text.squish
     expect(card).to include("Instructors", "Harlem Knight", "60% of what a run takes in, after fees", "Add an instructor")
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
@@ -78,12 +79,28 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     create(:course_registration, course_offering: run, status: "confirmed", amount_cents: 20_000, cocoscout_fee_cents: 0)
     CoursePayoutCalculator.new(run).calculate!
 
+    # A date's instructors are managed in a modal on the run's Sessions
+    # list: the old page's address opens the list with that date's modal.
     get manage_session_instructors_path(week_three)
-    expect(response).to have_http_status(:ok)
-    expect(doc.at_css("[data-date-level]").text.squish).to include("This is one date of Burlesque Workshop: Sunday, March 21, 2027.", "It uses this run's instructors: Harlem Knight.")
+    expect(response).to redirect_to(manage_edit_course_offering_path(run, tab: 2, instructors: week_three.id))
+    follow_redirect!
+    modal = doc.at_css("#date-instructors-#{week_three.id}")
+    expect(modal["class"].split).not_to include("hidden")
+    expect(doc.at_css("#date-instructors-#{week_one.id}")["class"].split).to include("hidden")
+    expect(modal.text.squish).to include("Who teaches Sunday, March 21", "This date uses this run's instructors: Harlem Knight.", "Add someone for this date", "Listed as", "Pay for this date", "Done")
+    expect(modal.at_css("[data-date-level]")["data-date-level"]).to eq("run")
+    expect(doc.at_css("button[data-modal-id='date-instructors-#{week_three.id}']").text.squish).to eq("Instructors")
 
-    post manage_session_instructors_path(week_three), params: { person_id: dee.id, kind: "guest", pay_dollars: "150" }
-    expect(flash[:notice]).to eq("Dee Lovely teaches Sunday, March 21 as a guest instructor.")
+    # A change made in the modal comes back as a stream that redraws the
+    # modal's body and the date's line in the list, so the modal stays open.
+    post manage_session_instructors_path(week_three), params: { person_id: dee.id, kind: "guest", pay_dollars: "150" }, as: :turbo_stream
+    expect(response.media_type).to eq("text/vnd.turbo-stream.html")
+    streams = Nokogiri::HTML.fragment(response.body).css("turbo-stream").to_h { |stream| [ stream["target"], stream.at_css("template").inner_html ] }
+    expect(streams.keys).to eq([ "date-instructors-body-#{week_three.id}", "date-instructors-picker-#{week_three.id}", "date-instructors-summary-#{week_three.id}" ])
+    body = Nokogiri::HTML.fragment(streams["date-instructors-body-#{week_three.id}"])
+    expect(body.at_css("[data-date-instructors-notice]").text.squish).to eq("Dee Lovely teaches Sunday, March 21 as a guest instructor.")
+    expect(body.at_css("[data-date-level]").text.squish).to include("This date has its own instructors.", "in place of this run's (Harlem Knight)", "Use this run's instructors")
+    expect(Nokogiri::HTML.fragment(streams["date-instructors-summary-#{week_three.id}"]).text.squish).to eq("Dee Lovely (guest instructor)")
     expect(teaching(week_three)).to eq([ "Dee Lovely" ])
     expect(teaching(week_one)).to eq([ "Harlem Knight" ])
     expect(CourseInstructors.session_words(week_three.reload)).to eq("with guest instructor Dee Lovely")
@@ -94,9 +111,11 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     expect(CoursePayoutSettlement.new(run.course_offering_payout.reload).rows.map { |r| [ r[:name], r[:kind], r[:amount_cents] ] })
       .to include([ "Dee Lovely", "Guest instructor · March 21", 15_000 ])
 
-    get manage_session_instructors_path(week_three)
-    expect(doc.at_css("[data-date-instructor='#{dee.id}']").text.squish).to include("Dee Lovely", "Guest instructor, paid $150.00 for this date")
     get manage_edit_course_offering_path(run, tab: 2)
+    expect(doc.at_css("[data-date-instructor='#{dee.id}']").text.squish).to include("Dee Lovely", "Guest instructor, paid $150.00 for this date")
+    expect(doc.at_css("[data-session-dates]")["data-session-dates"]).to eq("own")
+    expect(doc.at_css("[data-add-sessions]")).to be_present
+    expect(doc.at_css("[data-run-level]").text.squish).to include("Settings for the run starting March 7, 2027 only.", "uses Burlesque Workshop's settings", "Change them for every run")
     expect(doc.at_css("[data-date-instructors='#{week_three.id}']").text.squish).to eq("Dee Lovely (guest instructor)")
     expect(doc.at_css("[data-date-instructors='#{week_one.id}']").text.squish).to eq("This run's instructors")
 
@@ -107,6 +126,51 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     expect(flash[:notice]).to eq("Sunday, March 21 uses this run's instructors again.")
     expect(teaching(week_three)).to eq([ "Harlem Knight" ])
     expect(run.course_offering_payout.line_items.reload.map { |item| item.calculation_details["type"] }).not_to include("session_instructor")
+  end
+
+  # Who sets a run's dates (CourseSessionDates): the organization itself,
+  # one of its contracts, or another organization's contract.
+  describe "a run whose dates a contract sets" do
+    it "sends dates to the contract when the run is under one of the organization's contracts, with the link locked off Pro" do
+      contract = create(:contract, :active, organization: org, contractor_name: "Harlem Knight Studio")
+      run.update!(contract: contract)
+      get manage_edit_course_offering_path(run, tab: 2)
+      box = doc.at_css("[data-session-dates='contract']")
+      expect(box.text.squish).to include("These dates are set by your contract with Harlem Knight Studio.", "a date is added, moved, or removed on the contract",
+                                         "Who teaches each date is still chosen here.", "Open the contract")
+      expect(box.at_css("a")["href"]).to eq(manage_contract_path(contract))
+      expect(box.at_css("[data-action='click->upgrade-modal#open']")).to be_present
+      expect(doc.at_css("[data-add-sessions]")).to be_nil
+      expect(doc.at_css("button[data-modal-id='date-instructors-#{week_one.id}']")).to be_present
+
+      rules = [ { type: "single", datetime: "2027-03-28T18:00", duration_minutes: 120 } ].to_json
+      expect { post manage_course_offering_add_sessions_path(run), params: { session_rules_json: rules } }.not_to change { run.sessions.count }
+      expect(flash[:alert]).to eq("This run's dates are set by your contract with Harlem Knight Studio. Add dates on the contract.")
+
+      org.update!(comped_indefinitely: true)
+      get manage_edit_course_offering_path(run, tab: 2)
+      expect(doc.at_css("[data-session-dates='contract'] [data-action='click->upgrade-modal#open']")).to be_nil
+    end
+
+    it "says another organization's contract sets the dates when they follow its bookings" do
+      venue = create(:organization, name: "Babs Comedy Club")
+      booked = create(:show, production: create(:production, organization: venue), date_and_time: week_one.date_and_time)
+      week_one.update_columns(linked_show_id: booked.id)
+      get manage_edit_course_offering_path(run, tab: 2)
+      box = doc.at_css("[data-session-dates='followed']")
+      expect(box.text.squish).to include("These dates are set by Babs Comedy Club's contract.", "They move or cancel when Babs Comedy Club changes them on the contract",
+                                         "Request a change from Babs Comedy Club in Contracts.", "Open Contracts")
+      expect(doc.at_css("[data-add-sessions]")).to be_nil
+
+      rules = [ { type: "single", datetime: "2027-03-28T18:00", duration_minutes: 120 } ].to_json
+      expect { post manage_course_offering_add_sessions_path(run), params: { session_rules_json: rules } }.not_to change { run.sessions.count }
+      expect(flash[:alert]).to eq("This run's dates are set by Babs Comedy Club's contract. Request a change from Babs Comedy Club in Contracts.")
+    end
+
+    it "adds sessions on the run's settings when the organization schedules the run itself" do
+      rules = [ { type: "single", datetime: "2027-03-28T18:00", duration_minutes: 120 } ].to_json
+      expect { post manage_course_offering_add_sessions_path(run), params: { session_rules_json: rules } }.to change { run.sessions.count }.by(1)
+    end
   end
 
   it "takes the first run's instructors as the course's, and a later run keeps its own only when it differs" do

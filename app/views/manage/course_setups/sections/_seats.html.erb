@@ -1,0 +1,21 @@
+<%# How many students each run takes. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-spots" data-controller="fieldset-toggle">
+  <%= render "shared/section_heading", title: "Seats", intro: "How many students each run takes." %>
+  <%= form_with url: manage_course_setup_path(course), method: :patch, data: { turbo_action: "replace" } do %>
+    <%= hidden_field_tag :card, "spots", id: nil %>
+    <div class="px-6 py-5 space-y-4">
+      <div class="flex items-center gap-3">
+        <%= render "shared/toggle_switch", name: "limit_spots", checked: setup.capacity.present?, hidden_false: true, id: "course_limit_spots",
+              aria_label: "Limit the seats in each run", data: { fieldset_toggle_target: "switch", action: "change->fieldset-toggle#toggle" } %>
+        <label for="course_limit_spots" class="text-sm font-medium text-gray-900 cursor-pointer">Limit the seats in each run</label>
+      </div>
+      <fieldset data-fieldset-toggle-target="fields" class="disabled:opacity-50">
+        <label for="course_capacity" class="block text-sm font-medium text-gray-700 mb-1.5">Seats per run</label>
+        <%= number_field_tag :capacity, setup.capacity, id: "course_capacity", min: 1, step: 1, placeholder: "12", class: "#{input_class} !w-32" %>
+      </fieldset>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    </div>
+  <% end %>
+</div>

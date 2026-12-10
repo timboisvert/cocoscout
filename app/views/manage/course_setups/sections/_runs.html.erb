@@ -1,0 +1,33 @@
+<%# Each run, and what it takes from the course. Locals: setup, course, fee_mode, input_class, using_prices, first_session, fee_choices. %>
+<% if @runs.empty? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-runs">
+    <%= render "shared/section_heading", title: "Runs", intro: "#{course.name} has no run that is open or still being set up." %>
+  </div>
+<% end %>
+<% if @runs.any? %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="course-runs">
+    <%= render "shared/section_heading", title: "Runs", intro: "Each run of #{course.name}: what it takes from the course, what it has of its own, and what a registration costs today. Open a run's settings to change that run only." %>
+    <ul class="divide-y divide-gray-200">
+      <% @runs.each do |run| %>
+        <% price = run.current_price %>
+        <li class="px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div class="min-w-0 flex-1">
+            <%= link_to course_run_words(run), manage_course_offering_path(run), class: "text-sm font-medium text-gray-900 hover:underline" %>
+            <div class="text-xs text-gray-600 mt-0.5">
+              <%= run.own_prices? ? "Its own prices" : "The course's prices" %>
+              · <%= run.own_capacity? ? "Its own seats" : "The course's seats" %>
+              · <%= run.own_instructors? ? "Its own instructors" : "The course's instructors" %>
+            </div>
+          </div>
+          <div class="text-right text-sm text-gray-900 tabular-nums">
+            <%= number_to_currency(price.price_cents / 100.0) %>
+            <% if price.period? %><span class="text-xs text-gray-600"><%= price.name || "Period price" %> through <%= price.last_day.strftime("%b %-d") %></span><% end %>
+          </div>
+          <% if current_user_can_manage? %>
+            <%= render "shared/button", text: "Run settings", variant: "secondary", size: "small", path: manage_edit_course_offering_path(run) %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>

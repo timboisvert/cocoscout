@@ -63,7 +63,7 @@ module Manage
     end
 
     def back_path
-      @entry.course_offering ? manage_course_offering_path(@entry.course_offering) : manage_course_setup_path(@entry.production)
+      @entry.course_offering ? manage_course_offering_path(@entry.course_offering) : manage_course_setup_path(@entry.production, section: "next_run_list")
     end
   end
 end

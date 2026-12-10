@@ -1,0 +1,11 @@
+<%# After a change to one date's instructors: the modal's body, its picker,
+    and the date's line in the run's Sessions list, redrawn in place. %>
+<%= turbo_stream.update "date-instructors-body-#{@show.id}" do %>
+  <%= render "manage/session_instructors/body", show: @show, run: @course_offering, notice: @notice, alert: @alert %>
+<% end %>
+<%= turbo_stream.update "date-instructors-picker-#{@show.id}" do %>
+  <%= render "manage/session_instructors/picker", show: @show %>
+<% end %>
+<%= turbo_stream.update "date-instructors-summary-#{@show.id}" do %>
+  <%= render "manage/session_instructors/summary", show: @show %>
+<% end %>

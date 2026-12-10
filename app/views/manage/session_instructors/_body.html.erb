@@ -1,0 +1,111 @@
+<%# What the date's instructors modal holds: which level this date is on,
+    its own instructors, and adding one. Locals: show, run; notice and
+    alert (optional) say what the last change did. %>
+<%
+  editable = current_user_can_manage?
+  rows = show.show_instructors.includes(:person).sort_by { |row| [ row.position, row.id ] }
+  own = rows.any?
+  run_names = run.course_offering_instructors.includes(:person).map { |row| row.person.name }
+  picker_id = "date-instructor-picker-#{show.id}"
+  field = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  kinds = ShowInstructor::KINDS.map { |value, words| [ words, value ] }
+%>
+<div class="px-6 py-5 space-y-5" data-date-instructors-body="<%= show.id %>">
+  <% if local_assigns[:alert].present? %>
+    <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800" role="alert"><%= local_assigns[:alert] %></p>
+  <% elsif local_assigns[:notice].present? %>
+    <p class="rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800" role="status" data-date-instructors-notice><%= local_assigns[:notice] %></p>
+  <% end %>
+
+  <%# Which level this date is on: the run's instructors, or its own. %>
+  <div class="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 <%= own ? 'border-pink-200 bg-pink-50' : 'border-gray-200 bg-gray-50' %>" data-date-level="<%= own ? 'own' : 'run' %>">
+    <p class="text-sm <%= own ? 'text-pink-900' : 'text-gray-700' %> min-w-0 flex-1">
+      <% if own %>
+        <strong class="font-semibold">This date has its own instructors.</strong>
+        Only the people listed here teach it<%= run_names.any? ? ", in place of this run's (#{run_names.to_sentence})" : "" %>.
+      <% elsif run_names.any? %>
+        <strong class="font-semibold text-gray-900">This date uses this run's instructors:</strong> <%= run_names.to_sentence %>.
+        Add someone below to override them for this date only.
+      <% else %>
+        <strong class="font-semibold text-gray-900">This run has no instructors yet.</strong>
+        Add someone below to teach this date only.
+      <% end %>
+    </p>
+    <% if own && editable %>
+      <%= form_with url: manage_session_instructors_path(show), method: :delete do %>
+        <%= render "shared/button", text: "Use this run's instructors", variant: "secondary", size: "small", type: :submit %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if own %>
+    <div class="space-y-2">
+      <% rows.each do |row| %>
+        <% person = row.person %>
+        <% headshot_variant = person.safe_headshot_variant(:thumb) %>
+        <div class="rounded-xl border border-gray-200 px-4 py-3" data-date-instructor="<%= person.id %>">
+          <div class="flex items-center gap-3">
+            <% if headshot_variant %>
+              <%= image_tag headshot_variant, alt: person.name, class: "w-10 h-10 rounded-lg object-cover" %>
+            <% else %>
+              <div class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= person.initials %></div>
+            <% end %>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-gray-900 truncate"><%= person.name %></p>
+              <p class="text-xs text-gray-500"><%= row.kind_words %><%= row.pay_cents.to_i.positive? ? ", paid #{number_to_currency(row.pay_cents / 100.0)} for this date" : ", no pay entered for this date" %></p>
+            </div>
+            <% if editable %>
+              <%= form_with url: manage_session_instructor_path(show, person_id: person.id), method: :delete do %>
+                <%= render "shared/button", text: "Remove", variant: "secondary", size: "small", type: :submit %>
+              <% end %>
+            <% end %>
+          </div>
+          <% if editable %>
+            <%= form_with url: manage_session_instructor_path(show, person_id: person.id), method: :patch, class: "mt-3 grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2 sm:items-end" do %>
+              <label class="block">
+                <span class="block text-xs font-medium text-gray-700 mb-1">Listed as</span>
+                <%= select_tag :kind, options_for_select(kinds, row.kind), id: nil, class: "w-full #{field}" %>
+              </label>
+              <label class="block">
+                <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this date</span>
+                <span class="flex items-center gap-1.5"><span class="text-gray-500 text-sm">$</span>
+                  <%= number_field_tag :pay_dollars, (row.pay_cents ? format("%.2f", row.pay_cents / 100.0) : nil), id: nil, min: 0, step: 0.01, placeholder: "0.00", class: "w-28 #{field}" %></span>
+              </label>
+              <%= render "shared/button", text: "Save", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if editable %>
+    <div class="rounded-xl border border-gray-200 overflow-hidden" data-date-instructor-add>
+      <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
+        <p class="text-sm font-semibold text-gray-900"><%= own ? "Add another person for this date" : "Add someone for this date" %></p>
+        <p class="text-xs text-gray-600 mt-0.5">What you enter as pay is added to this run's payout for that person, for this date.</p>
+      </div>
+      <%= form_with url: manage_session_instructors_path(show), method: :post, class: "px-4 py-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 sm:items-end",
+            data: { controller: "person-field", person_field_picker_id_value: picker_id,
+                    action: "people-picker:pick@window->person-field#picked submit->person-field#check" } do %>
+        <%= hidden_field_tag :person_id, nil, id: nil, data: { person_field_target: "field" } %>
+        <div class="sm:col-span-3">
+          <span class="block text-xs font-medium text-gray-700 mb-1">Who</span>
+          <%= render "shared/button", text: "Choose a person", icon: "search", variant: "secondary", size: "medium", type: :button,
+                data: { controller: "people-picker-trigger", action: "click->people-picker-trigger#open",
+                        "people-picker-trigger-id-value": picker_id, person_field_target: "opener" } %>
+        </div>
+        <label class="block">
+          <span class="block text-xs font-medium text-gray-700 mb-1">Listed as</span>
+          <%= select_tag :kind, options_for_select(kinds, "guest"), id: nil, class: "w-full #{field}" %>
+        </label>
+        <label class="block">
+          <span class="block text-xs font-medium text-gray-700 mb-1">Pay for this date</span>
+          <span class="flex items-center gap-1.5"><span class="text-gray-500 text-sm">$</span>
+            <%= number_field_tag :pay_dollars, nil, id: nil, min: 0, step: 0.01, placeholder: "0.00", class: "w-full #{field}", data: { person_field_target: "next" } %></span>
+        </label>
+        <%= render "shared/button", text: "Add", variant: "primary", size: "medium", type: :submit %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

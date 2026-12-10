@@ -274,6 +274,14 @@ module Manage
     end
 
     def add_sessions
+      # Dates a contract sets are added on the contract (CourseSessionDates).
+      dates = CourseSessionDates.manager(@course_offering)
+      unless dates.own?
+        words = dates.contract? ? "This run's dates are set by your contract with #{dates.name}. Add dates on the contract." :
+                                  "This run's dates are set by #{dates.name}'s contract. Request a change from #{dates.name} in Contracts."
+        return redirect_to(manage_edit_course_offering_path(@course_offering, tab: 2), alert: words)
+      end
+
       production = @course_offering.production
       session_rules_json = params[:session_rules_json]
 

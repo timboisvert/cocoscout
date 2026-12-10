@@ -2,14 +2,26 @@
 
 module Manage
   # A course's own settings (CourseSetup): its regular price, its prices by
-  # period, its seats, and who pays the fees. Every run of the course uses
-  # them unless the run has its own (the run's Prices and seats tab). Three
-  # levels, like ticketing: Courses settings, then the course, then a run.
+  # period, its seats, its instructors, and who pays the fees. Every run of
+  # the course uses them unless the run has its own (the run's settings).
+  # Three levels, like ticketing: Courses settings, then the course, then a
+  # run. Each section is its own page, listed down the left
+  # (shared/settings_layout; Tim, 2026-12-10).
   class CourseSetupsController < Manage::ManageController
+    SECTIONS = {
+      "price" => "Regular price", "periods" => "Prices by period", "seats" => "Seats", "instructors" => "Instructors",
+      "approval" => "Approval", "fees" => "Fees", "waitlist" => "Waitlist", "next_run_list" => "Next run list", "runs" => "Runs"
+    }.freeze
+    # Where each card's Save returns to.
+    SECTION_OF_CARD = { "price" => "price", "spots" => "seats", "fees" => "fees", "waitlist" => "waitlist", "approval" => "approval" }.freeze
+
     before_action :set_course
     before_action :ensure_user_is_manager, except: :show
 
     def show
+      @section = params[:section].presence || SECTIONS.keys.first
+      return redirect_to(manage_course_setup_path(@production)) unless SECTIONS.key?(@section)
+
       @periods = CoursePricePeriod.of_course(@production.id).order(:ends_on, :id).to_a
       @runs = @production.course_offerings.where(status: CourseSetup::LIVE_STATUSES).order(:created_at).to_a
       @next_run_list = CourseWaitlistEntry.next_run_list.in_line.where(production_id: @production.id).to_a
@@ -27,6 +39,11 @@ module Manage
     end
 
     private
+
+    def course_sections
+      SECTIONS.map { |key, label| { key: key, label: label, path: manage_course_setup_path(@production, section: (key unless key == SECTIONS.keys.first)) } }
+    end
+    helper_method :course_sections
 
     def set_course
       @production = Current.user.accessible_productions.courses.where(organization_id: Current.organization.id).find(params[:production_id])
@@ -90,7 +107,7 @@ module Manage
     end
 
     def back(**flash)
-      redirect_to manage_course_setup_path(@production), **flash
+      redirect_to manage_course_setup_path(@production, section: SECTION_OF_CARD[params[:card].to_s].then { |s| s unless s == SECTIONS.keys.first }), **flash
     end
   end
 end

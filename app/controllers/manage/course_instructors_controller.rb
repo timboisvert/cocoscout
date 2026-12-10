@@ -41,7 +41,7 @@ module Manage
     end
 
     def back(**flash)
-      redirect_to manage_course_setup_path(@production, anchor: "instructors"), **flash
+      redirect_to manage_course_setup_path(@production, section: "instructors"), **flash
     end
   end
 end

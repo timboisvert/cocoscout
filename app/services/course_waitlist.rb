@@ -216,7 +216,7 @@ class CourseWaitlist
       template_key: "course_waitlist_team", production: production,
       variables: { person_name: entry.name, course_title: offering&.title || production.name,
                    list_name: offering ? "the waitlist" : "the next run list",
-                   list_url: offering ? routes.manage_course_offering_url(offering, **options) : routes.manage_course_setup_url(production, **options) }
+                   list_url: offering ? routes.manage_course_offering_url(offering, **options) : routes.manage_course_setup_url(production, section: "next_run_list", **options) }
     )
   rescue StandardError => e
     Rails.logger.error("[CourseWaitlist] team notice for entry #{entry.id}: #{e.class}: #{e.message}")

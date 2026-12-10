@@ -159,8 +159,9 @@ RSpec.describe "A course's page and its lists", type: :request do
       expect(flash[:alert]).to eq("Enter how many hours an offer holds a seat, from 1 to 336.")
 
       entry = CourseWaitlist.join!(course, name: "Dana Scully", email: "dana@example.com")
-      get manage_course_setup_path(course)
+      get manage_course_setup_path(course, section: "waitlist")
       expect(doc.at_css("[data-settings-card='course-waitlist']").text.squish).to include("Override Courses settings' waitlist for Improv 101")
+      get manage_course_setup_path(course, section: "next_run_list")
       expect(doc.at_css("[data-settings-card='course-next-run-list']").text.squish).to include("/course/#{course.public_key}", "Dana Scully", "dana@example.com", "Remove")
 
       patch manage_course_setup_path(course), params: { card: "waitlist", own_waitlist: "1", waitlist: "1", waitlist_offers: "in_line", waitlist_hold_hours: "12" }
@@ -169,7 +170,7 @@ RSpec.describe "A course's page and its lists", type: :request do
       expect(CourseWaitlist.settings(course.reload).to_h).to eq(on: true, offers: "by_hand", hold_hours: 48, own: false)
 
       delete manage_course_waitlist_entry_path(token: entry.token)
-      expect(response).to redirect_to(manage_course_setup_path(course))
+      expect(response).to redirect_to(manage_course_setup_path(course, section: "next_run_list"))
       expect(entry.reload.status).to eq("removed")
     end
 

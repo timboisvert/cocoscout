@@ -84,7 +84,7 @@ module Manage
       if @owner.is_a?(CourseOffering)
         manage_edit_course_offering_path(@owner, tab: 3, **extra)
       else
-        manage_course_setup_path(@owner, **extra)
+        manage_course_setup_path(@owner, section: "periods", **extra)
       end
     end
   end

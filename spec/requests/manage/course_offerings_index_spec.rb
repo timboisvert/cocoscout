@@ -61,7 +61,7 @@ RSpec.describe "Manage::CourseOfferings index payouts overview", type: :request 
     get manage_course_offerings_path
     card = Nokogiri::HTML(response.body).at_css("[data-course='#{course.id}']")
     expect(card.css("h2").map { |h| h.text.squish }).to eq([ "Card Magic for Beginners" ])
-    expect(card.text.squish).to include("3 runs", "Prices and seats", "Add a run", "Public page")
+    expect(card.text.squish).to include("3 runs", "Course settings", "Add a run", "Public page")
     expect(card.css("a").map { |a| a["href"] }).to include(manage_course_setup_path(course), manage_course_wizard_start_path(course_id: course.id), course_page_path(key: course.public_key))
     rows = card.css("[data-course-run]")
     expect(rows.map { |row| row["data-course-run"].to_i }).to eq([ never.id, spring.id, winter.id ])

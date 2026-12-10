@@ -19,6 +19,16 @@ module CoursesHelper
     "Run #{day >= CoursePrices.today(offering) ? 'starting' : 'that started'} #{day.strftime('%B %-d, %Y')}"
   end
 
+  # The way down to a course's pages, as ticketing's are written (Ticketing /
+  # Productions / the production / Settings): Courses / the course / the run,
+  # with the page's own name last ("Settings"). The course's crumb opens
+  # Courses at that course's card, since a course has no page but its settings.
+  def course_breadcrumbs(production, run: nil)
+    crumbs = [ [ "Courses", manage_course_offerings_path ], [ production.name, manage_course_offerings_path(anchor: "course-#{production.id}") ] ]
+    crumbs << [ course_run_words(run), manage_course_offering_path(run) ] if run
+    crumbs
+  end
+
   # What one registration costs, all in: the course, its tax, and the fees a
   # student pays on top, adding up to the price shown (CoursePricing's own
   # math). One row means nothing to break down.
