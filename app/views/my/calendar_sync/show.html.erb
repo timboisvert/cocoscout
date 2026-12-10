@@ -49,7 +49,7 @@
         </div>
       </div>
       <% if on_google %>
-        <p class="text-sm text-gray-800">CocoScout keeps one calendar, "<%= calendar.calendar_name || "My CocoScout calendar" %>"<% if calendar.account_email %>, in <%= calendar.account_email %><% end %>. It can't see any other calendar you have. Anything changed in Google is put back overnight.</p>
+        <p class="text-sm text-gray-800">CocoScout keeps one calendar, "<%= calendar.calendar_name || PersonalCalendar::NAME %>"<% if calendar.account_email %>, in <%= calendar.account_email %><% end %>. It can't see any other calendar you have. Anything changed in Google is put back overnight.</p>
         <% if calendar.google_status == "error" %>
           <p class="text-sm text-amber-900">Your Google calendar is not up to date: <%= calendar.last_error %></p>
         <% end %>
@@ -61,7 +61,7 @@
                 data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-disconnect-my-google-calendar" } %>
         </div>
       <% else %>
-        <p class="text-sm text-gray-700">You sign in on Google's own page. CocoScout then makes one calendar in your Google account, "My CocoScout calendar", and keeps it. It can't see or change any other calendar you have, never sees your Google password, and you can disconnect here any time.</p>
+        <p class="text-sm text-gray-700">You sign in on Google's own page. CocoScout then makes one calendar in your Google account, "<%= PersonalCalendar::NAME %>", and keeps it. It can't see or change any other calendar you have, never sees your Google password, and you can disconnect here any time.</p>
         <% if (problem = GoogleCalendarApi.setup_problem) %>
           <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><%= problem %></p>
         <% else %>

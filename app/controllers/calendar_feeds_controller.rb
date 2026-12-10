@@ -21,7 +21,7 @@ class CalendarFeedsController < ApplicationController
     entries = calendar.entries(from: BEHIND.ago, to: AHEAD.from_now)
     calendar.update_column(:feed_read_at, Time.current)
     response.headers["Cache-Control"] = "private, no-store"
-    send_data Ticketing::Calendar.ics(entries.map(&:ics), name: "CocoScout", refresh: 1.hour),
+    send_data Ticketing::Calendar.ics(entries.map(&:ics), name: PersonalCalendar::NAME, refresh: 1.hour),
               filename: "cocoscout.ics", type: "text/calendar; charset=utf-8", disposition: "inline"
   end
 end

@@ -128,7 +128,7 @@ RSpec.describe "My::CalendarSync", type: :request, landing: false do
       get calendar_feed_path(token: old, format: :ics)
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq("text/calendar")
-      expect(response.body).to include("BEGIN:VCALENDAR", "X-WR-CALNAME:CocoScout", "UID:show-#{show.id}@cocoscout.com", "SUMMARY:Rising Stars · Magician")
+      expect(response.body).to include("BEGIN:VCALENDAR", "X-WR-CALNAME:My CocoScout calendar", "UID:show-#{show.id}@cocoscout.com", "SUMMARY:Rising Stars · Magician")
       expect(calendar.reload.feed_read_at).to be_present
 
       post handle_signin_path, params: { email_address: user.email_address, password: password }

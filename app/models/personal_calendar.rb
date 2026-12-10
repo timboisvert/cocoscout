@@ -15,6 +15,11 @@
 class PersonalCalendar < ApplicationRecord
   STATUSES = %w[connected error disconnected].freeze
 
+  # What the calendar is called wherever a person sees it: the one made in
+  # their Google account, and the one their calendar app shows for the link
+  # (Tim, 2026-12-10: "call it my Coco Scout calendar, not my Coco Scout dates").
+  NAME = "My CocoScout calendar"
+
   # What goes on the calendar, each a switch: its name and the line under it.
   KINDS = {
     "show" => [ "Shows and events I'm in", "Cast, or signed up" ],
