@@ -1,6 +1,13 @@
 # frozen_string_literal: true
 
 class ShowPersonRoleAssignment < ApplicationRecord
+  # A role given, changed, or taken away reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose
+    personal_calendar_owner(assignable_type, assignable_id, assignable_type_before_last_save, assignable_id_before_last_save)
+  end
+
   belongs_to :show
   belongs_to :assignable, polymorphic: true, optional: true
   belongs_to :role

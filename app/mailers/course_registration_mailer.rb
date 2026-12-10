@@ -29,6 +29,7 @@ class CourseRegistrationMailer < ApplicationMailer
   # A session that moved: the manager's edited draft of the
   # course_session_changed template, filled in for this student and session.
   def session_changed(registration, moved, subject:, body:)
+    @template_key = "course_session_changed"
     variables = CourseSessionChange.variables(registration, moved)
     deliver_edited(registration, subject: subject, body: body, variables: variables, session: moved.show, template_name: "session")
   end
@@ -80,6 +81,7 @@ class CourseRegistrationMailer < ApplicationMailer
 
   def deliver_words(registration, key, template_name:, extra: {}, session: nil, subject: nil)
     load(registration, session)
+    @template_key = key
     variables = self.class.variables(registration).merge(extra)
     @body_html = ContentTemplateService.render_body(key, variables.transform_values { |value| ERB::Util.html_escape(value.to_s) })
     deliver_from_theater(subject || ContentTemplateService.render_subject(key, variables), template_name)

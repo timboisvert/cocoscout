@@ -5,7 +5,8 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%= render "shared/module_header", title: "My Auditions",
-        actions: [ { icon: "clipboard-list", text: "Find an audition", path: my_auditions_directory_path, variant: "secondary" } ] %>
+        actions: [ { icon: "clipboard-list", text: "Find an audition", path: my_auditions_directory_path, variant: "secondary" },
+                   { icon: "calendar", text: "Sync my calendar", path: my_calendar_sync_path, variant: "secondary" } ] %>
 
   <%# ========================================= %>
   <%# Section 1: Scheduled Auditions %>

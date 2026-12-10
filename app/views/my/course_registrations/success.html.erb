@@ -41,6 +41,10 @@
           <% if map_url %>
             <%= render "shared/button", text: "Directions", variant: "outline-pink", size: "small", path: map_url, target: "_blank" %>
           <% end %>
+          <%# Signed in: every date of theirs, kept up to date, not this course once. %>
+          <% if Current.user %>
+            <%= render "shared/button", text: "Sync my calendar", variant: "outline-pink", size: "small", path: my_calendar_sync_path %>
+          <% end %>
         </div>
       </div>
     <% end %>

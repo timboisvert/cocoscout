@@ -106,7 +106,7 @@ class ShowChangePlan
         template_key: template_key, variables: variables, sender: nil, recipients: [ person ],
         organization: organization, production: production || show&.production, show: show,
         message_type: :system, visibility: :personal,
-        mailer_class: ShowChangeMailer.with(organization_id: organization.id), mailer_method: :notice
+        mailer_class: ShowChangeMailer.with(organization_id: organization.id, template_key: template_key), mailer_method: :notice
       )
     end
 

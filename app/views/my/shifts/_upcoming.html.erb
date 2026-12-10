@@ -30,6 +30,7 @@
     <% if @has_any && count_words %>
       <span class="text-xs text-gray-500"><%= count_words %><%= " · #{one_org.name}" if one_org %></span>
     <% end %>
+    <%= render "shared/button", text: "Sync my calendar", variant: "secondary", size: "small", path: my_calendar_sync_path %>
   <% end %>
 
   <% if @has_any %>

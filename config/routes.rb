@@ -922,10 +922,29 @@ Rails.application.routes.draw do
     # outside CocoScout ("show"), or staffing hours settled offline ("hours").
     get    "/payments/receipt/:kind/:id",        to: "payments#receipt",                   as: "payment_receipt"
 
-    # Calendar sync management
+    # Sync my calendar (Tim, 2026-12-10): a person's CocoScout dates on
+    # their own Google calendar, and a private link for Apple Calendar,
+    # Outlook, and others. Reached from Home and wherever a calendar or a
+    # date is shown; never in the My nav.
+    get    "/calendar-sync",             to: "calendar_sync#show",       as: "calendar_sync"
+    patch  "/calendar-sync",             to: "calendar_sync#update"
+    post   "/calendar-sync/google",      to: "calendar_sync#connect",    as: "connect_calendar_sync"
+    post   "/calendar-sync/google/sync", to: "calendar_sync#sync",       as: "sync_calendar_sync"
+    delete "/calendar-sync/google",      to: "calendar_sync#disconnect"
+    post   "/calendar-sync/link",        to: "calendar_sync#new_link",   as: "new_link_calendar_sync"
   end
 
-  # iCal feed (public, no authentication)
+  # Sync my calendar's private link: what a calendar outside CocoScout
+  # subscribes to. No sign-in; the token in the address is the key.
+  get "/calendar/:token", to: "calendar_feeds#show", as: "calendar_feed", constraints: { format: "ics" }
+
+  # Google sends a person connecting their own calendar back to the address
+  # the organization's integration already registered with Google, so
+  # nothing new has to be set up there. A sign-in this browser started from
+  # Sync my calendar (the state matches) is answered by it; every other one
+  # falls through to manage/google_calendar#callback as before.
+  get "/manage/integrations/google_calendar/callback", to: "my/calendar_sync#callback",
+      constraints: ->(request) { My::CalendarSyncController.started?(request) }
 
   # Management interface
   # Dismissible intro guides (shared/_intro_guide) — root-level because they

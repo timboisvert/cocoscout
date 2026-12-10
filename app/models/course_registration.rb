@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class CourseRegistration < ApplicationRecord
+  # A course joined or left reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { person_ids: [ person_id, person_id_before_last_save ].compact.uniq }
+
   # Canonical CocoScout platform fee on course transactions. Single source of
   # truth referenced by the Stripe webhook and CoursePayoutCalculator. Applies
   # to new transactions only — existing rows store their fee in cocoscout_fee_cents.

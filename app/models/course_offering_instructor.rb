@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class CourseOfferingInstructor < ApplicationRecord
+  # A course given to an instructor, or taken away, reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { person_ids: [ person_id, person_id_before_last_save ].compact.uniq }
+
   belongs_to :course_offering
   belongs_to :person
 

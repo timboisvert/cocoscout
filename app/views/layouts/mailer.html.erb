@@ -138,6 +138,10 @@
           <a href="<%= @email_settings_url %>">Email settings</a> &middot;
           <a href="mailto:<%= CocoScoutIdentity::EMAIL %>"><%= CocoScoutIdentity::EMAIL %></a>
         </p>
+        <%# An email that gives a date: the same date can be on their own calendar. %>
+        <% if @sync_calendar_note || PersonalCalendar::EMAIL_KEYS.include?(@template_key.to_s) %>
+          <p class="footer-note">Get every CocoScout date on your own calendar: <a href="<%= my_calendar_sync_url %>">Sync my calendar</a></p>
+        <% end %>
         <% unless @hide_app_note %>
           <p class="footer-note">Get the CocoScout app for your shows, messages, and pay, with a buzz when something changes:
             <a href="<%= AppStores::APP_STORE_URL %>">iPhone</a> &middot; <a href="<%= AppStores::PLAY_STORE_URL %>">Android</a></p>

@@ -11,6 +11,7 @@ class ShiftVacancyInvitationMailer < ApplicationMailer
     @organization = @shift.organization
     @person = invitation.person
     @email_batch_id = email_batch_id
+    @template_key = "shift_vacancy_invitation"
 
     variables = ShiftVacancyNotificationService.invitation_variables(@vacancy, person: @person, claim_url: claim_shift_url(invitation.token))
     rendered = ContentTemplateService.render("shift_vacancy_invitation", variables)

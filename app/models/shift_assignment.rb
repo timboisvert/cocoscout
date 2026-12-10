@@ -4,6 +4,11 @@
 # ShowPersonRoleAssignment (notified_at / accepted_at / declined_at) so the
 # same notify-vs-finalize pattern applies later.
 class ShiftAssignment < ApplicationRecord
+  # A shift given, declined, or taken away reaches that person's own calendar.
+  include KeptOnPersonalCalendars
+
+  def personal_calendar_whose = { person_ids: [ person_id, person_id_before_last_save ].compact.uniq }
+
   belongs_to :shift
   belongs_to :person
   has_one :staff_time_entry, dependent: :destroy
