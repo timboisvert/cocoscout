@@ -115,6 +115,10 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
     expect(doc.at_css("[data-date-instructor='#{dee.id}']").text.squish).to include("Dee Lovely", "Guest instructor, paid $150.00 for this date")
     expect(doc.at_css("[data-session-dates]")["data-session-dates"]).to eq("own")
     expect(doc.at_css("[data-add-sessions]")).to be_present
+    # A session's time and place are changed on the date's own page; the old
+    # "Manage Sessions" button to the whole course's list is gone.
+    expect(doc.at_css("a[href='#{manage_edit_show_path(course, week_three)}']").text.squish).to eq("Time and place")
+    expect(response.body).not_to include("Manage Sessions")
     expect(doc.at_css("[data-run-level]").text.squish).to include("Settings for the run starting March 7, 2027 only.", "uses Burlesque Workshop's settings", "Change them for every run")
     expect(doc.at_css("[data-date-instructors='#{week_three.id}']").text.squish).to eq("Dee Lovely (guest instructor)")
     expect(doc.at_css("[data-date-instructors='#{week_one.id}']").text.squish).to eq("This run's instructors")
@@ -141,6 +145,7 @@ RSpec.describe "Course instructors by level (manage)", type: :request do
       expect(box.at_css("a")["href"]).to eq(manage_contract_path(contract))
       expect(box.at_css("[data-action='click->upgrade-modal#open']")).to be_present
       expect(doc.at_css("[data-add-sessions]")).to be_nil
+      expect(doc.at_css("a[href='#{manage_edit_show_path(course, week_one)}']")).to be_nil
       expect(doc.at_css("button[data-modal-id='date-instructors-#{week_one.id}']")).to be_present
 
       rules = [ { type: "single", datetime: "2027-03-28T18:00", duration_minutes: 120 } ].to_json

@@ -592,7 +592,7 @@
             </div>
           <% else %>
             <p class="text-sm text-gray-600 mb-4" data-session-dates="own">
-              Each session is a date of this run. Add sessions below, and choose who teaches each one with its Instructors button.
+              Each session is a date of this run. Add sessions below. Each session has a button for its time and place, and one for who teaches it.
             </p>
           <% end %>
 
@@ -627,6 +627,12 @@
                   <span class="text-xs text-gray-600 text-right" id="date-instructors-summary-<%= show.id %>" data-date-instructors="<%= show.id %>">
                     <%= render "manage/session_instructors/summary", show: show, run_rows: run_instructor_rows %>
                   </span>
+                  <%# A session's time and place are changed on the date's own
+                      page (the only way there from Courses), unless a contract sets them. %>
+                  <% if dates.own? && current_user_can_manage? %>
+                    <%= render "shared/button", text: "Time and place", variant: "secondary", size: "small", path: manage_edit_show_path(@production, show),
+                          data: { session_edit: show.id } %>
+                  <% end %>
                   <%= render "shared/button", text: "Instructors", variant: "secondary", size: "small", type: :button,
                         data: { controller: "modal", action: "click->modal#open", modal_id: "date-instructors-#{show.id}" } %>
                   <% content_for :date_instructor_modals do %>
@@ -794,12 +800,6 @@
         </div>
       </div>
       <% end %>
-
-      <div class="flex items-center gap-3">
-        <%= link_to manage_production_shows_path(@course_offering.production) do %>
-          <%= render "shared/button", text: "Manage Sessions", variant: "secondary", size: "medium" %>
-        <% end %>
-      </div>
     </div>
   </div>
 
