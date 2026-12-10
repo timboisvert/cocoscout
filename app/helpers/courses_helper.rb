@@ -29,6 +29,22 @@ module CoursesHelper
     crumbs
   end
 
+  # A run's schedule in a line, for a student: what its sessions share and
+  # nothing they do not. "Sundays at 1:00 PM, starting January 17, 2027"
+  # when every session is on that weekday at that time, "Sundays, starting
+  # January 17, 2027" when the times differ, and "Starts Sunday, January 17,
+  # 2027" when the weekdays do. One session is named whole.
+  def course_schedule_heading(sessions)
+    times = sessions.filter_map(&:date_and_time).sort
+    first = times.first
+    return "Dates to come" unless first
+    return first.strftime("%A, %B %-d, %Y") if times.one?
+    return "Starts #{first.strftime('%A, %B %-d, %Y')}" unless times.map(&:wday).uniq.one?
+
+    clocks = times.map { |time| time.strftime("%-l:%M %p") }.uniq
+    "#{first.strftime('%A')}s#{" at #{clocks.first}" if clocks.one?}, starting #{first.strftime('%B %-d, %Y')}"
+  end
+
   # What one registration costs, all in: the course, its tax, and the fees a
   # student pays on top, adding up to the price shown (CoursePricing's own
   # math). One row means nothing to break down.
