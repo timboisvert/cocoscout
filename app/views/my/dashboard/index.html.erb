@@ -155,10 +155,6 @@
     }
     all_calendar_types = calendar_types.keys
   %>
-  <%# These same dates on their own calendar (Sync my calendar). %>
-  <div class="flex justify-end mb-2">
-    <%= render "shared/button", text: "Sync my calendar", variant: "secondary", size: "small", path: my_calendar_sync_path %>
-  </div>
   <%= render "shared/filters/filter_bar",
       toggle_label: "Filters",
       filter_groups: [
@@ -204,7 +200,8 @@
             month: params[:month],
             scope: @calendar_scope
           }
-        } : nil
+        } : nil,
+        { partial: "my/dashboard/sync_calendar_button" }
       ].compact
   %>
 
