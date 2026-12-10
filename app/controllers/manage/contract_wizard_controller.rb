@@ -569,6 +569,8 @@ module Manage
       @step = 11
       @contract.update_column(:wizard_step, [ 11, @contract.wizard_step ].max)
       @signer_person = @contract.signer_person_record
+      @signer_invited = @signer_person&.email.present? &&
+                        PersonInvitation.pending.exists?(email: @signer_person.email, organization: Current.organization)
       render :send # action is send_step (send is reserved), but the view is send.html.erb
     end
 
@@ -608,10 +610,15 @@ module Manage
         return
       end
 
+      signer = @contract.signer_person_record
       if @contract.send_for_signature!(expiry_days: params[:expiry_days])
         # Link the contractor to their Person now (idempotent) so a member sees the
         # contract in My Contracts right away, not only once the async job runs.
         @contract.contractor&.ensure_person!
+        # Someone with no account gets the invitation to CocoScout with the
+        # contract (Tim, 2026-12-10). Before the job, so the contract's own
+        # email is sent to an account and is kept in the email log.
+        invited = invite_signer_without_account(signer)
         # Notify the counterparty (email + in-app message) off the request thread.
         ContractSignatureRequestJob.perform_later(
           @contract.id,
@@ -619,7 +626,7 @@ module Manage
           Current.user&.id
         )
         redirect_to manage_contract_path(@contract),
-                    notice: "Contract sent to #{@contract.contractor_name} for signature."
+                    notice: invited ? "Contract sent to #{@contract.contractor_name} for signature, with an invitation to CocoScout." : "Contract sent to #{@contract.contractor_name} for signature."
       else
         redirect_to manage_send_contract_wizard_path(@contract), alert: "This contract can't be sent yet."
       end
@@ -685,6 +692,18 @@ module Manage
     # The org's existing contractor matching the contract's free-text name
     # (whitespace/case-insensitive — a stray trailing space once minted a
     # duplicate contractor in prod), or a fresh one if there's no match.
+    # True when the invitation was sent. A failure here never stops the
+    # contract, which is already out: the contractor page can invite later.
+    def invite_signer_without_account(person)
+      return false if person.nil? || person.user.present? || person.email.blank?
+
+      ContractorInviter.call(person, organization: Current.organization)
+      true
+    rescue ActiveRecord::RecordInvalid => e
+      Rails.logger.warn("Contract##{@contract.id}: the signer's invitation to CocoScout was not sent: #{e.message}")
+      false
+    end
+
     def find_or_create_contractor_for_contract
       name = @contract.contractor_name.to_s.squish.presence || "Contractor"
       Current.organization.contractors.where("LOWER(TRIM(name)) = ?", name.downcase).first ||

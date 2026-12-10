@@ -51,4 +51,47 @@ RSpec.describe "Contract wizard send gate (require a CocoScout user)", type: :re
     expect(contract.reload.contractor).to eq(existing)
     expect(existing.reload.person).to eq(person)
   end
+
+  # Tim, 2026-12-10: a contractor made from the New Contract pop-up with
+  # "Invite by email" was never invited. Creating the person sends nothing;
+  # the invitation goes out with the contract.
+  describe "sending to a signer with no account" do
+    include ActiveJob::TestHelper
+
+    let!(:signer) { create(:person, name: "Abby Signer", email: "sound@example.com", user: nil) }
+
+    before do
+      org.people << signer
+      contract.update!(signing_mode: :esign, signing_state: :awaiting_send)
+    end
+
+    it "says on the Send step that the invitation is sent with the contract" do
+      get manage_send_contract_wizard_path(contract)
+
+      expect(response.body).to include("Abby Signer has no CocoScout account yet, so an invitation to CocoScout is sent with the contract.")
+      expect(response.body).not_to include("invited, hasn't joined yet")
+    end
+
+    it "invites the signer to CocoScout when the contract is sent" do
+      expect {
+        post manage_send_contract_wizard_path(contract)
+      }.to change(PersonInvitation.where(email: "sound@example.com", organization: org), :count).by(1)
+        .and have_enqueued_mail(Manage::PersonMailer, :person_invitation)
+
+      expect(contract.reload.signing_state).to eq("out_for_signature")
+      expect(signer.reload.user).to be_present
+      expect(flash[:notice]).to eq("Contract sent to Sound Co for signature, with an invitation to CocoScout.")
+    end
+
+    it "sends no invitation to a signer who already has an account" do
+      signer.update!(user: create(:user, email_address: "sound@example.com"))
+
+      expect {
+        post manage_send_contract_wizard_path(contract)
+      }.not_to change(PersonInvitation, :count)
+
+      expect(contract.reload.signing_state).to eq("out_for_signature")
+      expect(flash[:notice]).to eq("Contract sent to Sound Co for signature.")
+    end
+  end
 end

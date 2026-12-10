@@ -254,20 +254,7 @@ module Manage
     # Give the person a login (if needed) and send them the CocoScout invitation
     # so they can accept, set a password, and see their contracts. Idempotent.
     def send_cocoscout_invitation!(person)
-      ensure_login_for(person)
-      invitation = PersonInvitation.pending.find_by(email: person.email, organization: Current.organization) ||
-                   PersonInvitation.create!(email: person.email, organization: Current.organization)
-      Manage::PersonMailer.person_invitation(invitation).deliver_later
-    end
-
-    # Give the person a User to log in with (created with a random password; they
-    # set it via the invitation link). No-op if they already have one.
-    def ensure_login_for(person)
-      return if person.user.present?
-
-      user = User.find_by(email_address: person.email.downcase) ||
-             User.create_unclaimed!(email_address: person.email.downcase)
-      person.update!(user: user)
+      ContractorInviter.call(person, organization: Current.organization)
     end
 
     def set_contractor
