@@ -129,6 +129,11 @@
           <%= render "shared/button", text: CourseWaitlist.open?(offering) ? "Join the waitlist" : "See every run of #{@production.name}", variant: "secondary", size: "medium",
                 path: course_page_path(key: @production.public_key, anchor: "run-#{offering.id}") %>
         </div>
+      <% elsif signed_in && (waiting = offering.course_registrations.requested.find_by(person: @person)) %>
+        <div class="text-center space-y-2" data-request-waiting>
+          <p class="font-medium text-gray-900">Your request is in.</p>
+          <p class="text-sm text-gray-600"><%= organization.name %> approves each registration for this course. You'll get an email as soon as there is an answer<%= waiting.total_cents.positive? ? ", and your card is charged only if you're approved" : "" %>.</p>
+        </div>
       <% elsif signed_in && @existing_registration %>
         <div class="text-center space-y-2">
           <p class="font-medium text-gray-900">You're registered.</p>
@@ -152,9 +157,14 @@
           <%= link_to "Not you?", signout_path, class: "text-xs text-pink-700 hover:text-pink-800 flex-shrink-0" %>
         </div>
         <%= form_with url: my_course_checkout_path(code: offering.short_code), method: :post, data: { turbo: false } do %>
-          <%= render "shared/button", text: "Register · #{ticket_price(breakdown.total_cents)}", variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
+          <%= render "shared/button", text: (offering.approval_required? ? "Request a spot · #{ticket_price(breakdown.total_cents)}" : "Register · #{ticket_price(breakdown.total_cents)}"),
+                variant: "primary", size: "jumbo", type: :submit, classes: "w-full" %>
         <% end %>
-        <p class="mt-2 text-xs text-center text-gray-500">Card payment through our payment provider.</p>
+        <% if offering.approval_required? %>
+          <p class="mt-2 text-xs text-center text-gray-500" data-approval-note><%= organization.name %> approves each registration. Your card is saved when you request a spot, and charged only if you're approved.</p>
+        <% else %>
+          <p class="mt-2 text-xs text-center text-gray-500">Card payment through our payment provider.</p>
+        <% end %>
       <% else %>
         <h2 class="font-semibold text-gray-900">Sign in or create an account to register</h2>
         <p class="mt-1 text-sm text-gray-600"><%= organization.name %> runs its classes on CocoScout. Your free account holds your schedule and anything the instructors send.</p>

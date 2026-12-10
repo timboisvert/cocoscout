@@ -45,6 +45,26 @@ class CourseRegistrationMailer < ApplicationMailer
                   extra: { when: TicketOrderMailer.when_words(show.date_and_time) })
   end
 
+  # A course that approves each registration (CourseApproval): the request
+  # is in, it was turned down, or it was approved and the saved card failed.
+  def requested(registration)
+    amount = ActiveSupport::NumberHelper.number_to_currency(registration.total_cents / 100.0)
+    card_line = registration.total_cents.positive? ? " Your card is saved, and it is charged #{amount} only if your request is approved." : ""
+    deliver_words(registration, "course_request_received", template_name: "words", extra: { card_line: card_line })
+  end
+
+  def declined(registration)
+    deliver_words(registration, "course_request_declined", template_name: "words")
+  end
+
+  def approved_pay(registration)
+    offering = registration.course_offering
+    zone = CoursePrices.zone(offering.production.organization)
+    deliver_words(registration, "course_request_approved_pay", template_name: "words",
+                  extra: { pay_by: registration.expires_at&.in_time_zone(zone)&.strftime("%A, %B %-d at %-l:%M %p").to_s,
+                           pay_url: self.class.routes.my_course_checkout_show_url(code: offering.short_code, token: registration.token, **self.class.url_options) })
+  end
+
   # The words every email can use.
   def self.variables(registration)
     offering = registration.course_offering

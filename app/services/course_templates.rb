@@ -76,6 +76,23 @@ class CourseTemplates
       subject: "{{course_title}} is open for registration",
       body: %(<p>Hi {{first_name}},</p><p>You asked to hear about the next run of <strong>{{course_title}}</strong> at {{organization_name}}. It starts {{first_session}}, and registration is open now.{{head_start_line}}</p><p><a href="{{register_url}}">Register now</a></p>),
       variables: WAITLIST_VARS + v({ "name" => "head_start_line", "description" => "With a head start: a sentence saying when registration opens to everyone else (blank otherwise)" }, { "name" => "register_url", "description" => "Link that opens registration for them" }) },
+    # --- A course that approves each registration (CourseApproval).
+    { key: "course_request_received", name: "Course request: we have it", channel: "email",
+      subject: "Your request for a spot in {{course_title}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{organization_name}} has your request for a spot in <strong>{{course_title}}</strong>, starting {{first_session}}. {{organization_name}} approves each registration for this course.{{card_line}}</p><p>We'll email you as soon as there is an answer.</p>),
+      variables: STUDENT_VARS + v({ "name" => "card_line", "description" => "With a price: a sentence saying the saved card is charged only on approval, and how much (blank for a course that costs nothing)" }) },
+    { key: "course_request_declined", name: "Course request: not approved", channel: "email",
+      subject: "Your request for {{course_title}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{organization_name}} wasn't able to approve your request for a spot in <strong>{{course_title}}</strong>. Nothing was charged. If you have questions, just reply to this email.</p>),
+      variables: STUDENT_VARS },
+    { key: "course_request_approved_pay", name: "Course request: approved, payment needed", channel: "email",
+      subject: "You're approved for {{course_title}}: one step left",
+      body: %(<p>Hi {{first_name}},</p><p>Good news: {{organization_name}} approved your request for <strong>{{course_title}}</strong>. The card you saved couldn't be charged, so your spot is held until {{pay_by}}.</p><p><a href="{{pay_url}}">Pay {{amount_paid}} to keep your spot</a></p>),
+      variables: STUDENT_VARS + v({ "name" => "pay_by", "description" => "When the held spot runs out, e.g. Thursday, March 4 at 2:00 PM" }, { "name" => "pay_url", "description" => "Link to the checkout page" }) },
+    { key: "course_request_team", name: "Course request: someone requested a spot (team)", channel: "message",
+      subject: "{{person_name}} requested a spot in {{course_title}}",
+      body: %(<p>{{person_name}} requested a spot in <strong>{{course_title}}</strong>. Their card is charged only if you approve.</p><p><a href="{{run_url}}">Approve or decline</a></p>),
+      variables: v(:person_name, :course_title, :run_url) },
     { key: "course_waitlist_team", name: "Course waitlist: someone joined (team)", channel: "message",
       subject: "{{person_name}} joined {{list_name}} for {{course_title}}",
       body: %(<p>{{person_name}} joined {{list_name}} for <strong>{{course_title}}</strong>.</p><p><a href="{{list_url}}">See the list</a></p>),
@@ -83,6 +100,8 @@ class CourseTemplates
   ].freeze
 
   WAITLIST_KEYS = %w[course_waitlist_joined course_waitlist_offer course_waitlist_missed course_next_run_joined course_next_run_open course_waitlist_team].freeze
+
+  APPROVAL_KEYS = %w[course_request_received course_request_declined course_request_approved_pay course_request_team].freeze
 
   def self.ensure!(keys: nil, overwrite: false)
     TEMPLATES.each do |spec|

@@ -262,6 +262,7 @@
     <% end %>
   </div>
 
+  <%= render "manage/course_offerings/approvals", run: @course_offering %>
   <%= render "manage/course_offerings/waitlist", run: @course_offering %>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -341,6 +342,8 @@
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Refunded</span>
                   <% when "cancelled" %>
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Cancelled</span>
+                  <% when "declined" %>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500">Declined</span>
                   <% end %>
                   <button type="button" class="cursor-pointer"
                           data-action="click->registrant-modal#open"

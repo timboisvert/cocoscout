@@ -79,6 +79,9 @@ class CourseOffering < ApplicationRecord
 
   def current_price_cents = current_price.price_cents
 
+  # Whether each registration is approved before the student is charged.
+  def approval_required? = CourseApproval.required?(self)
+
   # The course's own settings (CourseSetup): this run uses its price and
   # spots unless it has its own.
   def course_setup = production&.course_setup
@@ -137,10 +140,11 @@ class CourseOffering < ApplicationRecord
   end
 
   # Confirmed registrations, live holds (students on the checkout page,
-  # CourseCheckout), and spots held for people offered one from the
+  # CourseCheckout), requests waiting for approval (CourseApproval), and spots held for people offered one from the
   # waitlist (CourseWaitlist), so a spot is never sold twice.
   def effective_registrations_count
-    confirmed_registrations_count + course_registrations.holding.count + waitlist_entries.holding_a_spot.count
+    confirmed_registrations_count + course_registrations.holding.count + course_registrations.requested.count +
+      waitlist_entries.holding_a_spot.count
   end
 
   def spots_remaining

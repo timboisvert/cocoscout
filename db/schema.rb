@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_160347) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_171529) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1344,9 +1344,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_160347) do
     t.integer "buyer_fee_cents", default: 0, null: false
     t.integer "refunded_cents"
     t.string "price_name"
+    t.string "stripe_customer_id"
+    t.string "stripe_setup_intent_id"
+    t.string "stripe_payment_method_id"
+    t.datetime "requested_at"
+    t.datetime "approved_at"
+    t.datetime "declined_at"
+    t.bigint "decided_by_id"
     t.index ["added_by_id"], name: "index_course_registrations_on_added_by_id"
     t.index ["api_key_id"], name: "index_course_registrations_on_api_key_id"
-    t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text]))"
+    t.index ["course_offering_id", "person_id"], name: "idx_course_registrations_active_unique", unique: true, where: "((status)::text <> ALL (ARRAY[('cancelled'::character varying)::text, ('refunded'::character varying)::text, ('expired'::character varying)::text, ('declined'::character varying)::text]))"
     t.index ["course_offering_id"], name: "index_course_registrations_on_course_offering_id"
     t.index ["expires_at"], name: "index_course_registrations_on_expires_at", where: "((status)::text = 'pending'::text)"
     t.index ["person_id"], name: "index_course_registrations_on_person_id"
@@ -1366,6 +1373,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_160347) do
     t.boolean "waitlist"
     t.string "waitlist_offers"
     t.integer "waitlist_hold_hours"
+    t.boolean "approval_required", default: false, null: false
     t.index ["production_id"], name: "index_course_setups_on_production_id", unique: true
   end
 

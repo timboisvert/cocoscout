@@ -35,6 +35,15 @@ RSpec.describe "Course prices and spots (manage)", type: :request do
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
   end
 
+  it "opens the course's page and a run's prices tab for an organization that taxes its courses" do
+    TicketTaxSetting.save!(org, kind: "courses", name: "Sales tax", percent: "10.25", mode: "added")
+    get manage_course_setup_path(course)
+    expect(response).to have_http_status(:ok)
+    expect(doc.at_css("[data-settings-card='course-price'] [data-controller='fee-calculator']")["data-fee-calculator-tax-bps-value"]).to eq("1025")
+    get manage_edit_course_offering_path(run, tab: 3)
+    expect(response).to have_http_status(:ok)
+  end
+
   it "saves the course's price, spots, and fees, and every run without its own takes them" do
     patch manage_course_setup_path(course), params: { card: "price", price_dollars: "325" }
     expect(flash[:notice]).to eq("Saved. Every run that uses this course's prices costs $325.00.")

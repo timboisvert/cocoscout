@@ -935,6 +935,7 @@ Rails.application.routes.draw do
       get  "/checkout/:token",      to: "course_checkouts#show",   as: "course_checkout_show"
       post "/checkout/:token/pay",  to: "course_checkouts#pay",    as: "course_checkout_pay"
       get  "/checkout/:token/done", to: "course_checkouts#done",   as: "course_checkout_done"
+      get  "/checkout/:token/requested", to: "course_checkouts#requested", as: "course_checkout_requested"
       get "/success",  to: "course_registrations#success",  as: "course_success"
       get "/calendar", to: "course_registrations#calendar", as: "course_calendar"
       post "/resend",  to: "course_registrations#resend",   as: "course_resend"
@@ -2701,6 +2702,9 @@ Rails.application.routes.draw do
     # A course's own prices and spots (CourseSetup), and prices by period
     # for a course or one run (CoursePricePeriod).
     get    "courses/course/:production_id", to: "course_setups#show",   as: "course_setup"
+    # A course that approves each registration (CourseApproval).
+    post   "courses/registrations/:id/approve", to: "course_approvals#approve", as: "course_registration_approve"
+    post   "courses/registrations/:id/decline", to: "course_approvals#decline", as: "course_registration_decline"
     # Instructors by level (CourseInstructors): the course's, and one date's own.
     post   "courses/course/:production_id/instructors",            to: "course_instructors#create",  as: "course_instructors"
     patch  "courses/course/:production_id/instructors/:person_id", to: "course_instructors#update",  as: "course_instructor"

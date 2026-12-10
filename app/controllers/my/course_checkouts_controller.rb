@@ -28,6 +28,11 @@ module My
 
     def show
       return redirect_to(my_course_success_path(code: @course_offering.short_code, token: @registration.token)) if @registration.confirmed?
+      return redirect_to(requested_path) if @registration.requested? || @registration.declined?
+
+      # A course that approves each registration saves the card here and
+      # charges it on approval (CourseApproval).
+      @requesting = CourseApproval.requesting?(@registration)
 
       @expired = @registration.hold_expired? || !@registration.pending?
       @person = Current.user.person
@@ -44,6 +49,12 @@ module My
       return render(json: { error: "Please try again." }, status: :unprocessable_content) unless human_pace?
 
       remember_boxes
+      if CourseApproval.requesting?(@registration)
+        return render(json: { client_secret: setup_intent.client_secret }) if @registration.total_cents.positive?
+
+        CourseApproval.request!(@registration)
+        return render(json: { redirect: requested_path })
+      end
       if @registration.total_cents.zero?
         CourseCheckoutSettlement.settle!(@registration)
         return render(json: { redirect: my_course_success_path(code: @course_offering.short_code, token: @registration.token) })
@@ -58,6 +69,8 @@ module My
     # Stripe sends the student back here. The webhook is the source of truth,
     # but settle now too so the page tells the truth straight away.
     def done
+      return saved_card_done if @registration.requested? || (@registration.pending? && CourseApproval.requesting?(@registration))
+
       if @registration.stripe_payment_intent_id.present? && !@registration.confirmed?
         intent = Stripe::PaymentIntent.retrieve(@registration.stripe_payment_intent_id)
         if intent.status == "succeeded"
@@ -73,7 +86,57 @@ module My
       redirect_to my_course_success_path(code: @course_offering.short_code, token: @registration.token)
     end
 
+    # A request for a spot in a course that approves each registration: it
+    # is in, or it was turned down (CourseApproval).
+    def requested
+      return redirect_to(my_course_success_path(code: @course_offering.short_code, token: @registration.token)) if @registration.confirmed?
+      return redirect_to(my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token)) unless @registration.requested? || @registration.declined?
+
+      @production = @course_offering.production
+    end
+
     private
+
+    def requested_path = my_course_checkout_requested_path(code: @course_offering.short_code, token: @registration.token)
+
+    # Stripe sends the student back here with their card saved: the request is in.
+    def saved_card_done
+      if @registration.pending? && @registration.stripe_setup_intent_id.present?
+        intent = Stripe::SetupIntent.retrieve(@registration.stripe_setup_intent_id)
+        if intent.status == "succeeded"
+          CourseApproval.request!(@registration, payment_method_id: intent.payment_method)
+        else
+          return redirect_to(my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token),
+                             alert: "That card couldn't be saved. Please try another way to pay.")
+        end
+      end
+      redirect_to requested_path
+    rescue Stripe::StripeError => e
+      Rails.logger.error("[CourseCheckouts] saved card for registration #{@registration.id}: #{e.message}")
+      redirect_to my_course_checkout_show_path(code: @course_offering.short_code, token: @registration.token),
+                  alert: "We couldn't reach our payment processor. Please try again."
+    end
+
+    # One saved card per request: a customer for this registration, and a
+    # SetupIntent the page confirms. Nothing is charged until it is approved.
+    def setup_intent
+      if @registration.stripe_setup_intent_id.present?
+        intent = Stripe::SetupIntent.retrieve(@registration.stripe_setup_intent_id)
+        return intent if %w[requires_payment_method requires_confirmation requires_action].include?(intent.status)
+      end
+
+      person = @registration.person
+      metadata = { type: "course_registration_request", course_registration_id: @registration.id, course_offering_id: @course_offering.id, person_id: person.id }
+      customer_id = @registration.stripe_customer_id.presence ||
+                    Stripe::Customer.create({ name: person.name, email: person.email.presence || Current.user.email_address, metadata: metadata },
+                                            { idempotency_key: "course-request-customer-#{@registration.id}" }).id
+      intent = Stripe::SetupIntent.create(
+        { customer: customer_id, usage: "off_session", automatic_payment_methods: { enabled: true }, metadata: metadata },
+        { idempotency_key: "course-request-#{@registration.id}" }
+      )
+      @registration.update!(stripe_customer_id: customer_id, stripe_setup_intent_id: intent.id)
+      intent
+    end
 
     # The shared payment box tells a superadmin (or anyone in development)
     # when Stripe's publishable key is missing.

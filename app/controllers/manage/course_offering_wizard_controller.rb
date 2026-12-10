@@ -356,6 +356,11 @@ module Manage
     def details
       redirect_to manage_course_wizard_basics_path unless @wizard_state[:title].present?
       @step = 5
+      # Approval is the course's own setting (CourseApproval): chosen here
+      # for a new course, and shown for another run of one that has it.
+      if @wizard_state[:existing_course_production_id].present?
+        @existing_course = Current.organization.productions.courses.find_by(id: @wizard_state[:existing_course_production_id])
+      end
     end
 
     def save_details
@@ -371,6 +376,7 @@ module Manage
       @wizard_state[:instruction_text] = params[:instruction_text].presence
       @wizard_state[:success_text] = params[:success_text].presence
       @wizard_state[:listed_in_directory] = params[:listed_in_directory] == "1"
+      @wizard_state[:approval_required] = params[:approval_required] == "1" if @wizard_state[:existing_course_production_id].blank?
 
       save_wizard_state
       redirect_to manage_course_wizard_review_path
@@ -515,6 +521,11 @@ module Manage
                                early_price_cents: (@wizard_state[:early_bird_price_cents] if early_deadline),
                                early_last_day: early_deadline && (early_deadline - 1.second).in_time_zone(CoursePrices.zone(Current.organization)).to_date,
                                inherit_when_blank: @wizard_state[:early_bird_prefilled] != true)
+
+        # A new course that approves each registration (CourseApproval).
+        if @wizard_state[:existing_course_production_id].blank? && @wizard_state[:approval_required] == true
+          CourseSetup.ensure!(@production).update!(approval_required: true)
+        end
 
         # For auto registration mode, close registration at the first session start time
         if @wizard_state[:registration_mode] != "custom" && @offering.closes_at.nil?

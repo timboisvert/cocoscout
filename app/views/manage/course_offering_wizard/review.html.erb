@@ -295,6 +295,12 @@
             <% end %>
           </dd>
         </div>
+        <% if @wizard_state[:existing_course_production_id].blank? && @wizard_state[:approval_required] == true %>
+          <div data-review-approval>
+            <dt class="text-gray-500">Approval</dt>
+            <dd class="font-medium text-gray-900">Each registration waits for your approval, and the student is charged only then.</dd>
+          </div>
+        <% end %>
         <div>
           <dt class="text-gray-500">Course Directory</dt>
           <dd class="font-medium text-gray-900">

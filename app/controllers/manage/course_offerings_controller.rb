@@ -50,8 +50,9 @@ module Manage
     end
 
     def show
+      # Requests waiting for approval have their own box (CourseApproval).
       @registrations = @course_offering.course_registrations
-        .where.not(status: :cancelled)
+        .where.not(status: %i[cancelled requested])
         .includes(:person)
         .order(registered_at: :desc)
       @sessions = @course_offering.sessions

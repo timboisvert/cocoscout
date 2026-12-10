@@ -79,7 +79,7 @@ module NotificationGroups
     "sign_up_registration_notification" => "signups", "audition_request_submitted" => "signups",
     # Courses
     "course_registration_confirmed" => "courses", "course_registration_producer_notification" => "courses",
-    "course_cancelled_registrant" => "courses", "course_waitlist_team" => "courses",
+    "course_cancelled_registrant" => "courses", "course_waitlist_team" => "courses", "course_request_team" => "courses",
     # Shifts and hours
     "shift_declined_manager" => "shifts", "shift_vacancy_invitation" => "shifts",
     "shift_vacancy_filled" => "shifts", "shift_vacancy_reclaimed" => "shifts",

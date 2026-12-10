@@ -69,5 +69,7 @@ class TicketTaxSetting
     raise ArgumentError, e.message.start_with?("Tax must") ? e.message : "Enter the tax as a percentage, like 10.25"
   end
 
-  private_class_method :default_rule, :to_bps
+  # to_bps stays public: the course pages' fee box reads the rate with it
+  # (CoursesHelper#course_fee_calculator_data).
+  private_class_method :default_rule
 end

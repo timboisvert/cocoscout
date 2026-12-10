@@ -42,7 +42,11 @@ class CourseRegistration < ApplicationRecord
     confirmed: "confirmed",
     cancelled: "cancelled",
     refunded: "refunded",
-    expired: "expired"
+    expired: "expired",
+    # A course that approves each registration (CourseApproval): the card is
+    # saved and the spot held until someone on the team approves or declines.
+    requested: "requested",
+    declined: "declined"
   }, default: :pending
 
   before_validation :assign_token, on: :create
@@ -53,6 +57,8 @@ class CourseRegistration < ApplicationRecord
   # Tax collected on it (CourseTax), reversed on a refund.
   has_many :tax_lines, as: :taxable, dependent: :delete_all
   belongs_to :added_by, class_name: "User", optional: true
+  # Who approved or declined it (CourseApproval).
+  belongs_to :decided_by, class_name: "User", optional: true
 
   CHANNELS = %w[online manual].freeze
   validates :channel, inclusion: { in: CHANNELS }

@@ -21,6 +21,7 @@ module Manage
       when "spots" then save_spots
       when "fees" then save_fees
       when "waitlist" then save_waitlist
+      when "approval" then save_approval
       else redirect_to manage_course_setup_path(@production)
       end
     end
@@ -56,6 +57,14 @@ module Manage
 
       @setup.update!(fee_mode: own ? mode : nil)
       back(notice: "Saved.")
+    end
+
+    # Each registration is approved before the student is charged (CourseApproval).
+    def save_approval
+      on = params[:approval_required] == "1"
+      @setup.update!(approval_required: on)
+      back(notice: on ? "Saved. Each registration for #{@production.name} waits for your approval, and the student is charged only then." :
+                        "Saved. Students register and pay for #{@production.name} straight away.")
     end
 
     # The course's own waitlist settings, or Courses settings' (CourseWaitlist).

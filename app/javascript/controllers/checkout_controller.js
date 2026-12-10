@@ -23,6 +23,10 @@ export default class extends Controller {
         appearance: { type: Object, default: {} },
         amount: Number,
         free: Boolean,
+        // A course that approves each registration: the card is saved now
+        // and charged on approval (CourseApproval), so Stripe sets it up
+        // rather than taking a payment.
+        saveCard: Boolean,
         returnUrl: String,
         expiresAt: String,
         holdKey: String,
@@ -46,8 +50,7 @@ export default class extends Controller {
         }
         this.stripe = window.Stripe(this.publishableKeyValue)
         this.elements = this.stripe.elements({
-            mode: "payment",
-            amount: this.amountValue,
+            ...(this.saveCardValue ? { mode: "setup" } : { mode: "payment", amount: this.amountValue }),
             currency: "usd",
             appearance: {
                 theme: this.appearanceValue.theme || "stripe",
@@ -95,7 +98,8 @@ export default class extends Controller {
             // buyer goes on to their tickets from this page. That matters in
             // an embed: Stripe's own redirect moves the whole tab, off the
             // organization's site, instead of this frame.
-            const { error } = await this.stripe.confirmPayment({
+            const confirm = this.saveCardValue ? this.stripe.confirmSetup : this.stripe.confirmPayment
+            const { error } = await confirm.call(this.stripe, {
                 elements: this.elements,
                 clientSecret: data.client_secret,
                 confirmParams: { return_url: this.returnUrlValue },

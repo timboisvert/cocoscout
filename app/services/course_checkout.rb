@@ -19,6 +19,7 @@ class CourseCheckout
     person = user&.person
     raise Error, "Finish setting up your profile first." unless person
     raise Error, "You're already registered for this course." if offering.course_registrations.confirmed.exists?(person: person)
+    raise Error, "You've already requested a spot in this course." if offering.course_registrations.requested.exists?(person: person)
 
     offering.with_lock do
       # A hold of theirs that ran out and hasn't been swept yet would block a new one.
