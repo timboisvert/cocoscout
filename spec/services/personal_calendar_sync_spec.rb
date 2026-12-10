@@ -20,7 +20,7 @@ RSpec.describe PersonalCalendarSync do
   let(:showtime) { 5.days.from_now.in_time_zone("Central Time (US & Canada)").change(hour: 19, min: 30) }
   let(:calendar) do
     PersonalCalendar.create!(user: user, google_status: "connected",
-                             settings: { "calendar_id" => "cal-1", "calendar_name" => "My CocoScout dates", "account_email" => "me@example.com" },
+                             settings: { "calendar_id" => "cal-1", "calendar_name" => "My CocoScout calendar", "account_email" => "me@example.com" },
                              tokens: { "access_token" => "tok", "refresh_token" => "ref", "expires_at" => 50.minutes.from_now.iso8601 })
   end
   let(:api) { instance_double(GoogleCalendarApi) }

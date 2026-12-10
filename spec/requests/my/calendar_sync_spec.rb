@@ -20,7 +20,7 @@ RSpec.describe "My::CalendarSync", type: :request, landing: false do
 
   def on_google!(email: "me@example.com")
     calendar.update!(google_status: "connected", tokens: tokens,
-                     settings: calendar.settings.merge("calendar_id" => "cal-1", "calendar_name" => "My CocoScout dates", "account_email" => email))
+                     settings: calendar.settings.merge("calendar_id" => "cal-1", "calendar_name" => "My CocoScout calendar", "account_email" => email))
   end
 
   def cast!(time = showtime)

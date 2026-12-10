@@ -50,7 +50,7 @@ class PersonalCalendarSync
   # The calendar CocoScout makes on connecting. Development's says so, so a
   # test connection is never taken for the real one.
   def create_calendar!
-    name = "My CocoScout dates#{' (dev)' if Rails.env.development?}"
+    name = "My CocoScout calendar#{' (dev)' if Rails.env.development?}"
     made = api.create_calendar(summary: name, time_zone: Time.zone.tzinfo.name,
                                description: "Kept by CocoScout. To change what goes on it, open Sync my calendar in CocoScout.")
     calendar.update!(settings: calendar.settings.merge("calendar_id" => made["id"], "calendar_name" => name))
