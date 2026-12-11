@@ -145,7 +145,9 @@ class MoneyTodoService
   # Everything still owed to us, including charges that settle by deduction —
   # for totals, where the money is real even though nobody collects it.
   def self.all_incoming(organization)
+    # A settled $0 is nothing owed (ContractPayment#nothing_to_collect?).
     ContractPayment.direction_incoming.status_pending
+                   .where.not(amount_tbd: false, amount: 0)
                    .joins(:contract)
                    .where(contracts: { organization_id: organization.id })
   end

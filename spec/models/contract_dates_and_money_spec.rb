@@ -110,4 +110,23 @@ RSpec.describe ContractDatesAndMoney, type: :model do
     expect(row.owed?).to be(true)
     expect(row.lines.first).to have_attributes(text: "Due Dec 5, and overdue.", tone: :owed)
   end
+
+  # Tim, 2026-12-11: a split of a night that sold nothing is settled, either
+  # way it faces, never overdue and never opened as something to do.
+  it "says a split that came to $0 is settled, whichever way it faces" do
+    sold_nothing = booked(Date.new(2026, 11, 14), "show")
+    create(:show_financials, show: sold_nothing, ticket_count: 0, ticket_revenue: 0, expenses: 0, data_confirmed: true)
+    ours = contract.contract_payments.create!(description: "Nov 14 — 80% to us", amount: 0, amount_tbd: false, direction: "incoming",
+                                              show: sold_nothing, due_date: Date.new(2026, 11, 14))
+    theirs = contract.contract_payments.create!(description: "Nov 14 — 20% to them", amount: 0, amount_tbd: false, direction: "outgoing",
+                                                show: sold_nothing, due_date: Date.new(2026, 11, 14))
+    expect([ ours, theirs ].map(&:overdue?)).to eq([ false, false ])
+
+    row = described_class.new(contract.reload).rows.find { |r| r.date == Date.new(2026, 11, 14) }
+    expect(row.lines.map(&:text)).to contain_exactly("Sold $0.00. There is no share to pay.", "Nov 14: nothing is owed.")
+    expect(row.lines.map(&:tone).uniq).to eq([ :neutral ])
+    expect(row.lines.find { |l| l.text == "Nov 14: nothing is owed." }.note).to eq("Settled")
+    expect(row.open).to be(false)
+    expect(MoneyTodoService.all_incoming(org)).not_to include(ours)
+  end
 end

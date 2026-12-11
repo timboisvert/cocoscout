@@ -287,7 +287,15 @@ class ContractPayment < ApplicationRecord
 
   # Check if payment is overdue
   def overdue?
-    status_pending? && due_date < Date.current && !nothing_to_hand_back? && !awaiting_their_share?
+    status_pending? && due_date < Date.current && !nothing_to_hand_back? && !nothing_to_collect? && !awaiting_their_share?
+  end
+
+  # Money they owe us that came to exactly $0, like a split of a night that
+  # sold nothing: there is nothing to collect, chase, or remind anyone about
+  # (Tim, 2026-12-11). Any contract: $0 is never something to collect.
+  # MoneyTodoService.all_incoming leaves these out the same way.
+  def nothing_to_collect?
+    status_pending? && direction_incoming? && !amount_tbd? && amount.to_f.zero?
   end
 
   # A charge that comes out of their share is settled when a share comes due,

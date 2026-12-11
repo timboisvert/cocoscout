@@ -114,7 +114,7 @@ class ContractorPaymentLines
 
   # Not a charge that rides a payment: something they pay themselves.
   def owed
-    payments.select { |payment| payment.direction_incoming? && payment.status_pending? && !payment.deduct_from_payout? }
+    payments.select { |payment| payment.direction_incoming? && payment.status_pending? && !payment.deduct_from_payout? && !payment.nothing_to_collect? }
   end
 
   def outgoing_line(group)

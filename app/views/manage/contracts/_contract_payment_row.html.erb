@@ -44,8 +44,9 @@
   is_late = payment.late? && !payment.in_payout_run?
   is_incoming = payment.direction_incoming?
   is_cancelled = payment.status_cancelled?
-  # A settlement that came to exactly nothing — covered to the penny.
-  settled_to_nothing = payment.nothing_to_hand_back?
+  # A settlement that came to exactly nothing — covered to the penny, or a
+  # split of a night that sold nothing, whichever way it faces.
+  settled_to_nothing = payment.nothing_to_hand_back? || payment.nothing_to_collect?
   contractor_person = contractor&.person
   amount_set = !payment.amount_tbd? && payment.amount.to_f.positive?
   in_run = payment.in_payout_run?
@@ -251,7 +252,9 @@
           </div>
         <% elsif settled_to_nothing %>
           <div class="text-xs text-gray-500">
-            <% if contract.ticket_revenue_minus_fee? %>
+            <% if is_incoming %>
+              <%= contract.revenue_share? ? "No ticket sales, so there is nothing to collect" : "Nothing is owed" %>
+            <% elsif contract.ticket_revenue_minus_fee? %>
               Ticket sales covered the fee exactly — nothing to hand back
             <% else %>
               No ticket sales, so there is no share to pay
@@ -331,8 +334,9 @@
           # reads the same whether a payment has zero extra actions or five.
           is_deduct = is_incoming && payment.deduct_from_payout?
           can_copy_link = is_incoming && !is_deduct && payment.collectable_online?
-          can_record = is_incoming && !is_deduct && offline_allowed
-          can_deduct = is_incoming && !is_deduct && contract.contractor.present? && contract.outgoing_settlement?
+          # Nothing to collect at $0: no recording it, no moving it to a payout.
+          can_record = is_incoming && !is_deduct && offline_allowed && !settled_to_nothing
+          can_deduct = is_incoming && !is_deduct && !settled_to_nothing && contract.contractor.present? && contract.outgoing_settlement?
           can_edit_amount = !is_incoming && amount_set && !in_run
           # Less, or $0 with a note, for money they owe us (Tim, 2026-11-22).
           can_change_amount = is_incoming && payment.amount_changeable?
@@ -344,6 +348,10 @@
           <% if in_run %>
             <%= link_to "In payout run", manage_payout_batch_path(payment.payout_contribution.payout_batch),
                   class: "inline-flex items-center rounded-md bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-200 transition-colors" %>
+          <% elsif settled_to_nothing && is_incoming %>
+            <span class="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-500">
+              Settled
+            </span>
           <% elsif is_deduct %>
             <%# Settling out of their payout: no pay link, no collecting — it
                 nets automatically when their share joins a payout run. %>

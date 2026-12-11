@@ -264,7 +264,9 @@ class ContractDatesAndMoney
     deducted = charge.pieces.select { |p| p.status_paid? && p.payment_method == "payout_deduction" }
     zeroed = charge.pieces.select(&:set_to_zero?)
     paid = charge.pieces.select(&:status_paid?) - deducted - zeroed
-    pending = charge.pieces.select(&:status_pending?)
+    # Settled at exactly $0 (a split of a night that sold nothing): nothing owed.
+    nothing = charge.pieces.select(&:nothing_to_collect?)
+    pending = charge.pieces.select(&:status_pending?) - nothing
     mixed = [ deducted, paid, zeroed, pending ].count(&:any?) > 1
     sum = ->(list) { money(list.sum { |p| self.class.piece_amount(p) }) }
     dates = ->(list) { list.filter_map(&:paid_date).uniq.sort.map { |d| day(d) }.to_sentence }
@@ -277,6 +279,7 @@ class ContractDatesAndMoney
       parts << "#{lead}#{via == 'Paid online' ? ' online' : ''} on #{dates.(paid)}."
     end
     parts << "#{mixed ? "#{sum.(zeroed)} set" : 'Set'} to $0 on #{dates.(zeroed)}." if zeroed.any?
+    parts << "Nothing is owed." if nothing.any? && [ deducted, paid, zeroed, pending ].none?(&:any?)
     if pending.any?
       if pending.all?(&:deduct_from_payout?)
         parts << "#{mixed ? "#{sum.(pending)} comes" : 'Comes'} out of the next #{share_word}."
@@ -293,6 +296,7 @@ class ContractDatesAndMoney
       if owing.any? then "#{sum.(owing)} owed"
       elsif pending.any? then "Due"
       elsif zeroed.any? && deducted.empty? && paid.empty? then "Set to $0"
+      elsif nothing.any? && deducted.empty? && paid.empty? then "Settled"
       else "Paid"
       end
     text = parts.join(" ")
@@ -312,6 +316,7 @@ class ContractDatesAndMoney
   # and not waiting on a show still to come.
   def needs_doing?(payment)
     payment.status_pending? && !payment.in_payout_run? && !payment.settles_after_show? &&
+      !payment.nothing_to_hand_back? && !payment.nothing_to_collect? &&
       !payment.deduct_from_payout? && payment.due_date.present? && payment.due_date <= Date.current
   end
 

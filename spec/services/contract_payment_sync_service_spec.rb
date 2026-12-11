@@ -65,6 +65,21 @@ RSpec.describe ContractPaymentSyncService, type: :service do
         expect(payment.reload).to have_attributes(amount_tbd: true)
       end
 
+      # The same night on a split where they sell and pay us our part.
+      it "settles a split they owe us at $0, with nothing to collect, when a night that sold nothing is confirmed" do
+        show = create(:show, production: production, date_and_time: 1.week.ago)
+        payment = create(:contract_payment, :revenue_share_tbd, contract: contract, show: show,
+                         due_date: 1.week.ago.to_date, description: "80% to us", direction: "incoming")
+        financials = create(:show_financials, show: show, ticket_count: 0, ticket_revenue: 0, expenses: 0)
+
+        financials.update!(data_confirmed: true)
+
+        expect(payment.reload).to have_attributes(amount: 0, amount_tbd: false, nothing_to_collect?: true,
+                                                  overdue?: false, collectable_online?: false)
+        expect(MoneyTodoService.all_incoming(organization)).not_to include(payment)
+        expect(contract.reload.overdue_payments).to be_empty
+      end
+
       # Pavlov, Sep 13: the Booth Tech charge was tied to the same show as the
       # settlement, and ticket sales landed on the charge instead.
       it "settles the show's settlement, not a service charge tied to the same show" do
