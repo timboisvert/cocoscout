@@ -32,10 +32,7 @@ module My
       @stipends = Stipend.joins(:organization).where(organizations: { stipends_enabled: true }, person_id: person_ids)
                          .running.includes(:organization, :amount_changes, :payments).order(:created_at)
                          .reject(&:ended?)
-      @stipend_reports = StipendPayment.pay.upcoming.joins(stipend: :organization)
-                                       .where(organizations: { stipends_enabled: true }, person_id: person_ids)
-                                       .where.not(report_requested_at: nil).where(reported_at: nil)
-                                       .includes(stipend: :organization).order(:pay_on).select(&:report_open?)
+      @stipend_reports = StipendPayment.reports_to_send(person_ids)
     end
 
     # A receipt for one payment — everything it covered. Every lookup is scoped

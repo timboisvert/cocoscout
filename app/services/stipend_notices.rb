@@ -2,7 +2,7 @@
 
 # The stipend notices (StipendTemplates), as notifications in the Pay group.
 # The person paid hears that a stipend was set up, that a report is
-# requested, and that one was sent back; the organization's chosen people
+# requested (and, once, a reminder), and that one was sent back; the organization's chosen people
 # (Money settings → Notifications) hear that a report is waiting on approval
 # and that stipends joined the payout run. Never from a person.
 class StipendNotices
@@ -14,22 +14,16 @@ class StipendNotices
         terms: stipend.terms_words,
         work: stipend.work_description.presence,
         first_payment: first ? "#{first.pay_on.strftime('%B %-d, %Y')}, for #{first.period_words}" : "on its first pay day",
+        report_line: report_line(stipend),
         my_payments_link: url_helpers.my_payments_url(**url_options)
       }.compact, path: url_helpers.my_payments_path)
     end
 
-    def report_requested(payment)
-      stipend = payment.stipend
-      pay_line = if stipend.approval_applies?
-        "#{money(payment.amount_cents)} for #{payment.period_words} is paid once a manager approves it."
-      else
-        "#{money(payment.amount_cents)} for #{payment.period_words} is paid on #{payment.pay_on.strftime('%B %-d')}."
-      end
-      deliver_to_person(stipend, "stipend_report_requested", {
-        title: stipend.title, period: payment.period_words, pay_line: pay_line,
-        report_link: url_helpers.my_stipend_report_url(payment, **url_options)
-      }, path: url_helpers.my_stipend_report_path(payment))
-    end
+    def report_requested(payment) = deliver_report_request(payment, "stipend_report_requested")
+
+    # Once, a few days after a report was requested or sent back and still
+    # isn't sent (StipendPayment#report_reminder_due?).
+    def report_reminder(payment) = deliver_report_request(payment, "stipend_report_reminder")
 
     def report_returned(payment)
       stipend = payment.stipend
@@ -66,7 +60,31 @@ class StipendNotices
       }, path: url_helpers.manage_payout_batch_path(batch))
     end
 
+    # What the person sends, and when, for the first notice: nil when the
+    # stipend asks for no report.
+    def report_line(stipend)
+      return nil unless stipend.reports?
+
+      what = stipend.report == "hours" ? "a short report of what you did, with your hours," : "a short report of what you did"
+      period = stipend.frequency == "monthly" ? "month" : "pay period"
+      paid = stipend.approval_applies? ? " Each payment is made once a manager approves its report." : ""
+      "At the end of each #{period}, you send #{what} from My Payments. You're notified when it's time.#{paid}"
+    end
+
     private
+
+    def deliver_report_request(payment, key)
+      stipend = payment.stipend
+      pay_line = if stipend.approval_applies?
+        "#{money(payment.amount_cents)} for #{payment.period_words} is paid once a manager approves it."
+      else
+        "#{money(payment.amount_cents)} for #{payment.period_words} is paid on #{payment.pay_on.strftime('%B %-d')}."
+      end
+      deliver_to_person(stipend, key, {
+        title: stipend.title, period: payment.period_words, pay_line: pay_line,
+        report_link: url_helpers.my_stipend_report_url(payment, **url_options)
+      }, path: url_helpers.my_stipend_report_path(payment))
+    end
 
     def deliver_to_person(stipend, key, variables, path:)
       person = stipend.person

@@ -41,6 +41,7 @@ module Manage
         if @stipend.save
           @stipend.sync_payments!
           StipendNotices.started(@stipend)
+          @stipend.request_due_reports!
           redirect_to manage_staffing_stipend_path(@stipend), notice: "#{@stipend.person.name}'s stipend is set up: #{@stipend.terms_words}."
         else
           @members = Current.organization.organization_staff_members.active.includes(:person).sort_by { |m| m.display_name.to_s.downcase }
@@ -62,6 +63,7 @@ module Manage
         attrs.delete(:starts_on) if attrs[:starts_on].nil? || @stipend.payments.any?(&:on_run?)
         if @stipend.update(attrs)
           @stipend.sync_payments!
+          @stipend.request_due_reports!
           redirect_to manage_staffing_stipend_path(@stipend), notice: "Saved. Payments not yet on a payout run follow the new terms."
         else
           flash.now[:alert] = @stipend.errors.full_messages.to_sentence

@@ -120,6 +120,9 @@
           actions: [ { text: item.button, path: item.path }.merge(item.http_method ? { method: item.http_method, form: { data: { turbo: false } } } : {}) ] %>
   <% end %>
 
+  <%# Stipend reports to send now: the same panels as My Payments. %>
+  <%= render "my/stipend_reports/to_send", payments: @stipend_reports %>
+
   <!-- Pending Agreement Signatures -->
   <% @pending_agreements.each do |production| %>
     <%= render "shared/alert_panel",

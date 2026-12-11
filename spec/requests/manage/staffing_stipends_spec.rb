@@ -150,6 +150,43 @@ RSpec.describe "Manage::Staffing stipends", type: :request do
     end
   end
 
+  it "requests a report right away when a stipend starts before a period that is already over, and shows it on My Home" do
+    turn_on!
+    s = travel_to(Time.zone.local(2026, 12, 11, 15)) do
+      set_up!(frequency: "monthly", monthly_day: "1", pays_for: "worked", report: "note", approval: "required", starts_on: "2026-11-01")
+    end
+    november = s.payments.pay.find_by(period_starts_on: Date.new(2026, 11, 1))
+    expect(november.report_requested_at).to be_present
+    expect(Notification.where(kind: "stipend_report_requested", user_id: andie.user.id).count).to eq(1)
+    expect(StipendNotices.report_line(s)).to start_with("At the end of each month, you send a short report")
+    expect(ContentTemplate.find_by(key: "stipend_started").body).to include("{{report_line}}")
+
+    travel_to(Time.zone.local(2026, 12, 11, 16)) do
+      sign_in(andie.user)
+      get my_dashboard_path
+      expect(response.body).to include("Send your report for November 2026", "Write the report")
+      get my_payments_path
+      expect(response.body).to include("Write the November 2026 report", "once its report is approved",
+                                        "The next one, for December 2026, is requested on December 31")
+    end
+  end
+
+  it "reminds the person once when a requested report still isn't sent a few days on" do
+    turn_on!
+    s = travel_to(Date.new(2026, 12, 1)) { set_up!(frequency: "monthly", report: "note", approval: "required") }
+    payment = s.payments.pay.order(:pay_on).first
+    reminders = -> { Notification.where(kind: "stipend_report_reminder", user_id: andie.user.id).count }
+
+    travel_to(Time.zone.local(2026, 12, 31, 7)) { StipendsDailyJob.run_for(org, on: Date.current) }
+    expect(payment.reload.report_requested_at).to be_present
+    travel_to(Time.zone.local(2027, 1, 2, 7)) { StipendsDailyJob.run_for(org, on: Date.current) }
+    expect(reminders.call).to eq(0)
+    travel_to(Time.zone.local(2027, 1, 3, 7)) { StipendsDailyJob.run_for(org, on: Date.current) }
+    travel_to(Time.zone.local(2027, 1, 4, 7)) { StipendsDailyJob.run_for(org, on: Date.current) }
+    expect(reminders.call).to eq(1)
+    expect(payment.reload.report_reminded_at).to be_present
+  end
+
   it "keeps stipends on while one is running" do
     turn_on!
     travel_to(Date.new(2026, 12, 1)) do

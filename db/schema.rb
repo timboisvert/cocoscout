@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_001000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_002000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -4811,6 +4811,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_001000) do
     t.bigint "settled_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "report_reminded_at"
     t.index ["approved_by_id"], name: "index_stipend_payments_on_approved_by_id"
     t.index ["organization_id", "pay_on"], name: "index_stipend_payments_on_organization_id_and_pay_on"
     t.index ["organization_id"], name: "index_stipend_payments_on_organization_id"

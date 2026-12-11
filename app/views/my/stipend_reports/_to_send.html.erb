@@ -1,0 +1,11 @@
+<%# The stipend reports someone has to send now (StipendPayment.reports_to_send):
+    one panel each, on My Home and My Payments. %>
+<% payments.each do |payment| %>
+  <% stipend = payment.stipend %>
+  <% pay_words = stipend.approval_applies? ? "is paid once a manager approves it" : "is paid on #{payment.pay_on.strftime('%B %-d')}" %>
+  <%= render "shared/alert_panel",
+        eyebrow: "#{stipend.organization.name} · #{stipend.title} stipend",
+        headline: payment.returned_at ? "Your report for #{payment.period_words} was sent back" : "Send your report for #{payment.period_words}",
+        body: payment.returned_at && payment.return_note.present? ? payment.return_note : "Write what you did in #{payment.period_words}#{stipend.report == 'hours' ? ', and your hours' : ''}. #{number_to_currency(payment.amount_cents / 100.0)} for it #{pay_words}.",
+        actions: [ { text: (payment.returned_at ? "Change the report" : "Write the report"), path: my_stipend_report_path(payment) } ] %>
+<% end %>

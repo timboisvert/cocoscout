@@ -3,7 +3,8 @@
 # Every morning at 7 (Central), before the 8 o'clock pass that pays runs from
 # the CocoScout balance: for each organization using stipends, make each
 # stipend's payments through the horizon, request the reports whose period
-# ends today (or ended unrequested), and put the payments whose day has come
+# ends today (or ended unrequested), remind once about those still not
+# sent a few days on, and put the payments whose day has come
 # on the open payout run. Managers hear what joined the run.
 class StipendsDailyJob < ApplicationJob
   queue_as :default
@@ -28,9 +29,11 @@ class StipendsDailyJob < ApplicationJob
     payments = StipendPayment.where(organization: organization, stipend_id: stipends.map(&:id))
                              .includes(:stipend, :person, :payout_contribution).to_a
 
-    payments.select { |p| p.report_wanted?(on) && p.report_requested_at.nil? }.each do |payment|
-      payment.update!(report_requested_at: Time.current)
-      StipendNotices.report_requested(payment)
+    stipends.each { |stipend| stipend.request_due_reports!(on) }
+
+    payments.select(&:report_reminder_due?).each do |payment|
+      payment.update!(report_reminded_at: Time.current)
+      StipendNotices.report_reminder(payment)
     end
 
     open_id = PayoutBatch.current_open_draft(organization)&.id

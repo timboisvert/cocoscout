@@ -90,6 +90,7 @@ module NotificationGroups
     "staff_hours_approved" => "pay",
     "stipend_started" => "pay",
     "stipend_report_requested" => "pay",
+    "stipend_report_reminder" => "pay",
     "stipend_report_sent" => "pay",
     "stipend_report_returned" => "pay",
     "stipend_payments_on_run" => "pay",

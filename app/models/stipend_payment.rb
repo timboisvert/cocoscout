@@ -28,6 +28,20 @@ class StipendPayment < ApplicationRecord
   scope :upcoming, -> { where(status: "upcoming") }
   scope :not_on_a_run, -> { where.missing(:payout_contribution) }
 
+  # How long a requested report can wait before the person is reminded, once.
+  REMIND_AFTER = 3.days
+
+  # The reports someone has to send now, across their organizations: each
+  # whose period is over (requested or not yet: the request waits for the
+  # 7am job) or sent back, and not yet sent. My Home and My Payments.
+  def self.reports_to_send(person_ids)
+    pay.upcoming.joins(stipend: :organization)
+       .where(organizations: { stipends_enabled: true }, person_id: person_ids)
+       .where.not(stipends: { report: "none" }).where(reported_at: nil)
+       .includes(:payout_contribution, stipend: :organization).order(:pay_on)
+       .select { |payment| payment.report_open? && payment.period_ends_on <= payment.stipend.organization_today }
+  end
+
   # Reports sent and waiting on a manager's approval, for one organization.
   def self.awaiting_approval(organization)
     pay.upcoming.where(organization: organization).where.not(reported_at: nil).where(approved_at: nil)
@@ -69,6 +83,19 @@ class StipendPayment < ApplicationRecord
   # come, and none is in.
   def report_wanted?(on = Date.current)
     pay? && stipend.reports? && status == "upcoming" && reported_at.nil? && period_ends_on <= on
+  end
+
+  # When the person was last requested to send the report: when it was
+  # first requested, or when it was sent back.
+  def report_last_requested_at = [ report_requested_at, returned_at ].compact.max
+
+  # A reminder is due: the report was requested (or sent back) a few days
+  # ago and is still not sent, and they haven't been reminded since.
+  def report_reminder_due?(now = Time.current)
+    asked = report_last_requested_at
+    return false unless asked && reported_at.nil? && report_open?
+
+    asked <= now - REMIND_AFTER && (report_reminded_at.nil? || report_reminded_at < asked)
   end
 
   # Ready for the run: its day has come, it isn't skipped or settled, its

@@ -108,6 +108,10 @@ module My
       # place of two of its lines worked out here by a rule of their own.
       @contract_to_dos = ContractToDos.for_person(Current.user).items
 
+      # Stipend reports to send now (Tim, 2026-12-11): the same panels as
+      # My Payments.
+      @stipend_reports = StipendPayment.reports_to_send(people_ids)
+
       # Pending agreement signatures
       @pending_agreements = @productions
         .select(&:agreement_required?)

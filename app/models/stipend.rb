@@ -154,6 +154,26 @@ class Stipend < ApplicationRecord
     payments.reset
   end
 
+  # Requests the reports whose period is over and that weren't requested
+  # yet, and notifies the person: from the 7am job, and right away when a
+  # stipend is set up or changed so that a period is already over (Tim,
+  # 2026-12-11: started on November 1, set up on December 11).
+  def request_due_reports!(on = organization_today)
+    return [] unless reports?
+
+    payments.pay.where(report_requested_at: nil, reported_at: nil).where(period_ends_on: ..on)
+            .includes(:payout_contribution).select { |p| p.report_wanted?(on) }.each do |payment|
+      payment.update!(report_requested_at: Time.current)
+      StipendNotices.report_requested(payment)
+    end
+  end
+
+  # Today where the organization is.
+  def organization_today
+    zone = ActiveSupport::TimeZone[organization.time_zone.to_s] || Time.zone
+    Time.current.in_time_zone(zone).to_date
+  end
+
   # Ends it on a date. Paid ahead past that date comes off the person's next
   # pay: a negative "overpaid" payment of its own.
   def end_on!(date, by: nil)
