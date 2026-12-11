@@ -61,7 +61,7 @@ RSpec.describe "My Payments", type: :request do
       expect(html).to include("Nothing waiting right now")
       expect(html).to match(/On its way<\/div> <div[^>]*>\$207\.50/)
       expect(html).to include("expected about", "Dan&#39;s Magic — Aug 9 — your 50% share", "Booth Tech — Aug 9, 2026")
-      expect(html).to match(/Sent to you in #{Date.current.year}<\/span> <span[^>]*>\$207\.50/)
+      expect(html).to match(/Sent to you in #{Date.current.year}<\/div> <div[^>]*>\$207\.50/)
       expect(html).to include("No payments yet") # on its way, so not a past payment yet
 
       get my_payment_receipt_path(kind: "run", id: item.id)
@@ -137,7 +137,7 @@ RSpec.describe "My Payments", type: :request do
       html = text(response.body)
       expect(html).to include("Dan&#39;s Magic — Oct 8 — your 40% share", "$18.00", "went toward what you owe")
       expect(html).to include("Rehearsal balance — Aug 26, 2026", "−$6.00", "Rehearsal — Sep 6, 2026", "−$12.00")
-      expect(html).to match(/Sent to you in #{Date.current.year}<\/span> <span[^>]*>\$0\.00/)
+      expect(html).to match(/Sent to you in #{Date.current.year}<\/div> <div[^>]*>\$0\.00/)
 
       get my_payment_receipt_path(kind: "offset", id: share.id)
       html = text(response.body)
