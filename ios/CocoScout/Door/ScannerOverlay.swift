@@ -129,7 +129,8 @@ struct ScannerOverlay: View {
     @ViewBuilder
     private var bottom: some View {
         if let result = model.result {
-            ResultCard(result: result, delivering: model.delivering, onUndo: model.onUndo, onFulfill: model.onFulfill)
+            ResultCard(result: result, delivering: model.delivering, onUndo: model.onUndo,
+                       onFulfill: model.onFulfill, onLetIn: model.onLetIn)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if model.waiting {
             pill {
@@ -152,13 +153,15 @@ struct ScannerOverlay: View {
 }
 
 /// The door page's result banner, in the hand: the name or the problem big,
-/// the details under it, Uncheck on a fresh admit, and anything they pre-bought
-/// with a Delivered button.
+/// the details under it, Uncheck on a fresh admit, "Let them in" on a code the
+/// saved guest list doesn't have, and anything they pre-bought with a
+/// Delivered button.
 private struct ResultCard: View {
     let result: DoorResult
     let delivering: Set<String>
     let onUndo: (String) -> Void
     let onFulfill: (String) -> Void
+    let onLetIn: (String) -> Void
 
     var body: some View {
         VStack(spacing: 4) {
@@ -173,6 +176,11 @@ private struct ResultCard: View {
                     Text("Uncheck").underline().font(.system(size: 15, weight: .medium))
                 }
                 .padding(.top, 6)
+            }
+            if let code = result.letInCode {
+                Button("Let them in") { onLetIn(code) }
+                    .buttonStyle(SharedButtonStyle(variant: .secondary, size: .medium))
+                    .padding(.top, 8)
             }
             ForEach(result.items) { item in
                 HStack(spacing: 12) {

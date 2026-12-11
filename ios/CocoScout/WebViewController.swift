@@ -210,6 +210,11 @@ final class WebViewController: HotwireWebViewController {
         }
         showMenuButton()
         titleLabel.text = navigationItem.title
+        // A page for working the door: keep a copy that opens with no
+        // connection (SavedDoor).
+        if Connectivity.shared.isOnline {
+            SavedDoor.shared.pageRendered(currentVisitableURL)
+        }
         // Narrower beside a back button, and for Coco on the right. The title
         // is cut with "…" before the bar runs out of room: past that, iOS 26
         // folds the icons on the right into its "more" button (measured on a

@@ -20,6 +20,12 @@ import SwiftUI
 /// Where there's no room for her (a page in a short sheet), she steps off
 /// and the card stands alone.
 ///
+/// Working the door with no connection: when the page didn't load for want
+/// of a connection (or CocoScout couldn't be reached), the card also offers
+/// each page for working the door this iPhone kept tonight (SavedDoor). That
+/// is how the door opens with the phone offline, from whatever page the app
+/// was trying to show.
+///
 /// The screen belongs to the page that failed: Hotwire adds it to that
 /// page's own view controller, not to the web view every page shares, and
 /// WebViewController takes it away when the page renders.
@@ -28,6 +34,7 @@ struct PageFailureScreen: ErrorPresentableView {
     let handler: ErrorPresenter.Handler?
 
     @ObservedObject private var connectivity = Connectivity.shared
+    @ObservedObject private var savedDoor = SavedDoor.shared
     /// Decided when the page failed, then kept up with the connection: a
     /// page that failed for another reason turns into the offline screen if
     /// the iPhone goes offline while it's showing.
@@ -93,11 +100,43 @@ struct PageFailureScreen: ErrorPresentableView {
                 Button("Try again") { handler() }
                     .buttonStyle(SharedButtonStyle(variant: .primary, size: .large, fullWidth: true))
             }
+            if offersSavedDoor {
+                savedDoorCopies
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 22).fill(.white).shadow(color: .black.opacity(0.14), radius: 18, y: 8))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Tailwind.gray200, lineWidth: 1))
+    }
+
+    // MARK: Working the door with no connection
+
+    private var offersSavedDoor: Bool {
+        guard !savedDoor.entries.isEmpty else { return false }
+        if offline { return true }
+        if case .web = error { return true }
+        return false
+    }
+
+    private var savedDoorCopies: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider().padding(.vertical, 2)
+            Text("Working the door tonight?")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Tailwind.gray900)
+            Text("This \(UIDevice.current.model) kept a copy of each page for working the door it opened tonight. It works with no connection and sends everything to CocoScout once the connection is back.")
+                .font(.system(size: 15))
+                .foregroundStyle(Tailwind.gray500)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(savedDoor.entries) { entry in
+                Button("Work the door for \(entry.title)") {
+                    SavedDoorViewController.open(entry, from: AppShell.shared.topViewController())
+                }
+                .buttonStyle(SharedButtonStyle(variant: .secondary, size: .large, fullWidth: true))
+                .lineLimit(2)
+            }
+        }
     }
 
     // MARK: The words

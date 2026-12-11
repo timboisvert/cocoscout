@@ -5,8 +5,8 @@ import UIKit
 ///
 /// - "connect" / "disconnect": the door page is open, so the phone stays
 ///   awake while it's on screen.
-/// - "open": show the scanner. Every code it reads, and every Undo or
-///   Delivered tap on a result, goes back as a reply to this message for the
+/// - "open": show the scanner. Every code it reads, and every Undo,
+///   Delivered or Let them in tap on a result, goes back as a reply to this message for the
 ///   page to act on; so does closing it.
 /// - "result": what the page made of the last code, to show over the camera.
 final class DoorScannerComponent: BridgeComponent {
@@ -59,6 +59,7 @@ final class DoorScannerComponent: BridgeComponent {
         case .code(let code): answer = Answer(action: "code", value: code)
         case .undo(let ticketID): answer = Answer(action: "undo", value: ticketID)
         case .fulfill(let url): answer = Answer(action: "fulfill", value: url)
+        case .letIn(let code): answer = Answer(action: "let-in", value: code)
         case .closed: answer = Answer(action: "closed", value: nil)
         }
         reply(to: "open", with: answer)

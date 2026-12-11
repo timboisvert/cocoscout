@@ -43,6 +43,11 @@ open class WebFragment : HotwireWebFragment() {
         // A page can turn out to be sign-in after a redirect (/my, signed out).
         updateToolbar(location)
         AppShell.pageRendered()
+        // A page for working the door: keep a copy that opens with no
+        // connection (offline/SavedDoor).
+        if (com.cocoscout.app.offline.Connectivity.online.value) {
+            com.cocoscout.app.offline.SavedDoor.pageRendered(requireContext(), location)
+        }
     }
 
     /**

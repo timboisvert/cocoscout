@@ -19,7 +19,13 @@ data class DoorResult(
     /** The same result redrawn (an item just delivered): no sound or buzz. */
     val quiet: Boolean = false,
     /** False when the door page's Sound switch is off on this phone: the buzz without the beep (Tim, 2026-11-27). */
-    val sound: Boolean = true
+    val sound: Boolean = true,
+    /**
+     * Working the door with no connection: a code that isn't on the saved
+     * guest list. The card offers "Let them in", and the person working
+     * decides; CocoScout checks the code once the connection is back.
+     */
+    @SerialName("let_in_code") val letInCode: String? = null
 ) {
     @Serializable
     enum class Tone {
@@ -39,6 +45,6 @@ data class DoorResult(
 
     val shownLines: List<String> get() = lines.filterNotNull()
 
-    /** Something still to hand over keeps the result up until the next scan. */
-    val waitingOnDelivery: Boolean get() = items.any { !it.fulfilled }
+    /** Something still to hand over, or a "Let them in" to answer, keeps the result up until the next scan. */
+    val waitingOnTap: Boolean get() = items.any { !it.fulfilled } || letInCode != null
 }

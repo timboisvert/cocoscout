@@ -44,11 +44,15 @@ enum AppConfig {
     /// its button never outlives its screen; earlier builds could leave it
     /// over other pages, so the server gives them the page's sheet
     /// (NativeAppVersion.sections_menu?).
+    /// "CocoDoorSaved/1": the app keeps its own copy of each page for working
+    /// the door and opens it with no connection (SavedDoor), so the server
+    /// lets the page work from its saved guest list
+    /// (NativeAppVersion.door_saved_list?).
     static let userAgentPrefix: String = {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoSections/2"
+        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoSections/2 CocoDoorSaved/1"
     }()
 
     static func url(_ path: String) -> URL {

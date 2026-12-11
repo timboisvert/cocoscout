@@ -34,6 +34,7 @@ class ScannerController(title: String, subtitle: String, private val onEvent: (E
         data class Code(val code: String) : Event()
         data class Undo(val ticketId: String) : Event()
         data class Fulfill(val url: String) : Event()
+        data class LetIn(val code: String) : Event()
         data object Closed : Event()
     }
 
@@ -68,12 +69,15 @@ class ScannerController(title: String, subtitle: String, private val onEvent: (E
         model.delivering.clear()
         model.result = result
         if (!result.quiet) view?.let { feedback.play(result.tone, it, sound = result.sound) }
-        // Gone after a few seconds, unless something is still to hand over.
+        // Gone after a few seconds, unless something is still to hand over
+        // or "Let them in" is waiting on an answer.
         handler.removeCallbacks(hideResult)
-        if (!result.waitingOnDelivery) handler.postDelayed(hideResult, RESULT_MS)
+        if (!result.waitingOnTap) handler.postDelayed(hideResult, RESULT_MS)
     }
 
     fun undo(ticketId: String) = onEvent(Event.Undo(ticketId))
+
+    fun letIn(code: String) = onEvent(Event.LetIn(code))
 
     fun fulfill(url: String) {
         model.delivering.add(url)

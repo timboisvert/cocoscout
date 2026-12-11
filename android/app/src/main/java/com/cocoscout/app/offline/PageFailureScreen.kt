@@ -1,6 +1,7 @@
 package com.cocoscout.app.offline
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -39,12 +42,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cocoscout.app.R
+import androidx.fragment.app.FragmentActivity
 import com.cocoscout.app.ui.ButtonSize
+import com.cocoscout.app.ui.ButtonVariant
 import com.cocoscout.app.ui.SharedButton
 import com.cocoscout.app.ui.Tailwind
 import dev.hotwire.core.turbo.errors.HttpError
@@ -72,6 +78,12 @@ private const val COCO_RATIO = 768f / 721f
  * too long, or answered with an error): the same screen with words that say
  * so, and never that the phone is offline. It only loads again from Try
  * again, or by pulling down.
+ *
+ * Working the door with no connection: when the page didn't load for want of
+ * a connection (or CocoScout couldn't be reached), the card also offers each
+ * page for working the door this phone kept tonight (SavedDoor). That is how
+ * the door opens with the phone offline, from whatever page the app was
+ * trying to show.
  *
  * Coco is the card size (Tim's rule): exactly as wide as the white card she
  * rises behind, cut through her shirt as on Welcome back (SignInOverlay).
@@ -122,10 +134,12 @@ private fun PageFailureScreen(error: VisitError, inSheet: Boolean, inFront: () -
     }
 
     val words = words(error, offline)
+    val saved by SavedDoor.entries.collectAsState()
+    val doors = if (offline || unreachable(error)) saved else emptyList()
     if (inSheet) {
         // At the top: the sheet opens part way, and its lower end is off the screen.
         Box(Modifier.fillMaxSize().background(Color.White).padding(horizontal = 20.dp, vertical = 24.dp), contentAlignment = Alignment.TopCenter) {
-            FailureCard(words, trying, retry, Modifier.widthIn(max = 420.dp).fillMaxWidth())
+            FailureCard(words, trying, retry, doors, Modifier.widthIn(max = 420.dp).fillMaxWidth())
         }
         return
     }
@@ -140,14 +154,14 @@ private fun PageFailureScreen(error: VisitError, inSheet: Boolean, inFront: () -
                 Image(painterResource(R.drawable.coco), contentDescription = "Coco, the CocoScout cat", contentScale = ContentScale.FillWidth,
                     modifier = Modifier.width(cardWidth).overlapBelow(imageHeight - showing))
             }
-            FailureCard(words, trying, retry, Modifier.fillMaxWidth())
+            FailureCard(words, trying, retry, doors, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** The white card: the title, the sentence under it, and Try again. */
+/** The white card: the title, the sentence under it, Try again, and the copies of tonight's pages for working the door. */
 @Composable
-private fun FailureCard(words: Pair<String, String>, trying: Boolean, retry: () -> Unit, modifier: Modifier) {
+private fun FailureCard(words: Pair<String, String>, trying: Boolean, retry: () -> Unit, doors: List<SavedDoor.Entry>, modifier: Modifier) {
     Column(
         modifier
             .shadow(10.dp, RoundedCornerShape(22.dp))
@@ -168,8 +182,35 @@ private fun FailureCard(words: Pair<String, String>, trying: Boolean, retry: () 
         } else {
             SharedButton("Try again", onClick = retry, size = ButtonSize.Large, fullWidth = true)
         }
+        if (doors.isNotEmpty()) SavedDoors(doors)
     }
 }
+
+/** Working the door with no connection: each copy kept tonight, to open. */
+@Composable
+private fun SavedDoors(doors: List<SavedDoor.Entry>) {
+    val activity = LocalContext.current.findActivity()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = Gray200)
+        Text("Working the door tonight?", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Tailwind.Gray900)
+        Text("This phone kept a copy of each page for working the door it opened tonight. It works with no connection and sends everything to CocoScout once the connection is back.",
+            fontSize = 15.sp, lineHeight = 21.sp, color = Gray500)
+        doors.forEach { entry ->
+            SharedButton("Work the door for ${entry.title}", onClick = { activity?.let { SavedDoorDialogFragment.open(it, entry) } },
+                variant = ButtonVariant.Secondary, size = ButtonSize.Large, fullWidth = true)
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** The page didn't load for want of an answer from CocoScout, rather than CocoScout's own answer. */
+private fun unreachable(error: VisitError): Boolean =
+    error is WebError || (error is HttpError && error.statusCode in setOf(0, -1))
 
 /** The title and the sentence under it. */
 private fun words(error: VisitError, offline: Boolean): Pair<String, String> = when {

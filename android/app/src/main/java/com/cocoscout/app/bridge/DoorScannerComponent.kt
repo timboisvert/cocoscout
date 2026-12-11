@@ -16,8 +16,8 @@ import kotlinx.serialization.Serializable
  *
  * - "connect" / "disconnect": the door page is open, so the phone stays awake
  *   while it's on screen.
- * - "open": show the scanner. Every code it reads, and every Undo or
- *   Delivered tap on a result, goes back as a reply to this message for the
+ * - "open": show the scanner. Every code it reads, and every Undo,
+ *   Delivered or Let them in tap on a result, goes back as a reply to this message for the
  *   page to act on; so does closing it.
  * - "result": what the page made of the last code, to show over the camera.
  */
@@ -68,6 +68,7 @@ class DoorScannerComponent(
             is ScannerController.Event.Code -> Answer("code", event.code)
             is ScannerController.Event.Undo -> Answer("undo", event.ticketId)
             is ScannerController.Event.Fulfill -> Answer("fulfill", event.url)
+            is ScannerController.Event.LetIn -> Answer("let-in", event.code)
             ScannerController.Event.Closed -> {
                 scanner = null
                 ScannerController.current = null

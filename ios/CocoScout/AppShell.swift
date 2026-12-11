@@ -112,6 +112,8 @@ final class AppShell {
             nav = nil
             menuWanted = false
             Self.cache(nil as NavData?, Self.navKey)
+            // Nor open this one's door with no connection.
+            SavedDoor.shared.forgetAll()
         }
         // The app icon shows unread messages, as the notifications set it.
         let unread = newMenu.first { $0.id == "messages" }?.badge ?? 0
@@ -299,7 +301,7 @@ final class AppShell {
         }
     }
 
-    private func topViewController() -> UIViewController {
+    func topViewController() -> UIViewController {
         var top: UIViewController = tabBarController
         while let presented = top.presentedViewController { top = presented }
         return top

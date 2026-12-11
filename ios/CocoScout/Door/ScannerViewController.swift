@@ -17,6 +17,7 @@ final class ScannerViewController: UIViewController {
         case code(String)
         case undo(ticketID: String)
         case fulfill(url: String)
+        case letIn(code: String)
         case closed
     }
 
@@ -61,6 +62,7 @@ final class ScannerViewController: UIViewController {
             self?.model.delivering.insert(url)
             self?.onEvent(.fulfill(url: url))
         }
+        model.onLetIn = { [weak self] code in self?.onEvent(.letIn(code: code)) }
 
         let overlay = UIHostingController(rootView: ScannerOverlay(model: model))
         overlay.view.backgroundColor = .clear
@@ -100,9 +102,10 @@ final class ScannerViewController: UIViewController {
         withAnimation(.easeOut(duration: 0.15)) { model.result = result }
         if !result.quiet { feedback.play(result.tone, sound: result.sound) }
 
-        // Gone after a few seconds, unless something is still to hand over.
+        // Gone after a few seconds, unless something is still to hand over
+        // or "Let them in" is waiting on an answer.
         hideTimer?.invalidate()
-        guard !result.waitingOnDelivery else { return }
+        guard !result.waitingOnTap else { return }
         hideTimer = Timer.scheduledTimer(withTimeInterval: Self.resultSeconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 withAnimation(.easeIn(duration: 0.2)) { self?.model.result = nil }
@@ -261,6 +264,7 @@ final class ScannerModel: ObservableObject {
     var onCode: (String) -> Void = { _ in }
     var onUndo: (String) -> Void = { _ in }
     var onFulfill: (String) -> Void = { _ in }
+    var onLetIn: (String) -> Void = { _ in }
 
     init(title: String, subtitle: String) {
         self.title = title
