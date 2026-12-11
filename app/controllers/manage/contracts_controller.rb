@@ -391,7 +391,7 @@ module Manage
 
     # Dates only: add, remove or move events. The deal is not touched.
     def amend_dates
-      @rentals = @contract.space_rentals.includes(:location, :location_space).order(:starts_at)
+      @rentals = @contract.space_rentals.includes(:location, :location_space, :shows).order(:starts_at)
       @shows_by_rental = @contract.production&.shows&.where(space_rental_id: @rentals.map(&:id))&.index_by(&:space_rental_id) || {}
       @locations = Current.organization.locations.pickable(@rentals.map(&:location_id)).includes(:location_spaces)
       # Opened from a contractor's request about a date: its row starts on
@@ -406,7 +406,7 @@ module Manage
       changes = params[:dates].is_a?(ActionController::Parameters) ? params[:dates].to_unsafe_h : {}
       shows_by_rental = @contract.production&.shows&.where(space_rental_id: changes.keys)&.index_by(&:space_rental_id) || {}
 
-      @planned = @contract.space_rentals.where(id: changes.keys).order(:starts_at).filter_map do |rental|
+      @planned = @contract.space_rentals.where(id: changes.keys).includes(:shows).order(:starts_at).filter_map do |rental|
         change = changes[rental.id.to_s] || {}
         case change["action"]
         when "remove"

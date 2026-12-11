@@ -42,6 +42,7 @@
                   <% if rental.has_separate_event_time? %>
                     <span class="text-pink-600 font-normal text-sm">· show <%= rental.effective_event_starts_at.strftime("%-l:%M %p") %>–<%= rental.effective_event_ends_at.strftime("%-l:%M %p") %></span>
                   <% end %>
+                  <%= render "manage/contracts/event_type_badges", event_types: rental.shows.map(&:event_type) %>
                 </p>
                 <p class="text-xs text-gray-500 mt-0.5">
                   <%= rental.location_space&.name || "Entire Venue" %> at <%= rental.location&.name %>
