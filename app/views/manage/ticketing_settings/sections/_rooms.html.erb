@@ -1,14 +1,21 @@
 <%# Rooms and seating: Ticketing's side of every room the organization has
     (RoomTicketingSetting). The rooms themselves are made on Organization
-    settings → Locations; here is how tickets in each one sell, the chart a
-    seated room opens with, and directions for buyers. A box per room, each
-    with its own Save, drawn as the other Ticketing settings tabs are (Tim,
-    2026-11-13). A location's only room goes by the location's name, and an
-    archived location's rooms aren't here (Tim, 2026-11-18). %>
+    settings → Locations. A box per room (Tim, 2026-11-13): the room's seat
+    charts, how tickets in it sell, and directions for buyers. A location's
+    only room goes by the location's name, and an archived location's rooms
+    aren't here (Tim, 2026-11-18).
+
+    Seat charts plan, Part 2 (Tim, 2026-12-10): each room has its own list
+    of charts, drawn in the designer. One of them is the room's default
+    chart. The room sells general admission, or seats on its default
+    chart. Nothing here is about prices or productions, beyond saying where
+    a chart is used. %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   seating_built = RoomTicketingSetting.seating_built?
   locations_path = section_manage_organization_path(Current.organization, section: "locations")
+  radio = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  choice = "flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
 %>
 <div class="space-y-6">
   <% if @locations.empty? %>
@@ -24,49 +31,131 @@
   <% @locations.each do |location| %>
     <% location.location_spaces.sort_by { |room| room.name.to_s.downcase }.each do |room| %>
       <% setting = @room_settings[room.id] %>
-      <%# The room's charts, whether or not its card was ever saved (a new
-          chart was missing here until then; Tim, 2026-12-10). An archived
-          chart is listed only while the room still sells on it. %>
-      <% charts = seating_built ? Array(@room_charts[room.id]).select { |chart| !chart.archived? || chart.id == setting.default_seat_chart_id } : [] %>
       <% here = room.known_as %>
-      <%= form_with model: setting, url: manage_ticketing_settings_room_path(room), method: :patch do |f| %>
-        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="room-<%= room.id %>">
-          <%= render "shared/section_heading", title: room.place_name,
-                intro: "How tickets sell in #{here}, unless a production or a single date chooses for itself.#{" It holds up to #{number_with_delimiter(room.capacity)} people." if room.capacity.to_i.positive?}" %>
+      <% default = seating_built ? setting.default_seat_chart : nil %>
+      <% sells_seats = setting.seated? && default.present? %>
+      <%# The room's charts, the default chart first. An archived chart is
+          with the others only while it is still the room's default. %>
+      <% all = seating_built ? Array(@room_charts[room.id]) : [] %>
+      <% charts, archived = all.partition { |chart| !chart.archived? || chart.id == default&.id } %>
+      <% charts = charts.sort_by { |chart| [ chart.id == default&.id ? 0 : 1, chart.name.downcase ] } %>
+      <% new_chart = "new-chart-room-#{room.id}" %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="room-<%= room.id %>">
+        <%= render "shared/section_heading", title: room.place_name,
+              intro: "How tickets sell in #{here}, unless a production or a single date chooses for itself.#{" It holds up to #{number_with_delimiter(room.capacity)} people." if room.capacity.to_i.positive?}" %>
+
+        <% if seating_built %>
+          <div class="px-6 py-5 space-y-3 border-b border-gray-200" data-room-charts="<%= room.id %>">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-sm font-medium text-gray-700"><%= here %>'s seat charts</h3>
+              <%= render "shared/button", text: "New chart", icon: "plus", variant: "secondary", size: "small", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: new_chart } %>
+            </div>
+            <% if charts.empty? %>
+              <p class="text-sm text-gray-600"><%= here %> has no seat chart yet. To sell <%= here %> by the seat, draw its chart first.</p>
+            <% else %>
+              <ul class="rounded-lg border border-gray-200 divide-y divide-gray-200">
+                <% charts.each do |chart| %>
+                  <% is_default = chart.id == default&.id %>
+                  <%
+                    used = []
+                    used << "#{here} sells seats on this chart" if is_default && sells_seats
+                    names = Array(@chart_productions[chart.id])
+                    used << "#{names.to_sentence} #{names.one? ? 'uses' : 'use'} it" if names.any?
+                    dates = @chart_dates[chart.id].to_i
+                    used << "#{pluralize(dates, 'date')} #{dates == 1 ? 'has' : 'have'} chosen it" if dates.positive?
+                    sets = @chart_sets[chart.id].to_i
+                    used << pluralize(sets, "ticket set") if sets.positive?
+                  %>
+                  <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3" data-chart-row="<%= chart.id %>">
+                    <%= render "manage/seat_charts/picture", chart: chart %>
+                    <div class="min-w-0 flex-1 basis-48">
+                      <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-900">
+                        <span class="truncate"><%= chart.name %></span>
+                        <% if is_default %><span class="inline-flex items-center rounded-full bg-pink-50 px-2 py-0.5 text-xs font-medium text-pink-700">The default chart</span><% end %>
+                        <% if chart.archived? %><span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Archived</span><% end %>
+                      </p>
+                      <p class="mt-0.5 text-xs text-gray-600"><%= chart.summary %></p>
+                      <% if used.any? %><p class="mt-0.5 text-xs text-gray-500"><%= used.join(" · ") %></p><% end %>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <% unless is_default || chart.archived? %>
+                        <%= form_with url: manage_ticketing_settings_room_default_chart_path(room, chart_id: chart.id), method: :post, class: "inline" do %>
+                          <%= render "shared/button", text: "Make this the default", variant: "secondary", size: "xs", type: :submit %>
+                        <% end %>
+                      <% end %>
+                      <%# A full page load: the designer has a layout of its own. %>
+                      <%= link_to manage_design_seat_chart_path(chart), data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
+                      <%= form_with url: manage_copy_seat_chart_path(chart), method: :post, class: "inline", data: { turbo: false } do %>
+                        <%= render "shared/button", text: "Copy", variant: "secondary", size: "xs", type: :submit %>
+                      <% end %>
+                      <% unless chart.archived? %>
+                        <%= form_with url: manage_status_seat_chart_path(chart, status: "archived", from: "rooms"), method: :post, class: "inline" do %>
+                          <%= render "shared/button", text: "Archive", variant: "secondary", size: "xs", type: :submit %>
+                        <% end %>
+                      <% end %>
+                    </div>
+                  </li>
+                <% end %>
+              </ul>
+            <% end %>
+            <% if archived.any? %>
+              <details class="text-sm" data-room-archived="<%= room.id %>">
+                <summary class="cursor-pointer text-gray-600 hover:text-gray-900"><%= pluralize(archived.size, "archived chart") %></summary>
+                <ul class="mt-2 rounded-lg border border-gray-200 divide-y divide-gray-200">
+                  <% archived.each do |chart| %>
+                    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5" data-chart-row="<%= chart.id %>">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-gray-900"><%= chart.name %></p>
+                        <p class="mt-0.5 text-xs text-gray-600"><%= chart.summary %></p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <%= link_to manage_design_seat_chart_path(chart), data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
+                        <%= form_with url: manage_status_seat_chart_path(chart, status: "active", from: "rooms"), method: :post, class: "inline" do %>
+                          <%= render "shared/button", text: "Bring it back", variant: "secondary", size: "xs", type: :submit %>
+                        <% end %>
+                      </div>
+                    </li>
+                  <% end %>
+                </ul>
+              </details>
+            <% end %>
+          </div>
+        <% end %>
+
+        <%= form_with model: setting, url: manage_ticketing_settings_room_path(room), method: :patch do |f| %>
           <div class="px-6 py-5 space-y-6">
-            <%# One choice (Tim, 2026-12-08): general admission, or seats on one
-                of the room's charts. A chart with a standing area sells both
+            <%# One choice (Tim, 2026-12-10): general admission, or seats on the
+                room's default chart. A chart with a standing area sells both
                 ways without anyone choosing "mixed". %>
             <fieldset>
               <legend class="block text-sm font-medium text-gray-700 mb-1.5">How tickets sell</legend>
-              <% picked = setting.seated? && setting.default_seat_chart_id ? setting.default_seat_chart_id.to_s : "general" %>
-              <% radio = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
               <div class="space-y-2">
-                <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
-                  <%= radio_button_tag "room_ticketing_setting[seating_choice]", "general", picked == "general", id: "room_#{room.id}_seating_choice_general", class: radio %>
+                <label class="<%= choice %> cursor-pointer">
+                  <%= radio_button_tag "room_ticketing_setting[seating_choice]", "general", !sells_seats, id: "room_#{room.id}_seating_choice_general", class: radio %>
                   <span>
                     <span class="block text-sm font-medium text-gray-900">General admission</span>
                     <span class="block text-xs text-gray-600 mt-0.5">Tickets are sold by count. <%= room.capacity.to_i.positive? ? "Sales stop at #{number_with_delimiter(room.capacity)} people unless a production sets its own counts." : "Set the most people allowed on the room's page, or set counts on each production." %></span>
                   </span>
                 </label>
-                <% charts.each do |chart| %>
-                  <label class="flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50">
-                    <%= radio_button_tag "room_ticketing_setting[seating_choice]", chart.id, picked == chart.id.to_s, id: "room_#{room.id}_seating_choice_#{chart.id}", class: radio %>
+                <% if seating_built %>
+                  <%# Seats are sold only on a chart that has a seat or standing room. %>
+                  <% can_seat = default && (sells_seats || default.sellable?) %>
+                  <label class="<%= choice %> <%= can_seat ? "cursor-pointer" : "opacity-60" %>">
+                    <%= radio_button_tag "room_ticketing_setting[seating_choice]", "seats", sells_seats, id: "room_#{room.id}_seating_choice_seats", class: radio, disabled: !can_seat %>
                     <span class="min-w-0 flex-1">
-                      <span class="block text-sm font-medium text-gray-900">Seats on <%= chart.name %></span>
-                      <span class="block text-xs text-gray-600 mt-0.5"><%= chart.summary %><%= " · Archived" if chart.archived? %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if chart.standing_capacity.positive? %>.</span>
+                      <span class="block text-sm font-medium text-gray-900">Seats on the default chart</span>
+                      <% if can_seat %>
+                        <span class="block text-xs text-gray-600 mt-0.5"><%= default.name %>: <%= default.summary %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if default.standing_capacity.positive? %>.</span>
+                      <% elsif default %>
+                        <span class="block text-xs text-gray-600 mt-0.5"><%= default.name %> has no seats or standing room yet. Add them in the designer first.</span>
+                      <% else %>
+                        <span class="block text-xs text-gray-600 mt-0.5">Draw a chart for <%= here %> first.</span>
+                      <% end %>
                     </span>
-                    <%# A full page load: the designer has a layout of its own. %>
-                    <%= link_to manage_design_seat_chart_path(chart), class: "shrink-0", data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
                   </label>
                 <% end %>
               </div>
-              <% if seating_built %>
-                <div class="mt-3 flex flex-wrap items-center gap-3">
-                  <%= link_to manage_new_seat_chart_path(room_id: room.id) do %><%= render "shared/button", text: (charts.any? ? "Draw another chart" : "Draw a chart"), variant: "secondary", size: "small", type: :button %><% end %>
-                  <% if charts.empty? %><p class="text-sm text-gray-600">To sell <%= here %> by the seat, draw its chart first.</p><% end %>
-                </div>
-              <% end %>
             </fieldset>
             <div>
               <%= f.label :buyer_directions, "Directions for buyers", for: "room_#{room.id}_buyer_directions", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
@@ -77,6 +166,44 @@
           <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
             <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
           </div>
+        <% end %>
+      </div>
+
+      <% if seating_built %>
+        <%# New chart for this room: its name, and what it starts from. Enter
+            in the name starts the chart. %>
+        <div id="<%= new_chart %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+             data-controller="modal" data-action="click->modal#closeOnBackdrop">
+          <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+            <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+              <h3 class="text-lg font-semibold text-white">New chart for <%= here %></h3>
+              <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+              </button>
+            </div>
+            <%= form_with url: manage_seat_charts_path, method: :post, data: { turbo: false } do %>
+              <%= hidden_field_tag "seat_chart[location_space_id]", room.id, id: nil %>
+              <div class="px-6 py-5 space-y-4">
+                <div>
+                  <%= label_tag "#{new_chart}-name", "Name", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+                  <%= text_field_tag "seat_chart[name]", nil, id: "#{new_chart}-name", maxlength: 80, required: true, class: input_class, placeholder: "Cabaret layout, Concert layout" %>
+                </div>
+                <% usable = charts.reject(&:archived?) %>
+                <% if usable.any? %>
+                  <div>
+                    <%= label_tag "#{new_chart}-from", "Start from", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+                    <%= select_tag :copy_of, options_for_select([ [ "An empty room", "" ] ] + usable.map { |chart| [ "A copy of #{chart.name}", chart.id ] }), id: "#{new_chart}-from", class: input_class %>
+                    <p class="text-xs text-gray-500 mt-1">A copy starts with every seat where it is on the chart you choose, and changing the copy leaves that chart as it is. Prices are not copied.</p>
+                  </div>
+                <% end %>
+                <p class="text-sm text-gray-600">The chart opens in the designer, where you add rows of seats, tables, a standing area, and the stage.</p>
+              </div>
+              <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+                <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+                <%= render "shared/button", text: "Start the chart", variant: "primary", size: "medium", type: :submit %>
+              </div>
+            <% end %>
+          </div>
         </div>
       <% end %>
     <% end %>
@@ -84,8 +211,8 @@
 
   <% if @locations.any? %>
     <p class="text-sm text-gray-600">
-      Each room sells one way: general admission, or seats on a chart of the room. A chart with a standing area sells seats and standing room at once.
-      A production can choose differently for itself, and so can a single date.
+      Each room sells one way: general admission, or seats on its default chart. A chart with a standing area sells seats and standing room at once.
+      A production can choose another of the room's charts for itself, and so can a single date.
       Rooms are added and renamed in <%= link_to "Organization settings → Locations", locations_path, class: "text-pink-600 hover:text-pink-700 underline" %>.
     </p>
   <% end %>

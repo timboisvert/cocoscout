@@ -24,7 +24,7 @@ module Manage
       name = params.dig(:seat_chart, :name).to_s.squish.presence || "#{@room.known_as} seating"
       # It starts as an empty room, or as a copy of another of the room's charts.
       if (source = room_charts.find_by(id: params[:copy_of].presence))
-        @chart = Ticketing::ChartDocument.copy!(source, name: name)
+        @chart = Ticketing::ChartDocument.copy!(source, name: name.first(80))
         return redirect_to(design_path)
       end
 
@@ -68,18 +68,23 @@ module Manage
 
     # Archived: nothing new can choose it, and dates already on it keep
     # selling. Active again: it can be chosen.
+    # A room that sells seats on this chart keeps it until the room is
+    # given another default chart; archiving any other default chart hands
+    # the default on to the room's next chart.
     def change_status
       to = params[:status].to_s
-      return redirect_to(design_path, alert: "That can't be done.") unless to.in?(SeatChart::STATUSES)
+      return redirect_to(back_path, alert: "That can't be done.") unless to.in?(SeatChart::STATUSES)
+      return redirect_to(back_path, alert: room_sells_on_it) if to == "archived" && @chart.room_sells_on_it?
 
       @chart.update!(status: to)
-      redirect_to design_path
+      RoomTicketingSetting.find_by(location_space_id: @chart.location_space_id)&.pass_default_on!(@chart) if @chart.archived?
+      redirect_to back_path, notice: (from_rooms? ? "#{@chart.name} is #{@chart.archived? ? 'archived' : 'back with the room\'s charts'}." : nil)
     end
 
     def destroy
       return redirect_to(design_path, alert: "This chart is in use; archive it instead.") if @chart.in_use?
+      return redirect_to(design_path, alert: room_sells_on_it) if @chart.room_sells_on_it?
 
-      RoomTicketingSetting.where(default_seat_chart_id: @chart.id).update_all(default_seat_chart_id: nil)
       @chart.destroy!
       redirect_to manage_ticketing_settings_path(section: "rooms"), notice: "#{@chart.name} is deleted."
     end
@@ -97,6 +102,16 @@ module Manage
     end
 
     def design_path = manage_design_seat_chart_path(@chart, production_id: @for_production&.id)
+
+    # Archived or brought back from the room's list of charts, it goes back
+    # to the list; from the designer, to the designer.
+    def from_rooms? = params[:from] == "rooms"
+    def back_path = from_rooms? ? manage_ticketing_settings_section_path(section: "rooms") : design_path
+
+    def room_sells_on_it
+      room = @chart.location_space.known_as
+      "#{room} sells seats on #{@chart.name}. Make another chart #{room}'s default chart, or change #{room} to general admission, first."
+    end
 
     # The room's charts a new one can start as a copy of.
     def room_charts = Current.organization.seat_charts.usable.where(location_space_id: @room.id).order(:name)

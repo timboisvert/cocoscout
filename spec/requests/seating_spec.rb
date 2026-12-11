@@ -46,10 +46,14 @@ RSpec.describe "Seating", type: :request do
 
   it "draws a chart for a room from Rooms and seating, with seats marked, and the room can choose it at once" do
     get manage_ticketing_settings_path(section: "rooms")
-    expect(response.body).to include("Draw a chart", manage_new_seat_chart_path(room_id: room.id))
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("[data-room-charts='#{room.id}']").text.squish).to include("The Lodge has no seat chart yet.", "New chart")
+    expect(page.at_css("#new-chart-room-#{room.id} form")["action"]).to eq(manage_seat_charts_path)
+    # Seats can't be chosen for a room with no chart.
+    expect(page.at_css("#room_#{room.id}_seating_choice_seats")["disabled"]).to be_present
     get manage_new_seat_chart_path(room_id: room.id)
     # A location's only room goes by the location's name (Tim, 2026-11-18).
-    expect(response.body).to include("A chart for The Lodge")
+    expect(response.body).to include("New chart for The Lodge")
     expect(response.body).not_to include("Main room")
 
     chart = draw_chart
@@ -77,16 +81,20 @@ RSpec.describe "Seating", type: :request do
     expect(a2.reload.killed).to be(true)
     expect(chart.seat_count).to eq(25)
 
-    # The room's settings now offer it as the default chart.
-    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_mode: "reserved", default_seat_chart_id: chart.id } }
-    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "reserved", default_seat_chart_id: chart.id)
+    # The room's first chart is its default chart, and the room still sells by count.
+    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "general", default_seat_chart_id: chart.id)
     get manage_ticketing_settings_path(section: "rooms")
-    expect(response.body).to include("Seats on Concert layout", "25 seats · standing room for 40. Buyers pick", "Draw another chart")
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("[data-chart-row='#{chart.id}']").text.squish).to include("Concert layout", "The default chart", "25 seats · standing room for 40")
+    expect(page.at_css("#room_#{room.id}_seating_choice_general")["checked"]).to be_present
+    expect(response.body).to include("Seats on the default chart", "Concert layout: 25 seats · standing room for 40. Buyers pick")
     # One choice: a chart says by itself that it is seats and standing.
-    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "general" } }
-    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "general", default_seat_chart_id: nil)
-    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: chart.id } }
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "seats" } }
+    expect(flash[:notice]).to eq("Saved. The Lodge sells seats on Concert layout.")
     expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "mixed", default_seat_chart_id: chart.id)
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "general" } }
+    expect(flash[:notice]).to eq("Saved. The Lodge sells general admission.")
+    expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "general", default_seat_chart_id: chart.id)
   end
 
   it "lists a new chart on Rooms and seating at once, and a production's pages lead to the designer and back" do
@@ -94,11 +102,11 @@ RSpec.describe "Seating", type: :request do
     listing
     post manage_seat_charts_path, params: { seat_chart: { location_space_id: room.id, name: "Cabaret layout" } }
     chart = SeatChart.find_by!(name: "Cabaret layout")
-    expect(RoomTicketingSetting.where(location_space_id: room.id)).to be_empty
     get manage_ticketing_settings_path(section: "rooms")
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css("#room_#{room.id}_seating_choice_#{chart.id}")).to be_present
-    expect(response.body).to include("Seats on Cabaret layout", "Draw another chart")
+    expect(page.at_css("[data-chart-row='#{chart.id}']").text.squish).to include("Cabaret layout", "The default chart")
+    # Nothing is drawn on it yet, so the room can't sell seats on it yet.
+    expect(page.at_css("#room_#{room.id}_seating_choice_seats")["disabled"]).to be_present
 
     # The chart is only the room: nothing in its designer chooses where it
     # sells or lists productions (Tim, 2026-12-10: "This is incredibly confusing").
@@ -107,11 +115,12 @@ RSpec.describe "Seating", type: :request do
     chart.sections.create!(name: "Floor", kind: "rows", position: 1).add_rows!(count: 2, per_row: 4, first_row: "A")
 
     # The room is set to sell on the chart on Rooms and seating.
-    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: chart.id } }
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "seats" } }
     expect(RoomTicketingSetting.for(room)).to have_attributes(seating_mode: "reserved", default_seat_chart_id: chart.id)
     get manage_ticketing_settings_path(section: "rooms")
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css("#room_#{room.id}_seating_choice_#{chart.id}")["checked"]).to be_present
+    expect(page.at_css("#room_#{room.id}_seating_choice_seats")["checked"]).to be_present
+    expect(page.at_css("[data-chart-row='#{chart.id}']").text.squish).to include("The Lodge sells seats on this chart")
     expect(page.at_css("[data-chart-prices]")).to be_nil
 
     # The production's own pages lead to the chart and back.

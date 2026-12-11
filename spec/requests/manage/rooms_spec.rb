@@ -71,19 +71,23 @@ RSpec.describe "Rooms", type: :request do
     room = location.default_room
     get manage_ticketing_settings_section_path(section: "rooms")
     expect(response).to have_http_status(:ok)
-    # One choice per room: general admission, or seats on a chart of it.
-    expect(response.body).to include("Rooms and seating", "The Lincoln Lodge", "General admission", "Draw a chart", "Directions for buyers")
+    # One choice per room: general admission, or seats on its default chart.
+    expect(response.body).to include("Rooms and seating", "The Lincoln Lodge", "General admission", "Seats on the default chart", "New chart", "Directions for buyers")
     # A location's only room goes by the location's name (Tim, 2026-11-18).
     expect(response.body).not_to include("Main room")
 
-    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_mode: "reserved", buyer_directions: "Enter on Clark Street." } }
+    # A room with no chart can't sell seats: nothing is saved, and it says why.
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "seats", buyer_directions: "Enter on Clark Street." } }
     expect(response).to redirect_to(manage_ticketing_settings_section_path(section: "rooms"))
+    expect(flash[:alert]).to eq("Draw a chart for The Lincoln Lodge first.")
+    # How a room sells is never set past its one choice.
+    patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_mode: "reserved", buyer_directions: "Enter on Clark Street." } }
     setting = RoomTicketingSetting.find_by!(location_space: room)
-    expect(setting.seating_mode).to eq("reserved")
+    expect(setting.seating_mode).to eq("general")
     expect(setting.buyer_directions).to eq("Enter on Clark Street.")
     expect(room.reload.attributes.keys).not_to include("seating_mode")
 
     get manage_location_space_path(location, room)
-    expect(response.body).to include("Reserved seats", "Enter on Clark Street.")
+    expect(response.body).to include("General admission", "Enter on Clark Street.")
   end
 end

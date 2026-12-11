@@ -404,16 +404,17 @@ class TicketListing < ApplicationRecord
     seating_mode.presence || production_ticketing&.seating_mode.presence || room_ticketing_setting&.seating_mode || "general"
   end
 
+  # A date sold by count has no chart: its room keeps a default chart
+  # whichever way the room sells.
   def effective_seat_chart
+    return nil if effective_seating_mode == "general"
     return @effective_seat_chart if defined?(@effective_seat_chart)
 
     @effective_seat_chart = seat_chart || production_ticketing&.seat_chart || room_ticketing_setting&.default_seat_chart
   end
 
   # Sold by the seat (reserved or mixed, with a chart to sell from).
-  def seated?
-    effective_seating_mode != "general" && effective_seat_chart.present?
-  end
+  def seated? = effective_seat_chart.present?
 
   def seating_mode_label
     seated? ? RoomTicketingSetting::SEATING_MODE_LABELS.fetch(effective_seating_mode) : "General admission"

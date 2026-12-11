@@ -1752,6 +1752,7 @@ Rails.application.routes.draw do
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
     # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
     patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"
+    post  "ticketing/settings/rooms/:id/default-chart", to: "ticketing_settings#default_chart", as: "ticketing_settings_room_default_chart"
     get   "ticketing/settings/:section",          to: "ticketing_settings#show",         as: "ticketing_settings_section"
     post   "ticketing/settings/door",             to: "ticketing_settings#grant_door_access", as: "ticketing_door_access"
     post   "ticketing/settings/door/invite",      to: "ticketing_settings#invite_door_access", as: "ticketing_door_invite"

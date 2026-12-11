@@ -69,6 +69,26 @@ class SeatChart < ApplicationRecord
   # A new chart starts with a stage across its top.
   after_create { labels.create!(kind: "stage", text: "Stage", x: (WIDTH - 400) / 2, y: 4) }
 
+  # A room's first chart is its default chart (RoomTicketingSetting), and
+  # so is one brought back from the archive to a room that has none.
+  after_save :become_the_rooms_default, if: -> { !archived? && (saved_change_to_id? || saved_change_to_status?) }
+  # A chart that is deleted hands the room's default on to another.
+  before_destroy { RoomTicketingSetting.where(default_seat_chart_id: id).find_each { |setting| setting.pass_default_on!(self) } }
+
+  def become_the_rooms_default
+    setting = RoomTicketingSetting.for(location_space)
+    setting.update!(default_seat_chart: self) if setting.default_seat_chart_id.nil?
+  end
+
+  # It has a seat or standing room: something to sell. A room sells seats
+  # only on a chart that has.
+  def sellable? = seats.where(killed: false).exists? || sections.standing.where("standing_capacity > 0").exists?
+
+  # The room this chart is the default chart of, when it sells seats on it.
+  def room_sells_on_it?
+    RoomTicketingSetting.where(location_space_id: location_space_id, default_seat_chart_id: id).where.not(seating_mode: "general").exists?
+  end
+
   # The lowest thing on the chart (a section's foot or a label's).
   def bottom = boxes.map { |box| box[3] }.max.to_i
 

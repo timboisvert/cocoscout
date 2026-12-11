@@ -40,21 +40,45 @@ module Manage
     def update_room
       room = LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id }).find(params[:id])
       setting = RoomTicketingSetting.for(room)
-      attrs = params.require(:room_ticketing_setting).permit(:seating_mode, :default_seat_chart_id, :buyer_directions)
+      attrs = params.require(:room_ticketing_setting).permit(:buyer_directions)
       attrs[:buyer_directions] = attrs[:buyer_directions].to_s.strip.presence if attrs.key?(:buyer_directions)
-      attrs[:default_seat_chart_id] = attrs[:default_seat_chart_id].presence if attrs.key?(:default_seat_chart_id)
-      # One choice (Tim, 2026-12-08): general admission, or one of the
-      # room's charts, which says by itself whether it is all seats or
-      # seats and standing.
+      # One choice (Tim, 2026-12-10): general admission, or seats on the
+      # room's default chart, which says by itself whether it is all seats
+      # or seats and standing.
       if (choice = params.dig(:room_ticketing_setting, :seating_choice)).present?
-        picked = setting.charts.find_by(id: choice)
-        attrs = attrs.merge(seating_mode: picked ? picked.kind : "general", default_seat_chart_id: picked&.id)
+        chart = setting.default_seat_chart
+        seats = choice == "seats"
+        return redirect_to(section_path("rooms"), alert: "Draw a chart for #{room.known_as} first.") if seats && chart.nil?
+        return redirect_to(section_path("rooms"), alert: nothing_to_sell(chart)) if seats && !chart.sellable?
+        if !seats && setting.seated? && (stuck = setting.dates_with_seats_sold(by_the_room: true)).any?
+          return redirect_to(section_path("rooms"), alert: RoomTicketingSetting.seats_sold_words(stuck, chart))
+        end
+
+        attrs = attrs.merge(seating_mode: seats ? chart.kind : "general")
       end
       if setting.update(attrs)
-        redirect_to section_path("rooms"), notice: "Saved. #{room.known_as} sells #{setting.seating_mode_label.downcase_first}."
+        redirect_to section_path("rooms"), notice: "Saved. #{room.known_as} sells #{setting.sells_words.downcase_first}."
       else
         redirect_to section_path("rooms"), alert: setting.errors.full_messages.to_sentence
       end
+    end
+
+    # A room's default chart: the one it sells seats on, and the one a
+    # production means by "the room's default chart". Dates with seats
+    # sold on the chart it has now keep it from changing.
+    def default_chart
+      room = LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id }).find(params[:id])
+      setting = RoomTicketingSetting.for(room)
+      chart = setting.usable_charts.find_by(id: params[:chart_id])
+      return redirect_to(section_path("rooms"), alert: "That chart can't be chosen.") unless chart
+      return redirect_to(section_path("rooms")) if chart.id == setting.default_seat_chart_id
+      return redirect_to(section_path("rooms"), alert: "#{room.known_as} sells seats on its default chart. #{nothing_to_sell(chart)}") if setting.seated? && !chart.sellable?
+      if (stuck = setting.dates_with_seats_sold).any?
+        return redirect_to(section_path("rooms"), alert: RoomTicketingSetting.seats_sold_words(stuck, setting.default_seat_chart))
+      end
+
+      setting.default_to!(chart)
+      redirect_to section_path("rooms"), notice: "#{chart.name} is #{room.known_as}'s default chart.#{" #{room.known_as} sells seats on it." if setting.seated?}"
     end
 
     # One person's or address's Ticketing emails, from its modal on the
@@ -328,6 +352,8 @@ module Manage
                             .where(ticket_tiers: { archived_at: nil }).distinct.order(:name).to_a
     end
 
+    def nothing_to_sell(chart) = "#{chart.name} has no seats or standing room yet. Add them in the designer first."
+
     def load_rooms
       @locations = Current.organization.locations.active.includes(:location_spaces).order(:name).to_a
       rooms = @locations.flat_map(&:location_spaces)
@@ -335,6 +361,12 @@ module Manage
       @room_settings = rooms.to_h { |room| [ room.id, settings[room.id] || RoomTicketingSetting.new(organization: Current.organization, location_space: room) ] }
       # Every room's charts, by room: a chart is listed as soon as it is drawn.
       @room_charts = RoomTicketingSetting.seating_built? ? SeatChart.where(location_space_id: rooms.map(&:id)).order(:name).group_by(&:location_space_id) : {}
+      # Where each chart is used: the productions and single dates that
+      # chose it for themselves, and the ticket sets saved for it.
+      ids = @room_charts.values.flatten.map(&:id)
+      @chart_productions = ProductionTicketing.where(seat_chart_id: ids).includes(:production).group_by(&:seat_chart_id).transform_values { |setups| setups.map { |setup| setup.production.name }.sort }
+      @chart_dates = TicketListing.where(seat_chart_id: ids).group(:seat_chart_id).count
+      @chart_sets = TicketSet.where(seat_chart_id: ids).group(:seat_chart_id).count
     end
 
     # On: tax collected from today on is set aside (an organization already

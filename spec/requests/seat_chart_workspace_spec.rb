@@ -162,6 +162,135 @@ RSpec.describe "A seat chart's page", type: :request do
     expect(page.at_css("[data-designer='seat'] [data-designer-do='seat']")).to be_present
   end
 
+  describe "a room's charts on Rooms and seating" do
+    let(:setting) { RoomTicketingSetting.for(room) }
+    let!(:cabaret) { chart.tap { |one| one.sections.create!(name: "Floor", kind: "rows", position: 1).add_rows!(count: 2, per_row: 4, first_row: "A") } }
+    let!(:concert) { org.seat_charts.create!(location_space: room, name: "Concert").tap { |one| one.sections.create!(name: "Pit", kind: "standing", position: 1, standing_capacity: 30).layout! } }
+    let(:production) { create(:production, organization: org, name: "Boylesque") }
+    let(:rooms_path) { manage_ticketing_settings_section_path(section: "rooms") }
+
+    def card = Nokogiri::HTML(response.body).at_css("[data-settings-card='room-#{room.id}']")
+    def row(one) = card.at_css("[data-chart-row='#{one.id}']")
+
+    it "lists each chart with its picture, what it holds, and where it is used, the default chart first" do
+      ProductionTicketing.create!(production: production, organization: org, enabled: true, seating_mode: "mixed", seat_chart: concert)
+      TicketSet.create!(organization: org, name: "Cabaret prices", seat_chart: cabaret, location_space: room)
+      get rooms_path
+      expect(card.css("[data-room-charts] > ul > li").map { |li| li["data-chart-row"].to_i }).to eq([ cabaret.id, concert.id ])
+      expect(row(cabaret).text.squish).to include("Cabaret", "The default chart", "8 seats", "1 ticket set")
+      expect(row(cabaret).at_css("svg[data-controller='seat-chart-picture']")["data-seat-chart-picture-box-value"].split.size).to eq(4)
+      # The room sells by count, so nothing says it sells on the default chart yet.
+      expect(row(cabaret).text).not_to include("sells seats on this chart")
+      expect(row(concert).text.squish).to include("standing room for 30", "Boylesque uses it")
+      expect(row(concert).text).not_to include("The default chart")
+      # The default chart has no button to make it so; the other has.
+      expect(row(cabaret).at_css("form[action*='default-chart']")).to be_nil
+      expect(row(concert).at_css("form[action='#{manage_ticketing_settings_room_default_chart_path(room, chart_id: concert.id)}']")).to be_present
+      expect(row(concert).css("button").map { |one| one.text.squish }.reject(&:blank?)).to eq([ "Make this the default", "Design", "Copy", "Archive" ])
+      # A new chart is named in a modal, and can start as a copy.
+      modal = Nokogiri::HTML(response.body).at_css("#new-chart-room-#{room.id}")
+      expect(modal.at_css("h3").text).to eq("New chart for The Lodge")
+      expect(modal.css("select[name='copy_of'] option").map(&:text)).to eq([ "An empty room", "A copy of Cabaret", "A copy of Concert" ])
+      expect(modal.at_css("input[name='seat_chart[location_space_id]']")["value"]).to eq(room.id.to_s)
+    end
+
+    it "sells seats on the default chart, and makes another chart the default" do
+      patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "seats" } }
+      expect(setting.reload).to have_attributes(seating_mode: "reserved", default_seat_chart_id: cabaret.id)
+      get rooms_path
+      expect(row(cabaret).text.squish).to include("The Lodge sells seats on this chart")
+
+      # The other chart has a standing area: the room sells seats and standing on it.
+      post manage_ticketing_settings_room_default_chart_path(room, chart_id: concert.id)
+      expect(response).to redirect_to(rooms_path)
+      expect(flash[:notice]).to eq("Concert is The Lodge's default chart. The Lodge sells seats on it.")
+      expect(setting.reload).to have_attributes(seating_mode: "mixed", default_seat_chart_id: concert.id)
+
+      # A chart with nothing to sell can't be what a room sells seats on.
+      empty = org.seat_charts.create!(location_space: room, name: "Not drawn yet")
+      post manage_ticketing_settings_room_default_chart_path(room, chart_id: empty.id)
+      expect(flash[:alert]).to eq("The Lodge sells seats on its default chart. Not drawn yet has no seats or standing room yet. Add them in the designer first.")
+      expect(setting.reload.default_seat_chart_id).to eq(concert.id)
+
+      # Another room's chart, an archived chart, and another organization's are refused.
+      elsewhere = org.seat_charts.create!(location_space: create(:location, organization: org, name: "The Annex").default_room, name: "Annex rows")
+      cabaret.update!(status: "archived")
+      [ elsewhere, cabaret, create(:organization).seat_charts.create!(location_space: create(:location).default_room, name: "Theirs") ].each do |one|
+        post manage_ticketing_settings_room_default_chart_path(room, chart_id: one.id)
+        expect(flash[:alert]).to eq("That chart can't be chosen.")
+      end
+      expect(setting.reload.default_seat_chart_id).to eq(concert.id)
+    end
+
+    it "keeps the room's choice while a date has seats sold on the default chart" do
+      setting.update!(seating_mode: "reserved")
+      setup = ProductionTicketing.create!(production: production, organization: org, enabled: true)
+      setup.ticket_tiers.create!(name: "General", price_cents: 2_000, position: 0)
+      show = create(:show, production: production, location: location, date_and_time: 20.days.from_now)
+      ProductionTicketingDates.sync!(setup)
+      listing = TicketListing.find_by!(show: show)
+      expect(listing).to have_attributes(seated?: true, effective_seat_chart: cabaret)
+      seat = cabaret.seats.first
+      order = create(:ticket_order, ticket_listing: listing, organization: org, status: "paid")
+      create(:ticket, ticket_order: order, ticket_listing: listing, ticket_tier: listing.ticket_tiers.first, seat: seat, seat_section: seat.seat_section, status: "valid")
+      expect(setting.dates_with_seats_sold).to eq([ listing ])
+
+      words = "1 date has seats sold on Cabaret. Give it its own seating choice first, or refund and move those tickets."
+      post manage_ticketing_settings_room_default_chart_path(room, chart_id: concert.id)
+      expect(flash[:alert]).to eq(words)
+      patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "general" } }
+      expect(flash[:alert]).to eq(words)
+      expect(setting.reload).to have_attributes(seating_mode: "reserved", default_seat_chart_id: cabaret.id)
+      # The chart the room sells seats on is not archived or deleted from under it.
+      post manage_status_seat_chart_path(cabaret, status: "archived", from: "rooms")
+      expect(response).to redirect_to(rooms_path)
+      expect(flash[:alert]).to eq("The Lodge sells seats on Cabaret. Make another chart The Lodge's default chart, or change The Lodge to general admission, first.")
+      expect(cabaret.reload).not_to be_archived
+
+      # A date that chose its own chart holds nothing.
+      listing.update!(seating_mode: "reserved", seat_chart: cabaret)
+      expect(setting.dates_with_seats_sold).to be_empty
+      post manage_ticketing_settings_room_default_chart_path(room, chart_id: concert.id)
+      expect(setting.reload.default_seat_chart_id).to eq(concert.id)
+    end
+
+    it "sells seats only on a chart that has a seat or standing room" do
+      concert.destroy!
+      cabaret.sections.destroy_all
+      get rooms_path
+      expect(card.at_css("#room_#{room.id}_seating_choice_seats")["disabled"]).to be_present
+      expect(card.text.squish).to include("Cabaret has no seats or standing room yet. Add them in the designer first.")
+      patch manage_ticketing_settings_room_path(room), params: { room_ticketing_setting: { seating_choice: "seats" } }
+      expect(flash[:alert]).to eq("Cabaret has no seats or standing room yet. Add them in the designer first.")
+      expect(setting.reload.seating_mode).to eq("general")
+    end
+
+    it "archives and brings back from the list, handing the default on to the room's next chart" do
+      post manage_status_seat_chart_path(cabaret, status: "archived", from: "rooms")
+      expect(response).to redirect_to(rooms_path)
+      expect(flash[:notice]).to eq("Cabaret is archived.")
+      expect(setting.reload).to have_attributes(default_seat_chart_id: concert.id, seating_mode: "general")
+      get rooms_path
+      expect(card.css("[data-room-charts] > ul > li").map { |li| li["data-chart-row"].to_i }).to eq([ concert.id ])
+      archived = card.at_css("[data-room-archived]")
+      expect(archived.at_css("summary").text).to eq("1 archived chart")
+      expect(archived.at_css("form[action='#{manage_status_seat_chart_path(cabaret, status: "active", from: "rooms")}']")).to be_present
+
+      post manage_status_seat_chart_path(cabaret, status: "active", from: "rooms")
+      expect(flash[:notice]).to eq("Cabaret is back with the room's charts.")
+      expect(setting.reload.default_seat_chart_id).to eq(concert.id)
+
+      # The last chart archived leaves the room with no default; one brought back takes it.
+      [ cabaret, concert ].each { |one| post manage_status_seat_chart_path(one, status: "archived", from: "rooms") }
+      expect(setting.reload).to have_attributes(default_seat_chart_id: nil, seating_mode: "general")
+      post manage_status_seat_chart_path(concert, status: "active", from: "rooms")
+      expect(setting.reload.default_seat_chart_id).to eq(concert.id)
+      # Deleted, the default goes to none again.
+      delete manage_seat_chart_path(concert)
+      expect(setting.reload.default_seat_chart_id).to be_nil
+    end
+  end
+
   it "archives a chart and brings it back" do
     post manage_status_seat_chart_path(chart, status: "archived")
     expect(response).to redirect_to(manage_design_seat_chart_path(chart))
