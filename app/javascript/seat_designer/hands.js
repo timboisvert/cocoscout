@@ -130,7 +130,6 @@ export class Hands {
       return this.store.live(() => {
         const found = this.store.find(drag.id)
         turnThing(found.kind, found.thing, by, found.section)
-        this.ontoFloor(found)
       })
     }
 
@@ -140,14 +139,13 @@ export class Hands {
       return this.store.live(() => {
         const found = this.store.find(drag.id)
         resize(found.kind, found.thing, drag.from, drag.edge, point, step, drag.grab)
-        this.ontoFloor(found)
       })
     }
 
     if (drag.kind === "move" && drag.live) {
       // One table or one chair: the chart itself follows the pointer.
       const step = !this.view.grid || event.altKey ? 1 : this.store.find(drag.id).kind === "seat" ? 5 : SNAP
-      const to = { x: Math.max(Math.round((drag.origin.x + dx / this.view.zoom) / step) * step, 12), y: Math.max(Math.round((drag.origin.y + dy / this.view.zoom) / step) * step, 12) }
+      const to = { x: Math.round((drag.origin.x + dx / this.view.zoom) / step) * step, y: Math.round((drag.origin.y + dy / this.view.zoom) / step) * step }
       // Several selected seats go together.
       return this.store.live(() => {
         for (const found of this.store.selected) move(found.kind, found.thing, to.x - drag.origin.x, to.y - drag.origin.y, found.section)
@@ -214,25 +212,19 @@ export class Hands {
   }
 
   // How far the selection moves for a drag of (dx, dy): the thing that was
-  // grabbed lands on the grid (unless the grid is off, or Alt is held), and
-  // nothing leaves the floor.
+  // grabbed lands on the grid (unless the grid is off, or Alt is held).
+  // Up and to the left there is no edge (Store#roomFor makes the room);
+  // nothing goes past the floor's far right or bottom.
   snapped(id, dx, dy, free = false) {
     const grabbed = this.store.find(id)
     const step = this.view.grid && !free ? SNAP : 1
     const point = anchor(grabbed.kind, grabbed.thing)
     const area = this.view.bounds(this.store.selected)
-    const within = (delta, start, size) => Math.min(Math.max(delta, -start), ROOM - size - start)
+    const within = (delta, start, size) => Math.min(delta, Math.max(ROOM - size - start, 0))
     return {
       dx: within(Math.round((point.x + dx) / step) * step - point.x, area.x, area.width),
       dy: within(Math.round((point.y + dy) / step) * step - point.y, area.y, area.height)
     }
-  }
-
-  // A thing turned past the floor's top or left edge is slid back onto it.
-  ontoFloor({ kind, thing, section }) {
-    const owner = section || thing
-    const area = box(section ? "section" : kind, owner)
-    if (area.x < 0 || area.y < 0) move(section ? "section" : kind, owner, Math.max(-area.x, 0), Math.max(-area.y, 0))
   }
 }
 

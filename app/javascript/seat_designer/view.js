@@ -10,7 +10,10 @@ import { union } from "seat_designer/geometry/transform"
 
 export const SMALLEST = 0.2
 export const BIGGEST = 4
-export const ROOM = 6000 // the floor's edge: nothing is placed past it
+export const ROOM = 6000 // as far right and down as anything is placed
+const FLOOR = 30000 // how far the floor is drawn past that, every way (a whole number of squares)
+// What a chart with little on it is shown in: it is not blown up to fill the screen.
+const LEAST = { width: 900, height: 540 }
 const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 
 export class View {
@@ -29,8 +32,11 @@ export class View {
     const pattern = make("pattern", { id: "seat-designer-grid", width: SQUARE, height: SQUARE, patternUnits: "userSpaceOnUse" }, defs)
     make("path", { d: `M ${SQUARE} 0 H 0 V ${SQUARE}`, fill: "none", class: "stroke-gray-300", "stroke-width": 0.6 }, pattern)
     this.world = make("g", {}, svg)
-    make("rect", { x: 0, y: 0, width: ROOM, height: ROOM, class: "fill-white" }, this.world)
-    this.lines = make("rect", { x: 0, y: 0, width: ROOM, height: ROOM, fill: "url(#seat-designer-grid)", class: "pointer-events-none" }, this.world)
+    // The floor runs every way from the chart: there is no edge to design up to.
+    const floor = { x: -FLOOR, y: -FLOOR, width: 2 * FLOOR + ROOM, height: 2 * FLOOR + ROOM }
+    make("rect", { ...floor, class: "fill-white" }, this.world)
+    this.lines = make("rect", { ...floor, fill: "url(#seat-designer-grid)", class: "pointer-events-none" }, this.world)
+    this.origin = { x: 0, y: 0 }
     // 1 to 1 with the group around it; the chart spills past its little box.
     this.chart = make("svg", { x: 0, y: 0, width: 10, height: 10, overflow: "visible", style: "overflow: visible" }, this.world)
     this.overlay = make("g", { class: "pointer-events-none" }, this.world)
@@ -38,7 +44,20 @@ export class View {
 
   // ---- Drawing ----
 
+  // The chart has been moved over to make room above it or to its left
+  // (Store#roomFor): the picture moves back by as much, so nothing on the
+  // screen moves.
+  follow() {
+    const to = this.store.doc.origin || { x: 0, y: 0 }
+    if (to.x === this.origin.x && to.y === this.origin.y) return
+    this.panX -= (to.x - this.origin.x) * this.zoom
+    this.panY -= (to.y - this.origin.y) * this.zoom
+    this.origin = { ...to }
+    this.apply()
+  }
+
   render() {
+    this.follow()
     const doc = this.store.doc
     const drawn = drawChart(this.chart, toPayload(doc), { seatClass, seatTitle })
     this.groups = new Map()
@@ -181,9 +200,14 @@ export class View {
   fit() {
     const { width, height } = this.size
     if (!width || !height) return
-    const area = this.bounds() || { x: 0, y: 0, width: 900, height: 500 }
+    // Never past 100%, and a chart with little on it (a new one has only its
+    // stage) is shown with a room's worth of floor around and below it.
+    const found = this.bounds()
+    const area = found
+      ? { x: found.x - Math.max(LEAST.width - found.width, 0) / 2, y: found.y, width: Math.max(found.width, LEAST.width), height: Math.max(found.height, LEAST.height) }
+      : { x: 0, y: 0, ...LEAST }
     const room = 70
-    this.zoom = Math.min(Math.max(Math.min((width - 2 * room) / area.width, (height - 2 * room) / area.height), SMALLEST), 1.5)
+    this.zoom = Math.min(Math.max(Math.min((width - 2 * room) / area.width, (height - 2 * room) / area.height), SMALLEST), 1)
     this.panX = (width - area.width * this.zoom) / 2 - area.x * this.zoom
     this.panY = (height - area.height * this.zoom) / 2 - area.y * this.zoom
     this.apply()

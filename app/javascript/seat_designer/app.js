@@ -171,9 +171,9 @@ class Designer {
   // outward a square at a time.
   clearFloor(width, height) {
     const middle = this.view.middle
-    const home = { x: Math.max(Math.round((middle.x - width / 2) / SQUARE) * SQUARE, 0), y: Math.max(Math.round((middle.y - height / 2) / SQUARE) * SQUARE, 0) }
+    const home = { x: Math.round((middle.x - width / 2) / SQUARE) * SQUARE, y: Math.round((middle.y - height / 2) / SQUARE) * SQUARE }
     const taken = this.store.everything().map((id) => { const found = this.store.find(id); return box(found.kind, found.thing) })
-    const clear = ({ x, y }) => x >= 0 && y >= 0 && !taken.some((one) => x < one.x + one.width + 10 && x + width + 10 > one.x && y < one.y + one.height + 10 && y + height + 10 > one.y)
+    const clear = ({ x, y }) => !taken.some((one) => x < one.x + one.width + 10 && x + width + 10 > one.x && y < one.y + one.height + 10 && y + height + 10 > one.y)
     for (let ring = 0; ring <= 60; ring++) {
       const spots = []
       for (let i = -ring; i <= ring; i++) {
@@ -235,7 +235,6 @@ class Designer {
     this.store.change(() => {
       for (const found of things) {
         turnThing(found.kind, found.thing, degrees, found.section)
-        this.hands.ontoFloor(found)
       }
     })
   }
@@ -413,9 +412,8 @@ class Designer {
   nudge([x, y], step) {
     const things = this.store.selected
     if (!things.length) return
-    const area = this.view.bounds(things)
-    const dx = Math.max(x * step, -area.x)
-    const dy = Math.max(y * step, -area.y)
+    const dx = x * step
+    const dy = y * step
     this.store.change(() => { for (const { kind, thing, section } of things) move(kind, thing, dx, dy, section) })
   }
 

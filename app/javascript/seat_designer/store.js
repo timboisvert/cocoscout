@@ -10,6 +10,8 @@
 // A selected thing is named "section:<key>" or "label:<key>", or inside a
 // section "table:<section key>:<key>" or "seat:<section key>:<key>".
 
+import { box, move, SQUARE } from "seat_designer/build"
+
 const MOST_STEPS = 200
 
 export class Store {
@@ -25,13 +27,38 @@ export class Store {
   on(listener) { this.listeners.push(listener) }
   emit(what) { for (const listener of this.listeners) listener(what) }
 
-  // What undo keeps and the save sends: the things on the chart.
+  // What the save sends: the things on the chart.
   content() { return { labels: this.doc.labels, sections: this.doc.sections } }
 
+  // What undo keeps: the things on the chart, and how far the chart has
+  // been moved over to make room above it and to its left (roomFor).
+  kept() { return JSON.stringify({ ...this.content(), origin: this.doc.origin || { x: 0, y: 0 } }) }
+
+  // The floor has no edge (Tim, 2026-12-11: "the left side and the top of
+  // the page are all grey"): something put above or to the left of where
+  // the chart starts stays where it was put, and everything on the chart
+  // moves over by whole squares, so that nothing has a place below zero
+  // and everything is on the grid as it was, with a square to spare (the
+  // buyer's picture starts at zero). `origin` counts how far, for the view
+  // to stay still (View#follow).
+  roomFor() {
+    const doc = this.doc
+    const boxes = [...doc.sections.map((thing) => box("section", thing)), ...doc.labels.map((thing) => box("label", thing))]
+    if (!boxes.length) return
+    const over = (least) => (least < 0 ? Math.ceil((SQUARE - least) / SQUARE) * SQUARE : 0)
+    const dx = over(Math.min(...boxes.map((one) => one.x)))
+    const dy = over(Math.min(...boxes.map((one) => one.y)))
+    if (!dx && !dy) return
+    for (const thing of doc.sections) move("section", thing, dx, dy)
+    for (const thing of doc.labels) move("label", thing, dx, dy)
+    doc.origin = { x: (doc.origin?.x || 0) + dx, y: (doc.origin?.y || 0) + dy }
+  }
+
   change(mutate) {
-    const was = JSON.stringify(this.content())
+    const was = this.kept()
     mutate(this.doc)
-    if (JSON.stringify(this.content()) === was) return false
+    this.roomFor()
+    if (this.kept() === was) return false
     this.before.push(was)
     if (this.before.length > MOST_STEPS) this.before.shift()
     this.after = []
@@ -43,7 +70,7 @@ export class Store {
   // chart as it was when the drag began, so the step is always "from there
   // to here". Nothing is saved or kept for undo until settle().
   live(mutate) {
-    if (this.pending == null) this.pending = JSON.stringify(this.content())
+    if (this.pending == null) this.pending = this.kept()
     else Object.assign(this.doc, JSON.parse(this.pending))
     mutate(this.doc)
     this.emit("draw")
@@ -53,7 +80,8 @@ export class Store {
     if (this.pending == null) return
     const was = this.pending
     this.pending = null
-    if (JSON.stringify(this.content()) === was) return this.emit("draw")
+    this.roomFor()
+    if (this.kept() === was) return this.emit("draw")
     this.before.push(was)
     if (this.before.length > MOST_STEPS) this.before.shift()
     this.after = []
@@ -67,7 +95,7 @@ export class Store {
 
   step(from, to) {
     if (!from.length) return
-    to.push(JSON.stringify(this.content()))
+    to.push(this.kept())
     Object.assign(this.doc, JSON.parse(from.pop()))
     this.touched()
   }
@@ -81,6 +109,9 @@ export class Store {
   // The chart as the server has it, in place of this one (after a save the
   // server refused): nothing is left to undo.
   replace(doc) {
+    // Its places are the ones this chart was sent with: the count of how
+    // far the chart has moved over carries on.
+    doc.origin = this.doc.origin
     this.doc = doc
     this.before = []
     this.after = []

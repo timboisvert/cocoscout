@@ -98,3 +98,41 @@ test("new tables go to one party of two or more; how they sell is changed withou
   const old = { ...tables, arrangement: {}, table_sale: "seats", party_minimum: null }
   assert.deepEqual([profileOf("section", old).sale, profileOf("section", old).hasMinimum], ["seats", false])
 })
+
+test("something put above or left of the chart stays put, and the whole chart moves over by whole squares to make the room", () => {
+  const store = new Store(doc())
+  const stage = build({ kind: "stage" }, { x: 300, y: 0 })
+  const rows = build({ kind: "rows", rows: 2, perRow: 4 }, { x: 300, y: 120 })
+  store.change((chart) => { chart.labels.push(stage); chart.sections.push(rows) })
+  assert.equal(store.doc.origin, undefined)
+  const gap = () => store.doc.sections[0].seats[0].y - store.doc.labels[0].y
+
+  // The stage goes 100 up and 320 left: the chart moves over by whole squares, a square to spare, and the rows come along.
+  const was = gap()
+  store.change((chart) => move("label", chart.labels[0], -320, -100))
+  assert.deepEqual(store.doc.origin, { x: 60, y: 150 })
+  assert.deepEqual([store.doc.labels[0].x, store.doc.labels[0].y], [40, 50])
+  assert.equal(store.doc.sections[0].x, 360)
+  assert.equal(gap(), was + 100)
+  assert.ok(store.doc.sections[0].seats.every((seat) => seat.hand === false))
+
+  // Undo: the places and the count of how far it moved over go back together.
+  store.undo()
+  assert.deepEqual([store.doc.labels[0].x, store.doc.labels[0].y, store.doc.origin.x, store.doc.origin.y], [300, 0, 0, 0])
+  store.redo()
+  assert.deepEqual([store.doc.labels[0].x, store.doc.origin.x], [40, 60])
+
+  // A drag that follows the pointer makes the room once, when it is let go.
+  store.live((chart) => move("label", chart.labels[0], -60, 0))
+  assert.equal(store.doc.labels[0].x, -20)
+  store.live((chart) => move("label", chart.labels[0], -45, 0))
+  assert.equal(store.doc.labels[0].x, -5)
+  store.settle()
+  assert.deepEqual([store.doc.labels[0].x, store.doc.origin.x], [55, 120])
+  // What is sent to be saved has no place below zero, and no count.
+  assert.deepEqual(Object.keys(store.content()), ["labels", "sections"])
+
+  // The chart as the server has it carries the count on.
+  store.replace({ labels: [], sections: [] })
+  assert.deepEqual(store.doc.origin, { x: 120, y: 150 })
+})
