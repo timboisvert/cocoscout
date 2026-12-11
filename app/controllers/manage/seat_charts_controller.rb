@@ -35,6 +35,24 @@ module Manage
       @payload = Ticketing::ChartPayload.for(@chart)
     end
 
+    # The designer: the chart, full screen, kept in the browser as one
+    # document (Ticketing::ChartDocument) and saved whole by save_document.
+    def design
+      @document = Ticketing::ChartDocument.for(@chart)
+      render layout: "designer"
+    end
+
+    def save_document
+      body = JSON.parse(request.raw_post)
+      Ticketing::ChartDocument.apply!(@chart, body.is_a?(Hash) ? body["document"] : nil)
+      render json: { document: Ticketing::ChartDocument.for(@chart) }
+    rescue Ticketing::ChartDocument::Stale => e
+      render json: { error: e.message, stale: true }, status: :conflict
+    rescue Ticketing::ChartDocument::Invalid, JSON::ParserError => e
+      words = e.is_a?(Ticketing::ChartDocument::Invalid) ? e.message : "The chart did not arrive whole. Reload the page and try again."
+      render json: { error: words, document: Ticketing::ChartDocument.for(@chart.reload) }, status: :unprocessable_content
+    end
+
     def update
       attrs = params.require(:seat_chart).permit(:name)
       if @chart.update(name: attrs[:name].to_s.squish)

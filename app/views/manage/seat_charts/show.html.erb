@@ -38,6 +38,8 @@
       <span class="text-sm text-gray-500" role="status" data-seat-chart-editor-target="saved">Saved</span>
       <%= render "shared/button", text: "See it as a buyer", variant: "secondary", size: "small", type: :button,
             data: { seat_chart_editor_target: "previewButton", action: "seat-chart-editor#togglePreview" } %>
+      <%# The full-screen designer (seat charts plan, Part 1) takes this page's place when it can do everything this page does. A full page load: it has a layout of its own. %>
+      <%= render "shared/button", text: "Open the designer", path: manage_design_seat_chart_path(@chart), variant: "secondary", size: "small", data: { turbo: false } %>
       <% if @chart.active? %>
         <%= form_with url: manage_status_seat_chart_path(@chart, status: "archived", production_id: @for_production&.id), method: :post, data: { turbo: false } do %>
           <%= render "shared/button", text: "Archive", variant: "secondary", size: "small", type: :submit %>

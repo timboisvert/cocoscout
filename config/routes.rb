@@ -1738,6 +1738,8 @@ Rails.application.routes.draw do
     get    "ticketing/settings/seat-charts/:id",                        to: "seat_charts#show",           as: "seat_chart"
     patch  "ticketing/settings/seat-charts/:id",                        to: "seat_charts#update"
     delete "ticketing/settings/seat-charts/:id",                        to: "seat_charts#destroy"
+    get    "ticketing/settings/seat-charts/:id/design",                 to: "seat_charts#design",         as: "design_seat_chart"
+    put    "ticketing/settings/seat-charts/:id/document",               to: "seat_charts#save_document",  as: "document_seat_chart"
     post   "ticketing/settings/seat-charts/:id/status",                 to: "seat_charts#change_status",  as: "status_seat_chart"
     post   "ticketing/settings/seat-charts/:id/sections",               to: "seat_charts#add_section",    as: "sections_seat_chart"
     patch  "ticketing/settings/seat-charts/:id/sections/:section_id",   to: "seat_charts#update_section", as: "section_seat_chart"
