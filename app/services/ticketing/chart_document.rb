@@ -180,7 +180,9 @@ module Ticketing
         section.seat_sides = part["table_sides"] if part.key?("table_sides")
         section.tables_per_row = part["tables_per_row"].to_i.clamp(1, 12) if part.key?("tables_per_row")
         section.table_sale = part["table_sale"].to_s if part["table_sale"].to_s.in?(SeatSection::TABLE_SALES)
-        section.party_minimum = part["party_minimum"].presence&.to_i&.clamp(1, 60) if part.key?("party_minimum")
+        # Never more people than its largest table seats.
+        largest = Array(part["seats"]).group_by { |seat| seat["row"].to_s }.values.map(&:size).max || 60
+        section.party_minimum = part["party_minimum"].presence&.to_i&.clamp(1, largest.clamp(1, 60)) if part.key?("party_minimum")
         section.reopen_empty_seats = ActiveModel::Type::Boolean.new.cast(part["reopen_empty_seats"]) || false if part.key?("reopen_empty_seats")
       end
       raise Invalid, section.errors.full_messages.to_sentence unless section.valid?

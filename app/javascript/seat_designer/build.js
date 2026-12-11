@@ -24,6 +24,9 @@ export const SEAT_PITCH = { close: 26, usual: 30, roomy: 36 }
 export const ROW_PITCH = { close: 26, usual: 30, roomy: 40 }
 export const TABLE_SHAPES = ["round", "square", "long", "half", "booth"]
 export const ARRANGEMENTS = ["grid", "line", "arc", "half", "circle"]
+export const TABLE_SALES = ["party", "table", "seats"]
+// What of a profile is a fact about the thing, not where anything sits.
+const FACTS = ["name", "text", "bestOrder", "capacity", "sale", "hasMinimum", "minimum", "reopen"]
 export const LABEL_KINDS = ["stage", "bar", "entrance"]
 export const LABEL_SHAPES = ["", "rounded", "half", "circle"]
 
@@ -31,7 +34,7 @@ export const DEFAULTS = {
   rows: { name: "Seats", rows: 5, perRow: 10, ownCounts: false, counts: "", shape: "straight", sweep: 90, grow: true, stagger: false,
     spacing: "usual", rowSpacing: "usual", firstRow: "A", skip: false, fromBack: false, firstNumber: 1, rightToLeft: false, bestOrder: "center" },
   tables: { name: "Tables", count: 6, seats: 4, shape: "round", sides: [...SIDES], arrangement: "grid", perRow: 3, stagger: false, sweep: 120, face: true,
-    first: "T1", firstNumber: 1 },
+    first: "T1", firstNumber: 1, sale: "party", hasMinimum: true, minimum: 2, reopen: false },
   standing: { name: "Standing room", capacity: 30, wide: 9, deep: 3 },
   stage: { text: "Stage", shape: "", wide: 12, deep: 3 },
   bar: { text: "Bar", shape: "", wide: 7, deep: 1 },
@@ -75,7 +78,8 @@ export function tidy(profile) {
     const shape = among(base.shape, TABLE_SHAPES, "round")
     return { kind: "tables", name: clean(base.name, "Tables", 60), count: whole(base.count, 1, 60, 6), seats: whole(base.seats, 1, 20, 4), shape,
       sides: seatSides(shape, base.sides), arrangement: among(base.arrangement, ARRANGEMENTS, "grid"), perRow: whole(base.perRow, 1, 12, 3), stagger: yes(base.stagger),
-      sweep: whole(base.sweep, 20, 300, 120), face: yes(base.face), first: rowName(base.first, "T1"), firstNumber: whole(base.firstNumber, 1, 9000, 1) }
+      sweep: whole(base.sweep, 20, 300, 120), face: yes(base.face), first: rowName(base.first, "T1"), firstNumber: whole(base.firstNumber, 1, 9000, 1),
+      sale: among(base.sale, TABLE_SALES, "seats"), hasMinimum: yes(base.hasMinimum), minimum: whole(base.minimum, 1, 60, 2), reopen: yes(base.reopen) }
   }
   if (profile.kind === "standing") {
     return { kind: "standing", name: clean(base.name, "Standing room", 60), capacity: whole(base.capacity, 1, 20000, 30), wide: whole(base.wide, 2, 100, 9), deep: whole(base.deep, 1, 100, 3) }
@@ -180,7 +184,7 @@ function tables(p, x, y, prior) {
     name: p.name, kind: "tables", x, y, width: layout.width, height: layout.height,
     // The section keeps a shape the chart's first page knows; each table has its own.
     table_shape: { half: "round", booth: "long" }[p.shape] || p.shape, table_sides: p.sides, tables_per_row: p.arrangement === "line" ? Math.min(p.count, 12) : p.perRow,
-    table_sale: prior?.table_sale || "seats", party_minimum: prior?.party_minimum ?? null, reopen_empty_seats: prior?.reopen_empty_seats || false,
+    ...saleOf(p),
     arrangement: { profile: p, ...(free ? { free: true } : {}) },
     tables: layout.tops.map((top) => ({ key: oldTables[top.table]?.key || newKey(), label: nameAt(p.first, top.table), x: fix(x + top.cx), y: fix(y + top.cy),
       width: top.width, height: top.height, shape: p.shape, rotation: top.rotation || 0, sides: p.sides, hand: false })),
@@ -206,7 +210,10 @@ export function profileOf(kind, thing) {
     return tidy({ kind: "standing", name: thing.name, capacity: thing.standing_capacity, wide: Math.max(Math.round(thing.width / SQUARE), 2), deep: Math.max(Math.round((thing.height - CAPTION) / SQUARE), 1) })
   }
   const kept = thing.arrangement?.profile
-  if (kept?.kind === thing.kind) return tidy({ ...kept, name: thing.name, ...(thing.kind === "rows" ? { bestOrder: thing.best_order || kept.bestOrder } : {}) })
+  // How its tables sell is the section's own; a chart drawn before the
+  // designer has it and no profile.
+  const sale = thing.kind === "tables" ? { sale: thing.table_sale || "seats", hasMinimum: thing.party_minimum != null, minimum: thing.party_minimum ?? 2, reopen: !!thing.reopen_empty_seats } : {}
+  if (kept?.kind === thing.kind) return tidy({ ...kept, ...sale, name: thing.name, ...(thing.kind === "rows" ? { bestOrder: thing.best_order || kept.bestOrder } : {}) })
 
   const all = seatRows(thing)
   const most = Math.max(...all.map(([, seats]) => seats.length), 1)
@@ -214,7 +221,7 @@ export function profileOf(kind, thing) {
   if (thing.kind === "tables") {
     const shape = thing.table_shape || "round"
     return tidy({ kind: "tables", name: thing.name, count: Math.max(all.length, 1), seats: most, shape, sides: thing.table_sides?.length ? thing.table_sides : usualSides(shape),
-      perRow: thing.tables_per_row || 4, first: all[0]?.[0] || "T1", firstNumber })
+      perRow: thing.tables_per_row || 4, first: all[0]?.[0] || "T1", firstNumber, ...sale })
   }
   return tidy({ kind: "rows", name: thing.name, rows: Math.max(all.length, 1), perRow: most, firstRow: all[0]?.[0] || "A", firstNumber, bestOrder: thing.best_order || "center" })
 }
@@ -222,8 +229,25 @@ export function profileOf(kind, thing) {
 // What of a profile decides where things sit (the name and the order best
 // seats are offered in do not).
 export function layoutOf(profile) {
-  const { name, text, bestOrder, capacity, ...layout } = profile
-  return JSON.stringify(layout)
+  return JSON.stringify(Object.fromEntries(Object.entries(profile).filter(([name]) => !FACTS.includes(name))))
+}
+
+// How a group of tables sells, as the section keeps it.
+function saleOf(p) {
+  const party = p.sale === "party"
+  return { table_sale: p.sale, party_minimum: party && p.hasMinimum ? Math.min(p.minimum, p.seats || 60) : null, reopen_empty_seats: party && p.reopen }
+}
+
+// A changed profile's facts put on the thing, nothing moved: its name, the
+// order its best seats are offered in, how many it holds, how its tables sell.
+export function applyFacts(kind, thing, profile) {
+  if (kind === "label") return void (thing.text = profile.text)
+  thing.name = profile.name
+  if (thing.kind === "rows") thing.best_order = profile.bestOrder
+  if (thing.kind === "standing") thing.standing_capacity = profile.capacity
+  if (thing.kind === "tables") Object.assign(thing, saleOf(profile))
+  const facts = Object.fromEntries(Object.entries(profile).filter(([name]) => FACTS.includes(name)))
+  if (thing.arrangement?.profile) thing.arrangement = { ...thing.arrangement, profile: { ...thing.arrangement.profile, ...facts } }
 }
 
 // A table or a chair here was placed by hand, or a chair added or removed.

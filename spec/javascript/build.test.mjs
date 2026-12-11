@@ -1,7 +1,7 @@
 // What the Add modal builds, and what Edit and Copy keep.
 import test from "node:test"
 import assert from "node:assert/strict"
-import { build, profileOf, copy, freeName, nextTable, move, words, anchor } from "seat_designer/build"
+import { build, profileOf, layoutOf, applyFacts, copy, freeName, nextTable, move, words, anchor } from "seat_designer/build"
 import { Store } from "seat_designer/store"
 
 const doc = () => ({ labels: [], sections: [] })
@@ -73,4 +73,28 @@ test("the store undoes and redoes a change, and forgets a selected thing that is
   store.redo()
   assert.equal(store.doc.sections[0].standing_capacity, 30)
   assert.equal(store.change(() => {}), false, "a change that changes nothing is no step")
+})
+
+test("new tables go to one party of two or more; how they sell is changed without moving a table", () => {
+  const tables = build({ kind: "tables", count: 3, seats: 4 }, { x: 0, y: 0 })
+  assert.deepEqual([tables.table_sale, tables.party_minimum, tables.reopen_empty_seats], ["party", 2, false])
+  const places = JSON.stringify(tables.seats.map((seat) => [seat.x, seat.y]))
+
+  // The same layout: a change to how they sell is a fact, not a layout.
+  const whole = { ...profileOf("section", tables), sale: "table" }
+  assert.equal(layoutOf(whole), layoutOf(profileOf("section", tables)))
+  applyFacts("section", tables, whole)
+  assert.deepEqual([tables.table_sale, tables.party_minimum, tables.reopen_empty_seats], ["table", null, false])
+  assert.equal(profileOf("section", tables).sale, "table")
+
+  // A party is never asked to be larger than the table.
+  applyFacts("section", tables, { ...whole, sale: "party", hasMinimum: true, minimum: 9, reopen: true })
+  assert.deepEqual([tables.table_sale, tables.party_minimum, tables.reopen_empty_seats], ["party", 4, true])
+  applyFacts("section", tables, { ...whole, sale: "party", hasMinimum: false, minimum: 9 })
+  assert.equal(tables.party_minimum, null)
+  assert.equal(JSON.stringify(tables.seats.map((seat) => [seat.x, seat.y])), places)
+
+  // A chart drawn before the designer: the section's own columns are read.
+  const old = { ...tables, arrangement: {}, table_sale: "seats", party_minimum: null }
+  assert.deepEqual([profileOf("section", old).sale, profileOf("section", old).hasMinimum], ["seats", false])
 })

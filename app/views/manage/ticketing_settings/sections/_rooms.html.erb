@@ -54,9 +54,10 @@
                     <%= radio_button_tag "room_ticketing_setting[seating_choice]", chart.id, picked == chart.id.to_s, id: "room_#{room.id}_seating_choice_#{chart.id}", class: radio %>
                     <span class="min-w-0 flex-1">
                       <span class="block text-sm font-medium text-gray-900">Seats on <%= chart.name %></span>
-                      <span class="block text-xs text-gray-600 mt-0.5"><%= chart.summary %> · <%= chart.status.capitalize %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if chart.standing_capacity.positive? %>.</span>
+                      <span class="block text-xs text-gray-600 mt-0.5"><%= chart.summary %><%= " · Archived" if chart.archived? %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if chart.standing_capacity.positive? %>.</span>
                     </span>
-                    <%= link_to manage_seat_chart_path(chart), class: "shrink-0" do %><%= render "shared/button", text: "Arrange", variant: "secondary", size: "xs", type: :button %><% end %>
+                    <%# A full page load: the designer has a layout of its own. %>
+                    <%= link_to manage_design_seat_chart_path(chart), class: "shrink-0", data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
                   </label>
                 <% end %>
               </div>

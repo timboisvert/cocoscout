@@ -116,6 +116,13 @@ export class Store {
     this.emit("selection")
   }
 
+  // Shift and a click on a seat while seats are selected: one more seat,
+  // or one fewer.
+  toggleSeat(id) {
+    this.selection.has(id) ? this.selection.delete(id) : this.selection.add(id)
+    this.emit("selection")
+  }
+
   // Shift and a click: add a section or label to what is selected, or
   // take it out.
   toggle(id) {

@@ -27,7 +27,7 @@
                                  listing.seat_chart_id || (listing.seating_mode == "general" ? "general" : (chart&.id || "general"))),
               id: "ticket_listing_seating_choice", class: input_class + " sm:max-w-xl" %>
       </fieldset>
-      <p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><span class="font-medium text-gray-900">This date sells:</span> <%= listing.seating_mode_label %><% if chart %>, on <%= link_to chart.name, manage_seat_chart_path(chart), class: "text-pink-600 hover:text-pink-700 underline" %><% end %>.</p>
+      <p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><span class="font-medium text-gray-900">This date sells:</span> <%= listing.seating_mode_label %><% if chart %>, on <%= link_to chart.name, manage_design_seat_chart_path(chart), class: "text-pink-600 hover:text-pink-700 underline", data: { turbo: false } %><% end %>.</p>
       <% if sold %><p class="text-sm text-gray-600">Tickets are sold for this date. Changing how it sells keeps every ticket, and a seat number stays only if the new chart has that seat.</p><% end %>
       <% if chart && listing.inherits_tiers %>
         <p class="text-sm text-gray-600">The rows each ticket type covers are painted in <%= possessive(listing.production.name) %> Seating settings. Give this date its own prices to paint them for this date alone.</p>

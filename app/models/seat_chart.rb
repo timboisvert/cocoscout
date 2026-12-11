@@ -12,7 +12,10 @@
 # Labels (stage, bar, entrance) sell nothing. The sections' order is the
 # order Best available offers them in, top first.
 class SeatChart < ApplicationRecord
-  STATUSES = %w[draft active archived].freeze
+  # A chart can be chosen as soon as it is drawn; an archived one can't be
+  # chosen any more, and dates already selling on it keep it. (There was a
+  # draft step until 2026-12-11; Tim dropped it.)
+  STATUSES = %w[active archived].freeze
   # The page the seats sit on, in chart units (SVG viewBox).
   WIDTH = 1000
   PITCH = 30
@@ -29,7 +32,7 @@ class SeatChart < ApplicationRecord
   validates :name, presence: true, length: { maximum: 80 }
   validates :status, inclusion: { in: STATUSES }
 
-  scope :usable, -> { where(status: %w[draft active]) }
+  scope :usable, -> { where(status: "active") }
   # What a chart picker offers: the charts that can sell, in rooms of
   # locations still in use (an archived location's leave every picker), plus
   # whichever chart the record being edited already has, so saving a
@@ -65,11 +68,6 @@ class SeatChart < ApplicationRecord
   # (a turned one takes more room than its frame).
   def boxes = sections.map(&:box) + labels.map(&:box)
 
-  # Something on it only the designer can lay out (SeatSection#free?).
-  def designer_only?
-    sections.any?(&:free?) || labels.any? { |label| label.rotation.to_f != 0 || label.shape.present? }
-  end
-
   # The chart's size from what is on it, for the SVG viewBox. A room wider
   # than the page (a row of 40 seats) widens the picture.
   def height = [ bottom + MARGIN, 240 ].max
@@ -83,14 +81,6 @@ class SeatChart < ApplicationRecord
     taken = labels.where(kind: kind).exists?
     y = kind == "stage" && !taken ? 4 : bottom + 16
     labels.create!(kind: kind, text: text.to_s.squish.presence, x: (WIDTH - wide) / 2, y: y, width: wide, height: tall)
-  end
-
-  # "Tables", then "Tables 2": a name no other section here has.
-  def free_section_name(base)
-    names = sections.map(&:name)
-    return base unless names.include?(base)
-
-    (2..).each { |n| return "#{base} #{n}" unless names.include?("#{base} #{n}") }
   end
 
   # Where a new section lands: under everything already there.

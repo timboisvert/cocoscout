@@ -19,7 +19,7 @@ import { Hands, SNAP } from "seat_designer/hands"
 import { Autosave } from "seat_designer/autosave"
 import { AddModal } from "seat_designer/add_modal"
 import { openModal, closeModal, modalOpen } from "seat_designer/modal"
-import { build, copy, move, turnThing, addChair, reframe, tableSeats, anchor, box, profileOf, layoutOf, handWork, SQUARE } from "seat_designer/build"
+import { build, copy, move, turnThing, addChair, reframe, tableSeats, anchor, box, profileOf, layoutOf, applyFacts, handWork, SQUARE } from "seat_designer/build"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 export function start(root, options) {
@@ -52,6 +52,9 @@ class Designer {
     this.view.render()
     this.view.fit()
     this.refresh()
+    // What the page arrived with (an alert from the server) is said, then put away.
+    const arrived = this.part("toast").textContent.trim()
+    if (arrived) this.say(arrived)
   }
 
   stop() {
@@ -68,10 +71,10 @@ class Designer {
   clicked(event) {
     const button = event.target.closest("[data-designer-do]")
     if (!button || button.disabled) return
-    this.act(button.dataset.designerDo)
+    this.act(button.dataset.designerDo, button)
   }
 
-  act(what) {
+  act(what, button = null) {
     const actions = {
       undo: () => this.store.undo(),
       redo: () => this.store.redo(),
@@ -87,6 +90,13 @@ class Designer {
       copy: () => this.copy(),
       turn: () => this.turn(90),
       chair: () => this.chair(),
+      mark: () => this.mark(),
+      "mark-accept": () => this.marked(),
+      order: () => this.order(),
+      "order-up": () => this.reorder(button, -1),
+      "order-down": () => this.reorder(button, 1),
+      chart: () => openModal(this.modal("chart")),
+      delete: () => this.deleteChart(),
       remove: () => this.remove(),
       rename: () => this.rename(),
       "rename-accept": () => this.renamed(),
@@ -111,7 +121,8 @@ class Designer {
     else if (command && key === "a") this.store.select(this.store.everything())
     else if (key === "delete" || key === "backspace") this.act("remove")
     else if (key === "escape") this.outward()
-    else if (key === "enter" && this.store.selection.size === 1 && !this.store.inside) this.act("edit")
+    else if (key === "enter" && this.store.inside) this.act("mark")
+    else if (key === "enter" && this.store.selection.size === 1) this.act("edit")
     else if (arrows[key]) this.nudge(arrows[key], event.shiftKey ? 1 : SNAP)
     else return
     event.preventDefault()
@@ -191,14 +202,7 @@ class Designer {
       if (!sure) return
     }
     this.store.change((doc) => {
-      if (locked || same) {
-        if (kind === "label") return void (thing.text = profile.text)
-        thing.name = profile.name
-        if (profile.bestOrder) thing.best_order = profile.bestOrder
-        if (thing.kind === "standing") thing.standing_capacity = profile.capacity
-        if (thing.arrangement?.profile) thing.arrangement = { ...thing.arrangement, profile: { ...thing.arrangement.profile, name: profile.name, ...(profile.bestOrder ? { bestOrder: profile.bestOrder } : {}) } }
-        return
-      }
+      if (locked || same) return applyFacts(kind, thing, profile)
       const list = kind === "label" ? doc.labels : doc.sections
       list[list.findIndex((one) => one.key === thing.key)] = build(profile, { x: thing.x, y: thing.y, prior: thing })
     })
@@ -254,32 +258,138 @@ class Designer {
     if (twins.length) this.store.select(twins)
   }
 
-  // One table (with its chairs) or one chair out of a section.
-  removeInside({ kind, thing, section }) {
-    const seats = kind === "table" ? tableSeats(section, thing) : [thing]
-    const name = kind === "table" ? `Table ${thing.label}` : `${section.name} ${thing.row} ${thing.number}`
-    if (seats.some((seat) => seat.sold)) {
-      return this.say(kind === "table" ? `${name} has a seat on a ticket, so it can't be removed.` : `${name} is on a ticket, so it can't be removed. It can be marked not for sale.`)
+  // The seats that what is selected inside a section stands for: a table's
+  // chairs, or the seats themselves. => [{ seat, section }]
+  pickedSeats() {
+    return this.store.selected.flatMap(({ kind, thing, section }) => {
+      if (kind === "table") return tableSeats(section, thing).map((seat) => ({ seat, section }))
+      return kind === "seat" ? [{ seat: thing, section }] : []
+    })
+  }
+
+  // One table (with its chairs), or one or several chairs, out of a section.
+  removeInside(going) {
+    const picked = this.pickedSeats()
+    const sold = picked.filter(({ seat }) => seat.sold)
+    if (sold.length) {
+      const { seat, section } = sold[0]
+      const name = going[0].kind === "table" ? `Table ${going[0].thing.label}` : `${section.name} ${seat.row} ${seat.number}`
+      return this.say(going[0].kind === "table" ? `${name} has a seat on a ticket, so it can't be removed.` : `${name} is on a ticket, so it can't be removed. It can be marked not for sale.`)
     }
+    const sections = [...new Set(picked.map(({ section }) => section))]
     // The last of a section takes the section with it, by the same rules.
-    if (seats.length === section.seats.length) {
-      this.store.select([`section:${section.key}`])
+    const emptied = sections.filter((section) => picked.filter((one) => one.section === section).length === section.seats.length)
+    if (emptied.length) {
+      this.store.select(emptied.map((section) => `section:${section.key}`))
       return this.remove()
     }
-    const gone = new Set(seats.map((seat) => seat.key))
+    const gone = new Set(picked.map(({ seat }) => seat.key))
+    const tables = new Set(going.filter(({ kind }) => kind === "table").map(({ thing }) => thing.key))
     this.store.change(() => {
-      section.seats = section.seats.filter((seat) => !gone.has(seat.key))
-      if (kind === "table") section.tables = section.tables.filter((table) => table.key !== thing.key)
-      section.arrangement = { ...(section.arrangement || {}), free: true, hand: true }
-      reframe(section)
+      for (const section of sections) {
+        section.seats = section.seats.filter((seat) => !gone.has(seat.key))
+        if (section.tables) section.tables = section.tables.filter((table) => !tables.has(table.key))
+        section.arrangement = { ...(section.arrangement || {}), free: true, hand: true }
+        reframe(section)
+      }
     })
-    this.store.select([`section:${section.key}`])
+    this.store.select(sections.map((section) => `section:${section.key}`))
+  }
+
+  // ---- Seat marks ----
+
+  // What the picked seats are (a wheelchair space, a companion seat, a
+  // restricted view), whether they sell, and a note. Where the seats differ,
+  // the modal leaves that part alone unless it is set.
+  mark() {
+    const seats = this.pickedSeats().map(({ seat }) => seat)
+    if (!seats.length) return
+    const modal = this.modal("mark")
+    const same = (read) => seats.every((seat) => read(seat) === read(seats[0]))
+    const kinds = same((seat) => seat.kind), killed = same((seat) => !!seat.killed), notes = same((seat) => seat.note || "")
+    for (const radio of modal.querySelectorAll("[data-mark-kind]")) radio.checked = kinds && radio.value === seats[0].kind
+    const check = modal.querySelector("[data-mark-killed]")
+    check.checked = killed && !!seats[0].killed
+    check.indeterminate = !killed
+    const note = modal.querySelector("[data-mark-note]")
+    note.value = notes ? seats[0].note || "" : ""
+    note.dataset.mixed = notes ? "" : "1"
+    modal.querySelector("[data-mark-mixed]").classList.toggle("hidden", kinds && killed && notes)
+    const one = seats.length === 1
+    modal.querySelector("[data-mark-title]").textContent = one ? `Mark seat ${seats[0].row} ${seats[0].number}` : `Mark ${seats.length} seats`
+    modal.querySelector("[data-mark-legend]").textContent = one ? "This seat is" : "Each of these seats is"
+    openModal(modal, { onAccept: () => this.marked() })
+  }
+
+  marked() {
+    const modal = this.modal("mark")
+    const kind = [...modal.querySelectorAll("[data-mark-kind]")].find((radio) => radio.checked)?.value
+    const check = modal.querySelector("[data-mark-killed]")
+    const note = modal.querySelector("[data-mark-note]")
+    const words = note.value.replace(/\s+/g, " ").trim().slice(0, 120)
+    const setNote = !note.dataset.mixed || words !== ""
+    closeModal(modal)
+    this.store.change(() => {
+      for (const { seat } of this.pickedSeats()) {
+        if (kind) seat.kind = kind
+        if (!check.indeterminate) seat.killed = check.checked
+        if (setNote) seat.note = words || null
+      }
+    })
+  }
+
+  // ---- Seat order ----
+
+  order() {
+    this.listOrder()
+    openModal(this.modal("order"), { onAccept: () => closeModal(this.modal("order")) })
+  }
+
+  listOrder() {
+    const modal = this.modal("order")
+    const sections = this.store.doc.sections
+    const row = modal.querySelector("[data-designer='order-row']")
+    modal.querySelector("[data-designer='order-empty']").classList.toggle("hidden", sections.length > 0)
+    modal.querySelector("[data-designer='order-list']").replaceChildren(...sections.map((section, at) => {
+      const line = row.content.firstElementChild.cloneNode(true)
+      line.dataset.key = section.key
+      line.querySelector("[data-order-place]").textContent = at + 1
+      line.querySelector("[data-order-name]").textContent = section.name
+      const tables = (section.tables || []).length
+      const seats = (section.seats || []).filter((seat) => !seat.killed).length
+      line.querySelector("[data-order-words]").textContent = section.kind === "standing" ? `Standing room for ${section.standing_capacity}`
+        : section.kind === "tables" ? `${seats} ${seats === 1 ? "seat" : "seats"} at ${tables} ${tables === 1 ? "table" : "tables"}` : `${seats} ${seats === 1 ? "seat" : "seats"} in rows`
+      line.querySelector("[data-designer-do='order-up']").disabled = at === 0
+      line.querySelector("[data-designer-do='order-down']").disabled = at === sections.length - 1
+      return line
+    }))
+  }
+
+  reorder(button, by) {
+    const key = button?.closest("[data-key]")?.dataset.key
+    this.store.change((doc) => {
+      const at = doc.sections.findIndex((section) => section.key === key)
+      const to = at + by
+      if (at < 0 || to < 0 || to >= doc.sections.length) return
+      const [moved] = doc.sections.splice(at, 1)
+      doc.sections.splice(to, 0, moved)
+    })
+    this.listOrder()
+    this.modal("order").querySelector(`[data-key="${key}"] [data-designer-do="${by < 0 ? "order-up" : "order-down"}"]:not(:disabled)`)?.focus()
+  }
+
+  // ---- The chart itself ----
+
+  async deleteChart() {
+    closeModal(this.modal("chart"))
+    const sure = await confirmDialog({ title: `Delete ${this.store.doc.name}?`, confirmText: "Delete", message: "The chart and every seat on it are deleted. Nothing sells on it yet, so nothing else changes." })
+    if (sure) this.root.querySelector("[data-designer='delete-form']").requestSubmit()
   }
 
   async remove() {
     const going = this.store.selected
     if (!going.length) return
-    if (going[0].section) return this.removeInside(going[0])
+    if (going[0].section) return this.removeInside(going)
     const sold = going.filter(({ kind, thing }) => kind === "section" && thing.locked).map(({ thing }) => thing.name)
     if (sold.length) return this.say(`${sentence(sold)} ${sold.length === 1 ? "has" : "have"} tickets sold, so ${sold.length === 1 ? "it" : "they"} can't be removed.`)
 
@@ -387,13 +497,14 @@ class Designer {
     // table; Copy for sections and labels; Turn for anything but a chair.
     const inside = this.store.inside
     this.part("edit").classList.toggle("hidden", things.length !== 1 || inside)
+    this.part("mark").classList.toggle("hidden", !inside)
     this.part("chair").classList.toggle("hidden", things[0]?.kind !== "table")
     this.part("copy").classList.toggle("hidden", inside)
     this.part("turn").classList.toggle("hidden", things[0]?.kind === "seat")
     if (hide) return
     const area = this.view.bounds(things)
     // Clear of the handle that turns a single thing.
-    const lift = things.length === 1 && things[0].kind !== "seat" ? 34 : 6
+    const lift = things.length === 1 && things[0].kind !== "seat" ? 34 : 14
     const corner = this.view.toScreen(area.x + area.width + 8, area.y)
     corner.y -= lift
     const { width, height } = this.view.size

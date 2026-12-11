@@ -15,6 +15,8 @@
   pressed = "aria-pressed:bg-pink-50 aria-pressed:text-pink-700 aria-pressed:border-pink-300"
   room_name = @chart.location_space.known_as
   rooms_path = manage_ticketing_settings_path(section: "rooms")
+  # Opened from a production's Seating tab, it goes back there.
+  back_words, back_path = @for_production ? [ "#{@for_production.name}: seating", manage_edit_production_ticketing_path(@for_production, section: "seating") ] : [ "Rooms and seating", rooms_path ]
   tool = ->(text, icon, what, **more) { render("shared/button", text: text, icon: icon, icon_only: true, variant: "ghost", size: "small", type: :button, data: { designer_do: what }, **more) }
   modal_shell = "hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4"
   modal_head = "flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4"
@@ -42,21 +44,22 @@
 <div class="md:hidden min-h-dvh flex flex-col items-center justify-center gap-4 p-6 text-center bg-white">
   <p class="coustard-regular text-2xl text-gray-900"><%= @chart.name %></p>
   <p class="text-sm text-gray-600 max-w-xs">Designing a seat chart needs a wider screen. Open this page on a tablet or a computer.</p>
-  <%= render "shared/button", text: "Rooms and seating", path: rooms_path, variant: "secondary", size: "medium", icon: "chevron-left" %>
+  <%= render "shared/button", text: back_words, path: back_path, variant: "secondary", size: "medium", icon: "chevron-left" %>
 </div>
 
 <div class="hidden md:flex flex-col h-dvh" data-controller="seat-designer"
      data-seat-designer-document-value="<%= @document.to_json %>"
      data-seat-designer-url-value="<%= manage_document_seat_chart_path(@chart) %>">
   <header class="relative z-20 flex items-center gap-1 h-14 px-3 bg-white border-b border-gray-200">
-    <%= render "shared/button", text: "Rooms and seating", path: rooms_path, variant: "ghost", size: "small", icon: "chevron-left" %>
+    <%= render "shared/button", text: back_words, path: back_path, variant: "ghost", size: "small", icon: "chevron-left" %>
     <span class="mx-1 h-6 w-px bg-gray-200"></span>
     <div class="flex items-center gap-1 min-w-0">
       <div class="min-w-0 leading-tight">
         <div class="truncate text-sm font-semibold text-gray-900" data-designer="name"><%= @chart.name %></div>
-        <div class="truncate text-xs text-gray-500"><%= room_name %></div>
+        <div class="truncate text-xs text-gray-500"><%= room_name %><%= " · Archived" if @chart.archived? %></div>
       </div>
       <%= tool.("Rename this chart", "pencil", "rename") %>
+      <%= tool.("Archive or delete this chart", "cog", "chart") %>
     </div>
     <span class="ml-2 text-xs text-gray-500" data-designer="saved" aria-live="polite">Saved</span>
 
@@ -83,6 +86,7 @@
       <div class="flex items-center gap-0.5 rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
         <%# In a wrapper: "hidden" on the button itself loses to its inline-flex. %>
         <div data-designer="edit"><%= tool.("Change", "pencil", "edit") %></div>
+        <div data-designer="mark"><%= tool.("Mark these seats", "tag", "mark") %></div>
         <div data-designer="chair"><%= tool.("Add a chair", "plus", "chair") %></div>
         <div data-designer="copy"><%= tool.("Copy", "copy", "copy") %></div>
         <div data-designer="turn"><%= tool.("Turn a quarter turn", "turn", "turn") %></div>
@@ -103,7 +107,11 @@
       <p class="rounded-lg bg-white/90 px-3 py-1.5 text-xs text-gray-600 shadow-sm border border-gray-200" data-designer="summary"><%= @chart.summary %></p>
     </div>
 
-    <div class="hidden absolute left-1/2 bottom-4 z-20 -translate-x-1/2 max-w-lg rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg" data-designer="toast" role="status"></div>
+    <div class="absolute right-3 bottom-3 z-10">
+      <%= render "shared/button", text: "Seat order", icon: "queue-list", variant: "secondary", size: "small", type: :button, data: { designer_do: "order" } %>
+    </div>
+
+    <div class="<%= "hidden" if alert.blank? %> absolute left-1/2 bottom-4 z-20 -translate-x-1/2 max-w-lg rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg" data-designer="toast" role="status"><%= alert %></div><%# What the page arrived with (a chart in use can't be deleted) is said by the designer, then put away. %>
   </div>
 
   <%# ---- Add, and Change: a thing's profile on the left, its picture on the right ---- %>
@@ -291,6 +299,29 @@
                 <%= text_field_tag "add_tables_first", nil, id: "add-tables-first", maxlength: 4, class: input, data: { add_field: "first", add_layout: "" } %>
               </div>
             </div>
+
+            <%# How these tables sell (Ticketing::Tables): chosen here once, for every production in the room. %>
+            <div>
+              <label class="<%= label %>" for="add-tables-sale">How these tables sell</label>
+              <%= select_tag "add_tables_sale", options_for_select(SeatSection::TABLE_SALES.map { |way| [ SeatSection::TABLE_SALE_LABELS.fetch(way), way ] }), id: "add-tables-sale", class: input, data: { add_field: "sale" } %>
+              <p class="mt-1 text-xs text-gray-500" data-add-when="sale=party">A party takes the table and pays for the people who come. The empty seats at its table close for that date.</p>
+              <p class="mt-1 text-xs text-gray-500" data-add-when="sale=table">One price for the table, whatever the party's size up to its seats. The ticket type's price is the price per table, and each person still gets a ticket.</p>
+              <p class="mt-1 text-xs text-gray-500" data-add-when="sale=seats">Any seat at any table. Right for shared tables and long benches.</p>
+            </div>
+            <div class="space-y-3" data-add-when="sale=party">
+              <label class="<%= flag %>">
+                <input type="checkbox" class="<%= check %> mt-0.5" data-add-field="hasMinimum" data-add-flag>
+                Set the fewest people a party at a table can be
+              </label>
+              <div data-add-when="hasMinimum=true">
+                <label class="<%= label %>" for="add-tables-minimum">Fewest people at a table</label>
+                <%= number_field_tag "add_tables_minimum", nil, id: "add-tables-minimum", min: 1, max: 60, class: input, data: { add_field: "minimum" } %>
+              </div>
+              <label class="<%= flag %>">
+                <input type="checkbox" class="<%= check %> mt-0.5" data-add-field="reopen" data-add-flag>
+                Open the empty seats at a party's table again when every other table is taken
+              </label>
+            </div>
           </div>
 
           <div class="hidden space-y-4" data-add-profile="standing">
@@ -372,6 +403,106 @@
             <%= render "shared/button", text: "Add to the chart", variant: "primary", size: "medium", type: :button, data: { designer_do: "add-accept" } %>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <%# ---- Mark seats: what each is, whether it sells, a note ---- %>
+  <div class="<%= modal_shell %>" data-designer-modal="mark">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md overflow-hidden">
+      <div class="<%= modal_head %>">
+        <h3 class="text-lg font-semibold text-white" data-mark-title>Mark this seat</h3>
+        <%= close_x %>
+      </div>
+      <div class="p-6 space-y-4">
+        <fieldset>
+          <legend class="<%= label %>" data-mark-legend>This seat is</legend>
+          <div class="space-y-2">
+            <% Seat::KIND_LABELS.each do |value, name| %>
+              <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+                <input type="radio" name="designer_seat_kind" value="<%= value %>" class="<%= radio %>" data-mark-kind> <%= { "standard" => "A standard seat", "restricted_view" => "A seat with a restricted view" }.fetch(value, "A #{name.downcase}") %>
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+        <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+          <input type="checkbox" class="<%= check %>" data-mark-killed> Not for sale
+        </label>
+        <div>
+          <label class="<%= label %>" for="designer-seat-note">A note buyers see</label>
+          <%= text_field_tag "designer_seat_note", nil, id: "designer-seat-note", class: input, maxlength: 120, placeholder: "Behind a pillar, low rail", data: { mark_note: "" } %>
+        </div>
+        <p class="text-xs text-gray-500">A seat that is not for sale stays in the picture, grayed, and is never sold. <span data-mark-mixed class="hidden">These seats are not all marked the same way. What is left as it is here stays as it is on each seat.</span></p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 border-t border-gray-100">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { designer_close: "" } %>
+        <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :button, data: { designer_do: "mark-accept" } %>
+      </div>
+    </div>
+  </div>
+
+  <%# ---- The order Best available offers the sections in ---- %>
+  <div class="<%= modal_shell %>" data-designer-modal="order">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md overflow-hidden flex flex-col max-h-[92dvh]">
+      <div class="<%= modal_head %>">
+        <h3 class="text-lg font-semibold text-white">Seat order</h3>
+        <%= close_x %>
+      </div>
+      <div class="p-6 space-y-3 overflow-y-auto">
+        <p class="text-sm text-gray-700">When a buyer takes the best available seats, they are offered in this order, top first. The order is not where anything sits on the chart.</p>
+        <ul class="space-y-1.5" data-designer="order-list"></ul>
+        <p class="hidden text-sm text-gray-500" data-designer="order-empty">Nothing is on this chart yet.</p>
+      </div>
+      <div class="flex justify-end px-6 py-4 border-t border-gray-100">
+        <%= render "shared/button", text: "Done", variant: "primary", size: "medium", type: :button, data: { designer_close: "" } %>
+      </div>
+    </div>
+    <template data-designer="order-row">
+      <li class="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2">
+        <span class="w-5 text-xs tabular-nums text-gray-400" data-order-place></span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium text-gray-900" data-order-name></span>
+          <span class="block truncate text-xs text-gray-500" data-order-words></span>
+        </span>
+        <%= tool.("Move up", "chevron-up", "order-up") %>
+        <%= tool.("Move down", "chevron-down", "order-down") %>
+      </li>
+    </template>
+  </div>
+
+  <%# ---- The chart itself: archive it, bring it back, delete it ---- %>
+  <div class="<%= modal_shell %>" data-designer-modal="chart">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md overflow-hidden">
+      <div class="<%= modal_head %>">
+        <h3 class="text-lg font-semibold text-white"><%= @chart.name %></h3>
+        <%= close_x %>
+      </div>
+      <div class="p-6 space-y-5">
+        <div class="space-y-2">
+          <% if @chart.archived? %>
+            <p class="text-sm text-gray-700"><span class="font-semibold text-gray-900">This chart is archived.</span> Dates already selling on it keep it, and nothing new can choose it.</p>
+            <%= form_with url: manage_status_seat_chart_path(@chart, status: "active", production_id: @for_production&.id), method: :post, data: { turbo: false } do %>
+              <%= render "shared/button", text: "Bring it back", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          <% else %>
+            <p class="text-sm text-gray-700">Archive a chart that <%= room_name %> no longer uses. Dates already selling on it keep it, and nothing new can choose it.</p>
+            <%= form_with url: manage_status_seat_chart_path(@chart, status: "archived", production_id: @for_production&.id), method: :post, data: { turbo: false } do %>
+              <%= render "shared/button", text: "Archive this chart", variant: "secondary", size: "small", type: :submit %>
+            <% end %>
+          <% end %>
+        </div>
+        <div class="space-y-2 border-t border-gray-100 pt-4">
+          <% if @chart.in_use? %>
+            <p class="text-sm text-gray-700">A production or a date sells on this chart, so it can't be deleted. It can be archived.</p>
+          <% else %>
+            <p class="text-sm text-gray-700">Nothing sells on this chart yet, so it can be deleted.</p>
+            <%= render "shared/button", text: "Delete this chart", variant: "secondary", size: "small", type: :button, data: { designer_do: "delete" } %>
+            <%= form_with url: manage_seat_chart_path(@chart), method: :delete, data: { turbo: false, designer: "delete-form" }, class: "hidden" do %><% end %>
+          <% end %>
+        </div>
+      </div>
+      <div class="flex justify-end px-6 py-4 border-t border-gray-100">
+        <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { designer_close: "" } %>
       </div>
     </div>
   </div>

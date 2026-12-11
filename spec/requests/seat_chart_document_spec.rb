@@ -63,9 +63,6 @@ RSpec.describe "Saving a seat chart from the designer", type: :request do
     expect(page.at_css("header input")).to be_nil
     expect(response.body).not_to include("turbo_confirm", "data-turbo-confirm")
 
-    get manage_seat_chart_path(chart)
-    expect(response.body).to include("Open the designer", manage_design_seat_chart_path(chart))
-
     before = Seat.order(:id).pluck(:id, :row_label, :number, :x, :y, :best_rank)
     body = save(document)
     expect(response).to have_http_status(:ok)
@@ -184,11 +181,9 @@ RSpec.describe "Saving a seat chart from the designer", type: :request do
     section = tall.sections.create!(name: "Side", kind: "rows", position: 1)
     section.add_rows!(count: 2, per_row: 30, first_row: "A")
     wide, high = tall.width, tall.height
-    expect(tall.designer_only?).to be(false)
 
     section.update!(rotation: 90)
     tall.reload
-    expect(tall.designer_only?).to be(true)
     # On its side, the block is as tall as it was wide.
     expect(tall.height).to be > high + 300
     expect(tall.height).to be_within(60).of(section.y + section.height / 2 + section.width / 2 + SeatChart::MARGIN)
@@ -218,21 +213,67 @@ RSpec.describe "Saving a seat chart from the designer", type: :request do
     expect(orchestra.reload.numbering).to eq({})
   end
 
-  it "leaves a chart only the designer can lay out to the designer" do
-    get manage_seat_chart_path(chart)
-    expect(response).to have_http_status(:ok)
+  # ---- What the chart's first page used to do, now the designer's ----
 
-    orchestra.update!(rotation: 30)
-    get manage_seat_chart_path(chart)
-    expect(response).to redirect_to(manage_design_seat_chart_path(chart))
+  it "marks seats, and checks the chart against the room's own numbers" do
+    room.update!(capacity: 12, wheelchair_spaces: 1)
+    doc = document
+    a1, a2, a3 = part(doc, "Orchestra")["seats"].select { |seat| seat["row"] == "A" }.sort_by { |seat| seat["number"] }
+    a1["kind"] = "wheelchair"
+    a2["killed"] = true
+    a3["note"] = "  Behind a   pillar "
+    answer = save(doc)
+    expect(response).to have_http_status(:ok), answer["error"].to_s
 
-    # The chart's first page would lay the section out again, straight.
-    place = orchestra.seats.first.attributes.slice("x", "y")
-    patch manage_section_seat_chart_path(chart, section_id: orchestra.id), params: { rows: 4, per_row: 6 }, as: :json
-    expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body["error"]).to include("designer")
-    expect(orchestra.reload.seats.count).to eq(6)
-    expect(orchestra.seats.first.attributes.slice("x", "y")).to eq(place)
+    seats = orchestra.reload.seats.where(row_label: "A").order(:number)
+    expect(seats.map { |seat| [ seat.kind, seat.killed, seat.note ] }).to eq([ [ "wheelchair", false, nil ], [ "standard", true, nil ], [ "standard", false, "Behind a pillar" ] ])
+    # 14 seats were drawn; one is not for sale.
+    expect(answer["document"]["checks"]).to eq([
+      { "fine" => false, "words" => "The room allows 12 people and this chart holds 13, 1 more than the room allows." },
+      { "fine" => true, "words" => "The room has 1 wheelchair space and so does the chart." }
+    ])
+
+    # A kind that is not one is a standard seat.
+    doc = document
+    part(doc, "Orchestra")["seats"].first["kind"] = "throne"
+    save(doc)
+    expect(orchestra.reload.seats.where(kind: "throne")).to be_empty
+  end
+
+  it "offers the best seats in the order the sections are sent, and moves nothing for it" do
+    expect(chart.seats.min_by(&:best_rank).seat_section.name).to eq("Orchestra")
+    places = chart.seats.to_h { |seat| [ seat.id, [ seat.x, seat.y ] ] }
+
+    doc = document
+    doc["sections"].reverse!
+    answer = save(doc)
+    expect(response).to have_http_status(:ok), answer["error"].to_s
+    expect(chart.reload.sections.map(&:name)).to eq(%w[Tables Orchestra])
+    tables = chart.sections.find_by!(name: "Tables")
+    expect(chart.seats.min_by(&:best_rank).seat_section).to eq(tables)
+    expect(tables.seats.maximum(:best_rank)).to be < orchestra.reload.seats.minimum(:best_rank)
+    expect(chart.seats.reload.to_h { |seat| [ seat.id, [ seat.x, seat.y ] ] }).to eq(places)
+  end
+
+  it "keeps how a group of tables sells" do
+    doc = document
+    part(doc, "Tables").merge!("table_sale" => "party", "party_minimum" => 2, "reopen_empty_seats" => true)
+    save(doc)
+    tables = chart.sections.find_by!(name: "Tables")
+    expect(tables).to have_attributes(table_sale: "party", party_minimum: 2, reopen_empty_seats: true)
+    expect(tables.party_tables?).to be(true)
+
+    doc = document
+    part(doc, "Tables").merge!("table_sale" => "table", "party_minimum" => nil, "reopen_empty_seats" => false)
+    save(doc)
+    expect(tables.reload).to have_attributes(table_sale: "table", party_minimum: nil, reopen_empty_seats: false)
+
+    # A way that is not one changes nothing, and a party is never asked to
+    # be larger than the table (four seats here).
+    doc = document
+    part(doc, "Tables").merge!("table_sale" => "auction", "party_minimum" => 9)
+    save(doc)
+    expect(tables.reload).to have_attributes(table_sale: "table", party_minimum: 4)
   end
 
   it "refuses two seats with one name, and a chart that did not arrive whole" do

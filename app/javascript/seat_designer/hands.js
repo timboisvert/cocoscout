@@ -5,6 +5,8 @@
 // - Clicking again goes inward: a click inside the selected section takes
 //   the table under it (or, in rows, the seat), and a click on a chair of
 //   the selected table takes that chair.
+// - A row's letter, in a selected section, takes the whole row; Shift and a
+//   click adds a seat to the seats already selected.
 // - A drag moves what is selected, snapping to the grid (Alt lets go of the
 //   grid). One table or one chair can be dragged out of its arrangement.
 // - The handle over a selected thing turns it, stopping every 15 degrees.
@@ -46,13 +48,16 @@ export class Hands {
     const table = label && (section.tables || []).find((one) => one.label === label)
     if (table) hit.table = `table:${section.key}:${table.key}`
     if (seat) hit.seat = `seat:${section.key}:${seat.key}`
+    const row = !seat && event.target.closest("[data-row]")?.dataset.row
+    if (row) hit.row = section.seats.filter((one) => one.row === row).map((one) => `seat:${section.key}:${one.key}`)
     return hit
   }
 
-  // One step inward from what is selected, toward what was pressed.
+  // One step inward from what is selected, toward what was pressed: the
+  // ids to select, or null.
   inward(hit, from) {
-    if (from === hit.top) return hit.table || hit.seat
-    if (from === hit.table) return hit.seat
+    if (from === hit.top) return hit.table ? [hit.table] : hit.seat ? [hit.seat] : hit.row?.length ? hit.row : null
+    if (from === hit.table) return hit.seat ? [hit.seat] : null
     return null
   }
 
@@ -66,7 +71,10 @@ export class Hands {
 
     const hit = this.hit(event)
     if (!hit) return (this.drag = { kind: "box", at, from: this.view.toChart(at.x, at.y), had: event.shiftKey ? this.store.selected.filter(({ section }) => !section).map(({ id }) => id) : [] })
-    if (event.shiftKey) return this.store.toggle(hit.top)
+    if (event.shiftKey) {
+      const seats = this.store.selected.length > 0 && this.store.selected.every(({ kind }) => kind === "seat")
+      return seats && hit.seat ? this.store.toggleSeat(hit.seat) : this.store.toggle(hit.top)
+    }
 
     const chain = [hit.seat, hit.table, hit.top].filter(Boolean)
     let id = chain.find((one) => this.store.selection.has(one))
@@ -74,6 +82,7 @@ export class Hands {
     if (!id) {
       // Another table or chair of the same section is selected: stay inside it.
       const within = this.store.selected.some(({ section }) => section && `section:${section.key}` === hit.top)
+      if (within && hit.row?.length) return this.store.select(hit.row)
       id = within ? hit.table || hit.seat || hit.top : hit.top
       this.store.select([id])
     }
@@ -119,9 +128,9 @@ export class Hands {
       // One table or one chair: the chart itself follows the pointer.
       const step = !this.view.grid || event.altKey ? 1 : this.store.find(drag.id).kind === "seat" ? 5 : SNAP
       const to = { x: Math.max(Math.round((drag.origin.x + dx / this.view.zoom) / step) * step, 12), y: Math.max(Math.round((drag.origin.y + dy / this.view.zoom) / step) * step, 12) }
+      // Several selected seats go together.
       return this.store.live(() => {
-        const found = this.store.find(drag.id)
-        move(found.kind, found.thing, to.x - found.thing.x, to.y - found.thing.y, found.section)
+        for (const found of this.store.selected) move(found.kind, found.thing, to.x - drag.origin.x, to.y - drag.origin.y, found.section)
       })
     }
 
@@ -152,7 +161,7 @@ export class Hands {
       // A click on what is already selected goes one step inward; a click
       // on one of several selected things leaves only that one.
       const deeper = drag.already && this.inward(drag.hit, drag.id)
-      if (deeper) this.store.select([deeper])
+      if (deeper) this.store.select(deeper)
       else if (drag.already && this.store.selection.size > 1) this.store.select([drag.id])
     } else if (drag.kind === "move") {
       this.view.nudge(0, 0)
@@ -174,7 +183,7 @@ export class Hands {
   // to change. (Twice on a table or a chair is two steps inward.)
   twice(event) {
     const hit = this.hit(event)
-    if (hit && !hit.table && !hit.seat && !this.view.preview) this.onEdit(hit.top)
+    if (hit && !hit.table && !hit.seat && !hit.row && !this.view.preview) this.onEdit(hit.top)
   }
 
   wheel(event) {

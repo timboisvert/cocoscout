@@ -35,7 +35,7 @@
         <div class="flex flex-wrap items-center gap-2" data-room-charts>
           <p class="text-sm text-gray-600"><%= room_charts.one? ? "#{possessive(room.known_as)} chart:" : "#{possessive(room.known_as)} charts:" %></p>
           <% room_charts.each do |chart| %>
-            <%= link_to manage_seat_chart_path(chart, production_id: production.id) do %><%= render "shared/button", text: "Arrange #{chart.name}", variant: "secondary", size: "xs", type: :button %><% end %>
+            <%= link_to manage_design_seat_chart_path(chart, production_id: production.id), data: { turbo: false } do %><%= render "shared/button", text: "Design #{chart.name}", variant: "secondary", size: "xs", type: :button %><% end %>
           <% end %>
           <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw another chart", variant: "secondary", size: "xs", type: :button %><% end %>
         </div>
