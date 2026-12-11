@@ -14,6 +14,19 @@ class SeatChartLabel < ApplicationRecord
   validates :kind, inclusion: { in: KINDS }
   validates :text, presence: true, length: { maximum: 30 }
 
+  # [left, top, right, bottom] of the label, turned about its middle.
+  def box
+    return [ x, y, x + width, y + height ] if rotation.to_f.zero?
+
+    cx = x + width / 2.0
+    cy = y + height / 2.0
+    cos = Math.cos(rotation * Math::PI / 180).abs
+    sin = Math.sin(rotation * Math::PI / 180).abs
+    half_w = (width * cos + height * sin) / 2
+    half_h = (width * sin + height * cos) / 2
+    [ cx - half_w, cy - half_h, cx + half_w, cy + half_h ]
+  end
+
   before_validation do
     self.text = text.to_s.squish.presence || KIND_LABELS[kind]
     self.width, self.height = SIZES.fetch(kind, SIZES["bar"]) if width.to_i.zero?

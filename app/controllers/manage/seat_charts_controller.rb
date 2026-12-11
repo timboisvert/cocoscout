@@ -15,6 +15,10 @@ module Manage
   class SeatChartsController < Manage::TicketingBaseController
     before_action :set_chart, except: %i[new create]
     before_action :set_for_production
+    # This page lays a section out again from a few numbers; a chart drawn
+    # in the designer in ways it can't (turned, curved, moved by hand) is
+    # changed only there.
+    before_action :leave_to_the_designer, only: %i[add_section update_section remove_section add_rows add_label update_label remove_label]
 
     def new
       @room = org_rooms.find(params[:room_id])
@@ -32,6 +36,8 @@ module Manage
     end
 
     def show
+      return redirect_to(manage_design_seat_chart_path(@chart)) if @chart.designer_only?
+
       @payload = Ticketing::ChartPayload.for(@chart)
     end
 
@@ -215,6 +221,10 @@ module Manage
     # chart's page can lead back to its seating.
     def set_for_production
       @for_production = params[:production_id].present? ? Current.organization.productions.find_by(id: params[:production_id]) : nil
+    end
+
+    def leave_to_the_designer
+      answer(alert: "This chart is changed in the designer now. Reload the page to open it there.") if @chart.designer_only?
     end
 
     def chart_path = manage_seat_chart_path(@chart, production_id: @for_production&.id)

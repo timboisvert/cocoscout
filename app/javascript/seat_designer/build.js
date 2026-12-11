@@ -1,29 +1,42 @@
 // Makes the things a chart is built from, out of the profile the Add modal
 // fills in: a block of rows, a group of tables, a standing area, a stage or
-// another label. Places come from the geometry modules, which lay out
-// exactly as the charts drawn before the designer were laid out.
+// another label. Places come from the geometry modules; a plain block of
+// straight rows or a plain grid of tables is laid out exactly as the charts
+// drawn before the designer were.
 //
-// A profile is plain values ({ kind: "rows", name, rows, perRow, ... });
-// profileOf reads one back from a thing already on the chart, for Edit.
+// A profile is plain values ({ kind: "rows", name, rows, perRow, ... }). It
+// is kept with the section (arrangement.profile), so Change opens on what
+// was chosen. arrangement.free marks a section the chart's first page could
+// not lay out again (curved, turned, on an arc, moved by hand).
+//
+// What can be selected and worked on: a "section" or a "label", and inside
+// a section one "table" (with its chairs) or one "seat".
 
-import { straightRows } from "seat_designer/geometry/rows"
-import { tableGrid, seatSides, usualSides } from "seat_designer/geometry/tables"
-import { nameAt, byName } from "seat_designer/geometry/names"
-import { SIDES } from "seat_designer/geometry/numbers"
+import { straightRows, curvedRows, grownCounts } from "seat_designer/geometry/rows"
+import { arrangeTables, seatSides, usualSides, tableTop, chairsAround } from "seat_designer/geometry/tables"
+import { nameAt, rowNames, byName } from "seat_designer/geometry/names"
+import { turn, turnedBox, union, wrap, tidy as fix } from "seat_designer/geometry/transform"
+import { SIDES, HEAD, GAP } from "seat_designer/geometry/numbers"
 
 export const SQUARE = 30 // one square of the grid: the room one seat takes
 export const CAPTION = 18 // the strip over a standing area that carries its name
+export const SEAT_PITCH = { close: 26, usual: 30, roomy: 36 }
+export const ROW_PITCH = { close: 26, usual: 30, roomy: 40 }
+export const TABLE_SHAPES = ["round", "square", "long", "half", "booth"]
+export const ARRANGEMENTS = ["grid", "line", "arc", "half", "circle"]
+export const LABEL_KINDS = ["stage", "bar", "entrance"]
+export const LABEL_SHAPES = ["", "rounded", "half", "circle"]
 
 export const DEFAULTS = {
-  rows: { name: "Seats", rows: 5, perRow: 10, firstRow: "A", firstNumber: 1, bestOrder: "center" },
-  tables: { name: "Tables", count: 6, seats: 4, shape: "round", sides: [...SIDES], perRow: 3, first: "T1", firstNumber: 1 },
+  rows: { name: "Seats", rows: 5, perRow: 10, ownCounts: false, counts: "", shape: "straight", sweep: 90, grow: true, stagger: false,
+    spacing: "usual", rowSpacing: "usual", firstRow: "A", skip: false, fromBack: false, firstNumber: 1, rightToLeft: false, bestOrder: "center" },
+  tables: { name: "Tables", count: 6, seats: 4, shape: "round", sides: [...SIDES], arrangement: "grid", perRow: 3, stagger: false, sweep: 120, face: true,
+    first: "T1", firstNumber: 1 },
   standing: { name: "Standing room", capacity: 30, wide: 9, deep: 3 },
-  stage: { text: "Stage", wide: 12, deep: 3 },
-  bar: { text: "Bar", wide: 7, deep: 1 },
-  entrance: { text: "Entrance", wide: 5, deep: 1 }
+  stage: { text: "Stage", shape: "", wide: 12, deep: 3 },
+  bar: { text: "Bar", shape: "", wide: 7, deep: 1 },
+  entrance: { text: "Entrance", shape: "", wide: 5, deep: 1 }
 }
-
-export const LABEL_KINDS = ["stage", "bar", "entrance"]
 
 export function newKey() {
   return crypto.randomUUID()
@@ -33,57 +46,101 @@ const whole = (value, low, high, otherwise) => {
   const number = parseInt(value, 10)
   return Number.isFinite(number) ? Math.min(Math.max(number, low), high) : otherwise
 }
-
+const among = (value, choices, otherwise) => (choices.includes(value) ? value : otherwise)
+const yes = (value) => value === true || value === "true" || value === "1"
 const rowName = (value, otherwise) => String(value ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 4) || otherwise
-
-// A profile with every number in bounds.
-export function tidy(profile) {
-  const base = { ...DEFAULTS[profile.kind], ...profile }
-  if (profile.kind === "rows") {
-    return { ...base, name: clean(base.name, "Seats", 60), rows: whole(base.rows, 1, 60, 5), perRow: whole(base.perRow, 1, 80, 10),
-      firstRow: rowName(base.firstRow, "A"), firstNumber: whole(base.firstNumber, 1, 9000, 1), bestOrder: base.bestOrder === "front" ? "front" : "center" }
-  }
-  if (profile.kind === "tables") {
-    const shape = ["round", "square", "long"].includes(base.shape) ? base.shape : "round"
-    return { ...base, name: clean(base.name, "Tables", 60), count: whole(base.count, 1, 60, 6), seats: whole(base.seats, 1, 20, 4), shape,
-      sides: seatSides(shape, base.sides), perRow: whole(base.perRow, 1, 12, 3), first: rowName(base.first, "T1"), firstNumber: whole(base.firstNumber, 1, 9000, 1) }
-  }
-  if (profile.kind === "standing") {
-    return { ...base, name: clean(base.name, "Standing room", 60), capacity: whole(base.capacity, 1, 20000, 30), wide: whole(base.wide, 2, 100, 9), deep: whole(base.deep, 1, 100, 3) }
-  }
-  return { ...base, text: clean(base.text, DEFAULTS[profile.kind].text, 30), wide: whole(base.wide, 1, 100, 6), deep: whole(base.deep, 1, 100, 1) }
-}
 
 function clean(words, otherwise, most) {
   return String(words ?? "").replace(/\s+/g, " ").trim().slice(0, most) || otherwise
+}
+
+// "10, 12, 12" as numbers, each from 1 to 80, up to 60 rows.
+function countList(text) {
+  return String(text ?? "").split(/[^0-9]+/).filter(Boolean).slice(0, 60).map((one) => whole(one, 1, 80, 1))
+}
+
+// A profile with every value in bounds.
+export function tidy(profile) {
+  const base = { ...DEFAULTS[profile.kind], ...profile }
+  if (profile.kind === "rows") {
+    const counts = countList(base.counts)
+    const ownCounts = yes(base.ownCounts) && counts.length > 0
+    return { kind: "rows", name: clean(base.name, "Seats", 60), rows: ownCounts ? counts.length : whole(base.rows, 1, 60, 5), perRow: ownCounts ? counts[0] : whole(base.perRow, 1, 80, 10),
+      ownCounts, counts: ownCounts ? counts.join(", ") : "", shape: among(base.shape, ["straight", "curved"], "straight"), sweep: whole(base.sweep, 10, 360, 90),
+      grow: yes(base.grow), stagger: yes(base.stagger), spacing: among(base.spacing, Object.keys(SEAT_PITCH), "usual"), rowSpacing: among(base.rowSpacing, Object.keys(ROW_PITCH), "usual"),
+      firstRow: rowName(base.firstRow, "A"), skip: yes(base.skip), fromBack: yes(base.fromBack), firstNumber: whole(base.firstNumber, 1, 9000, 1),
+      rightToLeft: yes(base.rightToLeft), bestOrder: base.bestOrder === "front" ? "front" : "center" }
+  }
+  if (profile.kind === "tables") {
+    const shape = among(base.shape, TABLE_SHAPES, "round")
+    return { kind: "tables", name: clean(base.name, "Tables", 60), count: whole(base.count, 1, 60, 6), seats: whole(base.seats, 1, 20, 4), shape,
+      sides: seatSides(shape, base.sides), arrangement: among(base.arrangement, ARRANGEMENTS, "grid"), perRow: whole(base.perRow, 1, 12, 3), stagger: yes(base.stagger),
+      sweep: whole(base.sweep, 20, 300, 120), face: yes(base.face), first: rowName(base.first, "T1"), firstNumber: whole(base.firstNumber, 1, 9000, 1) }
+  }
+  if (profile.kind === "standing") {
+    return { kind: "standing", name: clean(base.name, "Standing room", 60), capacity: whole(base.capacity, 1, 20000, 30), wide: whole(base.wide, 2, 100, 9), deep: whole(base.deep, 1, 100, 3) }
+  }
+  const kind = among(profile.kind, LABEL_KINDS, "bar")
+  return { kind, text: clean(base.text, DEFAULTS[kind].text, 30), shape: among(base.shape || "", LABEL_SHAPES, ""), wide: whole(base.wide, 1, 100, 6), deep: whole(base.deep, 1, 100, 1) }
+}
+
+// The seats in each row a rows profile asks for, front row first.
+export function rowCounts(p) {
+  if (p.ownCounts) return countList(p.counts)
+  if (p.shape === "curved" && p.grow) return grownCounts(p.perRow, p.rows, { sweep: p.sweep, pitch: SEAT_PITCH[p.spacing], rowPitch: ROW_PITCH[p.rowSpacing] })
+  return Array(p.rows).fill(p.perRow)
 }
 
 // "50 seats in 5 rows", for under the modal's picture.
 export function words(profile) {
   const p = tidy(profile)
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
-  if (p.kind === "rows") return `${count(p.rows * p.perRow, "seat", "seats")} in ${count(p.rows, "row", "rows")}`
+  if (p.kind === "rows") {
+    const counts = rowCounts(p)
+    return `${count(counts.reduce((sum, n) => sum + n, 0), "seat", "seats")} in ${count(counts.length, "row", "rows")}`
+  }
   if (p.kind === "tables") return `${count(p.count * p.seats, "seat", "seats")} at ${count(p.count, "table", "tables")}`
   if (p.kind === "standing") return `Standing room for ${p.capacity}`
   return `${p.wide} by ${p.deep} squares`
 }
 
-// The thing a profile describes, with its top left corner at (x, y).
-// `prior` is the thing it replaces (Edit): seats and tables in the same
-// place in the order keep their keys, and so what is marked on them.
-export function build(profile, { x = 0, y = 0, prior = null } = {}) {
-  const p = tidy(profile)
-  if (p.kind === "rows") return rows(p, x, y, prior)
-  if (p.kind === "tables") return tables(p, x, y, prior)
-  if (p.kind === "standing") return standing(p, x, y, prior)
-  return label(p, x, y, prior)
+// "A gentle curve", "A half circle", "A whole ring": what a sweep looks like.
+export function sweepWords(degrees) {
+  if (degrees >= 355) return "A whole ring"
+  if (degrees >= 175 && degrees <= 185) return "A half circle"
+  if (degrees < 60) return "A gentle curve"
+  if (degrees < 175) return "A deep curve"
+  return "Most of a ring"
 }
 
-// A section's seats by row, rows in name order, seats in number order.
+// The thing a profile describes, with its top left corner at (x, y).
+// `prior` is the thing it replaces (Change): seats and tables in the same
+// place in the order keep their keys, and so what is marked on them; a
+// turned thing stays turned, about the same middle.
+export function build(profile, { x = 0, y = 0, prior = null } = {}) {
+  const p = tidy(profile)
+  let kind = "section"
+  let thing
+  if (p.kind === "rows") thing = rows(p, x, y, prior)
+  else if (p.kind === "tables") thing = tables(p, x, y, prior)
+  else if (p.kind === "standing") thing = standing(p, x, y, prior)
+  else { kind = "label"; thing = label(p, x, y, prior) }
+  if (prior?.rotation) {
+    move(kind, thing, prior.x + prior.width / 2 - (thing.x + thing.width / 2), prior.y + prior.height / 2 - (thing.y + thing.height / 2))
+    turnThing(kind, thing, prior.rotation)
+  }
+  return thing
+}
+
+// A section's seats by row, as they sit: rows from the front, seats from
+// the left. (Names can run from the back, and numbers from the right.)
 export function seatRows(section) {
   const byRow = new Map()
   for (const seat of section.seats || []) (byRow.get(seat.row) || byRow.set(seat.row, []).get(seat.row)).push(seat)
-  return [...byRow].sort(([a], [b]) => byName(a, b)).map(([row, seats]) => [row, seats.sort((a, b) => a.number - b.number)])
+  const front = section.numbering?.front || []
+  const place = (row) => (front.includes(row) ? front.indexOf(row) : front.length)
+  const flip = section.arrangement?.profile?.rightToLeft ? -1 : 1
+  return [...byRow].sort(([a], [b]) => place(a) - place(b) || byName(a, b)).map(([row, seats]) => [row, seats.sort((a, b) => flip * (a.number - b.number))])
 }
 
 function seat(old, values) {
@@ -92,70 +149,187 @@ function seat(old, values) {
 
 function section(prior, values) {
   return { key: prior?.key || newKey(), position: prior?.position || 0, rotation: 0, locked: prior?.locked || false, priced: prior?.priced || false,
-    standing_capacity: 0, best_order: "center", tables: [], seats: [], ...values }
+    standing_capacity: 0, best_order: "center", numbering: {}, tables: [], seats: [], ...values }
 }
 
 function rows(p, x, y, prior) {
   const old = prior ? seatRows(prior) : []
-  const layout = straightRows(Array(p.rows).fill(p.perRow), { bestOrder: p.bestOrder })
+  const counts = rowCounts(p)
+  const pitch = SEAT_PITCH[p.spacing]
+  const rowPitch = ROW_PITCH[p.rowSpacing]
+  const layout = p.shape === "curved"
+    ? curvedRows(counts, { sweep: p.sweep, bestOrder: p.bestOrder, pitch, rowPitch })
+    : straightRows(counts, { bestOrder: p.bestOrder, pitch, rowPitch, stagger: p.stagger })
+  const names = rowNames(counts.length, { first: p.firstRow, skip: p.skip, fromBack: p.fromBack })
+  const free = p.shape === "curved" || p.stagger || pitch !== 30 || rowPitch !== 30 || p.ownCounts || p.skip || p.fromBack || p.rightToLeft
   return section(prior, {
     name: p.name, kind: "rows", x, y, width: layout.width, height: layout.height, best_order: p.bestOrder,
-    arrangement: { rows: p.rows, per_row: p.perRow, first_row: p.firstRow, first_number: p.firstNumber },
-    seats: layout.seats.map((place) => seat(old[place.row]?.[1][place.index], { row: nameAt(p.firstRow, place.row), number: p.firstNumber + place.index, x: x + place.dx, y: y + place.dy }))
+    numbering: p.fromBack ? { front: names } : {}, arrangement: { profile: p, ...(free ? { free: true } : {}) },
+    seats: layout.seats.map((place) => seat(old[place.row]?.[1][place.index], {
+      row: names[place.row], number: p.firstNumber + (p.rightToLeft ? counts[place.row] - 1 - place.index : place.index), x: fix(x + place.dx), y: fix(y + place.dy)
+    }))
   })
 }
 
 function tables(p, x, y, prior) {
   const old = prior ? seatRows(prior) : []
   const oldTables = prior ? [...(prior.tables || [])].sort((a, b) => byName(a.label, b.label)) : []
-  const layout = tableGrid(Array(p.count).fill(p.seats), { shape: p.shape, sides: p.sides, perRow: p.perRow })
+  const layout = arrangeTables(Array(p.count).fill(p.seats), { shape: p.shape, sides: p.sides, arrangement: p.arrangement, perRow: p.perRow, stagger: p.stagger, sweep: p.sweep, face: p.face })
+  const free = !(p.arrangement === "grid" && !p.stagger) || p.shape === "half" || p.shape === "booth"
   return section(prior, {
     name: p.name, kind: "tables", x, y, width: layout.width, height: layout.height,
-    table_shape: p.shape, table_sides: p.sides, tables_per_row: p.perRow,
+    // The section keeps a shape the chart's first page knows; each table has its own.
+    table_shape: { half: "round", booth: "long" }[p.shape] || p.shape, table_sides: p.sides, tables_per_row: p.arrangement === "line" ? Math.min(p.count, 12) : p.perRow,
     table_sale: prior?.table_sale || "seats", party_minimum: prior?.party_minimum ?? null, reopen_empty_seats: prior?.reopen_empty_seats || false,
-    arrangement: { count: p.count, seats: p.seats, per_row: p.perRow, first: p.first, first_number: p.firstNumber },
-    tables: layout.tops.map((top) => ({ key: oldTables[top.table]?.key || newKey(), label: nameAt(p.first, top.table), x: x + top.cx, y: y + top.cy,
-      width: top.width, height: top.height, shape: p.shape, rotation: 0, sides: p.sides, hand: false })),
-    seats: layout.seats.map((place) => seat(old[place.table]?.[1][place.index], { row: nameAt(p.first, place.table), number: p.firstNumber + place.index, x: x + place.dx, y: y + place.dy }))
+    arrangement: { profile: p, ...(free ? { free: true } : {}) },
+    tables: layout.tops.map((top) => ({ key: oldTables[top.table]?.key || newKey(), label: nameAt(p.first, top.table), x: fix(x + top.cx), y: fix(y + top.cy),
+      width: top.width, height: top.height, shape: p.shape, rotation: top.rotation || 0, sides: p.sides, hand: false })),
+    seats: layout.seats.map((place) => seat(old[place.table]?.[1][place.index], { row: nameAt(p.first, place.table), number: p.firstNumber + place.index, x: fix(x + place.dx), y: fix(y + place.dy) }))
   })
 }
 
 function standing(p, x, y, prior) {
-  return section(prior, { name: p.name, kind: "standing", x, y, width: p.wide * SQUARE, height: p.deep * SQUARE + CAPTION, standing_capacity: p.capacity, arrangement: {} })
+  return section(prior, { name: p.name, kind: "standing", x, y, width: p.wide * SQUARE, height: p.deep * SQUARE + CAPTION, standing_capacity: p.capacity, arrangement: { profile: p } })
 }
 
 function label(p, x, y, prior) {
-  return { key: prior?.key || newKey(), kind: p.kind, text: p.text, x, y, width: p.wide * SQUARE, height: p.deep * SQUARE, rotation: 0, shape: prior?.shape || null }
+  return { key: prior?.key || newKey(), kind: p.kind, text: p.text, x, y, width: p.wide * SQUARE, height: p.deep * SQUARE, rotation: 0, shape: p.shape || null }
 }
 
-// The profile of a thing already on the chart, for Edit.
+// The profile of a thing already on the chart, for Change: the one it was
+// made from, or for a chart drawn before the designer, read from its seats.
 export function profileOf(kind, thing) {
   if (kind === "label") {
-    return { kind: thing.kind, text: thing.text, wide: Math.max(Math.round(thing.width / SQUARE), 1), deep: Math.max(Math.round(thing.height / SQUARE), 1) }
+    return tidy({ kind: thing.kind, text: thing.text, shape: thing.shape || "", wide: Math.max(Math.round(thing.width / SQUARE), 1), deep: Math.max(Math.round(thing.height / SQUARE), 1) })
   }
   if (thing.kind === "standing") {
-    return { kind: "standing", name: thing.name, capacity: thing.standing_capacity, wide: Math.max(Math.round(thing.width / SQUARE), 2), deep: Math.max(Math.round((thing.height - CAPTION) / SQUARE), 1) }
+    return tidy({ kind: "standing", name: thing.name, capacity: thing.standing_capacity, wide: Math.max(Math.round(thing.width / SQUARE), 2), deep: Math.max(Math.round((thing.height - CAPTION) / SQUARE), 1) })
   }
+  const kept = thing.arrangement?.profile
+  if (kept?.kind === thing.kind) return tidy({ ...kept, name: thing.name, ...(thing.kind === "rows" ? { bestOrder: thing.best_order || kept.bestOrder } : {}) })
+
   const all = seatRows(thing)
   const most = Math.max(...all.map(([, seats]) => seats.length), 1)
-  const firstNumber = Math.min(...(thing.seats || []).map((one) => one.number), 9000)
+  const firstNumber = all.length ? Math.min(...thing.seats.map((one) => one.number)) : 1
   if (thing.kind === "tables") {
     const shape = thing.table_shape || "round"
-    return { kind: "tables", name: thing.name, count: Math.max(all.length, 1), seats: most, shape, sides: thing.table_sides?.length ? thing.table_sides : usualSides(shape),
-      perRow: thing.tables_per_row || 4, first: all[0]?.[0] || "T1", firstNumber: all.length ? firstNumber : 1 }
+    return tidy({ kind: "tables", name: thing.name, count: Math.max(all.length, 1), seats: most, shape, sides: thing.table_sides?.length ? thing.table_sides : usualSides(shape),
+      perRow: thing.tables_per_row || 4, first: all[0]?.[0] || "T1", firstNumber })
   }
-  return { kind: "rows", name: thing.name, rows: Math.max(all.length, 1), perRow: most, firstRow: all[0]?.[0] || "A", firstNumber: all.length ? firstNumber : 1, bestOrder: thing.best_order || "center" }
+  return tidy({ kind: "rows", name: thing.name, rows: Math.max(all.length, 1), perRow: most, firstRow: all[0]?.[0] || "A", firstNumber, bestOrder: thing.best_order || "center" })
 }
 
-// ---- Moving, copying, naming ----
-
-export function move(kind, thing, dx, dy) {
-  thing.x += dx
-  thing.y += dy
-  if (kind === "label") return
-  for (const one of thing.seats || []) { one.x += dx; one.y += dy }
-  for (const one of thing.tables || []) { one.x += dx; one.y += dy }
+// What of a profile decides where things sit (the name and the order best
+// seats are offered in do not).
+export function layoutOf(profile) {
+  const { name, text, bestOrder, capacity, ...layout } = profile
+  return JSON.stringify(layout)
 }
+
+// A table or a chair here was placed by hand, or a chair added or removed.
+export function handWork(section) {
+  return (section.seats || []).some((one) => one.hand) || (section.tables || []).some((one) => one.hand) || section.arrangement?.hand === true
+}
+
+// ---- Moving and turning ----
+
+export function tableSeats(section, table) {
+  return (section.seats || []).filter((one) => one.row === table.label)
+}
+
+// Move a thing. A table takes its chairs; a table or a chair moved by
+// itself is from then on placed by hand.
+export function move(kind, thing, dx, dy, owner = null) {
+  if (!dx && !dy) return
+  const shift = (one) => { one.x = fix(one.x + dx); one.y = fix(one.y + dy) }
+  shift(thing)
+  if (kind === "section") {
+    for (const one of thing.seats || []) shift(one)
+    for (const one of thing.tables || []) shift(one)
+  } else if (kind === "table") {
+    for (const one of tableSeats(owner, thing)) shift(one)
+    byHand(owner, thing)
+  } else if (kind === "seat") {
+    byHand(owner, thing)
+  }
+}
+
+// Turn a thing clockwise about its middle. A section takes its seats and
+// tables around with it; a table takes its chairs.
+export function turnThing(kind, thing, degrees, owner = null) {
+  if (!degrees) return
+  if (kind === "table") {
+    for (const one of tableSeats(owner, thing)) [one.x, one.y] = turn(one.x, one.y, thing.x, thing.y, degrees)
+    thing.rotation = wrap((thing.rotation || 0) + degrees)
+    return byHand(owner, thing)
+  }
+  if (kind === "section") {
+    const cx = thing.x + thing.width / 2
+    const cy = thing.y + thing.height / 2
+    for (const one of thing.seats || []) [one.x, one.y] = turn(one.x, one.y, cx, cy, degrees)
+    for (const one of thing.tables || []) {
+      [one.x, one.y] = turn(one.x, one.y, cx, cy, degrees)
+      one.rotation = wrap((one.rotation || 0) + degrees)
+    }
+  }
+  thing.rotation = wrap((thing.rotation || 0) + degrees)
+}
+
+function byHand(owner, thing) {
+  thing.hand = true
+  owner.arrangement = { ...(owner.arrangement || {}), free: true, hand: true }
+  reframe(owner)
+}
+
+// A section's frame again, around what is in it now (after a table or a
+// chair is moved, added, or removed). Nothing in it moves.
+export function reframe(section) {
+  if (section.kind === "standing" || !(section.seats || []).length) return
+  const cx = section.x + section.width / 2
+  const cy = section.y + section.height / 2
+  const back = (x, y) => turn(x, y, cx, cy, -(section.rotation || 0))
+  const xs = [], ys = []
+  for (const one of section.seats) { const [x, y] = back(one.x, one.y); xs.push(x - 11, x + 11); ys.push(y - 11, y + 11) }
+  for (const one of section.tables || []) {
+    const [x, y] = back(one.x, one.y)
+    const reach = Math.hypot(one.width, one.height) / 2
+    xs.push(x - reach, x + reach); ys.push(y - reach, y + reach)
+  }
+  const tables = section.kind === "tables"
+  const left = Math.min(...xs) - (tables ? GAP / 2 : 29)
+  const top = Math.min(...ys) - (tables ? HEAD : HEAD - 7)
+  const width = Math.max(...xs) - left + (tables ? GAP / 2 : 29)
+  const height = Math.max(...ys) - top + (tables ? GAP / 2 : 11)
+  // The new frame's middle, back where the chart is drawn.
+  const [mx, my] = turn(left + width / 2, top + height / 2, cx, cy, section.rotation || 0)
+  Object.assign(section, { x: fix(mx - width / 2), y: fix(my - height / 2), width: fix(width), height: fix(height) })
+}
+
+// ---- A table's chairs ----
+
+// One more chair at a table: its chairs are set around it again (the top
+// grows if it has to), and the new one takes the first free number.
+export function addChair(section, table) {
+  const chairs = tableSeats(section, table).sort((a, b) => a.number - b.number)
+  const count = chairs.length + 1
+  const sides = seatSides(table.shape, table.sides)
+  const top = tableTop(count, table.shape, sides)
+  table.width = Math.max(table.width, top.width)
+  table.height = table.shape === "half" ? table.width / 2 : Math.max(table.height, top.height)
+  const taken = new Set(chairs.map((one) => one.number))
+  let number = chairs.length ? chairs[0].number : 1
+  while (taken.has(number)) number += 1
+  const added = seat(null, { row: table.label, number, x: table.x, y: table.y })
+  section.seats.push(added)
+  const all = [...chairs, added].sort((a, b) => a.number - b.number)
+  chairsAround(count, table.shape, sides, table.width, table.height, table.rotation || 0).forEach(([dx, dy], i) => {
+    Object.assign(all[i], { x: fix(table.x + dx), y: fix(table.y + dy), hand: false })
+  })
+  byHand(section, table)
+  return added
+}
+
+// ---- Copying and naming ----
 
 // "Tables", then "Tables 2": a name no other section on the chart has.
 export function freeName(doc, base) {
@@ -185,22 +359,44 @@ export function copy(doc, kind, thing) {
     const renamed = new Map(order.map((table, i) => [table.label, nameAt(first, i)]))
     for (const table of twin.tables) Object.assign(table, { key: newKey(), label: renamed.get(table.label) })
     for (const one of twin.seats) one.row = renamed.get(one.row) || one.row
+    if (twin.arrangement?.profile) twin.arrangement = { ...twin.arrangement, profile: { ...twin.arrangement.profile, first, name: twin.name } }
   }
   return twin
 }
 
 // ---- Frames and the grid ----
 
-// The box a thing is picked up by and drawn selected in.
-export function frame(thing) {
-  return { x: thing.x, y: thing.y, width: thing.width, height: thing.height }
+// The frame a thing is drawn selected in: for a section or a label its own
+// (turned with it, `rotation`); for a table, around its top and chairs; for
+// a seat, around the seat.
+export function frame(kind, thing, owner = null) {
+  if (kind === "seat") return { x: thing.x - 14, y: thing.y - 14, width: 28, height: 28, rotation: 0 }
+  if (kind === "table") {
+    const reach = Math.hypot(thing.width, thing.height) / 2
+    const boxes = [{ x: thing.x - reach, y: thing.y - reach, width: 2 * reach, height: 2 * reach }, ...tableSeats(owner, thing).map((one) => ({ x: one.x - 13, y: one.y - 13, width: 26, height: 26 }))]
+    return { ...union(boxes), rotation: 0 }
+  }
+  return { x: thing.x, y: thing.y, width: thing.width, height: thing.height, rotation: thing.rotation || 0 }
+}
+
+// The room a thing takes on the chart, turned or not.
+export function box(kind, thing, owner = null) {
+  const own = frame(kind, thing, owner)
+  return turnedBox(own, own.rotation)
+}
+
+// The middle a thing turns about.
+export function middle(kind, thing) {
+  if (kind === "table" || kind === "seat") return { x: thing.x, y: thing.y }
+  return { x: thing.x + thing.width / 2, y: thing.y + thing.height / 2 }
 }
 
 // The point of a thing that lands on the grid: its first seat, its first
 // table, or its corner, so that blocks line up seat for seat.
 export function anchor(kind, thing) {
+  if (kind === "table" || kind === "seat") return { x: thing.x, y: thing.y }
   if (kind === "section" && thing.kind === "tables" && thing.tables?.length) return { x: thing.tables[0].x, y: thing.tables[0].y }
   if (kind === "section" && thing.kind === "rows" && thing.seats?.length) return { x: thing.seats[0].x, y: thing.seats[0].y }
-  if (kind === "section" && thing.kind === "standing") return { x: thing.x, y: thing.y + CAPTION }
+  if (kind === "section" && thing.kind === "standing" && !thing.rotation) return { x: thing.x, y: thing.y + CAPTION }
   return { x: thing.x, y: thing.y }
 }

@@ -193,11 +193,45 @@ class SeatSection < ApplicationRecord
     ranks.each { |seat, rank| seat.update_columns(best_rank: base + rank, updated_at: now) unless seat.best_rank == base + rank }
   end
 
+  # The rows from the front of the house back. The designer can name rows
+  # from the back (numbering["front"] lists them front first); without
+  # that, the first name is the front row.
+  def rows_from_front
+    front = Array(numbering["front"])
+    return rows if front.empty?
+
+    rows.sort_by.with_index { |(label, _), i| [ front.index(label) || front.size, i ] }
+  end
+
+  # Drawn in a way only the designer can lay out (turned, curved, tables on
+  # an arc, a table or chair moved by hand): the chart's first page, which
+  # lays a section out again from a few numbers, must leave it alone.
+  def free? = rotation.to_f != 0 || arrangement["free"].present?
+
+  # [left, top, right, bottom] of what is drawn: the frame, turned about
+  # its middle, and any seat placed outside it.
+  def box
+    cx = x + width / 2.0
+    cy = y + height / 2.0
+    cos = Math.cos(rotation.to_f * Math::PI / 180)
+    sin = Math.sin(rotation.to_f * Math::PI / 180)
+    corners = [ [ x, y ], [ x + width, y ], [ x + width, y + height ], [ x, y + height ] ].map do |px, py|
+      [ cx + (px - cx) * cos - (py - cy) * sin, cy + (px - cx) * sin + (py - cy) * cos ]
+    end
+    xs = corners.map(&:first)
+    ys = corners.map(&:last)
+    if free? && seated? && seats.any?
+      xs += seats.flat_map { |seat| [ seat.x - 14, seat.x + 14 ] }
+      ys += seats.flat_map { |seat| [ seat.y - 14, seat.y + 14 ] }
+    end
+    [ xs.min, ys.min, xs.max, ys.max ]
+  end
+
   # [[seat, rank within the section], ...] in row order.
   def ranks
     return [] if standing?
 
-    rows.each_with_index.flat_map do |(_, row), r|
+    rows_from_front.each_with_index.flat_map do |(_, row), r|
       row.each_with_index.map do |seat, i|
         next [ seat, r * 100 + i ] if tables?
 

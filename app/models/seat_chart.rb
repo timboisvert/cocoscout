@@ -59,17 +59,22 @@ class SeatChart < ApplicationRecord
   after_create { labels.create!(kind: "stage", text: "Stage", x: (WIDTH - 400) / 2, y: 4) }
 
   # The lowest thing on the chart (a section's foot or a label's).
-  def bottom
-    [ sections.maximum(Arel.sql("y + height")).to_i, labels.maximum(Arel.sql("y + height")).to_i ].max
+  def bottom = boxes.map { |box| box[3] }.max.to_i
+
+  # [left, top, right, bottom] of each section and label as it is drawn
+  # (a turned one takes more room than its frame).
+  def boxes = sections.map(&:box) + labels.map(&:box)
+
+  # Something on it only the designer can lay out (SeatSection#free?).
+  def designer_only?
+    sections.any?(&:free?) || labels.any? { |label| label.rotation.to_f != 0 || label.shape.present? }
   end
 
   # The chart's size from what is on it, for the SVG viewBox. A room wider
   # than the page (a row of 40 seats) widens the picture.
   def height = [ bottom + MARGIN, 240 ].max
 
-  def width
-    [ WIDTH, sections.maximum(Arel.sql("x + width")).to_i + MARGIN / 2, labels.maximum(Arel.sql("x + width")).to_i + MARGIN / 2 ].max
-  end
+  def width = [ WIDTH, boxes.map { |box| box[2] }.max.to_i + MARGIN / 2 ].max
 
   # A new label: the stage across the top, anything else under the room.
   def add_label!(kind, text: nil)

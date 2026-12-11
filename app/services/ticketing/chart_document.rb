@@ -54,7 +54,7 @@ module Ticketing
         best_order: section.best_order, standing_capacity: section.standing_capacity,
         table_shape: section.table_shape, table_sides: (section.tables? ? section.seat_sides : []), tables_per_row: section.tables_per_row,
         table_sale: section.table_sale, party_minimum: section.party_minimum, reopen_empty_seats: section.reopen_empty_seats,
-        arrangement: section.arrangement, locked: ticketed_sections.include?(section.id), priced: priced.include?(section.id),
+        arrangement: section.arrangement, numbering: section.numbering, locked: ticketed_sections.include?(section.id), priced: priced.include?(section.id),
         tables: section.tables.sort_by { |table| [ table.label.length, table.label ] }.map do |table|
           { key: table.key, label: table.label, x: table.x, y: table.y, width: table.width, height: table.height,
             shape: table.shape, rotation: table.rotation, sides: table.sides.to_s.split, hand: table.hand }
@@ -172,6 +172,8 @@ module Ticketing
         best_order: part["best_order"].to_s.in?(SeatSection::BEST_ORDERS) ? part["best_order"].to_s : section.best_order,
         arrangement: part["arrangement"].is_a?(Hash) && part["arrangement"].to_json.bytesize < 4_000 ? part["arrangement"] : section.arrangement
       )
+      front = part.dig("numbering", "front") if part["numbering"].is_a?(Hash)
+      section.numbering = front.is_a?(Array) && front.size <= 80 && front.all? { |row| row.to_s.match?(ROW) } ? { "front" => front.map(&:to_s) } : {} if part.key?("numbering")
       section.standing_capacity = part["standing_capacity"].to_i.clamp(0, 20_000) if section.standing?
       if section.tables?
         section.table_shape = part["table_shape"].to_s if part["table_shape"].to_s.in?(SeatSection::TABLE_SHAPES)

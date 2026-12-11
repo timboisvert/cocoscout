@@ -19,7 +19,7 @@ import { Hands, SNAP } from "seat_designer/hands"
 import { Autosave } from "seat_designer/autosave"
 import { AddModal } from "seat_designer/add_modal"
 import { openModal, closeModal, modalOpen } from "seat_designer/modal"
-import { build, copy, move, anchor, frame, SQUARE } from "seat_designer/build"
+import { build, copy, move, turnThing, addChair, reframe, tableSeats, anchor, box, profileOf, layoutOf, handWork, SQUARE } from "seat_designer/build"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 export function start(root, options) {
@@ -36,7 +36,7 @@ class Designer {
     this.add = new AddModal(this.modal("add"), { store: this.store, onAccept: (result) => this.accepted(result) })
 
     this.store.on((what) => {
-      if (what === "change") this.view.render()
+      if (what === "change" || what === "draw") this.view.render()
       if (what === "selection") this.view.drawSelection()
       this.refresh()
     })
@@ -85,6 +85,8 @@ class Designer {
       "add-accept": () => this.add.accept(),
       edit: () => this.edit([...this.store.selection][0]),
       copy: () => this.copy(),
+      turn: () => this.turn(90),
+      chair: () => this.chair(),
       remove: () => this.remove(),
       rename: () => this.rename(),
       "rename-accept": () => this.renamed(),
@@ -108,8 +110,8 @@ class Designer {
     else if (command && key === "d") this.act("copy")
     else if (command && key === "a") this.store.select(this.store.everything())
     else if (key === "delete" || key === "backspace") this.act("remove")
-    else if (key === "escape") this.store.select([])
-    else if (key === "enter" && this.store.selection.size === 1) this.act("edit")
+    else if (key === "escape") this.outward()
+    else if (key === "enter" && this.store.selection.size === 1 && !this.store.inside) this.act("edit")
     else if (arrows[key]) this.nudge(arrows[key], event.shiftKey ? 1 : SNAP)
     else return
     event.preventDefault()
@@ -127,35 +129,119 @@ class Designer {
     const isLabel = !["rows", "tables", "standing"].includes(profile.kind)
     const kind = isLabel ? "label" : "section"
     const thing = build(profile)
-    // In the middle of what is in view, on the grid, on the floor.
-    const middle = this.view.middle
-    move(kind, thing, Math.max(Math.round((middle.x - thing.width / 2) / SQUARE) * SQUARE, 0), Math.max(Math.round((middle.y - thing.height / 2) / SQUARE) * SQUARE, 0))
+    // In the middle of what is in view, or the nearest clear floor to it;
+    // on the grid, on the floor.
+    const at = this.clearFloor(thing.width, thing.height)
+    move(kind, thing, at.x, at.y)
     const point = anchor(kind, thing)
     move(kind, thing, Math.round(point.x / SNAP) * SNAP - point.x, Math.round(point.y / SNAP) * SNAP - point.y)
     this.store.change((doc) => (isLabel ? doc.labels : doc.sections).push(thing))
     this.store.select([`${kind}:${thing.key}`])
+    this.intoView(box(kind, thing))
   }
 
-  changed(profile, { kind, thing }) {
+  // Slide the picture so that an area of the chart is on the screen.
+  intoView(area) {
+    const { width, height } = this.view.size
+    const from = this.view.toScreen(area.x, area.y)
+    const to = this.view.toScreen(area.x + area.width, area.y + area.height)
+    const room = 60
+    const dx = to.x > width - room ? width - room - to.x : from.x < room ? room - from.x : 0
+    const dy = to.y > height - room ? height - room - to.y : from.y < room + 40 ? room + 40 - from.y : 0
+    if (dx || dy) { this.view.pan(dx, dy); this.placeBar() }
+  }
+
+  // The top left corner for a new thing of this size: the middle of the
+  // view when nothing is there, else the nearest clear spot, looking
+  // outward a square at a time.
+  clearFloor(width, height) {
+    const middle = this.view.middle
+    const home = { x: Math.max(Math.round((middle.x - width / 2) / SQUARE) * SQUARE, 0), y: Math.max(Math.round((middle.y - height / 2) / SQUARE) * SQUARE, 0) }
+    const taken = this.store.everything().map((id) => { const found = this.store.find(id); return box(found.kind, found.thing) })
+    const clear = ({ x, y }) => x >= 0 && y >= 0 && !taken.some((one) => x < one.x + one.width + 10 && x + width + 10 > one.x && y < one.y + one.height + 10 && y + height + 10 > one.y)
+    for (let ring = 0; ring <= 60; ring++) {
+      const spots = []
+      for (let i = -ring; i <= ring; i++) {
+        spots.push({ x: home.x + i * SQUARE, y: home.y + ring * SQUARE }, { x: home.x + i * SQUARE, y: home.y - ring * SQUARE },
+          { x: home.x + ring * SQUARE, y: home.y + i * SQUARE }, { x: home.x - ring * SQUARE, y: home.y + i * SQUARE })
+      }
+      const found = spots.filter(clear).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0]
+      if (found) return found
+    }
+    return home
+  }
+
+  // Change. Only an option that sets where things sit lays the thing out
+  // again; a new name, or a new order for best seats, leaves every seat
+  // where it is. Tables and chairs placed by hand would go back to their
+  // places, so that asks first.
+  async changed(profile, prior) {
+    const kind = prior.kind
+    // The thing as it is on the chart now.
+    const thing = this.store.find(`${kind}:${prior.thing.key}`)?.thing
+    if (!thing) return
+    const locked = kind === "section" && thing.locked && thing.kind !== "standing"
+    const same = layoutOf(profile) === layoutOf(profileOf(kind, thing))
+    if (!locked && !same && kind === "section" && handWork(thing)) {
+      // After the key press that accepted the modal is over: the same Enter
+      // would accept this question too.
+      await new Promise((done) => setTimeout(done))
+      const sure = await confirmDialog({ title: `Set out ${thing.name} again?`, confirmText: "Set it out again",
+        message: `A table or a chair in ${thing.name} was placed by hand. This change sets all of ${thing.name} out again, so each one goes back to its usual place.` })
+      if (!sure) return
+    }
     this.store.change((doc) => {
-      if (kind === "section" && thing.locked && thing.kind !== "standing") {
+      if (locked || same) {
+        if (kind === "label") return void (thing.text = profile.text)
         thing.name = profile.name
         if (profile.bestOrder) thing.best_order = profile.bestOrder
+        if (thing.kind === "standing") thing.standing_capacity = profile.capacity
+        if (thing.arrangement?.profile) thing.arrangement = { ...thing.arrangement, profile: { ...thing.arrangement.profile, name: profile.name, ...(profile.bestOrder ? { bestOrder: profile.bestOrder } : {}) } }
         return
       }
       const list = kind === "label" ? doc.labels : doc.sections
-      list[list.indexOf(thing)] = build(profile, { x: thing.x, y: thing.y, prior: thing })
+      list[list.findIndex((one) => one.key === thing.key)] = build(profile, { x: thing.x, y: thing.y, prior: thing })
     })
+    this.store.select([`${kind}:${thing.key}`])
   }
 
   edit(id) {
     const found = id && this.store.find(id)
-    if (!found) return
+    if (!found || found.section) return
     this.store.select([id])
     this.add.edit(found.kind, found.thing)
   }
 
+  // Escape steps back out: from a chair to its table, to its section, to nothing.
+  outward() {
+    const [found] = this.store.selected
+    if (!found?.section) return this.store.select([])
+    const table = found.kind === "seat" && (found.section.tables || []).find((one) => one.label === found.thing.row)
+    this.store.select([table ? `table:${found.section.key}:${table.key}` : `section:${found.section.key}`])
+  }
+
+  // A quarter turn for each selected thing, about its own middle.
+  turn(degrees) {
+    const things = this.store.selected.filter(({ kind }) => kind !== "seat")
+    if (!things.length) return
+    this.store.change(() => {
+      for (const found of things) {
+        turnThing(found.kind, found.thing, degrees, found.section)
+        this.hands.ontoFloor(found)
+      }
+    })
+  }
+
+  // One more chair at the selected table.
+  chair() {
+    const [found] = this.store.selected
+    if (found?.kind !== "table") return
+    if (tableSeats(found.section, found.thing).length >= 20) return this.say("A table has room for up to 20 chairs.")
+    this.store.change(() => addChair(found.section, found.thing))
+  }
+
   copy() {
+    if (this.store.inside) return
     const twins = []
     this.store.change((doc) => {
       for (const { kind, thing } of this.store.selected) {
@@ -168,9 +254,32 @@ class Designer {
     if (twins.length) this.store.select(twins)
   }
 
+  // One table (with its chairs) or one chair out of a section.
+  removeInside({ kind, thing, section }) {
+    const seats = kind === "table" ? tableSeats(section, thing) : [thing]
+    const name = kind === "table" ? `Table ${thing.label}` : `${section.name} ${thing.row} ${thing.number}`
+    if (seats.some((seat) => seat.sold)) {
+      return this.say(kind === "table" ? `${name} has a seat on a ticket, so it can't be removed.` : `${name} is on a ticket, so it can't be removed. It can be marked not for sale.`)
+    }
+    // The last of a section takes the section with it, by the same rules.
+    if (seats.length === section.seats.length) {
+      this.store.select([`section:${section.key}`])
+      return this.remove()
+    }
+    const gone = new Set(seats.map((seat) => seat.key))
+    this.store.change(() => {
+      section.seats = section.seats.filter((seat) => !gone.has(seat.key))
+      if (kind === "table") section.tables = section.tables.filter((table) => table.key !== thing.key)
+      section.arrangement = { ...(section.arrangement || {}), free: true, hand: true }
+      reframe(section)
+    })
+    this.store.select([`section:${section.key}`])
+  }
+
   async remove() {
     const going = this.store.selected
     if (!going.length) return
+    if (going[0].section) return this.removeInside(going[0])
     const sold = going.filter(({ kind, thing }) => kind === "section" && thing.locked).map(({ thing }) => thing.name)
     if (sold.length) return this.say(`${sentence(sold)} ${sold.length === 1 ? "has" : "have"} tickets sold, so ${sold.length === 1 ? "it" : "they"} can't be removed.`)
 
@@ -190,10 +299,10 @@ class Designer {
   nudge([x, y], step) {
     const things = this.store.selected
     if (!things.length) return
-    const box = this.view.bounds(things.map(({ thing }) => thing))
-    const dx = Math.max(x * step, -box.x)
-    const dy = Math.max(y * step, -box.y)
-    this.store.change(() => { for (const { kind, thing } of things) move(kind, thing, dx, dy) })
+    const area = this.view.bounds(things)
+    const dx = Math.max(x * step, -area.x)
+    const dy = Math.max(y * step, -area.y)
+    this.store.change(() => { for (const { kind, thing, section } of things) move(kind, thing, dx, dy, section) })
   }
 
   preview(on) {
@@ -274,10 +383,19 @@ class Designer {
     const hide = !things.length || this.view.preview || this.hands.drag?.went === true
     bar.classList.toggle("hidden", hide)
     this.part("zoom").textContent = `${Math.round(this.view.zoom * 100)}%`
-    this.part("edit").classList.toggle("hidden", things.length !== 1)
+    // Which icons: Change for one section or label; Add a chair for a
+    // table; Copy for sections and labels; Turn for anything but a chair.
+    const inside = this.store.inside
+    this.part("edit").classList.toggle("hidden", things.length !== 1 || inside)
+    this.part("chair").classList.toggle("hidden", things[0]?.kind !== "table")
+    this.part("copy").classList.toggle("hidden", inside)
+    this.part("turn").classList.toggle("hidden", things[0]?.kind === "seat")
     if (hide) return
-    const box = this.view.bounds(things.map(({ thing }) => thing))
-    const corner = this.view.toScreen(box.x + box.width + 8, box.y - 6)
+    const area = this.view.bounds(things)
+    // Clear of the handle that turns a single thing.
+    const lift = things.length === 1 && things[0].kind !== "seat" ? 34 : 6
+    const corner = this.view.toScreen(area.x + area.width + 8, area.y)
+    corner.y -= lift
     const { width, height } = this.view.size
     bar.style.left = `${Math.min(Math.max(corner.x - bar.offsetWidth, 8), width - bar.offsetWidth - 8)}px`
     bar.style.top = `${Math.min(Math.max(corner.y - bar.offsetHeight - 8, 8), height - bar.offsetHeight - 8)}px`

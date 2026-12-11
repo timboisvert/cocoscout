@@ -151,6 +151,90 @@ RSpec.describe "Saving a seat chart from the designer", type: :request do
     expect(set.reload.zone_map["owners"]["Premium"][orchestra.id.to_s]).to eq([ "B" ])
   end
 
+  # ---- What only the designer can draw (plan steps 6 and 7) ----
+
+  it "keeps a turned section, tables of every shape each turned its own way, and chairs placed by hand" do
+    doc = document
+    orchestra_part = part(doc, "Orchestra")
+    orchestra_part["rotation"] = 90
+    tables = part(doc, "Tables")
+    tables["arrangement"] = { "profile" => { "kind" => "tables", "arrangement" => "arc" }, "free" => true }
+    tables["tables"][0].merge!("shape" => "half", "rotation" => 400, "sides" => [ "bottom" ], "hand" => true)
+    tables["tables"][1].merge!("shape" => "booth", "rotation" => 22.5, "sides" => %w[top left right sideways])
+    tables["seats"][0].merge!("x" => tables["seats"][0]["x"] + 7.25, "hand" => true)
+
+    answer = save(doc)
+    expect(response).to have_http_status(:ok), answer["error"].to_s
+    expect(orchestra.reload.rotation).to eq(90)
+    section = chart.sections.find_by!(name: "Tables")
+    expect(section.tables.order(:label).pluck(:label, :shape, :rotation, :sides, :hand)).to eq([ [ "T1", "half", 40.0, "bottom", true ], [ "T2", "booth", 22.5, "top right left", false ] ])
+    expect(section.seats.find_by!(key: tables["seats"][0]["key"])).to have_attributes(x: tables["seats"][0]["x"], hand: true)
+    expect(section.free?).to be(true)
+    expect(orchestra.free?).to be(true)
+
+    # Every map is told: the section is turned, and each top its shape, its turn, and its sides.
+    payload = Ticketing::ChartPayload.for(chart.reload)
+    expect(payload[:sections].map { |one| [ one[:name], one[:rotation], one[:free] ] }).to eq([ [ "Orchestra", 90.0, true ], [ "Tables", 0.0, true ] ])
+    expect(payload[:sections].last[:tables].map { |top| top.values_at(:label, :shape, :rotation, :sides) }).to eq([ [ "T1", "half", 40.0, [ "bottom" ] ], [ "T2", "booth", 22.5, %w[top right left] ] ])
+    expect(answer["document"]["sections"].first["rotation"]).to eq(90.0)
+  end
+
+  it "measures a chart by the room a turned section takes" do
+    tall = org.seat_charts.create!(location_space: room, name: "Long room")
+    section = tall.sections.create!(name: "Side", kind: "rows", position: 1)
+    section.add_rows!(count: 2, per_row: 30, first_row: "A")
+    wide, high = tall.width, tall.height
+    expect(tall.designer_only?).to be(false)
+
+    section.update!(rotation: 90)
+    tall.reload
+    expect(tall.designer_only?).to be(true)
+    # On its side, the block is as tall as it was wide.
+    expect(tall.height).to be > high + 300
+    expect(tall.height).to be_within(60).of(section.y + section.height / 2 + section.width / 2 + SeatChart::MARGIN)
+    expect(wide).to be >= SeatChart::WIDTH
+  end
+
+  it "offers the front row first when rows are named from the back" do
+    doc = document
+    rows = part(doc, "Orchestra")
+    # Row B is now the front row: the names run from the back of the house.
+    rows["seats"].each { |seat| seat["row"] = { "A" => "B", "B" => "A" }.fetch(seat["row"]) }
+    rows["numbering"] = { "front" => %w[B A] }
+    answer = save(doc)
+    expect(response).to have_http_status(:ok), answer["error"].to_s
+
+    orchestra.reload
+    expect(orchestra.numbering).to eq("front" => %w[B A])
+    expect(orchestra.rows_from_front.map(&:first)).to eq(%w[B A])
+    best = orchestra.seats.reorder(:best_rank).first(3).map(&:row_label).uniq
+    expect(best).to eq([ "B" ])
+    expect(answer["document"]["sections"].first["numbering"]).to eq("front" => %w[B A])
+
+    # A list that is not row names is not kept.
+    doc = document
+    part(doc, "Orchestra")["numbering"] = { "front" => [ "B", "not a row!" ] }
+    save(doc)
+    expect(orchestra.reload.numbering).to eq({})
+  end
+
+  it "leaves a chart only the designer can lay out to the designer" do
+    get manage_seat_chart_path(chart)
+    expect(response).to have_http_status(:ok)
+
+    orchestra.update!(rotation: 30)
+    get manage_seat_chart_path(chart)
+    expect(response).to redirect_to(manage_design_seat_chart_path(chart))
+
+    # The chart's first page would lay the section out again, straight.
+    place = orchestra.seats.first.attributes.slice("x", "y")
+    patch manage_section_seat_chart_path(chart, section_id: orchestra.id), params: { rows: 4, per_row: 6 }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body["error"]).to include("designer")
+    expect(orchestra.reload.seats.count).to eq(6)
+    expect(orchestra.seats.first.attributes.slice("x", "y")).to eq(place)
+  end
+
   it "refuses two seats with one name, and a chart that did not arrive whole" do
     doc = document
     part(doc, "Orchestra")["seats"].first(2).each { |seat| seat["number"] = 7 }

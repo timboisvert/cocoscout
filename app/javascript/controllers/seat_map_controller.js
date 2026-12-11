@@ -236,7 +236,9 @@ export default class extends Controller {
         rows.get(seat.row).push(seat)
       }
       for (const row of rows.values()) {
-        if (section.kind !== "tables") row.sort((a, b) => a.x - b.x)
+        // Who sits beside whom is the seat numbers: a curved or turned row
+        // is not in order of x.
+        if (section.kind !== "tables") row.sort((a, b) => a.number - b.number)
         // A table that goes to one party: the whole table, when nobody has
         // it and the party fits; the smallest that fits is offered first.
         const live = row.filter((seat) => seat.status !== "killed")

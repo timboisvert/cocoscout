@@ -2,12 +2,15 @@
 // left and a live picture of it on the right, which redraws with each
 // change. Edit opens the same modal on a thing already on the chart, filled
 // in. The fields and their words are in the page; a field says what it sets
-// with data-add-field.
+// with data-add-field (a checkbox that is one yes or no also has
+// data-add-flag). A part of the page shown only for some choices says which
+// with data-add-when ("shape=curved", "arrangement!=grid,arrangement!=line").
 
 import { drawChart } from "controllers/lib/seat_chart_svg"
 import { openModal, closeModal } from "seat_designer/modal"
 import { toPayload, seatClass } from "seat_designer/payload"
-import { build, tidy, words, profileOf, freeName, nextTable, DEFAULTS, LABEL_KINDS } from "seat_designer/build"
+import { usualSides } from "seat_designer/geometry/tables"
+import { build, tidy, words, sweepWords, rowCounts, profileOf, freeName, nextTable, DEFAULTS, LABEL_KINDS } from "seat_designer/build"
 
 const TITLES = { rows: "Add rows of seats", tables: "Add tables", standing: "Add a standing area", stage: "Add a stage", other: "Add something else" }
 
@@ -22,6 +25,8 @@ export class AddModal {
     element.addEventListener("change", (event) => {
       if (event.target.matches("[data-add-kind]")) this.choose(event.target.value)
       else if (event.target.matches("[data-add-field='kind']")) this.otherKind(event.target.value)
+      else if (event.target.matches("[data-add-field='ownCounts']")) this.ownCounts(event.target.checked)
+      else if (this.pane === "tables" && event.target.matches("[data-add-field='shape']")) this.fill({ sides: usualSides(event.target.value) })
       this.draw()
     })
     element.addEventListener("input", () => this.draw())
@@ -75,6 +80,12 @@ export class AddModal {
     if (was.some((one) => one.text === text.value)) this.fill({ kind, ...DEFAULTS[kind] })
   }
 
+  // Each row its own count: the list starts as the rows are now.
+  ownCounts(on) {
+    const list = this.field("counts")
+    if (on && !list.value.trim()) list.value = rowCounts(tidy({ ...this.raw(), ownCounts: false })).join(", ")
+  }
+
   back() {
     if (!this.prior) this.start()
   }
@@ -103,27 +114,50 @@ export class AddModal {
 
   fill(profile) {
     for (const field of this.fields()) {
+      if (!(field.dataset.addField in profile)) continue
       const value = profile[field.dataset.addField]
-      if (field.type === "checkbox") field.checked = (value || []).includes(field.value)
+      if (field.type === "checkbox" && "addFlag" in field.dataset) field.checked = value === true
+      else if (field.type === "checkbox") field.checked = (value || []).includes(field.value)
       else if (field.type === "radio") field.checked = field.value === String(value)
       else if (value != null) field.value = value
     }
   }
 
   read() {
+    return tidy(this.raw())
+  }
+
+  // The fields as they stand, before anything is put in bounds.
+  raw() {
     const profile = { kind: this.pane }
     for (const field of this.fields()) {
       const name = field.dataset.addField
-      if (field.type === "checkbox") (profile[name] ||= []).push(...(field.checked ? [field.value] : []))
+      if (field.type === "checkbox" && "addFlag" in field.dataset) profile[name] = field.checked
+      else if (field.type === "checkbox") (profile[name] ||= []).push(...(field.checked ? [field.value] : []))
       else if (field.type === "radio") { if (field.checked) profile[name] = field.value }
       else profile[name] = field.value
     }
     if (this.pane === "other" && !LABEL_KINDS.includes(profile.kind)) profile.kind = "bar"
-    return tidy(profile)
+    return profile
+  }
+
+  // Show the parts of the profile that go with what is chosen.
+  reveal() {
+    const raw = this.raw()
+    const holds = (condition) => {
+      const [name, value] = condition.split(/!?=/)
+      return (String(raw[name]) === value) !== condition.includes("!=")
+    }
+    const pane = this.element.querySelector(`[data-add-profile="${this.pane}"]`)
+    for (const part of pane.querySelectorAll("[data-add-when]")) part.classList.toggle("hidden", !part.dataset.addWhen.split(",").every(holds))
+    for (const says of pane.querySelectorAll("[data-add-says='sweep']")) says.textContent = sweepWords(parseInt(raw.sweep, 10) || 0).toLowerCase()
+    const perRow = pane.querySelector("[data-add-words-for='perRow']")
+    if (perRow) perRow.textContent = raw.shape === "curved" && raw.grow ? "Seats in the front row" : "Seats in each row"
   }
 
   draw() {
     if (this.step !== "profile") return
+    this.reveal()
     const profile = this.read()
     const thing = build(profile, { x: 0, y: 0 })
     const isLabel = LABEL_KINDS.includes(profile.kind)

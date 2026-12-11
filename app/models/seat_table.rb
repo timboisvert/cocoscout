@@ -7,6 +7,7 @@
 # out again.
 class SeatTable < ApplicationRecord
   SHAPES = %w[round square long half booth].freeze
+  SHAPE_LABELS = { "round" => "Round", "square" => "Square", "long" => "Long", "half" => "Half round", "booth" => "Booth" }.freeze
 
   belongs_to :seat_section, inverse_of: :tables
 
@@ -15,6 +16,6 @@ class SeatTable < ApplicationRecord
 
   # What a map needs to draw its top.
   def top
-    { key: key, label: label, cx: x, cy: y, width: width, height: height, shape: shape, rotation: rotation }
+    { key: key, label: label, cx: x, cy: y, width: width, height: height, shape: shape, rotation: rotation, sides: sides.to_s.split }
   end
 end

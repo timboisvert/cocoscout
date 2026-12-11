@@ -19,12 +19,16 @@ module Ticketing
     end
 
     def self.labels(chart)
-      chart.labels.map { |label| { id: label.id, kind: label.kind, text: label.text, x: label.x, y: label.y, width: label.width, height: label.height } }
+      chart.labels.map do |label|
+        { id: label.id, kind: label.kind, text: label.text, x: label.x, y: label.y, width: label.width, height: label.height,
+          rotation: label.rotation, shape: label.shape }
+      end
     end
 
     # What every map needs to draw a section, sales or not.
     def self.section_shape(section)
       { id: section.id, name: section.name, kind: section.kind, x: section.x, y: section.y, width: section.width, height: section.height,
+        rotation: section.rotation, free: section.free?,
         standing_capacity: section.standing_capacity, tables: section.table_tops,
         table_sale: (section.table_sale if section.tables?), party_minimum: section.party_minimum, reopen_empty_seats: section.reopen_empty_seats }
     end

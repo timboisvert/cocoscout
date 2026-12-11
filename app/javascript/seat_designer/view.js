@@ -1,11 +1,12 @@
 // The designer's picture: the room on a grid, edge to edge, drawn by the
 // same code every other map uses (drawChart), inside a group that pans and
-// zooms. Over it, a frame around each selected thing and the box being
-// dragged out.
+// zooms. Over it, a frame around each selected thing with a handle to turn
+// it by, and the box being dragged out.
 
 import { drawChart, make } from "controllers/lib/seat_chart_svg"
 import { toPayload, seatClass, seatTitle } from "seat_designer/payload"
-import { frame, SQUARE } from "seat_designer/build"
+import { frame, box, SQUARE } from "seat_designer/build"
+import { union } from "seat_designer/geometry/transform"
 
 export const SMALLEST = 0.2
 export const BIGGEST = 4
@@ -41,28 +42,49 @@ export class View {
     const doc = this.store.doc
     const drawn = drawChart(this.chart, toPayload(doc), { seatClass, seatTitle })
     this.groups = new Map()
-    const arm = (id, group, thing) => {
+    const arm = (kind, group, thing) => {
+      const id = `${kind}:${thing.key}`
       this.groups.set(id, group)
       if (this.preview) return
-      const box = frame(thing)
       group.dataset.pick = id
       group.classList.add("cursor-move")
-      group.prepend(make("rect", { x: box.x - 8, y: box.y - 6, width: box.width + 16, height: box.height + 12, rx: 8,
-        class: "fill-transparent stroke-transparent hover:stroke-gray-300", "vector-effect": "non-scaling-stroke" }))
+      group.prepend(make("rect", { ...this.outline(frame(kind, thing)), class: "fill-transparent stroke-transparent hover:stroke-gray-300", "vector-effect": "non-scaling-stroke" }))
     }
-    for (const section of doc.sections) arm(`section:${section.key}`, drawn.sections.get(section.key), section)
-    for (const label of doc.labels) arm(`label:${label.key}`, drawn.labels.get(label.key), label)
+    for (const section of doc.sections) arm("section", drawn.sections.get(section.key), section)
+    for (const label of doc.labels) arm("label", drawn.labels.get(label.key), label)
     this.drawSelection()
     this.apply()
+  }
+
+  // A rounded box a little past a frame, turned as the frame is.
+  outline(own, past = 8) {
+    return { x: own.x - past, y: own.y - past + 2, width: own.width + 2 * past, height: own.height + 2 * past - 4, rx: 8,
+      transform: own.rotation ? `rotate(${own.rotation} ${own.x + own.width / 2} ${own.y + own.height / 2})` : null }
   }
 
   drawSelection() {
     this.overlay.replaceChildren()
     if (this.preview) return
-    for (const { thing } of this.store.selected) {
-      const box = frame(thing)
-      make("rect", { x: box.x - 8, y: box.y - 6, width: box.width + 16, height: box.height + 12, rx: 8, "stroke-dasharray": "6 4", "stroke-width": 1.5,
-        "vector-effect": "non-scaling-stroke", class: "fill-pink-500/5 stroke-pink-500" }, this.overlay)
+    const selected = this.store.selected
+    for (const { kind, thing, section } of selected) {
+      const own = frame(kind, thing, section)
+      const inside = kind === "table" || kind === "seat"
+      make("rect", { ...this.outline(own, inside ? 3 : 8), ...(inside ? { rx: 14 } : { "stroke-dasharray": "6 4" }), "stroke-width": inside ? 2 : 1.5,
+        "vector-effect": "non-scaling-stroke", class: inside ? "fill-pink-500/10 stroke-pink-500" : "fill-pink-500/5 stroke-pink-500" }, this.overlay)
+    }
+    // One section, label, or table: a handle over it, to turn it by.
+    if (selected.length === 1 && selected[0].kind !== "seat") {
+      const { kind, thing, section } = selected[0]
+      const own = frame(kind, thing, section)
+      const past = kind === "table" ? 3 : 8
+      const stem = 20 / this.zoom
+      const x = own.x + own.width / 2
+      const top = own.y - past + 2
+      const group = make("g", { transform: own.rotation ? `rotate(${own.rotation} ${x} ${own.y + own.height / 2})` : null }, this.overlay)
+      make("line", { x1: x, y1: top, x2: x, y2: top - stem, "vector-effect": "non-scaling-stroke", class: "stroke-pink-500" }, group)
+      make("circle", { cx: x, cy: top - stem, r: 6 / this.zoom, "data-handle": "turn", "vector-effect": "non-scaling-stroke",
+        style: "pointer-events: all", class: "fill-white stroke-pink-500 cursor-grab" }, group)
+      make("title", {}, group.lastChild, "Drag to turn. It stops every 15 degrees; hold Alt to turn freely.")
     }
   }
 
@@ -80,9 +102,9 @@ export class View {
   }
 
   // The box dragged out over empty floor, in chart units; null to clear it.
-  marquee(box) {
+  marquee(area) {
     this.band?.remove()
-    this.band = box ? make("rect", { ...box, rx: 2, "vector-effect": "non-scaling-stroke", class: "fill-pink-500/10 stroke-pink-400" }, this.world) : null
+    this.band = area ? make("rect", { ...area, rx: 2, "vector-effect": "non-scaling-stroke", class: "fill-pink-500/10 stroke-pink-400" }, this.world) : null
   }
 
   apply() {
@@ -93,8 +115,8 @@ export class View {
   // ---- Where things are ----
 
   get size() {
-    const box = this.svg.getBoundingClientRect()
-    return { left: box.left, top: box.top, width: box.width, height: box.height }
+    const area = this.svg.getBoundingClientRect()
+    return { left: area.left, top: area.top, width: area.width, height: area.height }
   }
 
   toChart(clientX, clientY) {
@@ -112,14 +134,11 @@ export class View {
     return this.toChart(left + width / 2, top + height / 2)
   }
 
-  // The box around some things; around everything when none are given.
-  bounds(things = null) {
-    const all = things || [...this.store.doc.sections, ...this.store.doc.labels]
-    if (!all.length) return null
-    const boxes = all.map(frame)
-    const x = Math.min(...boxes.map((box) => box.x))
-    const y = Math.min(...boxes.map((box) => box.y))
-    return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
+  // The room some found things take ({ kind, thing, section }); everything
+  // on the chart when none are given.
+  bounds(found = null) {
+    const all = found || [...this.store.doc.sections.map((thing) => ({ kind: "section", thing })), ...this.store.doc.labels.map((thing) => ({ kind: "label", thing }))]
+    return all.length ? union(all.map(({ kind, thing, section }) => box(kind, thing, section))) : null
   }
 
   // ---- Zoom and pan ----
@@ -150,11 +169,11 @@ export class View {
   fit() {
     const { width, height } = this.size
     if (!width || !height) return
-    const box = this.bounds() || { x: 0, y: 0, width: 900, height: 500 }
+    const area = this.bounds() || { x: 0, y: 0, width: 900, height: 500 }
     const room = 70
-    this.zoom = Math.min(Math.max(Math.min((width - 2 * room) / box.width, (height - 2 * room) / box.height), SMALLEST), 1.5)
-    this.panX = (width - box.width * this.zoom) / 2 - box.x * this.zoom
-    this.panY = (height - box.height * this.zoom) / 2 - box.y * this.zoom
+    this.zoom = Math.min(Math.max(Math.min((width - 2 * room) / area.width, (height - 2 * room) / area.height), SMALLEST), 1.5)
+    this.panX = (width - area.width * this.zoom) / 2 - area.x * this.zoom
+    this.panY = (height - area.height * this.zoom) / 2 - area.y * this.zoom
     this.apply()
   }
 }

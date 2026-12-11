@@ -28,7 +28,8 @@ test("editing keeps the key and marks of each seat that stays, and reads its own
   const first = build({ kind: "rows", name: "Orchestra", rows: 2, perRow: 3 }, { x: 60, y: 60 })
   first.seats[0].kind = "wheelchair"
   const profile = profileOf("section", first)
-  assert.deepEqual(profile, { kind: "rows", name: "Orchestra", rows: 2, perRow: 3, firstRow: "A", firstNumber: 1, bestOrder: "center" })
+  assert.deepEqual({ rows: profile.rows, perRow: profile.perRow, firstRow: profile.firstRow, firstNumber: profile.firstNumber, shape: profile.shape }, { rows: 2, perRow: 3, firstRow: "A", firstNumber: 1, shape: "straight" })
+  assert.equal(first.arrangement.free, undefined, "a plain block is one the chart's first page could lay out too")
 
   const wider = build({ ...profile, perRow: 4, firstRow: "B" }, { x: 60, y: 60, prior: first })
   assert.equal(wider.key, first.key)

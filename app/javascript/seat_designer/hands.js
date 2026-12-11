@@ -1,13 +1,22 @@
-// What the pointer does on the chart: a click selects, Shift adds to what
-// is selected, a drag moves it (snapping to the grid), a drag over empty
-// floor draws a box around several things, and the wheel pans (with Ctrl
-// or a pinch, zooms). Space and a drag, or the middle button, pans too.
+// What the pointer does on the chart.
+//
+// - A click selects a section or a label; Shift adds to what is selected;
+//   a drag over empty floor draws a box around several.
+// - Clicking again goes inward: a click inside the selected section takes
+//   the table under it (or, in rows, the seat), and a click on a chair of
+//   the selected table takes that chair.
+// - A drag moves what is selected, snapping to the grid (Alt lets go of the
+//   grid). One table or one chair can be dragged out of its arrangement.
+// - The handle over a selected thing turns it, stopping every 15 degrees.
+// - The wheel pans; with Ctrl or a pinch it zooms. Space and a drag, or the
+//   middle button, pans too.
 
-import { move, anchor, frame, SQUARE } from "seat_designer/build"
+import { move, turnThing, anchor, middle, box, SQUARE } from "seat_designer/build"
 import { ROOM } from "seat_designer/view"
 
 export const SNAP = SQUARE / 2
 const SLOP = 4 // pixels a press may wander and still be a click
+const TURN = 15
 
 export class Hands {
   constructor({ svg, view, store, onView, onEdit }) {
@@ -22,8 +31,29 @@ export class Hands {
     svg.addEventListener("wheel", (event) => this.wheel(event), { passive: false })
   }
 
-  picked(event) {
-    return event.target.closest?.("[data-pick]")?.dataset.pick || null
+  // What is under the pointer, outermost first: the section or label, the
+  // table (a press on its top or on one of its chairs), the seat.
+  hit(event) {
+    const top = event.target.closest?.("[data-pick]")?.dataset.pick
+    if (!top) return null
+    const found = this.store.find(top)
+    const hit = { top, table: null, seat: null }
+    if (found?.kind !== "section") return hit
+    const section = found.thing
+    const seatKey = event.target.closest("[data-seat-id]")?.dataset.seatId
+    const seat = seatKey && section.seats.find((one) => one.key === seatKey)
+    const label = seat && section.kind === "tables" ? seat.row : event.target.closest("[data-table]")?.dataset.table
+    const table = label && (section.tables || []).find((one) => one.label === label)
+    if (table) hit.table = `table:${section.key}:${table.key}`
+    if (seat) hit.seat = `seat:${section.key}:${seat.key}`
+    return hit
+  }
+
+  // One step inward from what is selected, toward what was pressed.
+  inward(hit, from) {
+    if (from === hit.top) return hit.table || hit.seat
+    if (from === hit.table) return hit.seat
+    return null
   }
 
   down(event) {
@@ -32,14 +62,31 @@ export class Hands {
     try { this.svg.setPointerCapture(event.pointerId) } catch { /* a pointer the browser does not know: nothing to hold */ }
     const at = { x: event.clientX, y: event.clientY }
     if (event.button === 1 || this.space || this.view.preview) return (this.drag = { kind: "pan", at })
+    if (event.target.dataset?.handle === "turn") return this.startTurn(at)
 
-    const id = this.picked(event)
-    if (!id) return (this.drag = { kind: "box", at, from: this.view.toChart(at.x, at.y), had: event.shiftKey ? [...this.store.selection] : [] })
-    if (event.shiftKey) return this.store.toggle(id)
+    const hit = this.hit(event)
+    if (!hit) return (this.drag = { kind: "box", at, from: this.view.toChart(at.x, at.y), had: event.shiftKey ? this.store.selected.filter(({ section }) => !section).map(({ id }) => id) : [] })
+    if (event.shiftKey) return this.store.toggle(hit.top)
 
-    const already = this.store.selection.has(id)
-    if (!already) this.store.select([id])
-    this.drag = { kind: "move", at, id, already, dx: 0, dy: 0, went: false }
+    const chain = [hit.seat, hit.table, hit.top].filter(Boolean)
+    let id = chain.find((one) => this.store.selection.has(one))
+    const already = !!id
+    if (!id) {
+      // Another table or chair of the same section is selected: stay inside it.
+      const within = this.store.selected.some(({ section }) => section && `section:${section.key}` === hit.top)
+      id = within ? hit.table || hit.seat || hit.top : hit.top
+      this.store.select([id])
+    }
+    const found = this.store.find(id)
+    this.drag = { kind: "move", at, id, hit, already, dx: 0, dy: 0, went: false, live: found.kind === "table" || found.kind === "seat", origin: anchor(found.kind, found.thing) }
+  }
+
+  startTurn(at) {
+    const [found] = this.store.selected
+    if (!found) return
+    const center = middle(found.kind, found.thing)
+    const point = this.view.toChart(at.x, at.y)
+    this.drag = { kind: "turn", at, id: found.id, center, from: Math.atan2(point.y - center.y, point.x - center.x), base: found.thing.rotation || 0, went: false }
   }
 
   moved(event) {
@@ -56,6 +103,28 @@ export class Hands {
     if (!drag.went && Math.hypot(dx, dy) < SLOP) return
     drag.went = true
 
+    if (drag.kind === "turn") {
+      const point = this.view.toChart(event.clientX, event.clientY)
+      const swung = (Math.atan2(point.y - drag.center.y, point.x - drag.center.x) - drag.from) * 180 / Math.PI
+      const step = event.altKey ? 1 : TURN
+      const by = Math.round((drag.base + swung) / step) * step - drag.base
+      return this.store.live(() => {
+        const found = this.store.find(drag.id)
+        turnThing(found.kind, found.thing, by, found.section)
+        this.ontoFloor(found)
+      })
+    }
+
+    if (drag.kind === "move" && drag.live) {
+      // One table or one chair: the chart itself follows the pointer.
+      const step = !this.view.grid || event.altKey ? 1 : this.store.find(drag.id).kind === "seat" ? 5 : SNAP
+      const to = { x: Math.max(Math.round((drag.origin.x + dx / this.view.zoom) / step) * step, 12), y: Math.max(Math.round((drag.origin.y + dy / this.view.zoom) / step) * step, 12) }
+      return this.store.live(() => {
+        const found = this.store.find(drag.id)
+        move(found.kind, found.thing, to.x - found.thing.x, to.y - found.thing.y, found.section)
+      })
+    }
+
     if (drag.kind === "move") {
       const by = this.snapped(drag.id, dx / this.view.zoom, dy / this.view.zoom, event.altKey)
       Object.assign(drag, by)
@@ -64,9 +133,9 @@ export class Hands {
     }
 
     const to = this.view.toChart(event.clientX, event.clientY)
-    const box = { x: Math.min(drag.from.x, to.x), y: Math.min(drag.from.y, to.y), width: Math.abs(to.x - drag.from.x), height: Math.abs(to.y - drag.from.y) }
-    this.view.marquee(box)
-    const inside = this.store.everything().filter((id) => touches(frame(this.store.find(id).thing), box))
+    const area = { x: Math.min(drag.from.x, to.x), y: Math.min(drag.from.y, to.y), width: Math.abs(to.x - drag.from.x), height: Math.abs(to.y - drag.from.y) }
+    this.view.marquee(area)
+    const inside = this.store.everything().filter((id) => { const found = this.store.find(id); return touches(box(found.kind, found.thing), area) })
     this.store.select([...new Set([...drag.had, ...inside])])
   }
 
@@ -77,9 +146,14 @@ export class Hands {
     if (drag.kind === "box") {
       this.view.marquee(null)
       if (!drag.went && !event.shiftKey) this.store.select([])
+    } else if (drag.kind === "turn" || (drag.kind === "move" && drag.live && drag.went)) {
+      this.store.settle()
     } else if (drag.kind === "move" && !drag.went) {
-      // A click on one of several selected things leaves only that one.
-      if (drag.already && this.store.selection.size > 1) this.store.select([drag.id])
+      // A click on what is already selected goes one step inward; a click
+      // on one of several selected things leaves only that one.
+      const deeper = drag.already && this.inward(drag.hit, drag.id)
+      if (deeper) this.store.select([deeper])
+      else if (drag.already && this.store.selection.size > 1) this.store.select([drag.id])
     } else if (drag.kind === "move") {
       this.view.nudge(0, 0)
       if (drag.dx || drag.dy) this.store.change(() => { for (const { kind, thing } of this.store.selected) move(kind, thing, drag.dx, drag.dy) })
@@ -89,15 +163,18 @@ export class Hands {
   }
 
   cancel() {
-    if (this.drag?.kind === "move") this.view.nudge(0, 0)
+    if (this.drag?.kind === "move" && !this.drag.live) this.view.nudge(0, 0)
+    else this.store.settle()
     this.view.marquee(null)
     this.drag = null
     this.onView()
   }
 
+  // Twice on a section's own floor, a standing area, or a label opens it
+  // to change. (Twice on a table or a chair is two steps inward.)
   twice(event) {
-    const id = this.picked(event)
-    if (id && !this.view.preview) this.onEdit(id)
+    const hit = this.hit(event)
+    if (hit && !hit.table && !hit.seat && !this.view.preview) this.onEdit(hit.top)
   }
 
   wheel(event) {
@@ -114,12 +191,19 @@ export class Hands {
     const grabbed = this.store.find(id)
     const step = this.view.grid && !free ? SNAP : 1
     const point = anchor(grabbed.kind, grabbed.thing)
-    const box = this.view.bounds(this.store.selected.map(({ thing }) => thing))
+    const area = this.view.bounds(this.store.selected)
     const within = (delta, start, size) => Math.min(Math.max(delta, -start), ROOM - size - start)
     return {
-      dx: within(Math.round((point.x + dx) / step) * step - point.x, box.x, box.width),
-      dy: within(Math.round((point.y + dy) / step) * step - point.y, box.y, box.height)
+      dx: within(Math.round((point.x + dx) / step) * step - point.x, area.x, area.width),
+      dy: within(Math.round((point.y + dy) / step) * step - point.y, area.y, area.height)
     }
+  }
+
+  // A thing turned past the floor's top or left edge is slid back onto it.
+  ontoFloor({ kind, thing, section }) {
+    const owner = section || thing
+    const area = box(section ? "section" : kind, owner)
+    if (area.x < 0 || area.y < 0) move(section ? "section" : kind, owner, Math.max(-area.x, 0), Math.max(-area.y, 0))
   }
 }
 

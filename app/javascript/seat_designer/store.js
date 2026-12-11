@@ -3,9 +3,12 @@
 // is selected, and every earlier state, for undo.
 //
 //   store.change((doc) => { ... })   one step that can be undone
-//   store.on((what) => { ... })      "change", "selection", "facts"
+//   store.live((doc) => { ... })     the same step, redone from its start each
+//   store.settle()                   time a drag moves, then kept as one step
+//   store.on((what) => { ... })      "change", "draw", "selection", "facts"
 //
-// A selected thing is named "section:<key>" or "label:<key>".
+// A selected thing is named "section:<key>" or "label:<key>", or inside a
+// section "table:<section key>:<key>" or "seat:<section key>:<key>".
 
 const MOST_STEPS = 200
 
@@ -34,6 +37,27 @@ export class Store {
     this.after = []
     this.touched()
     return true
+  }
+
+  // A change that follows the pointer: each call starts again from the
+  // chart as it was when the drag began, so the step is always "from there
+  // to here". Nothing is saved or kept for undo until settle().
+  live(mutate) {
+    if (this.pending == null) this.pending = JSON.stringify(this.content())
+    else Object.assign(this.doc, JSON.parse(this.pending))
+    mutate(this.doc)
+    this.emit("draw")
+  }
+
+  settle() {
+    if (this.pending == null) return
+    const was = this.pending
+    this.pending = null
+    if (JSON.stringify(this.content()) === was) return this.emit("draw")
+    this.before.push(was)
+    if (this.before.length > MOST_STEPS) this.before.shift()
+    this.after = []
+    this.touched()
   }
 
   get canUndo() { return this.before.length > 0 }
@@ -66,11 +90,23 @@ export class Store {
 
   // ---- What is selected ----
 
+  // { id, kind, thing } and, for a table or a seat, the section it is in.
   find(id) {
-    const [kind, key] = id.split(":")
-    const thing = (kind === "label" ? this.doc.labels : this.doc.sections).find((one) => one.key === key)
-    return thing ? { id, kind, thing } : null
+    const [kind, key, inner] = id.split(":")
+    if (kind === "label") {
+      const thing = this.doc.labels.find((one) => one.key === key)
+      return thing ? { id, kind, thing } : null
+    }
+    const section = this.doc.sections.find((one) => one.key === key)
+    if (!section) return null
+    if (kind === "section") return { id, kind, thing: section }
+    const thing = (kind === "table" ? section.tables : section.seats)?.find((one) => one.key === inner)
+    return thing ? { id, kind, thing, section } : null
   }
+
+  // Whether what is selected is whole sections and labels (several can be),
+  // or one table or seat inside a section.
+  get inside() { return this.selected.some(({ kind }) => kind === "table" || kind === "seat") }
 
   get selected() { return [...this.selection].map((id) => this.find(id)).filter(Boolean) }
 
@@ -80,7 +116,10 @@ export class Store {
     this.emit("selection")
   }
 
+  // Shift and a click: add a section or label to what is selected, or
+  // take it out.
   toggle(id) {
+    if (this.inside) this.selection.clear()
     this.selection.has(id) ? this.selection.delete(id) : this.selection.add(id)
     this.emit("selection")
   }

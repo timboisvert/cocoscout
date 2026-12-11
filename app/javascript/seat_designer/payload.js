@@ -4,11 +4,13 @@
 export function toPayload(doc) {
   return {
     width: 10, height: 10,
-    labels: doc.labels.map((label) => ({ id: label.key, kind: label.kind, text: label.text, x: label.x, y: label.y, width: label.width, height: label.height })),
+    labels: doc.labels.map((label) => ({ id: label.key, kind: label.kind, text: label.text, x: label.x, y: label.y, width: label.width, height: label.height,
+      rotation: label.rotation || 0, shape: label.shape || null })),
     sections: doc.sections.map((section) => ({
       id: section.key, name: section.name, kind: section.kind, x: section.x, y: section.y, width: section.width, height: section.height,
-      standing_capacity: section.standing_capacity,
-      tables: (section.tables || []).map((table) => ({ label: table.label, cx: table.x, cy: table.y, width: table.width, height: table.height, shape: table.shape })),
+      rotation: section.rotation || 0, free: !!section.arrangement?.free, standing_capacity: section.standing_capacity,
+      tables: (section.tables || []).map((table) => ({ label: table.label, cx: table.x, cy: table.y, width: table.width, height: table.height, shape: table.shape,
+        rotation: table.rotation || 0, sides: table.sides || [] })),
       seats: (section.seats || []).map((seat) => ({ id: seat.key, label: `${seat.row} ${seat.number}`, row: seat.row, x: seat.x, y: seat.y, kind: seat.kind,
         status: seat.killed ? "killed" : "free", note: seat.note }))
     }))
