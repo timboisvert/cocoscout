@@ -22,8 +22,10 @@
       opens them in a sheet, as on every settings page. The staff-edit
       controller switches them. %>
   <%
-    edit_sections = [ [ "details", "Details" ], [ "job", "Job" ], [ "roles", "Roles & pay" ], [ "onboarding", "Onboarding" ],
-                      [ "availability", "Availability" ], [ "taxes", "Taxes" ], [ "danger", "Danger Zone" ] ].each_with_index.map { |(key, label), i|
+    # Stipend: only while the organization uses stipends (Staffing settings).
+    edit_sections = [ [ "details", "Details" ], [ "job", "Job" ], [ "roles", "Roles & pay" ],
+                      (Current.organization.stipends_enabled? ? [ "stipend", "Stipend" ] : nil), [ "onboarding", "Onboarding" ],
+                      [ "availability", "Availability" ], [ "taxes", "Taxes" ], [ "danger", "Danger Zone" ] ].compact.each_with_index.map { |(key, label), i|
       { label: label, index: i, active: i.zero?, danger: key == "danger", data: { tab: key } }
     }
   %>
@@ -233,6 +235,11 @@
       <%# --- Status (mark inactive / reactivate — reversible, not a delete) --- %>
       <%# --- Availability (read-only, own actions) --- %>
       <%= render "manage/staffing/staff/availability_panel", staff_member: @staff_member %>
+
+      <%# --- Stipend (own pages, outside the edit form) --- %>
+      <% if Current.organization.stipends_enabled? %>
+        <%= render "manage/staffing/staff/stipend_panel", staff_member: @staff_member %>
+      <% end %>
 
       <%# --- Taxes (own actions, outside the edit form) --- %>
       <%= render "manage/staffing/staff/taxes_panel", staff_member: @staff_member %>

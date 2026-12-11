@@ -1,0 +1,81 @@
+<% content_for :title, "Stipends" %>
+<%#
+  Stipends (Tim, 2026-12-11): everyone on a stipend, what each pays, and
+  its next payment; the reports waiting for approval at the top.
+%>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Staffing", manage_staffing_index_path ] ],
+    text: "Stipends",
+    links: [
+      (can_change_stipends? ? { text: "Set up a stipend", icon: "plus", path: manage_new_staffing_stipend_path } : nil),
+      { text: "Stipend settings", icon: "cog", path: manage_staffing_settings_section_path(section: "stipends"), variant: "secondary" }
+    ].compact
+  } %>
+
+  <% if @reports_to_approve.any? %>
+    <%= render "reports_to_approve", payments: @reports_to_approve, return_to: manage_staffing_stipends_path %>
+  <% end %>
+
+  <% if @stipends.empty? %>
+    <%= render "shared/empty_state", icon: "money", title: "No stipends yet",
+          body: "A stipend pays someone on your staff a fixed amount on a schedule for work you agree on. Set one up here or from their staff page." %>
+  <% else %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div class="hidden md:grid grid-cols-12 gap-4 px-5 py-2 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+        <span class="col-span-4">Person</span><span class="col-span-4">Terms</span><span class="col-span-2">Next payment</span><span class="col-span-2 text-right">State</span>
+      </div>
+      <% @stipends.each do |stipend| %>
+        <% nxt = @next_payments[stipend.id] %>
+        <%= link_to manage_staffing_stipend_path(stipend), class: "grid grid-cols-1 md:grid-cols-12 gap-1 md:gap-4 items-center px-5 py-3.5 border-t border-gray-100 hover:bg-gray-50" do %>
+          <span class="md:col-span-4 flex items-center gap-3 min-w-0">
+            <% headshot = stipend.person.safe_headshot_variant(:thumb) %>
+            <% if headshot %>
+              <%= image_tag headshot, alt: stipend.person.name, class: "w-10 h-10 rounded-lg object-cover flex-shrink-0" %>
+            <% else %>
+              <span class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm flex-shrink-0"><%= stipend.person.initials %></span>
+            <% end %>
+            <span class="min-w-0">
+              <span class="block font-semibold text-gray-900 truncate"><%= stipend.person.name %></span>
+              <span class="block text-xs text-gray-500 truncate"><%= stipend.title %></span>
+            </span>
+          </span>
+          <span class="md:col-span-4 text-sm text-gray-700"><%= stipend.terms_words.upcase_first %></span>
+          <span class="md:col-span-2 text-sm text-gray-700">
+            <% if nxt %>
+              <%= stipend_money(nxt.amount_cents) %> on <%= nxt.pay_on.strftime("%B %-d") %>
+            <% elsif stipend.ends_on %>
+              Ends <%= stipend.ends_on.strftime("%B %-d, %Y") %>
+            <% end %>
+          </span>
+          <span class="md:col-span-2 md:text-right">
+            <% if stipend.paused? %>
+              <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Paused</span>
+            <% elsif nxt %>
+              <%= stipend_state_pill(nxt) %>
+            <% elsif stipend.ends_on %>
+              <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600">Ending</span>
+            <% end %>
+          </span>
+        <% end %>
+      <% end %>
+      <div class="flex items-center justify-between px-5 py-3 border-t border-gray-200 bg-gray-50 text-sm">
+        <span class="text-gray-600"><%= pluralize(@stipends.size, "stipend") %> running</span>
+        <span class="font-semibold text-gray-900">About <%= stipend_money(@per_month_cents) %> per month</span>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @ended.any? %>
+    <details class="bg-white border border-gray-200 rounded-xl overflow-hidden" <%= "open" if @show_ended %>>
+      <summary class="px-5 py-3 text-sm font-semibold text-gray-900 cursor-pointer">Ended (<%= @ended.size %>)</summary>
+      <% @ended.each do |stipend| %>
+        <%= link_to manage_staffing_stipend_path(stipend), class: "flex items-center justify-between gap-4 px-5 py-3 border-t border-gray-100 hover:bg-gray-50 text-sm" do %>
+          <span><span class="font-semibold text-gray-900"><%= stipend.person.name %></span> <span class="text-gray-500"><%= stipend.title %></span></span>
+          <span class="text-gray-600">Ended <%= stipend.ends_on.strftime("%B %-d, %Y") %></span>
+        <% end %>
+      <% end %>
+    </details>
+  <% end %>
+</div>

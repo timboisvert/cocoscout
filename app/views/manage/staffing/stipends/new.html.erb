@@ -1,0 +1,10 @@
+<% content_for :title, "Set up a stipend" %>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Staffing", manage_staffing_index_path ], [ "Stipends", manage_staffing_stipends_path ] ],
+    text: (@member ? "Set up a stipend for #{@member.display_name}" : "Set up a stipend")
+  } %>
+  <%= render "form", stipend: @stipend, rules: @rules, url: manage_staffing_stipends_path, method: :post,
+        members: (@member ? nil : @members) %>
+</div>

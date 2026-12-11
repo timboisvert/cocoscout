@@ -1,0 +1,13 @@
+<% content_for :title, "Change the terms" %>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Staffing", manage_staffing_index_path ], [ "Stipends", manage_staffing_stipends_path ],
+                   [ "#{@stipend.person.name}: #{@stipend.title}", manage_staffing_stipend_path(@stipend) ] ],
+    text: "Change the terms"
+  } %>
+  <div class="rounded-lg border border-pink-200 bg-pink-50 px-5 py-3 text-sm text-gray-700">
+    Payments already on a payout run, paid, or skipped keep what they were. The ones still to come follow the new terms. To change the amount, use Change the amount on the stipend's page, which starts from a date.
+  </div>
+  <%= render "form", stipend: @stipend, rules: @rules, url: manage_staffing_stipend_path(@stipend), method: :patch, editing: true %>
+</div>

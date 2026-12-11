@@ -9,14 +9,15 @@ module Manage
     # redirects back here), who's hidden from the Pay People grid, and the
     # org's payer details for W-9s and 1099s.
     class SettingsController < Manage::ManageController
-      SECTIONS = %w[agreements pay_people role_call work_times notifications taxes ticketing].freeze
-      SECTION_LABELS = { "agreements" => "Staff agreements", "pay_people" => "Pay People list",
+      SECTIONS = %w[agreements pay_people stipends role_call work_times notifications taxes ticketing].freeze
+      SECTION_LABELS = { "agreements" => "Staff agreements", "pay_people" => "Pay People list", "stipends" => "Stipends",
                          "role_call" => "Role Call",
                          "work_times" => "Work times", "notifications" => "Notifications",
                          "taxes" => "Taxes", "ticketing" => "Ticketing" }.freeze
       # The headings the sections sit under in the side list and the phone's
       # sheet (SectionNavHelper#section_groups).
-      SECTION_GROUPS = { "agreements" => "Pay and paperwork", "pay_people" => "Pay and paperwork", "taxes" => "Pay and paperwork",
+      SECTION_GROUPS = { "agreements" => "Pay and paperwork", "pay_people" => "Pay and paperwork", "stipends" => "Pay and paperwork",
+                         "taxes" => "Pay and paperwork",
                          "role_call" => "Scheduling", "work_times" => "Scheduling",
                          "notifications" => "Scheduling", "ticketing" => "Scheduling" }.freeze
       DEFAULT_SECTION = "agreements"
@@ -24,6 +25,8 @@ module Manage
       before_action :set_section, only: %i[show]
       # The Taxes section holds the org's EIN — owners and managers only.
       before_action :ensure_owner_or_manager_only, if: -> { params[:section] == "taxes" || params[:updating_taxes].present? }
+      # Stipends are pay: their rules are the owner's and managers' to set.
+      before_action :ensure_owner_or_manager_only, if: -> { params[:updating_stipends].present? }
 
       def show
         case @section
@@ -46,6 +49,9 @@ module Manage
           @notification_selected_ids = Current.organization.staffing_notification_user_ids
         when "taxes"
           @tax_setting = Current.organization.tax_setting || Current.organization.build_tax_setting
+        when "stipends"
+          @stipend_rules = StipendRules.for(Current.organization)
+          @running_stipends = Current.organization.stipends.running.count
         end
       end
 
@@ -67,6 +73,8 @@ module Manage
           update_tax_setting
         elsif params[:updating_ticketing].present?
           update_ticket_counts
+        elsif params[:updating_stipends].present?
+          update_stipend_rules
         else
           update_required_agreement
         end
@@ -90,6 +98,24 @@ module Manage
       def set_section
         @section = params[:section].presence || DEFAULT_SECTION
         redirect_to section_path(DEFAULT_SECTION) unless @section.in?(SECTIONS)
+      end
+
+      # Stipends on or off, and their rules: for each choice the options
+      # offered and the default. Off is refused while one is running (end it
+      # first), so a stipend never stops paying by a setting.
+      def update_stipend_rules
+        enabled = params[:stipends_enabled] == "1"
+        if !enabled && Current.organization.stipends.running.where("ends_on IS NULL OR ends_on >= ?", Date.current).exists?
+          return redirect_to section_path("stipends"), alert: "Stipends stay on while one is running. End them on their own pages first."
+        end
+
+        rules = params.fetch(:stipend_rules, {}).permit(offered: StipendRules::OPTIONS.keys.index_with { [] }, default: StipendRules::OPTIONS.keys).to_h
+        offered = rules.fetch("offered", {}).transform_values { |list| Array(list) }
+        StipendRules.write!(Current.organization, enabled: enabled, offered: offered, defaults: rules["default"],
+                                                  monthly_day: params[:monthly_day], twice_days: params[:twice_days],
+                                                  times_days: params[:times_days], weekday: params[:weekday])
+        redirect_to section_path("stipends"),
+                    notice: enabled ? "Stipend settings saved. New stipends follow them." : "Stipends are off."
       end
 
       # Declare whether staff must sign an agreement — and which one. Blank clears

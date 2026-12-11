@@ -1,0 +1,106 @@
+<%#
+  Stipends (Tim, 2026-12-11): on or off, and the organization's stipend
+  rules. For each choice, the options offered and the default; a stipend set
+  up for one person offers only what is ticked here, starting on the
+  default. One option ticked: every stipend follows it. A change is for
+  stipends set up afterward; running ones keep their terms.
+  Locals from the controller: @stipend_rules (StipendRules), @running_stipends.
+%>
+<%
+  rules = @stipend_rules
+  day_options = (1..28).map { |d| [ d.ordinalize, d ] } + [ [ "Last day", StipendRules::LAST_DAY ] ]
+  weekday_options = Date::DAYNAMES.each_with_index.map { |name, i| [ name, i ] }
+  hints = StipendRules::HINTS
+  footers = {
+    "amount_basis" => "Every week and every two weeks are always for each payment, since months have four or five of them.",
+    "report" => "Reports are requested on the last day of each period, by notification."
+  }
+  can_change = can_change_stipends?
+%>
+<%= form_with url: manage_staffing_settings_path, method: :patch, class: "space-y-5" do %>
+  <%= hidden_field_tag :updating_stipends, "1" %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-6 py-5 flex items-center gap-4">
+      <div class="flex-1 min-w-0">
+        <h3 class="text-lg font-semibold text-gray-900">Stipends</h3>
+        <p class="mt-1 text-sm text-gray-600">Pay someone on staff a fixed amount on a schedule for work you agree on. While stipends are off, nothing about them shows anywhere: not on staff pages, in Staffing, or in Money.</p>
+        <% if rules.enabled? && @running_stipends.positive? %>
+          <p class="mt-2 text-sm text-gray-600"><%= pluralize(@running_stipends, "stipend") %> running. Stipends stay on until every one has ended.</p>
+        <% end %>
+      </div>
+      <label class="flex items-center gap-3 flex-shrink-0 text-sm font-semibold text-gray-900">
+        <span>Use stipends</span>
+        <%= render "shared/toggle_switch", name: "stipends_enabled", checked: rules.enabled?, hidden_false: true, id: "stipends_enabled", aria_label: "Use stipends" %>
+      </label>
+    </div>
+  </div>
+
+  <div class="rounded-lg border border-pink-200 bg-pink-50 px-5 py-3 text-sm text-gray-700">
+    These are your stipend rules. For each one, tick the options you offer and choose the default. A stipend set up for one person offers only what is ticked here, starting on the default. A rule with one option ticked isn't a choice at all: every stipend follows it. A change is for stipends set up afterward; running ones keep their terms.
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+    <% StipendRules::OPTIONS.each_key do |choice| %>
+      <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-900"><%= StipendRules::TITLES[choice] %></div>
+        <div class="flex items-center gap-3 px-5 py-1.5 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          <span class="flex-1">Option</span><span class="w-16 text-center">Offered</span><span class="w-16 text-center">Default</span>
+        </div>
+        <% StipendRules::OPTIONS[choice].each do |option| %>
+          <% dom = "stipend_#{choice}_#{option}" %>
+          <div class="flex items-center gap-3 px-5 py-2.5 border-t border-gray-100 text-sm text-gray-700">
+            <div class="flex-1 min-w-0">
+              <label for="<%= dom %>_offered" class="block text-gray-900"><%= rules.label(choice, option) %></label>
+              <% if hints.dig(choice, option) %>
+                <span class="block text-xs text-gray-500"><%= hints.dig(choice, option) %></span>
+              <% end %>
+              <% if choice == "frequency" %>
+                <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                  <% case option %>
+                  <% when "monthly" %>
+                    <span>On</span>
+                    <%= select_tag :monthly_day, options_for_select(day_options, rules.monthly_day), class: "rounded-md border border-gray-300 py-1 pl-2 pr-7 text-xs", "aria-label": "Monthly pay day" %>
+                  <% when "twice_monthly" %>
+                    <span>On</span>
+                    <%= select_tag "twice_days[]", options_for_select(day_options, rules.twice_days.first), class: "rounded-md border border-gray-300 py-1 pl-2 pr-7 text-xs", id: "twice_days_first", "aria-label": "First pay day" %>
+                    <span>and</span>
+                    <%= select_tag "twice_days[]", options_for_select(day_options, rules.twice_days.last), class: "rounded-md border border-gray-300 py-1 pl-2 pr-7 text-xs", id: "twice_days_second", "aria-label": "Second pay day" %>
+                  <% when "times_monthly" %>
+                    <label for="times_days">On the days</label>
+                    <%= text_field_tag :times_days, rules.times_days.map { |d| d >= StipendRules::LAST_DAY ? "last" : d }.join(", "), class: "w-40 rounded-md border border-gray-300 py-1 px-2 text-xs" %>
+                  <% when "biweekly", "weekly" %>
+                    <% if option == "weekly" %>
+                      <span>On</span>
+                      <%= select_tag :weekday, options_for_select(weekday_options, rules.weekday), class: "rounded-md border border-gray-300 py-1 pl-2 pr-7 text-xs", "aria-label": "Weekly pay day" %>
+                    <% else %>
+                      <span>On the same day of the week as every week</span>
+                    <% end %>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+            <span class="w-16 text-center">
+              <%= check_box_tag "stipend_rules[offered][#{choice}][]", option, rules.offered?(choice, option), id: "#{dom}_offered",
+                    class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", "aria-label": "Offer #{rules.label(choice, option)}" %>
+            </span>
+            <span class="w-16 text-center">
+              <%= radio_button_tag "stipend_rules[default][#{choice}]", option, rules.default(choice) == option, id: "#{dom}_default",
+                    class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500", "aria-label": "#{rules.label(choice, option)} is the default" %>
+            </span>
+          </div>
+        <% end %>
+        <% if footers[choice] %>
+          <div class="px-5 py-2.5 border-t border-gray-100 text-xs text-gray-500"><%= footers[choice] %></div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <p class="text-xs text-gray-500">Each rule keeps at least one option: unticking them all offers every one. A default that isn't offered moves to the first one that is. The "last" day means the last day of each month.</p>
+    <% if can_change %>
+      <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+    <% end %>
+  </div>
+<% end %>

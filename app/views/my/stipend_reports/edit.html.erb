@@ -1,0 +1,58 @@
+<% content_for :title, "Your stipend report" %>
+<%
+  payment = @payment
+  stipend = payment.stipend
+%>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "My Payments", my_payments_path ] ],
+    text: "#{stipend.title}: #{payment.period_words}"
+  } %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "What you did in #{payment.period_words}",
+          intro: "For #{stipend.organization.name}. #{number_to_currency(payment.amount_cents / 100.0)} for this period#{stipend.approval_applies? ? ', paid once a manager approves this report' : ", paid on #{payment.pay_on.strftime('%B %-d')}"}." %>
+    <div class="px-6 py-5 space-y-5">
+      <% if payment.return_note.present? && payment.reported_at.nil? %>
+        <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p class="font-semibold">Sent back to you</p>
+          <p class="mt-0.5 whitespace-pre-line"><%= payment.return_note %></p>
+        </div>
+      <% end %>
+      <% if stipend.work_description.present? %>
+        <div class="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">The work</p>
+          <p class="mt-1 text-sm text-gray-700 whitespace-pre-line"><%= stipend.work_description %></p>
+        </div>
+      <% end %>
+
+      <% if payment.report_open? %>
+        <%= form_with url: my_stipend_report_path(payment), method: :patch, class: "space-y-5 max-w-3xl" do %>
+          <div>
+            <label for="report_note" class="block text-sm font-medium text-gray-700 mb-1">What you did</label>
+            <%= text_area_tag :report_note, params[:report_note] || payment.report_note, rows: 6,
+                  class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+          </div>
+          <% if stipend.report == "hours" %>
+            <div class="max-w-xs">
+              <label for="report_hours" class="block text-sm font-medium text-gray-700 mb-1">Your hours</label>
+              <%= number_field_tag :report_hours, params[:report_hours] || payment.report_hours, step: 0.25, min: 0,
+                    class: "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+              <p class="mt-1 text-xs text-gray-500">For the record. Your pay stays the same.</p>
+            </div>
+          <% end %>
+          <div class="flex items-center justify-end gap-3">
+            <%= link_to my_payments_path do %>
+              <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium" %>
+            <% end %>
+            <%= render "shared/button", text: (payment.reported_at ? "Save the report" : "Send the report"), variant: "primary", size: "medium", type: :submit %>
+          </div>
+        <% end %>
+      <% else %>
+        <p class="text-sm text-gray-700 whitespace-pre-line"><%= payment.report_note %></p>
+        <p class="text-sm text-gray-500">Approved. Nothing more to do.</p>
+      <% end %>
+    </div>
+  </div>
+</div>

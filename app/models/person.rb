@@ -9,6 +9,7 @@ class Person < ApplicationRecord
 
   has_many :socials, as: :sociable, dependent: :destroy
   has_many :staff_time_entries, dependent: :destroy
+  has_many :stipends, dependent: :destroy
 
   accepts_nested_attributes_for :socials, allow_destroy: true
 

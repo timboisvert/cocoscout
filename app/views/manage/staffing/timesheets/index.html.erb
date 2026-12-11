@@ -10,6 +10,10 @@
     ]
   } %>
 
+  <% if @stipend_reports.any? %>
+    <div class="mt-6"><%= render "manage/staffing/stipends/reports_to_approve", payments: @stipend_reports, return_to: manage_staffing_timesheets_path %></div>
+  <% end %>
+
   <% if @groups.empty? %>
     <div class="mt-6"><%= render "shared/empty_state", icon: "check", title: "You're all caught up", body: "No hours are waiting for your approval. Submitted time shows up here for sign-off before you pay it." %></div>
   <% else %>

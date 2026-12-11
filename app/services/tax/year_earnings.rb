@@ -28,7 +28,7 @@ module Tax
     REIMBURSEMENT_LABELS = [ "Reimbursement" ].freeze
     CATEGORIES = %w[staffing performer].freeze
     KINDS = %i[staff show contract instructor].freeze
-    KIND_BY_MONEY_KIND = { staff: :staff, contract: :contract, course: :instructor }.freeze
+    KIND_BY_MONEY_KIND = { staff: :staff, stipend: :staff, contract: :contract, course: :instructor }.freeze
 
     Result = Struct.new(:person_id, :paid_cents, :reimbursement_cents, :onchain_cents, :offline_cents, :onchain_return_cents, :kind_cents, keyword_init: true) do
       def net_cents

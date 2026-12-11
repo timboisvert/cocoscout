@@ -1,0 +1,49 @@
+<%#
+  Stipend reports waiting for approval: each with its note (and hours),
+  Approve, and Send back with a note. Approved, a payment whose day has
+  come goes on the payout run straight away.
+  Locals: payments, return_to.
+%>
+<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+  <%= render "shared/section_heading", title: "Reports to approve", intro: "Each payment waits for its report to be approved before it goes on a payout run." %>
+  <% payments.each do |payment| %>
+    <% back_id = "stipend-send-back-#{payment.id}" %>
+    <div class="flex flex-col md:flex-row md:items-start gap-3 px-6 py-4 border-t border-gray-100">
+      <div class="flex-1 min-w-0">
+        <p class="text-sm">
+          <%= link_to payment.person.name, manage_staffing_stipend_path(payment.stipend), class: "font-semibold text-gray-900 hover:underline" %>
+          <span class="text-gray-500"><%= payment.stipend.title %>, <%= payment.period_words %></span>
+        </p>
+        <p class="mt-1 text-sm text-gray-700 whitespace-pre-line"><%= payment.report_note %></p>
+        <p class="mt-1 text-xs text-gray-500">
+          <%= "#{number_with_precision(payment.report_hours, precision: 2, strip_insignificant_zeros: true)} hours. " if payment.report_hours %>
+          Sent <%= payment.reported_at.strftime("%B %-d") %>. <%= stipend_money(payment.amount_cents) %>, pay day <%= payment.pay_on.strftime("%B %-d") %>.
+        </p>
+      </div>
+      <% if can_change_stipends? %>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          <%= render "shared/button", text: "Send back", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: back_id } %>
+          <%= form_with url: manage_approve_staffing_stipend_payment_path(payment), method: :patch, class: "inline" do %>
+            <%= hidden_field_tag :return_to, return_to, id: nil %>
+            <%= render "shared/button", text: "Approve", variant: "primary", size: "small", type: :submit %>
+          <% end %>
+        </div>
+        <%= render "manage/staffing/stipends/modal", id: back_id, title: "Send the report back" do %>
+          <%= form_with url: manage_send_back_staffing_stipend_payment_path(payment), method: :patch do %>
+            <%= hidden_field_tag :return_to, return_to %>
+            <div class="px-6 py-5 space-y-3">
+              <p class="text-sm text-gray-700"><%= payment.person.name %> is notified, with your note, and can send it again. The payment waits for it.</p>
+              <label for="return_note_<%= payment.id %>" class="block text-sm font-medium text-gray-700">What to add or change</label>
+              <%= text_area_tag :return_note, nil, id: "return_note_#{payment.id}", rows: 3, class: stipend_input_class %>
+            </div>
+            <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+              <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+              <%= render "shared/button", text: "Send back", variant: "primary", size: "medium", type: :submit %>
+            </div>
+          <% end %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

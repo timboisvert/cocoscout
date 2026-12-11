@@ -54,6 +54,8 @@ module Manage
       # Worked hours submitted by staff and awaiting a manager's sign-off — the
       # badge on the "Approve Hours" tile.
       @hours_to_approve_count = Current.organization.staff_time_entries.pending.count
+      # Stipend reports waiting for approval — the badge on the "Stipends" tile.
+      @stipend_reports_count = Current.organization.stipends_enabled? ? StipendPayment.awaiting_approval(Current.organization).size : 0
 
       # Staff still owing the org a W-9 — the badge on the "Taxes" tile.
       @w9s_outstanding_count = members.count(&:needs_w9?)

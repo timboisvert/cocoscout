@@ -26,6 +26,16 @@ module My
       # Everyone else that pays them personally (performers, contractors,
       # instructors): what each has paid this year and their W-9 there.
       @tax_years = MyTaxYears.for(Current.user, exclude_ids: @tax_memberships.map(&:organization_id))
+
+      # Their stipends (Tim, 2026-12-11), where the organization uses them,
+      # and the reports requested of them.
+      @stipends = Stipend.joins(:organization).where(organizations: { stipends_enabled: true }, person_id: person_ids)
+                         .running.includes(:organization, :amount_changes, :payments).order(:created_at)
+                         .reject(&:ended?)
+      @stipend_reports = StipendPayment.pay.upcoming.joins(stipend: :organization)
+                                       .where(organizations: { stipends_enabled: true }, person_id: person_ids)
+                                       .where.not(report_requested_at: nil).where(reported_at: nil)
+                                       .includes(stipend: :organization).order(:pay_on).select(&:report_open?)
     end
 
     # A receipt for one payment — everything it covered. Every lookup is scoped

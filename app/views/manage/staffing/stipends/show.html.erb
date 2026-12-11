@@ -1,0 +1,234 @@
+<% content_for :title, "#{@stipend.person.name}: #{@stipend.title}" %>
+<%#
+  One stipend: its terms, its payments (each with its state, and its report),
+  and what can change: the terms, the amount from a date, a pause, the end.
+%>
+<%
+  stipend = @stipend
+  changes = can_change_stipends?
+  here = manage_staffing_stipend_path(stipend)
+  payments = @payments
+  pending_report = payments.select { |p| p.pay? && p.waits_on_approval? }
+  amount_changes = stipend.amount_changes.sort_by(&:effective_on)
+  rules = StipendRules.for(Current.organization)
+%>
+<div class="w-full mb-10 space-y-6">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [ [ "Staffing", manage_staffing_index_path ], [ "Stipends", manage_staffing_stipends_path ] ],
+    text: "#{stipend.person.name}: #{stipend.title}",
+    links: (changes && !stipend.ended? ? [ { text: "Change the terms", icon: "pencil", path: manage_edit_staffing_stipend_path(stipend), variant: "secondary" } ] : [])
+  } %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div class="px-6 py-5 flex flex-col lg:flex-row lg:items-start gap-5">
+      <div class="flex items-start gap-4 flex-1 min-w-0">
+        <% headshot = stipend.person.safe_headshot_variant(:thumb) %>
+        <% if headshot %>
+          <%= image_tag headshot, alt: stipend.person.name, class: "w-14 h-14 rounded-lg object-cover flex-shrink-0" %>
+        <% else %>
+          <div class="w-14 h-14 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold flex-shrink-0"><%= stipend.person.initials %></div>
+        <% end %>
+        <div class="min-w-0">
+          <p class="text-lg font-semibold text-gray-900"><%= stipend.person.name %></p>
+          <p class="text-sm text-gray-700"><%= stipend.title %>: <%= stipend.terms_words %>.</p>
+          <p class="mt-1 text-sm text-gray-600">
+            <%= stipend.ended? ? "Ran" : "Runs" %> from <%= stipend.starts_on.strftime("%B %-d, %Y") %><%= stipend.ends_on ? " through #{stipend.ends_on.strftime('%B %-d, %Y')}" : ", until it's ended" %>.
+            <% if stipend.paused_from %>
+              Paused from <%= stipend.paused_from.strftime("%B %-d, %Y") %><%= stipend.paused_until ? " through #{stipend.paused_until.strftime('%B %-d, %Y')}" : " until it's resumed" %>.
+            <% end %>
+          </p>
+          <p class="mt-1 text-sm text-gray-600">
+            <%= stipend.reports? ? "Reports: #{rules.label('report', stipend.report).downcase_first}" : "No reports" %><%= stipend.reports? ? (stipend.approval_applies? ? ", approved before each payment." : ", no approval.") : "." %>
+            <% if stipend.partial == "full" %> A part period is paid in full.<% else %> A part period is paid for its days.<% end %>
+          </p>
+          <% if stipend.work_description.present? %>
+            <div class="mt-3 rounded-lg bg-gray-50 border border-gray-200 px-4 py-3">
+              <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">The work</p>
+              <p class="mt-1 text-sm text-gray-700 whitespace-pre-line"><%= stipend.work_description %></p>
+            </div>
+          <% end %>
+        </div>
+      </div>
+      <% if changes && !stipend.ended? %>
+        <div class="flex flex-wrap lg:flex-col gap-2 lg:w-52 flex-shrink-0">
+          <%= render "shared/button", text: "Change the amount", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stipend-amount" } %>
+          <% if stipend.paused_from && (stipend.paused_until.nil? || stipend.paused_until >= Date.current) %>
+            <%= form_with url: manage_resume_staffing_stipend_path(stipend), method: :post do %>
+              <%= render "shared/button", text: "Resume", variant: "secondary", size: "small", type: :submit, classes: "w-full" %>
+            <% end %>
+          <% else %>
+            <%= render "shared/button", text: "Pause", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stipend-pause" } %>
+          <% end %>
+          <%= render "shared/button", text: "End the stipend", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "stipend-end" } %>
+        </div>
+      <% end %>
+    </div>
+    <% if amount_changes.any? %>
+      <div class="px-6 py-3 border-t border-gray-100 text-sm text-gray-600">
+        Amount changes:
+        <%= amount_changes.map { |c| "#{stipend_money(c.amount_cents)} from #{c.effective_on.strftime('%B %-d, %Y')}#{" (#{c.note})" if c.note.present?}" }.join("; ") %>.
+      </div>
+    <% end %>
+  </div>
+
+  <% if pending_report.any? %>
+    <%= render "reports_to_approve", payments: pending_report, return_to: here %>
+  <% end %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Payments", intro: "Each pay day's payment. On its day it goes on your payout run as staff pay#{stipend.approval_applies? ? ', once its report is approved' : ''}." %>
+    <% if payments.empty? %>
+      <p class="px-6 py-5 text-sm text-gray-600">No payments yet.</p>
+    <% end %>
+    <% payments.each do |payment| %>
+      <% row_id = "stipend-payment-#{payment.id}" %>
+      <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4 px-6 py-3.5 border-t border-gray-100">
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-gray-900">
+            <%= payment.overpaid? ? "Paid over: comes off their next pay" : payment.period_words %>
+          </p>
+          <p class="text-xs text-gray-500">
+            <%= payment.overpaid? ? "From #{payment.period_words}" : "Pay day #{payment.pay_on.strftime('%B %-d, %Y')}" %>
+            <%= "· set by hand" if payment.amount_set_by_hand? %>
+            <%= "· #{payment.note}" if payment.note.present? %>
+          </p>
+          <% if payment.report_note.present? && !payment.waits_on_approval? %>
+            <p class="mt-1 text-sm text-gray-700 whitespace-pre-line"><%= payment.report_note %><%= " (#{number_with_precision(payment.report_hours, precision: 2, strip_insignificant_zeros: true)} hours)" if payment.report_hours %></p>
+          <% end %>
+          <% if payment.return_note.present? && payment.reported_at.nil? %>
+            <p class="mt-1 text-xs text-gray-500">Sent back: <%= payment.return_note %></p>
+          <% end %>
+        </div>
+        <span class="text-sm font-semibold text-gray-900 tabular-nums md:w-28 md:text-right"><%= stipend_money(payment.amount_cents) %></span>
+        <span class="md:w-44 md:text-right">
+          <% if payment.on_run? && payment.batch&.open? %>
+            <%= link_to stipend_state_pill(payment), manage_payout_batch_path(payment.batch) %>
+          <% else %>
+            <%= stipend_state_pill(payment) %>
+          <% end %>
+        </span>
+        <span class="md:w-24 md:text-right">
+          <% if changes && payment.pay? && payment.adjustable? %>
+            <%= render "shared/button", text: "Change", variant: "secondary", size: "xs", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: row_id } %>
+          <% elsif changes && payment.pay? && payment.status != "upcoming" %>
+            <%= form_with url: manage_restore_staffing_stipend_payment_path(payment), method: :patch do %>
+              <%= render "shared/button", text: "Undo", variant: "secondary", size: "xs", type: :submit %>
+            <% end %>
+          <% end %>
+        </span>
+      </div>
+      <% if changes && payment.pay? && payment.adjustable? %>
+        <%= render "modal", id: row_id, title: "The #{payment.period_words} payment" do %>
+          <div class="px-6 py-5 space-y-5">
+            <%= form_with url: manage_amount_staffing_stipend_payment_path(payment), method: :patch, class: "space-y-2" do %>
+              <label for="payment_amount_<%= payment.id %>" class="block text-sm font-medium text-gray-700">Change its amount</label>
+              <div class="flex gap-2">
+                <div class="relative flex-1">
+                  <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500">$</span>
+                  <%= text_field_tag :amount, format("%.2f", payment.amount_cents / 100.0), id: "payment_amount_#{payment.id}", inputmode: "decimal", class: stipend_input_class("pl-7") %>
+                </div>
+                <%= render "shared/button", text: "Save", variant: "primary", size: "medium", type: :submit %>
+              </div>
+              <p class="text-xs text-gray-500">This payment only. It keeps this amount if the terms change.</p>
+            <% end %>
+            <div class="border-t border-gray-100 pt-5 space-y-2">
+              <p class="block text-sm font-medium text-gray-700">Or settle it without a payout run</p>
+              <%= form_with url: manage_skip_staffing_stipend_payment_path(payment), method: :patch, id: "skip-#{payment.id}" do %>
+                <%= text_field_tag :note, nil, id: "payment_note_#{payment.id}", placeholder: "A note (optional)", class: stipend_input_class, "aria-label": "A note" %>
+              <% end %>
+              <div class="flex flex-wrap gap-2">
+                <%= render "shared/button", text: "Skip it", variant: "secondary", size: "small", type: :submit, form_id: "skip-#{payment.id}", name: "settle", value: "skipped" %>
+                <%= render "shared/button", text: "Mark it paid another way", variant: "secondary", size: "small", type: :submit, form_id: "skip-#{payment.id}", name: "settle", value: "paid_offline" %>
+              </div>
+              <p class="text-xs text-gray-500">Skipped, nothing is paid for it. Paid another way, it counts as paid and stays off payout runs. Either can be undone.</p>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</div>
+
+<% if changes && !stipend.ended? %>
+  <%= render "modal", id: "stipend-amount", title: "Change the amount" do %>
+    <%= form_with url: manage_amount_staffing_stipend_path(stipend), method: :post do %>
+      <div class="px-6 py-5 space-y-4">
+        <div>
+          <label for="stipend_new_amount" class="block text-sm font-medium text-gray-700 mb-1">New amount (<%= stipend.per_month? ? "per month" : "per payment" %>)</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500">$</span>
+            <%= text_field_tag :amount, format("%.2f", stipend.current_amount_cents / 100.0), id: "stipend_new_amount", inputmode: "decimal", class: stipend_input_class("pl-7") %>
+          </div>
+        </div>
+        <div>
+          <label for="stipend_amount_from" class="block text-sm font-medium text-gray-700 mb-1">From</label>
+          <%= date_field_tag :effective_on, Date.current, id: "stipend_amount_from", class: stipend_input_class %>
+          <p class="mt-1 text-xs text-gray-500">Days from this date are paid at the new amount. Payments already on a payout run or paid keep theirs.</p>
+        </div>
+        <div>
+          <label for="stipend_amount_note" class="block text-sm font-medium text-gray-700 mb-1">Note <span class="font-normal text-gray-500">(optional)</span></label>
+          <%= text_field_tag :note, nil, id: "stipend_amount_note", class: stipend_input_class %>
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Change the amount", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%= render "modal", id: "stipend-pause", title: "Pause the stipend" do %>
+    <%= form_with url: manage_pause_staffing_stipend_path(stipend), method: :post, data: { controller: "show-when" } do %>
+      <div class="px-6 py-5 space-y-4">
+        <p class="text-sm text-gray-700">Nothing is paid for the days it's paused. A payment that covers part of a pause is paid for the other days.</p>
+        <div>
+          <label for="stipend_pause_from" class="block text-sm font-medium text-gray-700 mb-1">From</label>
+          <%= date_field_tag :paused_from, Date.current, id: "stipend_pause_from", class: stipend_input_class %>
+        </div>
+        <div class="space-y-2 text-sm text-gray-700">
+          <label class="flex items-center gap-2"><%= radio_button_tag :until, "resumed", true, id: "pause_until_resumed", class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %> Until I resume it</label>
+          <label class="flex items-center gap-2"><%= radio_button_tag :until, "date", false, id: "pause_until_date", class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %> Through a date</label>
+          <div data-show-when="pause_until_date">
+            <%= date_field_tag :paused_until, nil, class: stipend_input_class, "aria-label": "Paused through" %>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Pause", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%= render "modal", id: "stipend-end", title: "End the stipend" do %>
+    <%= form_with url: manage_end_staffing_stipend_path(stipend), method: :post do %>
+      <div class="px-6 py-5 space-y-4">
+        <div>
+          <label for="stipend_ends_on_end" class="block text-sm font-medium text-gray-700 mb-1">Its last day</label>
+          <%= date_field_tag :ends_on, stipend.ends_on || Date.current, id: "stipend_ends_on_end", class: stipend_input_class %>
+        </div>
+        <% if rules.offered("partial").size > 1 %>
+          <fieldset class="space-y-2 text-sm text-gray-700">
+            <legend class="font-medium text-gray-700 mb-1">Its last period</legend>
+            <% rules.offered("partial").each do |option| %>
+              <label class="flex items-center gap-2"><%= radio_button_tag :last_period, option, stipend.partial == option, id: "last_period_#{option}", class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %> <%= rules.label("partial", option) %></label>
+            <% end %>
+          </fieldset>
+        <% end %>
+        <p class="text-sm text-gray-600">
+          <% if stipend.pays_for == "ahead" %>
+            It was paid ahead, so whatever was paid for days after its last day comes off <%= stipend.person.name %>'s next pay on a payout run.
+          <% else %>
+            Its last payment, for the days through its last day, is paid on the next pay day.
+          <% end %>
+          <%= stipend.person.name %> stays on your staff.
+        </p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-100">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "End the stipend", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

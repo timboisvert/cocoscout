@@ -57,11 +57,12 @@ class PayoutContribution < ApplicationRecord
 
   # What kind of money this line is, for "what's in this run" on the run page.
   MONEY_KINDS = {
-    staff: "Staff pay", show: "Show payouts", course: "Course payouts",
+    staff: "Staff pay", stipend: "Stipends", show: "Show payouts", course: "Course payouts",
     contract: "Contract payments", advance: "Advances", balance: "Balance payouts"
   }.freeze
 
   def money_kind
+    return :stipend if source_type == "StipendPayment"
     return :staff if category == "staffing"
     return :advance if source_type == "PersonAdvance"
     return :course if HELD_SOURCE_TYPES.include?(source_type)

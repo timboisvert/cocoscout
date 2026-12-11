@@ -88,6 +88,11 @@ module NotificationGroups
     "staff_shift_added" => "shifts", "staff_shift_changed" => "shifts", "staff_shift_removed" => "shifts",
     "shift_claim_confirmed" => "shifts", "staff_shift_reminder" => "shifts",
     "staff_hours_approved" => "pay",
+    "stipend_started" => "pay",
+    "stipend_report_requested" => "pay",
+    "stipend_report_sent" => "pay",
+    "stipend_report_returned" => "pay",
+    "stipend_payments_on_run" => "pay",
     # Pay and Contracts, from senders that still go through messages
     "staff_1099_ready" => "pay", "contract_person_added" => "contracts", "date_change_contract_moved" => "contracts",
     # A receipt for a contract payment (InvoiceDelivery#send_receipt!): its

@@ -16,6 +16,8 @@ module Manage
 
       def index
         pending = Current.organization.staff_time_entries.pending
+        # Stipend reports waiting for approval sit above the hours.
+        @stipend_reports = Current.organization.stipends_enabled? ? StipendPayment.awaiting_approval(Current.organization) : []
 
         # Totals come from SQL over the whole queue, so capping the rows below
         # can't quietly shrink the numbers a manager is reading.

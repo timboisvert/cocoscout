@@ -7,7 +7,7 @@ import { markListItem, markSheetItem } from "controllers/lib/section_nav"
 // footer is hidden on those.
 export default class extends Controller {
     static targets = ["tab", "panel", "saveFooter", "sectionItem", "sectionLabel"]
-    static FOOTERLESS = ["onboarding", "availability", "taxes", "danger"]
+    static FOOTERLESS = ["stipend", "onboarding", "availability", "taxes", "danger"]
 
     connect() {
         // A #tab in the URL (e.g. back from a Taxes-tab action) opens that tab.

@@ -984,6 +984,9 @@ Rails.application.routes.draw do
     # Receipt for one payment: a payout-run deposit ("run"), a show payout paid
     # outside CocoScout ("show"), or staffing hours settled offline ("hours").
     get    "/payments/receipt/:kind/:id",        to: "payments#receipt",                   as: "payment_receipt"
+    # A stipend's report: what they did in the period, sent from My Payments.
+    get    "/stipend-reports/:id",               to: "stipend_reports#edit",               as: "stipend_report"
+    patch  "/stipend-reports/:id",               to: "stipend_reports#update"
 
     # Sync my calendar (Tim, 2026-12-10): a person's CocoScout dates on
     # their own Google calendar, and a private link for Apple Calendar,
@@ -1957,6 +1960,24 @@ Rails.application.routes.draw do
     get   "staffing/pay",                         to: "staffing/pay#new",                as: "staffing_pay"
     post  "staffing/pay",                         to: "staffing/pay#create",             as: "create_staffing_pay"
     patch "staffing/pay/draft",                   to: "staffing/pay#save_draft",         as: "staffing_pay_draft"
+    # Stipends (Tim, 2026-12-11): a fixed amount paid to someone on staff on a
+    # schedule. Their rules are in Staffing settings → Stipends.
+    get   "staffing/stipends",                    to: "staffing/stipends#index",         as: "staffing_stipends"
+    get   "staffing/stipends/new",                to: "staffing/stipends#new",           as: "new_staffing_stipend"
+    post  "staffing/stipends",                    to: "staffing/stipends#create"
+    get   "staffing/stipends/:id",                to: "staffing/stipends#show",          as: "staffing_stipend"
+    get   "staffing/stipends/:id/edit",           to: "staffing/stipends#edit",          as: "edit_staffing_stipend"
+    patch "staffing/stipends/:id",                to: "staffing/stipends#update"
+    post  "staffing/stipends/:id/amount",         to: "staffing/stipends#change_amount", as: "amount_staffing_stipend"
+    post  "staffing/stipends/:id/pause",          to: "staffing/stipends#pause",         as: "pause_staffing_stipend"
+    post  "staffing/stipends/:id/resume",         to: "staffing/stipends#resume",        as: "resume_staffing_stipend"
+    post  "staffing/stipends/:id/end",            to: "staffing/stipends#end_stipend",   as: "end_staffing_stipend"
+    patch "staffing/stipend-payments/:id/approve",      to: "staffing/stipend_payments#approve",      as: "approve_staffing_stipend_payment"
+    patch "staffing/stipend-payments/:id/send-back",    to: "staffing/stipend_payments#send_back",    as: "send_back_staffing_stipend_payment"
+    patch "staffing/stipend-payments/:id/skip",         to: "staffing/stipend_payments#skip",         as: "skip_staffing_stipend_payment"
+    patch "staffing/stipend-payments/:id/paid-offline", to: "staffing/stipend_payments#paid_offline", as: "paid_offline_staffing_stipend_payment"
+    patch "staffing/stipend-payments/:id/restore",      to: "staffing/stipend_payments#restore",      as: "restore_staffing_stipend_payment"
+    patch "staffing/stipend-payments/:id/amount",       to: "staffing/stipend_payments#change_amount", as: "amount_staffing_stipend_payment"
     get   "staffing/timesheets",                  to: "staffing/timesheets#index",       as: "staffing_timesheets"
     patch "staffing/timesheets/approve",          to: "staffing/timesheets#approve",     as: "approve_staffing_timesheets"
     get   "staffing/timesheets/approved",         to: "staffing/timesheets#approved",    as: "approved_staffing_timesheets"

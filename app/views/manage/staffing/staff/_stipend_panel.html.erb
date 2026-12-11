@@ -1,0 +1,40 @@
+<%#
+  A staff member's stipend (Tim, 2026-12-11): theirs, with its next payment,
+  or a button to set one up. Shown only while the organization uses
+  stipends. Locals: staff_member.
+%>
+<%
+  stipends = Current.organization.stipends.where(person_id: staff_member.person_id).includes(:amount_changes, :payments).order(:created_at).to_a
+  running, ended = stipends.partition { |s| !s.ended? }
+%>
+<div data-staff-edit-target="panel" data-panel="stipend" class="hidden bg-white border border-gray-200 rounded-xl overflow-hidden">
+  <%= render "shared/section_heading", title: "Stipend", intro: "A fixed amount paid to #{staff_member.display_name} on a schedule, for work you agree on. It follows your Stipend settings." %>
+  <div class="px-6 py-5 space-y-4">
+    <% running.each do |stipend| %>
+      <% nxt = stipend.payments.select { |p| p.pay? && p.adjustable? }.min_by(&:pay_on) %>
+      <%= link_to manage_staffing_stipend_path(stipend), class: "flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50" do %>
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-semibold text-gray-900"><%= stipend.title %></span>
+          <span class="block text-sm text-gray-600"><%= stipend.terms_words.upcase_first %>.</span>
+        </span>
+        <% if nxt %>
+          <span class="text-sm text-gray-700">Next: <%= stipend_money(nxt.amount_cents) %> on <%= nxt.pay_on.strftime("%B %-d") %></span>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if running.empty? %>
+      <p class="text-sm text-gray-600"><%= staff_member.display_name %> has no stipend.</p>
+    <% end %>
+    <% if can_change_stipends? %>
+      <%= link_to manage_new_staffing_stipend_path(person_id: staff_member.person_id) do %>
+        <%= render "shared/button", text: (running.any? ? "Set up another stipend" : "Set up a stipend"), variant: (running.any? ? "secondary" : "primary"), size: "small", icon: "plus" %>
+      <% end %>
+    <% end %>
+    <% if ended.any? %>
+      <p class="text-xs text-gray-500">
+        Ended:
+        <% ended.each_with_index do |stipend, i| %><%= ", " if i.positive? %><%= link_to "#{stipend.title} (#{stipend.ends_on.strftime('%B %-d, %Y')})", manage_staffing_stipend_path(stipend), class: "underline" %><% end %>
+      </p>
+    <% end %>
+  </div>
+</div>

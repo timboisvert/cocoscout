@@ -222,7 +222,7 @@ class MoneyTodoService
   def payouts
     @payouts ||= begin
       items = production_payout_items + course_payout_items + contract_payout_items +
-              remittance_payout_items
+              stipend_payout_items + remittance_payout_items
       items.sort_by! { |i| payout_sort_key(i) }
 
       columns = [ :to_pay ]
@@ -491,6 +491,37 @@ class MoneyTodoService
                  href: manage_contract_path(contract) }
     end
     items
+  end
+
+  # Stipends (Tim, 2026-12-11), one row per stipend, on its pay day: a
+  # payment whose day has come and isn't on a run yet is to pay (it waits on
+  # a report, or its approval); the next one within the week is upcoming.
+  # Paid ones show for a month after their day. Hidden while stipends are off.
+  def stipend_payout_items
+    return [] unless organization.stipends_enabled?
+
+    today = Date.current
+    payments = StipendPayment.pay.where(organization: organization, status: %w[upcoming paid_offline])
+                             .where(pay_on: (today - 31)..(today + DUE_SOON_HORIZON))
+                             .includes(:person, { stipend: :organization }, payout_contribution: :payout_batch).to_a
+    payments.group_by(&:stipend).filter_map do |stipend, rows|
+      by_col = rows.group_by do |p|
+        self.class.payout_bucket(p.batch, paid: p.paid?, upcoming: p.pay_on > today)
+      end
+      amounts = by_col.transform_values { |ps| ps.sum { |p| p.amount_cents / 100.0 } }
+      unpaid = rows.reject(&:paid?)
+      next if unpaid.empty?
+
+      parts = [ stipend.title ]
+      waiting = unpaid.select { |p| p.state(today).in?(%i[waiting_on_report waiting_on_approval requested]) && p.pay_on <= today }
+      parts << waiting.map(&:state_words).uniq.to_sentence if waiting.any?
+      nxt = unpaid.reject(&:on_run?).min_by(&:pay_on)
+      parts << "pay day #{nxt.pay_on.strftime('%b %-d')}" if nxt
+      parts << "on a draft run" if by_col[:in_draft].present?
+      { name: stipend.person.name, kind: :stipend, amount: unpaid.sum { |p| p.amount_cents / 100.0 },
+        amounts: amounts, due_soon: amounts[:to_pay].to_f, subtitle: parts.join(" · "),
+        due_on: unpaid.map(&:pay_on).min, href: manage_staffing_stipend_path(stipend) }
+    end
   end
 
   # Money already collected FOR the org: a contract payment that arrived

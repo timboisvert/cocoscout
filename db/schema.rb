@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_001000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2764,6 +2764,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
     t.integer "course_capacity"
     t.boolean "course_show_seats_left", default: true, null: false
     t.boolean "course_approval_required", default: false, null: false
+    t.boolean "stipends_enabled", default: false, null: false
+    t.jsonb "stipend_rules", default: {}, null: false
     t.index ["books_categories_set_up_by_id"], name: "index_organizations_on_books_categories_set_up_by_id"
     t.index ["books_locked_by_id"], name: "index_organizations_on_books_locked_by_id"
     t.index ["invite_token"], name: "index_organizations_on_invite_token", unique: true
@@ -4768,6 +4770,80 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
     t.index ["finalized_by_id"], name: "index_staffing_finalizations_on_finalized_by_id"
     t.index ["organization_id", "week_start"], name: "index_staffing_finalizations_on_organization_id_and_week_start", unique: true
     t.index ["organization_id"], name: "index_staffing_finalizations_on_organization_id"
+  end
+
+  create_table "stipend_amount_changes", force: :cascade do |t|
+    t.bigint "stipend_id", null: false
+    t.date "effective_on", null: false
+    t.bigint "amount_cents", null: false
+    t.string "note"
+    t.bigint "changed_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["changed_by_id"], name: "index_stipend_amount_changes_on_changed_by_id"
+    t.index ["stipend_id", "effective_on"], name: "index_stipend_amount_changes_on_stipend_id_and_effective_on", unique: true
+    t.index ["stipend_id"], name: "index_stipend_amount_changes_on_stipend_id"
+  end
+
+  create_table "stipend_payments", force: :cascade do |t|
+    t.bigint "stipend_id", null: false
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.string "kind", default: "pay", null: false
+    t.date "period_starts_on", null: false
+    t.date "period_ends_on", null: false
+    t.date "pay_on", null: false
+    t.bigint "amount_cents", null: false
+    t.boolean "amount_set_by_hand", default: false, null: false
+    t.string "status", default: "upcoming", null: false
+    t.text "note"
+    t.text "report_note"
+    t.decimal "report_hours", precision: 6, scale: 2
+    t.datetime "report_requested_at"
+    t.datetime "reported_at"
+    t.datetime "approved_at"
+    t.bigint "approved_by_id"
+    t.datetime "returned_at"
+    t.text "return_note"
+    t.bigint "last_payout_batch_id"
+    t.datetime "paid_at"
+    t.datetime "settled_at"
+    t.bigint "settled_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["approved_by_id"], name: "index_stipend_payments_on_approved_by_id"
+    t.index ["organization_id", "pay_on"], name: "index_stipend_payments_on_organization_id_and_pay_on"
+    t.index ["organization_id"], name: "index_stipend_payments_on_organization_id"
+    t.index ["person_id"], name: "index_stipend_payments_on_person_id"
+    t.index ["settled_by_id"], name: "index_stipend_payments_on_settled_by_id"
+    t.index ["stipend_id", "kind", "pay_on"], name: "index_stipend_payments_on_stipend_id_and_kind_and_pay_on", unique: true
+    t.index ["stipend_id"], name: "index_stipend_payments_on_stipend_id"
+  end
+
+  create_table "stipends", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "person_id", null: false
+    t.string "title", null: false
+    t.text "work_description"
+    t.bigint "amount_cents", null: false
+    t.string "frequency", null: false
+    t.integer "pay_days", default: [], null: false, array: true
+    t.integer "pay_weekday"
+    t.string "amount_basis", default: "month", null: false
+    t.string "pays_for", default: "worked", null: false
+    t.string "partial", default: "prorate", null: false
+    t.string "report", default: "note", null: false
+    t.boolean "approval_required", default: true, null: false
+    t.date "starts_on", null: false
+    t.date "ends_on"
+    t.date "paused_from"
+    t.date "paused_until"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_stipends_on_created_by_id"
+    t.index ["organization_id"], name: "index_stipends_on_organization_id"
+    t.index ["person_id"], name: "index_stipends_on_person_id"
   end
 
   create_table "stripe_balance_transactions", force: :cascade do |t|
@@ -6782,6 +6858,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
   add_foreign_key "staff_time_entries", "users", column: "offline_paid_by_id"
   add_foreign_key "staffing_finalizations", "organizations"
   add_foreign_key "staffing_finalizations", "users", column: "finalized_by_id"
+  add_foreign_key "stipend_amount_changes", "stipends"
+  add_foreign_key "stipend_amount_changes", "users", column: "changed_by_id", on_delete: :nullify
+  add_foreign_key "stipend_payments", "organizations"
+  add_foreign_key "stipend_payments", "people"
+  add_foreign_key "stipend_payments", "stipends"
+  add_foreign_key "stipend_payments", "users", column: "approved_by_id", on_delete: :nullify
+  add_foreign_key "stipend_payments", "users", column: "settled_by_id", on_delete: :nullify
+  add_foreign_key "stipends", "organizations"
+  add_foreign_key "stipends", "people"
+  add_foreign_key "stipends", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "stripe_balance_transactions", "organizations"
   add_foreign_key "stripe_balance_transactions", "users", column: "explained_by_id"
   add_foreign_key "talent_pool_memberships", "talent_pools"

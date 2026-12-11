@@ -1,0 +1,182 @@
+<%#
+  A stipend's terms, set up or changed. Each choice offers only the options
+  the organization's rules offer (Staffing settings → Stipends), starting on
+  the default; a choice with one option offered isn't asked, and is listed
+  under "Set by your Stipend settings".
+  Locals: stipend, rules, url, method, members (new only: who it can be
+  for), editing (true on the change-the-terms page).
+%>
+<%
+  editing = local_assigns[:editing]
+  members = local_assigns[:members]
+  day_options = (1..28).map { |d| [ d.ordinalize, d ] } + [ [ "Last day of the month", StipendRules::LAST_DAY ] ]
+  weekday_options = Date::DAYNAMES.each_with_index.map { |name, i| [ name, i ] }
+  current = ->(choice) {
+    value = stipend_choice_value(stipend, choice)
+    rules.offered?(choice, value) ? value : rules.default(choice)
+  }
+  frequency = current.call("frequency")
+  days = Array(stipend.pay_days).map(&:to_i)
+  monthly_day = frequency == "monthly" && days.any? ? days.first : rules.monthly_day
+  twice_days = frequency == "twice_monthly" && days.size == 2 ? days : rules.twice_days
+  times_days = frequency == "times_monthly" && days.any? ? days : rules.times_days
+  weekday = stipend.pay_weekday || rules.weekday
+  fixed = StipendRules::OPTIONS.keys.select { |c| rules.fixed?(c) }
+  asked = StipendRules::OPTIONS.keys - fixed
+  by_month_ids = %w[monthly twice_monthly times_monthly].select { |f| rules.offered?("frequency", f) }.map { |f| "stipend_frequency_#{f}" }
+  frequency_fixed = rules.fixed?("frequency")
+%>
+<%= form_with url: url, method: method, scope: :stipend, data: { controller: "show-when" }, class: "space-y-5" do |f| %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "The stipend", intro: "What it's for, how much, and when it starts." %>
+    <div class="px-6 py-5 space-y-5">
+      <% if members %>
+        <div class="max-w-xl">
+          <label for="stipend_person_id" class="block text-sm font-medium text-gray-700 mb-1">Who it's for</label>
+          <%= f.select :person_id, options_for_select(members.map { |m| [ m.display_name, m.person_id ] }, stipend.person_id),
+                { include_blank: "Choose someone on staff" }, class: stipend_input_class %>
+          <p class="mt-1 text-xs text-gray-500">Stipends are for people on your staff.</p>
+        </div>
+      <% else %>
+        <%= f.hidden_field :person_id, value: stipend.person_id %>
+      <% end %>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-3xl">
+        <div>
+          <label for="stipend_title" class="block text-sm font-medium text-gray-700 mb-1">What it's for</label>
+          <%= f.text_field :title, value: stipend.title, placeholder: "e.g. Marketing", maxlength: 80, class: stipend_input_class %>
+        </div>
+        <% unless editing %>
+          <div>
+            <label for="stipend_amount" class="block text-sm font-medium text-gray-700 mb-1">Amount</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500">$</span>
+              <%= f.text_field :amount, value: (stipend.amount_cents ? format("%.2f", stipend.amount_cents / 100.0) : nil), inputmode: "decimal", placeholder: "1,000.00", class: stipend_input_class("pl-7") %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+
+      <div class="max-w-3xl">
+        <label for="stipend_work_description" class="block text-sm font-medium text-gray-700 mb-1">The work <span class="font-normal text-gray-500">(optional)</span></label>
+        <%= f.text_area :work_description, value: stipend.work_description, rows: 3, placeholder: "What you've agreed they'll do for it", class: stipend_input_class %>
+        <p class="mt-1 text-xs text-gray-500">They see this on My Payments. Nothing is signed.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-3xl">
+        <div>
+          <label for="stipend_starts_on" class="block text-sm font-medium text-gray-700 mb-1">Starts</label>
+          <%= f.date_field :starts_on, value: stipend.starts_on, class: stipend_input_class, disabled: editing && stipend.payments.any?(&:on_run?) %>
+          <% if editing && stipend.payments.any?(&:on_run?) %>
+            <p class="mt-1 text-xs text-gray-500">It has been paid, so its start stays.</p>
+          <% end %>
+        </div>
+        <div>
+          <span class="block text-sm font-medium text-gray-700 mb-1">Ends</span>
+          <div class="flex flex-wrap items-center gap-4 text-sm text-gray-700">
+            <label class="flex items-center gap-2"><%= f.radio_button :ends, "never", checked: stipend.ends_on.nil?, id: "stipend_ends_never", class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %> Until it's ended</label>
+            <label class="flex items-center gap-2"><%= f.radio_button :ends, "date", checked: stipend.ends_on.present?, id: "stipend_ends_date", class: "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %> On a date</label>
+          </div>
+          <div data-show-when="stipend_ends_date" class="mt-2">
+            <%= f.date_field :ends_on, value: stipend.ends_on, class: stipend_input_class, "aria-label": "End date" %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <% if asked.any? %>
+    <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <%= render "shared/section_heading", title: "How it pays", intro: "Only the options your Stipend settings offer, starting on their defaults." %>
+      <div class="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
+        <% asked.each do |choice| %>
+          <%
+            show_attr = {}
+            if choice == "amount_basis"
+              show_attr = frequency_fixed ? {} : { "data-show-when-any" => by_month_ids.join(" ") }
+              next if frequency_fixed && !Stipend::BY_DAY_OF_MONTH.include?(frequency)
+            end
+          %>
+          <fieldset <%= tag.attributes(show_attr) %>>
+            <legend class="text-sm font-semibold text-gray-900 mb-2"><%= StipendRules::TITLES[choice] %></legend>
+            <div class="space-y-2">
+              <% rules.offered(choice).each do |option| %>
+                <label class="flex items-start gap-3 cursor-pointer">
+                  <%= f.radio_button choice, option, checked: current.call(choice) == option, id: "stipend_#{choice}_#{option}",
+                        class: "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500" %>
+                  <span>
+                    <span class="block text-sm text-gray-900"><%= rules.label(choice, option) %><%= " (your default)" if rules.default(choice) == option %></span>
+                    <% if StipendRules::HINTS.dig(choice, option) %>
+                      <span class="block text-xs text-gray-500"><%= StipendRules::HINTS.dig(choice, option) %></span>
+                    <% end %>
+                  </span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "Pay day", intro: "Your Stipend settings start these; this stipend can have its own." %>
+    <div class="px-6 py-5 space-y-3 text-sm text-gray-700">
+      <% frequency_shows = ->(f_key) { frequency_fixed ? (frequency == f_key ? {} : nil) : { "data-show-when" => "stipend_frequency_#{f_key}" } } %>
+      <% if rules.offered?("frequency", "monthly") && (attrs = frequency_shows.call("monthly")) %>
+        <div <%= tag.attributes(attrs) %> class="flex flex-wrap items-center gap-2">
+          <label for="stipend_monthly_day">Paid on</label>
+          <%= f.select :monthly_day, options_for_select(day_options, monthly_day), {}, class: stipend_input_class("w-auto pr-8") %>
+          <span>of each month</span>
+        </div>
+      <% end %>
+      <% if rules.offered?("frequency", "twice_monthly") && (attrs = frequency_shows.call("twice_monthly")) %>
+        <div <%= tag.attributes(attrs) %> class="flex flex-wrap items-center gap-2">
+          <span>Paid on</span>
+          <%= select_tag "stipend[twice_days][]", options_for_select(day_options, twice_days.first), id: "stipend_twice_first", class: stipend_input_class("w-auto pr-8"), "aria-label": "First pay day" %>
+          <span>and</span>
+          <%= select_tag "stipend[twice_days][]", options_for_select(day_options, twice_days.last), id: "stipend_twice_second", class: stipend_input_class("w-auto pr-8"), "aria-label": "Second pay day" %>
+          <span>of each month</span>
+        </div>
+      <% end %>
+      <% if rules.offered?("frequency", "times_monthly") && (attrs = frequency_shows.call("times_monthly")) %>
+        <div <%= tag.attributes(attrs) %>>
+          <label for="stipend_times_days" class="block mb-1">Paid on these days of each month</label>
+          <%= f.text_field :times_days, value: times_days.map { |d| d >= StipendRules::LAST_DAY ? "last" : d }.join(", "), class: stipend_input_class("max-w-xs") %>
+          <p class="mt-1 text-xs text-gray-500">Days apart with commas, such as 1, 8, 15, 22. "last" is the last day of the month.</p>
+        </div>
+      <% end %>
+      <% by_week = %w[weekly biweekly].select { |f_key| rules.offered?("frequency", f_key) } %>
+      <% week_attrs = frequency_fixed ? (by_week.include?(frequency) ? {} : nil) : { "data-show-when-any" => by_week.map { |f_key| "stipend_frequency_#{f_key}" }.join(" ") } %>
+      <% if by_week.any? && week_attrs %>
+        <div <%= tag.attributes(week_attrs) %>>
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="stipend_weekday">Paid on</label>
+            <%= f.select :weekday, options_for_select(weekday_options, weekday), {}, class: stipend_input_class("w-auto pr-8") %>
+          </div>
+          <% if by_week.include?("biweekly") && (frequency_fixed ? frequency == "biweekly" : true) %>
+            <p <%= tag.attributes(frequency_fixed ? {} : { "data-show-when" => "stipend_frequency_biweekly" }) %> class="mt-1 text-xs text-gray-500">Every two weeks starts on the first one on or after the stipend starts.</p>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <% if fixed.any? %>
+    <div class="rounded-lg border border-gray-200 bg-gray-50 px-5 py-4 text-sm text-gray-700">
+      <p class="font-semibold text-gray-900 mb-1">Set by your Stipend settings</p>
+      <ul class="space-y-0.5">
+        <% fixed.each do |choice| %>
+          <li><%= StipendRules::TITLES[choice] %>: <%= rules.label(choice, rules.offered(choice).first) %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="flex items-center justify-end gap-3">
+    <%= link_to (editing ? manage_staffing_stipend_path(stipend) : manage_staffing_stipends_path) do %>
+      <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium" %>
+    <% end %>
+    <%= render "shared/button", text: (editing ? "Save the terms" : "Set up the stipend"), variant: "primary", size: "medium", type: :submit %>
+  </div>
+<% end %>

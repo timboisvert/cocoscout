@@ -11,6 +11,7 @@
 #   show payout        that payee's lines for the show (still owed; add back
 #                      from the show's payout page), as the show page does
 #   course payout      its line (still owed)
+#   stipend payment    its line; the payment waits for the next run
 #   staff pay          that person's whole staff pay on this run: their hours
 #                      go back to waiting, and their bonus, reimbursement and
 #                      tips go back into Pay People, as discarding the run does
@@ -48,6 +49,11 @@ class PayoutRunRemoval
       return Result.new(notice: "Took #{payment.display_name} out of the run; #{amount}. Add it again from the contract.", error: nil)
     end
 
+    if contribution.source_type == "StipendPayment"
+      StipendRun.remove!(contribution)
+      return Result.new(notice: "Took #{contribution.label} out of the run. It joins the next payout run unless you skip it on the stipend's page.", error: nil)
+    end
+
     if contribution.category == "staffing"
       remove_staff_pay!(contribution.payout_batch_item)
       return Result.new(notice: "Took #{payee}'s staff pay out of the run. Their hours and amounts are back in Pay People.", error: nil)
@@ -76,7 +82,8 @@ class PayoutRunRemoval
     ActiveRecord::Base.transaction do
       PayoutBatchService.return_staff_pay_to_draft!(batch, item)
       batch.staff_time_entries.where(person_id: item.payee_id).update_all(payout_batch_id: nil, paid_at: nil, updated_at: Time.current)
-      item.payout_contributions.select { |c| c.category == "staffing" }.each(&:destroy!)
+      # A stipend line stays: it isn't Pay People's, and comes off on its own.
+      item.payout_contributions.select { |c| c.category == "staffing" && c.source_type != "StipendPayment" }.each(&:destroy!)
       batch.reload.recalculate_total! if PayoutBatch.exists?(batch.id)
     end
   end

@@ -43,6 +43,7 @@ class Organization < ApplicationRecord
   has_many :staff_activations, dependent: :destroy
   has_many :performer_activations, dependent: :destroy
   has_many :staff_time_entries, dependent: :destroy
+  has_many :stipends, dependent: :destroy
   has_many :organization_staff_members, dependent: :destroy
   has_many :shifts, dependent: :destroy
   has_many :show_changes, dependent: :delete_all
