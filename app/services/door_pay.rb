@@ -18,7 +18,8 @@ class DoorPay
   class Invalid < StandardError; end
 
   SIGNATURE_LENGTH = 32
-  CODE = /\A[#{TicketOrder::CODE_ALPHABET.join}]{6}\z/
+  # TicketOrder::CODE_ALPHABET written out, so the pattern is fixed.
+  CODE = /\A[A-HJKMNP-Z2-9]{6}\z/
   # The link works until the phone's saved guest list is dropped
   # (TicketDoorGuestList's forget_at).
   OPEN_AFTER_CLOSE = 12.hours
