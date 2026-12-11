@@ -325,6 +325,14 @@ nothing) and it adds the next 14.
   and an app that has added iPad is not expected to be able to drop it in a
   later update: confirm Apple's current rule before that build is submitted.
   An iPad never registers Tap to Pay on iPhone (`SceneDelegate`).
+- The 13" iPad set for 1.5 was taken 2026-12-11 in the Simulator (iPad Pro
+  13-inch (M5), 2064 × 2752) against dev, with this block run there first and
+  `touch tmp/hide_dev_indicator` to hide the Dev label: Home, the menu with
+  Work the door and production mode, working the door in its two-pane tablet
+  layout, production mode's Home, and production mode's menu. They are in
+  `ios/app_store_screenshots/v1.5/iPad 13-inch/` (git ignores the folder).
+  The app's iPhone-only words were made to name the device the same day, so
+  the build sent for review must be one built after 2cce32621.
 - Submit build 5 (`CURRENT_PROJECT_VERSION = 5`; it adds the location and
   Bluetooth purpose strings App Store Connect asked for on build 4). Bump to
   6 for the next upload.
