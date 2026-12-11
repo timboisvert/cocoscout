@@ -72,6 +72,24 @@ CocoScout is free for performers. Producers run casting, ticketing and
 payouts from the same account: on the web at cocoscout.com, and from the
 app in production mode.
 
+### What's new (1.5)
+
+Submitted with build 15 (tag ios-v1.5-3) and the 13" iPad set (Tim,
+2026-12-11). Selling with no connection is the web page's (ad202101f), so
+it works in this build.
+
+```
+Working the door keeps going with no connection. If the Wi-Fi drops, keep checking people in from the guest list saved on this device, take cash, issue comps, and let buyers pay with Scan to pay on their own phones. Everything is sent to CocoScout as soon as the connection is back. A ticket that isn't on the saved list can still be let in, and if you open the app with no connection, it still opens tonight's page for working the door.
+
+CocoScout now runs on iPad. On an iPad, working the door shows the guest list and the scanner side by side.
+```
+
+Added to the end of the App Review notes for 1.5:
+
+```
+NEW IN 1.5: The app now runs on iPad. Tap to Pay on iPhone is not offered on iPad; on an iPad, Sell offers the QR code the buyer pays from on their own phone, cash, and comps. Working the door also keeps working with no connection: turn on Airplane Mode while on the door page, check a guest in, and turn it off again; the Offline label at the top left counts what is waiting to be sent.
+```
+
 ### What's new (1.2)
 
 The first two sentences are Apple's own launch copy with CocoScout in its
