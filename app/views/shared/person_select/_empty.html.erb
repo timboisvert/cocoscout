@@ -1,0 +1,8 @@
+<%# The person selector's field with nobody chosen. Locals: label. %>
+<button type="button" data-action="person-select#open"
+        class="w-full min-h-[56px] flex items-center gap-3 px-4 border border-dashed border-gray-300 rounded-xl bg-white text-left text-[15px] text-gray-700 hover:border-pink-400 hover:bg-pink-50/40 focus:outline-none focus:ring-2 focus:ring-pink-500 transition-colors cursor-pointer">
+  <span class="w-9 h-9 rounded-lg bg-pink-50 text-pink-600 flex items-center justify-center flex-shrink-0">
+    <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+  </span>
+  <span><%= label %></span>
+</button>

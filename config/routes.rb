@@ -1428,6 +1428,8 @@ Rails.application.routes.draw do
     get  "/casting/:production_id/search_people", to: "casting#search_people", as: "casting_search_people"
     # The shared People Picker's search (V1.1 plan §5), for every picker sheet.
     get  "/people-picker/search", to: "people_picker#search", as: "people_picker_search"
+    # The person selector (shared/person_select): one source's people, A to Z.
+    get  "/people-picker/choose", to: "people_picker#choose", as: "people_picker_choose"
 
     # "We cast people in this production" / "We don't": the production's answer,
     # and which of its coming dates are cast.

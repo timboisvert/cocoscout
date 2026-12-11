@@ -1,0 +1,11 @@
+<%# One of several people chosen in the person selector's field. Locals:
+    person (a choice hash; blank in a template). %>
+<span class="inline-flex items-center gap-2 h-10 pl-1 pr-0.5 border border-gray-200 rounded-xl bg-white text-sm text-gray-900 max-w-full">
+  <%= render "shared/person_select/face", person: person, size: "w-8 h-8", text: "text-xs", round: "rounded-[7px]" %>
+  <span data-slot="name" class="truncate"><%= person[:name] %></span>
+  <button type="button" data-action="person-select#remove" data-slot="remove" data-id="<%= person[:id] %>"
+          aria-label="Remove <%= person[:name] %>"
+          class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 cursor-pointer flex-shrink-0">
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+  </button>
+</span>

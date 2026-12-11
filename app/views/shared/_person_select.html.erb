@@ -1,0 +1,143 @@
+<%#
+  The person selector: a form field that opens a sheet for choosing one
+  person, or several, from where the page says. The sheet lists that
+  source's first 30 people A to Z ("Show 30 more" for the next), with a
+  search box; you choose, then confirm, and the field shows who's chosen.
+  The form sends their ids. It sits beside the People Picker
+  (shared/people_picker) and asks the same search controller
+  (Manage::PeoplePickerController#choose).
+
+    render "shared/person_select", name: "stipend[person_id]", from: "staff",
+           title: "Who it's for", label: "Choose someone on staff",
+           chosen: stipend.person, required: true
+
+  Locals:
+    name           (required) the form param; with multiple, name[]
+    from           "staff", "pool" (a talent pool), "contacts" (the
+                   organization's people), "team" (those with a CocoScout
+                   account), or "anyone" (contacts, and people on CocoScout
+                   outside the organization once two letters are typed), or
+                   a list of them: several show as chips, the first one on
+    multiple       true to choose several
+    chosen         the person, or people, already chosen
+    exclude        person ids that can't be chosen, grayed with
+                   exclude_label ("Already added")
+    title          the sheet's header (the label by default)
+    label          the field's words while nobody's chosen
+    production_id  for "pool": that production's talent pool (shared pools
+                   too); without one, the organization's
+    required       true: submitting the form with nobody chosen opens the
+                   sheet instead
+    placeholder    the search box's words
+    id             a DOM id for the field (made up when left out)
+%>
+<%
+  sources = Array(local_assigns[:from].presence || "contacts").map(&:to_s) & PersonSelectHelper::PERSON_SELECT_SOURCES.keys
+  sources = [ "contacts" ] if sources.empty?
+  multiple = local_assigns[:multiple] ? true : false
+  name = local_assigns.fetch(:name)
+  field_name = multiple ? "#{name}[]" : name
+  label = local_assigns[:label].presence || (multiple ? "Choose people" : "Choose someone")
+  title = local_assigns[:title].presence || label
+  dom_id = local_assigns[:id].presence || "person-select-#{SecureRandom.hex(4)}"
+  chosen = Array(local_assigns[:chosen]).compact.map { |p| person_select_choice(p, sources.first) }
+  blank = {}
+%>
+<div id="<%= dom_id %>"
+     data-controller="person-select"
+     data-person-select-url-value="<%= manage_people_picker_choose_path %>"
+     data-person-select-multiple-value="<%= multiple %>"
+     data-person-select-source-value="<%= sources.first %>"
+     data-person-select-production-id-value="<%= local_assigns[:production_id] %>"
+     data-person-select-exclude-value="<%= Array(local_assigns[:exclude]).map(&:to_i).to_json %>"
+     data-person-select-exclude-label-value="<%= local_assigns[:exclude_label] %>"
+     data-person-select-required-value="<%= local_assigns[:required] ? true : false %>"
+     data-person-select-chosen-value="<%= chosen.to_json %>">
+  <div data-person-select-target="inputs" data-name="<%= field_name %>">
+    <% if chosen.empty? %>
+      <input type="hidden" name="<%= field_name %>" value="">
+    <% else %>
+      <% chosen.each do |person| %><input type="hidden" name="<%= field_name %>" value="<%= person[:id] %>"><% end %>
+    <% end %>
+  </div>
+
+  <div data-person-select-target="field">
+    <% if chosen.empty? %>
+      <%= render "shared/person_select/empty", label: label %>
+    <% elsif !multiple %>
+      <%= render "shared/person_select/one", person: chosen.first %>
+    <% else %>
+      <div class="flex flex-wrap items-center gap-2">
+        <% chosen.each do |person| %><%= render "shared/person_select/chip", person: person %><% end %>
+        <%= render "shared/button", text: "Add people", icon: "plus", variant: "dashed", size: "medium", type: :button, data: { action: "person-select#open" } %>
+      </div>
+    <% end %>
+  </div>
+
+  <template data-person-select-target="emptyTemplate"><%= render "shared/person_select/empty", label: label %></template>
+  <template data-person-select-target="oneTemplate"><%= render "shared/person_select/one", person: blank %></template>
+  <template data-person-select-target="chipTemplate"><%= render "shared/person_select/chip", person: blank %></template>
+  <template data-person-select-target="addTemplate"><%= render "shared/button", text: "Add people", icon: "plus", variant: "dashed", size: "medium", type: :button, data: { action: "person-select#open" } %></template>
+  <template data-person-select-target="faceTemplate"><span class="flex -mr-1.5 rounded-lg ring-2 ring-white"><%= render "shared/person_select/face", person: blank, size: "w-8 h-8", text: "text-xs", round: "rounded-lg" %></span></template>
+
+  <%# The sheet: a bottom sheet on a phone, a centered one from sm up, the
+      pink header every modal wears. Its search box has no name, so the
+      form never sends it. %>
+  <div data-person-select-target="sheet" hidden
+       class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4"
+       data-action="click->person-select#backdrop">
+    <div role="dialog" aria-modal="true" aria-labelledby="<%= dom_id %>-title"
+         class="bg-white w-full sm:max-w-2xl h-[88dvh] sm:h-[min(780px,90vh)] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="flex-shrink-0 bg-gradient-to-r from-pink-500 to-pink-600">
+        <span class="sm:hidden block mx-auto mt-2 w-10 h-1 rounded-full bg-white/70" aria-hidden="true"></span>
+        <div class="flex items-center justify-between gap-3 pl-5 pr-2 sm:pl-6 sm:pr-3 py-1.5 sm:py-3">
+          <h3 id="<%= dom_id %>-title" class="text-lg sm:text-xl font-semibold text-white min-w-0 truncate"><%= title %></h3>
+          <button type="button" data-action="person-select#cancel" aria-label="Close"
+                  class="w-11 h-11 flex items-center justify-center rounded-full text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-shrink-0 px-4 sm:px-6 pt-4 sm:pt-5">
+        <label class="relative block">
+          <span class="sr-only">Search</span>
+          <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z"/></svg>
+          <input type="search" autocomplete="off" enterkeyhint="search"
+                 placeholder="<%= local_assigns[:placeholder].presence || person_select_placeholder(sources.first) %>"
+                 data-person-select-target="search"
+                 data-action="input->person-select#query keydown->person-select#searchKey"
+                 class="block w-full h-[50px] pl-12 pr-4 bg-white border border-gray-300 rounded-xl shadow-sm text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+        </label>
+      </div>
+
+      <% if sources.size > 1 %>
+        <div class="flex-shrink-0 flex gap-2 px-4 sm:px-6 pt-3 overflow-x-auto" role="group" aria-label="Who to show">
+          <% sources.each_with_index do |source, i| %>
+            <button type="button" data-action="person-select#pickSource" data-source="<%= source %>" data-person-select-target="chip"
+                    aria-pressed="<%= i.zero? %>"
+                    class="flex-shrink-0 min-h-[40px] px-4 rounded-full border text-sm font-medium whitespace-nowrap cursor-pointer transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50 aria-pressed:border-pink-500 aria-pressed:bg-pink-50 aria-pressed:text-pink-700 aria-pressed:font-semibold">
+              <%= PersonSelectHelper::PERSON_SELECT_SOURCES[source] %>
+            </button>
+          <% end %>
+        </div>
+      <% end %>
+
+      <div class="flex-1 min-h-0 overflow-y-auto px-2 sm:px-3.5 pt-3 pb-4" data-person-select-target="list" aria-live="polite"></div>
+
+      <div class="flex-shrink-0 border-t border-gray-200 bg-white px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)] sm:py-4 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div class="flex-1 min-w-0 flex items-center gap-3 min-h-[32px]">
+          <span class="flex pl-0.5 empty:hidden" data-person-select-target="faces"></span>
+          <span class="text-sm text-gray-700 truncate" data-person-select-target="summary">Nobody chosen yet</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "large", type: :button,
+                classes: "max-sm:hidden", data: { action: "person-select#cancel" } %>
+          <%= render "shared/button", text: (multiple ? "Choose people" : "Choose"), variant: "primary", size: "large", type: :button,
+                classes: "w-full sm:w-auto min-h-[52px] sm:min-h-[44px]", disabled: true,
+                data: { action: "person-select#confirm", person_select_target: "confirm" } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

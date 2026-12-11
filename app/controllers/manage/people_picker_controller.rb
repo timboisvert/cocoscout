@@ -41,6 +41,58 @@ module Manage
     SCOPES = %w[people users members staff auditionees].freeze
     HEADSHOTS = { profile_headshots: { image_attachment: :blob } }.freeze
 
+    # The person selector's sources (shared/person_select), each what the
+    # count line says they are.
+    CHOICE_SOURCES = {
+      "staff" => "on staff", "pool" => "in the talent pool", "contacts" => "in your contacts",
+      "team" => "with a CocoScout account", "anyone" => "in your contacts"
+    }.freeze
+    CHOICES_PER_PAGE = 30
+
+    # The person selector (shared/person_select): one source's people, A to
+    # Z, 30 at a time.
+    #   from           staff | pool | contacts | team | anyone (contacts, and
+    #                  people on CocoScout outside the organization once two
+    #                  characters are typed; their email never shows unless
+    #                  it's what was typed)
+    #   q              narrows by name or email
+    #   page           1 for the first 30 with the count line; later pages are
+    #                  only the next rows, for "Show 30 more"
+    #   production_id  pool is that production's talent pool (shared pools
+    #                  too); without one, the organization's
+    #   exclude        person ids the page already has: grayed, with
+    #                  exclude_label ("Already added")
+    #   multiple       "1" marks rows with a square, for choosing several
+    def choose
+      q = params[:q].to_s.strip
+      source = params[:from].to_s.presence_in(CHOICE_SOURCES.keys) || "contacts"
+      page = [ params[:page].to_i, 1 ].max
+      org = Current.organization
+
+      scope = choice_scope(org, source)
+      if q.present?
+        like = "%#{Person.sanitize_sql_like(q)}%"
+        scope = scope.where("people.name ILIKE :like OR people.email ILIKE :like", like: like)
+      end
+      total = scope.count
+      people = scope.includes(HEADSHOTS).order(Arel.sql("LOWER(people.name)"), :id)
+                    .offset((page - 1) * CHOICES_PER_PAGE).limit(CHOICES_PER_PAGE).to_a
+
+      outside = []
+      if source == "anyone" && q.length >= 2 && page == 1
+        outside = PersonSearch.outside(q).where.not(id: org.people.select(:id)).includes(HEADSHOTS).limit(10).to_a
+      end
+
+      exclude_label = params[:exclude_label].presence || "Already added"
+      taken = Array(params[:exclude]).map(&:to_i).to_h { |id| [ id, exclude_label ] }
+
+      render partial: "shared/people_picker/choices",
+             locals: { people: people, outside: outside, total: total, page: page, query: q, source: source,
+                       noun: CHOICE_SOURCES[source], details: choice_details(org, source, people),
+                       taken: taken, multiple: params[:multiple] == "1",
+                       remaining: [ total - (page * CHOICES_PER_PAGE), 0 ].max }
+    end
+
     def search
       q = params[:q].to_s.strip
       scope = params[:scope].presence_in(SCOPES) || "people"
@@ -259,6 +311,32 @@ end
           badges[key] = here.status.capitalize
         end
         badges.delete(key) if badges[key].nil?
+      end
+    end
+
+    # Who a person selector's source holds, every one of them the
+    # organization's own.
+    def choice_scope(org, source)
+      contacts = org.people.where(archived_at: nil).select(:id)
+      case source
+      when "staff" then Person.where(id: org.organization_staff_members.active.select(:person_id))
+      when "pool"
+        pool = @production ? @production.effective_talent_pool : org.talent_pool
+        pool ? Person.where(id: pool.people.select(:id)) : Person.none
+      when "team" then Person.where(id: contacts).where.not(user_id: nil)
+      else Person.where(id: contacts)
+      end
+    end
+
+    # The words under each name: on staff, the roles they're qualified for;
+    # elsewhere, their email (they're the organization's own).
+    def choice_details(org, source, people)
+      if source == "staff"
+        roles = org.organization_staff_members.where(person_id: people.map(&:id)).includes(:house_roles)
+                   .to_h { |m| [ m.person_id, m.house_roles.map(&:name).sort_by(&:downcase).join(", ") ] }
+        people.to_h { |p| [ p.id, roles[p.id].presence || "On staff" ] }
+      else
+        people.to_h { |p| [ p.id, p.email.presence || (p.public_key.present? ? "cocoscout.com/#{p.public_key}" : nil) ] }
       end
     end
 

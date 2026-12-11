@@ -1,0 +1,6 @@
+<%# A chosen person's headshot or initials (shared/person_select). Locals:
+    person (a choice hash; blank in a template), size ("w-11 h-11"),
+    text ("text-[15px]"), round ("rounded-lg"). %>
+<% url = person[:headshotUrl] %>
+<img data-slot="headshot" <%= "src=\"#{ERB::Util.html_escape(url)}\"".html_safe if url %> alt="" class="<%= size %> <%= round %> object-cover flex-shrink-0" <%= "hidden" unless url %>>
+<span data-slot="initials" class="<%= size %> <%= round %> bg-gray-200 text-gray-600 font-bold <%= text %> flex items-center justify-center flex-shrink-0" <%= "hidden" if url %>><%= person[:initials] %></span>

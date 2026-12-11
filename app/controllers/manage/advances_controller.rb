@@ -25,7 +25,7 @@ module Manage
     def new
       @advance = @production.person_advances.build(advance_type: "show")
       @upcoming_shows = @production.shows.where("date_and_time >= ?", Time.current).order(:date_and_time).limit(30)
-      @people = fetch_production_people
+      @pool_has_people = pool_has_people?
     end
 
     def create
@@ -45,7 +45,7 @@ module Manage
       else
         flash.now[:alert] = result.error || "Couldn't issue the advance."
         @upcoming_shows = @production.shows.upcoming.order(:date_and_time).limit(30)
-        @people = fetch_production_people
+        @pool_has_people = pool_has_people?
         @advance = @production.person_advances.build(advance_params)
         render :new, status: :unprocessable_content
       end
@@ -130,13 +130,11 @@ module Manage
       params.require(:person_advance).permit(:notes)
     end
 
-    def fetch_production_people
-      # Get people from talent pool
-      if @production.talent_pool
-        @production.talent_pool.talent_pool_memberships.where(member_type: "Person").includes(:member).map(&:member).compact
-      else
-        []
-      end
+    # Whether the production's talent pool (its own or the one it shares)
+    # has anyone to choose; the person selector lists them.
+    def pool_has_people?
+      pool = @production.effective_talent_pool
+      pool.present? && pool.talent_pool_memberships.where(member_type: "Person").exists?
     end
 
     def load_production_advances

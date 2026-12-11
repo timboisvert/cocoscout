@@ -39,12 +39,11 @@
       <div class="bg-white border border-gray-200 rounded-lg p-6 space-y-5">
         <%# Person %>
         <div>
-          <%= form.label :person_id, "Person", class: label_class %>
-          <% if @people.any? %>
-            <%= form.select :person_id,
-                options_for_select(@people.map { |p| [p.name, p.id] }, @advance.person_id),
-                { include_blank: "Select a person…" },
-                class: input_class %>
+          <span class="<%= label_class %>">Person</span>
+          <% if @pool_has_people %>
+            <%= render "shared/person_select", name: "person_advance[person_id]", from: "pool",
+                  production_id: @production.id, title: "Who the advance is for",
+                  label: "Choose someone in the talent pool", chosen: @advance.person, required: true %>
           <% else %>
             <p class="text-sm text-gray-500">No people in the talent pool. Add people to the production's talent pool first.</p>
           <% end %>
