@@ -219,12 +219,20 @@ RSpec.describe "Working the door with no connection", type: :request do
       expect(root["data-door-actions-url-value"]).to eq(door_actions_path(listing))
       expect(root["data-action"]).to include("door-scanner:let-in->door#nativeLetIn")
 
-      # The bar is on the page, hidden until the script shows it.
-      bar = doc.at_css("[data-door-target='connectionBar']")
-      expect(bar["class"]).to include("hidden")
-      expect(bar.at_css("[data-door-target='connectionTitle']").text).to eq("Working with no connection")
-      expect(bar.at_css("[data-door-target='waitingWords']")).to be_present
-      expect(bar.at_css("[data-door-target='connectionWords']")).to be_present
+      # The Offline pill is in the header's top left, hidden until the
+      # script shows it; a tap opens the modal that says the rest (Tim,
+      # 2026-12-11: the box was "enormous").
+      pill = doc.at_css("header #door-connection-pill")
+      expect(pill["class"]).to include("hidden")
+      expect(pill.at_css("#door-connection-label").text).to eq("Offline")
+      modal = doc.at_css("[data-door-target='connectionModal']")
+      expect(modal["class"]).to include("hidden")
+      expect(modal.at_css("[data-door-target='connectionTitle']").text).to eq("Working with no connection")
+      expect(modal.at_css("[data-door-target='waitingWords']")).to be_present
+      expect(modal.at_css("[data-door-target='connectionWords']")).to be_present
+
+      # The apps' button for their saved copy of this page names the show.
+      expect(root["data-saved-door-title"]).to eq(listing.display_title)
 
       # Sell says what waits for a connection, and that comps do not.
       sell = doc.at_css("form[data-door-target='sellPanel']")
@@ -276,7 +284,8 @@ RSpec.describe "Working the door with no connection", type: :request do
       old = page("User-Agent" => app_agent)
       expect(old.at_css("[data-controller~='door']")["data-door-saved-value"]).to be_nil
       expect(old.at_css("[data-controller~='door']")["data-door-guest-list-url-value"]).to be_nil
-      expect(old.at_css("[data-door-target='connectionBar']")).to be_nil
+      expect(old.at_css("[data-door-target='connectionModal']")).to be_nil
+      expect(old.at_css("#door-connection-pill")).to be_nil
       expect(old.at_css("[data-door-target='needsConnection']")).to be_nil
       expect(old.at_css("template")).to be_nil
       expect(old.at_css("form[data-door-target='sellPanel']")["data-action"]).to be_nil
@@ -285,7 +294,8 @@ RSpec.describe "Working the door with no connection", type: :request do
 
       kept = page("User-Agent" => app_agent.sub("CocoDoorSound/1", "CocoDoorSound/1 CocoDoorSaved/1"))
       expect(kept.at_css("[data-controller~='door']")["data-door-saved-value"]).to eq("true")
-      expect(kept.at_css("[data-door-target='connectionBar']")).to be_present
+      expect(kept.at_css("[data-door-target='connectionModal']")).to be_present
+      expect(kept.at_css("#door-connection-pill")).to be_present
     end
 
     it "does not offer comps with no connection to someone who only checks in" do
@@ -294,7 +304,7 @@ RSpec.describe "Working the door with no connection", type: :request do
 
       doc = page
 
-      expect(doc.at_css("[data-door-target='connectionBar']")).to be_present
+      expect(doc.at_css("[data-door-target='connectionModal']")).to be_present
       expect(doc.at_css("[data-door-target='needsConnection']")).to be_nil
     end
   end

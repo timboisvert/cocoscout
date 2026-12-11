@@ -1,0 +1,104 @@
+<%#
+  The Contracts page's Timeline (Tim, 2026-12-11): three months across, one
+  row per contract, and one dot per date it has something on, colored by
+  the kind of event. Never a bar for the contract's run: "I care about the
+  dates that they have things." Paged three months at a time, with a This
+  month pill to come back.
+
+  Locals:
+    rows: [[contract, [ContractDates::Entry, ...]], ...] — entries inside the window
+    from: first day of the window; to: first day after it
+    types: the event types on the dots, for the key
+    prev_path, next_path, today_path
+%>
+<%
+  total_days = (to - from).to_f
+  position = ->(at) { ((at.in_time_zone.to_date - from) + (at.in_time_zone.seconds_since_midnight / 86_400.0)) / total_days * 100 }
+  months = (0...((to.year * 12 + to.month) - (from.year * 12 + from.month))).map { |i| from + i.months }
+  today = Date.current
+  today_left = (today >= from && today < to) ? ((today - from) + 0.5) / total_days * 100 : nil
+  heading = months.first.year == months.last.year ?
+    "#{months.first.strftime('%B')} to #{months.last.strftime('%B %Y')}" :
+    "#{months.first.strftime('%B %Y')} to #{months.last.strftime('%B %Y')}"
+  showing_this_month = from == today.beginning_of_month
+%>
+<div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+  <div class="flex items-center justify-between gap-3 px-4 py-3 bg-gray-50 border-b border-gray-200">
+    <%= link_to prev_path, class: "inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900", data: { turbo_action: "replace" } do %>
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+      Earlier
+    <% end %>
+    <div class="flex items-center gap-3">
+      <h2 class="text-lg font-bold text-gray-900"><%= heading %></h2>
+      <% unless showing_this_month %>
+        <%= link_to "This month", today_path, class: "text-xs font-medium text-pink-600 hover:text-pink-700 border border-pink-200 rounded-full px-2 py-0.5", data: { turbo_action: "replace" } %>
+      <% end %>
+    </div>
+    <%= link_to next_path, class: "inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900", data: { turbo_action: "replace" } do %>
+      Later
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    <% end %>
+  </div>
+
+  <% if types.any? %>
+    <%# The key: only the kinds of event on this page's dots. %>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 border-b border-gray-200 text-xs text-gray-600">
+      <% types.sort_by { |t| ContractDates::DOT_CLASSES.keys.index(t.to_s) || 99 }.each do |type| %>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full <%= ContractDates.dot_class(type) %>"></span><%= ContractDates.label(type) %></span>
+      <% end %>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gray-400 opacity-40"></span>Faded: already happened</span>
+    </div>
+  <% end %>
+
+  <% if rows.empty? %>
+    <div class="px-4 py-10 text-center text-sm text-gray-500">No contract has a date in these three months.</div>
+  <% else %>
+    <%# Phones scroll the dates sideways; the names stay put. %>
+    <div class="overflow-x-auto">
+      <div class="min-w-[640px]">
+        <div class="flex bg-gray-50 border-b border-gray-200">
+          <div class="sticky left-0 z-10 w-36 sm:w-64 flex-shrink-0 bg-gray-50 border-r border-gray-200 px-3 sm:px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Production</div>
+          <%# Each month as wide as its days, so the headings sit over the month lines. %>
+          <div class="flex-1 grid" style="grid-template-columns: <%= months.map { |m| "minmax(0, #{m.end_of_month.day}fr)" }.join(' ') %>;">
+            <% months.each do |m| %>
+              <div class="px-2 py-2 border-l border-gray-200 first:border-l-0 text-[11px] font-semibold uppercase tracking-wide text-gray-500"><%= m.strftime("%B") %></div>
+            <% end %>
+          </div>
+        </div>
+
+        <div class="divide-y divide-gray-100">
+          <% rows.each do |contract, entries| %>
+            <%
+              production_label = contract.production_name.presence || contract.production&.name
+              title = production_label.presence || contract.contractor_name
+              # A group named for its show says it once.
+              subtitle = contract.contractor_name if production_label.present? && !production_label.strip.casecmp?(contract.contractor_name.to_s.strip)
+            %>
+            <%= link_to manage_contract_path(contract), class: "group flex hover:bg-pink-50/40" do %>
+              <div class="sticky left-0 z-10 w-36 sm:w-64 flex-shrink-0 bg-white group-hover:bg-pink-50 border-r border-gray-200 px-3 sm:px-4 py-2 min-w-0">
+                <div class="text-sm font-medium text-gray-900 truncate"><%= title %></div>
+                <% if subtitle %><div class="text-[11px] text-gray-500 truncate"><%= subtitle %></div><% end %>
+              </div>
+              <div class="relative flex-1 min-h-[44px]">
+                <%# Month lines %>
+                <% months.each_with_index do |m, i| %>
+                  <% next if i.zero? %>
+                  <span class="absolute inset-y-0 w-px bg-gray-100" style="left: <%= ((m - from) / total_days * 100).round(3) %>%"></span>
+                <% end %>
+                <% if today_left %>
+                  <span class="absolute inset-y-0 w-0.5 bg-pink-300" style="left: <%= today_left.round(3) %>%" aria-hidden="true"></span>
+                <% end %>
+                <% entries.each do |entry| %>
+                  <span class="absolute top-1/2 -mt-1.5 -ml-1.5 w-3 h-3 rounded-full ring-2 ring-white <%= ContractDates.dot_class(entry.event_type) %> <%= 'opacity-40' if entry.date < today %>"
+                        style="left: <%= position.call(entry.at).round(3) %>%"
+                        data-controller="tooltip" data-tooltip-text="<%= contract_dot_words(entry) %>"></span>
+                <% end %>
+              </div>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+    </div>
+    <div class="px-4 py-2 border-t border-gray-100 text-xs text-gray-500">Point at a dot for its day, time, and room. A row opens its contract.</div>
+  <% end %>
+</div>

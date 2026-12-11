@@ -254,6 +254,17 @@ RSpec.describe "The iOS app's web side", type: :request do
     expect(response.body).not_to include("iPhone")
   end
 
+  it "says iPad, not phone, in the app on an iPad" do
+    sign_in
+    ipad = { "User-Agent" => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) CocoScout/1.5 (14; nav 2) CocoDoorSaved/1 CocoDevice/iPad Hotwire Native iOS; Turbo Native iOS; bridge-components: [form menu push];" }
+    get account_notifications_path, headers: ipad
+    expect(response.body).to include("Notifications on this iPad", "Open iPad Settings", "Turned off in iPad Settings")
+    expect(response.body).not_to include("this phone", "iPhone")
+
+    get account_path, headers: ipad
+    expect(response.body).to include("On this iPad, and by email")
+  end
+
   it "hands the door's camera to the app, which titles the page Door" do
     TicketingProfile.for(org).update!(enabled: true)
     # Tonight's, its door open: before it opens there's nothing to scan.

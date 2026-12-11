@@ -11,8 +11,11 @@ module Dev
   module EnvironmentLabel
     module_function
 
+    # `touch tmp/hide_dev_indicator` hides it while app store screenshots are
+    # taken against dev; delete the file to bring it back. No restart needed.
     def text
       return nil unless Rails.env.development?
+      return nil if Rails.root.join("tmp/hide_dev_indicator").exist?
 
       copied = seeded_on
       copied ? "Dev · production data from #{copied}" : "Dev"

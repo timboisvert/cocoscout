@@ -30,8 +30,12 @@ object AppConfig {
      * answer only for builds that say so (NativeAppVersion.native_sign_in?).
      * "CocoDoorSound/1": the door scanner beeps on silent and takes the door
      * page's Sound switch (NativeAppVersion.door_sound?).
+     * "CocoDoorSaved/1": the app keeps its own copy of each page for working
+     * the door and opens it with no connection (offline/SavedDoor), so the
+     * server lets the page work from its saved guest list
+     * (NativeAppVersion.door_saved_list?).
      */
-    val userAgentPrefix = "CocoScout/${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}; nav $NAV_GENERATION) CocoMenu/bar CocoAuth/1 CocoDoorSound/1"
+    val userAgentPrefix = "CocoScout/${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}; nav $NAV_GENERATION) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoDoorSaved/1"
 
     fun url(path: String): String = if (path.startsWith("http")) path else baseUrl + path
 }

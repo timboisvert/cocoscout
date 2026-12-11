@@ -163,6 +163,8 @@ object AppShell {
         if (!signedIn) {
             _nav.value = null
             edit.remove(NAV_KEY)
+            // Nor open this one's door with no connection.
+            com.cocoscout.app.offline.SavedDoor.forgetAll()
         }
         edit.apply()
     }

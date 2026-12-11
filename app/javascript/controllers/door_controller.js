@@ -30,7 +30,7 @@ export default class extends Controller {
     static targets = ["video", "viewport", "startButton", "stopButton", "banner", "checkedIn", "sold", "comped", "available", "tierLeft", "deliveries",
                       "modeButton", "listPanel", "scanPanel", "filterInput", "filterChip", "deliverChip", "results", "party", "nobody",
                       "sellPanel", "passHolders", "partySheet", "soundSwitch", "here", "codeInput", "lastScans", "lastScansBox",
-                      "connectionBar", "connectionTitle", "connectionWords", "waitingWords", "needsConnection", "compsSaved",
+                      "connectionModal", "connectionTitle", "connectionWords", "waitingWords", "needsConnection", "compsSaved",
                       "compsNeedConnection", "savedWords", "savedPartyTemplate", "savedItemTemplate", "savedSheetTemplate",
                       "savedTicketTemplate"]
     static values = { checkInUrl: String, statsUrl: String, listUrl: String, undoUrl: String, deliveriesUrl: String, listingId: Number,
@@ -869,11 +869,24 @@ export default class extends Controller {
         return !!sheet && !sheet.classList.contains("hidden")
     }
 
-    // The bar at the top, the notes in Sell, and the line under the list.
+    // The Offline pill in the header (and the modal it opens), the notes in
+    // Sell, and the line under the list.
     renderConnection() {
-        if (!this.hasConnectionBarTarget) return
+        if (!this.hasConnectionModalTarget) return
         const waiting = this.queue.length
-        this.connectionBarTarget.classList.toggle("hidden", !(this.offline || this.noCopy || waiting > 0))
+        const showing = this.offline || this.noCopy || waiting > 0
+        const pill = document.getElementById("door-connection-pill")
+        if (pill) {
+            pill.classList.toggle("hidden", !showing)
+            const label = document.getElementById("door-connection-label")
+            const word = this.offline || this.noCopy ? "Offline" : "Sending"
+            if (label) label.textContent = waiting > 0 ? `${word} · ${waiting} waiting` : word
+            if (!pill.dataset.wired) {
+                pill.dataset.wired = "1"
+                pill.addEventListener("click", () => this.openConnection())
+            }
+        }
+        if (!showing) this.closeConnection()
         let title = "Sending what this device did"
         let words = "The connection is back."
         if (this.offline) {
@@ -907,6 +920,19 @@ export default class extends Controller {
                     : `The guest list is saved on this device as of ${this.clock(this.guests.saved_at)}, so check-in keeps working if the connection drops.`
             }
         }
+    }
+
+    // The Offline pill's modal: everything the pill stands for.
+    openConnection() {
+        if (this.hasConnectionModalTarget) this.connectionModalTarget.classList.remove("hidden")
+    }
+
+    closeConnection() {
+        if (this.hasConnectionModalTarget) this.connectionModalTarget.classList.add("hidden")
+    }
+
+    keepConnectionOpen(event) {
+        event.stopPropagation()
     }
 
     // The list, the "To deliver" line, and the counts, from the saved copy.

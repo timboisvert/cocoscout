@@ -238,6 +238,7 @@ class ProductionPage
   # Payments the contractor still owes us, soonest first.
   def contract_payments_due
     @contract_payments_due ||= contract.contract_payments.where(direction: "incoming", status: "pending").order(:due_date).to_a
+                                     .reject(&:nothing_to_collect?)
   end
 
   # --- Services -----------------------------------------------------------

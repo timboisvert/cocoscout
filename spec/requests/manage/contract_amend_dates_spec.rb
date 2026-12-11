@@ -306,5 +306,18 @@ RSpec.describe "Contracts — change dates", type: :request do
       expect(disabled).to include("dates[#{rental.id}][starts_at]", "dates[#{rental.id}][duration]",
                                   "dates[#{rental.id}][separate_event_time]", "dates[#{rental.id}][event_starts_at]")
     end
+
+    # Tim, 2026-12-11: the rows didn't say which dates were rehearsals.
+    it "names each date's kind of event, here and on the review" do
+      rental, show = booked_date!(future)
+      show.update!(event_type: "rehearsal")
+      booked_date!(future + 1.week)
+
+      get amend_dates_manage_contract_path(contract)
+      expect(response.body).to include(">#{EventTypes.labels['rehearsal']}</span>", ">#{EventTypes.labels['show']}</span>")
+
+      get review_amend_dates_manage_contract_path(contract), params: { dates: { rental.id.to_s => { action: "remove" } } }
+      expect(response.body).to include(">#{EventTypes.labels['rehearsal']}</span>")
+    end
   end
 end

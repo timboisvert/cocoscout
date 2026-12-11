@@ -34,10 +34,15 @@ struct DoorResult: Decodable, Equatable {
     /// False when the door page's Sound switch is off on this phone: the
     /// buzz without the beep (Tim, 2026-11-27). Absent means on.
     let sound: Bool
+    /// Working the door with no connection: a code that isn't on the saved
+    /// guest list. The card offers "Let them in", and the person working
+    /// decides; CocoScout checks the code once the connection is back.
+    let letInCode: String?
 
     enum CodingKeys: String, CodingKey {
         case tone, lines, items, quiet, sound
         case undoTicketID = "undo_ticket_id"
+        case letInCode = "let_in_code"
     }
 
     init(from decoder: Decoder) throws {
@@ -48,10 +53,12 @@ struct DoorResult: Decodable, Equatable {
         items = try container.decodeIfPresent([Item].self, forKey: .items) ?? []
         quiet = try container.decodeIfPresent(Bool.self, forKey: .quiet) ?? false
         sound = (try? container.decodeIfPresent(Bool.self, forKey: .sound)) ?? true
+        letInCode = try? container.decodeIfPresent(String.self, forKey: .letInCode)
     }
 
-    /// Something still to hand over keeps the result up until the next scan.
-    var waitingOnDelivery: Bool {
-        items.contains { !$0.fulfilled }
+    /// Something still to hand over, or a "Let them in" to answer, keeps the
+    /// result up until the next scan.
+    var waitingOnTap: Bool {
+        items.contains { !$0.fulfilled } || letInCode != nil
     }
 }

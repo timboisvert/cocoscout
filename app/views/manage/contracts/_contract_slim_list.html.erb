@@ -1,21 +1,33 @@
 <%#
   Slim, spreadsheet-style contracts list — mirrors the production list on
-  manage/money. Left column is the contractor (production shown underneath their
-  name); the three right columns carry Dates, Type, and Value + status.
+  manage/money. Left column is the production, the contractor under it (Tim,
+  2026-12-11: rows lead with the production); the three right columns carry
+  Dates, Type, and Value + status.
 
   Locals:
     contracts: array of Contract objects
     badges: optional hash of contract id → { text:, color: } for contracts that
-            aren't drafts (drafts badge themselves by signing stage) — the hub
-            uses it to say "Signed 3 days ago" / "Amendment out for signature".
+            aren't drafts (drafts badge themselves by signing stage) — To do
+            uses it for "Payout overdue", the list for "Signed 3 days ago".
     amounts: optional hash of contract id → { amount:, note:, color: }. A row
             that's in the list because of a specific payment shows THAT money in
             the Value column (with the contract's own value as context), not the
             whole contract's worth.
+    dates: optional ContractDates.for(contracts); loaded here when not given.
+            The Dates column reads the dates a contract has things on, never
+            its start and end (Tim, 2026-12-11).
+    month: optional first day of a month: the Dates column lists that month's
+            dates ("Running in").
+    mark_past: optional — badge completed contracts "Completed" (a list that
+            mixes current and past ones).
 %>
 <% extra_badges = local_assigns.fetch(:badges, {}) %>
 <% focus_amounts = local_assigns.fetch(:amounts, {}) %>
-<%= render layout: "shared/slim_list", locals: { label: "Contractor", columns: [ "Dates", "Type", "Value" ], col_classes: [ "w-56", "w-36", "w-28" ], col_aligns: [ "text-left", "text-left", "text-right" ], min_width: "min-w-[780px]" } do %>
+<% contract_dates = local_assigns[:dates] || ContractDates.for(contracts) %>
+<% month = local_assigns[:month] %>
+<% mark_past = local_assigns.fetch(:mark_past, false) %>
+<% dates_heading = month ? "In #{month.strftime('%B')}" : "Dates" %>
+<%= render layout: "shared/slim_list", locals: { label: "Production", columns: [ dates_heading, "Type", "Value" ], col_classes: [ "w-60", "w-36", "w-28" ], col_aligns: [ "text-left", "text-left", "text-right" ], min_width: "min-w-[800px]" } do %>
   <% contracts.each do |contract| %>
     <%
       is_draft = contract.status_draft?
@@ -39,10 +51,21 @@
       bookings_count = contract.space_rentals.size.positive? ? contract.space_rentals.size : contract.draft_bookings.count
       has_space_rental = bookings_count > 0
 
-      # ---- Column 1: Dates ----
-      dates_label = contract.date_range.presence || "—"
+      # ---- Column 1: Dates (the dates it has things on) ----
+      entries = contract_dates[contract.id] || []
+      upcoming = entries.select { |e| e.date >= Date.current }
+      dates_sub = nil
+      if month
+        dates_label = contract_month_dates_words(entries, month).presence || "—"
+      elsif upcoming.any?
+        dates_label = "Next: #{contract_next_date_words(upcoming.first)}"
+        dates_sub = upcoming.last.date == upcoming.first.date ? "Last date" : "Last: #{contract_short_date_words(upcoming.last.date)}"
+      elsif entries.any?
+        dates_label = "Last: #{contract_short_date_words(entries.last.date)}"
+      else
+        dates_label = "—"
+      end
 
-      # Production now sits under the contractor name (subtitle), not in a column.
       production_label = contract.production_name.presence || contract.production&.name
 
       # ---- Column 2: Type ----
@@ -57,6 +80,7 @@
       # ---- Column 3: Value (price is the headline; status is small subtext) ----
       value_sub = nil
       value_sub_class = "text-gray-400"
+      in_flight = pending_payments.any? { |p| p.payout_stage == :in_flight }
       focus = focus_amounts[contract.id]
       # Ticket-based deals with real activity show actuals: net headline, made/cost
       # beneath — a rev-share where we sell is revenue + a payout, not one number.
@@ -82,6 +106,8 @@
           value_sub = "paid"; value_sub_class = "text-green-600"
         elsif is_behind
           value_sub = pluralize(late_payments.size, "late"); value_sub_class = "text-red-500"
+        elsif in_flight
+          value_sub = "payout in flight"; value_sub_class = "text-blue-600"
         elsif pending_payments.any?
           value_sub = "#{pending_payments.size} pending"; value_sub_class = "text-gray-400"
         end
@@ -94,7 +120,11 @@
       end
 
       badge =
-        if !is_draft
+        if contract.status_cancelled?
+          { text: "Cancelled", color: "gray" }
+        elsif contract.status_completed?
+          ({ text: "Completed", color: "gray" } if mark_past)
+        elsif !is_draft
           extra_badges[contract.id]
         elsif contract.signing_mode_esign?
           # E-sign drafts read by their signing stage, not a step number.
@@ -106,18 +136,24 @@
         else
           { text: (contract.wizard_step > 1 ? "Draft · Step #{contract.wizard_step}/8" : "Draft"), color: "gray" }
         end
-      subtitle = production_label.presence || contract.contractor_email.presence
+      # The production leads; the contractor sits under it.
+      title = production_label.presence || contract.contractor_name
+      # A group named for its show says it once.
+      same_name = production_label.to_s.strip.casecmp?(contract.contractor_name.to_s.strip)
+      subtitle = if production_label.blank? then contract.contractor_email.presence
+      elsif !same_name then contract.contractor_name
+      end
     %>
     <%= render "shared/slim_list_row",
-          title: contract.contractor_name,
+          title: title,
           subtitle: subtitle,
           badge: badge,
-          col_classes: [ "w-56", "w-36", "w-28" ],
+          col_classes: [ "w-60", "w-36", "w-28" ],
           col_aligns: [ "text-left", "text-left", "text-right" ],
-          col_labels: [ "Dates", "Type", "Value" ],
+          col_labels: [ dates_heading, "Type", "Value" ],
           href: contract_path,
           cells: [
-            { value: dates_label, class: "text-gray-600 truncate" },
+            { value: dates_label, class: "text-gray-700 sm:truncate", subvalue: dates_sub },
             { value: type_label, class: "text-gray-600 truncate" },
             { value: value_label, class: value_class, subvalue: value_sub, subvalue_class: value_sub_class }
           ] %>

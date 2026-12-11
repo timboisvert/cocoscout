@@ -397,7 +397,7 @@ private struct CodeStep: View {
             Notices(model: model)
             CodeBoxes(code: $model.code, focused: $focused) { model.submitCode() }
                 .padding(.top, 28)
-            Text("The code fills in from the email on its own on most iPhones.")
+            Text("The code fills in from the email on its own on most \(AppConfig.deviceName)s.")
                 .font(.system(size: 14))
                 .foregroundStyle(Tailwind.gray500)
                 .padding(.top, 14)

@@ -1584,6 +1584,10 @@ Rails.application.routes.draw do
       get "/ticket-sales-by-type",  to: "reports#ticket_sales_by_type",  as: "report_ticket_sales_by_type"
       get "/ticket-sales-by-channel", to: "reports#ticket_sales_by_channel", as: "report_ticket_sales_by_channel"
       get "/ticket-buyers",         to: "reports#ticket_buyers",         as: "report_ticket_buyers"
+      get "/contract-money-by-date",     to: "reports#contract_money_by_date",     as: "report_contract_money_by_date"
+      get "/contract-money-by-contract", to: "reports#contract_money_by_contract", as: "report_contract_money_by_contract"
+      get "/contract-payments",          to: "reports#contract_payments",          as: "report_contract_payments"
+      get "/contract-dates-by-room",     to: "reports#contract_dates_by_room",     as: "report_contract_dates_by_room"
     end
 
     # Subscription billing (Producer / Pro)
@@ -2505,8 +2509,10 @@ Rails.application.routes.draw do
 
     resources :contracts, path: "contracts", except: %i[new edit] do
       collection do
+        # All and Past were folded into the Contracts page; they redirect there.
         get :all
         get :completed
+        get :reports
       end
       member do
         post :reopen

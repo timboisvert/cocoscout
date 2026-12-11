@@ -180,10 +180,10 @@ Already in the manifest.
 
 ## The reviewer account
 
-One block, run on production **once, the day you submit**: it covers two
-weeks of review (Tim, 2026-10-29). It creates a sample organization on the
+One block, run on production **once, the day you submit**: it covers a
+month of review (Tim, 2026-12-11; two weeks until then). It creates a sample organization on the
 demo email domain (so the superadmin metrics ignore it), a manager, the
-reviewer as a performer cast in a show every night for 14 nights, a message
+reviewer as a performer cast in a show every night for 30 nights, a message
 thread, every night on sale with two parties waiting at its door, and
 box-office door access for the reviewer. Each night's parties are sold as if
 on that night's own day (the console's clock moves there for the sale and
@@ -194,7 +194,7 @@ Paste it into `kamal console` (Ruby only, no shell wrapper):
 
 ```ruby
 DRY_RUN = true   # run once, read the output, then set false and run again
-DAYS = 14        # a show every night, starting tonight, with two parties at each door
+DAYS = 30        # a show every night, starting tonight, with two parties at each door
 
 REVIEW_DOMAIN = "demo.cocoscout.com"
 REVIEWER_EMAIL = "app.review@#{REVIEW_DOMAIN}"
@@ -310,9 +310,9 @@ After a real run: the reviewer's password is in the output; change the
 organization from Superadmin → Organizations (the two users are on the demo
 domain and can stay).
 
-The 14 nights start the day the block runs. If review drags past the last
+The 30 nights start the day the block runs. If review drags past the last
 one, run it again (it's idempotent: it only adds what's missing and re-dates
-nothing) and it adds the next 14.
+nothing) and it adds the next 30.
 
 ## Still needs a Mac
 
@@ -325,6 +325,14 @@ nothing) and it adds the next 14.
   and an app that has added iPad is not expected to be able to drop it in a
   later update: confirm Apple's current rule before that build is submitted.
   An iPad never registers Tap to Pay on iPhone (`SceneDelegate`).
+- The 13" iPad set for 1.5 was taken 2026-12-11 in the Simulator (iPad Pro
+  13-inch (M5), 2064 × 2752) against dev, with this block run there first and
+  `touch tmp/hide_dev_indicator` to hide the Dev label: Home, the menu with
+  Work the door and production mode, working the door in its two-pane tablet
+  layout, production mode's Home, and production mode's menu. They are in
+  `ios/app_store_screenshots/v1.5/iPad 13-inch/` (git ignores the folder).
+  The app's iPhone-only words were made to name the device the same day, so
+  the build sent for review must be one built after 2cce32621.
 - Submit build 5 (`CURRENT_PROJECT_VERSION = 5`; it adds the location and
   Bluetooth purpose strings App Store Connect asked for on build 4). Bump to
   6 for the next upload.

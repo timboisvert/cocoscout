@@ -9,6 +9,10 @@ import UIKit
 ///
 ///     xcrun simctl launch booted com.cocoscout.app -BaseURL https://cocoscout.com
 enum AppConfig {
+    /// "iPhone" or "iPad", for words that name this device (the app runs on
+    /// iPad from 1.5).
+    @MainActor static var deviceName: String { UIDevice.current.model }
+
     static let baseURL: URL = {
         if let override = UserDefaults.standard.string(forKey: "BaseURL"),
            let url = URL(string: override) {
@@ -44,11 +48,18 @@ enum AppConfig {
     /// its button never outlives its screen; earlier builds could leave it
     /// over other pages, so the server gives them the page's sheet
     /// (NativeAppVersion.sections_menu?).
-    static let userAgentPrefix: String = {
+    /// "CocoDoorSaved/1": the app keeps its own copy of each page for working
+    /// the door and opens it with no connection (SavedDoor), so the server
+    /// lets the page work from its saved guest list
+    /// (NativeAppVersion.door_saved_list?).
+    /// "CocoDevice/iPad": the app is on an iPad, whose web view says it is a
+    /// Mac, so pages say "this iPad" (NativeAppVersion.ipad?).
+    @MainActor static let userAgentPrefix: String = {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoSections/2"
+        return "CocoScout/\(version) (\(build); nav \(navGeneration)) CocoMenu/bar CocoAuth/1 CocoDoorSound/1 CocoSections/2 CocoDoorSaved/1"
+            + (UIDevice.current.userInterfaceIdiom == .pad ? " CocoDevice/iPad" : "")
     }()
 
     static func url(_ path: String) -> URL {

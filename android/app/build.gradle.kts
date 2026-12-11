@@ -30,8 +30,8 @@ android {
         // Hotwire Native Android needs Android 9 or later.
         minSdk = 28
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.4.4"
+        versionCode = 17
+        versionName = "1.5"
         buildConfigField("String", "BASE_URL", "\"https://cocoscout.com\"")
     }
 

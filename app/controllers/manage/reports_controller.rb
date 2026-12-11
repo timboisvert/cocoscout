@@ -15,6 +15,7 @@ module Manage
     include Manage::ReportPage
 
     TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_date ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
+    CONTRACT_REPORTS = %i[contract_money_by_date contract_money_by_contract contract_payments contract_dates_by_room].freeze
     # How "Ticket Sales by Date" can add its rows up, in the words of its switch.
     DATE_GRAINS = { "day" => "By day", "week" => "By week", "month" => "By month" }.freeze
 
@@ -23,6 +24,10 @@ module Manage
     # and whoever's role gives them Ticketing (they see the orders anyway),
     # never a production-team member, and not a role that only reads Reports.
     before_action -> { redirect_to(manage_reports_path, notice: "Only the organization's managers can see buyers.") unless sees_buyers? }, only: :ticket_buyers
+    # Contract reports cover every contract, so a production-team member who
+    # reports on their own productions doesn't get them.
+    before_action -> { redirect_to(manage_reports_path, notice: "Only the organization's managers can see contract reports.") unless reports_org_wide? },
+                  only: CONTRACT_REPORTS
 
     # Landing-page catalog. Each report links to a built page.
     REPORT_CATALOG = [
@@ -62,8 +67,23 @@ module Manage
           { key: :events_summary, title: "Events Summary", description: "Shows and events broken down by type and status." },
           { key: :cast_participation, title: "Cast Participation", description: "How many shows each performer and group is in." }
         ]
+      },
+      {
+        title: "Contracts",
+        # Every contract in the organization, so only for who reports on all of it.
+        org_wide_only: true,
+        reports: [
+          { key: :contract_money_by_date, title: "Contract Money by Date", description: "Money in and out of your contracts by day, week, or month." },
+          { key: :contract_money_by_contract, title: "Contract Money by Contract", description: "Each contract's dates and money, or each contractor's." },
+          { key: :contract_payments, title: "Contract Payments", description: "Every contract payment due in a period, coming in or going out, and where it stands." },
+          { key: :contract_dates_by_room, title: "Contract Dates by Room", description: "How many dates each room is booked for contracts, by kind of event." }
+        ]
       }
     ].freeze
+
+    CONTRACT_VIEWS = { "contract" => "By contract", "contractor" => "By contractor" }.freeze
+    PAYMENT_DIRECTIONS = { "in" => "Coming in", "out" => "Going out" }.freeze
+    PAYMENT_STATES = { "due" => "Still due", "overdue" => "Overdue", "paid" => "Paid" }.freeze
 
     # Route helper for each report key, for the hub cards.
     REPORT_PATH_HELPERS = {
@@ -79,11 +99,17 @@ module Manage
       ticket_sales_by_type: :manage_report_ticket_sales_by_type_path,
       ticket_sales_by_channel: :manage_report_ticket_sales_by_channel_path,
       ticket_buyers: :manage_report_ticket_buyers_path,
-      ticket_taxes: :manage_ticket_taxes_path
+      ticket_taxes: :manage_ticket_taxes_path,
+      contract_money_by_date: :manage_report_contract_money_by_date_path,
+      contract_money_by_contract: :manage_report_contract_money_by_contract_path,
+      contract_payments: :manage_report_contract_payments_path,
+      contract_dates_by_room: :manage_report_contract_dates_by_room_path
     }.freeze
 
     def index
-      @report_catalog = REPORT_CATALOG.reject { |group| group[:superadmin_only] && !Current.user&.superadmin? }
+      @report_catalog = REPORT_CATALOG.reject do |group|
+        (group[:superadmin_only] && !Current.user&.superadmin?) || (group[:org_wide_only] && !reports_org_wide?)
+      end
     end
 
     # --- Ticketing: a month or quarter of ticket sales (TicketSalesReport),
@@ -327,6 +353,137 @@ module Manage
       )
     end
 
+    # --- Contracts (ContractReport): every live contract's money for a
+    # period, the same numbers the Money hub counts, and its dates.
+
+    CONTRACT_MONEY_WORDS = "Money in is what the contract brought in: the tickets you sold for it and what the contractor paid you. " \
+                           "Money out is what you paid them or handed back. Money counts on the day of the show or the day a payment is for, " \
+                           "once that day has come or it's paid."
+
+    def contract_money_by_date
+      contract_period(default: "last-12-months")
+      grain = DATE_GRAINS.key?(params[:grain]) ? params[:grain] : "month"
+      report = contract_report
+      dated = report.by_date(grain)
+      kept = { period: @period[:key], grain: grain }
+      render_report(
+        key: :contract_money_by_date, title: "Contract Money by Date",
+        subtitle: "Your contracts' dates and money for each day, week, or month. #{CONTRACT_MONEY_WORDS}",
+        stats: contract_stats(report.summary),
+        columns: [ col(DATE_GRAINS.fetch(grain).delete_prefix("By ").capitalize), *contract_money_columns ],
+        rows: dated.select(&:any?).map { |row| [ contract_date_label(row, grain), *contract_figures(row) ] },
+        total_row: [ @period[:label], *contract_figures(report.summary) ],
+        switches: {
+          period: @period, periods: @periods, params: kept, empty: "No contract has money in this period.",
+          dropdowns: [ { label: "Add up", name: "grain", selected: grain, options: DATE_GRAINS.map { |value, words| { value: value, text: words } } } ],
+          charts: [
+            { title: "Money in", data: dated.to_h { |row| [ row.from.iso8601, row.money_in ] }, label: "money in", format: "money" },
+            { title: "You keep", data: dated.to_h { |row| [ row.from.iso8601, row.keep ] }, label: "you keep", format: "money" }
+          ]
+        },
+        links: contract_report_links(:contract_money_by_date)
+      )
+    end
+
+    def contract_money_by_contract
+      contract_period(default: "last-12-months")
+      view = CONTRACT_VIEWS.key?(params[:view]) ? params[:view] : "contract"
+      report = contract_report
+      kept = { period: @period[:key], view: view }
+      rows =
+        if view == "contractor"
+          report.by_contractor.map { |row| [ row.key.name, row.contracts, *contract_figures(row) ] }
+        else
+          report.by_contract.map do |row|
+            [ { text: report.label(row.key), path: manage_contract_path(row.key) }, row.key.status.humanize, *contract_figures(row) ]
+          end
+        end
+      render_report(
+        key: :contract_money_by_contract, title: "Contract Money by Contract",
+        subtitle: "Each contract with a date or money in the period, or each contractor's contracts together, the most kept first. #{CONTRACT_MONEY_WORDS}",
+        stats: contract_stats(report.summary),
+        columns: [ col(view == "contractor" ? "Contractor" : "Contract"), (view == "contractor" ? col("Contracts", :number) : col("State")),
+                   *contract_money_columns ],
+        rows: rows,
+        total_row: [ @period[:label], nil, *contract_figures(report.summary) ],
+        switches: {
+          period: @period, periods: @periods, params: kept, charts: [],
+          dropdowns: [ { label: "Show", name: "view", selected: view, options: CONTRACT_VIEWS.map { |value, words| { value: value, text: words } } } ]
+        },
+        links: contract_report_links(:contract_money_by_contract)
+      )
+    end
+
+    # Every payment due in the period on a live contract, the earliest first.
+    def contract_payments
+      contract_period(default: Date.current.beginning_of_month.strftime("%Y-%m"))
+      direction = PAYMENT_DIRECTIONS.key?(params[:direction]) ? params[:direction] : nil
+      state = PAYMENT_STATES.key?(params[:state]) ? params[:state] : nil
+      scope = ContractPayment.joins(:contract)
+                             .where(contracts: { organization_id: organization.id, status: %w[active completed] })
+                             .where.not(status: "cancelled")
+                             .includes(:show, { payout_contribution: :payout_batch }, contract: :production)
+      scope = scope.where(due_date: @period[:from]..@period[:to]) if @period[:from]
+      payments = scope.order(:due_date, :id).to_a
+      totals = contract_payment_totals(payments)
+      payments = payments.select { |p| direction == "in" ? p.direction_incoming? : p.direction_outgoing? } if direction
+      payments = payments.select { |p| contract_payment_state(p) == state } if state
+      label = ContractReport.new(organization)
+      kept = { period: @period[:key], direction: direction, state: state }.compact
+      render_report(
+        key: :contract_payments, title: "Contract Payments",
+        subtitle: "Every contract payment due in the period, coming in or going out, and where it stands. " \
+                  "A payment already in a payout run is on its way, so it isn't overdue.",
+        stats: [
+          { label: "Received", value: format_currency(totals[:received]) },
+          { label: "Still to collect", value: format_currency(totals[:to_collect]) },
+          { label: "Paid out", value: format_currency(totals[:paid_out]) },
+          { label: "Still to pay", value: format_currency(totals[:to_pay]) }
+        ],
+        columns: [ col("Due"), col("Contract"), col("For"), col("Money"), col("Amount", :currency), col("Where it stands") ],
+        rows: payments.map do |p|
+          [ p.due_date.strftime(p.due_date.year == Date.current.year ? "%B %-d" : "%B %-d, %Y"),
+            { text: label.label(p.contract), path: manage_contract_path(p.contract) },
+            p.description.presence || "Payment",
+            p.direction_incoming? ? "Coming in" : "Going out",
+            (p.amount_tbd? && p.amount.to_f.zero? ? nil : p.amount.to_f),
+            contract_payment_words(p) ]
+        end,
+        switches: {
+          period: @period, periods: @periods, params: kept, charts: [],
+          dropdowns: [
+            { label: "Money", name: "direction", selected: direction.to_s,
+              options: [ { value: nil, text: "Both ways" } ] + PAYMENT_DIRECTIONS.map { |value, words| { value: value, text: words } } },
+            { label: "Where it stands", name: "state", selected: state.to_s,
+              options: [ { value: nil, text: "Any" } ] + PAYMENT_STATES.map { |value, words| { value: value, text: words } } }
+          ]
+        },
+        links: contract_report_links(:contract_payments)
+      )
+    end
+
+    def contract_dates_by_room
+      contract_period(default: "last-12-months")
+      report = contract_report
+      rooms = report.by_room
+      types = report.event_types
+      kept = { period: @period[:key] }
+      render_report(
+        key: :contract_dates_by_room, title: "Contract Dates by Room",
+        subtitle: "How many dates each room is booked for contracts in the period, upcoming ones too, by kind of event.",
+        stats: [
+          { label: "Dates booked", value: rooms.sum { |r| r[:dates] } },
+          { label: "Rooms", value: rooms.count { |r| r[:room] != "No room" } },
+          { label: "Contracts", value: report.dates.count { |_, entries| entries.any? } }
+        ],
+        columns: [ col("Room"), col("Dates", :number), *types.map { |type| col(ContractDates.label(type).pluralize, :number) }, col("Contracts", :number) ],
+        rows: rooms.map { |r| [ r[:room], r[:dates], *types.map { |type| r[:by_type][type].to_i }, r[:contracts] ] },
+        total_row: [ "Total", rooms.sum { |r| r[:dates] }, *types.map { |type| rooms.sum { |r| r[:by_type][type].to_i } }, nil ],
+        switches: { period: @period, periods: @periods, params: kept, charts: [], dropdowns: [] },
+        links: contract_report_links(:contract_dates_by_room)
+      )
+    end
+
     private
 
     def organization
@@ -335,6 +492,84 @@ module Manage
 
     def report_csv_path(key, params)
       send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **params)
+    end
+
+    # --- Contract report pieces.
+
+    # The months and quarters, with the last 12 months and all time ahead of
+    # them (as Courses' reports offer).
+    def contract_period(default:)
+      chosen_period
+      year = { key: "last-12-months", label: "Last 12 months", from: Date.current.beginning_of_month << 11, to: Date.current.end_of_month }
+      all = { key: "all", label: "All time", from: nil, to: nil }
+      @periods = [ @periods.first, year, all, *@periods.drop(1) ]
+      @period = @periods.find { |period| period[:key] == (params[:period].presence || default) } || year
+    end
+
+    def contract_report
+      ContractReport.new(organization, from: @period[:from], to: @period[:to])
+    end
+
+    def contract_money_columns
+      [ col("Dates", :number), col("Money in", :currency), col("Money out", :currency), col("You keep", :currency) ]
+    end
+
+    def contract_figures(row)
+      [ row.dates, row.money_in, row.money_out, row.keep ]
+    end
+
+    def contract_stats(summary)
+      [
+        { label: "Dates", value: summary.dates },
+        { label: "Money in", value: format_currency(summary.money_in) },
+        { label: "Money out", value: format_currency(summary.money_out) },
+        { label: "You keep", value: format_currency(summary.keep) }
+      ]
+    end
+
+    # The other contract reports, beside Download spreadsheet.
+    def contract_report_links(current)
+      REPORT_CATALOG.find { |group| group[:title] == "Contracts" }[:reports]
+                    .reject { |report| report[:key] == current }
+                    .map { |report| { text: report[:title].delete_prefix("Contract ").capitalize, path: send(REPORT_PATH_HELPERS.fetch(report[:key]), period: @period[:key]) } }
+    end
+
+    def contract_payment_state(payment)
+      if payment.status_paid? then "paid"
+      elsif payment.late? then "overdue"
+      else "due"
+      end
+    end
+
+    def contract_payment_words(payment)
+      if payment.status_paid?
+        payment.paid_date ? "Paid #{payment.paid_date.strftime(payment.paid_date.year == Date.current.year ? '%B %-d' : '%B %-d, %Y')}" : "Paid"
+      elsif payment.payout_stage == :in_flight then "In a payout run"
+      elsif payment.amount_tbd? && payment.amount.to_f.zero? then payment.late? ? "Overdue, amount to come" : "Amount to come"
+      elsif payment.late? then "Overdue"
+      else "Due"
+      end
+    end
+
+    def contract_payment_totals(payments)
+      sum = ->(list) { list.sum { |p| p.amount.to_f }.round(2) }
+      incoming, outgoing = payments.partition(&:direction_incoming?)
+      { received: sum.(incoming.select(&:status_paid?)), to_collect: sum.(incoming.reject(&:status_paid?)),
+        paid_out: sum.(outgoing.select(&:status_paid?)), to_pay: sum.(outgoing.reject(&:status_paid?)) }
+    end
+
+    # A row's first cell on Contract Money by Date, in full words.
+    def contract_date_label(row, grain)
+      year = row.from.year == Date.current.year && row.to.year == Date.current.year ? "" : ", %Y"
+      case grain
+      when "month" then row.from.strftime("%B %Y")
+      when "week"
+        if row.from == row.to then row.from.strftime("%A, %B %-d#{year}")
+        elsif row.from.month == row.to.month then "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%-d#{year}")}"
+        else "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%B %-d#{year}")}"
+        end
+      else row.from.strftime("%A, %B %-d#{year}")
+      end
     end
 
     # The period and basis chosen (TicketingPeriods), scoped to the

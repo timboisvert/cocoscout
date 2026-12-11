@@ -1,24 +1,26 @@
 <% content_for :title, "Contracts" %>
 
+<%#
+  The Contracts page is the whole book (Tim, 2026-12-11): what needs you,
+  then every contract, searchable, as a list or a timeline of its dates.
+  All Contracts and Past Contracts are Show filters here now; contract
+  money is in Reports (its Contracts group), with no card here.
+%>
 <%
-  contracts_description = <<~HTML
-    <p>
-      Manage contracts for third-party productions, venue rentals, and external bookings.
-      Track payments, services, and space reservations all in one place.
-    </p>
-  HTML
-
   contracts_actions = [
-    { icon: "plus", text: "New Contract", description: "Create a new contract", path: manage_new_contract_wizard_path },
-    { icon: "users", text: "Contractors", description: "Manage contractor relationships", path: manage_contractors_path },
-    { icon: "archive", text: "Past Contracts", description: "View completed contracts", path: completed_manage_contracts_path },
-    { icon: "cog", text: "Settings", description: "Services catalog & defaults", path: manage_contract_settings_path }
+    { icon: "plus", text: "New contract", description: "Write a contract", path: manage_new_contract_wizard_path },
+    { icon: "users", text: "Contractors", description: "The people and groups you contract", path: manage_contractors_path }
   ]
   # The contracts other organizations have written with this one sit beside
   # the ones it wrote (Tim, 2026-11-30), only when there are some.
   if OpenSections.contracts_with(Current.organization).exists? || ContractLanding.homeless_contract_ids_in(Current.user, Current.organization).any?
     contracts_actions << { icon: "clipboard-list", text: "Contracts with you", description: "The contracts other organizations wrote with you", path: manage_contracts_with_you_path }
   end
+  contracts_actions << { icon: "cog", text: "Settings", description: "Services, templates, and defaults", path: manage_contract_settings_path }
+
+  # Every filter link keeps the others.
+  filter_params = { q: @query.presence, show: @show, month: @month&.strftime("%Y-%m"), view: (@view == "timeline" ? "timeline" : nil), sort: (@sort == "name" ? "name" : nil) }
+  filter_path = ->(**changes) { manage_contracts_path(filter_params.merge(changes).compact) }
 %>
 
 <div class="w-full mb-10">
@@ -26,112 +28,90 @@
 
   <%= render "shared/module_header",
     title: "Contracts",
-    description: contracts_description,
+    description: "<p>Every contract for outside productions and rentals: find one, start one, and see what needs you.</p>",
     actions: contracts_actions
   %>
 
-  <div class="mt-4">
-  <%# Contract Stats %>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-lg border border-gray-200 p-5">
-      <div class="text-sm text-gray-500 mb-1">Received This Year</div>
-      <div class="text-2xl font-semibold text-green-600"><%= number_to_currency(@money_received) %></div>
-      <div class="text-xs text-gray-500">paid incoming payments</div>
+  <% if @to_do.any? %>
+    <div class="mt-6 mb-8">
+      <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+        To do <span class="font-normal normal-case tracking-normal">(<%= @to_do.size %>)</span>
+      </h2>
+      <%= render "contract_slim_list", contracts: @to_do, badges: @to_do_badges, amounts: @to_do_amounts %>
     </div>
+  <% end %>
 
-    <div class="bg-white rounded-lg border border-gray-200 p-5">
-      <div class="text-sm text-gray-500 mb-1">Remaining to Receive</div>
-      <div class="text-2xl font-semibold text-pink-600"><%= number_to_currency(@money_remaining) %></div>
-      <div class="text-xs text-gray-500">pending incoming payments</div>
-    </div>
-
-    <%# Overdue wears red while there's anything late, plain white when there isn't. %>
-    <% overdue_any = @overdue_count.to_i.positive? %>
-    <div class="rounded-lg border p-5 <%= overdue_any ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200' %>">
-      <div class="text-sm text-gray-500 mb-1">Overdue</div>
-      <div class="text-2xl font-semibold <%= overdue_any ? 'text-red-600' : 'text-gray-400' %> tabular-nums"><%= number_to_currency(@overdue_incoming) %></div>
-      <% if overdue_any %>
-        <div class="text-xs text-gray-500">
-          <%= pluralize(@overdue_count, "payment") %> past due<% if @overdue_outgoing.to_f.positive? %> · <%= number_to_currency(@overdue_outgoing, precision: 0) %> you owe<% end %>
+  <% if @any_contracts %>
+    <div class="<%= @to_do.any? ? '' : 'mt-6' %>">
+      <%= form_with url: manage_contracts_path, method: :get, data: { turbo_action: "replace" } do %>
+        <% filter_params.except(:q, :show).compact.each do |key, value| %>
+          <input type="hidden" name="<%= key %>" value="<%= value %>">
+        <% end %>
+        <div class="mb-3">
+          <%= render "shared/filters/search_input",
+                placeholder: "Search productions, contractors, or emails…", value: @query, name: "q", full_width: true %>
         </div>
+      <% end %>
+
+      <%
+        month_options = [ { value: "", text: "Any month", path: filter_path.call(month: nil) } ] +
+          @month_options.map { |m| { value: m.strftime("%Y-%m"), text: m.strftime("%B %Y"), path: filter_path.call(month: m.strftime("%Y-%m")) } }
+      %>
+      <%= render "shared/filters/filter_bar",
+        toggle_label: "Filter contracts",
+        filter_groups: [
+          { label: "Show", filters: [
+            { text: "Current (#{@counts['current']})", path: filter_path.call(show: "current"), active: @show == "current" },
+            { text: "Past (#{@counts['past']})", path: filter_path.call(show: "past"), active: @show == "past" },
+            { text: "All (#{@counts['all']})", path: filter_path.call(show: "all"), active: @show == "all" }
+          ] },
+          { separator: true },
+          { partial: "shared/filters/dropdown_filter", locals: {
+            label: "Running in", name: "month", options: month_options, selected: @month&.strftime("%Y-%m").to_s
+          } }
+        ] %>
+
+      <% view_groups = [
+           { label: "View", filters: [
+             { text: "List", path: filter_path.call(view: nil), active: @view == "list" },
+             { text: "Timeline", path: filter_path.call(view: "timeline"), active: @view == "timeline" }
+           ] }
+         ]
+         if @view == "list"
+           view_groups << { label: "Sort", filters: [
+             { text: "Next date", path: filter_path.call(sort: nil), active: @sort == "next" },
+             { text: "Name", path: filter_path.call(sort: "name"), active: @sort == "name" }
+           ] }
+         end %>
+      <%= render "shared/filters/filter_bar", bare: true, filter_groups: view_groups %>
+
+      <% if @book.empty? %>
+        <%
+          other_label = @show == "current" ? "past" : "current"
+          empty_title = if @query.present? || @month
+            @show == "all" ? "No contracts match" : "No #{@show} contracts match"
+          else
+            @show == "past" ? "No past contracts yet" : "No current contracts"
+          end
+          empty_body = "#{pluralize(@other_matches, "#{other_label} contract")} #{@other_matches == 1 ? 'does' : 'do'}." if @other_matches.positive? && @show != "all"
+          empty_actions = []
+          empty_actions << { text: "Show #{other_label} contracts", path: filter_path.call(show: other_label), variant: "secondary" } if empty_body
+          empty_actions << { text: "Clear filters", path: manage_contracts_path, variant: "secondary" } if @query.present? || @month
+        %>
+        <%= render "shared/empty_state", icon: "search", title: empty_title, body: empty_body, actions: empty_actions %>
+      <% elsif @view == "timeline" %>
+        <%= render "timeline", rows: @timeline_rows, from: @timeline_from, to: @timeline_to, types: @timeline_types,
+              prev_path: filter_path.call(from: (@timeline_from - Manage::ContractsController::TIMELINE_MONTHS.months).strftime("%Y-%m")),
+              next_path: filter_path.call(from: @timeline_to.strftime("%Y-%m")),
+              today_path: filter_path.call(from: nil) %>
       <% else %>
-        <div class="text-xs text-gray-500">nothing past due</div>
+        <%= render "contract_slim_list", contracts: @book, badges: @recent_badges, dates: @dates, month: @month, mark_past: @show != "past" %>
       <% end %>
     </div>
-
-    <div class="bg-white rounded-lg border border-gray-200 p-5">
-      <div class="text-sm text-gray-500 mb-1"><%= Date.current.year %> Contracts</div>
-      <div class="text-2xl font-semibold <%= (@contracts_made - @contracts_cost) >= 0 ? 'text-gray-900' : 'text-red-600' %> tabular-nums"><%= number_to_currency(@contracts_made - @contracts_cost) %></div>
-      <div class="text-xs text-gray-500">made <%= number_to_currency(@contracts_made, precision: 0) %> · cost <%= number_to_currency(@contracts_cost, precision: 0) %></div>
-      <div class="text-xs text-gray-500">contracts starting this year</div>
+  <% else %>
+    <div class="mt-6">
+      <%= render "shared/empty_state", icon: "document", title: "No contracts yet", body: "Create a contract when an outside group wants to rent your space or perform at your venue.",
+            actions: [ { text: "New contract", path: manage_new_contract_wizard_path } ] %>
     </div>
-  </div>
-
-  <%# What's in motion — a payment overdue, waiting on a signature, drafts,
-      signed lately. The whole book is one click away on All Contracts; the hub
-      isn't a list. %>
-  <div class="mb-8">
-    <div class="flex items-baseline justify-between gap-3 mb-3">
-      <h3 class="text-sm font-semibold text-gray-700 uppercase tracking-wide">
-        In motion
-        <% if @in_motion_contracts.any? %>
-          <span class="ml-1 text-gray-400 font-normal normal-case tracking-normal">(<%= @in_motion_contracts.size %>)</span>
-        <% end %>
-      </h3>
-      <span class="text-sm text-gray-500 normal-case tracking-normal">Overdue payments, out for signature, date requests, drafts, and anything signed in the last <%= Manage::ContractsController::RECENTLY_SIGNED_WINDOW.inspect %></span>
-    </div>
-    <% if @in_motion_contracts.any? %>
-      <%= render "contract_slim_list", contracts: @in_motion_contracts, badges: @in_motion_badges, amounts: @in_motion_amounts %>
-    <% elsif @contracts.any? %>
-      <div class="bg-white rounded-lg border border-gray-200 p-5 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-green-50 text-green-600 flex-shrink-0">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
-          </span>
-          <p class="text-sm text-gray-600">Nothing in motion — no overdue payments, no drafts, nothing out for signature.</p>
-        </div>
-        <%= link_to "All contracts", all_manage_contracts_path, class: "text-sm text-pink-600 hover:text-pink-700 flex-shrink-0" %>
-      </div>
-    <% end %>
-  </div>
-
-  <%# Unified calendar: payments + shows + rentals, month by month %>
-  <%# The colours speak for themselves; only "Late" earns a line of explanation. %>
-  <% calendar_legend = capture do %>
-    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-red-500"></span> Late</span>
   <% end %>
-  <%# Anchored so paging between months lands you back on the calendar rather
-      than at the top of the page. %>
-  <%= render "shared/month_calendar",
-    anchor: "contracts-calendar",
-    current_month: @current_month,
-    prev_month: @prev_month,
-    next_month: @next_month,
-    items_by_date: @calendar_items_by_date,
-    item_partial: "manage/contracts/calendar_item",
-    month_link: ->(m) { manage_contracts_path(month: m.strftime("%Y-%m-01")) },
-    today_link: manage_contracts_path,
-    mobile_show_past: true, # earlier payments this month can be overdue; the phone list keeps them
-    legend: calendar_legend %>
-
-  <%# Browsing, not doing: the whole book lives on All Contracts, sortable by
-      upcoming date or by name (the Money hub does the same). %>
-  <% if @contracts.any? %>
-    <%= link_to all_manage_contracts_path, class: "block bg-white rounded-lg border border-gray-200 p-5 hover:bg-gray-50 transition-colors mt-8" do %>
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <h3 class="font-semibold text-gray-900">All contracts</h3>
-          <p class="text-sm text-gray-500 mt-0.5">Every current contract and draft — by upcoming date or by name.</p>
-        </div>
-        <svg class="w-5 h-5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-      </div>
-    <% end %>
-  <% end %>
-
-  <%# Empty state %>
-  <% if @contracts.empty? %>
-    <%= render "shared/empty_state", icon: "document", title: "No contracts yet", body: "Create a contract when an external group wants to rent your space or perform at your venue.",
-          actions: [ { text: "New contract", path: manage_new_contract_wizard_path } ] %>
-  <% end %>
-  </div>
 </div>

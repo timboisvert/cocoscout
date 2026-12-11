@@ -78,7 +78,7 @@ private struct PasskeyOfferSheet: View {
                             .foregroundStyle(Tailwind.gray900)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        Text("\(account.method == "code" ? "No code to wait for." : "No password to type.") \(unlock.name == "your passcode" ? "Your passcode" : unlock.name) signs you in on this iPhone, and \(unlock.body).")
+                        Text("\(account.method == "code" ? "No code to wait for." : "No password to type.") \(unlock.name == "your passcode" ? "Your passcode" : unlock.name) signs you in on this \(AppConfig.deviceName), and \(unlock.body).")
                             .font(.system(size: 16))
                             .foregroundStyle(Tailwind.gray500)
                             .fixedSize(horizontal: false, vertical: true)

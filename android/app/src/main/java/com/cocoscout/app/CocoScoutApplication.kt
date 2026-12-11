@@ -82,6 +82,8 @@ class CocoScoutApplication : Application() {
 
         // Whether the phone is online, for a page that can't load (offline/PageFailureScreen).
         Connectivity.start(this)
+        // Working the door with no connection: the copies kept tonight (offline/SavedDoor).
+        com.cocoscout.app.offline.SavedDoor.start(this)
 
         AppShell.start(this)
     }

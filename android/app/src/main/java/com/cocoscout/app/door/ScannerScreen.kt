@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.cocoscout.app.R
+import com.cocoscout.app.ui.ButtonVariant
+import com.cocoscout.app.ui.SharedButton
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -257,7 +259,7 @@ private fun Bottom(controller: ScannerController) {
     val model = controller.model
     val result = model.result
     when {
-        result != null -> ResultCard(result, model.delivering, onUndo = controller::undo, onFulfill = controller::fulfill)
+        result != null -> ResultCard(result, model.delivering, onUndo = controller::undo, onFulfill = controller::fulfill, onLetIn = controller::letIn)
         model.waiting -> Pill {
             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             Text("Checking…", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -283,11 +285,18 @@ private fun Pill(content: @Composable () -> Unit) {
 
 /**
  * The door page's result banner, in the hand: the name or the problem big,
- * the details under it, Uncheck on a fresh admit, and anything they pre-bought
- * with a Delivered button.
+ * the details under it, Uncheck on a fresh admit, "Let them in" on a code the
+ * saved guest list doesn't have, and anything they pre-bought with a
+ * Delivered button.
  */
 @Composable
-private fun ResultCard(result: DoorResult, delivering: List<String>, onUndo: (String) -> Unit, onFulfill: (String) -> Unit) {
+private fun ResultCard(
+    result: DoorResult,
+    delivering: List<String>,
+    onUndo: (String) -> Unit,
+    onFulfill: (String) -> Unit,
+    onLetIn: (String) -> Unit
+) {
     val textColor = if (result.tone == DoorResult.Tone.ALREADY) Gray900 else Color.White
     val background = when (result.tone) {
         DoorResult.Tone.ADMITTED -> Green600
@@ -320,6 +329,14 @@ private fun ResultCard(result: DoorResult, delivering: List<String>, onUndo: (St
                 fontWeight = FontWeight.Medium,
                 textDecoration = TextDecoration.Underline,
                 modifier = Modifier.padding(top = 6.dp).clickable { onUndo(ticketId) }
+            )
+        }
+        result.letInCode?.let { code ->
+            SharedButton(
+                "Let them in",
+                onClick = { onLetIn(code) },
+                modifier = Modifier.padding(top = 8.dp),
+                variant = ButtonVariant.Secondary
             )
         }
         result.items.forEach { item ->
