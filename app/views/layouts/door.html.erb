@@ -61,11 +61,21 @@
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
                 <% end %>
               <% end %>
+              <%= yield :door_status %>
               <div class="coustard-regular text-xl leading-tight text-gray-900">Work the door</div>
             </div>
           <% end %>
-          <% if door_organization %>
-            <div class="text-sm font-semibold text-gray-900 mt-0.5"><%= door_organization.name %></div>
+          <%# door_status: the page's own word on its connection (the Offline
+              pill, door/show), at the top left: beside "Work the door" in a
+              browser, beside the organization's name in the app, whose bar
+              carries the title. %>
+          <% if door_organization || (native && content_for?(:door_status)) %>
+            <div class="flex items-center gap-2 mt-0.5">
+              <%= yield :door_status if native %>
+              <% if door_organization %>
+                <div class="text-sm font-semibold text-gray-900 truncate"><%= door_organization.name %></div>
+              <% end %>
+            </div>
           <% end %>
           <div class="text-xs text-gray-500 tabular-nums mt-0.5 <%= 'md:ml-auto md:text-sm' if two_panes %>"><%= Time.current.strftime("%A, %B %-d · %-l:%M %p") %></div>
         </div>
