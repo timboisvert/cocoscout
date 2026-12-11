@@ -54,6 +54,14 @@ class SeatChart < ApplicationRecord
 
   # Charts a listing or production is drawn from can't be removed, nor one
   # with a ticket on any of its seats.
+  # "Cabaret layout copy", then "Cabaret layout copy 2": a name none of the
+  # room's charts has.
+  def copy_name
+    taken = organization.seat_charts.where(location_space_id: location_space_id).pluck(:name).to_set
+    base = "#{name.first(70)} copy"
+    ([ base ] + (2..50).map { |n| "#{base} #{n}" }).find { |one| taken.exclude?(one) } || base
+  end
+
   def in_use?
     production_ticketings.exists? || ticket_listings.exists? || Ticket.where(seat_section_id: sections.select(:id)).exists?
   end

@@ -1,7 +1,7 @@
 // What the Add modal builds, and what Edit and Copy keep.
 import test from "node:test"
 import assert from "node:assert/strict"
-import { build, profileOf, layoutOf, applyFacts, copy, freeName, nextTable, move, words, anchor } from "seat_designer/build"
+import { build, profileOf, layoutOf, applyFacts, copy, freeName, nextTable, move, words, anchor, box, lineUp, spaceEvenly, addSeat } from "seat_designer/build"
 import { Store } from "seat_designer/store"
 
 const doc = () => ({ labels: [], sections: [] })
@@ -135,4 +135,92 @@ test("something put above or left of the chart stays put, and the whole chart mo
   // The chart as the server has it carries the count on.
   store.replace({ labels: [], sections: [] })
   assert.deepEqual(store.doc.origin, { x: 120, y: 150 })
+})
+
+test("several things line up on one side or through their middles, and the group stays where it is", () => {
+  const things = () => [
+    { kind: "label", thing: build({ kind: "stage", wide: 6, deep: 2 }, { x: 300, y: 30 }) },
+    { kind: "section", thing: build({ kind: "rows", rows: 2, perRow: 4 }, { x: 90, y: 150 }) },
+    { kind: "section", thing: build({ kind: "rows", rows: 3, perRow: 10 }, { x: 510, y: 300 }) }
+  ]
+  const boxes = (found) => found.map(({ kind, thing }) => box(kind, thing))
+  const edges = { left: (b) => b.x, center: (b) => b.x + b.width / 2, right: (b) => b.x + b.width, top: (b) => b.y, middle: (b) => b.y + b.height / 2, bottom: (b) => b.y + b.height }
+  for (const [to, edge] of Object.entries(edges)) {
+    const found = things()
+    const was = boxes(found)
+    const seatsWere = found[1].thing.seats.map((seat) => [seat.x - found[1].thing.x, seat.y - found[1].thing.y])
+    lineUp(found, to)
+    const now = boxes(found)
+    // Every one has that side on one line, and nothing moved the other way.
+    assert.equal(new Set(now.map((b) => Math.round(edge(b) * 100))).size, 1, to)
+    const across = ["left", "center", "right"].includes(to)
+    now.forEach((b, i) => assert.equal(across ? b.y : b.x, across ? was[i].y : was[i].x, to))
+    // A section's seats go with it.
+    assert.deepEqual(found[1].thing.seats.map((seat) => [seat.x - found[1].thing.x, seat.y - found[1].thing.y]), seatsWere, to)
+  }
+  // The left line is the leftmost thing's own left side.
+  const found = things()
+  lineUp(found, "left")
+  assert.equal(box("label", found[0].thing).x, 90)
+})
+
+test("three or more things are spaced evenly between the two at the ends, which stay", () => {
+  const found = [
+    { kind: "section", thing: build({ kind: "rows", rows: 2, perRow: 4 }, { x: 90, y: 150 }) },
+    { kind: "label", thing: build({ kind: "stage", wide: 4, deep: 2 }, { x: 300, y: 600 }) },
+    { kind: "section", thing: build({ kind: "rows", rows: 2, perRow: 6 }, { x: 330, y: 180 }) },
+    { kind: "section", thing: build({ kind: "rows", rows: 2, perRow: 4 }, { x: 900, y: 150 }) }
+  ]
+  const ends = [box("section", found[0].thing).x, box("section", found[3].thing).x]
+  spaceEvenly(found, "across")
+  const order = found.map(({ kind, thing }) => box(kind, thing)).sort((a, b) => a.x - b.x)
+  const gaps = order.slice(1).map((b, i) => Math.round((b.x - (order[i].x + order[i].width)) * 100) / 100)
+  assert.equal(new Set(gaps).size, 1)
+  assert.ok(gaps[0] > 0)
+  assert.deepEqual([box("section", found[0].thing).x, box("section", found[3].thing).x], ends)
+  // Down the page, by their middles.
+  spaceEvenly(found, "down")
+  const down = found.map(({ kind, thing }) => box(kind, thing)).sort((a, b) => a.y + a.height / 2 - (b.y + b.height / 2))
+  const rooms = down.slice(1).map((b, i) => Math.round((b.y - (down[i].y + down[i].height)) * 100) / 100)
+  assert.equal(new Set(rooms).size, 1)
+  // Two things are left alone.
+  const two = found.slice(0, 2)
+  const was = JSON.stringify(two)
+  spaceEvenly(two, "across")
+  assert.equal(JSON.stringify(two), was)
+})
+
+test("a seat is added at the end of a row, the next number, the way the row is going", () => {
+  const section = build({ kind: "rows", rows: 2, perRow: 4 }, { x: 90, y: 150 })
+  const last = section.seats.filter((seat) => seat.row === "A").at(-1)
+  const added = addSeat(section, "A")
+  assert.deepEqual([added.row, added.number, added.x, added.y], ["A", 5, last.x + 30, last.y])
+  assert.equal(added.hand, true)
+  assert.equal(section.arrangement.hand, true)
+  assert.equal(section.seats.filter((seat) => seat.row === "B").length, 4)
+  // The section's frame takes the new seat in.
+  assert.ok(section.x + section.width >= added.x + 11)
+
+  // A turned row carries on its own way.
+  const turned = build({ kind: "rows", rows: 1, perRow: 3, turn: 90 }, { x: 300, y: 300 })
+  const [first, second, third] = turned.seats
+  const more = addSeat(turned, "A")
+  assert.deepEqual([Math.round(more.x - third.x), Math.round(more.y - third.y)], [Math.round(third.x - second.x), Math.round(third.y - second.y)])
+  assert.ok(first)
+
+  // A curved row carries on round its curve: as far from the row's middle as the others.
+  const curved = build({ kind: "rows", rows: 1, perRow: 9, shape: "curved", curve: 120 }, { x: 600, y: 300 })
+  const seats = [...curved.seats].sort((a, b) => a.number - b.number)
+  const step = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
+  const next = addSeat(curved, "A")
+  assert.equal(next.number, 10)
+  assert.ok(Math.abs(step(seats[8], next) - step(seats[7], seats[8])) < 0.5)
+  const bend = (a, b, c) => Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x)
+  assert.ok(Math.abs(bend(seats[7], seats[8], next) - bend(seats[6], seats[7], seats[8])) < 0.01)
+
+  // A row with one seat gets the next one a seat's room along, and no row at all gets nothing.
+  const one = build({ kind: "rows", rows: 1, perRow: 1 }, { x: 0, y: 0 })
+  const beside = addSeat(one, "A")
+  assert.deepEqual([beside.x - one.seats[0].x, beside.y - one.seats[0].y], [30, 0])
+  assert.equal(addSeat(one, "Z"), null)
 })

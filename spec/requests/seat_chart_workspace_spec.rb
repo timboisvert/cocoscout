@@ -77,6 +77,91 @@ RSpec.describe "A seat chart's page", type: :request do
     expect(page.css("input[type=checkbox]").map { |box| box["class"].to_s }).to all(include("accent-pink-500"))
   end
 
+  it "copies a chart: every seat where it is and marked as it is, with no prices, and the first chart left as it was" do
+    stage = chart.labels.first
+    stage.update!(shape: "rounded", width: 240, height: 180)
+    rows = chart.sections.create!(name: "Risers", kind: "rows", position: 1)
+    rows.add_rows!(count: 2, per_row: 4, first_row: "A")
+    rows.update!(arrangement: { "free" => true, "profile" => { "kind" => "rows", "shape" => "around", "around" => stage.key } })
+    rows.seats.find_by!(row_label: "A", number: 1).update!(kind: "wheelchair", note: "By the door")
+    rows.seats.find_by!(row_label: "B", number: 4).update!(killed: true)
+    tables = chart.sections.create!(name: "Floor", kind: "tables", position: 2, tables_per_row: 2, table_sale: "party", party_minimum: 2)
+    tables.add_rows!(count: 2, per_row: 4, first_row: "T1")
+    chart.sections.create!(name: "Bar rail", kind: "standing", position: 3, standing_capacity: 20).layout!
+    places = ->(one) { one.reload.sections.flat_map { |section| section.seats.order(:row_label, :number).map { |seat| [ section.name, seat.label, seat.x, seat.y, seat.kind, seat.killed, seat.note, seat.best_rank ] } } }
+    before = places.call(chart)
+    version = chart.reload.lock_version
+
+    get manage_design_seat_chart_path(chart)
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("[data-designer-do='copy-chart']")).to be_present
+    expect(page.at_css("form[data-designer='copy-form']")["action"]).to eq(manage_copy_seat_chart_path(chart))
+
+    expect { post manage_copy_seat_chart_path(chart) }.to change { org.seat_charts.count }.by(1)
+    twin = org.seat_charts.find_by!(name: "Cabaret copy")
+    expect(response).to redirect_to(manage_design_seat_chart_path(twin))
+    follow_redirect!
+    expect(Nokogiri::HTML(response.body).at_css("[data-designer='toast']").text).to include("This is a copy of Cabaret.")
+
+    expect(twin).to have_attributes(location_space: room, status: "active")
+    expect(places.call(twin)).to eq(before)
+    expect(twin.sections.map { |section| [ section.name, section.kind, section.x, section.y, section.width, section.height, section.standing_capacity, section.table_sale, section.party_minimum ] })
+      .to eq(chart.sections.map { |section| [ section.name, section.kind, section.x, section.y, section.width, section.height, section.standing_capacity, section.table_sale, section.party_minimum ] })
+    expect(twin.sections.find_by!(name: "Floor").tables.count).to eq(2)
+    # It has keys of its own, and its rows point at its own stage.
+    expect(twin.sections.pluck(:key) & chart.sections.pluck(:key)).to be_empty
+    expect(twin.seats.pluck(:key) & chart.seats.pluck(:key)).to be_empty
+    copied = twin.labels.sole
+    expect(copied).to have_attributes(kind: "stage", shape: "rounded", width: 240, height: 180)
+    expect(copied.key).not_to eq(stage.key)
+    expect(twin.sections.find_by!(name: "Risers").arrangement.dig("profile", "around")).to eq(copied.key)
+    # The first chart is as it was.
+    expect(chart.reload.lock_version).to eq(version)
+    expect(places.call(chart)).to eq(before)
+
+    # A second copy takes a name no chart of the room has.
+    post manage_copy_seat_chart_path(chart)
+    expect(org.seat_charts.where(location_space: room).pluck(:name)).to contain_exactly("Cabaret", "Cabaret copy", "Cabaret copy 2")
+  end
+
+  it "starts a new chart as a copy of another of the room's charts, and never of another room's" do
+    chart.sections.create!(name: "Risers", kind: "rows", position: 1).add_rows!(count: 2, per_row: 4, first_row: "A")
+    elsewhere = org.seat_charts.create!(location_space: create(:location, organization: org, name: "The Annex").default_room, name: "Annex rows")
+    elsewhere.sections.create!(name: "Annex block", kind: "rows", position: 1).add_rows!(count: 1, per_row: 2, first_row: "A")
+
+    get manage_new_seat_chart_path(room_id: room.id)
+    options = Nokogiri::HTML(response.body).css("#seat-chart-copy-of option").map { |option| [ option.text, option["value"] ] }
+    expect(options).to eq([ [ "An empty room", "" ], [ "A copy of Cabaret (#{chart.summary})", chart.id.to_s ] ])
+
+    post manage_seat_charts_path, params: { seat_chart: { location_space_id: room.id, name: "Thrust" }, copy_of: chart.id }
+    made = org.seat_charts.find_by!(name: "Thrust")
+    expect(response).to redirect_to(manage_design_seat_chart_path(made))
+    expect(made.seats.count).to eq(8)
+    expect(made.labels.pluck(:kind)).to eq([ "stage" ])
+
+    # Another room's chart is not one of the choices: the chart starts empty.
+    post manage_seat_charts_path, params: { seat_chart: { location_space_id: room.id, name: "In the round" }, copy_of: elsewhere.id }
+    expect(org.seat_charts.find_by!(name: "In the round").seats.count).to eq(0)
+
+    # A room with no chart yet is not asked.
+    empty_room = create(:location, organization: org, name: "The Loft").default_room
+    get manage_new_seat_chart_path(room_id: empty_room.id)
+    expect(Nokogiri::HTML(response.body).at_css("#seat-chart-copy-of")).to be_nil
+  end
+
+  it "shows the chart as a picture where there is no room for the designer" do
+    get manage_design_seat_chart_path(chart)
+    page = Nokogiri::HTML(response.body)
+    holder = page.at_css("[data-controller='seat-designer']")
+    expect(holder.at_css("svg[data-seat-designer-target='picture']")).to be_present
+    expect(holder.at_css("[data-seat-designer-target='designer']")["class"]).to include("hidden md:flex")
+    expect(holder.text).to include("Designing a seat chart needs a wider screen.")
+    # Lining up, spacing evenly, and adding a seat to a row are in the selection's bar.
+    expect(page.css("[data-designer='line'] [data-designer-do]").map { |button| button["data-designer-do"] })
+      .to eq(%w[line-left line-center line-right line-top line-middle line-bottom space-across space-down])
+    expect(page.at_css("[data-designer='seat'] [data-designer-do='seat']")).to be_present
+  end
+
   it "archives a chart and brings it back" do
     post manage_status_seat_chart_path(chart, status: "archived")
     expect(response).to redirect_to(manage_design_seat_chart_path(chart))

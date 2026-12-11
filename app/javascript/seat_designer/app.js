@@ -19,7 +19,7 @@ import { Hands, SNAP } from "seat_designer/hands"
 import { Autosave } from "seat_designer/autosave"
 import { AddModal } from "seat_designer/add_modal"
 import { openModal, closeModal, modalOpen } from "seat_designer/modal"
-import { build, copy, move, turnThing, addChair, reframe, tableSeats, anchor, box, profileOf, layoutOf, applyFacts, handWork, SQUARE } from "seat_designer/build"
+import { build, copy, move, turnThing, addChair, addSeat, lineUp, spaceEvenly, reframe, tableSeats, anchor, box, profileOf, layoutOf, applyFacts, handWork, SQUARE } from "seat_designer/build"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 export function start(root, options) {
@@ -90,6 +90,16 @@ class Designer {
       copy: () => this.copy(),
       turn: () => this.turn(90),
       chair: () => this.chair(),
+      seat: () => this.seat(),
+      "line-left": () => this.line("left"),
+      "line-center": () => this.line("center"),
+      "line-right": () => this.line("right"),
+      "line-top": () => this.line("top"),
+      "line-middle": () => this.line("middle"),
+      "line-bottom": () => this.line("bottom"),
+      "space-across": () => this.space("across"),
+      "space-down": () => this.space("down"),
+      "copy-chart": () => this.copyChart(),
       around: () => { const [found] = this.store.selected; if (found?.kind === "label") this.add.around(found.thing) },
       mark: () => this.mark(),
       "mark-accept": () => this.marked(),
@@ -247,6 +257,40 @@ class Designer {
     this.store.change(() => addChair(found.section, found.thing))
   }
 
+  // The row every selected seat is in, when they are all in one row of seats.
+  oneRow() {
+    const picked = this.store.selected
+    if (!picked.length || picked.some(({ kind, section }) => kind !== "seat" || section.kind !== "rows")) return null
+    const { section, thing } = picked[0]
+    return picked.every((one) => one.section === section && one.thing.row === thing.row) ? { section, name: thing.row } : null
+  }
+
+  // One more seat at the end of that row. It is left selected, so the next
+  // one is a click away.
+  seat() {
+    const row = this.oneRow()
+    if (!row) return
+    const seats = this.store.doc.sections.reduce((sum, section) => sum + (section.seats || []).length, 0)
+    if (seats >= 6000) return this.say("A chart can have up to 6,000 seats.")
+    let added
+    this.store.change(() => { added = addSeat(row.section, row.name) })
+    if (added) this.store.select([`seat:${row.section.key}:${added.key}`])
+  }
+
+  // Several sections and shapes, lined up on one side or through their middles.
+  line(to) {
+    const things = this.store.selected
+    if (this.store.inside || things.length < 2) return
+    this.store.change(() => lineUp(things, to))
+  }
+
+  // Three or more, with the same room between each and the next.
+  space(way) {
+    const things = this.store.selected
+    if (this.store.inside || things.length < 3) return
+    this.store.change(() => spaceEvenly(things, way))
+  }
+
   copy() {
     if (this.store.inside) return
     const twins = []
@@ -383,6 +427,16 @@ class Designer {
 
   // ---- The chart itself ----
 
+  // The copy is made from the chart as it is saved, so a change still on
+  // its way is saved first.
+  async copyChart() {
+    closeModal(this.modal("chart"))
+    this.autosave.save()
+    for (let tries = 0; tries < 60 && this.autosave.dirty; tries++) await new Promise((done) => setTimeout(done, 100))
+    if (this.autosave.dirty) return this.say("This chart is not saved yet, so it can't be copied. Try again in a moment.")
+    this.root.querySelector("[data-designer='copy-form']").requestSubmit()
+  }
+
   async deleteChart() {
     closeModal(this.modal("chart"))
     const sure = await confirmDialog({ title: `Delete ${this.store.doc.name}?`, confirmText: "Delete", message: "The chart and every seat on it are deleted. Nothing sells on it yet, so nothing else changes." })
@@ -496,12 +550,17 @@ class Designer {
     bar.classList.toggle("hidden", hide)
     this.part("zoom").textContent = `${Math.round(this.view.zoom * 100)}%`
     // Which icons: Change for one section or label; Add a chair for a
-    // table; Copy for sections and labels; Turn for anything but a chair.
+    // table, Add a seat for seats in one row; Copy for sections and labels;
+    // Turn for anything but a chair; lining up for two or more sections and
+    // labels, and spacing for three or more.
     const inside = this.store.inside
     this.part("edit").classList.toggle("hidden", things.length !== 1 || inside)
     this.part("mark").classList.toggle("hidden", !inside)
     this.part("around").classList.toggle("hidden", !(things.length === 1 && things[0].kind === "label" && !["wall", "words", "entrance"].includes(things[0].thing.kind)))
     this.part("chair").classList.toggle("hidden", things[0]?.kind !== "table")
+    this.part("seat").classList.toggle("hidden", !this.oneRow())
+    this.part("line").classList.toggle("hidden", inside || things.length < 2)
+    this.part("space").classList.toggle("hidden", inside || things.length < 3)
     this.part("copy").classList.toggle("hidden", inside)
     this.part("turn").classList.toggle("hidden", things[0]?.kind === "seat")
     if (hide) return
@@ -512,7 +571,13 @@ class Designer {
     corner.y -= lift
     const { width, height } = this.view.size
     bar.style.left = `${Math.min(Math.max(corner.x - bar.offsetWidth, 8), width - bar.offsetWidth - 8)}px`
-    bar.style.top = `${Math.min(Math.max(corner.y - bar.offsetHeight - 8, 8), height - bar.offsetHeight - 8)}px`
+    let top = corner.y - bar.offsetHeight - 8
+    if (top < 8) {
+      // No room above what is selected: under it, when there is room there.
+      const under = this.view.toScreen(area.x, area.y + area.height).y + 14
+      if (under + bar.offsetHeight <= height - 8) top = under
+    }
+    bar.style.top = `${Math.min(Math.max(top, 8), height - bar.offsetHeight - 8)}px`
   }
 }
 

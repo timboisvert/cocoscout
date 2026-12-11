@@ -1740,6 +1740,7 @@ Rails.application.routes.draw do
     get    "ticketing/settings/seat-charts/:id/design",                 to: "seat_charts#design",         as: "design_seat_chart"
     put    "ticketing/settings/seat-charts/:id/document",               to: "seat_charts#save_document",  as: "document_seat_chart"
     post   "ticketing/settings/seat-charts/:id/status",                 to: "seat_charts#change_status",  as: "status_seat_chart"
+    post   "ticketing/settings/seat-charts/:id/copy",                   to: "seat_charts#copy",           as: "copy_seat_chart"
     # Ticket sets (Ticketing → Settings → Ticket sets): saved ticket types a
     # production or a contract starts from.
     get    "ticketing/settings/ticket-sets/new",      to: "ticket_sets#new",     as: "new_ticket_set"

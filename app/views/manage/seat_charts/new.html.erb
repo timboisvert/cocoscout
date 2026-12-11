@@ -11,6 +11,12 @@
       <div class="px-6 py-5 space-y-4">
         <% if @chart.errors.any? %><div class="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"><%= @chart.errors.full_messages.to_sentence %></div><% end %>
         <label class="block text-sm font-medium text-gray-700"><span>Name</span><%= f.text_field :name, class: input, placeholder: "Cabaret layout, Concert layout" %></label>
+        <% if @to_copy.any? %>
+          <label class="block text-sm font-medium text-gray-700"><span>Start from</span>
+            <%= select_tag :copy_of, options_for_select([ [ "An empty room", "" ] ] + @to_copy.map { |chart| [ "A copy of #{chart.name} (#{chart.summary})", chart.id ] }, params[:copy_of]), id: "seat-chart-copy-of", class: input %>
+          </label>
+          <p class="text-sm text-gray-600">A copy starts with every seat where it is on the chart you choose, and changing the copy leaves that chart as it is. Prices are not copied.</p>
+        <% end %>
         <p class="text-sm text-gray-600">Next you add its parts: rows of seats, tables, a standing area. A room can have more than one chart (the cabaret layout and the concert layout); a production or a date picks one.</p>
       </div>
       <div class="flex justify-end gap-2 px-6 py-4 bg-gray-50 border-t border-gray-200">

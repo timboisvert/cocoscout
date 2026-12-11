@@ -66,6 +66,21 @@ module Ticketing
       }
     end
 
+    # A new chart with everything `source` has: each seat where it is and
+    # marked as it is, the tables, the stage, the seat order. It is for the
+    # same room unless another is given (a black box set up four ways is four
+    # charts of one room). Prices are not copied, and nothing sells on it.
+    # Every key is made anew, and what points at one (rows set out around a
+    # stage) points at the copy's.
+    def self.copy!(source, name:, room: source.location_space)
+      keys = {}
+      document = JSON.parse(self.for(source).to_json.gsub(/\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/) { |key| keys[key] ||= SecureRandom.uuid })
+      SeatChart.transaction do
+        twin = source.organization.seat_charts.create!(location_space: room, name: name.to_s.squish.first(80).presence || source.copy_name)
+        apply!(twin, document.merge("lock_version" => twin.lock_version, "name" => twin.name))
+      end
+    end
+
     # Store a document the designer sent. Returns the chart, reloaded.
     def self.apply!(chart, document)
       new(chart, document).apply!

@@ -40,16 +40,27 @@
   flag = "flex items-start gap-2 text-sm text-gray-800 cursor-pointer"
 %>
 
-<%# A phone has no room for it. %>
-<div class="md:hidden min-h-dvh flex flex-col items-center justify-center gap-4 p-6 text-center bg-white">
-  <p class="coustard-regular text-2xl text-gray-900"><%= @chart.name %></p>
-  <p class="text-sm text-gray-600 max-w-xs">Designing a seat chart needs a wider screen. Open this page on a tablet or a computer.</p>
-  <%= render "shared/button", text: back_words, path: back_path, variant: "secondary", size: "medium", icon: "chevron-left" %>
-</div>
-
-<div class="hidden md:flex flex-col h-dvh" data-controller="seat-designer"
+<div data-controller="seat-designer"
      data-seat-designer-document-value="<%= @document.to_json %>"
      data-seat-designer-url-value="<%= manage_document_seat_chart_path(@chart) %>">
+<%# A phone has no room for the designer: it shows the chart and says so. %>
+<div class="md:hidden h-dvh overflow-y-auto bg-white">
+  <div class="min-h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
+    <div>
+      <p class="coustard-regular text-2xl text-gray-900"><%= @chart.name %></p>
+      <p class="mt-1 text-sm text-gray-500"><%= room_name %><%= " · Archived" if @chart.archived? %> · <%= @chart.summary %></p>
+    </div>
+    <% if @document[:sections].any? || @document[:labels].any? %>
+      <div class="w-full max-w-md rounded-xl border border-gray-200 bg-gray-50 p-3">
+        <svg class="block w-full h-auto max-h-[55dvh]" role="img" aria-label="<%= @chart.name %>, as it is drawn" data-seat-designer-target="picture"></svg>
+      </div>
+    <% end %>
+    <p class="text-sm text-gray-600 max-w-xs">Designing a seat chart needs a wider screen. Open this page on a tablet or a computer to change this chart.</p>
+    <%= render "shared/button", text: back_words, path: back_path, variant: "secondary", size: "medium", icon: "chevron-left" %>
+  </div>
+</div>
+
+<div class="hidden md:flex flex-col h-dvh" data-seat-designer-target="designer">
   <header class="relative z-20 flex items-center gap-1 h-14 px-3 bg-white border-b border-gray-200">
     <%= render "shared/button", text: back_words, path: back_path, variant: "ghost", size: "small", icon: "chevron-left" %>
     <span class="mx-1 h-6 w-px bg-gray-200"></span>
@@ -59,7 +70,7 @@
         <div class="truncate text-xs text-gray-500"><%= room_name %><%= " · Archived" if @chart.archived? %></div>
       </div>
       <%= tool.("Rename this chart", "pencil", "rename") %>
-      <%= tool.("Archive or delete this chart", "cog", "chart") %>
+      <%= tool.("Copy, archive, or delete this chart", "cog", "chart") %>
     </div>
     <span class="ml-2 text-xs text-gray-500" data-designer="saved" aria-live="polite">Saved</span>
 
@@ -83,15 +94,37 @@
 
     <%# The small bar of icons beside whatever is selected. %>
     <div class="hidden absolute z-10" data-designer="bar">
-      <div class="flex items-center gap-0.5 rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
+      <div class="rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
+      <div class="flex items-center justify-end gap-0.5">
         <%# In a wrapper: "hidden" on the button itself loses to its inline-flex. %>
         <div data-designer="edit"><%= tool.("Change", "pencil", "edit") %></div>
         <div data-designer="around"><%= tool.("Rows of seats around this", "seats-around", "around") %></div>
         <div data-designer="mark"><%= tool.("Mark these seats", "tag", "mark") %></div>
         <div data-designer="chair"><%= tool.("Add a chair", "plus", "chair") %></div>
+        <div data-designer="seat"><%= tool.("Add a seat to this row", "plus", "seat") %></div>
         <div data-designer="copy"><%= tool.("Copy", "copy", "copy") %></div>
         <div data-designer="turn"><%= tool.("Turn a quarter turn", "turn", "turn") %></div>
         <%= tool.("Remove", "trash", "remove") %>
+      </div>
+      <%# Two or more sections and shapes: line them up; three or more: space them evenly. %>
+      <div data-designer="line">
+        <div class="mt-1 flex items-center gap-0.5 border-t border-gray-100 pt-1">
+          <%= tool.("Line up the left sides", "align-left", "line-left") %>
+          <%= tool.("Center them, left to right", "align-center", "line-center") %>
+          <%= tool.("Line up the right sides", "align-right", "line-right") %>
+          <span class="mx-0.5 h-5 w-px bg-gray-200"></span>
+          <%= tool.("Line up the tops", "align-top", "line-top") %>
+          <%= tool.("Center them, top to bottom", "align-middle", "line-middle") %>
+          <%= tool.("Line up the bottoms", "align-bottom", "line-bottom") %>
+          <div data-designer="space">
+            <div class="flex items-center gap-0.5">
+              <span class="mx-0.5 h-5 w-px bg-gray-200"></span>
+              <%= tool.("Space them evenly, left to right", "space-across", "space-across") %>
+              <%= tool.("Space them evenly, top to bottom", "space-down", "space-down") %>
+            </div>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
 
@@ -112,7 +145,7 @@
       <%= render "shared/button", text: "Seat order", icon: "queue-list", variant: "secondary", size: "small", type: :button, data: { designer_do: "order" } %>
     </div>
 
-    <div class="<%= "hidden" if alert.blank? %> absolute left-1/2 bottom-4 z-20 -translate-x-1/2 max-w-lg rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg" data-designer="toast" role="status"><%= alert %></div><%# What the page arrived with (a chart in use can't be deleted) is said by the designer, then put away. %>
+    <div class="<%= "hidden" if alert.blank? && notice.blank? %> absolute left-1/2 bottom-4 z-20 -translate-x-1/2 max-w-lg rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg" data-designer="toast" role="status"><%= alert.presence || notice %></div><%# What the page arrived with (a chart in use can't be deleted) is said by the designer, then put away. %>
   </div>
 
   <%# ---- Add, and Change: a thing's profile on the left, its picture on the right ---- %>
@@ -505,6 +538,11 @@
       </div>
       <div class="p-6 space-y-5">
         <div class="space-y-2">
+          <p class="text-sm text-gray-700">Copy this chart to draw another way to set up <%= room_name %>. The copy starts with every seat where it is here, and changing the copy leaves this chart as it is. Prices are not copied.</p>
+          <%= render "shared/button", text: "Copy this chart", variant: "secondary", size: "small", type: :button, data: { designer_do: "copy-chart" } %>
+          <%= form_with url: manage_copy_seat_chart_path(@chart, production_id: @for_production&.id), method: :post, data: { turbo: false, designer: "copy-form" }, class: "hidden" do %><% end %>
+        </div>
+        <div class="space-y-2 border-t border-gray-100 pt-4">
           <% if @chart.archived? %>
             <p class="text-sm text-gray-700"><span class="font-semibold text-gray-900">This chart is archived.</span> Dates already selling on it keep it, and nothing new can choose it.</p>
             <%= form_with url: manage_status_seat_chart_path(@chart, status: "active", production_id: @for_production&.id), method: :post, data: { turbo: false } do %>
@@ -578,4 +616,5 @@
       </div>
     </div>
   </div>
+</div>
 </div>

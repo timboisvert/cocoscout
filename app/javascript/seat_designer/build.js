@@ -17,7 +17,7 @@ import { aroundRows, aroundCounts } from "seat_designer/geometry/around"
 import { arrangeTables, seatSides, usualSides, tableTop, chairsAround } from "seat_designer/geometry/tables"
 import { nameAt, rowNames, byName } from "seat_designer/geometry/names"
 import { turn, turnedBox, union, wrap, tidy as fix } from "seat_designer/geometry/transform"
-import { SIDES, HEAD, GAP } from "seat_designer/geometry/numbers"
+import { SIDES, HEAD, GAP, PITCH } from "seat_designer/geometry/numbers"
 
 export const SQUARE = 30 // one square of the grid: the room one seat takes
 export const CAPTION = 18 // the strip over a standing area that carries its name
@@ -443,6 +443,67 @@ export function addChair(section, table) {
   })
   byHand(section, table)
   return added
+}
+
+// One more seat at the end of a row of seats: the next number, one seat's
+// room past the last seat, the way the row is going (a curved row carries
+// on round its curve).
+export function addSeat(section, row) {
+  const seats = (section.seats || []).filter((one) => one.row === row).sort((a, b) => a.number - b.number)
+  if (!seats.length) return null
+  const [last, before, earlier] = [...seats].reverse()
+  const usual = () => { const [x, y] = turn(PITCH, 0, 0, 0, section.rotation || 0); return { x, y } }
+  const reach = (step) => Math.hypot(step.x, step.y)
+  let step = before ? { x: last.x - before.x, y: last.y - before.y } : usual()
+  // Seats that were pulled apart or onto each other by hand say nothing about the row's way.
+  if (reach(step) < PITCH / 2 || reach(step) > PITCH * 2) step = usual()
+  else if (earlier) {
+    const was = { x: before.x - earlier.x, y: before.y - earlier.y }
+    let bend = (Math.atan2(step.y, step.x) - Math.atan2(was.y, was.x)) * 180 / Math.PI
+    bend = ((bend + 540) % 360) - 180
+    if (reach(was) >= PITCH / 2 && Math.abs(bend) <= 45) { const [x, y] = turn(step.x, step.y, 0, 0, bend); step = { x, y } }
+  }
+  const taken = new Set(seats.map((one) => one.number))
+  let number = last.number + 1
+  while (taken.has(number)) number += 1
+  const added = seat(null, { row, number, x: fix(last.x + step.x), y: fix(last.y + step.y) })
+  section.seats.push(added)
+  byHand(section, added)
+  return added
+}
+
+// ---- Lining up and spacing several things ----
+
+// Each found thing ({ kind, thing }) moved so that one side of every one is
+// on one line: "left", "center", or "right" (across), "top", "middle", or
+// "bottom" (down). The line is the group's own edge or middle, so the group
+// stays where it is.
+export function lineUp(found, to) {
+  const boxes = found.map(({ kind, thing }) => box(kind, thing))
+  const all = union(boxes)
+  found.forEach(({ kind, thing }, i) => {
+    const own = boxes[i]
+    const dx = { left: all.x - own.x, center: all.x + all.width / 2 - (own.x + own.width / 2), right: all.x + all.width - (own.x + own.width) }[to] || 0
+    const dy = { top: all.y - own.y, middle: all.y + all.height / 2 - (own.y + own.height / 2), bottom: all.y + all.height - (own.y + own.height) }[to] || 0
+    move(kind, thing, fix(dx), fix(dy))
+  })
+}
+
+// Three or more things with the same room between each and the next,
+// "across" or "down". The two at the ends stay where they are.
+export function spaceEvenly(found, way) {
+  if (found.length < 3) return
+  const [at, size] = way === "down" ? ["y", "height"] : ["x", "width"]
+  const order = found.map((one) => ({ ...one, box: box(one.kind, one.thing) })).sort((a, b) => a.box[at] + a.box[size] / 2 - (b.box[at] + b.box[size] / 2))
+  const first = order[0].box
+  const last = order[order.length - 1].box
+  const gap = (last[at] + last[size] - first[at] - order.reduce((sum, one) => sum + one.box[size], 0)) / (order.length - 1)
+  let next = first[at]
+  for (const one of order) {
+    const by = fix(next - one.box[at])
+    move(one.kind, one.thing, way === "down" ? 0 : by, way === "down" ? by : 0)
+    next += one.box[size] + gap
+  }
 }
 
 // ---- Copying and naming ----

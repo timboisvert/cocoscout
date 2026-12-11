@@ -16,16 +16,32 @@ module Manage
     def new
       @room = org_rooms.find(params[:room_id])
       @chart = SeatChart.new(location_space: @room, name: "#{@room.known_as} seating")
+      @to_copy = room_charts
     end
 
     def create
       @room = org_rooms.find(params.dig(:seat_chart, :location_space_id))
-      @chart = Current.organization.seat_charts.new(location_space: @room, name: params.dig(:seat_chart, :name).to_s.squish.presence || "#{@room.known_as} seating")
+      name = params.dig(:seat_chart, :name).to_s.squish.presence || "#{@room.known_as} seating"
+      # It starts as an empty room, or as a copy of another of the room's charts.
+      if (source = room_charts.find_by(id: params[:copy_of].presence))
+        @chart = Ticketing::ChartDocument.copy!(source, name: name)
+        return redirect_to(design_path)
+      end
+
+      @chart = Current.organization.seat_charts.new(location_space: @room, name: name)
       if @chart.save
         redirect_to design_path
       else
+        @to_copy = room_charts
         render :new, status: :unprocessable_entity
       end
+    end
+
+    # Another chart of the same room that starts as this one is: the same
+    # room set up another way. The copy opens in the designer.
+    def copy
+      twin = Ticketing::ChartDocument.copy!(@chart, name: @chart.copy_name)
+      redirect_to manage_design_seat_chart_path(twin, production_id: @for_production&.id), notice: "This is a copy of #{@chart.name}. Changes here leave #{@chart.name} as it is."
     end
 
     # A chart's page is its designer (Tim, 2026-12-11).
@@ -81,6 +97,9 @@ module Manage
     end
 
     def design_path = manage_design_seat_chart_path(@chart, production_id: @for_production&.id)
+
+    # The room's charts a new one can start as a copy of.
+    def room_charts = Current.organization.seat_charts.usable.where(location_space_id: @room.id).order(:name)
 
     def org_rooms
       LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id })
