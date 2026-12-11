@@ -167,7 +167,7 @@
               <label class="<%= option %> cursor-pointer">
                 <%= radio_button_tag :ticket_set_id, set.id, i.zero?, id: "start_from_set_#{set.id}", class: radio %>
                 <span class="min-w-0 flex-1">
-                  <span class="block text-sm font-medium text-gray-900"><%= set.name %></span>
+                  <span class="block text-sm font-medium text-gray-900"><%= set.name %><% if set.chart_default? %> <span class="ml-1 inline-block px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-medium">The default ticket set</span><% end %></span>
                   <span class="block text-xs text-gray-600 mt-0.5"><%= set.summary %></span>
                 </span>
               </label>

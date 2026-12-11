@@ -345,7 +345,7 @@ module Manage
     # many productions started from each, and the productions whose own
     # ticket types could be saved as one.
     def load_ticket_sets
-      sets = Current.organization.ticket_sets.includes(types: :bundle_of, location_space: { location: :location_spaces }).by_name.to_a
+      sets = Current.organization.ticket_sets.includes(:seat_chart, types: :bundle_of, location_space: { location: :location_spaces }).by_name.to_a
       @set_groups = sets.group_by(&:location_space).sort_by { |room, _| room ? [ 0, room.place_name.downcase ] : [ 1, "" ] }
       @set_uses = ProductionTicketing.where(ticket_set_id: sets.map(&:id)).group(:ticket_set_id).count
       @set_sources = Current.organization.productions.active.joins(production_ticketing: :ticket_tiers)
@@ -367,6 +367,7 @@ module Manage
       @chart_productions = ProductionTicketing.where(seat_chart_id: ids).includes(:production).group_by(&:seat_chart_id).transform_values { |setups| setups.map { |setup| setup.production.name }.sort }
       @chart_dates = TicketListing.where(seat_chart_id: ids).group(:seat_chart_id).count
       @chart_sets = TicketSet.where(seat_chart_id: ids).group(:seat_chart_id).count
+      @chart_default_sets = TicketSet.where(id: @room_charts.values.flatten.filter_map(&:default_ticket_set_id)).pluck(:id, :name).to_h
     end
 
     # On: tax collected from today on is set aside (an organization already

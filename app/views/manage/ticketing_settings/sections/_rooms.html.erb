@@ -65,7 +65,8 @@
                     dates = @chart_dates[chart.id].to_i
                     used << "#{pluralize(dates, 'date')} #{dates == 1 ? 'has' : 'have'} chosen it" if dates.positive?
                     sets = @chart_sets[chart.id].to_i
-                    used << pluralize(sets, "ticket set") if sets.positive?
+                    default_set = @chart_default_sets[chart.default_ticket_set_id]
+                    used << "#{pluralize(sets, 'ticket set')}#{", and #{default_set} is the default" if default_set && sets > 1}" if sets.positive?
                   %>
                   <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3" data-chart-row="<%= chart.id %>">
                     <%= render "manage/seat_charts/picture", chart: chart %>
@@ -88,6 +89,10 @@
                       <%= link_to manage_design_seat_chart_path(chart), data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
                       <%= form_with url: manage_copy_seat_chart_path(chart), method: :post, class: "inline", data: { turbo: false } do %>
                         <%= render "shared/button", text: "Copy", variant: "secondary", size: "xs", type: :submit %>
+                      <% end %>
+                      <%# A ticket set for this chart: ticket types, prices, and the rows each covers. %>
+                      <% if chart.active? && chart.sellable? %>
+                        <%= render "shared/button", text: "New ticket set", variant: "secondary", size: "xs", path: manage_new_ticket_set_path(chart_id: chart.id) %>
                       <% end %>
                       <% unless chart.archived? %>
                         <%= form_with url: manage_status_seat_chart_path(chart, status: "archived", from: "rooms"), method: :post, class: "inline" do %>

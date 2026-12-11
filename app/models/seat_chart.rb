@@ -28,6 +28,7 @@ class SeatChart < ApplicationRecord
   has_many :labels, -> { order(:id) }, class_name: "SeatChartLabel", dependent: :destroy, inverse_of: :seat_chart
   has_many :production_ticketings, dependent: :nullify
   has_many :ticket_listings, dependent: :nullify
+  belongs_to :default_ticket_set, class_name: "TicketSet", optional: true
 
   validates :name, presence: true, length: { maximum: 80 }
   validates :status, inclusion: { in: STATUSES }
@@ -60,6 +61,15 @@ class SeatChart < ApplicationRecord
     taken = organization.seat_charts.where(location_space_id: location_space_id).pluck(:name).to_set
     base = "#{name.first(70)} copy"
     ([ base ] + (2..50).map { |n| "#{base} #{n}" }).find { |one| taken.exclude?(one) } || base
+  end
+
+  # Its default ticket set is one of the sets saved for it with rows
+  # painted: the one chosen ("Make this the default"), else the first. A
+  # production that sells on the chart is offered it first.
+  def settle_default_ticket_set!
+    sets = TicketSet.where(seat_chart_id: id).order(:id).select(&:painted?)
+    keep = sets.find { |set| set.id == default_ticket_set_id } || sets.first
+    update_columns(default_ticket_set_id: keep&.id) unless keep&.id == default_ticket_set_id
   end
 
   def in_use?

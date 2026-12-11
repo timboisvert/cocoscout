@@ -6,11 +6,14 @@ module Manage
   # Ticket sets. A set is made here, or from a production's own ticket types
   # ("Save as a ticket set"). A production's Tickets tab and a contract's
   # Tickets step start from one; nothing is ever linked back to the set.
+  # A set for a seat chart also has the rows each ticket type covers on it,
+  # chosen on the set's own page, and one of a chart's sets is its default.
   class TicketSetsController < Manage::TicketingBaseController
-    before_action :set_ticket_set, only: %i[edit update destroy copy]
+    before_action :set_ticket_set, only: %i[edit update destroy copy make_default]
 
     def new
-      @ticket_set = Current.organization.ticket_sets.new(location_space: org_rooms.find_by(id: params[:room_id]))
+      chart = org_charts.find_by(id: params[:chart_id])
+      @ticket_set = Current.organization.ticket_sets.new(seat_chart: chart, location_space: chart&.location_space || org_rooms.find_by(id: params[:room_id]))
     end
 
     # From the form, or (from_production_id) a production's ticket types as they are.
@@ -19,7 +22,12 @@ module Manage
 
       @ticket_set = Current.organization.ticket_sets.new
       if save_set
-        redirect_to sets_path, notice: "#{@ticket_set.name} is saved. New productions and contracts can start from it."
+        # A set for a chart goes on to its own page, where its rows are chosen.
+        if @ticket_set.seat_chart
+          redirect_to manage_ticket_set_path(@ticket_set), notice: "#{@ticket_set.name} is saved. Now choose the rows each ticket type covers on #{@ticket_set.seat_chart.name}."
+        else
+          redirect_to sets_path, notice: "#{@ticket_set.name} is saved. New productions and contracts can start from it."
+        end
       else
         render :new, status: :unprocessable_content
       end
@@ -47,6 +55,18 @@ module Manage
     def copy
       copy = @ticket_set.copy!(free_name("Copy of #{@ticket_set.name}"))
       redirect_to manage_ticket_set_path(copy), notice: "This is a copy of #{@ticket_set.name}. Give it its own name and change what differs."
+    end
+
+    # "Make this the default": the chart's default ticket set, offered first
+    # to a production that sells on the chart.
+    def make_default
+      chart = @ticket_set.seat_chart
+      unless chart && @ticket_set.painted?
+        return redirect_back(fallback_location: sets_path, alert: "A default ticket set is for a seat chart, with the rows each ticket type covers chosen.")
+      end
+
+      chart.update!(default_ticket_set: @ticket_set)
+      redirect_back fallback_location: sets_path, notice: "#{@ticket_set.name} is #{helpers.possessive(chart.name)} default ticket set. A production that sells seats on #{chart.name} is offered it first."
     end
 
     private
@@ -78,10 +98,17 @@ module Manage
     def save_set
       raw = params.require(:ticket_set)
       attrs = { name: raw[:name], location_space: org_rooms.find_by(id: raw[:location_space_id].presence) }
+      # General admission, or seats on one chart (the set keeps the chart it has).
+      attrs[:seat_chart] = org_charts.or(SeatChart.where(id: @ticket_set.seat_chart_id)).find_by(id: raw[:seat_chart_id].presence) if raw.key?(:seat_chart_id)
       rows = raw[:types_attributes]
       attrs[:types_attributes] = type_rows(rows) if rows.respond_to?(:each_pair)
       @ticket_set.assign_attributes(attrs)
-      @ticket_set.save
+      return false unless @ticket_set.save
+
+      # The rows painted on the set's page; with none sent, what it had,
+      # checked again against the types and the chart it has now.
+      @ticket_set.take_map!(Ticketing::ZoneMap.parse(params[:zone_map]) || @ticket_set.zone_map)
+      true
     rescue ArgumentError
       @ticket_set.errors.add(:base, "Prices must be numbers.")
       false
@@ -115,6 +142,10 @@ module Manage
       LocationSpace.joins(:location).where(locations: { organization_id: Current.organization.id })
     end
     helper_method :org_rooms
+
+    # The charts a set can be for: usable ones, in rooms of locations still in use.
+    def org_charts = Current.organization.seat_charts.pickable
+    helper_method :org_charts
 
     def sets_path = manage_ticketing_settings_section_path(section: "sets")
     helper_method :sets_path

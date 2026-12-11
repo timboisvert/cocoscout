@@ -1749,6 +1749,7 @@ Rails.application.routes.draw do
     patch  "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#update"
     delete "ticketing/settings/ticket-sets/:id",      to: "ticket_sets#destroy"
     post   "ticketing/settings/ticket-sets/:id/copy", to: "ticket_sets#copy",    as: "copy_ticket_set"
+    post   "ticketing/settings/ticket-sets/:id/default", to: "ticket_sets#make_default", as: "default_ticket_set"
     patch "ticketing/settings/comps",             to: "ticketing_settings#update_comps",   as: "ticketing_settings_comps"
     # Ticketing's side of each room (RoomTicketingSetting): how it sells, its charts, buyer directions.
     patch "ticketing/settings/rooms/:id",         to: "ticketing_settings#update_room",  as: "ticketing_settings_room"

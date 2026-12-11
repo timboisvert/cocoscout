@@ -1,8 +1,10 @@
-<%# One ticket set: its name, its room when it has one, and its ticket
-    types, in the same rows as a production's Tickets tab
-    (manage/ticketing/tier_row). Beside them the room's seats are counted as
-    the rows are typed (ticket-set-tally), and on a saved set, the
-    productions that started from it. Locals: set, started (the
+<%# One ticket set: its name, what it is for (general admission in any room
+    or one room, or seats on one chart), and its ticket types, in the same
+    rows as a production's Tickets tab (manage/ticketing/tier_row). A set
+    for a chart then has the chart, to choose the rows each ticket type
+    covers (manage/ticketing/zone_painter). Beside them the room's seats
+    are counted as the rows are typed (ticket-set-tally), and on a saved
+    set, the productions that started from it. Locals: set, started (the
     ProductionTicketings that started from it; empty on a new set). %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
@@ -11,6 +13,9 @@
   rows = [ TicketSetType.new(position: 0) ] if rows.empty?
   bases = set.types.select { |type| type.persisted? && !type.bundle? }.map { |type| [ type.name, type.id ] }
   room = set.location_space
+  chart = set.seat_chart
+  charts = org_charts.or(SeatChart.where(id: set.seat_chart_id)).includes(:location_space).to_a.sort_by { |c| [ c.location_space.place_name.downcase, c.name.downcase ] }
+  painter_types = chart && set.persisted? && !set.changed? ? set.painter_types : []
   row_locals = { bases: bases, price_placeholder: "Per production", removal_note: "Removed from the set when you save." }
 %>
 <%= form_with model: set, scope: :ticket_set, url: (set.persisted? ? manage_ticket_set_path(set) : manage_ticket_sets_path), method: (set.persisted? ? :patch : :post),
@@ -21,7 +26,7 @@
   <div class="flex flex-col lg:flex-row lg:items-start gap-6">
     <div class="min-w-0 flex-1 space-y-6">
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-name">
-        <%= render "shared/section_heading", title: "Name and room", intro: "The name is only for you. Buyers never see it." %>
+        <%= render "shared/section_heading", title: "Name and what it is for", intro: "The name is only for you. Buyers never see it." %>
         <div class="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <%= f.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
@@ -34,6 +39,15 @@
                   {}, class: input_class, data: { ticket_set_tally_target: "room" } %>
             <p class="mt-1.5 text-xs text-gray-500">A set with a room is listed first for productions in that room, and its seats are counted against the room's.</p>
           </div>
+          <% if charts.any? %>
+            <div class="sm:col-span-2" data-set-chart>
+              <%= f.label :seat_chart_id, class: "block text-sm font-medium text-gray-700 mb-1.5" do %>Seat chart <span class="font-normal text-gray-500">(optional)</span><% end %>
+              <%= f.select :seat_chart_id,
+                    options_for_select([ [ "No chart: general admission", "" ] ] + charts.map { |c| [ "#{c.name} · #{c.location_space.place_name} (#{c.summary})", c.id ] }, set.seat_chart_id),
+                    {}, class: input_class + " sm:max-w-xl" %>
+              <p class="mt-1.5 text-xs text-gray-500">A set for a seat chart also keeps the rows each ticket type covers on it, and is offered only to productions that sell seats on that chart. Its room is the chart's room.<%= " Save, and the chart is drawn below for you to choose the rows." unless painter_types.any? %></p>
+            </div>
+          <% end %>
         </div>
       </div>
 
@@ -70,9 +84,34 @@
           </div>
         </div>
       </div>
+
+      <%# A set for a chart: the rows each ticket type covers on it. %>
+      <% if painter_types.any? %>
+        <%= render "manage/ticketing/zone_painter", tiers: painter_types, charts: [ chart ], tickets_path: nil, map: set.painter_map,
+              full_house_cents: set.chart_full_house_cents, title: "Prices on #{chart.name}",
+              intro: "Choose a ticket type, then drag across the rows it covers. A production that starts from this set gets these rows. A ticket type you have just added is listed here once the set is saved." %>
+      <% elsif chart && set.persisted? %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones">
+          <%= render "shared/section_heading", title: "Prices on #{chart.name}" %>
+          <p class="px-6 py-5 text-sm text-gray-600">Add a ticket type above and save. The chart is then drawn here for you to choose the rows each ticket type covers.</p>
+        </div>
+      <% end %>
     </div>
 
     <div class="w-full lg:w-80 flex-none space-y-6">
+      <% if chart %>
+        <%# A set for a chart: its seats are the chart's, so the chart is shown in place of the room's count. %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-chart">
+          <div class="px-4 py-3 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900"><%= chart.name %></h2>
+            <p class="text-sm text-gray-600"><%= chart.location_space.known_as %> · <%= chart.summary %></p>
+          </div>
+          <div class="p-4 space-y-3">
+            <%= render "manage/seat_charts/picture", chart: chart, size: "w-full h-40" %>
+            <p class="text-sm text-gray-600">The seats are the chart's. Seats on a ticket type is a limit of its own, and can stay empty.</p>
+          </div>
+        </div>
+      <% else %>
       <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-seats">
         <div class="px-4 py-3 border-b border-gray-200">
           <h2 class="text-lg font-semibold text-gray-900" data-ticket-set-tally-target="roomName"><%= room ? room.known_as : "Seats in this set" %></h2>
@@ -82,6 +121,7 @@
           <%= render "manage/ticket_sets/tally", set: set %>
         </div>
       </div>
+      <% end %>
 
       <% if set.persisted? %>
         <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="set-started">

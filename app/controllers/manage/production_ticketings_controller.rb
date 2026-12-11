@@ -577,7 +577,7 @@ module Manage
     # is only offered until a ticket is held.
     def load_ticket_sets
       @set_room = TicketSet.room_for(@production)
-      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room)
+      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room, charts: TicketSet.charts_selling(@production))
       @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
       @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
       saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }

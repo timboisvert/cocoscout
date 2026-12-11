@@ -106,11 +106,20 @@ RSpec.describe "Seats held on every date, and prices saved with a chart", type: 
     set = org.ticket_sets.sole
     expect(set.seat_chart).to eq(chart)
     expect(set.painted?).to be(true)
-    expect(set.zone_map).to eq("owners" => { "Premium" => { orchestra.id.to_s => %w[A B] }, "Standard" => { orchestra.id.to_s => %w[C D] } },
-                               "good_in" => { "Student" => [ "Standard" ] })
+    # The rows are kept by the set's own ticket types.
+    premium_type, standard_type, student_type = set.types.to_a
+    expect(set.zone_map).to eq("owners" => { premium_type.id.to_s => { orchestra.id.to_s => %w[A B] }, standard_type.id.to_s => { orchestra.id.to_s => %w[C D] } },
+                               "good_in" => { student_type.id.to_s => [ standard_type.id ] })
+    expect(set.named_map).to eq("owners" => { "Premium" => { orchestra.id.to_s => %w[A B] }, "Standard" => { orchestra.id.to_s => %w[C D] } },
+                                "good_in" => { "Student" => [ "Standard" ] })
+    # The chart's first set with rows is its default ticket set.
+    expect(chart.reload.default_ticket_set).to eq(set)
     get manage_ticketing_settings_section_path(section: "sets")
-    expect(response.body).to include("Its rows are painted on Playhouse, full house")
-    expect(set.copy!("Copy").zone_map).to eq(set.zone_map)
+    expect(response.body).to include("Seats on Playhouse, full house", "The default ticket set", "A full house on Playhouse, full house is")
+    copy = set.copy!("Copy")
+    expect(copy.named_map).to eq(set.named_map)
+    expect(chart.reload.default_ticket_set).to eq(set)
+    copy.destroy!
 
     # The next production in the room starts from the set: its types come
     # painted, with nothing to do on its Seating section.

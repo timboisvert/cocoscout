@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_214609) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3764,6 +3764,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_214609) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "designed_at"
+    t.bigint "default_ticket_set_id"
+    t.index ["default_ticket_set_id"], name: "index_seat_charts_on_default_ticket_set_id"
     t.index ["location_space_id"], name: "index_seat_charts_on_location_space_id"
     t.index ["organization_id"], name: "index_seat_charts_on_organization_id"
   end
@@ -6671,6 +6673,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_214609) do
   add_foreign_key "seat_chart_labels", "seat_charts"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"
+  add_foreign_key "seat_charts", "ticket_sets", column: "default_ticket_set_id", on_delete: :nullify
   add_foreign_key "seat_sections", "seat_charts"
   add_foreign_key "seat_tables", "seat_sections"
   add_foreign_key "seats", "seat_sections"

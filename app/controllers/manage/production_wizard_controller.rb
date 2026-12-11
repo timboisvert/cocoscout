@@ -395,7 +395,7 @@ module Manage
         location = details[:location_id].present? ? Current.organization.locations.find_by(id: details[:location_id]) : nil
         room = location && (location.location_spaces.find_by(id: details[:location_space_id]) || location.default_room)
         room = nil unless @wizard_state[:has_shows] == "yes"
-        TicketSet.for_picker(Current.organization, room)
+        TicketSet.for_picker(Current.organization, room, charts: (room ? TicketSet.room_charts([ room.id ]) : []))
                  .select { |set| set.priced? && set.plain_types.any? && (room.nil? || set.location_space_id.nil? || set.location_space_id == room.id) }
       end
     end

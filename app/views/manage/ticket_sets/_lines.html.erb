@@ -1,6 +1,7 @@
 <%# A set's ticket types, a line each: color, name, seats, description, and
     price ("Price set per production" when the set leaves it empty). A
-    bundle says what it admits. Locals: set. %>
+    bundle says what it admits. A set for a seat chart takes its seats from
+    the chart, so a type with no count says nothing. Locals: set. %>
 <% plain = set.plain_types %>
 <ul class="space-y-1.5">
   <% plain.each_with_index do |type, i| %>
@@ -8,7 +9,7 @@
       <span class="mt-1.5 w-2 h-2 rounded-full flex-none" style="background: <%= ticket_set_color(i) %>"></span>
       <span class="min-w-0 flex-1">
         <span class="font-medium text-gray-900"><%= type.name %></span>
-        <span class="text-gray-500"><%= type.quantity ? pluralize(number_with_delimiter(type.quantity), "seat") : "no limit" %></span>
+        <span class="text-gray-500"><%= type.quantity ? pluralize(number_with_delimiter(type.quantity), "seat") : (set.seat_chart_id ? "" : "no limit") %></span>
         <% if type.description.present? %><span class="block text-xs text-gray-500"><%= type.description %></span><% end %>
         <% unless type.price_cents %><span class="block text-xs text-gray-500">Price set per production</span><% end %>
       </span>
