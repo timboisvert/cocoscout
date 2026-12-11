@@ -108,9 +108,23 @@ module NativeAppHelper
     turbo_native_app? && request.user_agent.to_s.include?("Android")
   end
 
+  # The device the app runs on, in "on this ___": "iPad" on an iPad,
+  # "phone" otherwise.
+  def native_device_word
+    NativeAppVersion.ipad?(request.user_agent) ? "iPad" : "phone"
+  end
+
+  # The device's own Settings app, by name: "iPhone Settings", "iPad
+  # Settings", or "Settings" on Android.
+  def native_settings_app
+    return "Settings" if native_android?
+
+    NativeAppVersion.ipad?(request.user_agent) ? "iPad Settings" : "iPhone Settings"
+  end
+
   # The phone's own Settings, in words: where notifications are turned off.
   def native_settings_name
-    native_android? ? "your phone's Settings" : "iPhone Settings"
+    native_android? ? "your phone's Settings" : native_settings_app
   end
 
   # Tap to Pay's name. On iPhone it's always Apple's whole "Tap to Pay on

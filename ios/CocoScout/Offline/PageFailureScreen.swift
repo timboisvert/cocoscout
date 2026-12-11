@@ -125,7 +125,7 @@ struct PageFailureScreen: ErrorPresentableView {
             Text("Working the door tonight?")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Tailwind.gray900)
-            Text("This \(UIDevice.current.model) kept a copy of each page for working the door it opened tonight. It works with no connection and sends everything to CocoScout once the connection is back.")
+            Text("This \(AppConfig.deviceName) kept a copy of each page for working the door it opened tonight. It works with no connection and sends everything to CocoScout once the connection is back.")
                 .font(.system(size: 15))
                 .foregroundStyle(Tailwind.gray500)
                 .fixedSize(horizontal: false, vertical: true)
@@ -143,7 +143,7 @@ struct PageFailureScreen: ErrorPresentableView {
 
     private var words: (title: String, message: String) {
         if offline {
-            return ("Your iPhone is offline", "This page will load by itself as soon as the connection is back.")
+            return ("Your \(AppConfig.deviceName) is offline", "This page will load by itself as soon as the connection is back.")
         }
         switch error {
         case .web(let web) where web.isTimeout:

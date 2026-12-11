@@ -36,6 +36,12 @@ RSpec.describe NativeAppVersion do
     expect(described_class.sections_menu?(browser)).to be(true)
   end
 
+  it "knows the iPhone app on an iPad by its own marker, since an iPad's web view says Mac" do
+    expect(described_class.ipad?(v1_1_ios)).to be(false)
+    expect(described_class.ipad?(v1_1_ios + " CocoDoorSaved/1 CocoDevice/iPad")).to be(true)
+    expect(described_class.ipad?(browser)).to be(false)
+  end
+
   it "leaves browsers outside the app, with production mode" do
     expect(described_class.nav(browser)).to be_nil
     expect(described_class.production_mode?(browser)).to be(true)

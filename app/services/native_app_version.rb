@@ -63,6 +63,12 @@ module NativeAppVersion
     nav(user_agent).nil? || user_agent.to_s.include?("CocoDoorSaved/1")
   end
 
+  # The iPhone app running on an iPad (it does from 1.5). An iPad's web view
+  # says it is a Mac, so the app says "CocoDevice/iPad" itself.
+  def ipad?(user_agent)
+    user_agent.to_s.include?("CocoDevice/iPad")
+  end
+
   # A page's Section row opens the phone's own menu in the app
   # (bridge/sections_controller.js). iPhone builds before "CocoSections/2"
   # could leave that menu's button behind in the web view, where it opened a

@@ -15,7 +15,7 @@ final class PasskeyComponent: BridgeComponent {
                 let answer: Answer = switch outcome {
                 case .added(let name): Answer(status: "added", message: name)
                 case .canceled: Answer(status: "canceled", message: nil)
-                case .exists: Answer(status: "exists", message: "This iPhone already has a passkey for your account.")
+                case .exists: Answer(status: "exists", message: "This \(AppConfig.deviceName) already has a passkey for your account.")
                 case .failed(let words): Answer(status: "failed", message: words)
                 }
                 Task { _ = try? await self.reply(to: "add", with: answer) }

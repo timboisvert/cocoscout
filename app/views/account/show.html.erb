@@ -19,7 +19,7 @@
       <%# Tap to Pay's setup and Apple's guide live here, for people who can
           sell with it (Apple 3.6, 4.3; Tim, 2026-10-19: never in the menu). %>
       <% [
-        [ "Notifications", "On this phone, and by email", account_notifications_path ],
+        [ "Notifications", "On this #{native_device_word}, and by email", account_notifications_path ],
         ([ tap_to_pay_name, "Set it up on this #{tap_to_pay_phone}, and how to take a tap", door_tap_to_pay_path ] if native_tap_to_pay),
         [ "Profiles", "Your profiles and which one is the default", account_profiles_path ],
         [ "Organizations", "The organizations you're part of", account_organizations_path ]

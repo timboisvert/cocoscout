@@ -12,7 +12,7 @@
   <% if turbo_native_app? %>
     <div class="hidden bg-white border border-gray-200 rounded-lg overflow-hidden mb-6"
          data-controller="push-settings" data-action="push:status@window->push-settings#update">
-      <%= render "shared/section_heading", padding: "px-4 py-3 sm:px-6 sm:py-4", title: "Notifications on this phone" %>
+      <%= render "shared/section_heading", padding: "px-4 py-3 sm:px-6 sm:py-4", title: "Notifications on this #{native_device_word}" %>
       <div class="p-4 sm:p-6">
         <div class="hidden" data-push-settings-target="state" data-push-state="ask">
           <p class="text-sm font-medium text-gray-700">Off</p>
@@ -24,9 +24,9 @@
         </div>
         <div class="hidden" data-push-settings-target="state" data-push-state="on">
           <p class="text-sm font-medium text-gray-700">On</p>
-          <p class="text-sm text-gray-600 mt-1">New messages arrive as notifications on this phone. To turn them off, use <%= native_settings_name %>.</p>
+          <p class="text-sm text-gray-600 mt-1">New messages arrive as notifications on this <%= native_device_word %>. To turn them off, use <%= native_settings_name %>.</p>
           <div class="mt-4">
-            <%= render "shared/button", text: native_android? ? "Open Settings" : "Open iPhone Settings", variant: "secondary", size: "medium", type: :button,
+            <%= render "shared/button", text: "Open #{native_settings_app}", variant: "secondary", size: "medium", type: :button,
                   data: { action: "push-settings#openSettings" } %>
           </div>
         </div>
@@ -34,7 +34,7 @@
           <p class="text-sm font-medium text-gray-700">Turned off in <%= native_settings_name %></p>
           <p class="text-sm text-gray-600 mt-1">Turn them back on there to hear about new messages straight away.</p>
           <div class="mt-4">
-            <%= render "shared/button", text: native_android? ? "Open Settings" : "Open iPhone Settings", variant: "secondary", size: "medium", type: :button,
+            <%= render "shared/button", text: "Open #{native_settings_app}", variant: "secondary", size: "medium", type: :button,
                   data: { action: "push-settings#openSettings" } %>
           </div>
         </div>
