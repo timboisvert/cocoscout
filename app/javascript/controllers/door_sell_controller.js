@@ -153,6 +153,8 @@ export default class extends Controller {
 
         const card = orderTotalCents({ base, paid, feeMode: this.feeModeValue, platformFee: this.platformFeeValue,
             perMille: this.perMilleValue, fixed: this.fixedValue })
+        // What each way comes to, for selling with no connection (door#savedCash, door#savedCard).
+        this.totals = { cash: cash + gift, card: card + gift }
         this.label(this.cardButtonTarget, nothing ? this.cardLabelValue : `${this.cardLabelValue} · ${money(card + gift)}`)
         this.label(this.cashButtonTarget, nothing ? "Cash" : `Cash · ${money(cash + gift)}`)
         ;[this.cardButtonTarget, this.cashButtonTarget].forEach((button) => { button.disabled = nothing })

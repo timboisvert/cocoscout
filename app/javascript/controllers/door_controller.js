@@ -15,23 +15,24 @@ import { Controller } from "@hotwired/stimulus"
 // (DoorController#guest_list), refreshed every few seconds with what
 // changed. When a request can't reach CocoScout, the page goes on from
 // that copy: the list is drawn from it, a scan or a tap checks in or
-// unchecks in it, comps are issued and products delivered in it, and the
-// counts are its counts. Each such action gets its own id and the phone's
+// unchecks in it, comps are issued, cash taken, and products delivered in
+// it, and the counts are its counts. Scan to pay makes its pay link and QR
+// code on the phone (DoorPay), and the buyer pays on their own phone. Each such action gets its own id and the phone's
 // time and joins a list to send, kept on the phone too, so closing the
 // page loses nothing. A bar at the top says the page is working with no
 // connection and how many actions are waiting. Every few seconds the page
 // tries again; once it gets through it sends the list
 // (DoorController#apply_actions, which applies each action once and keeps
 // what did not add up for the date's page in Ticketing), takes a fresh
-// guest list, and goes back to working live. Selling by card, Tap to Pay,
-// a code to scan, or cash, and using a pass, say they need a connection.
+// guest list, and goes back to working live. Tap to Pay is taken away
+// until the connection is back; using a pass says it needs one.
 // While there is a connection nothing here changes how the page works.
 export default class extends Controller {
     static targets = ["video", "viewport", "startButton", "stopButton", "banner", "checkedIn", "sold", "comped", "available", "tierLeft", "deliveries",
                       "modeButton", "listPanel", "scanPanel", "filterInput", "filterChip", "deliverChip", "results", "party", "nobody",
                       "sellPanel", "passHolders", "partySheet", "soundSwitch", "here", "codeInput", "lastScans", "lastScansBox",
-                      "connectionModal", "connectionTitle", "connectionWords", "waitingWords", "needsConnection", "compsSaved",
-                      "compsNeedConnection", "savedWords", "savedPartyTemplate", "savedItemTemplate", "savedSheetTemplate",
+                      "connectionModal", "connectionTitle", "connectionWords", "waitingWords", "needsConnection", "needsConnectionWords",
+                      "tapWrap", "payModal", "payLines", "payTotal", "payQr", "payCode", "savedWords", "savedPartyTemplate", "savedItemTemplate", "savedSheetTemplate",
                       "savedTicketTemplate"]
     static values = { checkInUrl: String, statsUrl: String, listUrl: String, undoUrl: String, deliveriesUrl: String, listingId: Number,
                       passesUrl: String, inApp: Boolean, ahead: Boolean, saved: Boolean, guestListUrl: String, actionsUrl: String }
@@ -675,11 +676,14 @@ export default class extends Controller {
         this.queue = this.readStore(this.queueKey())?.actions || []
         this.guests = this.readStore(this.listKey())
         this.forgetOldLists()
+        // Scan to pay with no connection draws its own QR code: the library
+        // loads now, while there is a connection to load it.
+        this.qrLibrary = import("qrcode-generator").then((module) => module.default).catch(() => null)
         this.wentOnline = () => this.sync()
         this.wentOffline = () => this.lostConnection()
         // A sale that could not be sent (the form is Turbo's).
         this.sendFailed = () => {
-            if (this.lostConnection()) this.showBanner("error", ["That did not go through", "Selling needs a connection."])
+            if (this.lostConnection()) this.showBanner("error", ["That did not go through", "There is no connection. Sell it again: it works from this device now."])
         }
         window.addEventListener("online", this.wentOnline)
         window.addEventListener("offline", this.wentOffline)
@@ -737,13 +741,13 @@ export default class extends Controller {
         if (this.queue.length > 0) return true
 
         if (data.full || !this.guests) {
-            this.guests = { listing: data.listing, counts: data.counts, comps: data.comps, orders: data.orders, gone: data.gone }
+            this.guests = { listing: data.listing, counts: data.counts, comps: data.comps, selling: data.selling, orders: data.orders, gone: data.gone }
             this.wantWhole = !data.full
         } else {
             const byId = new Map(this.guests.orders.map((order) => [String(order.id), order]))
             data.orders.forEach((order) => byId.set(String(order.id), order))
             data.removed_order_ids.forEach((id) => byId.delete(String(id)))
-            Object.assign(this.guests, { listing: data.listing, counts: data.counts, comps: data.comps, gone: data.gone, orders: [...byId.values()] })
+            Object.assign(this.guests, { listing: data.listing, counts: data.counts, comps: data.comps, selling: data.selling, gone: data.gone, orders: [...byId.values()] })
         }
         this.sortOrders()
         this.guests.as_of = data.as_of
@@ -891,7 +895,8 @@ export default class extends Controller {
         let words = "The connection is back."
         if (this.offline) {
             title = "Working with no connection"
-            words = `Check-in, Uncheck, comps, and products delivered work from the guest list saved on this device at ${this.clock(this.guests.saved_at)}. Anyone who purchased after that is not on it.`
+            const selling = this.guests?.selling?.allowed ? `${(this.hasNeedsConnectionTarget && this.needsConnectionTarget.dataset.cardLabel) || "Scan to pay"}, Cash, ` : ""
+            words = `Check-in, Uncheck, ${selling}comps, and products delivered work from the guest list saved on this device at ${this.clock(this.guests.saved_at)}. Anyone who purchased after that is not on it.`
         } else if (this.noCopy) {
             title = "No connection"
             words = "This device has no saved guest list for this date yet, so check-in waits for the connection."
@@ -907,10 +912,11 @@ export default class extends Controller {
 
         if (this.hasNeedsConnectionTarget) {
             this.needsConnectionTarget.classList.toggle("hidden", !this.offline)
-            const comps = !!this.guests?.comps?.allowed && !this.aheadNow()
-            this.compsSavedTarget.classList.toggle("hidden", !comps)
-            this.compsNeedConnectionTarget.classList.toggle("hidden", comps)
+            this.needsConnectionWordsTarget.textContent = this.offlineSellWords()
         }
+        // Tap to Pay can't take a card with no connection: it is gone until
+        // the connection is back, never left there to say so after a tap.
+        if (this.hasTapWrapTarget) this.tapWrapTarget.classList.toggle("hidden", !!(this.offline || this.noCopy))
         if (this.hasSavedWordsTarget) {
             const ready = !!this.guests && !this.offline
             this.savedWordsTarget.classList.toggle("hidden", !ready)
@@ -1257,62 +1263,206 @@ export default class extends Controller {
         return { counts: this.guests.counts }
     }
 
-    // Sell, with no connection: a comp is issued in the saved copy, within
-    // the comps and seats the copy says are left; everything else waits.
+    // Sell, with no connection (Tim, 2026-12-11): a comp is issued, cash
+    // taken, or Scan to pay shown with a pay link this device makes, all in
+    // the saved copy and within the seats it says are left. Tap to Pay is
+    // gone until the connection is back.
     sellSubmit(event) {
         if (!this.offline) return
         event.preventDefault()
         const kind = event.submitter?.value
         if (kind === "comp") return this.savedComp(event.target)
-        const what = { tap: "Tap to Pay needs", card: "Taking a card needs", cash: "Recording cash needs" }[kind] || "Selling needs"
-        this.showBanner("error", [`${what} a connection`, this.guests.comps?.allowed && !this.aheadNow() ? "Comps can still be issued." : null].filter(Boolean))
+        if (kind === "cash") return this.savedCash(event.target)
+        if (kind === "card") return this.savedCard(event.target)
+        this.showBanner("error", ["That needs a connection", this.offlineSellWords()])
+    }
+
+    // What selling can do with no connection, for the note in Sell.
+    offlineSellWords() {
+        const labels = this.hasNeedsConnectionTarget ? this.needsConnectionTarget.dataset : {}
+        const ahead = this.aheadNow()
+        const selling = !!this.guests?.selling?.allowed && !ahead
+        const comps = !!this.guests?.comps?.allowed && !ahead
+        const works = [selling && (labels.cardLabel || "Scan to pay"), selling && "Cash", comps && "comps"].filter(Boolean)
+        if (works.length === 0) return ahead ? "Selling needs a connection before check-in starts." : "Selling needs a connection on this date."
+        const first = works[0].charAt(0).toUpperCase() + works[0].slice(1)
+        const list = this.sentence([first, ...works.slice(1)])
+        let words = `${list} ${works.length === 1 ? "works" : "work"} here: everyone is checked in on this device, and it is all sent when the connection is back.`
+        if (selling && !comps) words += " Comps need a connection on this date."
+        if (labels.tapLabel) words += ` ${labels.tapLabel} comes back with the connection.`
+        return words
+    }
+
+    // "a, b, and c"
+    sentence(items) {
+        if (items.length <= 2) return items.join(" and ")
+        return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`
+    }
+
+    // What the Sell form holds: tickets by type (a saved ticket each, already
+    // in), products, the donation, and the name.
+    saleFrom(form) {
+        const rows = [...form.querySelectorAll("[data-door-sell-target='row']")]
+        const field = (row) => row.querySelector("[data-door-sell-target='input']")
+        const now = new Date().toISOString()
+        const quantities = {}
+        const products = {}
+        const items = []
+        const tickets = []
+        const lines = []
+        rows.forEach((row) => {
+            const count = Number(field(row).value) || 0
+            if (count <= 0) return
+            if (row.dataset.product === "1") {
+                const id = field(row).name.match(/\[(\d+)\]/)?.[1]
+                if (!id) return
+                products[id] = count
+                items.push({ id: null, label: row.dataset.productName, quantity: count, delivered: true, fulfill_url: null })
+                lines.push(`${count} × ${row.dataset.productName}`)
+                return
+            }
+            quantities[row.dataset.tierId] = count
+            lines.push(`${count} × ${row.dataset.tierName}`)
+            for (let i = 0; i < count * Number(row.dataset.admits || 1); i += 1) {
+                tickets.push({ id: null, code: null, barcode: null, holder: null, type: row.dataset.tierName, seat: null, in: true, in_at: now, in_by: null })
+            }
+        })
+        const donation = form.querySelector("[data-door-sell-target='donation']")
+        const donationCents = Math.round((Number(donation?.value) || 0) * 100)
+        const nameField = form.querySelector("[name='buyer_name']")
+        const totals = this.application.getControllerForElementAndIdentifier(form, "door-sell")?.totals || {}
+        return { form, rows, field, quantities, products, items, tickets, lines, donationCents, nameField, totals,
+                 name: nameField?.value.trim() || null, purchases: Object.values(quantities).reduce((sum, count) => sum + count, 0) }
+    }
+
+    // Why the saved copy can't sell this, or null.
+    cantSell(sale, kind) {
+        if (this.aheadNow()) return "Selling ahead needs a connection."
+        if (!this.guests.selling?.allowed) return `${kind} needs a connection on this date.`
+        if (sale.purchases === 0) return sale.donationCents > 0 ? "A donation by itself needs a connection." : "Pick at least one ticket."
+        const available = this.guests.counts.available
+        if (available !== null && available !== undefined && sale.tickets.length > available) return "That's more than the seats left."
+        return null
     }
 
     savedComp(form) {
         if (this.aheadNow()) return this.showBanner("error", "Comps need a connection before check-in starts.")
         if (!this.guests.comps?.allowed) return this.showBanner("error", "Comps need a connection on this date.")
-        const rows = [...form.querySelectorAll("[data-door-sell-target='row']")]
-        const field = (row) => row.querySelector("[data-door-sell-target='input']")
-        if (rows.some((row) => row.dataset.product === "1" && Number(field(row).value) > 0)) return this.showBanner("error", "A comp carries no products.")
-        const quantities = {}
-        const tickets = []
-        const now = new Date().toISOString()
-        rows.filter((row) => row.dataset.product !== "1").forEach((row) => {
-            const count = Number(field(row).value) || 0
-            if (count <= 0) return
-            quantities[row.dataset.tierId] = count
-            for (let i = 0; i < count * Number(row.dataset.admits || 1); i += 1) {
-                tickets.push({ id: null, code: null, barcode: null, holder: null, type: row.dataset.tierName, seat: null, in: true, in_at: now, in_by: null })
-            }
-        })
-        const purchases = Object.values(quantities).reduce((sum, count) => sum + count, 0)
-        if (purchases === 0) return this.showBanner("error", "Pick at least one ticket.")
-        const counts = this.guests.counts
+        const sale = this.saleFrom(form)
+        if (Object.keys(sale.products).length > 0) return this.showBanner("error", "A comp carries no products.")
+        if (sale.purchases === 0) return this.showBanner("error", "Pick at least one ticket.")
         const left = this.guests.comps.left
-        if (left !== null && left !== undefined && left < purchases) {
+        if (left !== null && left !== undefined && left < sale.purchases) {
             return this.showBanner("error", left === 0 ? "This date has no comps left to issue." : `This date has ${left} ${left === 1 ? "comp" : "comps"} left to issue.`)
         }
-        if (counts.available !== null && counts.available !== undefined && tickets.length > counts.available) {
-            return this.showBanner("error", "That's more than the seats left.")
+        const available = this.guests.counts.available
+        if (available !== null && available !== undefined && sale.tickets.length > available) return this.showBanner("error", "That's more than the seats left.")
+        const action = this.enqueue("comp", { quantities: sale.quantities, buyer_name: sale.name })
+        if (left !== null && left !== undefined) this.guests.comps.left = left - sale.purchases
+        this.addSavedSale(sale, action, "Comp")
+        this.showBanner("admitted", [`Comped ${sale.tickets.length} and checked them in`, "Sent when the connection is back."])
+    }
+
+    savedCash(form) {
+        const sale = this.saleFrom(form)
+        const refused = this.cantSell(sale, "Cash")
+        if (refused) return this.showBanner("error", refused)
+        const action = this.enqueue("cash", { quantities: sale.quantities, products: sale.products, donation_cents: sale.donationCents, buyer_name: sale.name })
+        this.addSavedSale(sale, action, "Door")
+        const collect = sale.totals.cash ? ` — collect ${this.money(sale.totals.cash)}` : ""
+        this.showBanner("admitted", [`Sold ${sale.tickets.length} and checked them in${collect}`, sale.items.length ? "Hand over the products now. Sent when the connection is back." : "Sent when the connection is back."])
+    }
+
+    // Scan to pay with no connection: the pay link (DoorPay) with a new
+    // order code, signed with the date's key from the saved copy, shown as
+    // a QR code for the buyer to scan and pay on their own phone.
+    async savedCard(form) {
+        const sale = this.saleFrom(form)
+        const label = (this.hasNeedsConnectionTarget && this.needsConnectionTarget.dataset.cardLabel) || "Scan to pay"
+        const refused = this.cantSell(sale, label)
+        if (refused) return this.showBanner("error", refused)
+        if (!sale.totals.card) return this.showBanner("error", "A free ticket can't go on a card.")
+        const qrcode = await this.qrLibrary
+        if (!qrcode || !this.guests.selling.pay_key || !window.crypto?.subtle) {
+            return this.showBanner("error", [`${label} needs a connection on this device`, "Take cash or issue a comp."])
         }
-        const nameField = form.querySelector("[name='buyer_name']")
-        const name = nameField?.value.trim() || null
-        const action = this.enqueue("comp", { quantities, buyer_name: name })
-        this.guests.orders.push({ id: `local-${action.id}`, local: true, code: "", name, email: null, how: "Comp", access: null, table: null, tickets, items: [] })
+        const code = this.newOrderCode()
+        const pairs = (counts) => Object.entries(counts).map(([id, count]) => `${id}.${count}`).join("-")
+        const fields = { r: code, q: pairs(sale.quantities), p: pairs(sale.products), d: sale.donationCents > 0 ? String(sale.donationCents) : "" }
+        const signature = await this.signPay([this.listingIdValue, fields.r, fields.q, fields.p, fields.d].join("|"))
+        const url = new URL(this.guests.selling.pay_url, window.location.href)
+        Object.entries({ ...fields, s: signature }).forEach(([key, value]) => { if (value) url.searchParams.set(key, value) })
+
+        const qr = qrcode(0, "M")
+        qr.addData(url.toString())
+        qr.make()
+        this.payQrTarget.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
+        this.payQrTarget.querySelector("svg")?.setAttribute("class", "w-full h-auto")
+        this.payLinesTarget.textContent = [...sale.lines, sale.donationCents > 0 ? `a ${this.money(sale.donationCents)} donation` : null].filter(Boolean).join(", ")
+        this.payTotalTarget.textContent = this.money(sale.totals.card)
+        this.payCodeTarget.textContent = code
+        this.pendingPay = { sale, code, url: url.toString() }
+        this.payModalTarget.classList.remove("hidden")
+    }
+
+    // Their phone says Paid with the same code: they're in.
+    payConfirmed() {
+        const pay = this.pendingPay
+        if (!pay) return this.payCanceled()
+        this.pendingPay = null
+        this.payModalTarget.classList.add("hidden")
+        const { sale, code } = pay
+        const action = this.enqueue("card", { code, quantities: sale.quantities, products: sale.products, donation_cents: sale.donationCents, buyer_name: sale.name })
+        this.addSavedSale(sale, action, "Door", code)
+        this.showBanner("admitted", [`Paid ${code} — checked in ${sale.tickets.length}`, "CocoScout checks the payment when the connection is back."])
+    }
+
+    payCanceled() {
+        this.pendingPay = null
+        if (this.hasPayModalTarget) this.payModalTarget.classList.add("hidden")
+    }
+
+    // A sale made in the saved copy: its party on the list, everyone in, and
+    // the counts and the Sell form brought up to date.
+    addSavedSale(sale, action, how, code = "") {
+        this.guests.orders.push({ id: `local-${action.id}`, local: true, code, name: sale.name, email: null, how, access: null, table: null,
+                                  tickets: sale.tickets, items: how === "Comp" ? [] : sale.items })
         this.sortOrders()
-        counts.comped += tickets.length
-        counts.checked_in += tickets.length
-        if (counts.available !== null && counts.available !== undefined) counts.available -= tickets.length
-        Object.entries(quantities).forEach(([tierId, count]) => {
+        const counts = this.guests.counts
+        if (how === "Comp") counts.comped += sale.tickets.length
+        else counts.sold += sale.tickets.length
+        counts.checked_in += sale.tickets.length
+        if (counts.available !== null && counts.available !== undefined) counts.available -= sale.tickets.length
+        Object.entries(sale.quantities).forEach(([tierId, count]) => {
             if (counts.left && counts.left[tierId] !== null && counts.left[tierId] !== undefined) counts.left[tierId] = Math.max(0, counts.left[tierId] - count)
         })
-        if (left !== null && left !== undefined) this.guests.comps.left = left - purchases
-        rows.forEach((row) => { field(row).value = 0 })
-        if (nameField) nameField.value = ""
-        this.application.getControllerForElementAndIdentifier(form, "door-sell")?.render()
+        sale.rows.forEach((row) => { sale.field(row).value = 0 })
+        if (sale.nameField) sale.nameField.value = ""
+        const donation = sale.form.querySelector("[data-door-sell-target='donation']")
+        if (donation) donation.value = 0
+        this.application.getControllerForElementAndIdentifier(sale.form, "door-sell")?.render()
         this.savedChanged()
-        this.showBanner("admitted", [`Comped ${tickets.length} and checked them in`, "Sent when the connection is back."])
         this.applyMode("list")
+    }
+
+    // A new order code, as TicketOrder makes them: six of its letters and digits.
+    newOrderCode() {
+        const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+        const bytes = new Uint8Array(6)
+        window.crypto.getRandomValues(bytes)
+        return [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("")
+    }
+
+    // The pay link's signature: HMAC-SHA256 with the date's key, as DoorPay.signature.
+    async signPay(payload) {
+        const encoder = new TextEncoder()
+        const key = await window.crypto.subtle.importKey("raw", encoder.encode(this.guests.selling.pay_key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+        const signed = await window.crypto.subtle.sign("HMAC", key, encoder.encode(payload))
+        return [...new Uint8Array(signed)].map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 32)
+    }
+
+    money(cents) {
+        return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100)
     }
 
     // The saved copy changed: keep it, and draw it again.

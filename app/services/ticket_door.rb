@@ -125,13 +125,12 @@ class TicketDoor
   # email, who isn't checked in, keeps the refund policy they were shown and
   # gets their tickets by email (Tim, 2026-10-23).
   #
-  # already_in: comps a phone issued with no connection, recorded once it
-  # came back (TicketDoorActions). The people are in the room, so nothing
-  # here turns them away: not the comp limit, not the seats left. at: when
-  # the phone issued them.
+  # already_in: comps a phone issued, or cash it took, with no connection,
+  # recorded once it came back (TicketDoorActions). The people are in the
+  # room, so nothing here turns them away: not the comp limit, not the seats
+  # left. at: when the phone issued or sold them.
   def sell(quantities, kind:, buyer_name: nil, buyer_email: nil, products: {}, already_in: false, at: nil)
     raise ArgumentError, "kind must be cash or comp" unless %w[cash comp].include?(kind)
-    raise ArgumentError, "only comps are recorded after the fact" if already_in && kind != "comp"
     raise TicketCheckout::Error, "This show was canceled." if @listing.status == "canceled" || @listing.show.canceled
 
     ahead = !already_in && @listing.door_ahead?
@@ -163,7 +162,7 @@ class TicketDoor
     # left are not checked.
     hold = already_in ? ->(&work) { @listing.with_lock(&work) } : ->(&work) { Ticketing::Inventory.reserve!(@listing, seats, &work) }
     hold.call do
-      order = TicketOrder.create!(organization: @listing.organization, ticket_listing: @listing, status: "paid", paid_at: Time.current,
+      order = TicketOrder.create!(organization: @listing.organization, ticket_listing: @listing, status: "paid", paid_at: (already_in && at) || Time.current,
                                   channel: kind == "cash" ? "door_cash" : "comp", money_path: kind == "cash" ? "cash" : "none",
                                   fee_mode: @listing.effective_fee_mode, **buyer,
                                   refund_policy: (RefundPolicy.for(@listing).to_snapshot if ahead))

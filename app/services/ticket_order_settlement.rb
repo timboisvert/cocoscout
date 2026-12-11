@@ -68,6 +68,9 @@ class TicketOrderSettlement
       TicketSalesSync.sync!(order.ticket_listing.show)
       TicketOrderConfirmationJob.perform_later(order.id) if confirm && order.buyer_email.present?
       TicketingAfterSaleJob.perform_later(order.id)
+      # A phone working the door with no connection may have let them in
+      # before this payment arrived (Scan to pay, DoorPay).
+      TicketDoorActions.paid!(order)
       # Mailing lists (V1.1): what they bought, and the lists they ticked.
       FollowTicketBuyerJob.perform_later(order.id) if order.buyer_email.present?
     end

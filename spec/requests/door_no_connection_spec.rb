@@ -67,6 +67,9 @@ RSpec.describe "Working the door with no connection", type: :request do
       expect(Time.zone.iso8601(list["listing"]["opens_at"])).to be < Time.current
       expect(list["counts"]).to include("checked_in" => 2, "sold" => 2, "comped" => 1, "available" => 17)
       expect(list["comps"]).to eq("allowed" => true, "left" => nil)
+      # Cash and Scan to pay with no connection: the date's key for the pay link (DoorPay).
+      expect(list["selling"]).to include("allowed" => true, "pay_key" => DoorPay.key(listing))
+      expect(list["selling"]["pay_url"]).to end_with(door_pay_path(listing))
 
       # Alphabetical by name, as the page lists them; the refunded order is not on it.
       expect(list["orders"].pluck("name")).to eq([ "Dana Scully", "Walter Skinner" ])
@@ -122,11 +125,13 @@ RSpec.describe "Working the door with no connection", type: :request do
       expect(guest_list(since: "yesterday-ish")).to include("full" => true)
     end
 
-    it "says comps need a connection for someone who only checks in" do
+    it "says comps and selling need a connection for someone who only checks in, and gives them no pay key" do
       org.ticketing_access_grants.create!(user: door_person, access_level: "check_in")
       sign_in(door_person)
 
-      expect(guest_list["comps"]).to include("allowed" => false)
+      list = guest_list
+      expect(list["comps"]).to include("allowed" => false)
+      expect(list["selling"]).to eq("allowed" => false)
     end
 
     it "answers 401 when signed out, and not found without access to the date" do
@@ -208,6 +213,7 @@ RSpec.describe "Working the door with no connection", type: :request do
     end
 
     it "is told where the guest list and the actions go, and carries the bar, the notes, and what it draws from its copy" do
+      setup.update!(products_at_door: true)
       order = sold_order(2, products: { bottle.id.to_s => "1" })
       sign_in(owner)
 
@@ -234,13 +240,21 @@ RSpec.describe "Working the door with no connection", type: :request do
       # The apps' button for their saved copy of this page names the show.
       expect(root["data-saved-door-title"]).to eq(listing.display_title)
 
-      # Sell says what waits for a connection, and that comps do not.
+      # Sell's note with no connection: the script words it from what the
+      # saved copy allows (door#offlineSellWords), with the buttons' names.
       sell = doc.at_css("form[data-door-target='sellPanel']")
       expect(sell["data-action"]).to eq("submit->door#sellSubmit")
       note = sell.at_css("[data-door-target='needsConnection']")
       expect(note["class"]).to include("hidden")
-      expect(note.text.squish).to include("Selling needs a connection.", "Card or phone pay, Cash, and passes wait until it is back.",
-                                          "Comps can still be issued")
+      expect(note["data-card-label"]).to eq("Card or phone pay")
+      expect(note.at_css("[data-door-target='needsConnectionWords']")).to be_present
+      expect(sell.at_css("[data-door-sell-target='row'][data-product='1']")["data-product-name"]).to eq("Champagne bottle")
+
+      # Scan to pay with no connection: the code faces the buyer, and They paid lets them in.
+      pay = doc.at_css("[data-door-target='payModal']")
+      expect(pay["class"]).to include("hidden")
+      %w[payLines payTotal payQr payCode].each { |name| expect(pay.at_css("[data-door-target='#{name}']")).to be_present, name }
+      expect(pay.css("[data-action]").map { |el| el["data-action"] }).to include("door#payConfirmed", "door#payCanceled")
       expect(sell.at_css("[data-door-sell-target='row']")["data-tier-name"]).to eq("General")
 
       # What the script draws a party, a product, a sheet, and a ticket from.
@@ -306,6 +320,8 @@ RSpec.describe "Working the door with no connection", type: :request do
 
       expect(doc.at_css("[data-door-target='connectionModal']")).to be_present
       expect(doc.at_css("[data-door-target='needsConnection']")).to be_nil
+      expect(doc.at_css("form[data-door-target='sellPanel']")).to be_nil
+      expect(doc.at_css("[data-door-target='payModal']")).to be_nil
     end
   end
 

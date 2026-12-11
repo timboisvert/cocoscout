@@ -252,6 +252,88 @@ RSpec.describe TicketDoorActions do
     end
   end
 
+  describe "cash" do
+    it "records a cash sale, everyone checked in and its products handed over at the phone's time" do
+      ProductionTicketing.for(production).update!(products_at_door: true)
+      at = 9.minutes.ago.change(usec: 0)
+
+      row = batch.apply([ action("cash", at: at, quantities: { general.id.to_s => 2 }, products: { bottle.id.to_s => 1 }, buyer_name: "Fox Mulder") ]).sole
+
+      order = row.ticket_order
+      expect(row).to have_attributes(outcome: "sold", needs_look: false)
+      expect(row.details).to include("buyer_name" => "Fox Mulder", "tickets" => 2, "products" => { bottle.id.to_s => 1 })
+      expect(order).to have_attributes(channel: "door_cash", money_path: "cash", status: "paid", paid_at: at, buyer_name: "Fox Mulder")
+      expect(order.tickets.pluck(:status, :checked_in_at, :checked_in_by_id).uniq).to eq([ [ "checked_in", at, sam.id ] ])
+      expect(order.ticket_order_items.sole).to have_attributes(fulfilled_at: at, fulfilled_by_id: sam.id)
+      expect(order.ticket_order_items.sole.fulfilled?).to be(true)
+    end
+
+    it "records the same sale once however many times it is sent" do
+      sent = [ action("cash", quantities: { general.id.to_s => 1 }, id: "cash-1") ]
+
+      batch.apply(sent)
+      batch.apply(sent)
+
+      expect(listing.ticket_orders.where(channel: "door_cash").count).to eq(1)
+    end
+
+    it "records a sale past the seats left all the same, with a note" do
+      general.update!(quantity: 1)
+
+      row = batch.apply([ action("cash", quantities: { general.id.to_s => 3 }) ]).sole
+
+      expect(row).to have_attributes(outcome: "over_capacity", needs_look: true)
+      expect(row.note).to include("recorded a cash sale of 3 tickets with no connection", "more than the seats that were left")
+      expect(row.ticket_order.tickets.count).to eq(3)
+    end
+
+    it "does not record a sale from someone who is not box office, and says so" do
+      row = batch(level: :check_in).apply([ action("cash", quantities: { general.id.to_s => 1 }) ]).sole
+
+      expect(row).to have_attributes(outcome: "not_allowed", needs_look: true, ticket_order: nil)
+      expect(listing.ticket_orders.count).to eq(0)
+    end
+  end
+
+  describe "Scan to pay" do
+    # The checkout the buyer's phone started from the pay link (DoorPay).
+    def scanned(code = "K7Q4AB", paid: true)
+      order = TicketCheckout.start!(listing: listing, quantities: { general.id.to_s => "2" }, channel: "door_card", at_door: true)
+      order.update!(code: code)
+      TicketOrderSettlement.settle!(order) if paid
+      order.reload
+    end
+
+    it "matches a paid order by its code, and names who let them in" do
+      order = scanned
+
+      row = batch.apply([ action("card", code: "k7q4ab", quantities: { general.id.to_s => 2 }, buyer_name: "Fox Mulder") ]).sole
+
+      expect(row).to have_attributes(outcome: "paid", needs_look: false, ticket_order: order, code: "K7Q4AB")
+      expect(order.reload.issued_by).to eq(sam)
+      expect(order.tickets.pluck(:status, :checked_in_by_id).uniq).to eq([ [ "checked_in", sam.id ] ])
+    end
+
+    it "keeps a buyer with no payment for someone to look at, until the payment comes" do
+      order = scanned(paid: false)
+
+      row = batch.apply([ action("card", code: "K7Q4AB") ]).sole
+
+      expect(row).to have_attributes(outcome: "not_paid", needs_look: true, ticket_order: order)
+      expect(row.note).to include("with code K7Q4AB who paid with Scan to pay", "CocoScout has no payment for it")
+
+      TicketOrderSettlement.settle!(order)
+
+      expect(row.reload).to have_attributes(outcome: "paid", needs_look: false, note: nil)
+    end
+
+    it "keeps a code no buyer ever opened" do
+      row = batch.apply([ action("card", code: "ZZZZZ2") ]).sole
+
+      expect(row).to have_attributes(outcome: "not_paid", needs_look: true, ticket_order: nil)
+    end
+  end
+
   it "leaves out an action with no id or a kind it does not know, and applies the rest" do
     ticket = sold_order(1).tickets.sole
 

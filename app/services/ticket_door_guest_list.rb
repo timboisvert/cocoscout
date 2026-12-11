@@ -39,6 +39,7 @@ class TicketDoorGuestList
       full: since.nil?,
       counts: TicketDoor.new(@listing, @user).counts,
       comps: comps,
+      selling: selling,
       orders: listed.map { |order| party(order) },
       removed_order_ids: changed ? changed.where.not(id: listed.map(&:id)).pluck(:id) : [],
       gone: gone
@@ -83,6 +84,17 @@ class TicketDoorGuestList
     allowed = TicketingDoorAccess.at_least?(@level, :box_office) && @listing.effective_comps_enabled && !@listing.seated? &&
               @listing.status != "canceled" && !@listing.show.canceled
     { allowed: allowed, left: @listing.comps_left }
+  end
+
+  # What selling with no connection may do (Tim, 2026-12-11): cash, and Scan
+  # to pay with a link the phone makes itself, signed with this date's key
+  # (DoorPay). Box office only, and like comps never on a date sold by seat.
+  def selling
+    allowed = TicketingDoorAccess.at_least?(@level, :box_office) && !@listing.seated? &&
+              @listing.status != "canceled" && !@listing.show.canceled
+    return { allowed: false } unless allowed
+
+    { allowed: true, pay_key: DoorPay.key(@listing), pay_url: @helpers.door_pay_url(@listing) }
   end
 
   def gone

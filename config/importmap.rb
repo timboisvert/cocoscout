@@ -17,3 +17,7 @@ pin "@hotwired/hotwire-native-bridge", to: "@hotwired--hotwire-native-bridge.js"
 pin "leaflet", to: "https://unpkg.com/leaflet@1.9.4/dist/leaflet-src.esm.js"
 # Door QR scanning; imported only when the camera starts (door_controller.js).
 pin "qr-scanner", to: "https://cdn.jsdelivr.net/npm/qr-scanner@1.4.2/qr-scanner.min.js", preload: false
+# Scan to pay with no connection: the page draws the pay link's QR code
+# itself. door_controller.js imports it as soon as the page for working the
+# door opens, so it is there once the connection goes.
+pin "qrcode-generator", preload: false # @2.0.4

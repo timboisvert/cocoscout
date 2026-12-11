@@ -15,12 +15,17 @@
 # and kept with a note for the date's list in Ticketing
 # (Manage::TicketDoorActionsController).
 #
-# An action is a hash: "id", "kind" (check_in, undo, deliver, comp), "at"
-# (the phone's time, ISO 8601), and for
+# An action is a hash: "id", "kind" (check_in, undo, deliver, comp, cash,
+# card), "at" (the phone's time, ISO 8601), and for
 #   check_in: "ticket_id", or "code" (what was scanned or typed)
 #   undo:     "ticket_id"
 #   deliver:  "item_id"
 #   comp:     "quantities" ({ ticket type id => how many }), "buyer_name"
+#   cash:     "quantities", "products" ({ product id => how many }, handed
+#             over on the spot), "donation_cents", "buyer_name"
+#   card:     "code", the order code of a pay link the phone made (DoorPay)
+#             and the buyer paid on their own phone; "quantities",
+#             "products", "donation_cents", and "buyer_name" as it showed
 class TicketDoorActions
   # The most actions one request applies; the phone sends the rest next.
   MAX_PER_BATCH = 200
@@ -100,7 +105,16 @@ class TicketDoorActions
   end
 
   ACTION_WORDS = { "check_in" => "checked a ticket in", "undo" => "unchecked a ticket", "deliver" => "marked a product delivered",
-                   "comp" => "issued comps" }.freeze
+                   "comp" => "issued comps", "cash" => "took cash", "card" => "let in a buyer who paid with Scan to pay" }.freeze
+
+  # A Scan to pay buyer the phone let in before CocoScout had their payment:
+  # it came after all (TicketOrderSettlement), so the action is settled too.
+  def self.paid!(order)
+    return unless order.channel == "door_card"
+
+    TicketDoorAction.where(ticket_listing_id: order.ticket_listing_id, kind: "card", code: order.code, outcome: "not_paid")
+                    .update_all(outcome: "paid", needs_look: false, note: nil, ticket_order_id: order.id, updated_at: Time.current)
+  end
 
   def apply_check_in(action, row)
     ticket = find_ticket(row)
@@ -178,6 +192,70 @@ class TicketDoorActions
     action.ticket_order = order
     action.details = action.details.merge("tickets" => order.tickets.size) if order
     note ? flag(action, outcome, note) : action.outcome = outcome
+  end
+
+  # Cash taken with no connection: a cash sale, everyone checked in and any
+  # products handed over at the phone's time. Past the seats left it is
+  # recorded all the same, with a note.
+  def apply_cash(action, row)
+    quantities = counts_in(row[:quantities])
+    products = counts_in(row[:products])
+    donation = row[:donation_cents].to_i.clamp(0, TicketDonation::MAX_CENTS)
+    name = row[:buyer_name].to_s.squish.first(120).presence
+    count = quantities.values.sum
+    action.details = { "quantities" => quantities, "products" => products, "donation_cents" => donation, "buyer_name" => name }
+    sale = "a cash sale of #{count} #{'ticket'.pluralize(count)}#{" for #{name}" if name}"
+    unless TicketingDoorAccess.at_least?(@level, :box_office)
+      return flag(action, "not_allowed", "#{who_did(action.acted_at)} recorded #{sale} with no connection, and only box office sells. It is not recorded.")
+    end
+
+    over = "more than the seats that were left." if (left = @listing.inventory.remaining) && left < count
+    order = TicketOrder.transaction(requires_new: true) do
+      sold = @door.sell(quantities, kind: "cash", buyer_name: name, products: products, at: action.acted_at, already_in: true)
+      sold.ticket_order_items.each { |item| item.update!(fulfilled_quantity: item.quantity, fulfilled_at: action.acted_at, fulfilled_by: @user) }
+      Ticketing::Donations.record_cash!(listing: @listing, amount_cents: donation, by: @user, order: sold) if donation.positive?
+      sold
+    end
+    action.ticket_order = order
+    action.details = action.details.merge("tickets" => order.tickets.size)
+    over ? flag(action, "over_capacity", "#{who_did(action.acted_at)} recorded #{sale} with no connection, #{over}") : action.outcome = "sold"
+  rescue TicketCheckout::Error, Ticketing::Inventory::SoldOut, Ticketing::Donations::Error => e
+    flag(action, "error", "#{who_did(action.acted_at)} recorded #{sale} with no connection, and it could not be recorded: #{e.message}")
+  end
+
+  # A Scan to pay buyer let in with no connection: their order (the code on
+  # the pay link the phone made) is paid, and paying checked them in. With
+  # no payment for it, it waits with a note, and a payment that comes later
+  # settles it (paid!).
+  def apply_card(action, row)
+    code = row[:code].to_s.strip.upcase.first(20)
+    name = row[:buyer_name].to_s.squish.first(120).presence
+    action.code = code.presence
+    action.details = { "quantities" => counts_in(row[:quantities]), "products" => counts_in(row[:products]),
+                       "donation_cents" => row[:donation_cents].to_i, "buyer_name" => name }
+    order = code.present? ? @listing.ticket_orders.find_by(code: code, channel: "door_card") : nil
+    action.ticket_order = order
+    unless order&.paid?
+      return flag(action, "not_paid", "#{who_did(action.acted_at)} let in a buyer with code #{code.presence || 'none'} who paid with Scan to pay, " \
+                                      "and CocoScout has no payment for it.")
+    end
+
+    # Paid with no one signed in to the door: the person who let them in.
+    order.update_columns(issued_by_id: @user.id) if order.issued_by_id.nil? && @user
+    order.tickets.where(status: "checked_in", checked_in_by_id: nil).update_all(checked_in_by_id: @user&.id, updated_at: Time.current)
+    order.ticket_order_items.select(&:sold?).reject(&:fulfilled?).each do |item|
+      item.update!(fulfilled_quantity: item.quantity, fulfilled_at: action.acted_at, fulfilled_by: @user)
+    end
+    action.details = action.details.merge("tickets" => order.tickets.size)
+    action.outcome = "paid"
+  end
+
+  # { id => count } from what the phone sent, counts from 1 to 50.
+  def counts_in(value)
+    value = value.to_unsafe_h if value.respond_to?(:to_unsafe_h)
+    return {} unless value.is_a?(Hash)
+
+    value.to_h { |id, count| [ id.to_s, count.to_i.clamp(0, 50) ] }.select { |id, count| id.match?(/\A\d+\z/) && count.positive? }
   end
 
   # The comps as a comp order, everyone checked in at the phone's time.

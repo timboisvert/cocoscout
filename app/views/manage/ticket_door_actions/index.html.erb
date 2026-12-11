@@ -15,6 +15,9 @@
     if action.kind == "comp"
       count = action.details["tickets"] || action.details["quantities"].to_h.values.sum(&:to_i)
       [ pluralize(count, "comp"), action.details["buyer_name"].presence, order && "order #{order.code}" ].compact.join(" · ")
+    elsif action.kind.in?(%w[cash card])
+      count = action.details["tickets"] || action.details["quantities"].to_h.values.sum(&:to_i)
+      [ pluralize(count, "ticket"), action.details["buyer_name"].presence, (order ? "order #{order.code}" : (action.code.present? && "code #{action.code}")) ].select(&:present?).join(" · ")
     elsif action.kind == "deliver"
       [ action.ticket_order_item&.label, order && (order.buyer_name.presence || "order #{order.code}") ].compact.join(" · ")
     elsif action.ticket

@@ -722,6 +722,9 @@ Rails.application.routes.draw do
   get  "/door/:listing_id/guest-list",    to: "door#guest_list",     as: "door_guest_list", defaults: { format: :json }
   post "/door/:listing_id/actions",       to: "door#apply_actions",  as: "door_actions", defaults: { format: :json }
   post "/door/:listing_id/sell",          to: "door#sell",           as: "door_sell"
+  # Scan to pay with no connection: the link the phone made, opened on the
+  # buyer's own phone (DoorPay). No sign-in.
+  get  "/door/:listing_id/pay",           to: "door_pays#show",      as: "door_pay"
   post "/door/:listing_id/use-pass",      to: "door#use_pass",       as: "door_use_pass"
   post "/door/:listing_id/items/:item_id/fulfill", to: "door#fulfill", as: "door_fulfill"
   get  "/door/:listing_id/deliveries",    to: "door#deliveries",     as: "door_deliveries"

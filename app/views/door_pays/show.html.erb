@@ -1,0 +1,12 @@
+<%# A pay link from a phone working the door with no connection that can't
+    start a checkout (DoorPaysController): on the buyer's own phone. %>
+<% content_for :title, "Paying at the door" %>
+<% content_for :head do %><meta name="robots" content="noindex"><% end %>
+<div class="mx-auto max-w-lg">
+  <h1 class="page-heading text-2xl sm:text-3xl coustard-regular text-gray-900">This code can't be paid</h1>
+  <% if @listing %>
+    <p class="page-text mt-2 text-gray-600"><%= @listing.organization.name %> · <%= @listing.display_title %></p>
+  <% end %>
+  <div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"><%= @message %></div>
+  <p class="mt-3 text-sm text-gray-600">Nothing was charged.</p>
+</div>
