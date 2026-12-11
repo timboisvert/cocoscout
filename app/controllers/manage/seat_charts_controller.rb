@@ -75,6 +75,7 @@ module Manage
       to = params[:status].to_s
       return redirect_to(back_path, alert: "That can't be done.") unless to.in?(SeatChart::STATUSES)
       return redirect_to(back_path, alert: room_sells_on_it) if to == "archived" && @chart.room_sells_on_it?
+      return redirect_to(back_path, alert: productions_sell_on_it) if to == "archived" && @chart.productions_on_the_default.any?
 
       @chart.update!(status: to)
       RoomTicketingSetting.find_by(location_space_id: @chart.location_space_id)&.pass_default_on!(@chart) if @chart.archived?
@@ -82,6 +83,7 @@ module Manage
     end
 
     def destroy
+      return redirect_to(design_path, alert: productions_sell_on_it) if @chart.productions_on_the_default.any?
       return redirect_to(design_path, alert: "This chart is in use; archive it instead.") if @chart.in_use?
       return redirect_to(design_path, alert: room_sells_on_it) if @chart.room_sells_on_it?
 
@@ -111,6 +113,12 @@ module Manage
     def room_sells_on_it
       room = @chart.location_space.known_as
       "#{room} sells seats on #{@chart.name}. Make another chart #{room}'s default chart, or change #{room} to general admission, first."
+    end
+
+    def productions_sell_on_it
+      room = @chart.location_space.known_as
+      names = @chart.productions_on_the_default.map(&:name).sort
+      "#{names.to_sentence} #{names.one? ? 'sells' : 'sell'} seats on #{@chart.name}, as #{room}'s default chart. Make another chart #{room}'s default chart, or change #{names.one? ? 'its' : 'their'} seating, first."
     end
 
     # The room's charts a new one can start as a copy of.

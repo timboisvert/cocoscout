@@ -9,7 +9,9 @@
   the ticket types beside the room, and the box's own Save.
 
   Locals: tiers (the ticket types, in order, no bundles), charts (the
-  charts they sell from), tickets_path (where a ticket type is added).
+  charts they sell from), tickets_path (where a ticket type is added),
+  title (optional: the box's heading, "Prices on Cabaret layout"), footer
+  (optional: buttons for the right of the box's Save, the ticket sets).
 %>
 <%
   colors = Ticketing::ZoneMap.colors(tiers)
@@ -20,7 +22,7 @@
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones" data-controller="zone-painter"
      data-zone-painter-tiers-value="<%= tiers.map { |t| { id: t.id, name: t.name, price_cents: t.price_cents, color: colors[t.id] } }.to_json %>"
      data-zone-painter-map-value="<%= Ticketing::ZoneMap.read(tiers).to_json %>">
-  <%= render "shared/section_heading", title: "Zones and prices", intro: "Choose a ticket type, then drag across the rows it covers. A row with no ticket type is not for sale." do %>
+  <%= render "shared/section_heading", title: (local_assigns[:title] || "Zones and prices"), intro: "Choose a ticket type, then drag across the rows it covers. A row with no ticket type is not for sale." do %>
     <p class="text-sm text-gray-600 text-right">A full house at these prices is <span class="block text-lg font-bold tabular-nums text-gray-900" data-zone-painter-target="fullHouse"><%= number_to_currency(charts.sum { |chart| Ticketing::ZoneMap.full_house_cents(tiers, chart) } / 100.0) %></span></p>
   <% end %>
   <%= hidden_field_tag "zone_map", "", id: nil, data: { zone_painter_target: "input" } %>
@@ -68,7 +70,7 @@
         <div>
           <% if charts.size > 1 %><p class="text-sm font-medium text-gray-900 mb-1"><%= chart.name %> <span class="font-normal text-gray-500">· <%= chart.location_space.place_name %></span></p><% end %>
           <div class="rounded-lg border border-gray-200 bg-gray-50 overflow-x-auto">
-            <svg data-zone-painter-target="svg" data-chart="<%= payload.to_json %>" class="w-full h-auto block select-none" style="min-height: 200px" role="img" aria-label="<%= chart.name %>, with each ticket type's rows in its color"></svg>
+            <svg data-zone-painter-target="svg" data-chart="<%= payload.to_json %>" data-box="<%= chart.frame(36)&.join(" ") %>" class="w-full h-auto block select-none" style="min-height: 200px; max-height: 70vh" role="img" aria-label="<%= chart.name %>, with each ticket type's rows in its color"></svg>
           </div>
         </div>
       <% end %>
@@ -78,7 +80,11 @@
       <p class="text-xs text-gray-600">A row with a dashed outline has no ticket type yet, so it is not for sale.</p>
     </div>
   </div>
-  <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+  <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3">
     <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+    <% if local_assigns[:footer].present? %>
+      <span class="flex-1"></span>
+      <%= local_assigns[:footer] %>
+    <% end %>
   </div>
 </div>

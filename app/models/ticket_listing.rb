@@ -410,14 +410,22 @@ class TicketListing < ApplicationRecord
     return nil if effective_seating_mode == "general"
     return @effective_seat_chart if defined?(@effective_seat_chart)
 
-    @effective_seat_chart = seat_chart || production_ticketing&.seat_chart || room_ticketing_setting&.default_seat_chart
+    @effective_seat_chart = seat_chart || productions_chart_here || room_ticketing_setting&.default_seat_chart
+  end
+
+  # A production's chart is one of a room's charts, so it is for the
+  # production's dates in that room. A date in another room sells on its own
+  # room's default chart.
+  def productions_chart_here
+    chart = production_ticketing&.seat_chart
+    chart if chart && chart.location_space_id == show.location_space_id
   end
 
   # Sold by the seat (reserved or mixed, with a chart to sell from).
   def seated? = effective_seat_chart.present?
 
   def seating_mode_label
-    seated? ? RoomTicketingSetting::SEATING_MODE_LABELS.fetch(effective_seating_mode) : "General admission"
+    seated? ? RoomTicketingSetting::SEATING_MODE_LABELS.fetch(effective_seat_chart.kind) : "General admission"
   end
 
   # People can join this date's waitlist right now (Ticketing::Waitlist).

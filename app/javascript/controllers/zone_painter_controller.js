@@ -77,8 +77,12 @@ export default class extends Controller {
       onTable: (top, section, shape) => {
         const color = colorOf(section.id, top.label)
         if (color) shape.setAttribute("style", `fill: ${color}22; stroke: ${color}`)
+        // The table's top paints its table, as its chairs do.
+        this.arm(shape, section.id, top.label)
       }
     })
+    // The picture is framed around what is drawn, not the whole floor.
+    if (svg.dataset.box) svg.setAttribute("viewBox", svg.dataset.box)
     // A wide strip over each row and a disc over each table, to paint by.
     for (const section of chart.sections) {
       if (section.kind === "standing") continue

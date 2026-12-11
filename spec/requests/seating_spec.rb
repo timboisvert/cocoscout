@@ -39,8 +39,8 @@ RSpec.describe "Seating", type: :request do
   def zone!(chart)
     orchestra, balcony, floor = chart.sections.to_a
     patch manage_update_production_ticketing_path(production, section: "seating"),
-          params: { production_ticketing: { seating_mode: "mixed", seat_chart_id: chart.id }, zones_present: "1",
-                    zones: { premium.id => [ orchestra.id ], general.id => [ balcony.id, floor.id ] } }
+          params: { production_ticketing: { seating_choice: chart.id },
+                    zone_map: { owners: { premium.id => { orchestra.id => "all" }, general.id => { balcony.id => "all", floor.id => "all" } }, good_in: {} }.to_json }
     [ orchestra, balcony, floor ]
   end
 
@@ -125,7 +125,7 @@ RSpec.describe "Seating", type: :request do
 
     # The production's own pages lead to the chart and back.
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(Nokogiri::HTML(response.body).at_css("[data-room-charts] a[href='#{manage_design_seat_chart_path(chart, production_id: production.id)}']").text.squish).to eq("Design Cabaret layout")
+    expect(Nokogiri::HTML(response.body).at_css("[data-settings-card='seating'] a[href='#{manage_design_seat_chart_path(chart, production_id: production.id)}']").text.squish).to eq("Design")
     get manage_design_seat_chart_path(chart, production_id: production.id)
     expect(response.body).to include(ERB::Util.html_escape("#{production.name}: seating"))
     get manage_edit_production_ticketing_path(production, section: "tickets")
@@ -137,11 +137,13 @@ RSpec.describe "Seating", type: :request do
   it "sells by the seat once the production picks the chart and zones, and counts seats, holds and standing room" do
     chart = draw_chart
     orchestra, balcony, floor = zone!(chart)
-    expect(setup.reload).to have_attributes(seating_mode: "mixed", seat_chart_id: chart.id)
+    # The chart is the room's default chart, so the production keeps no chart of its own.
+    expect(setup.reload).to have_attributes(seating_mode: "mixed", seat_chart_id: nil)
+    expect(setup.chosen_chart).to eq(chart)
     expect(premium.reload.zone_section_ids).to eq([ orchestra.id ])
     expect(general.reload.zone_section_ids).to contain_exactly(balcony.id, floor.id)
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(response.body).to include("Zones and prices", "data-zone-painter-map-value", "A full house at these prices is", "$1,920.00")
+    expect(response.body).to include("Prices on Concert layout", "data-zone-painter-map-value", "A full house at these prices is", "$1,920.00")
 
     expect(listing.seated?).to be(true)
     expect(listing.effective_seating_mode).to eq("mixed")
@@ -231,18 +233,20 @@ RSpec.describe "Seating", type: :request do
     expect(listing.seated?).to be(true)
   end
 
-  # The one override control (manage/ticketing/own_switch): off, every date
-  # follows its room.
-  it "lets a production go back to following its rooms" do
+  # One plain choice, with no override switch (Tim, 2026-12-10).
+  it "lets a production go back to general admission" do
     chart = draw_chart
     zone!(chart)
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(response.body).to include("Override", "seating settings", "for Boylesque", "production_ticketing_own_seating", "Seats on Concert layout (The Lodge, 26 seats, standing room for 40)")
+    card = Nokogiri::HTML(response.body).at_css("[data-settings-card='seating']")
+    expect(card.text.squish).to include("Seating for Boylesque", "The Lodge's default chart", "Concert layout: 26 seats", "General admission")
+    expect(card.text).not_to include("Override")
+    expect(card.at_css("#production_ticketing_seating_choice_default")["checked"]).to be_present
 
-    patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { own_seating: "0" } }
+    patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { seating_choice: "general" } }
     expect(response).to redirect_to(manage_edit_production_ticketing_path(production, section: "seating"))
-    expect(setup.reload).to have_attributes(seating_mode: nil, seat_chart_id: nil)
-    expect(flash[:notice]).to include("Each date sells the way its room says.")
+    expect(setup.reload).to have_attributes(seating_mode: "general", seat_chart_id: nil)
+    expect(flash[:notice]).to eq("Saved. Boylesque sells general admission.")
   end
 
   # Tim, 2026-11-18: an archived location leaves 1.4's Rooms and seating tab
@@ -263,8 +267,10 @@ RSpec.describe "Seating", type: :request do
 
     it "leaves the seat-chart pickers, except where its chart is already picked" do
       chart = draw_chart
+      # A production chooses among its own room's charts, never another room's.
       get manage_edit_production_ticketing_path(production, section: "seating")
-      expect(response.body).to include("Concert layout", "Annex rows (The Old Annex")
+      expect(response.body).to include("Concert layout")
+      expect(response.body).not_to include("Annex rows")
 
       annex.archive!
       expect(org.seat_charts.pickable).to contain_exactly(chart)
@@ -279,10 +285,10 @@ RSpec.describe "Seating", type: :request do
       setup.update!(seating_mode: "reserved", seat_chart: annex_chart)
       expect(org.seat_charts.pickable(annex_chart.id)).to contain_exactly(chart, annex_chart)
       get manage_edit_production_ticketing_path(production, section: "seating")
-      expect(response.body).to include("Annex rows (The Old Annex")
+      expect(response.body).to include("Annex rows")
       listing.update!(seating_mode: "reserved", seat_chart: annex_chart)
       get manage_edit_ticket_listing_path(listing, section: "seating")
-      expect(response.body).to include("Annex rows (The Old Annex")
+      expect(response.body).to include("Seats on Annex rows")
     end
 
     it "keeps the room a past show had" do
@@ -297,7 +303,7 @@ RSpec.describe "Seating", type: :request do
     chart = draw_chart
     zone!(chart)
     delete manage_seat_chart_path(chart)
-    expect(flash[:alert]).to include("in use")
+    expect(flash[:alert]).to include("Boylesque sells seats on Concert layout, as The Lodge's default chart.")
     expect(SeatChart.exists?(chart.id)).to be(true)
 
     spare = org.seat_charts.create!(location_space: room, name: "Spare")

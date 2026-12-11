@@ -3,16 +3,12 @@
     seat_chart_picture_controller.js from the chart's payload, framed by
     what is on the chart. Locals: chart, size (optional classes for the
     frame, default "w-44 h-28"). %>
-<%
-  boxes = chart.boxes
-  edge = 14
-  frame = boxes.any? ? [ boxes.map { |b| b[0] }.min - edge, boxes.map { |b| b[1] }.min - edge, boxes.map { |b| b[2] }.max - boxes.map { |b| b[0] }.min + 2 * edge, boxes.map { |b| b[3] }.max - boxes.map { |b| b[1] }.min + 2 * edge ] : nil
-%>
+<% frame = chart.frame %>
 <div class="<%= local_assigns[:size] || "w-44 h-28" %> shrink-0 rounded-md border border-gray-200 bg-gray-50 p-1" data-chart-picture="<%= chart.id %>">
   <% if frame %>
     <svg class="block w-full h-full pointer-events-none" role="img" aria-label="<%= chart.name %>, as it is drawn"
          data-controller="seat-chart-picture"
          data-seat-chart-picture-payload-value="<%= Ticketing::ChartPayload.for(chart).to_json %>"
-         data-seat-chart-picture-box-value="<%= frame.map { |n| n.round(1) }.join(" ") %>"></svg>
+         data-seat-chart-picture-box-value="<%= frame.join(" ") %>"></svg>
   <% end %>
 </div>

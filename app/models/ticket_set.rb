@@ -95,6 +95,22 @@ class TicketSet < ApplicationRecord
     end
   end
 
+  # A production with no ticket held starts over from this set: the ticket
+  # types it has go, the set's take their place, and the rows the set covers
+  # on its chart are painted.
+  def restart!(setup)
+    transaction do
+      setup.ticket_tiers.reload.sort_by { |tier| tier.bundle? ? 0 : 1 }.each(&:destroy!)
+      start!(setup.reload)
+      paint!(setup.reload)
+    end
+  end
+
+  # The sets saved for a chart, with the rows each ticket type covers on it.
+  def self.for_chart(chart)
+    where(seat_chart_id: chart.id).includes(:location_space, types: :bundle_of).by_name.select(&:painted?)
+  end
+
   # A line for a picker: "General $25.00, VIP Front Row $40.00, and 4-pack $80.00".
   def summary
     (plain_types + bundle_types).map { |type| "#{type.name} #{ActiveSupport::NumberHelper.number_to_currency(type.price_cents.to_i / 100.0)}" }.to_sentence

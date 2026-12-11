@@ -63,7 +63,17 @@ class SeatChart < ApplicationRecord
   end
 
   def in_use?
-    production_ticketings.exists? || ticket_listings.exists? || Ticket.where(seat_section_id: sections.select(:id)).exists?
+    production_ticketings.exists? || ticket_listings.exists? || Ticket.where(seat_section_id: sections.select(:id)).exists? || productions_on_the_default.any?
+  end
+
+  # The productions that chose their room's default chart and have a date
+  # still to come there: they sell on this chart while it is the default.
+  def productions_on_the_default
+    return [] unless RoomTicketingSetting.exists?(location_space_id: location_space_id, default_seat_chart_id: id)
+
+    ProductionTicketing.where(organization_id: organization_id, seat_chart_id: nil).where.not(seating_mode: [ nil, "general" ]).includes(:production).map(&:production).select do |production|
+      production.shows.where(canceled: false, location_space_id: location_space_id).where("date_and_time > ?", Time.current).exists?
+    end
   end
 
   # A new chart starts with a stage across its top.
@@ -95,6 +105,16 @@ class SeatChart < ApplicationRecord
   # [left, top, right, bottom] of each section and label as it is drawn
   # (a turned one takes more room than its frame).
   def boxes = sections.map(&:box) + labels.map(&:box)
+
+  # The picture framed around what is drawn, with an edge of room: x, y,
+  # width, height for an SVG viewBox. Nil for a chart with nothing on it.
+  def frame(edge = 14)
+    all = boxes
+    return nil if all.empty?
+
+    left, top = all.map { |box| box[0] }.min, all.map { |box| box[1] }.min
+    [ left - edge, top - edge, all.map { |box| box[2] }.max - left + 2 * edge, all.map { |box| box[3] }.max - top + 2 * edge ].map { |n| n.round(1) }
+  end
 
   # The chart's size from what is on it, for the SVG viewBox. A room wider
   # than the page (a row of 40 seats) widens the picture.

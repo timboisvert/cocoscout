@@ -67,9 +67,9 @@ module Manage
 
       room = params[:for_room] == "1" ? TicketSet.room_for(production) : nil
       set = TicketSet.from_setup!(setup, name: free_name(name), room: room)
-      if params[:back] == "production"
-        redirect_to manage_edit_production_ticketing_path(production, section: "tickets"),
-                    notice: "Saved as the ticket set #{set.name}. #{production.name} did not change."
+      if %w[production seating].include?(params[:back])
+        redirect_to manage_edit_production_ticketing_path(production, section: params[:back] == "seating" ? "seating" : "tickets"),
+                    notice: "Saved as the ticket set #{set.name}#{" for #{set.seat_chart.name}" if set.seat_chart}. #{production.name} did not change."
       else
         redirect_to manage_ticket_set_path(set), notice: "#{helpers.possessive(production.name)} ticket types are saved as a set. Give it the name you want."
       end

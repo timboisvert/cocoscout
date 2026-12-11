@@ -4,8 +4,12 @@
     2026-11-13). Locals: listing, setup. %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
-  # An archived location's charts leave the picker; the chart already picked stays.
-  charts = Current.organization.seat_charts.pickable(listing.seat_chart_id).includes(location_space: { location: :location_spaces }).order(:name).to_a
+  # A date sells on one of its own room's charts, the default chart first;
+  # the chart it already has stays in the list.
+  room = listing.show.location_space
+  default_id = room && RoomTicketingSetting.find_by(location_space_id: room.id)&.default_seat_chart_id
+  charts = SeatChart.usable.where(location_space_id: room&.id).or(SeatChart.where(id: listing.seat_chart_id)).order(:id).to_a
+                    .select { |c| c.sellable? || c.id == listing.seat_chart_id }.sort_by { |c| [ c.id == default_id ? 0 : 1, c.id ] }
   own = listing.seating_mode.present? || listing.seat_chart_id.present?
   from_production = setup&.seating_mode.present? || setup&.seat_chart_id.present?
   mode = listing.effective_seating_mode
@@ -17,20 +21,20 @@
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="seating">
     <%= render "manage/ticketing/own_switch", title: "Seating", follows: (from_production ? listing.production.name : "your box office"),
           settings_path: (from_production ? manage_edit_production_ticketing_path(listing.production, section: "seating") : manage_ticketing_settings_section_path(section: "rooms")),
-          intro: "How this date sells its seats: general admission, or seats on a chart.",
+          intro: (room ? "What this date sells: seats on one of #{possessive(room.known_as)} charts, or general admission." : "What this date sells: seats on a chart, or general admission."),
           only: "this date", name: "ticket_listing[own_seating]", id: "ticket_listing_own_seating", checked: own %>
     <div class="px-6 py-5 space-y-4">
       <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="disabled:opacity-50">
         <label for="ticket_listing_seating_choice" class="block text-sm font-medium text-gray-700 mb-1.5">This date sells</label>
         <%= select_tag "ticket_listing[seating_choice]",
-              options_for_select([ [ "General admission, by count", "general" ] ] + charts.map { |c| [ "Seats on #{c.name} (#{c.location_space.place_name}, #{pluralize(c.seat_count, 'seat')}#{", standing room for #{c.standing_capacity}" if c.standing_capacity.positive?})", c.id ] },
+              options_for_select(charts.map { |c| [ "Seats on #{c.name} (#{c.id == default_id ? "#{possessive(room.known_as)} default chart, " : ""}#{c.summary})", c.id ] } + [ [ "General admission", "general" ] ],
                                  listing.seat_chart_id || (listing.seating_mode == "general" ? "general" : (chart&.id || "general"))),
               id: "ticket_listing_seating_choice", class: input_class + " sm:max-w-xl" %>
       </fieldset>
       <p class="text-sm text-gray-600 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2"><span class="font-medium text-gray-900">This date sells:</span> <%= listing.seating_mode_label %><% if chart %>, on <%= link_to chart.name, manage_design_seat_chart_path(chart), class: "text-pink-600 hover:text-pink-700 underline", data: { turbo: false } %><% end %>.</p>
       <% if sold %><p class="text-sm text-gray-600">Tickets are sold for this date. Changing how it sells keeps every ticket, and a seat number stays only if the new chart has that seat.</p><% end %>
       <% if chart && listing.inherits_tiers %>
-        <p class="text-sm text-gray-600">The rows each ticket type covers are painted in <%= possessive(listing.production.name) %> Seating settings. Give this date its own prices to paint them for this date alone.</p>
+        <p class="text-sm text-gray-600">The rows each ticket type covers are chosen in <%= possessive(listing.production.name) %> Seating settings. Give this date its own prices to choose them for this date alone.</p>
       <% end %>
     </div>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
@@ -42,7 +46,7 @@
   <% own_tiers = listing.inherits_tiers ? [] : listing.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] } %>
   <% if chart && own_tiers.any? %>
     <div class="mt-6">
-      <%= render "manage/ticketing/zone_painter", tiers: own_tiers, charts: [ chart ], tickets_path: manage_edit_ticket_listing_path(listing, section: "tickets") %>
+      <%= render "manage/ticketing/zone_painter", tiers: own_tiers, charts: [ chart ], tickets_path: manage_edit_ticket_listing_path(listing, section: "tickets"), title: "Prices on #{chart.name}" %>
     </div>
   <% end %>
 <% end %>

@@ -367,7 +367,7 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
 
   def paint!(map, choice: chart.id)
     patch manage_update_production_ticketing_path(production, section: "seating"),
-          params: { production_ticketing: { own_seating: "1", seating_choice: choice }, zone_map: map.to_json }
+          params: { production_ticketing: { seating_choice: choice }, zone_map: map.to_json }
     expect(response).to redirect_to(manage_edit_production_ticketing_path(production, section: "seating"))
     [ premium, standard, student ].each(&:reload)
   end
@@ -375,8 +375,9 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
   it "saves each type's rows, gives a seat one owner, and prices a full house" do
     paint!({ owners: { premium.id => { orchestra.id => %w[A B] }, standard.id => { orchestra.id => %w[B C D], floor.id => "all" } },
              good_in: { student.id => [ standard.id ] } })
-    # One choice sets the way of selling from the chart itself.
-    expect(setup.reload).to have_attributes(seat_chart_id: chart.id, seating_mode: "mixed")
+    # One choice sets the way of selling from the chart itself: the room's default chart.
+    expect(setup.reload).to have_attributes(seat_chart_id: nil, seating_mode: "mixed")
+    expect(setup.chosen_chart).to eq(chart)
     expect(premium.zones.sole).to have_attributes(seat_section_id: orchestra.id, row_labels: %w[A B])
     # Row B was Premium's first, so Standard gets C and D only.
     expect(standard.zones.find_by!(seat_section_id: orchestra.id).row_labels).to eq(%w[C D])
@@ -402,7 +403,7 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
     )
 
     get manage_edit_production_ticketing_path(production, section: "seating")
-    expect(response.body).to include("Zones and prices", "A full house at these prices is", "$1,620.00", "A lower price that owns no seats", "Every date sells")
+    expect(response.body).to include("Prices on Full house", "A full house at these prices is", "$1,620.00", "A lower price that owns no seats", "Seating for The Winter&#39;s Tale")
     expect(response.body).not_to include("How seats sell")
 
     # A section painted in every row is kept whole, so a new row sells too.
@@ -448,7 +449,7 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
     date_standard = listing.ticket_tiers.find_by!(source_tier_id: standard.id)
     date_student = listing.ticket_tiers.find_by!(source_tier_id: student.id)
     get manage_edit_ticket_listing_path(listing, section: "seating")
-    expect(response.body).to include("Give this date its own prices to paint them for this date alone.")
+    expect(response.body).to include("Give this date its own prices to choose them for this date alone.")
     expect(response.body).not_to include("data-zone-painter-map-value")
 
     patch manage_ticket_listing_path(listing), params: { section: "tickets", ticket_listing: { own_prices: "1" } }
@@ -463,7 +464,7 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
 
     # The date's own map: Premium takes row B for this date only.
     get manage_edit_ticket_listing_path(listing, section: "seating")
-    expect(response.body).to include("data-zone-painter-map-value", "Zones and prices")
+    expect(response.body).to include("data-zone-painter-map-value", "Prices on Full house")
     patch manage_ticket_listing_path(listing), params: { section: "seating", ticket_listing: { own_seating: "0" },
       zone_map: { owners: { date_premium.id => { orchestra.id => %w[A B] }, date_standard.id => { orchestra.id => %w[C D], floor.id => "all" } }, good_in: { date_student.id => [ date_standard.id ] } }.to_json }
     expect(date_premium.reload.zones.sole.row_labels).to eq(%w[A B])
@@ -474,11 +475,157 @@ RSpec.describe "Zones and prices painted onto a chart", type: :request do
 
   it "goes back to general admission with the one choice, and an unreadable map changes nothing" do
     paint!({ owners: { premium.id => { orchestra.id => "all" } }, good_in: {} })
-    patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { own_seating: "1", seating_choice: chart.id }, zone_map: "not json" }
+    patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { seating_choice: chart.id }, zone_map: "not json" }
     expect(premium.reload.zones.count).to eq(1)
 
     paint!({ owners: {}, good_in: {} }, choice: "general")
     expect(setup.reload).to have_attributes(seat_chart_id: nil, seating_mode: "general")
     expect(setup.charts_in_play).to eq([])
+  end
+
+  # A production's Seating tab (Tim, 2026-12-10): one choice among its room's
+  # charts, then its prices on that chart and the chart's ticket sets.
+  describe "a production's chart and its ticket sets" do
+    let!(:concert) do
+      org.seat_charts.create!(location_space: room, name: "Concert", status: "active").tap do |c|
+        c.sections.create!(name: "Rows", kind: "rows", position: 1).add_rows!(count: 2, per_row: 5, first_row: "A", first_number: 1)
+      end
+    end
+    let(:seating_path) { manage_edit_production_ticketing_path(production, section: "seating") }
+
+    def choose(choice, of: production)
+      patch manage_update_production_ticketing_path(of, section: "seating"), params: { production_ticketing: { seating_choice: choice } }
+    end
+
+    def card = Nokogiri::HTML(response.body).at_css("[data-settings-card='seating']")
+
+    def sell_a_seat(on, seat = nil)
+      order = create(:ticket_order, ticket_listing: on, organization: org, status: "paid")
+      create(:ticket, ticket_order: order, ticket_listing: on, ticket_tier: on.ticket_tiers.first, seat: seat, seat_section: seat&.seat_section, status: "valid")
+    end
+
+    it "chooses the room's default chart, another of the room's charts, or general admission" do
+      listing
+      get seating_path
+      expect(card.text.squish).to include("Seating for The Winter's Tale", "The Playhouse's default chart", "Full house: 24 seats", "Another of The Playhouse's charts", "Concert", "General admission")
+      expect(card.text).not_to include("Override")
+      # The room sells general admission and the production has never chosen, so it does too.
+      expect(card.at_css("#production_ticketing_seating_choice_general")["checked"]).to be_present
+      expect(listing.seated?).to be(false)
+
+      choose("default")
+      expect(flash[:notice]).to eq("Saved. The Winter's Tale sells seats on Full house.")
+      expect(setup.reload).to have_attributes(seating_mode: "mixed", seat_chart_id: nil)
+      expect(TicketListing.find(listing.id).effective_seat_chart).to eq(chart)
+      # The chart can't be archived or deleted from under it.
+      post manage_status_seat_chart_path(chart, status: "archived", from: "rooms")
+      expect(flash[:alert]).to eq("The Winter's Tale sells seats on Full house, as The Playhouse's default chart. Make another chart The Playhouse's default chart, or change its seating, first.")
+      delete manage_seat_chart_path(chart)
+      expect(chart.reload).to be_active
+      # It goes on to whichever chart is the room's default.
+      RoomTicketingSetting.for(room).update!(default_seat_chart: concert)
+      expect(TicketListing.find(listing.id).effective_seat_chart).to eq(concert)
+      RoomTicketingSetting.for(room).update!(default_seat_chart: chart)
+
+      choose(concert.id)
+      expect(flash[:notice]).to eq("Saved. The Winter's Tale sells seats on Concert.")
+      expect(setup.reload).to have_attributes(seating_mode: "reserved", seat_chart_id: concert.id)
+      get seating_path
+      expect(card.at_css("#production_ticketing_seating_choice_#{concert.id}")["checked"]).to be_present
+      expect(response.body).to include("Prices on Concert")
+
+      choose("general")
+      expect(flash[:notice]).to eq("Saved. The Winter's Tale sells general admission.")
+      expect(setup.reload).to have_attributes(seating_mode: "general", seat_chart_id: nil)
+      expect(TicketListing.find(listing.id).seated?).to be(false)
+
+      # Another room's chart and a chart with nothing on it are refused.
+      elsewhere = org.seat_charts.create!(location_space: create(:location, organization: org, name: "The Annex").default_room, name: "Annex rows")
+      choose(elsewhere.id)
+      expect(flash[:alert]).to eq("That chart can't be chosen.")
+      empty = org.seat_charts.create!(location_space: room, name: "Not drawn yet")
+      choose(empty.id)
+      expect(flash[:alert]).to eq("Not drawn yet has no seats or standing room yet. Add them in the designer first.")
+      expect(setup.reload.seating_mode).to eq("general")
+    end
+
+    it "sells a date in another room on that room's own default chart" do
+      annex = create(:location, organization: org, name: "The Annex")
+      annex_chart = org.seat_charts.create!(location_space: annex.default_room, name: "Annex rows").tap do |c|
+        c.sections.create!(name: "Rows", kind: "rows", position: 1).add_rows!(count: 1, per_row: 4, first_row: "A", first_number: 1)
+      end
+      create(:show, production: production, location: location, date_and_time: 22.days.from_now.change(hour: 19))
+      away = create(:show, production: production, location: annex, date_and_time: 25.days.from_now.change(hour: 19))
+      ProductionTicketingDates.sync!(setup)
+
+      choose(concert.id)
+      expect(TicketListing.find_by!(show: show).effective_seat_chart).to eq(concert)
+      expect(TicketListing.find_by!(show: away).effective_seat_chart).to eq(annex_chart)
+      expect(setup.reload.charts_in_play).to contain_exactly(concert, annex_chart)
+      get seating_path
+      expect(card.at_css("[data-other-rooms]").text.squish).to include("The Winter's Tale also has dates in The Annex.")
+      expect(response.body).to include("Prices on each chart")
+    end
+
+    it "keeps its chart while a date has seats sold on it" do
+      choose("default")
+      sell_a_seat(listing, chart.seats.first)
+      choose(concert.id)
+      expect(flash[:alert]).to eq("1 date has seats sold on Full house. Give it its own seating choice first, or refund and move those tickets.")
+      expect(setup.reload).to have_attributes(seating_mode: "mixed", seat_chart_id: nil)
+      choose("general")
+      expect(flash[:alert]).to include("1 date has seats sold on Full house.")
+      expect(setup.reload.seating_mode).to eq("mixed")
+    end
+
+    it "saves its prices as a ticket set for the chart, and another production starts from it" do
+      paint!({ owners: { premium.id => { orchestra.id => %w[A] }, standard.id => { orchestra.id => %w[B C D], floor.id => "all" } }, good_in: { student.id => [ standard.id ] } })
+      get seating_path
+      expect(response.body).to include("Prices on Full house", "Save as a ticket set")
+      expect(response.body).not_to include("Start from a ticket set")
+      post manage_ticket_sets_path, params: { from_production_id: production.id, name: "Weekend prices", for_room: "1", back: "seating" }
+      expect(response).to redirect_to(seating_path)
+      expect(flash[:notice]).to eq("Saved as the ticket set Weekend prices for Full house. The Winter's Tale did not change.")
+      set = org.ticket_sets.find_by!(name: "Weekend prices")
+      expect(set).to have_attributes(seat_chart_id: chart.id, location_space_id: room.id)
+      expect(set.painted?).to be(true)
+
+      # Another production in the same room, on the same chart, starts from it.
+      other = create(:production, organization: org, name: "Pericles")
+      theirs = ProductionTicketing.create!(production: other, organization: org, enabled: true)
+      theirs.ticket_tiers.create!(name: "Everyone", price_cents: 1_000, position: 0)
+      create(:show, production: other, location: location, date_and_time: 30.days.from_now.change(hour: 19))
+      ProductionTicketingDates.sync!(theirs)
+      their_path = manage_update_production_ticketing_path(other, section: "seating")
+      choose("default", of: other)
+      get manage_edit_production_ticketing_path(other, section: "seating")
+      expect(response.body).to include("Start from a ticket set", "Weekend prices", "Premium $58.00, Standard $42.00, and Student $32.00")
+
+      patch their_path, params: { ticket_set_id: set.id }
+      expect(flash[:notice]).to eq("Pericles now has the ticket types and prices in Weekend prices. Changes here leave the ticket set as it is.")
+      tiers = theirs.reload.ticket_tiers.active.sort_by(&:position)
+      expect(tiers.map(&:name)).to eq(%w[Premium Standard Student])
+      expect(tiers.first.zones.sole).to have_attributes(seat_section_id: orchestra.id, row_labels: %w[A])
+      expect(tiers.last.good_in_tier_ids).to eq([ tiers.second.id ])
+      expect(theirs.ticket_set).to eq(set)
+      their_date = TicketListing.find_by!(production: other)
+      expect(their_date.ticket_tiers.active.map(&:name)).to contain_exactly("Premium", "Standard", "Student")
+      # The set is as it was, and so is the production it came from.
+      expect(set.reload.types.map(&:name)).to eq(%w[Premium Standard Student])
+      expect(premium.reload.zones.sole.row_labels).to eq(%w[A])
+
+      # With a ticket held, the ticket types stay as they are.
+      sell_a_seat(their_date)
+      patch their_path, params: { ticket_set_id: set.id }
+      expect(flash[:alert]).to eq("Tickets are already held for Pericles, so its ticket types stay as they are.")
+      get manage_edit_production_ticketing_path(other, section: "seating")
+      expect(response.body).to include("Tickets are held, so starting from a ticket set is closed.")
+
+      # A set that isn't for its chart is refused.
+      loose = org.ticket_sets.create!(name: "Loose")
+      patch manage_update_production_ticketing_path(production, section: "seating"), params: { ticket_set_id: loose.id }
+      expect(flash[:alert]).to eq("That ticket set isn't for a chart The Winter's Tale sells on.")
+      expect(setup.reload.ticket_tiers.active.map(&:name)).to contain_exactly("Premium", "Standard", "Student")
+    end
   end
 end

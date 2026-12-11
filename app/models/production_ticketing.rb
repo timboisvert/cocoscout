@@ -155,14 +155,35 @@ class ProductionTicketing < ApplicationRecord
   end
 
 
-  # The charts this production's ticket types sell from, to paint zones and
-  # prices on: its own chart when it chooses one, else the charts its dates
-  # sell from (each room's), for the dates that take its ticket types.
-  def charts_in_play
-    return [ seat_chart ].compact if seat_chart || seating_mode == "general"
+  # What the Seating tab has chosen for every date: :general, :default (each
+  # date on its room's default chart), one of its room's charts, or nil when
+  # it has never chosen, so each date sells the way its room does.
+  def seating_choice
+    return :general if seating_mode == "general"
+    return seat_chart if seat_chart
 
-    production.ticket_listings.includes(show: :location).select { |listing| listing.inherits_tiers? && listing.seated? }
-              .map(&:effective_seat_chart).uniq.sort_by(&:name)
+    seating_mode.present? ? :default : nil
+  end
+
+  # The chart it chose for its dates in its room: one of the room's charts,
+  # or whichever chart is the room's default. Nil when it sells general
+  # admission or has never chosen.
+  def chosen_chart
+    case seating_choice
+    when :general, nil then nil
+    when :default
+      room = TicketSet.room_for(production)
+      room && RoomTicketingSetting.find_by(location_space_id: room.id)&.default_seat_chart
+    else seat_chart
+    end
+  end
+
+  # The charts this production's ticket types sell from, to set prices on:
+  # the chart each of its dates sells on (for the dates that take its ticket
+  # types), and the chart it chose.
+  def charts_in_play
+    charts = production.ticket_listings.includes(show: :location).select { |listing| listing.inherits_tiers? && listing.seated? }.map(&:effective_seat_chart)
+    (charts << chosen_chart).compact.uniq.sort_by(&:name)
   end
 
   private
