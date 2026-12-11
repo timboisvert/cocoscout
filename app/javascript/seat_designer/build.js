@@ -6,8 +6,8 @@
 //
 // A profile is plain values ({ kind: "rows", name, rows, perRow, ... }). It
 // is kept with the section (arrangement.profile), so Change opens on what
-// was chosen. arrangement.free marks a section the chart's first page could
-// not lay out again (curved, turned, on an arc, moved by hand).
+// was chosen. arrangement.free marks a section a few numbers can't lay
+// out again (curved, turned, on an arc, moved by hand).
 //
 // What can be selected and worked on: a "section" or a "label", and inside
 // a section one "table" (with its chairs) or one "seat".
@@ -29,8 +29,6 @@ export const TABLE_SALES = ["party", "table", "seats"]
 // What of a profile is a fact about the thing, not where anything sits.
 const FACTS = ["name", "text", "bestOrder", "capacity", "sale", "hasMinimum", "minimum", "reopen"]
 export const LABEL_KINDS = ["stage", "bar", "entrance", "sound_booth", "dance_floor", "pillar", "wall", "words"]
-// Kinds drawn with no words on them.
-export const SILENT_KINDS = ["pillar", "wall"]
 export const SNAP = 15 // half a square: what a moved or resized thing lands on
 export const LABEL_SHAPES = ["", "rounded", "half", "circle"]
 
@@ -227,7 +225,7 @@ function tables(p, x, y, prior) {
   const free = !(p.arrangement === "grid" && !p.stagger) || p.shape === "half" || p.shape === "booth"
   return section(prior, {
     name: p.name, kind: "tables", x, y, width: layout.width, height: layout.height,
-    // The section keeps a shape the chart's first page knows; each table has its own.
+    // The section keeps one of the three plain shapes; each table has its own.
     table_shape: { half: "round", booth: "long" }[p.shape] || p.shape, table_sides: p.sides, tables_per_row: p.arrangement === "line" ? Math.min(p.count, 12) : p.perRow,
     ...saleOf(p),
     arrangement: { profile: p, ...(free ? { free: true } : {}) },

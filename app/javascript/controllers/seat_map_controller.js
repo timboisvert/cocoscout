@@ -7,7 +7,7 @@ const sentence = (list) => list.length < 3 ? list.join(" and ") : `${list.slice(
 // Draws a date's seats from a JSON payload (Ticketing::Seating#payload) and
 // lets people pick them: a buyer's picker (only free seats of a type for
 // sale). The box office's map of a date is seat_desk_controller, and the
-// chart's own workspace is seat_chart_editor_controller. Picking fires
+// chart's own workspace is the designer (seat_designer_controller). Picking fires
 // "seat-map:change" with the picked seats; a form can mirror them into
 // hidden inputs (inputsTarget) and a line of text (summaryTarget).
 //

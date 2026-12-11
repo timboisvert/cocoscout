@@ -1,5 +1,5 @@
 // Curves, arcs, turning, and work by hand: what the designer can draw that
-// the chart's first page could not.
+// a few numbers can't lay out again.
 import test from "node:test"
 import assert from "node:assert/strict"
 import { curvedRows, grownCounts, straightRows } from "seat_designer/geometry/rows"

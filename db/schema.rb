@@ -3791,12 +3791,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_233107) do
     t.string "table_sides"
     t.uuid "key", default: -> { "gen_random_uuid()" }, null: false
     t.float "rotation", default: 0.0, null: false
-    t.float "curve", default: 0.0, null: false
-    t.uuid "around_label_key"
-    t.float "seat_pitch"
-    t.float "row_pitch"
     t.jsonb "numbering", default: {}, null: false
-    t.jsonb "row_counts"
     t.jsonb "arrangement", default: {}, null: false
     t.index ["seat_chart_id", "key"], name: "index_seat_sections_on_seat_chart_id_and_key", unique: true
     t.index ["seat_chart_id"], name: "index_seat_sections_on_seat_chart_id"

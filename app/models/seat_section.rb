@@ -73,7 +73,6 @@ class SeatSection < ApplicationRecord
   end
   def kind_label = KIND_LABELS.fetch(kind)
   def live_seats = seats.where(killed: false)
-  def live_seat_count = standing? ? standing_capacity : live_seats.count
 
   # Rows in order, each with its seats in number order.
   def rows
@@ -204,8 +203,8 @@ class SeatSection < ApplicationRecord
   end
 
   # Drawn in a way only the designer can lay out (turned, curved, tables on
-  # an arc, a table or chair moved by hand): the chart's first page, which
-  # lays a section out again from a few numbers, must leave it alone.
+  # an arc, a table or chair moved by hand): layout!, which places a section
+  # again from a few numbers, must leave it alone.
   def free? = rotation.to_f != 0 || arrangement["free"].present?
 
   # [left, top, right, bottom] of what is drawn: the frame, turned about

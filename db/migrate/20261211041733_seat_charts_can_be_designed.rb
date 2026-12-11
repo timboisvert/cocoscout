@@ -17,12 +17,7 @@ class SeatChartsCanBeDesigned < ActiveRecord::Migration[8.1]
 
     add_column :seat_sections, :key, :uuid, **KEY
     add_column :seat_sections, :rotation, :float, default: 0, null: false
-    add_column :seat_sections, :curve, :float, default: 0, null: false
-    add_column :seat_sections, :around_label_key, :uuid
-    add_column :seat_sections, :seat_pitch, :float
-    add_column :seat_sections, :row_pitch, :float
     add_column :seat_sections, :numbering, :jsonb, default: {}, null: false
-    add_column :seat_sections, :row_counts, :jsonb
     add_column :seat_sections, :arrangement, :jsonb, default: {}, null: false
     %i[x y width height].each { |column| change_column :seat_sections, column, :float, default: 0, null: false }
     add_index :seat_sections, %i[seat_chart_id key], unique: true
@@ -70,7 +65,7 @@ class SeatChartsCanBeDesigned < ActiveRecord::Migration[8.1]
     remove_column :seats, :hand
     remove_column :seats, :key
     %i[x y].each { |column| change_column :seats, column, :integer, default: 0, null: false }
-    %i[arrangement row_counts numbering row_pitch seat_pitch around_label_key curve rotation key].each { |column| remove_column :seat_sections, column }
+    %i[arrangement numbering rotation key].each { |column| remove_column :seat_sections, column }
     %i[x y width height].each { |column| change_column :seat_sections, column, :integer, default: 0, null: false }
     remove_column :seat_charts, :designed_at
   end
