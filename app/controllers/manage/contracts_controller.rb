@@ -79,9 +79,10 @@ module Manage
       load_timeline if @view == "timeline"
     end
 
-    # The four money boxes that sat above the old calendar (Tim, 2026-12-11).
+    # Contract money lives in Reports now, in its Contracts group (Tim,
+    # 2026-12-11); an old link lands on its first report.
     def reports
-      load_year_stats
+      redirect_to manage_report_contract_money_by_date_path
     end
 
     # Folded into the Contracts page; old links land on the same list.
@@ -1223,51 +1224,6 @@ module Manage
 
     # This year's contract money: what came in, what's still to come in,
     # what's past due, and what the year's contracts made and cost.
-    def load_year_stats
-      year_start = Date.current.beginning_of_year
-      year_end = Date.current.end_of_year
-
-      year_payments = ContractPayment
-        .joins(:contract)
-        .where(contracts: { organization_id: Current.organization.id })
-        .where.not(contracts: { status: %w[draft cancelled] })
-        .where(direction: "incoming")
-
-      @money_received = year_payments
-        .where(status: "paid")
-        .where("contract_payments.updated_at >= ? AND contract_payments.updated_at <= ?", year_start, year_end)
-        .where.not(amount: nil)
-        .sum(:amount)
-
-      @money_remaining = year_payments
-        .where(status: "pending")
-        .where.not(amount: nil)
-        .sum(:amount)
-
-      # Filtered in Ruby through ContractPayment#late?, so money already riding
-      # a submitted payout run isn't counted as past due (it's on its way).
-      overdue_payments = ContractPayment
-        .joins(:contract)
-        .includes(:contract, payout_contribution: :payout_batch)
-        .where(contracts: { organization_id: Current.organization.id, status: "active" })
-        .where(status: "pending")
-        .where("due_date < ?", Date.current)
-        .to_a
-        .select(&:late?)
-      @overdue_incoming = overdue_payments.select { |p| p.direction_incoming? && p.amount }.sum { |p| p.amount.to_d }
-      @overdue_outgoing = overdue_payments.select { |p| p.direction_outgoing? && p.amount }.sum { |p| p.amount.to_d }
-      @overdue_count = overdue_payments.size
-
-      # Gross model: ticket revenue counts as made for our-sale deals,
-      # contractor shares as cost; flat deals use their payments by direction.
-      year_contract_money = Contract.preload_money_data(
-        Current.organization.contracts
-          .where.not(status: %w[draft cancelled])
-          .where("contracts.contract_start_date >= ? AND contracts.contract_start_date <= ?", year_start, year_end)
-      ).map(&:money_display)
-      @contracts_made = year_contract_money.sum { |d| d[:made] }
-      @contracts_cost = year_contract_money.sum { |d| d[:cost] }
-    end
 
     # Needs a signature, so nothing goes live. The version carries the proposed
     # document — rendered by applying inside a rolled-back savepoint — plus the

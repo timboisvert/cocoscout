@@ -6,7 +6,7 @@ require "rails_helper"
 # something needs the organization, then every contract, searchable, by Show
 # (current, past, all), by the month it has dates in, as a list or as a
 # timeline of its dates (one dot per date, never a bar for the run). All
-# Contracts and Past Contracts were folded in; the money boxes are on Reports.
+# Contracts and Past Contracts were folded in; contract money is in Reports.
 RSpec.describe "Manage::Contracts page", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
@@ -244,10 +244,13 @@ RSpec.describe "Manage::Contracts page", type: :request do
   end
 
   describe "Reports" do
-    it "carries the money boxes" do
+    it "has no card here: contract money is in Reports, where the old page now goes" do
+      get manage_contracts_path
+      expect(response.body).not_to include(reports_manage_contracts_path)
+      expect(response.body).not_to include("Contract money this year")
+
       get reports_manage_contracts_path
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Received this year").and include("Remaining to receive").and include("Overdue")
+      expect(response).to redirect_to(manage_report_contract_money_by_date_path)
     end
   end
 
