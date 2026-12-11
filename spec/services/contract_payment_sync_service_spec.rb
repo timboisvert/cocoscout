@@ -45,6 +45,26 @@ RSpec.describe ContractPaymentSyncService, type: :service do
         expect(payment.amount_tbd).to be false
       end
 
+      # Dan Feltey's Dec 5 (Tim, 2026-12-11): the night sold nothing, the
+      # show was confirmed on its Settle up day and the day settled, but the
+      # share stayed blank and turned overdue. Confirming is what makes a $0
+      # night count, so confirming works the share out.
+      it "works out the share of a night that sold nothing when its money is confirmed" do
+        show = create(:show, production: production, date_and_time: 1.week.ago)
+        payment = create(:contract_payment, :revenue_share_tbd, contract: contract, show: show,
+                         due_date: 1.week.ago.to_date, description: "20% to them", direction: "outgoing")
+        financials = create(:show_financials, show: show, ticket_count: 0, ticket_revenue: 0, expenses: 0)
+        expect(payment.reload).to have_attributes(amount_tbd: true, overdue?: true)
+
+        financials.update!(data_confirmed: true)
+
+        expect(payment.reload).to have_attributes(amount: 0, amount_tbd: false, nothing_to_hand_back?: true, overdue?: false)
+
+        # Taking the confirm back leaves it waiting on ticket sales again.
+        financials.update!(data_confirmed: false)
+        expect(payment.reload).to have_attributes(amount_tbd: true)
+      end
+
       # Pavlov, Sep 13: the Booth Tech charge was tied to the same show as the
       # settlement, and ticket sales landed on the charge instead.
       it "settles the show's settlement, not a service charge tied to the same show" do

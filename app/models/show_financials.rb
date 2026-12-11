@@ -30,6 +30,12 @@ class ShowFinancials < ApplicationRecord
 
   # Contract payment sync - update revenue-share contract payments if financial data is removed
   after_destroy :sync_contract_payments_on_destroy
+  # Confirming a show's money (or taking the confirm back, or marking it no
+  # revenue) is what makes a night that sold nothing count (has_data?), so
+  # its contract share is worked out then. Sales already work it out as they
+  # come in; a $0 night never did, and its share sat blank and turned
+  # overdue after the day was settled (Dan Feltey's Dec 5; Tim, 2026-12-11).
+  after_save :sync_contract_payments_on_confirm, if: -> { saved_change_to_data_confirmed? || saved_change_to_non_revenue_override? }
   # The books (Books stage B): what this show took in elsewhere and what it
   # cost, restated whenever the worksheet changes.
   after_save { self.class.post_to_books_after_commit(id) }
@@ -241,6 +247,14 @@ class ShowFinancials < ApplicationRecord
   def sync_contract_payments_on_destroy
     # When financial data is deleted, sync contract payments to reset TBD flags
     show&.send(:sync_contract_payments)
+  end
+
+  def sync_contract_payments_on_confirm
+    return unless show
+
+    # The show reads its money through this record, as it stands now.
+    show.association(:show_financials).target = self
+    show.send(:sync_contract_payments)
   end
 
   # Normalize details data - converts hash to array if needed

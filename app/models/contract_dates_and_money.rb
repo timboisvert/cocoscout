@@ -225,7 +225,8 @@ class ContractDatesAndMoney
       elsif payment.in_payout_run?
         payment.payout_stage == :in_flight ? "Paid, and on its way to #{contract.contractor_name}'s bank." : "In the payout run."
       elsif payment.nothing_to_hand_back?
-        "Ticket sales covered our fee exactly, so nothing is paid."
+        # A split of a night that sold nothing has no fee in it to cover.
+        contract.ticket_revenue_minus_fee? ? "Ticket sales covered our fee exactly, so nothing is paid." : "There is no share to pay."
       elsif payment.awaiting_amount? || payment.amount_tbd?
         night && night[:date] > Date.current ? "Settles after the show." : "Waiting on ticket sales."
       elsif payment.settles_after_show?

@@ -251,7 +251,11 @@
           </div>
         <% elsif settled_to_nothing %>
           <div class="text-xs text-gray-500">
-            Ticket sales covered the fee exactly — nothing to hand back
+            <% if contract.ticket_revenue_minus_fee? %>
+              Ticket sales covered the fee exactly — nothing to hand back
+            <% else %>
+              No ticket sales, so there is no share to pay
+            <% end %>
           </div>
         <% elsif sales_moved %>
           <div class="text-xs text-amber-700">
