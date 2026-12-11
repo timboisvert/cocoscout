@@ -176,6 +176,57 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       expect(flash[:alert]).to include("Add between $1")
     end
 
+    describe "withdrawing to CocoScout's bank" do
+      # Stripe holds $5,250.00: $5,000.00 of it the organizations', $250.00 ours.
+      def check_row(difference: 0)
+        PlatformReconciliation.create!(checked_at: Time.current, checked_on: Date.current, stripe_balance_cents: 525_000, held_for_orgs_cents: 500_000,
+                                       cocoscout_cents: 25_000, imported_net_cents: 525_000, difference_cents: difference,
+                                       details: { "stripe_available_cents" => 525_000 })
+      end
+
+      before do
+        last_month = Date.current.prev_month.beginning_of_month
+        CocoScoutLedgerEntry.create!(entry_type: "ticket_fee", amount_cents: 38_600, occurred_at: last_month + 14.days, organization: organization)
+        CocoScoutLedgerEntry.create!(entry_type: "stripe_fee", amount_cents: -13_600, occurred_at: last_month.end_of_month.in_time_zone.change(hour: 12),
+                                     description: "Connect (#{last_month.iso8601} - #{last_month.end_of_month.iso8601}): Active Account Billing")
+        allow(StripeBalanceImport).to receive(:run!)
+      end
+
+      it "offers what's ours, and says what Stripe takes as the month ends" do
+        check_row
+        get finances_path
+        expect(response.body).to include("Withdraw to our bank", "$250.00</span> is ours and available in Stripe today",
+                                         "came to $136.00", "Withdrawing $114.00 leaves enough here", 'value="114.00"')
+      end
+
+      it "sends our own money, and never the organizations'" do
+        allow(PlatformReconciliationCheck).to receive(:run!).and_return(check_row)
+        expect(Stripe::Payout).to receive(:create).once.with(hash_including(amount: 11_400, currency: "usd"), hash_including(:idempotency_key))
+                                                  .and_return(Stripe::Payout.construct_from(id: "po_1", arrival_date: Time.utc(2026, 12, 15).to_i))
+        post finances_withdraw_path, params: { amount: "300" }
+        expect(flash[:alert]).to include("Withdraw between $1 and $250.00")
+
+        expect { post finances_withdraw_path, params: { amount: "$114.00" } }.to have_enqueued_job(PlatformCheckNowJob)
+        expect(flash[:notice]).to include("Withdrawing $114.00 to CocoScout's bank", "about Dec 15")
+      end
+
+      it "sends nothing while our records and Stripe disagree" do
+        allow(PlatformReconciliationCheck).to receive(:run!).and_return(check_row(difference: 1_200))
+        expect(Stripe::Payout).not_to receive(:create)
+        post finances_withdraw_path, params: { amount: "50" }
+        expect(response).to redirect_to(finances_stripe_check_path)
+        expect(flash[:alert]).to include("Nothing was withdrawn")
+      end
+
+      it "sends nothing when nothing is ours" do
+        CocoScoutLedgerEntry.create!(entry_type: "payout_to_bank", amount_cents: -25_000, occurred_at: Time.current)
+        allow(PlatformReconciliationCheck).to receive(:run!).and_return(check_row)
+        expect(Stripe::Payout).not_to receive(:create)
+        post finances_withdraw_path, params: { amount: "50" }
+        expect(flash[:alert]).to include("Nothing is ours to withdraw")
+      end
+    end
+
     it "steers a refund to a credit, unless the organization has no bills coming" do
       allow(UsageRules).to receive(:staff).and_return({})
       allow(UsageRules).to receive(:performers).and_return(organization.id => (1..53).index_with { Time.current })

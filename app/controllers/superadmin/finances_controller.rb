@@ -84,6 +84,40 @@ module Superadmin
       redirect_to finances_path, alert: "Stripe didn't take the transfer: #{e.message} You can also add it in Stripe under Balances, Add to balance."
     end
 
+    # Send CocoScout's own money from Stripe to its bank (a Stripe payout).
+    # Never more than what's ours and available: the rest of Stripe's
+    # balance is the organizations'. Stripe is read fresh first, so a
+    # withdrawal made a minute ago (here or in Stripe) is already counted,
+    # and nothing goes while the books and Stripe disagree, since what's
+    # ours isn't certain then.
+    def withdraw
+      cents = (params[:amount].to_s.delete("$,").to_d * 100).round.to_i
+      StripeBalanceImport.run!
+      check = PlatformReconciliationCheck.run!
+      unless check.stripe_balance_cents && check.difference_cents.to_i.zero? && check.details.fetch("import_complete", true)
+        redirect_to finances_stripe_check_path, alert: "Nothing was withdrawn: our records and Stripe don't match right now, so what's ours isn't certain. Clear up the check first."
+        return
+      end
+
+      most = CocoScoutMoneyNow.new(check: check, give_back: UsageOverbilling.all_rows).withdrawable_cents
+      unless most >= 100 && cents.between?(100, most)
+        redirect_to finances_path, alert: most >= 100 ? "Withdraw between $1 and #{helpers.usd(most)}, which is what's ours and available in Stripe right now." :
+                                                        "Nothing is ours to withdraw right now."
+        return
+      end
+
+      payout = Stripe::Payout.create(
+        { amount: cents, currency: "usd", description: "CocoScout's own money to its bank, by #{Current.user&.email_address}" },
+        { idempotency_key: "cocoscout-withdraw-#{Current.user&.id}-#{cents}-#{Time.current.strftime('%Y%m%d%H%M')}" }
+      )
+      PlatformCheckNowJob.perform_later
+      # Stripe gives the arrival day as midnight UTC.
+      arrives = payout["arrival_date"] ? "about #{Time.at(payout['arrival_date']).utc.strftime('%b %-d')}" : "in about two business days"
+      redirect_to finances_path, notice: "Withdrawing #{helpers.usd(cents)} to CocoScout's bank. It should arrive #{arrives} (refresh in a minute to see it here)."
+    rescue Stripe::StripeError => e
+      redirect_to finances_path, alert: "Nothing was withdrawn. Stripe said: #{e.message}"
+    end
+
     # Give back every bill that charged too much and can go now, the same way.
     def give_back_all
       how = give_back_how

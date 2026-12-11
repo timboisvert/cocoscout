@@ -100,6 +100,28 @@ class CocoScoutMoneyNow
     [ ours_in_stripe_cents - held_back_cents - withdrawable_cents, 0 ].max
   end
 
+  # Stripe takes its own monthly fees (Connect: active accounts, payouts,
+  # volume) from this same balance around midnight as the month ends. Last
+  # month's, as the best guess at this month's; zero once this month's are
+  # already taken.
+  def month_end_fee_cents
+    @month_end_fee_cents ||= begin
+      month = @now.to_date.beginning_of_month
+      connect_fee_cents(month).positive? ? 0 : connect_fee_cents(month.prev_month)
+    end
+  end
+
+  def connect_fee_cents(month)
+    -CocoScoutLedgerEntry.where(entry_type: "stripe_fee", occurred_at: month.beginning_of_day..month.end_of_month.end_of_day)
+                         .where("description LIKE ?", "Connect%").sum(:amount_cents)
+  end
+
+  # What to withdraw and still cover Stripe's fees as the month ends: whole
+  # dollars. Zero when what's ours today wouldn't cover them.
+  def suggested_withdrawal_cents
+    ([ withdrawable_cents - month_end_fee_cents, 0 ].max / 100) * 100
+  end
+
   # -- Short: Stripe holds less than the organizations' balances add up to.
 
   # How much less. Zero when it holds enough.
