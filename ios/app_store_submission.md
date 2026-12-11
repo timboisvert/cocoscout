@@ -180,10 +180,10 @@ Already in the manifest.
 
 ## The reviewer account
 
-One block, run on production **once, the day you submit**: it covers two
-weeks of review (Tim, 2026-10-29). It creates a sample organization on the
+One block, run on production **once, the day you submit**: it covers a
+month of review (Tim, 2026-12-11; two weeks until then). It creates a sample organization on the
 demo email domain (so the superadmin metrics ignore it), a manager, the
-reviewer as a performer cast in a show every night for 14 nights, a message
+reviewer as a performer cast in a show every night for 30 nights, a message
 thread, every night on sale with two parties waiting at its door, and
 box-office door access for the reviewer. Each night's parties are sold as if
 on that night's own day (the console's clock moves there for the sale and
@@ -194,7 +194,7 @@ Paste it into `kamal console` (Ruby only, no shell wrapper):
 
 ```ruby
 DRY_RUN = true   # run once, read the output, then set false and run again
-DAYS = 14        # a show every night, starting tonight, with two parties at each door
+DAYS = 30        # a show every night, starting tonight, with two parties at each door
 
 REVIEW_DOMAIN = "demo.cocoscout.com"
 REVIEWER_EMAIL = "app.review@#{REVIEW_DOMAIN}"
@@ -310,9 +310,9 @@ After a real run: the reviewer's password is in the output; change the
 organization from Superadmin → Organizations (the two users are on the demo
 domain and can stay).
 
-The 14 nights start the day the block runs. If review drags past the last
+The 30 nights start the day the block runs. If review drags past the last
 one, run it again (it's idempotent: it only adds what's missing and re-dates
-nothing) and it adds the next 14.
+nothing) and it adds the next 30.
 
 ## Still needs a Mac
 
