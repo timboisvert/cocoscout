@@ -1,6 +1,7 @@
 <%# The Tickets tab as a choice of ticket sets (TicketSet): the sets for the
-    room the production plays in first, then the ones for any room, then
-    other rooms'. Choosing one fills the Tickets form; nothing is saved
+    chart the production sells seats on first (the chart's default ticket
+    set before the others), then the room's other sets, the ones for any
+    room, and other rooms'. Choosing one fills the Tickets form; nothing is saved
     here. "Enter them myself" opens the form as it always was. Locals:
     production, sets, room (the production's, or nil), saved (the ticket
     types the production has now; they are replaced only on Save). %>
@@ -25,7 +26,7 @@
               <label class="block bg-white border border-gray-300 rounded-xl p-4 cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors" data-ticket-set-choice="<%= set.id %>">
                 <span class="flex items-center gap-3">
                   <%= radio_button_tag :from_set, set.id, set == first, id: "from_set_#{set.id}", class: "accent-pink-500" %>
-                  <span class="min-w-0 flex-1 text-lg text-gray-900 coustard-regular"><%= set.name %></span>
+                  <span class="min-w-0 flex-1 text-lg text-gray-900 coustard-regular"><%= set.name %><% if set.seat_chart %> <span class="ml-1 align-middle inline-block px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-medium font-sans"><%= set.chart_default? ? "The default ticket set for #{set.seat_chart.name}" : "For seats on #{set.seat_chart.name}" %></span><% end %></span>
                   <span class="flex-none text-xs text-gray-500"><%= [ (set.seat_count ? pluralize(number_with_delimiter(set.seat_count), "seat") : "No limit on seats"), (set.location_space && key == :other ? set.location_space.known_as : nil), (set.priced? ? nil : "price entered here") ].compact.join(" · ") %></span>
                 </span>
                 <span class="block mt-3 space-y-3">

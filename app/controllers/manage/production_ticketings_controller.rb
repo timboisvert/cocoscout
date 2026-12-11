@@ -277,39 +277,79 @@ module Manage
       end
     end
 
+    # The Seating tab (Tim, 2026-12-10): one choice for every date, its
+    # room's default chart, another of its room's charts, or general
+    # admission, and the prices on that chart. What is chosen here stays
+    # until it is changed here; a production that has never chosen sells
+    # each date the way its room does.
     def update_seating
-      raw = params.fetch(:production_ticketing, {}).permit(:seating_mode, :seat_chart_id, :own_seating, :seating_choice)
-      # One choice (Tim, 2026-12-08): general admission, or a chart, which
-      # says by itself whether it is all seats or seats and standing.
-      if raw[:seating_choice].present?
-        picked = Current.organization.seat_charts.find_by(id: raw[:seating_choice])
-        raw = raw.merge(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
-      end
-      raw = raw.merge(seating_mode: nil, seat_chart_id: nil) if raw[:own_seating] == "0"
-      chart = raw[:seat_chart_id].present? ? Current.organization.seat_charts.find_by(id: raw[:seat_chart_id]) : nil
-      # Dates with seats sold keep the chart those seats are on.
-      stuck = @setup.production.ticket_listings.select { |l| l.seating_mode.blank? && l.seat_chart_id.nil? && l.seats_in_use? }
-      if stuck.any? { |l| l.effective_seat_chart != chart || raw[:seating_mode].blank? || raw[:seating_mode] == "general" }
-        return redirect_to(section_path("seating"), alert: "#{helpers.pluralize(stuck.size, 'date')} #{stuck.size == 1 ? 'has' : 'have'} seats sold on #{stuck.first.effective_seat_chart.name}. Give #{stuck.size == 1 ? 'it its' : 'them their'} own seating choice first, or refund and move those tickets.")
-      end
-      @setup.update!(seating_mode: raw[:seating_mode].presence, seat_chart: chart)
-      if params[:zones_present] == "1" && (chart || @setup.seat_chart)
-        sections = (chart || @setup.seat_chart).sections.pluck(:id)
-        zones = params.fetch(:zones, {}).to_unsafe_h
-        @setup.ticket_tiers.active.reject(&:bundle?).each do |tier|
-          wanted = Array(zones[tier.id.to_s]).map(&:to_i) & sections
-          tier.zones.where.not(seat_section_id: wanted).delete_all
-          (wanted - tier.zones.pluck(:seat_section_id)).each { |sid| tier.zones.create!(seat_section_id: sid) }
+      return start_from_set if params[:ticket_set_id].present?
+
+      choice = params.dig(:production_ticketing, :seating_choice).to_s
+      if choice.present?
+        mode, chart, on = seating_chosen(choice)
+        return redirect_to(section_path("seating"), alert: on) if mode.nil?
+
+        # Dates with seats sold keep the chart those seats are on.
+        stuck = @setup.production.ticket_listings.select { |l| l.seating_mode.blank? && l.seat_chart_id.nil? && l.seats_in_use? }
+        was = stuck.to_h { |l| [ l.id, l.effective_seat_chart ] }
+        moved = []
+        ProductionTicketing.transaction do
+          @setup.update!(seating_mode: mode, seat_chart: chart)
+          moved = TicketListing.where(id: was.keys).select { |l| l.effective_seat_chart != was[l.id] }
+          raise ActiveRecord::Rollback if moved.any?
+        end
+        if moved.any?
+          return redirect_to(section_path("seating"), alert: RoomTicketingSetting.seats_sold_words(moved, was[moved.first.id]))
         end
       end
-      # Prices painted onto the room (the painter's hidden field).
+      # The prices on the chart (the painter's hidden field).
       if (map = Ticketing::ZoneMap.parse(params[:zone_map])) && (charts = @setup.reload.charts_in_play).any?
         Ticketing::ZoneMap.save!(@setup.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id ] }, charts, map)
       end
       # Started from a set that was painted on this chart, and nothing painted
       # here yet: the set's rows.
       @setup.ticket_set&.paint!(@setup.reload)
-      redirect_to section_path("seating"), notice: "Saved. #{@setup.seating_mode.present? ? "Every date sells #{RoomTicketingSetting::SEATING_MODE_LABELS[@setup.seating_mode].downcase}." : 'Each date sells the way its room says.'}"
+      words = if choice.blank? then nil
+      elsif mode == "general" then "#{@production.name} sells general admission."
+      else "#{@production.name} sells seats on #{on.name}."
+      end
+      redirect_to section_path("seating"), notice: [ "Saved.", words ].compact.join(" ")
+    end
+
+    # The mode and chart a choice on the Seating tab stores, and the chart
+    # its room's dates sell on; or no mode and why not. "default" stores no
+    # chart, so the production goes on to whichever chart is the room's
+    # default.
+    def seating_chosen(choice)
+      return [ "general", nil, nil ] if choice == "general"
+
+      room = TicketSet.room_for(@production)
+      return [ nil, nil, "#{@production.name} has no date in a room yet, so there is no chart to choose." ] unless room
+
+      default = RoomTicketingSetting.find_by(location_space_id: room.id)&.default_seat_chart
+      picked = choice == "default" ? default : SeatChart.usable.where(location_space_id: room.id).or(SeatChart.where(id: @setup.seat_chart_id)).find_by(id: choice)
+      return [ nil, nil, choice == "default" ? "Draw a chart for #{room.known_as} first." : "That chart can't be chosen." ] unless picked
+      return [ nil, nil, "#{picked.name} has no seats or standing room yet. Add them in the designer first." ] unless picked.sellable?
+
+      [ picked.kind, (picked unless picked.id == default&.id), picked ]
+    end
+
+    # "Start from a ticket set" on the Seating tab: the production's ticket
+    # types and the rows each covers become the set's, while no ticket is held.
+    def start_from_set
+      set = Current.organization.ticket_sets.includes(types: :bundle_of).find_by(id: params[:ticket_set_id])
+      unless set&.painted? && @setup.charts_in_play.include?(set.seat_chart)
+        return redirect_to(section_path("seating"), alert: "That ticket set isn't for a chart #{@production.name} sells on.")
+      end
+      if Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
+        return redirect_to(section_path("seating"), alert: "Tickets are already held for #{@production.name}, so its ticket types stay as they are.")
+      end
+
+      set.restart!(@setup)
+      ProductionTicketingSync.sync_all!(@setup.reload)
+      ProductionTicketingDates.sync!(@setup)
+      redirect_to section_path("seating"), notice: "#{@production.name} now has the ticket types and prices in #{set.name}. Changes here leave the ticket set as it is."
     end
 
     # The Pricing rules tab (advanced ticketing §7c): add, order, switch and
@@ -537,7 +577,7 @@ module Manage
     # is only offered until a ticket is held.
     def load_ticket_sets
       @set_room = TicketSet.room_for(@production)
-      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room)
+      @ticket_sets = TicketSet.for_picker(Current.organization, @set_room, charts: TicketSet.charts_selling(@production))
       @sets_replaceable = !@setup.persisted? || !Ticket.where(ticket_listing_id: @setup.listings.select(:id)).exists?
       @from_set = @sets_replaceable ? @ticket_sets.find { |set| set.id == params[:from_set].to_i } : nil
       saved = @setup.persisted? && @setup.ticket_tiers.any? { |tier| tier.persisted? && tier.archived_at.nil? }

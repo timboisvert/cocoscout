@@ -38,6 +38,7 @@ class SeatSection < ApplicationRecord
 
   belongs_to :seat_chart, inverse_of: :sections
   has_many :seats, -> { order(:row_label, :number) }, dependent: :destroy, inverse_of: :seat_section
+  has_many :tables, -> { order(:id) }, class_name: "SeatTable", dependent: :destroy, inverse_of: :seat_section
   has_many :ticket_tier_zones, dependent: :destroy
   has_many :tickets, dependent: :restrict_with_error
 
@@ -72,7 +73,6 @@ class SeatSection < ApplicationRecord
   end
   def kind_label = KIND_LABELS.fetch(kind)
   def live_seats = seats.where(killed: false)
-  def live_seat_count = standing? ? standing_capacity : live_seats.count
 
   # Rows in order, each with its seats in number order.
   def rows
@@ -167,16 +167,77 @@ class SeatSection < ApplicationRecord
   def layout!
     seats.reset
     fresh = width.to_i.zero? && height.to_i.zero?
-    size, places = geometry
+    size, places, tops = geometry
     self.width, self.height = size
     if fresh
-      self.x = [ (SeatChart::WIDTH - width) / 2, 20 ].max
+      self.x = [ (SeatChart::WIDTH - width.to_i) / 2, 20 ].max
       self.y = seat_chart.next_y
     end
     base = position.to_i * 100_000
     now = Time.current
     places.each { |seat, dx, dy, rank| seat.update_columns(x: x + dx, y: y + dy, best_rank: base + rank, updated_at: now) }
     save!(validate: false)
+    place_tables!(tops) if tables?
+  end
+
+  # Rank every seat for Best available, moving none of them: the section's
+  # place in the chart, then the row from the front, then the distance from
+  # the row's middle (or from its first seat). A table's seats rank by
+  # table, then by seat. The same numbers layout! gives (the golden file in
+  # spec/fixtures/files/seat_layouts.json pins both).
+  def rank!
+    seats.reset
+    base = position.to_i * 100_000
+    now = Time.current
+    ranks.each { |seat, rank| seat.update_columns(best_rank: base + rank, updated_at: now) unless seat.best_rank == base + rank }
+  end
+
+  # The rows from the front of the house back. The designer can name rows
+  # from the back (numbering["front"] lists them front first); without
+  # that, the first name is the front row.
+  def rows_from_front
+    front = Array(numbering["front"])
+    return rows if front.empty?
+
+    rows.sort_by.with_index { |(label, _), i| [ front.index(label) || front.size, i ] }
+  end
+
+  # Drawn in a way only the designer can lay out (turned, curved, tables on
+  # an arc, a table or chair moved by hand): layout!, which places a section
+  # again from a few numbers, must leave it alone.
+  def free? = rotation.to_f != 0 || arrangement["free"].present?
+
+  # [left, top, right, bottom] of what is drawn: the frame, turned about
+  # its middle, and any seat placed outside it.
+  def box
+    cx = x + width / 2.0
+    cy = y + height / 2.0
+    cos = Math.cos(rotation.to_f * Math::PI / 180)
+    sin = Math.sin(rotation.to_f * Math::PI / 180)
+    corners = [ [ x, y ], [ x + width, y ], [ x + width, y + height ], [ x, y + height ] ].map do |px, py|
+      [ cx + (px - cx) * cos - (py - cy) * sin, cy + (px - cx) * sin + (py - cy) * cos ]
+    end
+    xs = corners.map(&:first)
+    ys = corners.map(&:last)
+    if free? && seated? && seats.any?
+      xs += seats.flat_map { |seat| [ seat.x - 14, seat.x + 14 ] }
+      ys += seats.flat_map { |seat| [ seat.y - 14, seat.y + 14 ] }
+    end
+    [ xs.min, ys.min, xs.max, ys.max ]
+  end
+
+  # [[seat, rank within the section], ...] in row order.
+  def ranks
+    return [] if standing?
+
+    rows_from_front.each_with_index.flat_map do |(_, row), r|
+      row.each_with_index.map do |seat, i|
+        next [ seat, r * 100 + i ] if tables?
+
+        from_middle = (i - (row.size - 1) / 2.0).abs
+        [ seat, best_order == "front" ? r * 1000 + i : r * 1000 + (from_middle * 2).round ]
+      end
+    end
   end
 
   # Slide the section, and its seats with it, to a new top left corner.
@@ -189,12 +250,21 @@ class SeatSection < ApplicationRecord
 
     transaction do
       seats.update_all([ "x = x + ?, y = y + ?, updated_at = ?", dx, dy, Time.current ])
+      tables.update_all([ "x = x + ?, y = y + ?, updated_at = ?", dx, dy, Time.current ])
       update_columns(x: new_x, y: new_y, updated_at: Time.current)
     end
   end
 
-  # Each table's top, for the picture: where its middle is, and its size.
+  # Each table's top, for the picture: where its middle is, its size, and
+  # how far it is turned. Read from the tables' own records, in table order.
   def table_tops
+    return [] unless tables?
+
+    tables.sort_by { |table| [ table.label.length, table.label ] }.map(&:top)
+  end
+
+  # Where the layout's own maths puts each table's top, on the chart.
+  def computed_table_tops
     return [] unless tables?
 
     table_geometry.last.map { |top| top.merge(cx: x + top[:cx], cy: y + top[:cy]) }
@@ -202,10 +272,23 @@ class SeatSection < ApplicationRecord
 
   private
 
+  # A SeatTable for each top the layout just placed, where it was placed;
+  # a table that is gone loses its record.
+  def place_tables!(tops)
+    have = tables.reload.index_by(&:label)
+    sides = seat_sides.join(" ")
+    tops.each do |top|
+      table = have.delete(top[:label]) || tables.build(label: top[:label])
+      table.update!(x: x + top[:cx], y: y + top[:cy], width: top[:width], height: top[:height], shape: top[:shape], sides: sides, rotation: 0, hand: false)
+    end
+    have.each_value(&:destroy!)
+    tables.reset
+  end
+
   # [[width, height], [[seat, dx, dy, rank], ...]] from the section's corner.
   def geometry
-    return [ (width.to_i.zero? ? STANDING_SIZE : [ width, height ]), [] ] if standing?
-    return table_geometry.first(2) if tables?
+    return [ (width.to_i.zero? ? STANDING_SIZE : [ width, height ]), [], [] ] if standing?
+    return table_geometry if tables?
 
     pitch = SeatChart::PITCH
     groups = rows
@@ -221,7 +304,7 @@ class SeatSection < ApplicationRecord
         places << [ seat, offset + i * pitch, HEAD + r * pitch, rank ]
       end
     end
-    [ [ GUTTER + inner + 10, HEAD + [ groups.size - 1, 0 ].max * pitch + 18 ], places ]
+    [ [ GUTTER + inner + 10, HEAD + [ groups.size - 1, 0 ].max * pitch + 18 ], places, [] ]
   end
 
   # Tables in rows across the section, `tables_per_row` to a row; every

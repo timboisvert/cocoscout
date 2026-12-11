@@ -10,9 +10,9 @@
   <dl class="px-6 py-4 space-y-3 text-sm">
     <div>
       <dt class="font-medium text-gray-500">How tickets sell here</dt>
-      <dd class="mt-1 text-gray-900"><%= setting ? setting.seating_mode_label : RoomTicketingSetting::SEATING_MODE_LABELS["general"] %></dd>
+      <dd class="mt-1 text-gray-900"><%= setting ? setting.sells_words : RoomTicketingSetting::SEATING_MODE_LABELS["general"] %></dd>
     </div>
-    <% if setting&.seated? %>
+    <% if chart_count.positive? %>
       <div><dt class="font-medium text-gray-500">Seat charts</dt><dd class="mt-1 text-gray-900"><%= pluralize(chart_count, "chart") %></dd></div>
     <% end %>
     <% if setting&.buyer_directions.present? %>

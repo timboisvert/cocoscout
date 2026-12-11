@@ -489,7 +489,8 @@ module Manage
       # One choice (Tim, 2026-12-08): general admission, or a chart, which
       # says by itself whether it is all seats or seats and standing.
       if (choice = params.dig(:ticket_listing, :seating_choice)).present?
-        picked = Current.organization.seat_charts.find_by(id: choice)
+        # A date sells on one of its own room's charts (or keeps the one it has).
+        picked = SeatChart.usable.where(location_space_id: @listing.show.location_space_id).or(SeatChart.where(id: @listing.seat_chart_id)).find_by(id: choice)
         permitted.merge!(seating_mode: picked ? picked.kind : "general", seat_chart_id: picked&.id)
       end
       permitted[:max_per_order] = permitted[:max_per_order].presence if permitted.key?(:max_per_order)

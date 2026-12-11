@@ -308,4 +308,140 @@ RSpec.describe "Ticket sets", type: :request do
       expect(setup.reload.ticket_tiers.count).to eq(2)
     end
   end
+
+  # Tim, 2026-12-10: "a ticket set for that chart." A set for a seat chart is
+  # made and changed on its own page, with the rows each ticket type covers;
+  # each chart has one default ticket set; and a chart's sets are offered
+  # only where that chart sells.
+  describe "a set for a seat chart" do
+    let!(:chart) do
+      org.seat_charts.create!(location_space: room, name: "Cabaret").tap do |c|
+        c.sections.create!(name: "Rows", kind: "rows", position: 1).add_rows!(count: 3, per_row: 4, first_row: "A", first_number: 1)
+        c.sections.create!(name: "Floor", kind: "standing", standing_capacity: 10, position: 2).layout!
+      end
+    end
+    let(:rows) { chart.sections.first }
+    let(:floor) { chart.sections.second }
+
+    def chart_set(name, front: %w[A], back: %w[B C])
+      set = org.ticket_sets.create!(name: name, seat_chart: chart)
+      premium = set.types.create!(name: "Premium", price_cents: 4000, position: 0)
+      standard = set.types.create!(name: "Standard", price_cents: 2500, position: 1)
+      set.take_map!("owners" => { premium.id.to_s => { rows.id.to_s => front }, standard.id.to_s => { rows.id.to_s => back } }, "good_in" => {})
+      set
+    end
+
+    it "is made on its own page: the chart, then the rows each ticket type covers" do
+      # A chart's row on Rooms and seating starts one.
+      get manage_ticketing_settings_section_path(section: "rooms")
+      expect(doc.at_css("[data-chart-row='#{chart.id}'] a[href='#{manage_new_ticket_set_path(chart_id: chart.id)}']").text.squish).to eq("New ticket set")
+      get manage_new_ticket_set_path(chart_id: chart.id)
+      expect(doc.at_css("[data-set-chart] option[selected]").text).to include("Cabaret · ", "12 seats")
+
+      post manage_ticket_sets_path, params: { ticket_set: { name: "Weekend prices", location_space_id: "", seat_chart_id: chart.id, types_attributes: {
+        "0" => { name: "Premium", price: "40", quantity: "", position: 0, sells_at: "everywhere" },
+        "1" => { name: "Standard", price: "25", quantity: "", position: 1, sells_at: "everywhere" }
+      } } }
+      set = org.ticket_sets.sole
+      expect(response).to redirect_to(manage_ticket_set_path(set))
+      expect(flash[:notice]).to eq("Weekend prices is saved. Now choose the rows each ticket type covers on Cabaret.")
+      # A set for a chart is for the chart's room.
+      expect(set).to have_attributes(seat_chart: chart, location_space: room, zone_map: {})
+      expect(chart.reload.default_ticket_set).to be_nil
+      premium, standard = set.types.to_a
+
+      get manage_ticket_set_path(set)
+      expect(response.body).to include("Prices on Cabaret", "data-zone-painter-map-value")
+      expect(doc.at_css("[data-set-default]")).to be_nil
+
+      # A row two types claim goes to the first, and every row painted is the whole section.
+      form = { name: "Weekend prices", location_space_id: "", seat_chart_id: chart.id }
+      patch manage_ticket_set_path(set), params: { ticket_set: form,
+        zone_map: { owners: { premium.id => { rows.id => %w[A] }, standard.id => { rows.id => %w[A B C], floor.id => "all" } }, good_in: {} }.to_json }
+      expect(set.reload.zone_map["owners"]).to eq(premium.id.to_s => { rows.id.to_s => %w[A] }, standard.id.to_s => { rows.id.to_s => %w[B C], floor.id.to_s => "all" })
+      expect(set.chart_full_house_cents).to eq(4 * 4000 + 8 * 2500 + 10 * 2500)
+      # Its chart's first set with rows is the chart's default ticket set.
+      expect(chart.reload.default_ticket_set).to eq(set)
+      get manage_ticket_set_path(set)
+      expect(doc.at_css("[data-set-default]").text.squish).to include("The default ticket set", "A production that sells seats on Cabaret is offered this set first.")
+
+      # Renaming a ticket type keeps its rows; removing one takes its rows with it.
+      patch manage_ticket_set_path(set), params: { ticket_set: form.merge(types_attributes: { "0" => { id: premium.id, name: "Front row", price: "45", position: 0, sells_at: "everywhere" } }) }
+      expect(set.reload.named_map["owners"].keys).to eq([ "Front row", "Standard" ])
+      patch manage_ticket_set_path(set), params: { ticket_set: form.merge(types_attributes: { "0" => { id: standard.id, _destroy: "1" } }) }
+      expect(set.reload.zone_map["owners"].keys).to eq([ premium.id.to_s ])
+
+      # With no chart it is a general admission set again, and the chart has no default.
+      patch manage_ticket_set_path(set), params: { ticket_set: form.merge(seat_chart_id: "") }
+      expect(set.reload).to have_attributes(seat_chart: nil, zone_map: {}, location_space: nil)
+      expect(chart.reload.default_ticket_set).to be_nil
+
+      # Another organization's chart is never taken.
+      theirs = create(:organization, :pro)
+      their_chart = theirs.seat_charts.create!(location_space: create(:location, organization: theirs).default_room, name: "Theirs")
+      patch manage_ticket_set_path(set), params: { ticket_set: form.merge(seat_chart_id: their_chart.id) }
+      expect(set.reload.seat_chart).to be_nil
+    end
+
+    it "gives each chart one default ticket set" do
+      weekend = chart_set("Weekend prices")
+      weekday = chart_set("Weekday prices", front: %w[A B], back: %w[C])
+      expect(chart.reload.default_ticket_set).to eq(weekend)
+
+      get manage_ticketing_settings_section_path(section: "sets")
+      card = ->(set) { doc.at_css("[data-ticket-set='#{set.id}']") }
+      expect(card.call(weekend).text.squish).to include("Seats on Cabaret", "The default ticket set", "A full house on Cabaret is $360.00")
+      expect(card.call(weekend).at_css("form[action='#{manage_default_ticket_set_path(weekend)}']")).to be_nil
+      expect(card.call(weekday).at_css("form[action='#{manage_default_ticket_set_path(weekday)}']")).to be_present
+
+      post manage_default_ticket_set_path(weekday)
+      expect(flash[:notice]).to eq("Weekday prices is Cabaret's default ticket set. A production that sells seats on Cabaret is offered it first.")
+      expect(chart.reload.default_ticket_set).to eq(weekday)
+      get manage_ticketing_settings_section_path(section: "rooms")
+      expect(doc.at_css("[data-chart-row='#{chart.id}']").text.squish).to include("2 ticket sets, and Weekday prices is the default")
+
+      # A set with no rows chosen, or with no chart, can't be the default.
+      bare = org.ticket_sets.create!(name: "Bare", seat_chart: chart)
+      post manage_default_ticket_set_path(bare)
+      expect(flash[:alert]).to eq("A default ticket set is for a seat chart, with the rows each ticket type covers chosen.")
+      expect(chart.reload.default_ticket_set).to eq(weekday)
+
+      # Removing the default hands it on to the chart's next set.
+      delete manage_ticket_set_path(weekday)
+      expect(chart.reload.default_ticket_set).to eq(weekend)
+    end
+
+    it "is offered only where its chart sells, the default first, and paints the production that starts from it" do
+      create(:show, production: production, location: location, location_space: room, date_and_time: 10.days.from_now)
+      general, = make_set
+      weekend = chart_set("Weekend prices")
+      weekday = chart_set("Weekday prices")
+      tickets_tab = manage_edit_production_ticketing_path(production, section: "tickets")
+      offered = -> { get tickets_tab; doc.css("[data-ticket-set-choice]").map { |c| c["data-ticket-set-choice"].to_i } }
+
+      # The room sells general admission and the production has not chosen: no set for a chart.
+      expect(offered.call).to eq([ general.id ])
+      expect(TicketSet.for_contract(create(:contract, organization: org, contractor_name: "Guests", status: :draft, draft_data: { "bookings" => [ { "location_space_id" => room.id.to_s } ] }))).to eq([ general ])
+
+      # The production sells seats on the chart: the chart's sets, the default first.
+      patch manage_update_production_ticketing_path(production, section: "seating"), params: { production_ticketing: { seating_choice: "default" } }
+      expect(offered.call).to eq([ weekend.id, weekday.id, general.id ])
+      expect(doc.at_css("[data-ticket-set-choice='#{weekend.id}']").text.squish).to include("The default ticket set for Cabaret")
+      expect(doc.at_css("[data-ticket-set-choice='#{weekday.id}']").text.squish).to include("For seats on Cabaret")
+      expect(doc.at_css("[data-settings-card='ticket-set-choice'] input[type=radio][checked]")["value"]).to eq(weekend.id.to_s)
+
+      # Started from it, the production's rows are the set's.
+      patch manage_update_production_ticketing_path(production, section: "tickets"), params: { production_ticketing: { ticket_set_id: weekend.id, ticket_tiers_attributes: {
+        "0" => { name: "Premium", price: "40", position: 0 }, "1" => { name: "Standard", price: "25", position: 1 }
+      } } }
+      tiers = production.reload.production_ticketing.ticket_tiers.index_by(&:name)
+      expect(tiers["Premium"].zones.sole).to have_attributes(seat_section_id: rows.id, row_labels: %w[A])
+      expect(tiers["Standard"].zones.sole.row_labels).to eq(%w[B C])
+
+      # A room that sells seats on the chart offers its sets to a new production and a contract there.
+      RoomTicketingSetting.for(room).update!(seating_mode: "reserved")
+      expect(TicketSet.for_picker(org, room, charts: TicketSet.room_charts([ room.id ])).map(&:id)).to eq([ weekend.id, weekday.id, general.id ])
+      expect(TicketSet.for_picker(org, room).map(&:id)).to eq([ general.id ])
+    end
+  end
 end

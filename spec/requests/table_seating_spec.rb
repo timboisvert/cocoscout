@@ -151,23 +151,15 @@ RSpec.describe "Table seating", type: :request do
     expect(response.body).to include("3 Front tables · Table 1")
   end
 
-  it "chooses how a group of tables sells on the chart" do
+  it "chooses how a group of tables sells in the designer, where new tables go to one party of two or more" do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
     get manage_path
-    json = { "Accept" => "application/json" }
-    get manage_seat_chart_path(chart)
+    get manage_design_seat_chart_path(chart)
     expect(response.body).to include("How these tables sell", "To one party, priced per seat", "The whole table for one price", "Seat by seat. Parties may share a table.",
-                                     "Fewest people at a table", "table again when every other table is taken.")
-
-    # New tables go to one party, two people or more.
-    post manage_sections_seat_chart_path(chart), params: { seat_section: { kind: "tables" } }, headers: json, as: :json
-    added = chart.sections.reload.order(:id).last
-    expect(added).to have_attributes(kind: "tables", table_sale: "party", party_minimum: 2, reopen_empty_seats: false)
-
-    patch manage_section_seat_chart_path(chart, added), params: { seat_section: { table_sale: "table" } }, headers: json, as: :json
-    patch manage_section_seat_chart_path(chart, added), params: { seat_section: { reopen_empty_seats: "1" } }, headers: json, as: :json
-    patch manage_section_seat_chart_path(chart, added), params: { seat_section: { party_minimum: "9" } }, headers: json, as: :json
-    expect(added.reload).to have_attributes(table_sale: "table", reopen_empty_seats: true, party_minimum: 4)
-    expect(response.parsed_body.to_json).to include("\"table_sale\":\"table\"")
+                                     "Fewest people at a table", "table again when every other table is taken")
+    # What the designer saves for a group of tables is in seat_chart_document_spec.rb;
+    # what a new group starts as is in spec/javascript/build.test.mjs.
+    section = Ticketing::ChartDocument.for(chart)[:sections].find { |one| one[:name] == "Front tables" }
+    expect(section).to include(table_sale: "party", party_minimum: 2, reopen_empty_seats: false)
   end
 end

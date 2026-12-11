@@ -7,6 +7,8 @@ pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@hotwired/stimulus", to: "@hotwired--stimulus.js" # @3.2.2
 pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin_all_from "app/javascript/controllers", under: "controllers"
+# The seat chart designer: loaded only on its own page (seat_designer_controller.js imports it when it connects).
+pin_all_from "app/javascript/seat_designer", under: "seat_designer", preload: false
 pin "trix"
 pin "@rails/actiontext", to: "actiontext.esm.js"
 pin "chart.js", to: "chart.js" # @4.4.1 - ESM wrapper

@@ -8,6 +8,21 @@
     links: []
   } %>
   <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
+    <% if (chart = @ticket_set.seat_chart) && @ticket_set.painted? %>
+      <p class="min-w-0 flex-1 basis-64 text-sm text-gray-600" data-set-default>
+        <% if @ticket_set.chart_default? %>
+          <span class="inline-block px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-medium">The default ticket set</span>
+          A production that sells seats on <%= chart.name %> is offered this set first.
+        <% else %>
+          <%= chart.default_ticket_set&.name %> is <%= possessive(chart.name) %> default ticket set.
+        <% end %>
+      </p>
+      <% unless @ticket_set.chart_default? %>
+        <%= form_with url: manage_default_ticket_set_path(@ticket_set), method: :post, class: "inline" do %>
+          <%= render "shared/button", text: "Make this the default", variant: "secondary", size: "small", type: :submit %>
+        <% end %>
+      <% end %>
+    <% end %>
     <%= form_with url: manage_copy_ticket_set_path(@ticket_set), method: :post, class: "inline" do %>
       <%= render "shared/button", text: "Copy this set", variant: "secondary", size: "small", type: :submit %>
     <% end %>

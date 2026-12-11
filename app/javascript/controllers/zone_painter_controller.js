@@ -77,8 +77,12 @@ export default class extends Controller {
       onTable: (top, section, shape) => {
         const color = colorOf(section.id, top.label)
         if (color) shape.setAttribute("style", `fill: ${color}22; stroke: ${color}`)
+        // The table's top paints its table, as its chairs do.
+        this.arm(shape, section.id, top.label)
       }
     })
+    // The picture is framed around what is drawn, not the whole floor.
+    if (svg.dataset.box) svg.setAttribute("viewBox", svg.dataset.box)
     // A wide strip over each row and a disc over each table, to paint by.
     for (const section of chart.sections) {
       if (section.kind === "standing") continue
@@ -88,8 +92,13 @@ export default class extends Controller {
         const ys = seats.map((seat) => seat.y)
         const pad = SEAT_RADIUS + 3
         const left = section.kind === "tables" ? Math.min(...xs) - pad : section.x
-        const strip = make("rect", { x: left, y: Math.min(...ys) - pad, width: Math.max(...xs) + pad - left, height: Math.max(...ys) - Math.min(...ys) + 2 * pad,
-          rx: section.kind === "tables" ? 14 : 4, class: "fill-transparent hover:fill-gray-900/5" }, group)
+        // A turned or curved row is painted by a wide line through its
+        // seats; a straight one by the strip it always had.
+        const strip = section.kind !== "tables" && (section.rotation || section.free)
+          ? make("polyline", { points: (seats.length > 1 ? seats : [ seats[0], seats[0] ]).map((seat) => `${seat.x},${seat.y}`).join(" "), fill: "none",
+              "stroke-width": 2 * pad, "stroke-linecap": "round", "stroke-linejoin": "round", "pointer-events": "stroke", class: "stroke-transparent hover:stroke-gray-900/5" }, group)
+          : make("rect", { x: left, y: Math.min(...ys) - pad, width: Math.max(...xs) + pad - left, height: Math.max(...ys) - Math.min(...ys) + 2 * pad,
+              rx: section.kind === "tables" ? 14 : 4, class: "fill-transparent hover:fill-gray-900/5" }, group)
         this.arm(strip, section.id, row)
       }
     }

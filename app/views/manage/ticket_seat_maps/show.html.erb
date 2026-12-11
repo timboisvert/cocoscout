@@ -18,7 +18,7 @@
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
-  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_listing_breadcrumbs(@listing), text: "Seat map", links: [ { text: "The chart", path: manage_seat_chart_path(@listing.effective_seat_chart), icon: "cog" } ] } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: ticket_listing_breadcrumbs(@listing), text: "Seat map", links: [ { text: "The chart", path: manage_design_seat_chart_path(@listing.effective_seat_chart), icon: "cog", data: { turbo: false } } ] } %>
 
   <%
     # A room with tables that go to one party leads with them: how many are

@@ -1,81 +1,218 @@
-<%# How this production sells seats (advanced ticketing §1; redrawn 2026-12-08).
-    Each date sells the way its room is set up, or (the one override
-    control, manage/ticketing/own_switch) the production makes one choice
-    for every date: general admission, or a chart. Then prices are painted
-    onto the room (manage/ticketing/zone_painter): each ticket type's rows,
-    and what a full house is worth. Locals: setup, production. %>
+<%# How this production sells seats (Tim, 2026-12-10: "I should be setting
+    which chart is being used by which production", then its prices). One
+    choice for every date: its room's default chart, another of its room's
+    charts, or general admission. Then the prices on that chart
+    (manage/ticketing/zone_painter): the rows each ticket type covers, what
+    a full house is worth, and the ticket sets saved for the chart.
+    Locals: setup, production. %>
 <%
+  radio = "mt-0.5 h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  option = "flex items-start gap-3 rounded-lg border border-gray-200 px-4 py-3 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
-  # An archived location's charts leave the picker; the chart already picked stays.
-  charts = Current.organization.seat_charts.pickable(setup.seat_chart_id).includes(location_space: { location: :location_spaces }).order(:name).to_a
-  own = setup.seating_mode.present? || setup.seat_chart.present?
-  choice = setup.seat_chart_id || (setup.seating_mode == "general" ? "general" : nil)
+  # The room most of its dates are in: the production chooses among that
+  # room's charts.
+  room = TicketSet.room_for(production)
+  here = room&.known_as
+  setting = room && RoomTicketingSetting.find_by(location_space_id: room.id)
+  default = setting&.default_seat_chart
+  others = room ? SeatChart.usable.where(location_space_id: room.id).or(SeatChart.where(id: setup.seat_chart_id)).order(:id).to_a.reject { |chart| chart.id == default&.id } : []
+  chosen = case (own = setup.seating_choice)
+  when :general then "general"
+  when :default then "default"
+  when nil then setting&.seated? && default ? "default" : "general"
+  else own.id == default&.id ? "default" : own.id.to_s
+  end
+  elsewhere = room ? production.shows.where(canceled: false).where.not(location_space_id: [ nil, room.id ]).includes(:location_space).filter_map(&:location_space).uniq.sort_by(&:known_as) : []
   tiers = setup.ticket_tiers.active.reject(&:bundle?).sort_by { |t| [ t.position, t.id.to_i ] }
   painted = setup.charts_in_play
-  rooms_path = manage_ticketing_settings_section_path(section: "rooms")
   tickets_path = manage_edit_production_ticketing_path(production, section: "tickets")
-  # The room most of its dates are in, and that room's charts: the way to a
-  # chart and back from it (Tim, 2026-12-10).
-  room = TicketSet.room_for(production)
-  room_charts = room ? charts.select { |chart| chart.location_space_id == room.id } : []
+  # Ticket sets for the chart, when every date sells on one.
+  sets = painted.one? ? TicketSet.for_chart(painted.first).to_a : []
+  held = setup.persisted? && Ticket.where(ticket_listing_id: setup.listings.select(:id)).exists?
+  start_id = "start-from-set-#{production.id}"
+  save_id = "save-prices-set-#{production.id}"
 %>
 <%= form_with model: setup, scope: :production_ticketing, url: manage_update_production_ticketing_path(production, section: "seating"), method: :patch, data: { turbo: false }, class: "space-y-6" do |f| %>
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="seating">
-    <%= render "manage/ticketing/own_switch", title: "Seating", follows: "your box office", settings_path: rooms_path,
-          intro: "Each date sells the way its room is set up: general admission, or seats on the room's chart. Choose here only when #{production.name} sells differently, and a single date can still choose for itself.",
-          only: production.name, name: "production_ticketing[own_seating]", id: "production_ticketing_own_seating", checked: own %>
-    <div class="px-6 py-5 space-y-4">
-      <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="disabled:opacity-50">
-        <label for="production_ticketing_seating_choice" class="block text-sm font-medium text-gray-700 mb-1.5">Every date sells</label>
-        <%= select_tag "production_ticketing[seating_choice]",
-              options_for_select([ [ "General admission, by count", "general" ] ] + charts.map { |c| [ "Seats on #{c.name} (#{c.location_space.place_name}, #{pluralize(c.seat_count, 'seat')}#{", standing room for #{c.standing_capacity}" if c.standing_capacity.positive?})", c.id ] }, choice),
-              id: "production_ticketing_seating_choice", class: input_class + " sm:max-w-xl" %>
-      </fieldset>
-      <% if room && room_charts.any? %>
-        <div class="flex flex-wrap items-center gap-2" data-room-charts>
-          <p class="text-sm text-gray-600"><%= room_charts.one? ? "#{possessive(room.known_as)} chart:" : "#{possessive(room.known_as)} charts:" %></p>
-          <% room_charts.each do |chart| %>
-            <%= link_to manage_seat_chart_path(chart, production_id: production.id) do %><%= render "shared/button", text: "Arrange #{chart.name}", variant: "secondary", size: "xs", type: :button %><% end %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="seating">
+    <%= render "shared/section_heading", title: "Seating for #{production.name}",
+          intro: (room ? "Choose what every date of #{production.name} sells: seats on one of #{possessive(here)} charts, or general admission. A single date can still choose for itself." : nil) %>
+    <% if room %>
+      <fieldset class="px-6 py-5 space-y-2">
+        <legend class="sr-only">Every date sells</legend>
+        <%# Seats on the room's default chart, whichever chart that is. %>
+        <% can_default = default && (default.sellable? || chosen == "default") %>
+        <div class="flex items-stretch gap-2">
+          <label class="<%= option %> flex-1 min-w-0 <%= can_default ? "cursor-pointer" : "opacity-60" %>">
+            <%= radio_button_tag "production_ticketing[seating_choice]", "default", chosen == "default", id: "production_ticketing_seating_choice_default", class: radio, disabled: !can_default %>
+            <% if default %><%= render "manage/seat_charts/picture", chart: default, size: "w-24 h-16" %><% end %>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium text-gray-900"><%= possessive(here) %> default chart</span>
+              <% if default && default.sellable? %>
+                <span class="block text-xs text-gray-600 mt-0.5"><%= default.name %>: <%= default.summary %>. Buyers pick their seats or take the best available<%= ", and standing room sells by count" if default.standing_capacity.positive? %>.</span>
+              <% elsif default %>
+                <span class="block text-xs text-gray-600 mt-0.5"><%= default.name %> has no seats or standing room yet. Add them in the designer first.</span>
+              <% else %>
+                <span class="block text-xs text-gray-600 mt-0.5"><%= here %> has no chart yet. To sell it by the seat, draw its chart first.</span>
+              <% end %>
+            </span>
+          </label>
+          <div class="flex items-center">
+            <% if default %>
+              <%= link_to manage_design_seat_chart_path(default, production_id: production.id), data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
+            <% else %>
+              <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw a chart", variant: "secondary", size: "xs", type: :button %><% end %>
+            <% end %>
+          </div>
+        </div>
+        <%# Another of the room's charts, each one a choice. %>
+        <% if others.any? %>
+          <p class="text-sm font-medium text-gray-700 pt-2">Another of <%= possessive(here) %> charts</p>
+          <% others.each do |chart| %>
+            <% can = chart.sellable? || chosen == chart.id.to_s %>
+            <div class="flex items-stretch gap-2">
+              <label class="<%= option %> flex-1 min-w-0 <%= can ? "cursor-pointer" : "opacity-60" %>">
+                <%= radio_button_tag "production_ticketing[seating_choice]", chart.id, chosen == chart.id.to_s, id: "production_ticketing_seating_choice_#{chart.id}", class: radio, disabled: !can %>
+                <%= render "manage/seat_charts/picture", chart: chart, size: "w-24 h-16" %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-gray-900"><%= chart.name %></span>
+                  <span class="block text-xs text-gray-600 mt-0.5"><%= chart.sellable? ? "#{chart.summary}." : "#{chart.name} has no seats or standing room yet. Add them in the designer first." %></span>
+                </span>
+              </label>
+              <div class="flex items-center">
+                <%= link_to manage_design_seat_chart_path(chart, production_id: production.id), data: { turbo: false } do %><%= render "shared/button", text: "Design", variant: "secondary", size: "xs", type: :button %><% end %>
+              </div>
+            </div>
           <% end %>
-          <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw another chart", variant: "secondary", size: "xs", type: :button %><% end %>
-        </div>
-      <% elsif room %>
-        <div class="flex flex-wrap items-center gap-3" data-room-charts>
-          <p class="text-sm text-gray-600"><%= room.known_as %> has no chart yet. To sell it by the seat, draw its chart first.</p>
-          <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "Draw a chart for #{room.known_as}", variant: "secondary", size: "small", type: :button %><% end %>
-        </div>
-      <% elsif charts.empty? %>
-        <div class="flex flex-wrap items-center gap-3">
-          <p class="text-sm text-gray-600">There is no chart to pick yet. A chart is drawn for a room.</p>
-          <%= link_to rooms_path do %><%= render "shared/button", text: "Rooms and seating", variant: "secondary", size: "small", type: :button %><% end %>
-        </div>
-      <% end %>
-    </div>
-    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
-      <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
-    </div>
+        <% end %>
+        <label class="<%= option %> cursor-pointer <%= "!mt-4" if others.any? %>">
+          <%= radio_button_tag "production_ticketing[seating_choice]", "general", chosen == "general", id: "production_ticketing_seating_choice_general", class: radio %>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium text-gray-900">General admission</span>
+            <span class="block text-xs text-gray-600 mt-0.5">Tickets are sold by count, and no one has a seat number.</span>
+          </span>
+        </label>
+        <% if elsewhere.any? %>
+          <p class="text-sm text-gray-600 pt-2" data-other-rooms><%= production.name %> also has dates in <%= elsewhere.map(&:known_as).to_sentence %>. When it sells seats, a date there sells on its own room's default chart, and sells general admission when its room has no chart.</p>
+        <% end %>
+      </fieldset>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+        <span class="flex-1"></span>
+        <%= link_to manage_new_seat_chart_path(room_id: room.id, production_id: production.id) do %><%= render "shared/button", text: "New chart for #{here}", variant: "secondary", size: "small", type: :button %><% end %>
+      </div>
+    <% else %>
+      <div class="px-6 py-5">
+        <p class="text-sm text-gray-600"><%= production.name %> has no date in a room yet, so every date sells general admission. Once a date is in a room, you choose one of the room's seat charts here.</p>
+      </div>
+    <% end %>
   </div>
 
+  <% prices_title = painted.one? ? "Prices on #{painted.first.name}" : "Prices on each chart" %>
   <% if painted.any? && tiers.any? %>
-    <%= render "manage/ticketing/zone_painter", tiers: tiers, charts: painted, tickets_path: tickets_path %>
+    <% set_buttons = capture do %>
+      <% if sets.any? %>
+        <% if held %>
+          <span class="text-xs text-gray-600">Tickets are held, so starting from a ticket set is closed.</span>
+        <% else %>
+          <%= render "shared/button", text: "Start from a ticket set", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: start_id } %>
+        <% end %>
+      <% end %>
+      <% if painted.one? && setup.persisted? %>
+        <%= render "shared/button", text: "Save as a ticket set", variant: "secondary", size: "small", type: :button,
+              data: { controller: "modal", action: "click->modal#open", modal_id: save_id } %>
+      <% end %>
+    <% end %>
+    <%= render "manage/ticketing/zone_painter", tiers: tiers, charts: painted, tickets_path: tickets_path, title: prices_title, footer: set_buttons %>
   <% elsif painted.any? %>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones">
-      <%= render "shared/section_heading", title: "Zones and prices" %>
+      <%= render "shared/section_heading", title: prices_title %>
       <div class="px-6 py-5 flex flex-wrap items-center gap-3">
-        <p class="text-sm text-gray-600">There are no ticket types yet. Add them first, then paint the rows each one covers.</p>
+        <p class="text-sm text-gray-600">There are no ticket types yet. Add them first, then choose the rows each one covers<%= sets.any? ? ", or start from a ticket set saved for #{painted.first.name}" : "" %>.</p>
         <%= link_to tickets_path do %><%= render "shared/button", text: "Ticket types", variant: "secondary", size: "small", type: :button %><% end %>
+        <% if sets.any? && !held %>
+          <%= render "shared/button", text: "Start from a ticket set", variant: "secondary", size: "small", type: :button,
+                data: { controller: "modal", action: "click->modal#open", modal_id: start_id } %>
+        <% end %>
       </div>
     </div>
   <% elsif setup.persisted? %>
     <%# No date sells by the seat: say where the prices will be, so the
         way from a chart to its prices is never a dead end (Tim, 2026-12-10). %>
     <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="zones">
-      <%= render "shared/section_heading", title: "Zones and prices" %>
+      <%= render "shared/section_heading", title: "Prices" %>
       <div class="px-6 py-5">
-        <p class="text-sm text-gray-600">No date of <%= production.name %> sells by the seat, so there are no seats to price. When its room sells on a chart, or <%= production.name %> chooses a chart above, the chart is drawn here and you choose the rows each ticket type covers.</p>
+        <p class="text-sm text-gray-600">No date of <%= production.name %> sells by the seat, so there are no seats to price. Choose a chart above, and it is drawn here for you to choose the rows each ticket type covers.</p>
       </div>
     </div>
   <% end %>
+<% end %>
+<%# The two ticket set modals sit outside the form above: each has a form of its own. %>
+<% if painted.any? && sets.any? && !held %>
+  <%# Start from a ticket set: the sets saved for this chart. %>
+  <div id="<%= start_id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+       data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Start from a ticket set</h3>
+        <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <%= form_with url: manage_update_production_ticketing_path(production, section: "seating"), method: :patch, data: { turbo: false } do %>
+        <div class="px-6 py-5 space-y-3">
+          <p class="text-sm text-gray-600">These ticket sets are saved for <%= painted.first.name %>.</p>
+          <div class="space-y-2 max-h-[50vh] overflow-y-auto">
+            <% sets.each_with_index do |set, i| %>
+              <label class="<%= option %> cursor-pointer">
+                <%= radio_button_tag :ticket_set_id, set.id, i.zero?, id: "start_from_set_#{set.id}", class: radio %>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-gray-900"><%= set.name %><% if set.chart_default? %> <span class="ml-1 inline-block px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-medium">The default ticket set</span><% end %></span>
+                  <span class="block text-xs text-gray-600 mt-0.5"><%= set.summary %></span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+          <p class="text-sm text-gray-600"><%= tiers.any? ? "#{possessive(production.name)} ticket types and the rows they cover are replaced by the ticket set's." : "#{production.name} gets the ticket set's ticket types and the rows they cover." %> <%= production.name %> keeps its own copy, so changes here leave the ticket set as it is.</p>
+        </div>
+        <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Start from this ticket set", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+<% if painted.one? && tiers.any? && setup.persisted? %>
+  <%# Save as a ticket set: the ticket types and the rows each covers on this chart. %>
+  <div id="<%= save_id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+       data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md sm:mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Save as a ticket set</h3>
+        <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <%= form_with url: manage_ticket_sets_path, method: :post do %>
+        <%= hidden_field_tag :from_production_id, production.id, id: nil %>
+        <%= hidden_field_tag :back, "seating", id: nil %>
+        <%= hidden_field_tag :for_room, "1", id: nil %>
+        <div class="px-6 py-5 space-y-4">
+          <div>
+            <%= label_tag "prices_set_name_#{production.id}", "Name", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+            <%= text_field_tag :name, nil, id: "prices_set_name_#{production.id}", required: true, maxlength: 80, placeholder: "Weekend prices, Opening night",
+                  class: input_class %>
+          </div>
+          <p class="text-sm text-gray-600">Saves <%= possessive(production.name) %> ticket types, their prices, and the rows each one covers on <%= painted.first.name %>, as they were last saved here. Another production that sells on <%= painted.first.name %> can start from it. <%= production.name %> does not change.</p>
+        </div>
+        <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Save the ticket set", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+  </div>
 <% end %>
 <%# Places held for access on a date sold by count (accessibility plan §4):
     an optional limit, so a switch that reveals the two numbers. %>
