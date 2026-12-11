@@ -2510,8 +2510,10 @@ Rails.application.routes.draw do
 
     resources :contracts, path: "contracts", except: %i[new edit] do
       collection do
+        # All and Past were folded into the Contracts page; they redirect there.
         get :all
         get :completed
+        get :reports
       end
       member do
         post :reopen

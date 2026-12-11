@@ -1,0 +1,50 @@
+<% content_for :title, "Contract Reports" %>
+
+<%# The four money boxes that sat at the top of the Contracts page, moved here
+    when that page became the list of contracts (Tim, 2026-12-11). %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [
+      [ "Contracts", manage_contracts_path ]
+    ],
+    text: "Reports",
+    links: []
+  } %>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white rounded-lg border border-gray-200 p-5">
+      <div class="text-sm text-gray-500 mb-1">Received this year</div>
+      <div class="text-2xl font-semibold text-green-600 tabular-nums"><%= number_to_currency(@money_received) %></div>
+      <div class="text-xs text-gray-500">paid incoming payments</div>
+    </div>
+
+    <div class="bg-white rounded-lg border border-gray-200 p-5">
+      <div class="text-sm text-gray-500 mb-1">Remaining to receive</div>
+      <div class="text-2xl font-semibold text-pink-600 tabular-nums"><%= number_to_currency(@money_remaining) %></div>
+      <div class="text-xs text-gray-500">pending incoming payments</div>
+    </div>
+
+    <%# Overdue wears red while there's anything late, plain white when there isn't. %>
+    <% overdue_any = @overdue_count.to_i.positive? %>
+    <div class="rounded-lg border p-5 <%= overdue_any ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200' %>">
+      <div class="text-sm text-gray-500 mb-1">Overdue</div>
+      <div class="text-2xl font-semibold <%= overdue_any ? 'text-red-600' : 'text-gray-400' %> tabular-nums"><%= number_to_currency(@overdue_incoming) %></div>
+      <% if overdue_any %>
+        <div class="text-xs text-gray-500">
+          <%= pluralize(@overdue_count, "payment") %> past due<% if @overdue_outgoing.to_f.positive? %> · <%= number_to_currency(@overdue_outgoing, precision: 0) %> you owe<% end %>
+        </div>
+      <% else %>
+        <div class="text-xs text-gray-500">nothing past due</div>
+      <% end %>
+    </div>
+
+    <div class="bg-white rounded-lg border border-gray-200 p-5">
+      <div class="text-sm text-gray-500 mb-1"><%= Date.current.year %> contracts</div>
+      <div class="text-2xl font-semibold <%= (@contracts_made - @contracts_cost) >= 0 ? 'text-gray-900' : 'text-red-600' %> tabular-nums"><%= number_to_currency(@contracts_made - @contracts_cost) %></div>
+      <div class="text-xs text-gray-500">made <%= number_to_currency(@contracts_made, precision: 0) %> · cost <%= number_to_currency(@contracts_cost, precision: 0) %></div>
+      <div class="text-xs text-gray-500">contracts starting this year</div>
+    </div>
+  </div>
+</div>

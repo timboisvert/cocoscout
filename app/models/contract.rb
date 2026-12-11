@@ -125,6 +125,19 @@ class Contract < ApplicationRecord
   scope :recent, -> { order(created_at: :desc) }
   scope :upcoming, -> { status_active.where("contract_end_date >= ?", Date.current).order(:contract_start_date) }
   scope :past, -> { where("contract_end_date < ?", Date.current).order(contract_end_date: :desc) }
+
+  # The Contracts page's search: the contractor, the production (its name on
+  # the contract or the production's own), or the contractor's email.
+  scope :matching, ->(query) do
+    words = query.to_s.strip
+    next all if words.blank?
+
+    like = "%#{sanitize_sql_like(words)}%"
+    left_joins(:production).where(
+      "contracts.contractor_name ILIKE :q OR contracts.production_name ILIKE :q OR " \
+      "contracts.contractor_email ILIKE :q OR productions.name ILIKE :q", q: like
+    )
+  end
   # Contracts sitting in these people's court: the org has signed and sent
   # them, and they haven't signed back yet.
   scope :awaiting_signature_of, ->(person_ids) do

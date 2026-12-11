@@ -4,15 +4,16 @@ module Manage
   class ContractsController < ManageController
     include CrossOrgPersonLookup
 
-    before_action :set_contract, except: %i[ index all create completed ]
+    before_action :set_contract, except: %i[ index all create completed reports ]
 
-    # How long a freshly signed (or activated) contract stays in the hub's
-    # "in motion" list before it's just another active contract.
+    # How long a freshly signed (or activated) contract carries a "Signed 3
+    # days ago" badge on its row.
     RECENTLY_SIGNED_WINDOW = 30.days
 
-    # How the hub words a past-due payment, most urgent first: nobody has done
-    # anything about it, it's staged in a payout run that hasn't gone out, or
-    # it's in a run that has. Colors match the money pages' in-draft/in-flight.
+    # How To do words a past-due payment, most urgent first: nobody has done
+    # anything about it, or it's staged in a payout run that hasn't gone out.
+    # (One in a submitted run is in flight: not a to-do, said on its row.)
+    # Colors match the money pages' in-draft/in-flight.
     PAYMENT_STAGE_LABELS = {
       overdue: [ "overdue", "red" ],
       in_draft: [ "staged in a draft run", "amber" ],
@@ -33,215 +34,63 @@ module Manage
       end
     end
 
+    # The Contracts page is the whole book (Tim, 2026-12-11): a To do box
+    # when something needs the organization, then every contract, searchable,
+    # by Show (current, past, all), by the month it has dates in, as a list or
+    # a timeline of its dates. All Contracts and Past Contracts were folded in.
+    SHOW_FILTERS = %w[current past all].freeze
+    # Three months at a time, paged with the arrows (Tim, 2026-12-11).
+    TIMELINE_MONTHS = 3
+
     def index
-      @contracts = Current.organization.contracts.includes(:contract_payments, :space_rentals)
+      @contracts = Current.organization.contracts
+      @any_contracts = @contracts.exists?
 
-      # Active and completed contracts ordered by start date
-      @active_contracts = @contracts.status_active.order(:contract_start_date)
-      @draft_contracts = @contracts.status_draft
-      @completed_contracts = @contracts.status_completed.or(@contracts.status_cancelled).order(contract_end_date: :desc)
+      load_to_do
 
-      # The hub shows what's in motion — out for signature, ready to send, an
-      # amendment waiting on a signature, drafts, and anything signed lately —
-      # not the whole book. The rest lives on All Contracts.
-      load_in_motion_contracts
+      @query = params[:q].to_s.strip
+      # Looking someone up covers past contracts too, unless Show was chosen.
+      @show = SHOW_FILTERS.include?(params[:show]) ? params[:show] : (@query.present? ? "all" : "current")
+      @view = params[:view] == "timeline" ? "timeline" : "list"
+      @sort = params[:sort] == "name" ? "name" : "next"
 
-      active_contract_ids = @active_contracts.map(&:id)
+      book = @contracts.includes(:production).matching(@query).to_a
+      @dates = ContractDates.for(book)
 
-      # Month navigation for the unified calendar. Past months stay reachable so
-      # overdue payments and earlier events are never hidden.
-      @current_month = if params[:month].present?
-        Date.parse(params[:month]).in_time_zone.beginning_of_month
-      else
-        Time.current.beginning_of_month
+      # "Running in" a month: a date that month, wherever the contract started.
+      @month = (Date.strptime(params[:month], "%Y-%m") rescue nil) if params[:month].present?
+      book = book.select { |c| @dates[c.id].any? { |e| e.date.beginning_of_month == @month } } if @month
+
+      current, past = book.partition { |c| c.status_active? || c.status_draft? }
+      @counts = { "current" => current.size, "past" => past.size, "all" => book.size }
+      @month_options = @dates.values.flatten.map { |e| e.date.beginning_of_month }.uniq.sort
+
+      @book = case @show
+      when "past" then sort_past(past)
+      when "all" then sort_current(current) + sort_past(past)
+      else sort_current(current)
       end
-      @prev_month = @current_month - 1.month
-      @next_month = @current_month + 1.month
-      @can_go_prev = true
-      @can_go_next = true
+      # A count for the other filter when this one found nothing.
+      @other_matches = @show == "current" ? past.size : (@show == "past" ? current.size : 0)
 
-      month_start = @current_month.to_date
-      month_end = @current_month.end_of_month.to_date
-      window_start = month_start.beginning_of_day
-      window_end = month_end.end_of_day
+      Contract.preload_money_data(@book)
+      @recent_badges = recently_signed_badges(@book.select(&:status_active?))
 
-      # Unified calendar items: space rentals (when the space is booked) + payments
-      # (when money is due) + a "what the night made" bar for each show that has
-      # happened, bucketed by date. Upcoming shows aren't plotted on their own —
-      # each contract booking is a SpaceRental with a linked Show, so plotting
-      # both double-listed every booking.
-      #
-      # When a payment is due on the same day as a rental for the same contract, we
-      # fold it onto the rental card instead of adding a separate payment pill.
-      @calendar_items_by_date = Hash.new { |h, k| h[k] = [] }
-
-      # Nights that have happened: one bar per contract show saying what the
-      # night made us, all in (tickets we sold, less what we handed them, plus
-      # what they paid us). The payments that settle a night fold into its bar
-      # rather than showing as their own pills. Money data was preloaded for
-      # every active contract in load_in_motion_contracts.
-      # A night whose booking is on the calendar as a rental folds onto that
-      # rental's card (see below); one with no rental gets a bar of its own.
-      absorbed_payment_ids = Set.new
-      nights_by_contract_date = Hash.new { |h, k| h[k] = [] }
-      @active_contracts.each do |contract|
-        contract.money_shows.each do |show|
-          date = show.date_and_time&.to_date
-          next unless date && date >= month_start && date <= month_end && date < Date.current
-
-          result = contract.night_result(show)
-          next unless result
-
-          result[:payments].each { |p| absorbed_payment_ids << p.id }
-          nights_by_contract_date[[ contract.id, date ]] << result
-        end
-      end
-
-      # Money only appears on days that have arrived: what a past night made,
-      # what fell due and whether it's late. Days still ahead carry the booking
-      # alone — no "+$60" or "−TBD" on a show that hasn't happened.
-      payments = ContractPayment
-        .joins(:contract)
-        .includes(:contract, payout_contribution: :payout_batch)
-        .where(contracts: { organization_id: Current.organization.id, status: "active" })
-        .where(due_date: month_start..[ month_end, Date.current ].min)
-        .to_a
-        .reject { |p| absorbed_payment_ids.include?(p.id) }
-
-      # Group payments by [contract_id, date] so rentals can claim same-day payments.
-      payments_by_contract_date = payments.group_by { |p| [ p.contract_id, p.due_date ] }
-      claimed_keys = Set.new
-
-      SpaceRental
-        .where(contract_id: active_contract_ids)
-        .where(starts_at: window_start..window_end)
-        .includes(:contract, :location, :location_space)
-        .find_each do |rental|
-          key = [ rental.contract_id, rental.starts_at.to_date ]
-          # Only the first rental for a contract+date claims that day's payments,
-          # so an amount is never shown twice.
-          first_for_day = claimed_keys.add?(key)
-          rental_payments = first_for_day ? (payments_by_contract_date[key] || []) : []
-          # The night's number rides on the same card as its booking.
-          rental_nights = first_for_day ? (nights_by_contract_date.delete(key) || []) : []
-          @calendar_items_by_date[rental.starts_at.to_date] << {
-            type: :rental,
-            sort_key: [ 1, rental.starts_at ],
-            at: rental.starts_at,
-            record: rental,
-            contract: rental.contract,
-            payments: rental_payments,
-            nights: rental_nights
-          }
-        end
-
-      # Nights with no rental card to ride on stand on their own.
-      nights_by_contract_date.each do |(contract_id, date), results|
-        contract = @active_contracts.find { |c| c.id == contract_id }
-        results.each do |result|
-          @calendar_items_by_date[date] << {
-            type: :night,
-            sort_key: [ 1, result[:show].date_and_time ],
-            record: result[:show],
-            contract: contract,
-            result: result
-          }
-        end
-      end
-
-      # Remaining payments (no rental on the same contract+day) render on their own.
-      payments_by_contract_date.each do |key, pmts|
-        next if claimed_keys.include?(key)
-        pmts.each do |payment|
-          @calendar_items_by_date[payment.due_date] << {
-            type: :payment,
-            sort_key: [ 0, payment.due_date.to_time ],
-            record: payment,
-            contract: payment.contract,
-            late: payment.late?,
-            incoming: payment.direction_incoming?
-          }
-        end
-      end
-
-      @calendar_items_by_date.each_value { |items| items.sort_by! { |i| i[:sort_key] } }
-
-      # Contract stats for this year
-      year_start = Date.current.beginning_of_year
-      year_end = Date.current.end_of_year
-
-      # All payments for active/completed contracts this year (incoming only)
-      year_payments = ContractPayment
-        .joins(:contract)
-        .where(contracts: { organization_id: Current.organization.id })
-        .where.not(contracts: { status: %w[draft cancelled] })
-        .where(direction: "incoming")
-
-      # Money received (paid incoming payments this year)
-      @money_received = year_payments
-        .where(status: "paid")
-        .where("contract_payments.updated_at >= ? AND contract_payments.updated_at <= ?", year_start, year_end)
-        .where.not(amount: nil)
-        .sum(:amount)
-
-      # Money remaining (pending incoming payments)
-      @money_remaining = year_payments
-        .where(status: "pending")
-        .where.not(amount: nil)
-        .sum(:amount)
-
-      # Overdue: pending payments past their due date on active contracts,
-      # whatever month they fell in — what's owed to us, and what we owe them.
-      # Filtered in Ruby through ContractPayment#late?, so money already riding a
-      # submitted payout run isn't counted as past due (it's on its way).
-      overdue_payments = ContractPayment
-        .joins(:contract)
-        .includes(:contract, payout_contribution: :payout_batch)
-        .where(contracts: { organization_id: Current.organization.id, status: "active" })
-        .where(status: "pending")
-        .where("due_date < ?", Date.current)
-        .to_a
-        .select(&:late?)
-      @overdue_incoming = overdue_payments.select { |p| p.direction_incoming? && p.amount }.sum { |p| p.amount.to_d }
-      @overdue_outgoing = overdue_payments.select { |p| p.direction_outgoing? && p.amount }.sum { |p| p.amount.to_d }
-      @overdue_count = overdue_payments.size
-
-      # What this year's contracts made vs cost us (gross model — ticket revenue
-      # counts as made for our-sale deals, contractor shares as cost; flat deals
-      # use their payments by direction). Both sides shown, not one net number.
-      year_contract_money = Contract.preload_money_data(
-        Current.organization.contracts
-          .where.not(status: %w[draft cancelled])
-          .where("contracts.contract_start_date >= ? AND contracts.contract_start_date <= ?", year_start, year_end)
-      ).map(&:money_display)
-      @contracts_made = year_contract_money.sum { |d| d[:made] }
-      @contracts_cost = year_contract_money.sum { |d| d[:cost] }
+      load_timeline if @view == "timeline"
     end
 
-    # Every current contract (active + drafts), sortable by upcoming start or by
-    # name. Past ones have their own page.
+    # The four money boxes that sat above the old calendar (Tim, 2026-12-11).
+    def reports
+      load_year_stats
+    end
+
+    # Folded into the Contracts page; old links land on the same list.
     def all
-      @sort = params[:sort] == "name" ? "name" : "upcoming"
-      contracts = Current.organization.contracts.includes(:contract_payments, :space_rentals, :production)
-      active = contracts.status_active.to_a
-      drafts = contracts.status_draft.to_a
-      @contracts = if @sort == "name"
-        (active + drafts).sort_by { |c| [ c.contractor_name.to_s.downcase, c.created_at ] }
-      else
-        # By start date; drafts without a date bring up the rear, newest first.
-        dated, undated = (active + drafts).partition(&:contract_start_date)
-        dated.sort_by { |c| [ c.contract_start_date, c.status_draft? ? 1 : 0, c.contractor_name.to_s.downcase ] } +
-          undated.sort_by { |c| -c.created_at.to_i }
-      end
-      Contract.preload_money_data(@contracts)
+      redirect_to manage_contracts_path(show: "current", sort: (params[:sort] == "name" ? "name" : nil))
     end
 
     def completed
-      @completed_contracts = Current.organization.contracts
-        .includes(:contract_payments, :space_rentals)
-        .status_completed
-        .or(Current.organization.contracts.status_cancelled)
-        .order(contract_end_date: :desc)
+      redirect_to manage_contracts_path(show: "past")
     end
 
     def show
@@ -1190,12 +1039,6 @@ module Manage
       @contract.update!(draft_data: list.empty? ? @contract.draft_data.except(key) : @contract.draft_data.merge(key => list))
     end
 
-    # The hub's "in motion" list, in the order they want attention: a payment
-    # overdue (whatever month it fell in), then waiting on a signature (out for
-    # signature, ready to send, an amendment staged), then drafts newest first,
-    # then contracts signed or activated within RECENTLY_SIGNED_WINDOW, newest
-    # first. @in_motion_badges carries the per-contract state label for the
-    # active ones (drafts badge themselves).
     # The contract's upcoming dates plus the rooms each of their venues offers.
     # A night that's already happened was in the room it was in — moving it now
     # would only rewrite history, so it isn't offered (and, since the POST reads
@@ -1251,85 +1094,179 @@ module Manage
       end.join(". ") + "."
     end
 
-    def load_in_motion_contracts
-      since = RECENTLY_SIGNED_WINDOW.ago
-      actives = @active_contracts.includes(:contract_versions).to_a
-      drafts = @draft_contracts.to_a
-      # The calendar reads every active contract's shows and payments; batch
-      # those lookups once for the lot, and let the calendar walk the same
-      # loaded records.
-      # preload_money_data also loads each payment's payout run, which
-      # #late? and #payout_stage walk.
+    # The To do box: only what needs the organization, most urgent first. A
+    # payment past due that nobody has done anything about, then one staged in
+    # a payout run that hasn't gone out, then a contract waiting on a
+    # signature, a question or change requested about a date, a connection
+    # requested, an amendment, then drafts newest first. A payout already in a
+    # submitted run is moving and isn't a to-do, and neither is a contract
+    # signed lately (that's a badge on its row now; Tim, 2026-12-11).
+    def load_to_do
+      actives = @contracts.status_active.includes(:contract_versions).to_a
+      drafts = @contracts.status_draft.to_a
       Contract.preload_money_data(actives + drafts)
-      @active_contracts = actives
 
       waiting_drafts, other_drafts = drafts.partition { |c| c.signing_mode_esign? && (c.signing_out_for_signature? || c.signing_awaiting_send?) }
       waiting_drafts.sort_by! { |c| c.signing_out_for_signature? ? 0 : 1 }
       other_drafts.sort_by! { |c| -c.created_at.to_i }
 
-      # A payment past its due date isn't automatically something to chase: it
-      # may already be staged in a payout run (nothing left to do but send the
-      # run) or in a submitted one (the money is moving). Each contract lands in
-      # the most urgent group it has a payment in, and carries only those
-      # payments — the badge and the amount both speak about that money.
-      groups = { overdue: [], in_draft: [], in_flight: [] }
+      # Each contract lands in the most urgent group it has a payment in, and
+      # carries only those payments: the badge and the amount both speak
+      # about that money.
+      groups = { overdue: [], in_draft: [] }
       actives.each do |c|
         overdue = c.contract_payments.select { |p| p.status_pending? && p.overdue? }
-        next if overdue.empty?
-
         by_stage = overdue.group_by { |p| p.payout_stage || :overdue }
         stage = groups.keys.find { |s| by_stage[s].present? }
-        groups[stage] << [ c, by_stage[stage] ]
+        groups[stage] << [ c, by_stage[stage] ] if stage
       end
       groups.each_value { |group| group.sort_by! { |_, payments| payments.map(&:due_date).min } }
       payment_contracts = groups.values.flatten(1).map(&:first)
 
       amending = (actives - payment_contracts).select(&:amendment_pending?)
-      # The contractor asked about a date and nobody has answered (ContractDateRequests).
-      # ...or requested to connect it to their own organization (ContractConnections).
       connecting_ids = ContractConnection.requested.where(contract_id: actives.map(&:id)).pluck(:contract_id).to_set
       asked_kinds = ContractDateRequest.where(contract_id: actives.map(&:id), status: "open").pluck(:contract_id, :kind)
                                        .group_by(&:first).transform_values { |rows| rows.map(&:last) }
       asking = (actives - payment_contracts - amending).select { |c| asked_kinds.key?(c.id) || connecting_ids.include?(c.id) }
-      recent = (actives - payment_contracts - amending - asking).filter_map do |c|
-        signed_at = [ c.executed_at, c.activated_at, c.contract_versions.filter_map(&:executed_at).max ].compact.max
-        [ c, signed_at ] if signed_at && signed_at >= since
-      end.sort_by { |_, at| -at.to_i }
 
-      @in_motion_badges = {}
+      @to_do_badges = {}
       # The money actually in question on the rows that are here because of a
-      # payment — the list shows this instead of the whole contract's value.
-      @in_motion_amounts = {}
+      # payment, in place of the whole contract's value.
+      @to_do_amounts = {}
       groups.each do |stage, group|
         phrase, color = PAYMENT_STAGE_LABELS.fetch(stage)
         group.each do |c, payments|
           noun = self.class.payment_stage_noun(payments)
-          @in_motion_badges[c.id] = {
+          @to_do_badges[c.id] = {
             text: payments.size == 1 ? "#{noun} #{phrase}" : "#{payments.size} #{noun} #{phrase}",
             color: color
           }
           # A TBD amount has no figure to show yet; if that's all there is, the
           # row falls back to the contract's own value.
           amount = payments.reject(&:amount_tbd?).sum { |p| p.amount.to_f }
-          @in_motion_amounts[c.id] = { amount: amount, note: phrase, color: color } if amount.positive?
+          @to_do_amounts[c.id] = { amount: amount, note: phrase, color: color } if amount.positive?
         end
       end
       amending.each do |c|
-        @in_motion_badges[c.id] = c.signing_out_for_signature? ? { text: "Amendment out for signature", color: "amber" } : { text: "Amendment ready to send", color: "blue" }
+        @to_do_badges[c.id] = c.signing_out_for_signature? ? { text: "Amendment out for signature", color: "amber" } : { text: "Amendment ready to send", color: "blue" }
       end
       asking.each do |c|
         text = if connecting_ids.include?(c.id) then "Connection requested"
         elsif asked_kinds[c.id].all? { |kind| kind == "question" } then "Question about a date"
         else "Date change requested"
         end
-        @in_motion_badges[c.id] = { text: text, color: "amber" }
-      end
-      recent.each do |c, at|
-        verb = c.signing_mode_esign? ? "Signed" : "Activated"
-        @in_motion_badges[c.id] = { text: "#{verb} #{helpers.time_ago_in_words(at)} ago", color: "green" }
+        @to_do_badges[c.id] = { text: text, color: "amber" }
       end
 
-      @in_motion_contracts = payment_contracts + waiting_drafts + asking + amending + other_drafts + recent.map(&:first)
+      @to_do = payment_contracts + waiting_drafts + asking + amending + other_drafts
+    end
+
+    # Current contracts by their next date; then the ones whose dates are all
+    # behind them (still open on a payment), latest first; then drafts with
+    # no date, newest first. A contract with no dates at all goes by its
+    # start date.
+    def sort_current(contracts)
+      today = Date.current
+      upcoming, rest = contracts.partition { |c| next_sort_date(c, today) }
+      if @sort == "name"
+        return contracts.sort_by { |c| [ c.display_name.to_s.downcase, c.contractor_name.to_s.downcase ] }
+      end
+
+      ended, undated = rest.partition { |c| @dates[c.id].any? }
+      upcoming.sort_by { |c| [ next_sort_date(c, today), c.status_draft? ? 1 : 0, c.display_name.to_s.downcase ] } +
+        ended.sort_by { |c| -@dates[c.id].last.at.to_i } +
+        undated.sort_by { |c| -c.created_at.to_i }
+    end
+
+    def next_sort_date(contract, today)
+      @dates[contract.id].find { |e| e.date >= today }&.at ||
+        (contract.contract_start_date&.>=(today) && contract.contract_start_date.in_time_zone)
+    end
+
+    # Past contracts by their last date, newest first.
+    def sort_past(contracts)
+      return contracts.sort_by { |c| [ c.display_name.to_s.downcase, c.contractor_name.to_s.downcase ] } if @sort == "name"
+
+      contracts.sort_by do |c|
+        last = @dates[c.id].last&.date || c.contract_end_date || c.created_at.to_date
+        -last.jd
+      end
+    end
+
+    # "Signed 3 days ago" on a row for a month after it was signed.
+    def recently_signed_badges(actives)
+      since = RECENTLY_SIGNED_WINDOW.ago
+      ActiveRecord::Associations::Preloader.new(records: actives, associations: :contract_versions).call
+      actives.each_with_object({}) do |c, badges|
+        signed_at = [ c.executed_at, c.activated_at, c.contract_versions.filter_map(&:executed_at).max ].compact.max
+        next unless signed_at && signed_at >= since
+
+        verb = c.signing_mode_esign? ? "Signed" : "Activated"
+        badges[c.id] = { text: "#{verb} #{helpers.time_ago_in_words(signed_at)} ago", color: "green" }
+      end
+    end
+
+    # The timeline's window: three months from the month the arrows paged to
+    # (this month by default), and the contracts with a date in it, by their
+    # first.
+    def load_timeline
+      from = (Date.strptime(params[:from], "%Y-%m") rescue nil) if params[:from].present?
+      @timeline_from = (from || Date.current).beginning_of_month
+      @timeline_to = (@timeline_from + TIMELINE_MONTHS.months) # exclusive
+      window = @timeline_from...@timeline_to
+      @timeline_rows = @book.filter_map do |c|
+        entries = @dates[c.id].select { |e| window.cover?(e.date) }
+        [ c, entries ] if entries.any?
+      end.sort_by { |_, entries| entries.first.at }
+      @timeline_types = @timeline_rows.flat_map { |_, entries| entries.map(&:event_type) }.uniq
+    end
+
+    # This year's contract money: what came in, what's still to come in,
+    # what's past due, and what the year's contracts made and cost.
+    def load_year_stats
+      year_start = Date.current.beginning_of_year
+      year_end = Date.current.end_of_year
+
+      year_payments = ContractPayment
+        .joins(:contract)
+        .where(contracts: { organization_id: Current.organization.id })
+        .where.not(contracts: { status: %w[draft cancelled] })
+        .where(direction: "incoming")
+
+      @money_received = year_payments
+        .where(status: "paid")
+        .where("contract_payments.updated_at >= ? AND contract_payments.updated_at <= ?", year_start, year_end)
+        .where.not(amount: nil)
+        .sum(:amount)
+
+      @money_remaining = year_payments
+        .where(status: "pending")
+        .where.not(amount: nil)
+        .sum(:amount)
+
+      # Filtered in Ruby through ContractPayment#late?, so money already riding
+      # a submitted payout run isn't counted as past due (it's on its way).
+      overdue_payments = ContractPayment
+        .joins(:contract)
+        .includes(:contract, payout_contribution: :payout_batch)
+        .where(contracts: { organization_id: Current.organization.id, status: "active" })
+        .where(status: "pending")
+        .where("due_date < ?", Date.current)
+        .to_a
+        .select(&:late?)
+      @overdue_incoming = overdue_payments.select { |p| p.direction_incoming? && p.amount }.sum { |p| p.amount.to_d }
+      @overdue_outgoing = overdue_payments.select { |p| p.direction_outgoing? && p.amount }.sum { |p| p.amount.to_d }
+      @overdue_count = overdue_payments.size
+
+      # Gross model: ticket revenue counts as made for our-sale deals,
+      # contractor shares as cost; flat deals use their payments by direction.
+      year_contract_money = Contract.preload_money_data(
+        Current.organization.contracts
+          .where.not(status: %w[draft cancelled])
+          .where("contracts.contract_start_date >= ? AND contracts.contract_start_date <= ?", year_start, year_end)
+      ).map(&:money_display)
+      @contracts_made = year_contract_money.sum { |d| d[:made] }
+      @contracts_cost = year_contract_money.sum { |d| d[:cost] }
     end
 
     # Needs a signature, so nothing goes live. The version carries the proposed
