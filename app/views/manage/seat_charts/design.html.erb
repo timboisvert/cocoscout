@@ -32,7 +32,7 @@
     [ "tables", "Tables", "Round, square, or long, with chairs on the sides you choose.", [ 20, 52 ].map { |x| %(<circle cx="#{x}" cy="22" r="8" class="fill-gray-100 stroke-gray-300" />) + [ [ 0, -13 ], [ 13, 0 ], [ 0, 13 ], [ -13, 0 ] ].map { |dx, dy| dot.(x + dx, 22 + dy) }.join }.join ],
     [ "standing", "A standing area", "Sold by how many people it holds.", %(<rect x="8" y="8" width="56" height="28" rx="5" class="fill-pink-50 stroke-pink-300" />) ],
     [ "stage", "A stage", "It sells nothing. It shows people where to look.", %(<rect x="6" y="12" width="60" height="20" rx="4" class="fill-gray-300" />) ],
-    [ "other", "Something else", "A bar or an entrance, to help people find their way.", %(<rect x="8" y="16" width="56" height="12" rx="3" stroke-dasharray="4 3" class="fill-white stroke-gray-400" />) ]
+    [ "other", "Something else", "A bar, an entrance, a sound booth, a dance floor, a pillar, a wall, or words.", %(<rect x="8" y="16" width="56" height="12" rx="3" stroke-dasharray="4 3" class="fill-white stroke-gray-400" />) ]
   ]
   squares = "A square of the grid is the room that one seat takes."
   spacings = [ [ "Close together", "close" ], [ "The usual", "usual" ], [ "Roomy", "roomy" ] ]
@@ -86,6 +86,7 @@
       <div class="flex items-center gap-0.5 rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
         <%# In a wrapper: "hidden" on the button itself loses to its inline-flex. %>
         <div data-designer="edit"><%= tool.("Change", "pencil", "edit") %></div>
+        <div data-designer="around"><%= tool.("Rows of seats around this", "seats-around", "around") %></div>
         <div data-designer="mark"><%= tool.("Mark these seats", "tag", "mark") %></div>
         <div data-designer="chair"><%= tool.("Add a chair", "plus", "chair") %></div>
         <div data-designer="copy"><%= tool.("Copy", "copy", "copy") %></div>
@@ -173,19 +174,34 @@
                 <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
                   <input type="radio" name="designer_row_shape" value="curved" class="<%= radio %>" data-add-field="shape" data-add-layout> Curved
                 </label>
+                <%# Offered while the chart has a stage or another shape to go around (AddModal#shapes). %>
+                <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer" data-add-needs="shapes">
+                  <input type="radio" name="designer_row_shape" value="around" class="<%= radio %>" data-add-field="shape" data-add-layout> Around the stage or another shape
+                </label>
               </div>
             </fieldset>
-            <div class="space-y-3" data-add-when="shape=curved">
-              <div>
-                <label class="<%= label %>" for="add-rows-sweep">How far the rows curve: <span class="font-semibold text-gray-900" data-add-says="sweep"></span></label>
-                <input type="range" id="add-rows-sweep" min="10" max="360" step="5" class="<%= slider %>" data-add-field="sweep" data-add-layout>
-                <div class="flex justify-between text-[11px] text-gray-500"><span>Gentle</span><span>Half circle</span><span>Whole ring</span></div>
-              </div>
-              <label class="<%= flag %>" data-add-when="ownCounts=false">
-                <input type="checkbox" class="<%= check %> mt-0.5" data-add-field="grow" data-add-flag data-add-layout>
-                Rows farther back are longer, so they have more seats
-              </label>
+            <div data-add-when="shape=curved">
+              <label class="<%= label %>" for="add-rows-sweep">How far the rows curve: <span class="font-semibold text-gray-900" data-add-says="sweep"></span></label>
+              <input type="range" id="add-rows-sweep" min="10" max="360" step="5" class="<%= slider %>" data-add-field="sweep" data-add-layout>
+              <div class="flex justify-between text-[11px] text-gray-500"><span>Gentle</span><span>Half circle</span><span>Whole ring</span></div>
             </div>
+            <div class="space-y-3" data-add-when="shape=around">
+              <div class="space-y-3">
+                <div>
+                  <label class="<%= label %>" for="add-rows-around">The rows go around</label>
+                  <%= select_tag "add_rows_around", nil, id: "add-rows-around", class: input, data: { add_field: "around", add_layout: "" } %>
+                </div>
+                <div>
+                  <label class="<%= label %>" for="add-rows-reach">The seats are at</label>
+                  <%= select_tag "add_rows_reach", options_for_select([ [ "Its front and both sides", "sides" ], [ "Its front only", "front" ] ]), id: "add-rows-reach", class: input, data: { add_field: "reach", add_layout: "" } %>
+                </div>
+              </div>
+              <p class="text-xs text-gray-500">The front row keeps to its edge, and each row behind is one row farther out. The rows stay where they are set out if it is moved later. A circle has seats all the way around, with room left at its back to walk in by.</p>
+            </div>
+            <label class="<%= flag %>" data-add-when="shape!=straight,ownCounts=false">
+              <input type="checkbox" class="<%= check %> mt-0.5" data-add-field="grow" data-add-flag data-add-layout>
+              Rows farther back are longer, so they have more seats
+            </label>
             <label class="<%= flag %>" data-add-when="shape=straight">
               <input type="checkbox" class="<%= check %> mt-0.5" data-add-field="stagger" data-add-flag data-add-layout>
               Move every other row over half a seat
@@ -336,11 +352,11 @@
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="<%= label %>" for="add-standing-wide">Width, in squares</label>
-                <%= number_field_tag "add_standing_wide", nil, id: "add-standing-wide", min: 2, max: 100, class: input, data: { add_field: "wide" } %>
+                <%= number_field_tag "add_standing_wide", nil, id: "add-standing-wide", min: 1, max: 100, step: 0.5, class: input, data: { add_field: "wide" } %>
               </div>
               <div>
                 <label class="<%= label %>" for="add-standing-deep">Depth, in squares</label>
-                <%= number_field_tag "add_standing_deep", nil, id: "add-standing-deep", min: 1, max: 100, class: input, data: { add_field: "deep" } %>
+                <%= number_field_tag "add_standing_deep", nil, id: "add-standing-deep", min: 1, max: 100, step: 0.5, class: input, data: { add_field: "deep" } %>
               </div>
             </div>
             <p class="text-xs text-gray-500"><%= squares %></p>
@@ -351,14 +367,19 @@
               <label class="<%= label %>" for="add-stage-text">The words on it</label>
               <%= text_field_tag "add_stage_text", nil, id: "add-stage-text", class: input, maxlength: 30, data: { add_field: "text" } %>
             </div>
+            <div>
+              <label class="<%= label %>" for="add-stage-shape">Its shape</label>
+              <%= select_tag "add_stage_shape", options_for_select(SeatChartLabel::SHAPE_LABELS.map { |value, name| [ name, value ] }), id: "add-stage-shape", class: input, data: { add_field: "shape" } %>
+              <p class="mt-1 text-xs text-gray-500" data-add-when="shape!=">Its front is its lower edge here. Turn it on the chart to face it any way.</p>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="<%= label %>" for="add-stage-wide">Width, in squares</label>
-                <%= number_field_tag "add_stage_wide", nil, id: "add-stage-wide", min: 1, max: 100, class: input, data: { add_field: "wide" } %>
+                <%= number_field_tag "add_stage_wide", nil, id: "add-stage-wide", min: 0.5, max: 100, step: 0.5, class: input, data: { add_field: "wide" } %>
               </div>
               <div>
                 <label class="<%= label %>" for="add-stage-deep">Depth, in squares</label>
-                <%= number_field_tag "add_stage_deep", nil, id: "add-stage-deep", min: 1, max: 100, class: input, data: { add_field: "deep" } %>
+                <%= number_field_tag "add_stage_deep", nil, id: "add-stage-deep", min: 0.5, max: 100, step: 0.5, class: input, data: { add_field: "deep" } %>
               </div>
             </div>
             <p class="text-xs text-gray-500"><%= squares %></p>
@@ -369,18 +390,23 @@
               <label class="<%= label %>" for="add-other-kind">What it is</label>
               <%= select_tag "add_other_kind", options_for_select(SeatChartLabel::KIND_LABELS.except("stage").map { |value, name| [ name, value ] }), id: "add-other-kind", class: input, data: { add_field: "kind" } %>
             </div>
-            <div>
+            <div data-add-when="kind!=pillar,kind!=wall">
               <label class="<%= label %>" for="add-other-text">The words on it</label>
               <%= text_field_tag "add_other_text", nil, id: "add-other-text", class: input, maxlength: 30, data: { add_field: "text" } %>
+            </div>
+            <div>
+              <label class="<%= label %>" for="add-other-shape">Its shape</label>
+              <%= select_tag "add_other_shape", options_for_select(SeatChartLabel::SHAPE_LABELS.map { |value, name| [ name, value ] }), id: "add-other-shape", class: input, data: { add_field: "shape" } %>
+              <p class="mt-1 text-xs text-gray-500" data-add-when="shape!=">Its front is its lower edge here. Turn it on the chart to face it any way.</p>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="<%= label %>" for="add-other-wide">Width, in squares</label>
-                <%= number_field_tag "add_other_wide", nil, id: "add-other-wide", min: 1, max: 100, class: input, data: { add_field: "wide" } %>
+                <%= number_field_tag "add_other_wide", nil, id: "add-other-wide", min: 0.5, max: 100, step: 0.5, class: input, data: { add_field: "wide" } %>
               </div>
               <div>
                 <label class="<%= label %>" for="add-other-deep">Depth, in squares</label>
-                <%= number_field_tag "add_other_deep", nil, id: "add-other-deep", min: 1, max: 100, class: input, data: { add_field: "deep" } %>
+                <%= number_field_tag "add_other_deep", nil, id: "add-other-deep", min: 0.5, max: 100, step: 0.5, class: input, data: { add_field: "deep" } %>
               </div>
             </div>
             <p class="text-xs text-gray-500"><%= squares %></p>

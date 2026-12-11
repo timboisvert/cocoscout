@@ -13,6 +13,7 @@
 // a section one "table" (with its chairs) or one "seat".
 
 import { straightRows, curvedRows, grownCounts } from "seat_designer/geometry/rows"
+import { aroundRows, aroundCounts } from "seat_designer/geometry/around"
 import { arrangeTables, seatSides, usualSides, tableTop, chairsAround } from "seat_designer/geometry/tables"
 import { nameAt, rowNames, byName } from "seat_designer/geometry/names"
 import { turn, turnedBox, union, wrap, tidy as fix } from "seat_designer/geometry/transform"
@@ -27,18 +28,26 @@ export const ARRANGEMENTS = ["grid", "line", "arc", "half", "circle"]
 export const TABLE_SALES = ["party", "table", "seats"]
 // What of a profile is a fact about the thing, not where anything sits.
 const FACTS = ["name", "text", "bestOrder", "capacity", "sale", "hasMinimum", "minimum", "reopen"]
-export const LABEL_KINDS = ["stage", "bar", "entrance"]
+export const LABEL_KINDS = ["stage", "bar", "entrance", "sound_booth", "dance_floor", "pillar", "wall", "words"]
+// Kinds drawn with no words on them.
+export const SILENT_KINDS = ["pillar", "wall"]
+export const SNAP = 15 // half a square: what a moved or resized thing lands on
 export const LABEL_SHAPES = ["", "rounded", "half", "circle"]
 
 export const DEFAULTS = {
-  rows: { name: "Seats", rows: 5, perRow: 10, ownCounts: false, counts: "", shape: "straight", sweep: 90, grow: true, stagger: false,
+  rows: { name: "Seats", rows: 5, perRow: 10, ownCounts: false, counts: "", shape: "straight", sweep: 90, around: "", reach: "sides", grow: true, stagger: false,
     spacing: "usual", rowSpacing: "usual", firstRow: "A", skip: false, fromBack: false, firstNumber: 1, rightToLeft: false, bestOrder: "center" },
   tables: { name: "Tables", count: 6, seats: 4, shape: "round", sides: [...SIDES], arrangement: "grid", perRow: 3, stagger: false, sweep: 120, face: true,
     first: "T1", firstNumber: 1, sale: "party", hasMinimum: true, minimum: 2, reopen: false },
   standing: { name: "Standing room", capacity: 30, wide: 9, deep: 3 },
   stage: { text: "Stage", shape: "", wide: 12, deep: 3 },
   bar: { text: "Bar", shape: "", wide: 7, deep: 1 },
-  entrance: { text: "Entrance", shape: "", wide: 5, deep: 1 }
+  entrance: { text: "Entrance", shape: "", wide: 5, deep: 1 },
+  sound_booth: { text: "Sound booth", shape: "", wide: 3, deep: 2 },
+  dance_floor: { text: "Dance floor", shape: "", wide: 8, deep: 6 },
+  pillar: { text: "Pillar", shape: "circle", wide: 1, deep: 1 },
+  wall: { text: "Wall", shape: "", wide: 10, deep: 0.5 },
+  words: { text: "Restrooms", shape: "", wide: 5, deep: 1 }
 }
 
 export function newKey() {
@@ -47,6 +56,11 @@ export function newKey() {
 
 const whole = (value, low, high, otherwise) => {
   const number = parseInt(value, 10)
+  return Number.isFinite(number) ? Math.min(Math.max(number, low), high) : otherwise
+}
+// To the half square: what resizing by hand lands on.
+const halves = (value, low, high, otherwise) => {
+  const number = Math.round(parseFloat(value) * 2) / 2
   return Number.isFinite(number) ? Math.min(Math.max(number, low), high) : otherwise
 }
 const among = (value, choices, otherwise) => (choices.includes(value) ? value : otherwise)
@@ -69,7 +83,9 @@ export function tidy(profile) {
     const counts = countList(base.counts)
     const ownCounts = yes(base.ownCounts) && counts.length > 0
     return { kind: "rows", name: clean(base.name, "Seats", 60), rows: ownCounts ? counts.length : whole(base.rows, 1, 60, 5), perRow: ownCounts ? counts[0] : whole(base.perRow, 1, 80, 10),
-      ownCounts, counts: ownCounts ? counts.join(", ") : "", shape: among(base.shape, ["straight", "curved"], "straight"), sweep: whole(base.sweep, 10, 360, 90),
+      ownCounts, counts: ownCounts ? counts.join(", ") : "", shape: among(base.shape, ["straight", "curved", "around"], "straight"), sweep: whole(base.sweep, 10, 360, 90),
+      // Around a stage or another shape: which one (its key), and how far around it.
+      around: String(base.around || "").slice(0, 40), reach: among(base.reach, ["sides", "front"], "sides"),
       grow: yes(base.grow), stagger: yes(base.stagger), spacing: among(base.spacing, Object.keys(SEAT_PITCH), "usual"), rowSpacing: among(base.rowSpacing, Object.keys(ROW_PITCH), "usual"),
       firstRow: rowName(base.firstRow, "A"), skip: yes(base.skip), fromBack: yes(base.fromBack), firstNumber: whole(base.firstNumber, 1, 9000, 1),
       rightToLeft: yes(base.rightToLeft), bestOrder: base.bestOrder === "front" ? "front" : "center" }
@@ -82,25 +98,32 @@ export function tidy(profile) {
       sale: among(base.sale, TABLE_SALES, "seats"), hasMinimum: yes(base.hasMinimum), minimum: whole(base.minimum, 1, 60, 2), reopen: yes(base.reopen) }
   }
   if (profile.kind === "standing") {
-    return { kind: "standing", name: clean(base.name, "Standing room", 60), capacity: whole(base.capacity, 1, 20000, 30), wide: whole(base.wide, 2, 100, 9), deep: whole(base.deep, 1, 100, 3) }
+    return { kind: "standing", name: clean(base.name, "Standing room", 60), capacity: whole(base.capacity, 1, 20000, 30), wide: halves(base.wide, 1, 100, 9), deep: halves(base.deep, 1, 100, 3) }
   }
   const kind = among(profile.kind, LABEL_KINDS, "bar")
-  return { kind, text: clean(base.text, DEFAULTS[kind].text, 30), shape: among(base.shape || "", LABEL_SHAPES, ""), wide: whole(base.wide, 1, 100, 6), deep: whole(base.deep, 1, 100, 1) }
+  return { kind, text: clean(base.text, DEFAULTS[kind].text, 30), shape: among(base.shape || "", LABEL_SHAPES, ""), wide: halves(base.wide, 0.5, 100, 6), deep: halves(base.deep, 0.5, 100, 1) }
 }
 
 // The seats in each row a rows profile asks for, front row first.
-export function rowCounts(p) {
+// The stage or other shape a profile's rows go around, if it is on the chart.
+export function aroundWhat(p, doc) {
+  return p.shape === "around" ? (doc?.labels || []).find((label) => label.key === p.around) || null : null
+}
+
+export function rowCounts(p, doc = null) {
   if (p.ownCounts) return countList(p.counts)
+  const stage = aroundWhat(p, doc)
+  if (stage) return aroundCounts(p.perRow, p.rows, stage, { reach: p.reach, pitch: SEAT_PITCH[p.spacing], rowPitch: ROW_PITCH[p.rowSpacing], grow: p.grow })
   if (p.shape === "curved" && p.grow) return grownCounts(p.perRow, p.rows, { sweep: p.sweep, pitch: SEAT_PITCH[p.spacing], rowPitch: ROW_PITCH[p.rowSpacing] })
   return Array(p.rows).fill(p.perRow)
 }
 
 // "50 seats in 5 rows", for under the modal's picture.
-export function words(profile) {
+export function words(profile, doc = null) {
   const p = tidy(profile)
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
   if (p.kind === "rows") {
-    const counts = rowCounts(p)
+    const counts = rowCounts(p, doc)
     return `${count(counts.reduce((sum, n) => sum + n, 0), "seat", "seats")} in ${count(counts.length, "row", "rows")}`
   }
   if (p.kind === "tables") return `${count(p.count * p.seats, "seat", "seats")} at ${count(p.count, "table", "tables")}`
@@ -120,11 +143,14 @@ export function sweepWords(degrees) {
 // The thing a profile describes, with its top left corner at (x, y).
 // `prior` is the thing it replaces (Change): seats and tables in the same
 // place in the order keep their keys, and so what is marked on them; a
-// turned thing stays turned, about the same middle.
-export function build(profile, { x = 0, y = 0, prior = null } = {}) {
+// turned thing stays turned, about the same middle. Rows around a stage
+// (`doc` is the chart, to find it on) sit where the stage is, whatever x
+// and y say and however the rows were turned before.
+export function build(profile, { x = 0, y = 0, prior = null, doc = null } = {}) {
   const p = tidy(profile)
   let kind = "section"
   let thing
+  if (p.kind === "rows" && aroundWhat(p, doc)) return rowsAround(p, aroundWhat(p, doc), prior)
   if (p.kind === "rows") thing = rows(p, x, y, prior)
   else if (p.kind === "tables") thing = tables(p, x, y, prior)
   else if (p.kind === "standing") thing = standing(p, x, y, prior)
@@ -156,7 +182,26 @@ function section(prior, values) {
     standing_capacity: 0, best_order: "center", numbering: {}, tables: [], seats: [], ...values }
 }
 
+// Rows around a stage's edge. The stage is not kept hold of: if it moves
+// later, the rows stay where they were set out.
+function rowsAround(p, stage, prior) {
+  const old = prior ? seatRows(prior) : []
+  const counts = rowCounts(p, { labels: [stage] })
+  const names = rowNames(counts.length, { first: p.firstRow, skip: p.skip, fromBack: p.fromBack })
+  const made = section(prior, {
+    name: p.name, kind: "rows", x: 0, y: 0, width: 0, height: 0, best_order: p.bestOrder,
+    numbering: p.fromBack ? { front: names } : {}, arrangement: { profile: p, free: true },
+    seats: aroundRows(counts, stage, { reach: p.reach, pitch: SEAT_PITCH[p.spacing], rowPitch: ROW_PITCH[p.rowSpacing] }).map((place) => seat(old[place.row]?.[1][place.index], {
+      row: names[place.row], number: p.firstNumber + (p.rightToLeft ? counts[place.row] - 1 - place.index : place.index), x: place.x, y: place.y
+    }))
+  })
+  reframe(made)
+  return made
+}
+
 function rows(p, x, y, prior) {
+  // The stage its rows went around is gone: straight rows.
+  if (p.shape === "around") p = { ...p, shape: "straight" }
   const old = prior ? seatRows(prior) : []
   const counts = rowCounts(p)
   const pitch = SEAT_PITCH[p.spacing]
@@ -204,10 +249,10 @@ function label(p, x, y, prior) {
 // made from, or for a chart drawn before the designer, read from its seats.
 export function profileOf(kind, thing) {
   if (kind === "label") {
-    return tidy({ kind: thing.kind, text: thing.text, shape: thing.shape || "", wide: Math.max(Math.round(thing.width / SQUARE), 1), deep: Math.max(Math.round(thing.height / SQUARE), 1) })
+    return tidy({ kind: thing.kind, text: thing.text, shape: thing.shape || "", wide: thing.width / SQUARE, deep: thing.height / SQUARE })
   }
   if (thing.kind === "standing") {
-    return tidy({ kind: "standing", name: thing.name, capacity: thing.standing_capacity, wide: Math.max(Math.round(thing.width / SQUARE), 2), deep: Math.max(Math.round((thing.height - CAPTION) / SQUARE), 1) })
+    return tidy({ kind: "standing", name: thing.name, capacity: thing.standing_capacity, wide: thing.width / SQUARE, deep: (thing.height - CAPTION) / SQUARE })
   }
   const kept = thing.arrangement?.profile
   // How its tables sell is the section's own; a chart drawn before the
@@ -320,13 +365,60 @@ export function reframe(section) {
     xs.push(x - reach, x + reach); ys.push(y - reach, y + reach)
   }
   const tables = section.kind === "tables"
+  // Rows around a stage have their letters over their first seats: the
+  // section's name sits clear above them.
+  const around = section.arrangement?.profile?.shape === "around"
   const left = Math.min(...xs) - (tables ? GAP / 2 : 29)
-  const top = Math.min(...ys) - (tables ? HEAD : HEAD - 7)
+  const top = Math.min(...ys) - (tables ? HEAD : around ? HEAD + 7 : HEAD - 7)
   const width = Math.max(...xs) - left + (tables ? GAP / 2 : 29)
   const height = Math.max(...ys) - top + (tables ? GAP / 2 : 11)
   // The new frame's middle, back where the chart is drawn.
   const [mx, my] = turn(left + width / 2, top + height / 2, cx, cy, section.rotation || 0)
   Object.assign(section, { x: fix(mx - width / 2), y: fix(my - height / 2), width: fix(width), height: fix(height) })
+}
+
+// ---- Sizing by hand ----
+
+// What has handles to size it by: a stage or another shape, and a standing area.
+export function sizable(kind, thing) {
+  return kind === "label" || (kind === "section" && thing.kind === "standing")
+}
+
+// One edge or corner of a thing dragged to a point on the chart. `edge` is
+// "n", "e", "s", "w" or a corner ("ne"); the opposite edge stays where it
+// is on the chart, turned or not. `from` is the thing as it was when the
+// drag began; `step` is what the edge lands on (0 for anywhere).
+export function resize(kind, thing, from, edge, point, step = SNAP, grab = { x: 0, y: 0 }) {
+  const cx = from.x + from.width / 2
+  const cy = from.y + from.height / 2
+  // The point in the thing's own frame, before turning.
+  const [tx, ty] = turn(point.x, point.y, cx, cy, -(from.rotation || 0))
+  const px = tx - grab.x
+  const py = ty - grab.y
+  // A standing area's floor starts under its name.
+  const head = kind === "section" ? CAPTION : 0
+  const least = SNAP
+  let left = from.x, right = from.x + from.width, top = from.y + head, bottom = from.y + from.height
+  // On the grid when it is not turned; by whole steps from where it was when it is.
+  const land = (value, was) => (!step ? value : from.rotation ? was + Math.round((value - was) / step) * step : Math.round(value / step) * step)
+  if (edge.includes("w")) left = Math.min(land(px, left), right - least)
+  if (edge.includes("e")) right = Math.max(land(px, right), left + least)
+  if (edge.includes("n")) top = Math.min(land(py, top), bottom - least)
+  if (edge.includes("s")) bottom = Math.max(land(py, bottom), top + least)
+  const width = right - left
+  const height = bottom - top + head
+  // The new frame's middle, back where the chart is drawn.
+  const [mx, my] = turn(left + width / 2, top - head + height / 2, cx, cy, from.rotation || 0)
+  Object.assign(thing, { x: fix(mx - width / 2), y: fix(my - height / 2), width: fix(width), height: fix(height) })
+}
+
+// How far from the edge a handle was taken hold of, in the thing's own
+// frame, so the edge does not jump to the pointer when the drag begins.
+export function grabOf(kind, from, edge, point) {
+  const [px, py] = turn(point.x, point.y, from.x + from.width / 2, from.y + from.height / 2, -(from.rotation || 0))
+  const head = kind === "section" ? CAPTION : 0
+  return { x: edge.includes("w") ? px - from.x : edge.includes("e") ? px - (from.x + from.width) : 0,
+    y: edge.includes("n") ? py - (from.y + head) : edge.includes("s") ? py - (from.y + from.height) : 0 }
 }
 
 // ---- A table's chairs ----

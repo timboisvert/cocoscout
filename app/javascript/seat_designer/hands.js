@@ -13,10 +13,10 @@
 // - The wheel pans; with Ctrl or a pinch it zooms. Space and a drag, or the
 //   middle button, pans too.
 
-import { move, turnThing, anchor, middle, box, SQUARE } from "seat_designer/build"
+import { move, turnThing, resize, grabOf, anchor, middle, box, SNAP } from "seat_designer/build"
 import { ROOM } from "seat_designer/view"
 
-export const SNAP = SQUARE / 2
+export { SNAP }
 const SLOP = 4 // pixels a press may wander and still be a click
 const TURN = 15
 
@@ -68,6 +68,7 @@ export class Hands {
     const at = { x: event.clientX, y: event.clientY }
     if (event.button === 1 || this.space || this.view.preview) return (this.drag = { kind: "pan", at })
     if (event.target.dataset?.handle === "turn") return this.startTurn(at)
+    if (event.target.dataset?.handle === "size") return this.startSize(at, event.target.dataset.edge)
 
     const hit = this.hit(event)
     if (!hit) return (this.drag = { kind: "box", at, from: this.view.toChart(at.x, at.y), had: event.shiftKey ? this.store.selected.filter(({ section }) => !section).map(({ id }) => id) : [] })
@@ -98,6 +99,15 @@ export class Hands {
     this.drag = { kind: "turn", at, id: found.id, center, from: Math.atan2(point.y - center.y, point.x - center.x), base: found.thing.rotation || 0, went: false }
   }
 
+  // An edge or a corner of a stage, a shape, or a standing area, dragged.
+  startSize(at, edge) {
+    const [found] = this.store.selected
+    if (!found) return
+    const { x, y, width, height, rotation } = found.thing
+    const from = { x, y, width, height, rotation: rotation || 0 }
+    this.drag = { kind: "size", at, id: found.id, edge, from, grab: grabOf(found.kind, from, edge, this.view.toChart(at.x, at.y)), went: false }
+  }
+
   moved(event) {
     const drag = this.drag
     if (!drag) return
@@ -120,6 +130,16 @@ export class Hands {
       return this.store.live(() => {
         const found = this.store.find(drag.id)
         turnThing(found.kind, found.thing, by, found.section)
+        this.ontoFloor(found)
+      })
+    }
+
+    if (drag.kind === "size") {
+      const point = this.view.toChart(event.clientX, event.clientY)
+      const step = !this.view.grid || event.altKey ? 0 : SNAP
+      return this.store.live(() => {
+        const found = this.store.find(drag.id)
+        resize(found.kind, found.thing, drag.from, drag.edge, point, step, drag.grab)
         this.ontoFloor(found)
       })
     }
@@ -155,7 +175,7 @@ export class Hands {
     if (drag.kind === "box") {
       this.view.marquee(null)
       if (!drag.went && !event.shiftKey) this.store.select([])
-    } else if (drag.kind === "turn" || (drag.kind === "move" && drag.live && drag.went)) {
+    } else if (drag.kind === "turn" || drag.kind === "size" || (drag.kind === "move" && drag.live && drag.went)) {
       this.store.settle()
     } else if (drag.kind === "move" && !drag.went) {
       // A click on what is already selected goes one step inward; a click

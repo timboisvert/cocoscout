@@ -136,7 +136,7 @@ module Ticketing
 
         label.assign_attributes(kind: kind, text: part["text"].to_s.squish.first(30), x: number(part["x"], PLACE), y: number(part["y"], PLACE),
                                 width: number(part["width"], SIZE).clamp(10, SIZE.end), height: number(part["height"], SIZE).clamp(10, SIZE.end),
-                                rotation: turn(part["rotation"]), shape: part["shape"].to_s.presence&.first(20))
+                                rotation: turn(part["rotation"]), shape: part["shape"].to_s.presence_in(SeatChartLabel::SHAPES))
         label.save! if label.changed?
       end
       have.each_value(&:destroy!)

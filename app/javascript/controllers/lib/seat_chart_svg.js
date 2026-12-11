@@ -40,7 +40,14 @@ export function make(tag, attrs = {}, parent = null, text = null) {
 const LABEL_LOOKS = {
   stage: { box: "fill-gray-300", text: "fill-gray-600", rx: 5 },
   bar: { box: "fill-gray-100 stroke-gray-400", text: "fill-gray-600", rx: 3 },
-  entrance: { box: "fill-white stroke-gray-400", text: "fill-gray-500", rx: 3, dash: "4 3" }
+  entrance: { box: "fill-white stroke-gray-400", text: "fill-gray-500", rx: 3, dash: "4 3" },
+  sound_booth: { box: "fill-gray-200 stroke-gray-400", text: "fill-gray-600", rx: 3 },
+  dance_floor: { box: "fill-gray-50 stroke-gray-300", text: "fill-gray-500", rx: 3, dash: "2 3" },
+  // A pillar and a wall carry no words: they are what they look like.
+  pillar: { box: "fill-gray-500", rx: 3, silent: true },
+  wall: { box: "fill-gray-500", rx: 1, silent: true },
+  // Words alone: "Restrooms", "Coat check".
+  words: { box: "fill-transparent", text: "fill-gray-600", rx: 3 }
 }
 
 export function drawChart(svg, payload, opts = {}) {
@@ -96,6 +103,7 @@ function drawLabel(svg, label) {
     ? make("path", { d: path, "stroke-dasharray": look.dash, class: look.box }, g)
     : make("rect", { x: label.x, y: label.y, width: label.width, height: label.height, rx: look.rx, "stroke-dasharray": look.dash, class: look.box }, g)
   if (label.rotation) shape.setAttribute("transform", turned(label.rotation, cx, cy))
+  if (look.silent) return g
   // A half circle's words sit in its thick part, up by its flat side.
   const wordsY = label.shape === "half" ? label.y + label.height * 0.4 : cy
   const words = make("text", { x: cx, y: wordsY + 3.5, "text-anchor": "middle",

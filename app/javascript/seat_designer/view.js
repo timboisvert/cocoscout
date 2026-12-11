@@ -5,7 +5,7 @@
 
 import { drawChart, make } from "controllers/lib/seat_chart_svg"
 import { toPayload, seatClass, seatTitle } from "seat_designer/payload"
-import { frame, box, SQUARE } from "seat_designer/build"
+import { frame, box, sizable, SQUARE } from "seat_designer/build"
 import { union } from "seat_designer/geometry/transform"
 
 export const SMALLEST = 0.2
@@ -85,6 +85,18 @@ export class View {
       make("circle", { cx: x, cy: top - stem, r: 6 / this.zoom, "data-handle": "turn", "vector-effect": "non-scaling-stroke",
         style: "pointer-events: all", class: "fill-white stroke-pink-500 cursor-grab" }, group)
       make("title", {}, group.lastChild, "Drag to turn. It stops every 15 degrees; hold Alt to turn freely.")
+      // A stage, a shape, or a standing area: its edges and corners, to size it by.
+      if (sizable(kind, thing)) {
+        const around = this.outline(own)
+        const half = 4.5 / this.zoom
+        const cursors = { n: "cursor-ns-resize", s: "cursor-ns-resize", e: "cursor-ew-resize", w: "cursor-ew-resize", ne: "cursor-nesw-resize", sw: "cursor-nesw-resize", nw: "cursor-nwse-resize", se: "cursor-nwse-resize" }
+        for (const edge of Object.keys(cursors)) {
+          const hx = edge.includes("w") ? around.x : edge.includes("e") ? around.x + around.width : around.x + around.width / 2
+          const hy = edge.includes("n") ? around.y : edge.includes("s") ? around.y + around.height : around.y + around.height / 2
+          make("rect", { x: hx - half, y: hy - half, width: 2 * half, height: 2 * half, rx: 1.5 / this.zoom, "data-handle": "size", "data-edge": edge,
+            "vector-effect": "non-scaling-stroke", style: "pointer-events: all", class: `fill-white stroke-pink-500 ${cursors[edge]}` }, group)
+        }
+      }
     }
   }
 

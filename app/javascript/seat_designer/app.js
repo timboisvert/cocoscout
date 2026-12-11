@@ -90,6 +90,7 @@ class Designer {
       copy: () => this.copy(),
       turn: () => this.turn(90),
       chair: () => this.chair(),
+      around: () => { const [found] = this.store.selected; if (found?.kind === "label") this.add.around(found.thing) },
       mark: () => this.mark(),
       "mark-accept": () => this.marked(),
       order: () => this.order(),
@@ -139,13 +140,16 @@ class Designer {
     if (prior) return this.changed(profile, prior)
     const isLabel = !["rows", "tables", "standing"].includes(profile.kind)
     const kind = isLabel ? "label" : "section"
-    const thing = build(profile)
-    // In the middle of what is in view, or the nearest clear floor to it;
-    // on the grid, on the floor.
-    const at = this.clearFloor(thing.width, thing.height)
-    move(kind, thing, at.x, at.y)
-    const point = anchor(kind, thing)
-    move(kind, thing, Math.round(point.x / SNAP) * SNAP - point.x, Math.round(point.y / SNAP) * SNAP - point.y)
+    const thing = build(profile, { doc: this.store.doc })
+    // Rows around a stage sit where the stage is. Anything else goes in the
+    // middle of what is in view, or the nearest clear floor to it; on the
+    // grid, on the floor.
+    if (!(kind === "section" && thing.arrangement?.profile?.shape === "around")) {
+      const at = this.clearFloor(thing.width, thing.height)
+      move(kind, thing, at.x, at.y)
+      const point = anchor(kind, thing)
+      move(kind, thing, Math.round(point.x / SNAP) * SNAP - point.x, Math.round(point.y / SNAP) * SNAP - point.y)
+    }
     this.store.change((doc) => (isLabel ? doc.labels : doc.sections).push(thing))
     this.store.select([`${kind}:${thing.key}`])
     this.intoView(box(kind, thing))
@@ -204,7 +208,7 @@ class Designer {
     this.store.change((doc) => {
       if (locked || same) return applyFacts(kind, thing, profile)
       const list = kind === "label" ? doc.labels : doc.sections
-      list[list.findIndex((one) => one.key === thing.key)] = build(profile, { x: thing.x, y: thing.y, prior: thing })
+      list[list.findIndex((one) => one.key === thing.key)] = build(profile, { x: thing.x, y: thing.y, prior: thing, doc })
     })
     this.store.select([`${kind}:${thing.key}`])
   }
@@ -498,6 +502,7 @@ class Designer {
     const inside = this.store.inside
     this.part("edit").classList.toggle("hidden", things.length !== 1 || inside)
     this.part("mark").classList.toggle("hidden", !inside)
+    this.part("around").classList.toggle("hidden", !(things.length === 1 && things[0].kind === "label" && !["wall", "words", "entrance"].includes(things[0].thing.kind)))
     this.part("chair").classList.toggle("hidden", things[0]?.kind !== "table")
     this.part("copy").classList.toggle("hidden", inside)
     this.part("turn").classList.toggle("hidden", things[0]?.kind === "seat")

@@ -276,6 +276,39 @@ RSpec.describe "Saving a seat chart from the designer", type: :request do
     expect(tables.reload).to have_attributes(table_sale: "table", party_minimum: 4)
   end
 
+  it "keeps a stage's shape and size, more kinds of shapes, and what a block of rows was set out around" do
+    doc = document
+    stage = doc["labels"].first
+    stage.merge!("shape" => "rounded", "width" => 255, "height" => 195, "rotation" => 90)
+    doc["labels"] << { "key" => SecureRandom.uuid, "kind" => "pillar", "text" => "Pillar", "x" => 600, "y" => 300, "width" => 30, "height" => 30, "rotation" => 0, "shape" => "circle" }
+    doc["labels"] << { "key" => SecureRandom.uuid, "kind" => "dance_floor", "text" => "Dance floor", "x" => 700, "y" => 300, "width" => 240, "height" => 180, "rotation" => 0, "shape" => "star" }
+    part(doc, "Orchestra")["arrangement"] = { "free" => true, "profile" => { "kind" => "rows", "shape" => "around", "around" => stage["key"], "reach" => "sides" } }
+    answer = save(doc)
+    expect(response).to have_http_status(:ok), answer["error"].to_s
+
+    labels = chart.reload.labels.index_by(&:kind)
+    expect(labels["stage"]).to have_attributes(shape: "rounded", width: 255, height: 195, rotation: 90)
+    expect(labels["pillar"]).to have_attributes(shape: "circle", text: "Pillar")
+    # A shape that is not one is a plain box.
+    expect(labels["dance_floor"].shape).to be_nil
+    expect(orchestra.reload.arrangement["profile"]).to include("shape" => "around", "around" => stage["key"], "reach" => "sides")
+    expect(Ticketing::ChartPayload.for(chart)[:labels].map { |label| label[:kind] }).to include("stage", "pillar", "dance_floor")
+
+    # A kind that is not one is refused, and nothing is saved.
+    doc = document
+    doc["labels"] << { "key" => SecureRandom.uuid, "kind" => "moat", "text" => "Moat", "x" => 0, "y" => 0, "width" => 30, "height" => 30 }
+    save(doc)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(chart.reload.labels.count).to eq(3)
+
+    # The designer offers every kind and every shape.
+    get manage_design_seat_chart_path(chart)
+    page = Nokogiri::HTML(response.body)
+    expect(page.css("#add-other-kind option").map { |option| option["value"] }).to eq(SeatChartLabel::KINDS - [ "stage" ])
+    expect(page.css("#add-stage-shape option").map { |option| option["value"] }).to eq([ "", *SeatChartLabel::SHAPES ])
+    expect(page.at_css("[data-designer-do='around']")).to be_present
+  end
+
   it "refuses two seats with one name, and a chart that did not arrive whole" do
     doc = document
     part(doc, "Orchestra")["seats"].first(2).each { |seat| seat["number"] = 7 }
