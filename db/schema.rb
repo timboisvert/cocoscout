@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_020000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3591,6 +3591,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_010000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "vacated_by_type"
+    t.boolean "taken_together", default: false, null: false
     t.index ["role_id"], name: "index_role_vacancies_on_role_id"
     t.index ["show_id", "role_id", "status"], name: "index_role_vacancies_on_show_id_and_role_id_and_status"
     t.index ["show_id"], name: "index_role_vacancies_on_show_id"

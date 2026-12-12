@@ -1,4 +1,8 @@
-<% content_for :title, "Claim Role" %>
+<% content_for :title, @several ? "Claim #{@unit.pluralize.capitalize}" : "Claim Role" %>
+<%
+  all_of_them = @acts.size == 2 ? "both" : "all #{@acts.size}"
+  act_label = ->(vacancy) { role_display_name(vacancy.role, @lineup_numbers, show: @show) }
+%>
 
 <div class="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
   <div class="max-w-md mx-auto">
@@ -6,7 +10,11 @@
     <div class="text-center mb-8">
       <h1 class="text-2xl font-bold text-gray-900">You're Invited!</h1>
       <p class="mt-2 text-sm text-gray-600">
-        You've been invited to fill a role in <%= @production.name %>.
+        <% if @several %>
+          You've been invited to cover <%= pluralize(@acts.size, @unit) %> in <%= @production.name %>.
+        <% else %>
+          You've been invited to fill a role in <%= @production.name %>.
+        <% end %>
       </p>
     </div>
 
@@ -64,6 +72,50 @@
         </div>
       </div>
 
+      <% if @several && @together %>
+        <%# They go to one person (Tim, 2026-12-12): every one is claimed together. %>
+        <div class="bg-white shadow rounded-lg overflow-hidden mb-6" data-claim-together>
+          <div class="p-4 bg-pink-50 border-b border-pink-100">
+            <div class="text-xs text-pink-600 uppercase tracking-wide font-semibold mb-1"><%= pluralize(@acts.size, @unit) %> for one person</div>
+            <p class="text-sm text-gray-700">These <%= @unit.pluralize %> go to one person. If you claim them, you're taking on <%= all_of_them %>.</p>
+          </div>
+          <div class="divide-y divide-gray-100">
+            <% @acts.each do |act| %>
+              <div class="flex items-center gap-3 p-4">
+                <div class="flex-shrink-0 w-5 h-5 rounded-full bg-pink-500 flex items-center justify-center">
+                  <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+                  </svg>
+                </div>
+                <p class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></p>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% elsif @several %>
+        <%# Different people may take different acts: every one starts
+            ticked, and unticking one leaves it for someone else. %>
+        <div class="bg-white shadow rounded-lg overflow-hidden mb-6" data-claim-choose data-controller="claim-acts"
+             data-claim-acts-unit-value="<%= @unit %>" data-claim-acts-units-value="<%= @unit.pluralize %>">
+          <div class="p-4 border-b border-gray-200">
+            <p class="text-sm font-medium text-gray-700">Which <%= @unit.pluralize %> can you take?</p>
+            <p class="text-xs text-gray-500 mt-1">All <%= @acts.size %> are ticked to start. Untick any <%= @unit %> you can't take, and it stays open for someone else.</p>
+          </div>
+          <div class="divide-y divide-gray-100">
+            <% @acts.each do |act| %>
+              <label class="flex items-center gap-3 p-4 cursor-pointer transition-colors bg-pink-50" data-claim-acts-target="row">
+                <input type="checkbox" name="vacancy_ids[]" value="<%= act.id %>" checked form="claim-acts-form"
+                       class="h-5 w-5 flex-shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"
+                       data-action="change->claim-acts#refresh">
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></p>
+                  <p class="hidden text-xs text-gray-600" data-left>Left for someone else.</p>
+                </div>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      <% else %>
       <!-- Role Card -->
       <div class="bg-white shadow rounded-lg overflow-hidden mb-6">
         <div class="p-4 bg-pink-50">
@@ -71,6 +123,7 @@
           <div class="text-xl font-bold text-gray-900"><%= @role.name %></div>
         </div>
       </div>
+      <% end %>
 
       <% if @show.linked? %>
         <% linked_shows = @show.event_linkage.shows.order(:date_and_time).to_a %>
@@ -78,7 +131,7 @@
           <div class="bg-white shadow rounded-lg overflow-hidden mb-6">
             <div class="p-4 border-b border-gray-200">
               <p class="text-sm font-medium text-gray-700">This event is linked to other events</p>
-              <p class="text-xs text-gray-500 mt-1">By claiming this role, you're confirming availability for all of these events:</p>
+              <p class="text-xs text-gray-500 mt-1">By claiming <%= @several ? "them" : "this role" %>, you're confirming availability for all of these events:</p>
             </div>
 
             <div class="divide-y divide-gray-100">
@@ -145,8 +198,11 @@
 
       <!-- Action Buttons -->
       <div class="space-y-3">
-        <%= form_with url: do_claim_vacancy_path(@invitation.token), method: :post do %>
-          <%= render "shared/button", text: "Claim This Role", variant: "primary", size: "jumbo", type: :submit %>
+        <%= form_with url: do_claim_vacancy_path(@invitation.token), method: :post, id: "claim-acts-form" do %>
+          <% claim_text = if @several && @together then "Claim #{all_of_them} #{@unit.pluralize}"
+                          elsif @several then "Claim these #{pluralize(@acts.size, @unit)}"
+                          else "Claim This Role" end %>
+          <%= render "shared/button", text: claim_text, variant: "primary", size: "jumbo", type: :submit, data: { claim_acts_button: true } %>
         <% end %>
 
         <%= form_with url: decline_claim_vacancy_path(@invitation.token), method: :post do %>
@@ -155,7 +211,7 @@
       </div>
 
       <p class="text-center text-xs text-gray-500 mt-4">
-        By claiming this role, you're confirming your availability for <%= @show.linked? ? "all of these events" : "this show" %>.
+        By claiming <%= @several ? "them" : "this role" %>, you're confirming your availability for <%= @show.linked? ? "all of these events" : "this show" %>.
       </p>
     <% end %>
   </div>

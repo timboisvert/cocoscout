@@ -95,7 +95,8 @@ RSpec.describe "Manage::Casting act-based board", type: :request do
       get manage_people_picker_search_path(params), headers: { "X-Requested-With" => "XMLHttpRequest" }
       row = Nokogiri::HTML(response.body).at_css("[data-people-picker-row='Person_#{performer.id}']")
       expect(row["disabled"]).to be_nil
-      expect(row.text).to include("Already in this show")
+      # The row names the act they already do (Tim, 2026-12-12).
+      expect(row.text).to include("Already doing Act 1")
 
       get manage_casting_show_cast_path(production, show)
       doc = Nokogiri::HTML(response.body)

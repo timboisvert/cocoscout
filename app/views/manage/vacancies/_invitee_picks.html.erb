@@ -1,7 +1,9 @@
 <%# Who to invite to a vacancy (V1.1 plan §5): chips of the people chosen
     through the shared People Picker, which lists the talent pool available
     first, says who's cast, invited or can't make it, and marks who a
-    restricted role hasn't approved. Locals: quick ([{ key, name, initials,
+    restricted role hasn't approved. On a show cast by acts, someone in the
+    lineup can still be picked to cover an act, and their row names the acts
+    they already do (Tim, 2026-12-12). Locals: quick ([{ key, name, initials,
     headshotUrl }] for "Add all"), quick_label. %>
 <%
   vacated_key = ("#{@vacated_by_type}_#{@vacated_by_id}" if @vacated_by_type && @vacated_by_id)
@@ -22,7 +24,7 @@
   <div data-invite-picks-target="fields"></div>
   <%= render "shared/people_picker", id: "vacancy-picker", title: "Who to invite", scope: "members", multi: true, list: "pool",
         production_id: @production.id, show_id: @vacancy.show_id, role_id: (@vacancy.role_id if @vacancy.restricted?),
-        in_show: "taken", invited: @already_invited_person_ids, exclude: [ vacated_key ].compact, exclude_label: "Can't make it",
+        in_show: (@vacancy.show.act_based? ? "badge" : "taken"), invited: @already_invited_person_ids, exclude: [ vacated_key ].compact, exclude_label: "Can't make it",
         hint: "Tap everyone to invite; the sheet stays open",
         pick_action: "people-picker:pick->invite-picks#picked" %>
 </div>

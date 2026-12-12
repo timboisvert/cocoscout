@@ -104,6 +104,38 @@ class VacancyNotificationService
       )
     end
 
+    # Notify team when one person claims several at once (the acts a
+    # performer gave up, claimed together from one invitation;
+    # RoleVacancy.claim_several!): one notice that names them all.
+    def notify_vacancies_filled(vacancies, sender: nil)
+      vacancies = Array(vacancies)
+      return notify_vacancy_filled(vacancies.first, sender: sender) if vacancies.size == 1
+
+      vacancy = vacancies.first
+      show = vacancy&.show
+      production = show&.production
+      return empty_result unless production
+
+      recipients = find_notifiable_users(production)
+      return empty_result if recipients.empty?
+
+      vacancies = RoleVacancy.in_lineup_order(show, vacancies)
+      send_notifications(
+        vacancy: vacancy,
+        production: production,
+        recipients: recipients,
+        sender: sender,
+        # VacancyTemplates::FILLED_SEVERAL, spelled out for communications:validate.
+        template_key: "vacancy_filled_several",
+        extra_variables: {
+          person_name: vacancy.vacated_by&.name || "the original cast member",
+          filled_by_name: vacancy.filled_by&.name || "Someone",
+          how_many: RoleVacancy.how_many(show, vacancies),
+          names: RoleVacancy.names(show, vacancies)
+        }
+      )
+    end
+
     # Notify team when a vacancy is reclaimed
     def notify_vacancy_reclaimed(vacancy, sender: nil)
       production = vacancy.show&.production

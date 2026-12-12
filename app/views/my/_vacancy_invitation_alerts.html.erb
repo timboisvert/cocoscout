@@ -1,17 +1,25 @@
 <%# "You're invited to fill a role" — one alert per open invitation. Shared by
     My Calendar and My Shows, which both surface the same list.
     Local: invitations (Array<RoleVacancyInvitation>). %>
+<%# Several acts one person gave up come as one invitation for all of them
+    (Tim, 2026-12-12): one alert, naming every act it offers. %>
+<% seen = Set.new %>
 <% invitations.each do |invitation| %>
   <%
     vacancy = invitation.role_vacancy
     show = vacancy.show
+    acts = invitation.offered_vacancies
+    next if acts.size > 1 && acts.any? { |act| seen.include?([ invitation.person_id, act.id ]) }
+    acts.each { |act| seen << [ invitation.person_id, act.id ] }
+    several = acts.size > 1
     when_text = "#{show.date_and_time.strftime('%a, %b %-d')} at #{show.time_range_display}"
     body = "#{show.production.name} · #{when_text}"
+    body += " · #{vacancy.together? ? 'They go to one person.' : 'You can claim any of them.'}" if several
     body += " — you declined, but you can still claim it while it's open." if invitation.can_claim? && invitation.declined?
     body += " — this role is no longer available." unless invitation.can_claim?
     actions =
       if invitation.can_claim?
-        [ { text: "Claim role", path: claim_vacancy_path(invitation.token),
+        [ { text: several ? "Claim #{RoleVacancy.unit_for(show, acts).pluralize}" : "Claim role", path: claim_vacancy_path(invitation.token),
             variant: invitation.declined? ? "outline" : "primary" },
           (invitation.declined? ? nil : { text: "Decline", path: decline_claim_vacancy_path(invitation.token), method: :post }) ].compact
       else
@@ -19,8 +27,8 @@
       end
   %>
   <%= render "shared/alert_panel",
-        eyebrow: "You're invited to fill a role",
-        headline: vacancy.role.name,
+        eyebrow: several ? "You're invited to cover #{RoleVacancy.how_many(show, acts)}" : "You're invited to fill a role",
+        headline: several ? RoleVacancy.names(show, acts) : vacancy.role.name,
         body: body,
         actions: actions %>
 <% end %>

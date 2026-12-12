@@ -27,7 +27,8 @@ module Manage
   #   show_id        each person's availability for that show (and its linked
   #                  shows) as a badge; who's in the show already is
   #                  "Already in this show" and not pickable, or a badge when
-  #                  in_show=badge (an act-based night casts one person twice)
+  #                  in_show=badge (an act-based night casts one person twice),
+  #                  which names their acts there: "Already doing Act 4"
   #   role_id        a restricted role: those not approved for it wear
   #                  "Not approved for this role" (the page asks before
   #                  assigning anyway)
@@ -137,7 +138,7 @@ module Manage
             key = "#{m.class.name}_#{m.id}"
             next unless in_show.include?(key)
 
-            if params[:in_show] == "badge" then badges[key] << "Already in this show"
+            if params[:in_show] == "badge" then badges[key] << (doing_in_show(show)[key] || "Already in this show")
             else already[key] ||= "Already in this show"
             end
           end
@@ -173,6 +174,28 @@ module Manage
     end
 
     private
+
+    # On a show cast by acts, what each person in the lineup already does
+    # that night, by the act: "Already doing Act 4" (a vacancy's picker,
+    # where they can be invited to cover another; Tim, 2026-12-12).
+    def doing_in_show(show)
+      @doing_in_show ||= begin
+        if show.act_based?
+          roles = show.available_roles.to_a
+          numbers = Role.lineup_numbers_for(roles)
+          by_id = roles.index_by(&:id)
+          ShowPersonRoleAssignment.where(show: show).pluck(:assignable_type, :assignable_id, :role_id)
+                                  .group_by { |type, id, _| "#{type}_#{id}" }
+                                  .transform_values do |rows|
+                                    acts = rows.filter_map { |_, _, role_id| by_id[role_id] }.sort_by { |role| [ numbers[role.id] || 0, role.position || 0 ] }
+                                    names = acts.map { |role| numbers[role.id] ? "Act #{numbers[role.id]}" : role.name }
+                                    names.any? ? "Already doing #{names.to_sentence}" : nil
+                                  end.compact
+        else
+          {}
+        end
+      end
+    end
 
     # The search belongs to no section: every section's "pick a person"
     # sheet asks it. So it's for managers, a production's own managers, and

@@ -9,7 +9,26 @@ module Manage
     before_action :ensure_user_is_manager, except: %i[show]
 
     def show
-      @invitations = @vacancy.invitations.includes(:person).order(created_at: :desc)
+      # Several acts one person gave up in a show are sent out together
+      # (RoleVacancy#act_set; Tim, 2026-12-12): this page lists every one,
+      # asks whether different people may take different acts or one person
+      # takes all of them, and each invitation covers every open one. The
+      # ones someone already took are listed beside them.
+      @set = @vacancy.act_set
+      @several = @vacancy.several?
+      @together = @vacancy.together?
+      @filled_siblings = @vacancy.active? ? @vacancy.filled_siblings : []
+      @lineup_numbers = @vacancy.show.act_based? ? Role.lineup_numbers_for(@vacancy.show.available_roles.to_a) : {}
+      @invitations = RoleVacancyInvitation.where(role_vacancy_id: @set.map(&:id) + @filled_siblings.map(&:id))
+                                          .includes(:person, role_vacancy: :role).order(created_at: :desc)
+      @invitation_template_key = invitation_template_key(@together)
+      # This one is taken or closed, but others the same person gave up are
+      # still open: the page points to them.
+      @still_open = if !@vacancy.active? && @vacancy.vacated_by_id.present? && @vacancy.show.act_based?
+        RoleVacancy.in_lineup_order(@vacancy.show, RoleVacancy.active.where(show_id: @vacancy.show_id, vacated_by_type: @vacancy.vacated_by_type, vacated_by_id: @vacancy.vacated_by_id).includes(:role).to_a)
+      else
+        []
+      end
 
       # Get eligible members (people and groups) to invite from effective talent pool
       @talent_pool = @production.effective_talent_pool
@@ -32,9 +51,10 @@ module Manage
       @vacated_by_id = @vacancy.vacated_by_id
       @vacated_by_type = @vacancy.vacated_by_type
 
-      # Track members who have already been invited (to show grayed out)
+      # Track members who have already been invited (to show grayed out):
+      # for several acts, invited to every one of them.
       # Note: Currently invitations only support people, not groups
-      @already_invited_person_ids = @vacancy.invitations.pluck(:person_id)
+      @already_invited_person_ids = fully_invited_person_ids
 
       # Track members who already have a role in this show (to show grayed out)
       @already_cast_person_ids = @vacancy.show.show_person_role_assignments
@@ -85,20 +105,39 @@ module Manage
                                             .order("roles.position ASC")
       @all_potential_people = @all_potential_members.select { |m| m.is_a?(Person) }
 
-      # Create email draft for invitation form
+      # Create email draft for invitation form. For several acts, the page
+      # swaps it for the other choice's words when the choice changes, until
+      # the manager edits it (vacancy_terms_controller.js).
       @vacancy_email_draft = EmailDraft.new(
-        title: default_vacancy_email_subject,
-        body: default_vacancy_email_body
+        title: default_vacancy_email_subject(@invitation_template_key),
+        body: default_vacancy_email_body(@invitation_template_key)
       )
+      if @several
+        @invitation_drafts = { "separately" => "vacancy_invitation_several", "together" => "vacancy_invitation_together" }.transform_values do |key|
+          { subject: default_vacancy_email_subject(key), body: default_vacancy_email_body(key) }
+        end
+      end
     end
 
     def send_invitations
       invite_mode = params[:invite_mode]
 
+      # Several acts one person gave up: the manager's choice applies to every
+      # open one, and each person invited is invited to all of them, with one
+      # email (Tim, 2026-12-12). Different people may take different acts
+      # unless the manager chose one person for all of them.
+      acts = @vacancy.act_set
+      if acts.size > 1
+        together = params[:taken_together] == "1"
+        RoleVacancy.where(id: acts.map(&:id)).update_all(taken_together: together, updated_at: Time.current)
+        acts.each { |act| act.taken_together = together }
+      end
+      template_key = invitation_template_key(acts.size > 1 && together)
+
       # Get email content from EmailDraft form fields (may contain {{placeholders}})
       email_draft_params = params[:email_draft] || {}
-      email_subject_template = email_draft_params[:title].presence || default_vacancy_email_subject
-      email_body_template = email_draft_params[:body].to_s.presence || default_vacancy_email_body
+      email_subject_template = email_draft_params[:title].presence || default_vacancy_email_subject(template_key)
+      email_body_template = email_draft_params[:body].to_s.presence || default_vacancy_email_body(template_key)
 
       # Interpolate template variables for this vacancy
       template_vars = vacancy_email_template_vars
@@ -109,20 +148,23 @@ module Manage
         email_body.gsub!(/\{\{\s*#{Regexp.escape(key.to_s)}\s*\}\}/, value.to_s)
       end
 
-      # IDs to exclude: already invited, already cast in this show, or the person who vacated
-      already_invited_ids = @vacancy.invitations.pluck(:person_id)
+      # IDs to exclude: already invited (to every one of the acts), already
+      # cast in this show, or the person who vacated. On a show cast by acts,
+      # someone already in the lineup can still be picked by name to cover an
+      # act; only "everyone" leaves the lineup out (Tim, 2026-12-12).
       already_cast_ids = @vacancy.show.show_person_role_assignments
                                       .where(assignable_type: "Person")
                                       .pluck(:assignable_id)
-      vacated_by_id = @vacancy.vacated_by_id
-      excluded_ids = (already_invited_ids + already_cast_ids + [ vacated_by_id ].compact).uniq
+      vacated_by_id = (@vacancy.vacated_by_id if @vacancy.vacated_by_type == "Person")
+      not_invitable = (fully_invited_person_ids + [ vacated_by_id ].compact).uniq
+      lineup_pickable = @vacancy.show.act_based?
 
       # Determine which people to invite based on mode
       person_ids = case invite_mode
       when "all"
         # All talent pool members (not restricted role)
         @production.effective_talent_pool.people
-              .where.not(id: excluded_ids)
+              .where.not(id: (not_invitable + already_cast_ids).uniq)
               .pluck(:id)
       else
         # "specific" mode or restricted role - use member_ids from form
@@ -150,7 +192,7 @@ module Manage
         end
 
         # Filter out excluded IDs and deduplicate
-        person_ids_from_form.uniq - excluded_ids
+        person_ids_from_form.uniq - not_invitable - (lineup_pickable ? [] : already_cast_ids)
       end
 
       if person_ids.empty?
@@ -159,9 +201,15 @@ module Manage
         return
       end
 
+      # Each person and the acts they aren't invited to yet.
+      to_invite = Person.where(id: person_ids).includes(:user).to_a.filter_map do |person|
+        open_to = acts.select { |act| act.can_invite?(person) }
+        [ person, open_to ] if open_to.any?
+      end
+
       # Get eligible people for invitations (to count for batch)
-      eligible_people = Person.where(id: person_ids).select do |person|
-        @vacancy.can_invite?(person) && (person.user.nil? || person.user.notification_enabled?(:vacancy_invitations))
+      eligible_people = to_invite.map(&:first).select do |person|
+        person.user.nil? || person.user.notification_enabled?(:vacancy_invitations)
       end
 
       # Create email batch if sending to multiple recipients
@@ -177,25 +225,30 @@ module Manage
 
       invited_count = 0
 
-      Person.where(id: person_ids).find_each do |person|
-        next unless @vacancy.can_invite?(person)
+      to_invite.each do |person, open_to|
+        invitations = open_to.map do |act|
+          act.invitations.create!(
+            person: person,
+            email_subject: email_subject,
+            email_body: email_body
+          )
+        end
 
-        invitation = @vacancy.invitations.create!(
-          person: person,
-          email_subject: email_subject,
-          email_body: email_body
-        )
-
-        # Send the invitation email if user has notifications enabled
+        # Send the invitation email if user has notifications enabled: one
+        # for all the acts, whose link opens every one.
         if person.user.nil? || person.user.notification_enabled?(:vacancy_invitations)
-          VacancyInvitationMailer.invitation_email(invitation, email_batch_id: email_batch&.id).deliver_later
+          if acts.size > 1
+            VacancyInvitationMailer.invitation_email(invitations.first, email_batch_id: email_batch&.id, vacancies: acts, template_key: template_key).deliver_later
+          else
+            VacancyInvitationMailer.invitation_email(invitations.first, email_batch_id: email_batch&.id).deliver_later
+          end
         end
 
         invited_count += 1
       end
 
       # Mark the vacancy as finding replacement if we sent any invitations
-      @vacancy.mark_finding_replacement! if invited_count > 0
+      acts.each(&:mark_finding_replacement!) if invited_count > 0
 
       redirect_to manage_casting_vacancy_path(@production, @vacancy),
                   notice: "Invited #{invited_count} #{'person'.pluralize(invited_count)}."
@@ -235,14 +288,32 @@ module Manage
                             .find(params[:id])
     end
 
-    def default_vacancy_email_subject
-      template = ContentTemplate.active.find_by(key: "vacancy_invitation")
+    # Which invitation goes: one act's, or for several acts, the words for
+    # different people taking different ones or for one person taking all.
+    # The keys spelled out for communications:validate.
+    def invitation_template_key(together)
+      return "vacancy_invitation" unless @vacancy.several?
+
+      together ? "vacancy_invitation_together" : "vacancy_invitation_several"
+    end
+
+    def default_vacancy_email_subject(key = "vacancy_invitation")
+      template = ContentTemplate.active.find_by(key: key)
       template&.subject || "You're invited to fill a role"
     end
 
-    def default_vacancy_email_body
-      template = ContentTemplate.active.find_by(key: "vacancy_invitation")
+    def default_vacancy_email_body(key = "vacancy_invitation")
+      template = ContentTemplate.active.find_by(key: key)
       template&.body || ""
+    end
+
+    # The people already invited to every open act this page sends out (for
+    # one act, to that act). Someone invited to some of them can still be
+    # invited to the rest.
+    def fully_invited_person_ids
+      acts = @vacancy.act_set
+      RoleVacancyInvitation.where(role_vacancy_id: acts.map(&:id)).group(:person_id)
+                           .having("COUNT(DISTINCT role_vacancy_id) = ?", acts.size).pluck(:person_id)
     end
 
     def linked_vacancy?
@@ -261,6 +332,9 @@ module Manage
         "#{s.date_and_time.strftime("%A, %B %d at %l:%M %p").strip} - #{s.display_name}"
       end.join("<br>")
 
+      acts = @vacancy.act_set
+      several = acts.size > 1 ? { how_many: RoleVacancy.how_many(show, acts), names: RoleVacancy.names(show, acts) } : {}
+
       {
         production_name: @production.name,
         role_name: @vacancy.role.name,
@@ -269,7 +343,7 @@ module Manage
         event_name: show.display_name,
         show_name: show.display_name,
         show_info: "#{show.date_and_time.strftime("%A, %B %d at %l:%M %p").strip} - #{show.display_name}"
-      }
+      }.merge(several)
     end
   end
 end

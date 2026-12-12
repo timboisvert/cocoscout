@@ -50,6 +50,44 @@ class RoleVacancyInvitation < ApplicationRecord
     true
   end
 
+  # What this invitation lets its person claim: its own vacancy, or, for
+  # several acts one person gave up (RoleVacancy#act_set; Tim, 2026-12-12),
+  # every open one this person is invited to, or every open one when they go
+  # to one person. Nothing once it can't be claimed.
+  def offered_vacancies
+    return [] unless can_claim?
+
+    acts = role_vacancy.act_set
+    return [ role_vacancy ] unless acts.size > 1
+    return acts if role_vacancy.together?
+
+    invited = RoleVacancyInvitation.where(person_id: person_id, role_vacancy_id: acts.map(&:id), claimed_at: nil).pluck(:role_vacancy_id).to_set
+    acts.select { |act| invited.include?(act.id) }
+  end
+
+  # Another invitation this person can still claim among the acts given up
+  # with this one (the same show, the same person giving them up), for when
+  # this one's act is taken or closed.
+  def claimable_sibling
+    vacancy = role_vacancy
+    return nil unless vacancy.vacated_by_id.present? && vacancy.show.act_based? && !vacancy.past?
+
+    RoleVacancyInvitation.joins(:role_vacancy).merge(RoleVacancy.active)
+                         .where(person_id: person_id, claimed_at: nil,
+                                role_vacancies: { show_id: vacancy.show_id, vacated_by_type: vacancy.vacated_by_type, vacated_by_id: vacancy.vacated_by_id })
+                         .where.not(id: id).order(:id).first
+  end
+
+  # Declining an invitation to several acts declines it for all of them.
+  def decline_all!
+    acts = role_vacancy.act_set
+    return decline! unless acts.size > 1
+    return false if claimed?
+
+    RoleVacancyInvitation.pending.where(person_id: person_id, role_vacancy_id: acts.map(&:id)).update_all(declined_at: Time.current, updated_at: Time.current)
+    true
+  end
+
   # Filled or closed, or the show has happened.
   def expired?
     !role_vacancy.active? || role_vacancy.past?

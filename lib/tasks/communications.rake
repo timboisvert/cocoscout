@@ -308,6 +308,42 @@ namespace :communications do
       # which the tracer can't follow into send_notifications
       variables: %w[person_name how_many names]
     },
+    vacancy_invitation_several: {
+      name: "Vacancy Invitation (several acts, different people may take them)",
+      category: :shows,
+      channel: :both,
+      mailer: "VacancyInvitationMailer#invitation_email",
+      service: "MessageService (in mailer)",
+      template_key: "vacancy_invitation_several",
+      description: "Invite a person to cover several acts one person can't make, when different people may take different acts: one invitation for all of them",
+      callers: [ "Manage::VacanciesController" ],
+      notes: "Seeded by VacancyTemplates. The vacancy page drafts it (Manage::VacanciesController#invitation_template_key) and the mailer sends it with template_key:",
+      variables: %w[recipient_name how_many names production_name shows_list show_date show_name claim_url]
+    },
+    vacancy_invitation_together: {
+      name: "Vacancy Invitation (several acts that go to one person)",
+      category: :shows,
+      channel: :both,
+      mailer: "VacancyInvitationMailer#invitation_email",
+      service: "MessageService (in mailer)",
+      template_key: "vacancy_invitation_together",
+      description: "Invite a person to cover several acts one person can't make, when one person takes all of them",
+      callers: [ "Manage::VacanciesController" ],
+      notes: "Seeded by VacancyTemplates. The vacancy page drafts it (Manage::VacanciesController#invitation_template_key) and the mailer sends it with template_key:",
+      variables: %w[recipient_name how_many names production_name shows_list show_date show_name claim_url]
+    },
+    vacancy_filled_several: {
+      name: "Vacancies Filled (several acts at once)",
+      category: :shows,
+      channel: :both,
+      mailer: "VacancyNotificationMailer#vacancy_notification",
+      service: "VacancyNotificationService",
+      template_key: "vacancy_filled_several",
+      description: "Notify team that one person claimed several of the acts someone can't make in a show: one notice that names every act",
+      callers: [ "VacancyNotificationService.notify_vacancies_filled" ],
+      notes: "Service-rendered. Seeded by VacancyTemplates. Sent in place of one vacancy_filled per act (RoleVacancy.claim_several!)",
+      variables: %w[person_name filled_by_name how_many names]
+    },
     vacancy_filled: {
       name: "Vacancy Filled",
       category: :shows,

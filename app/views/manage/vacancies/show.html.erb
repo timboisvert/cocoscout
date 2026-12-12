@@ -1,4 +1,4 @@
-<% content_for :title, "Vacancy: #{@vacancy.role.name}" %>
+<% content_for :title, @several ? "Vacancies: #{RoleVacancy.how_many(@vacancy.show, @set)}" : "Vacancy: #{@vacancy.role.name}" %>
 
 <%
   # Determine current step
@@ -17,6 +17,15 @@
   show = @vacancy.show
   vacated_by = @vacancy.vacated_by
   can_manage = current_user_can_manage?(@production)
+
+  # Several acts one person gave up (RoleVacancy#act_set): every one is
+  # listed, the open ones and those someone already took, and the manager
+  # chooses whether different people may take different acts.
+  act_unit = RoleVacancy.unit_for(show, @set)
+  act_units = act_unit.pluralize
+  all_of_them = @set.size == 2 ? "both" : "all #{@set.size}"
+  listed_acts = @set + @filled_siblings
+  act_label = ->(vacancy) { role_display_name(vacancy.role, @lineup_numbers, show: show) }
 %>
 
 <div class="w-full">
@@ -25,7 +34,7 @@
       ["Casting", manage_casting_path],
       [@production.name, manage_casting_production_path(@production)]
     ],
-    text: "Open Vacancy",
+    text: @several ? "Open Vacancies" : "Open Vacancy",
     links: []
   } %>
 
@@ -156,8 +165,12 @@
             <div class="text-[10px] text-gray-400 uppercase tracking-wide">Can't make it</div>
             <div class="text-sm flex items-center gap-1">
               <span class="font-medium text-gray-900 group-hover:text-pink-600 transition-colors"><%= vacated_by&.name %></span>
-              <span class="text-gray-400">as</span>
-              <strong class="text-pink-500"><%= @vacancy.role.name %></strong>
+              <% if listed_acts.size > 1 %>
+                <span class="text-gray-400"><%= pluralize(listed_acts.size, act_unit) %></span>
+              <% else %>
+                <span class="text-gray-400">as</span>
+                <strong class="text-pink-500"><%= act_label.call(@vacancy) %></strong>
+              <% end %>
             </div>
           </div>
             <% end %>
@@ -166,6 +179,27 @@
       </div>
     </div>
   </div>
+
+  <% if listed_acts.size > 1 %>
+    <%# Every act this person gave up in the show, in the lineup's order. %>
+    <div class="border border-gray-200 rounded-lg overflow-hidden mb-6 bg-white" data-vacancy-acts>
+      <%= render "shared/section_heading", padding: "px-4 py-3", title: "The #{act_units.titleize} #{vacated_by&.name || 'They'} Can't Make" %>
+      <div class="divide-y divide-gray-100">
+        <% RoleVacancy.in_lineup_order(show, listed_acts).each do |act| %>
+          <div class="flex items-center justify-between gap-3 px-4 py-3" data-vacancy-act="<%= act.id %>">
+            <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
+            <% if act.filled? %>
+              <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">Taken by <%= act.filled_by&.name || "someone" %></span>
+            <% elsif act.finding_replacement? %>
+              <span class="inline-flex items-center rounded-md bg-pink-50 px-2 py-0.5 text-xs font-medium text-pink-700 ring-1 ring-inset ring-pink-600/20">Invitations sent</span>
+            <% else %>
+              <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">Open</span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
 
   <!-- Other Cast Members -->
   <% if @other_cast_assignments.any? %>
@@ -285,7 +319,11 @@
                       <div>
                         <div class="font-semibold text-gray-900">Find a replacement for all events</div>
                         <p class="text-sm text-gray-500 mt-1">
-                          Send invitations to find someone to cover the <strong><%= @vacancy.role.name %></strong> role for all <%= @vacancy.affected_shows.count %> affected events. The new cast member will be assigned to each event once they accept.
+                          <% if @several %>
+                            Send invitations to find someone to cover <strong><%= RoleVacancy.names(show, @set) %></strong> for all <%= @vacancy.affected_shows.count %> affected events. Whoever claims an <%= act_unit %> is assigned to it for each event.
+                          <% else %>
+                            Send invitations to find someone to cover the <strong><%= @vacancy.role.name %></strong> role for all <%= @vacancy.affected_shows.count %> affected events. The new cast member will be assigned to each event once they accept.
+                          <% end %>
                         </p>
                       </div>
                     </div>
@@ -325,21 +363,32 @@
         <%= render "shared/section_heading", padding: "px-4 py-3", title: "Invitations Sent" %>
         <div class="p-4">
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            <% @invitations.each do |invitation| %>
-              <div class="flex flex-col items-center text-center p-3 border border-gray-200 rounded-lg bg-white group">
-                <% headshot = invitation.person.safe_headshot_variant(:thumb) %>
+            <%# One card per person: for several acts, one invitation covers
+                every one, so the card says which they claimed. %>
+            <% @invitations.group_by(&:person).each do |person, person_invitations| %>
+              <%
+                invitation = person_invitations.find { |inv| inv.pending? && !inv.expired? } || person_invitations.first
+                claimed = person_invitations.select(&:claimed?)
+                claimed_words = if claimed.any? && listed_acts.size > 1
+                  "Claimed #{claimed.map { |inv| @lineup_numbers[inv.role_vacancy.role_id] ? "Act #{@lineup_numbers[inv.role_vacancy.role_id]}" : inv.role_vacancy.role.name }.to_sentence}"
+                elsif claimed.any?
+                  "Claimed"
+                end
+              %>
+              <div class="flex flex-col items-center text-center p-3 border border-gray-200 rounded-lg bg-white group" data-invitation-card="<%= person.id %>">
+                <% headshot = person.safe_headshot_variant(:thumb) %>
                 <% if headshot %>
-                  <%= image_tag headshot, alt: invitation.person.name, class: "w-12 h-12 rounded-lg object-cover mb-2" %>
+                  <%= image_tag headshot, alt: person.name, class: "w-12 h-12 rounded-lg object-cover mb-2" %>
                 <% else %>
                   <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-xs mb-2">
-                    <%= invitation.person.initials %>
+                    <%= person.initials %>
                   </div>
                 <% end %>
-                <div class="font-medium text-gray-900 text-sm truncate w-full"><%= invitation.person.name %></div>
+                <div class="font-medium text-gray-900 text-sm truncate w-full"><%= person.name %></div>
                 <div class="mt-1">
-                  <% if invitation.claimed? %>
+                  <% if claimed_words %>
                     <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
-                      Claimed
+                      <%= claimed_words %>
                     </span>
                   <% elsif invitation.expired? %>
                     <span class="inline-flex items-center rounded-md bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">
@@ -356,7 +405,7 @@
                   <% end %>
                 </div>
                 <% if can_manage && invitation.pending? && !invitation.expired? %>
-                  <%= button_to manage_resend_casting_vacancy_invitation_path(@production, @vacancy, invitation),
+                  <%= button_to manage_resend_casting_vacancy_invitation_path(@production, invitation.role_vacancy, invitation),
                       method: :post,
                       class: "mt-2 text-xs text-pink-500 hover:text-pink-600 cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity",
                       form: { class: "inline" } do %>
@@ -382,7 +431,36 @@
               quick_members = quick_members.select { |m| @role_eligible_member_keys.include?("#{m.class.name}_#{m.id}") } if @vacancy.restricted?
               quick = quick_members.map { |m| v = m.safe_headshot_variant(:thumb); { key: "#{m.class.name}_#{m.id}", name: m.name, initials: m.initials, headshotUrl: (v ? url_for(v) : nil) } }
             %>
-          <%= form_with url: manage_send_invitations_casting_vacancy_path(@production, @vacancy), method: :post, class: "space-y-6", data: { controller: "invite-mode" } do %>
+          <%= form_with url: manage_send_invitations_casting_vacancy_path(@production, @vacancy), method: :post, class: "space-y-6",
+                data: { controller: "invite-mode vacancy-terms", vacancy_terms_drafts_value: (@invitation_drafts || {}).to_json } do %>
+            <% if @several %>
+              <%# Who can take them (Tim, 2026-12-12): different people by
+                  default, or one person for all of them. Each invitation
+                  covers every open one either way. %>
+              <div class="mb-4" data-vacancy-taken-together>
+                <label class="block font-semibold mb-1 text-sm">Who can take these <%= pluralize(@set.size, act_unit) %>?</label>
+                <p class="text-xs text-gray-500 mb-3">Everyone you invite is invited to <%= RoleVacancy.names(show, @set) %>.</p>
+                <div class="space-y-2">
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="radio" name="taken_together" value="0" <%= "checked" unless @together %>
+                           data-action="change->vacancy-terms#choose" class="mt-0.5 accent-pink-500 cursor-pointer">
+                    <span class="text-sm">
+                      <span class="font-medium text-gray-900">Different people can take different <%= act_units %></span>
+                      <span class="block text-xs text-gray-500">Each person you invite chooses which of the <%= pluralize(@set.size, act_unit) %> they'll take, so they can go to different people.</span>
+                    </span>
+                  </label>
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="radio" name="taken_together" value="1" <%= "checked" if @together %>
+                           data-action="change->vacancy-terms#choose" class="mt-0.5 accent-pink-500 cursor-pointer">
+                    <span class="text-sm">
+                      <span class="font-medium text-gray-900">One person takes <%= all_of_them %></span>
+                      <span class="block text-xs text-gray-500">Whoever claims them takes <%= all_of_them %> <%= act_units %>, and nobody can claim just one.</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            <% end %>
+
             <% unless @vacancy.restricted? %>
               <!-- Selection Mode (unrestricted roles only) -->
               <div class="mb-4">
@@ -455,11 +533,13 @@
                 <div class="space-y-3">
                   <div>
                     <label class="block text-xs font-medium text-gray-700 mb-1">Subject</label>
-                    <%= email_form.text_field :title, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 placeholder:text-gray-400 focus:border-pink-500 focus:ring-pink-500 text-sm", placeholder: "Email subject..." %>
+                    <%= email_form.text_field :title, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 placeholder:text-gray-400 focus:border-pink-500 focus:ring-pink-500 text-sm", placeholder: "Email subject...",
+                          data: { vacancy_terms_target: "subject", action: "input->vacancy-terms#edit" } %>
                   </div>
                   <div>
                     <label class="block text-xs font-medium text-gray-700 mb-1">Message</label>
-                    <%= email_form.rich_text_area :body, class: "w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 focus:border-transparent" %>
+                    <%= email_form.rich_text_area :body, class: "w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 focus:border-transparent",
+                          data: { vacancy_terms_target: "body", action: "keydown->vacancy-terms#edit trix-paste->vacancy-terms#edit trix-attachment-add->vacancy-terms#edit" } %>
                     <p class="mt-1 text-xs text-gray-500">Variables like <code class="bg-gray-100 px-1 rounded">{{role_name}}</code>, <code class="bg-gray-100 px-1 rounded">{{production_name}}</code>, and <code class="bg-gray-100 px-1 rounded">{{show_date}}</code> will be filled in automatically.</p>
                   </div>
                 </div>
@@ -490,19 +570,35 @@
       <!-- Close Vacancy Box (for linked events, shown only when "no action" is selected) -->
       <% if can_manage %>
       <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6 <%= has_invitations ? 'hidden' : '' %>" data-linked-vacancy-decision-target="closeSection">
-        <%= render "shared/section_heading", title: "Close Vacancy" %>
+        <%= render "shared/section_heading", title: @several ? "Close Vacancies" : "Close Vacancy" %>
         <div class="p-6">
-          <p class="text-sm text-gray-600 mb-4">
-            If you no longer need to fill this role, you can close the vacancy without finding a replacement.
-          </p>
-          <% close_vacancy_linked_cid = "confirm-close-vacancy-linked-#{@vacancy.id}" %>
-          <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
-                data: { controller: "modal", action: "click->modal#open", modal_id: close_vacancy_linked_cid } %>
+          <% if @several %>
+            <p class="text-sm text-gray-600 mb-4">
+              If you no longer need to fill one of these <%= act_units %>, you can close it without finding a replacement.
+            </p>
+            <div class="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+              <% @set.each do |act| %>
+                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                  <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
+                  <%= render "shared/button", text: "Close Without Filling", variant: "secondary", size: "small", type: :button,
+                        data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-linked-#{act.id}" } %>
+                </div>
+              <% end %>
+            </div>
+          <% else %>
+            <p class="text-sm text-gray-600 mb-4">
+              If you no longer need to fill this role, you can close the vacancy without finding a replacement.
+            </p>
+            <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
+                  data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-linked-#{@vacancy.id}" } %>
+          <% end %>
         </div>
       </div>
-      <%= render "shared/confirm_modal", id: close_vacancy_linked_cid, title: "Close vacancy?",
-            message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
-            url: manage_cancel_casting_vacancy_path(@production, @vacancy), method: :post %>
+      <% @set.each do |act| %>
+        <%= render "shared/confirm_modal", id: "confirm-close-vacancy-linked-#{act.id}", title: @several ? "Close #{act_label.call(act)}?" : "Close vacancy?",
+              message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
+              url: manage_cancel_casting_vacancy_path(@production, act), method: :post %>
+      <% end %>
       <% end %>
 
     </div><!-- Close linked-vacancy-decision controller wrapper -->
@@ -512,27 +608,50 @@
       <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6">
         <%= render "shared/section_heading", title: "Changed Your Mind?" %>
         <div class="p-6">
-          <p class="text-sm text-gray-600 mb-4">
-            If you no longer need to fill this role, you can close the vacancy without finding a replacement.
-            The show will proceed without someone in this role.
-          </p>
-          <% close_vacancy_cid = "confirm-close-vacancy-#{@vacancy.id}" %>
-          <% reclaim_vacancy_cid = "confirm-reclaim-vacancy-#{@vacancy.id}" %>
-          <div class="flex items-center gap-3">
-            <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
-                  data: { controller: "modal", action: "click->modal#open", modal_id: close_vacancy_cid } %>
-            <% if @vacancy.vacated_by %>
-              <%= render "shared/button", text: "Put #{@vacancy.vacated_by.name} Back", variant: "primary", size: "medium", type: :button,
-                    data: { controller: "modal", action: "click->modal#open", modal_id: reclaim_vacancy_cid } %>
+          <% if @several %>
+            <%# Each act on its own: closing one or putting the performer back
+                in one leaves the others as they are. %>
+            <p class="text-sm text-gray-600 mb-4">
+              If you no longer need to fill one of these <%= act_units %>, you can close it without finding a replacement<%= ", or put #{@vacancy.vacated_by.name} back in it" if @vacancy.vacated_by %>.
+            </p>
+            <div class="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+              <% @set.each do |act| %>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3" data-changed-mind-act="<%= act.id %>">
+                  <span class="text-sm font-medium text-gray-900"><%= act_label.call(act) %></span>
+                  <div class="flex items-center gap-2">
+                    <%= render "shared/button", text: "Close Without Filling", variant: "secondary", size: "small", type: :button,
+                          data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-#{act.id}" } %>
+                    <% if act.vacated_by %>
+                      <%= render "shared/button", text: "Put #{act.vacated_by.name} Back", variant: "primary", size: "small", type: :button,
+                            data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{act.id}" } %>
+                    <% end %>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          <% else %>
+            <p class="text-sm text-gray-600 mb-4">
+              If you no longer need to fill this role, you can close the vacancy without finding a replacement.
+              The show will proceed without someone in this role.
+            </p>
+            <div class="flex items-center gap-3">
+              <%= render "shared/button", text: "Close Vacancy Without Filling", variant: "secondary", size: "medium", type: :button,
+                    data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-close-vacancy-#{@vacancy.id}" } %>
+              <% if @vacancy.vacated_by %>
+                <%= render "shared/button", text: "Put #{@vacancy.vacated_by.name} Back", variant: "primary", size: "medium", type: :button,
+                      data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-reclaim-vacancy-#{@vacancy.id}" } %>
+              <% end %>
+            </div>
+          <% end %>
+          <% @set.each do |act| %>
+            <%= render "shared/confirm_modal", id: "confirm-close-vacancy-#{act.id}", title: @several ? "Close #{act_label.call(act)}?" : "Close vacancy?",
+                  message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
+                  url: manage_cancel_casting_vacancy_path(@production, act), method: :post %>
+            <% if act.vacated_by %>
+              <%= render "shared/confirm_modal", id: "confirm-reclaim-vacancy-#{act.id}", title: "Restore assignment?",
+                    message: "Put #{act.vacated_by.name} back as #{act_label.call(act)}? This will close the vacancy and restore their assignment.", confirm_text: "Put Back",
+                    url: manage_reclaim_casting_vacancy_path(@production, act), method: :post %>
             <% end %>
-          </div>
-          <%= render "shared/confirm_modal", id: close_vacancy_cid, title: "Close vacancy?",
-                message: "Are you sure you want to close this vacancy without filling it? This cannot be undone.", confirm_text: "Close Vacancy",
-                url: manage_cancel_casting_vacancy_path(@production, @vacancy), method: :post %>
-          <% if @vacancy.vacated_by %>
-            <%= render "shared/confirm_modal", id: reclaim_vacancy_cid, title: "Restore assignment?",
-                  message: "Put #{@vacancy.vacated_by.name} back as #{@vacancy.role.name}? This will close the vacancy and restore their assignment.", confirm_text: "Put Back",
-                  url: manage_reclaim_casting_vacancy_path(@production, @vacancy), method: :post %>
           <% end %>
         </div>
       </div>
@@ -576,6 +695,17 @@
       </div>
     </div>
 
+
+    <% if @still_open.any? %>
+      <%# This act is taken, but others the same person gave up are still open. %>
+      <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-6" data-still-open>
+        <%= render "shared/section_heading", title: "Still Open" %>
+        <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p class="text-sm text-gray-600"><%= @vacancy.vacated_by&.name || "This cast member" %> also can't make <%= RoleVacancy.names(show, @still_open) %>, and <%= @still_open.size == 1 ? "it is" : "they are" %> still open.</p>
+          <%= render "shared/button", text: "Review", variant: "primary", size: "small", type: :link, path: manage_casting_vacancy_path(@production, @still_open.first) %>
+        </div>
+      </div>
+    <% end %>
 
   <% elsif @vacancy.cancelled? %>
     <!-- Cancelled Box -->

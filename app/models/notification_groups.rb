@@ -70,8 +70,9 @@ module NotificationGroups
     "casting_table_notification" => "casting", "show_canceled" => "casting", "show_moved" => "casting",
     "show_back_on" => "casting", "show_new_place" => "casting", "date_change_role_opened" => "casting", "date_change_cover_not_needed" => "casting",
     "vacancy_created" => "casting", "vacancy_created_several" => "casting",
-    "vacancy_filled" => "casting", "vacancy_reclaimed" => "casting",
-    "vacancy_invitation" => "casting", "request_agreement_signature" => "casting",
+    "vacancy_filled" => "casting", "vacancy_filled_several" => "casting", "vacancy_reclaimed" => "casting",
+    "vacancy_invitation" => "casting", "vacancy_invitation_several" => "casting", "vacancy_invitation_together" => "casting",
+    "request_agreement_signature" => "casting",
     "talent_left_production" => "casting",
     # Sign-ups and auditions
     "sign_up_confirmation" => "signups", "sign_up_queued" => "signups", "sign_up_slot_assigned" => "signups",
@@ -144,7 +145,7 @@ module NotificationGroups
   # on the app yet, a missed shift notice is a missed shift.
   EMAILS_TOO = %w[show_canceled show_moved show_back_on show_new_place date_change_role_opened
                   shift_back_on shift_new_place date_change_shift_opened
-                  vacancy_invitation shift_vacancy_invitation
+                  vacancy_invitation vacancy_invitation_several vacancy_invitation_together shift_vacancy_invitation
                   shift_canceled shift_moved staff_shift_changed staff_shift_removed
                   staff_shift_added staff_schedule_notification staff_schedule_changes shift_claim_confirmed].freeze
   # EMAIL_AS_BEFORE: the email is the point, whatever the switch says. A tax

@@ -9,7 +9,15 @@ module Manage
     before_action :set_invitation
 
     def resend
-      VacancyInvitationMailer.invitation_email(@invitation).deliver_later
+      # For several acts one person gave up, the invitation goes again for
+      # every open one this person is invited to, as it first went.
+      acts = @invitation.offered_vacancies
+      if acts.size > 1
+        key = @vacancy.together? ? "vacancy_invitation_together" : "vacancy_invitation_several"
+        VacancyInvitationMailer.invitation_email(@invitation, vacancies: acts, template_key: key).deliver_later
+      else
+        VacancyInvitationMailer.invitation_email(@invitation).deliver_later
+      end
       redirect_to manage_casting_vacancy_path(@production, @vacancy),
                   notice: "Invitation resent to #{@invitation.person.name}."
     end
