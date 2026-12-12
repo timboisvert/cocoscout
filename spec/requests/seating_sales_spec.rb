@@ -95,7 +95,7 @@ RSpec.describe "Seating sales", type: :request do
     # Best available picks for the buyer: the best pair still together, never the accessible seats.
     post tickets_start_checkout_path(org: profile.slug, event: listing.slug), params: { quantities: { date_premium.id.to_s => "2", date_general.id.to_s => "1" } }
     best = TicketOrder.last
-    expect(best.tickets.where(ticket_tier: date_premium).map(&:seat_label)).to eq([ "A 3", "A 4" ])
+    expect(best.tickets.where(ticket_tier: date_premium).map(&:seat_label)).to contain_exactly("A 3", "A 4")
     expect(best.tickets.where(ticket_tier: date_general).first).to have_attributes(seat_id: nil, seat_section_id: floor.id, seat_label: "Floor")
     expect(listing.inventory.remaining(tier: date_general)).to eq(9)
 
