@@ -1380,14 +1380,19 @@ class Show < ApplicationRecord
 
   def record_show_removal
     ShowChanges.record_removal(self)
+    ContractDateNotices.record(self, kind: "removed")
   end
 
+  # The cast and staff to notify (ShowChanges), and, on a signed contract's
+  # date, the contractor's side (ContractDateNotices).
   def record_show_change
     if saved_change_to_canceled?
       canceled? ? ShowChanges.record_cancel(self) : ShowChanges.close_cancel(self)
+      ContractDateNotices.record(self, kind: canceled? ? "canceled" : "restored")
     elsif saved_change_to_date_and_time?
       was = date_and_time_before_last_save
       ShowChanges.record_move(self, was_starts_at: was, was_ends_at: was + (ends_at - date_and_time))
+      ContractDateNotices.record(self, kind: "moved", was_starts_at: was)
     end
   end
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_002000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -935,6 +935,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_002000) do
     t.index ["linked_production_id"], name: "index_contract_connections_on_linked_production_id"
     t.index ["organization_id", "status"], name: "index_contract_connections_on_organization_id_and_status"
     t.index ["pay_choice_by_id"], name: "index_contract_connections_on_pay_choice_by_id"
+  end
+
+  create_table "contract_date_notices", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "contract_id", null: false
+    t.bigint "show_id"
+    t.bigint "changed_by_user_id"
+    t.string "batch", null: false
+    t.string "kind", null: false
+    t.datetime "was_starts_at", null: false
+    t.datetime "now_starts_at"
+    t.datetime "notified_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["batch", "notified_at"], name: "index_contract_date_notices_on_batch_and_notified_at"
+    t.index ["changed_by_user_id"], name: "index_contract_date_notices_on_changed_by_user_id"
+    t.index ["contract_id"], name: "index_contract_date_notices_on_contract_id"
+    t.index ["organization_id"], name: "index_contract_date_notices_on_organization_id"
+    t.index ["show_id"], name: "index_contract_date_notices_on_show_id"
   end
 
   create_table "contract_date_requests", force: :cascade do |t|
@@ -6467,6 +6486,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_002000) do
   add_foreign_key "contract_connections", "users", column: "ended_by_id", on_delete: :nullify
   add_foreign_key "contract_connections", "users", column: "pay_choice_by_id", on_delete: :nullify
   add_foreign_key "contract_connections", "users", column: "requested_by_id", on_delete: :cascade
+  add_foreign_key "contract_date_notices", "contracts", on_delete: :cascade
+  add_foreign_key "contract_date_notices", "organizations", on_delete: :cascade
+  add_foreign_key "contract_date_notices", "shows", on_delete: :nullify
+  add_foreign_key "contract_date_notices", "users", column: "changed_by_user_id", on_delete: :nullify
   add_foreign_key "contract_date_requests", "contracts", on_delete: :cascade
   add_foreign_key "contract_date_requests", "organizations", on_delete: :cascade
   add_foreign_key "contract_date_requests", "shows", on_delete: :nullify
