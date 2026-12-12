@@ -68,8 +68,8 @@
 <%# Before the door opens: sell ahead, check nobody in (Tim, 2026-10-23). %>
 <% if @ahead %>
   <div class="mt-3 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-pink-900">
-    <span class="font-semibold">The door opens <%= door_opens_words(@listing) %>.</span>
-    <%= TicketingDoorAccess.at_least?(@level, :box_office) ? "You can sell ahead now; check-in starts when it opens." : "Check-in starts then." %>
+    <span class="font-semibold">Check-in starts <%= check_in_starts_words(@listing) %>.</span>
+    <%= "You can sell tickets ahead until then." if TicketingDoorAccess.at_least?(@level, :box_office) %>
   </div>
 <% end %>
 
@@ -375,7 +375,7 @@
                 classes: "w-full justify-center #{big} disabled:opacity-50", data: { door_sell_target: "compButton" } %>
         </div>
       </div>
-      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list to check in when the door opens, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.<% if @donation_settings.at_door? %> A donation can go with tickets or by itself: a card is asked whether to cover the fees before it pays, cash is recorded with no fees, and a comp carries no donation.<% end %></p>
+      <p class="mt-3 text-xs text-gray-500"><%= "#{tap_to_pay_name} takes their card or phone right on this #{tap_to_pay_phone}. " if can_tap %><%= card_label %> shows a code they scan to pay on their own phone, with Apple Pay, Google Pay or a card. <% if @ahead %>Sold ahead: they're on the list for check-in, which starts <%= check_in_starts_words(@listing) %>, and their tickets go to their email<% else %>Cash and comps are checked in as you record them<% end %><%= "; a comp carries no products" if @offers.any? %>.<% if @donation_settings.at_door? %> A donation can go with tickets or by itself: a card is asked whether to cover the fees before it pays, cash is recorded with no fees, and a comp carries no donation.<% end %></p>
       <% if saved %>
         <%# Shown with no connection: what still works here and what waits. %>
         <div class="hidden" data-door-target="needsConnection" data-card-label="<%= card_label %>" data-tap-label="<%= tap_to_pay_name if can_tap %>">

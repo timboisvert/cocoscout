@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 module DoorHelper
-  # When a show's door opens (DoorTonight.window), for "The door opens …":
-  # "today at 6:00 PM", "tomorrow morning", "Fri Oct 24 at 6:00 PM".
-  def door_opens_words(listing)
+  # When check-in starts for a show (DoorTonight.window), for "Check-in
+  # starts …": "today at 6:00 PM", "tomorrow morning", "Fri Oct 24 at
+  # 6:00 PM". Never "the door opens": that reads as the room's doors, which
+  # the organization's own door note gives (Tim, 2026-12-12).
+  def check_in_starts_words(listing)
     opens = DoorTonight.window(listing.show, listing.organization.ticketing_profile).begin
     day = case opens.to_date
     when Date.current then "today"

@@ -241,7 +241,7 @@ class SettleUp
 
       closes = SettlementDay.ends_at(organization, date)
       at = DayClose.words(closes, date)
-      closes < SettlementDay.window(organization, date).end ? "The day closes at #{at}, when the door closes" : "The day closes at #{at}"
+      closes < SettlementDay.window(organization, date).end ? "The day closes at #{at}, when check-in for its last show closes" : "The day closes at #{at}"
     end
     def registers_state = record&.register_checked? ? :ok : :wait
     def register_label = registers.size == 1 ? "Bar, #{registers.first.location_name}" : "Registers"

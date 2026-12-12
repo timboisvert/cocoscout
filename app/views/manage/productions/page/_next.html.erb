@@ -19,7 +19,7 @@
 %>
 <% if row %>
   <div class="mt-4 rounded-lg border px-3 sm:px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2.5 <%= live ? 'border-pink-200 bg-pink-50' : 'border-gray-200 bg-white' %>" data-production-next="<%= show.id %>">
-    <span class="inline-flex items-center rounded-full border px-2 py-px text-[11px] font-semibold whitespace-nowrap <%= HomeHelper::CHIP_TONES[live ? :live : :none] %>"><%= live ? "Door open" : "Next" %></span>
+    <span class="inline-flex items-center rounded-full border px-2 py-px text-[11px] font-semibold whitespace-nowrap <%= HomeHelper::CHIP_TONES[live ? :live : :none] %>"><%= live ? "Check-in open" : "Next" %></span>
     <div class="min-w-0 flex-1 basis-56 text-sm">
       <span class="font-semibold text-gray-900"><%= production_page_day(show.date_and_time) %> · <%= show.date_and_time.strftime("%-l:%M %p") %></span>
       <% if facts.compact.any? %><span class="text-gray-600"> · <%= facts.compact.join(" · ") %></span><% end %>

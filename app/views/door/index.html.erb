@@ -42,8 +42,8 @@
   </div>
 <% else %>
   <%# No door open: the standard empty box. Tonight's shows follow under Later tonight, the rest under Coming up. %>
-  <%= render "shared/empty_state", icon: "clock", title: "No doors open right now",
-        body: "Check-in starts when a show's door opens. Before then, box office can open a show and sell ahead." %>
+  <%= render "shared/empty_state", icon: "clock", title: "No check-in right now",
+        body: "Check-in for a show starts on the day of the show. Before then, box office can open a show and sell tickets ahead." %>
 <% end %>
 
 <% if @later_tonight.any? %>
@@ -52,7 +52,7 @@
     <% @later_tonight.each do |listing| %>
       <%= link_to door_path(listing), class: "py-3 flex items-center justify-between gap-3 hover:text-gray-700" do %>
         <div class="min-w-0"><div><strong class="text-gray-700"><%= time_words.call(listing) %></strong> <%= listing.display_title %></div><div class="text-xs"><%= room.call(listing) %></div></div>
-        <div class="text-xs flex-shrink-0">Door opens <%= door_opens_words(listing).delete_prefix("today at ") %></div>
+        <div class="text-xs flex-shrink-0">Check-in starts <%= check_in_starts_words(listing).delete_prefix("today ") %></div>
       <% end %>
     <% end %>
   </div>
@@ -73,7 +73,7 @@
         <div class="min-w-0 flex-1">
           <div class="font-semibold text-gray-900 truncate"><%= listing.display_title %></div>
           <div class="text-sm text-gray-600 truncate"><%= time_words.call(listing) %></div>
-          <div class="text-xs text-gray-500 truncate">The door opens <%= door_opens_words(listing) %></div>
+          <div class="text-xs text-gray-500 truncate">Check-in starts <%= check_in_starts_words(listing) %></div>
         </div>
       <% end %>
     <% end %>

@@ -60,7 +60,7 @@ RSpec.describe "Manage ticket listings", type: :request do
 
       travel_to(friday.date_and_time.change(hour: 17)) do
         get manage_ticket_listing_path(listing)
-        expect(response.body).to include(%(data-door-card="presale"), "The door is open", "The show starts at 7:30 PM",
+        expect(response.body).to include(%(data-door-card="presale"), "Check-in is open", "The show starts at 7:30 PM",
                                          "Online sales close at 7:30 PM", %(href="#{door}"))
         expect(response.body).to include("Visit", "Pause sales") # folded under the Door, still there
       end

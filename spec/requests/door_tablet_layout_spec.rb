@@ -78,7 +78,7 @@ RSpec.describe "Working the door on a tablet", type: :request do
     get door_path(later)
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    expect(response.body).to include("The door opens")
+    expect(response.body).to include("Check-in starts")
     expect(classes(page.at_css("[data-door-target='sellPanel']"))).to include("hidden", "md:!block")
     expect(classes(page.at_css("[data-door-target='scanPanel']"))).to include("hidden")
     expect(classes(page.at_css("[data-door-target='scanPanel']"))).not_to include("md:!block")

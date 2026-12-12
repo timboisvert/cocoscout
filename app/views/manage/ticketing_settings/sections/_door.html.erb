@@ -128,6 +128,8 @@
         <%= f.select :door_hours_before,
               [ [ "The morning of the show", "" ] ] + TicketingProfile::DOOR_HOURS_BEFORE.map { |hours| [ "#{pluralize(hours, 'hour')} before the show", hours ] },
               {}, class: "#{select_class} w-full max-w-xs" %>
+        <%# The same time starts check-in (DoorTonight.window), on the phone and in a browser (Tim, 2026-12-12). %>
+        <p class="text-xs text-gray-500 mt-1.5">Check-in starts at this time too, in the app and in a browser. Before then, box office can sell tickets ahead, but nobody can be checked in.</p>
       </div>
       <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
         <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>

@@ -404,7 +404,8 @@ class DoorController < ApplicationController
     with = gift ? ", with a #{gift} donation" : ""
     return "#{helpers.pluralize(count, 'ticket')} paid by card#{with}, checked in." if @order.tickets.where(status: "checked_in").exists?
 
-    "#{helpers.pluralize(count, 'ticket')} paid by card#{with}. They're on the list to check in when the door opens."
+    starts = @listing.door_ahead? ? ", which starts #{helpers.check_in_starts_words(@listing)}" : ""
+    "#{helpers.pluralize(count, 'ticket')} paid by card#{with}. They're on the list for check-in#{starts}."
   end
 
   # The receipt a tap ends with (Apple 5.10): the order's, or the donation's own page.
@@ -437,7 +438,7 @@ class DoorController < ApplicationController
   def refuse_ahead
     return unless @listing.door_ahead?
 
-    message = "The door opens #{helpers.door_opens_words(@listing)}. Check-in starts then."
+    message = "Check-in starts #{helpers.check_in_starts_words(@listing)}."
     respond_to do |format|
       format.json { render json: { kind: "not_open", message: message, counts: door.counts }, status: :forbidden }
       format.any { redirect_to door_path(@listing), alert: message }

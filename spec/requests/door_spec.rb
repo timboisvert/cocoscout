@@ -94,14 +94,14 @@ RSpec.describe "Door", type: :request do
         body = response.body
         expect(body).to include(">On now<", door_path(tonight), "Checked in", "Comped", "Available", "Open the door")
         expect(body).not_to include(">Seats<")
-        expect(body).to include(">Coming up<", door_path(later), "The door opens the morning of")
+        expect(body).to include(">Coming up<", door_path(later), "Check-in starts the morning of")
       end
 
       # Nothing on: the standard empty box, and the next show under Coming up (no "Next for you" box; Tim, 2026-10-30).
       travel_to(at.call(1, 12, 0)) do
         sign_in(door_person)
         get door_index_path
-        expect(response.body).to include("No doors open right now", 'data-empty-state="clock"', ">Coming up<", door_path(later))
+        expect(response.body).to include("No check-in right now", 'data-empty-state="clock"', ">Coming up<", door_path(later))
         expect(response.body).not_to include("Next for you")
       end
     end
@@ -169,7 +169,7 @@ RSpec.describe "Door", type: :request do
       expect(response.body).not_to include("Lantern Street Players")
 
       get door_index_path(organization: other_org.id)
-      expect(response.body).to include("No doors open right now", "Lantern Street Players")
+      expect(response.body).to include("No check-in right now", "Lantern Street Players")
       expect(response.body).not_to include(door_path(tonight))
     end
 
@@ -200,7 +200,7 @@ RSpec.describe "Door", type: :request do
       travel_to(listing.show.date_and_time + 1.day) do
         sign_in(door_person)
         get door_index_path
-        expect(response.body).to include("No doors open right now", ">Coming up<", next_week.display_title, door_path(next_week))
+        expect(response.body).to include("No check-in right now", ">Coming up<", next_week.display_title, door_path(next_week))
       end
 
       get door_path(listing)
@@ -648,7 +648,7 @@ RSpec.describe "Door", type: :request do
       sign_in(door_person)
       get door_path(ahead)
       html = CGI.unescapeHTML(response.body)
-      expect(html).to include("The door opens the morning of", "You can sell ahead now; check-in starts when it opens.",
+      expect(html).to include("Check-in starts the morning of", "You can sell tickets ahead until then.",
                               "General", "Their email, for their tickets", "Refund policy", "Sold ahead: they're on the list",
                               "Fox Mulder", 'data-door-ahead-value="true"')
       expect(html).not_to include("Walk-up", ">Scan<", "bridge--door-scanner", door_check_in_order_path(ahead, order_id: ahead.ticket_orders.first.id, one: 1))
@@ -661,14 +661,14 @@ RSpec.describe "Door", type: :request do
 
       post door_check_in_path(ahead), params: { code: order.tickets.first.code }, as: :json
       expect(response).to have_http_status(:forbidden)
-      expect(response.parsed_body).to include("kind" => "not_open", "message" => a_string_starting_with("The door opens the morning of"))
+      expect(response.parsed_body).to include("kind" => "not_open", "message" => a_string_starting_with("Check-in starts the morning of"))
 
       post door_check_in_order_path(ahead, order_id: order.id), as: :json
       expect(response).to have_http_status(:forbidden)
 
       post door_use_pass_path(ahead), params: { holding_id: 0 }
       expect(response).to redirect_to(door_path(ahead))
-      expect(flash[:alert]).to start_with("The door opens")
+      expect(flash[:alert]).to start_with("Check-in starts")
       expect(order.tickets.reload.pluck(:status).uniq).to eq([ "valid" ])
     end
 
@@ -708,7 +708,7 @@ RSpec.describe "Door", type: :request do
       TicketOrderSettlement.settle!(order.reload, payment_intent_id: "pi_ahead")
       expect(order.tickets.reload.pluck(:status)).to eq([ "valid" ])
       get door_card_status_path(ahead, token: order.token)
-      expect(response.parsed_body["message"]).to eq("1 ticket paid by card. They're on the list to check in when the door opens.")
+      expect(response.parsed_body["message"]).to start_with("1 ticket paid by card. They're on the list for check-in, which starts the morning of ")
     end
   end
 end

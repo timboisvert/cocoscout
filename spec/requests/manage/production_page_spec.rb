@@ -141,7 +141,7 @@ RSpec.describe "A production's page", type: :request do
       bar = page_for(production).at_css("[data-production-next]")
       expect(bar["data-production-next"]).to eq(tonight.id.to_s)
       expect(bar["class"]).to include("bg-pink-50")
-      expect(text_of(bar)).to include("Door open", "0 of 40 sold", "0 checked in")
+      expect(text_of(bar)).to include("Check-in open", "0 of 40 sold", "0 checked in")
       expect(bar.css("a").map { |a| [ text_of(a), a["href"] ] })
         .to eq([ [ "Open the show", manage_show_path(production, tonight) ], [ "Work the door", door_path(listing) ] ])
     end

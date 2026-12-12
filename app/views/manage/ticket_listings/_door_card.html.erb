@@ -28,7 +28,7 @@
 <div class="bg-white border-2 border-pink-200 rounded-lg overflow-hidden mb-6" data-door-card="<%= phase %>">
   <div class="p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
     <div class="min-w-0">
-      <div class="text-xs font-semibold uppercase tracking-wider text-pink-700"><%= phase == :door ? "Selling at the door" : "The door is open" %></div>
+      <div class="text-xs font-semibold uppercase tracking-wider text-pink-700"><%= phase == :door ? "Selling at the door" : "Check-in is open" %></div>
       <div class="text-xl font-bold text-gray-900 mt-1">The show <%= started ? "started" : "starts" %> at <%= at.(starts) %></div>
       <% if phase == :door %>
         <p class="text-[15px] text-gray-600 mt-1"><%= closed_words %> Anyone arriving now buys at the door.</p>
