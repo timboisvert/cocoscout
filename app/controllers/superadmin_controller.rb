@@ -131,6 +131,9 @@ class SuperadminController < ApplicationController
 
   def person_detail
     @person = Person.find(params[:id])
+    # The organizations they're tied to, how the account began, and recent
+    # history, from the records the app already keeps.
+    @profile = SuperadminPersonProfile.new(@person)
   end
 
   def destroy_person

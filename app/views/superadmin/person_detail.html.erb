@@ -25,11 +25,11 @@
       <!-- Header section -->
       <div class="bg-white border border-gray-200 rounded-lg p-6">
         <div class="flex items-start gap-6">
-          <% if @person.primary_headshot.present? %>
-            <%= image_tag @person.primary_headshot.image.variant(:thumb), class: "w-24 h-24 rounded-full object-cover border border-gray-200" %>
+          <% if (headshot_variant = @person.safe_headshot_variant(:thumb)) %>
+            <%= image_tag headshot_variant, alt: @person.name, class: "w-24 h-24 rounded-lg object-cover border border-gray-200" %>
           <% else %>
-            <div class="w-24 h-24 rounded-full bg-gray-200 flex items-center justify-center text-gray-400 text-2xl font-bold">
-              <%= @person.name.to_s.first.upcase %>
+            <div class="w-24 h-24 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 text-2xl font-bold">
+              <%= @person.initials %>
             </div>
           <% end %>
           <div class="flex-1 min-w-0">
@@ -58,9 +58,39 @@
         </div>
       </div>
 
+      <%# Every organization this person is tied to, once, with each tie. %>
+      <div class="bg-white border border-gray-200 rounded-lg p-6" id="person-organizations">
+        <h2 class="text-lg font-bold text-gray-900 coustard-regular mb-1">Organizations</h2>
+        <p class="text-sm text-gray-500 mb-4">
+          Each organization is listed once, with every way this person is connected to it.
+          Pink labels show the ways this person is part of the organization, such as its team, staff, cast, talent pools, or contacts.
+          Gray labels show the ways this person has come to it from outside, such as ticket purchases, course registrations, audition requests, and its mailing list.
+        </p>
+        <% if @profile.organizations.any? %>
+          <ul class="divide-y divide-gray-100">
+            <% @profile.organizations.each do |row| %>
+              <li class="py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
+                <%= link_to row.organization.name, organization_detail_path(row.organization),
+                      class: "sm:w-56 shrink-0 font-medium text-gray-900 hover:text-pink-600 truncate" %>
+                <div class="flex flex-wrap gap-1.5">
+                  <% row.ties.each do |tie| %>
+                    <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium <%= tie.side == :team ? 'bg-pink-50 text-pink-700' : 'bg-gray-100 text-gray-600' %>">
+                      <%= tie.label %>
+                    </span>
+                  <% end %>
+                </div>
+              </li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="text-sm text-gray-500">This person isn't connected to any organization.</p>
+        <% end %>
+      </div>
+
       <!-- Activity Summary -->
       <div class="bg-white border border-gray-200 rounded-lg p-6">
         <h2 class="text-lg font-bold text-gray-900 coustard-regular mb-4">Activity</h2>
+        <p class="text-sm text-gray-700 mb-4" id="person-account-story"><%= @profile.account_story.join(" ") %></p>
         <dl class="grid grid-cols-2 gap-4 text-sm">
           <div>
             <dt class="text-gray-500">Created</dt>
@@ -96,17 +126,26 @@
             </dd>
           </div>
         </dl>
+      </div>
 
-        <% if @person.organizations.any? %>
-          <div class="mt-4 pt-4 border-t border-gray-100">
-            <dt class="text-gray-500 text-sm mb-2">Organizations</dt>
-            <dd class="flex flex-wrap gap-1.5">
-              <% @person.organizations.each do |org| %>
-                <%= link_to org.name, organization_detail_path(org), class: "inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-700 rounded text-xs hover:bg-gray-200" %>
-              <% end %>
-            </dd>
-          </div>
-        <% end %>
+      <%# The most recent events across the records the app keeps; there is
+          no audit trail, and an ended sign-in isn't kept. %>
+      <div class="bg-white border border-gray-200 rounded-lg p-6" id="person-history">
+        <h2 class="text-lg font-bold text-gray-900 coustard-regular mb-1">Recent history</h2>
+        <p class="text-sm text-gray-500 mb-4">
+          These are the most recent things the records show for this person, newest first.
+          A sign-in is kept only until it ends, so only sign-ins still in use are listed.
+        </p>
+        <ol class="divide-y divide-gray-100">
+          <% @profile.history.each do |event| %>
+            <li class="py-2 flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-4 text-sm">
+              <time datetime="<%= event.at.iso8601 %>" class="sm:w-56 shrink-0 text-xs text-gray-500">
+                <%= event.at.in_time_zone.strftime("%B %-d, %Y at %-l:%M %p") %>
+              </time>
+              <span class="text-gray-800"><%= event.text %></span>
+            </li>
+          <% end %>
+        </ol>
       </div>
 
       <!-- Profile Info -->
@@ -283,7 +322,7 @@
           </div>
           <div class="flex justify-between">
             <dt class="text-gray-500">Organizations</dt>
-            <dd class="font-semibold text-gray-900"><%= @person.organizations.count %></dd>
+            <dd class="font-semibold text-gray-900"><%= @profile.organizations.size %></dd>
           </div>
           <div class="flex justify-between">
             <dt class="text-gray-500">Sign-up Forms</dt>
