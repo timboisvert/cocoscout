@@ -487,4 +487,42 @@ RSpec.describe MoneyTodoService do
       expect(service.financials).not_to be_truncated
     end
   end
+
+  # A stipend payment can't go on a run until its report is in and approved
+  # where the stipend asks for that, so until then it isn't money to pay
+  # (Tim, 2026-12-11: "she hasn't submitted the report yet, so it shouldn't
+  # be money to pay yet").
+  describe "stipends waiting on their report" do
+    before { org.update!(stipends_enabled: true) }
+
+    let(:andie) { create(:person, name: "Andie Nash", user: create(:user)) }
+    let!(:stipend) do
+      create(:organization_staff_member, organization: org, person: andie)
+      org.stipends.create!(person: andie, title: "Marketing", amount_cents: 100_000, frequency: "monthly", pay_days: [ 1 ],
+                           amount_basis: "month", pays_for: "worked", partial: "prorate", report: "note",
+                           approval_required: true, starts_on: Date.new(2026, 11, 1))
+    end
+
+    def row = service.payouts.items.find { |i| i[:kind] == :stipend }
+
+    it "is upcoming, not to pay, until the report is in and approved" do
+      travel_to(Date.new(2026, 12, 11)) do
+        StipendsDailyJob.run_for(org, on: Date.current)
+        payment = stipend.payments.pay.find_by!(pay_on: Date.new(2026, 12, 1))
+
+        expect(row[:subtitle]).to include("Waiting on the report")
+        expect(row[:amounts][:to_pay].to_f).to eq(0)
+        expect(row[:amounts][:upcoming].to_f).to eq(1_000)
+        expect(service.payouts.due_soon_amount.to_f).to eq(0)
+
+        payment.update!(report_note: "Posts and the newsletter.", reported_at: Time.current)
+        expect(row[:subtitle]).to include("Waiting on approval")
+        expect(row[:amounts][:to_pay].to_f).to eq(0)
+
+        payment.update!(approved_at: Time.current)
+        expect(row[:amounts][:to_pay].to_f).to eq(1_000)
+        expect(service.payouts.due_soon_amount.to_f).to eq(1_000)
+      end
+    end
+  end
 end

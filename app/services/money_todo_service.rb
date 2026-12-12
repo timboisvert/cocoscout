@@ -494,8 +494,11 @@ class MoneyTodoService
   end
 
   # Stipends (Tim, 2026-12-11), one row per stipend, on its pay day: a
-  # payment whose day has come and isn't on a run yet is to pay (it waits on
-  # a report, or its approval); the next one within the week is upcoming.
+  # payment whose day has come and that could go on a run is to pay. One
+  # still waiting on its report, or on approving it, can't be paid yet, so
+  # it is upcoming with the next one within the week, and its row says what
+  # it waits on (Tim: "she hasn't submitted the report yet, so it shouldn't
+  # be money to pay yet").
   # Paid ones show for a month after their day. Hidden while stipends are off.
   def stipend_payout_items
     return [] unless organization.stipends_enabled?
@@ -506,7 +509,7 @@ class MoneyTodoService
                              .includes(:person, { stipend: :organization }, payout_contribution: :payout_batch).to_a
     payments.group_by(&:stipend).filter_map do |stipend, rows|
       by_col = rows.group_by do |p|
-        self.class.payout_bucket(p.batch, paid: p.paid?, upcoming: p.pay_on > today)
+        self.class.payout_bucket(p.batch, paid: p.paid?, upcoming: p.pay_on > today || !p.ready_for_run?(today))
       end
       amounts = by_col.transform_values { |ps| ps.sum { |p| p.amount_cents / 100.0 } }
       unpaid = rows.reject(&:paid?)
