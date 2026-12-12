@@ -18,7 +18,7 @@ RSpec.describe "Get the app", type: :request do
       body = response.body
       section = body.index('id="app"')
       expect(section).to be_present
-      expect(body.index("Instead of a ticketing site")).to be < section
+      expect(body.index("The patchwork ends here")).to be < section
       expect(body.index('id="tiers"')).to be < section
       expect(section).to be < body.index("Start running your production today.")
       expect(body).to include(AppStores::APP_STORE_URL, AppStores::PLAY_STORE_URL)
