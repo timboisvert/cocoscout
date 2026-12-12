@@ -1,49 +1,44 @@
 <% content_for :title, "Reports" %>
 
+<%#
+  Reports is made of each section's own reports (ReportCatalog; Tim,
+  2026-12-12: "We want the report section to feel like it belongs to the
+  pieces it's made of"). Each section is named and drawn as the side list
+  names and draws it, the sections that hold money first, and is here only
+  when the organization uses what its reports read and this person reads
+  them.
+%>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%= render "shared/module_header",
     title: "Reports",
-    description: "<p>Insights across your productions, cast, events, and finances. Every report can be printed to PDF or downloaded as a spreadsheet.</p>" %>
+    description: "<p>The numbers from each part of CocoScout you use, gathered in one place. Every report prints, or downloads as a spreadsheet.</p>" %>
 
-  <%
-    report_paths = {
-      revenue_by_production: manage_report_revenue_by_production_path,
-      revenue_over_time: manage_report_revenue_over_time_path,
-      course_sales_by_date: manage_course_sales_by_date_path,
-      course_sales_by_course: manage_course_sales_by_course_path,
-      payouts_summary: manage_report_payouts_summary_path,
-      events_summary: manage_report_events_summary_path,
-      cast_participation: manage_report_cast_participation_path,
-      ticket_sales_by_show: manage_report_ticket_sales_by_show_path,
-      ticket_sales_by_date: manage_report_ticket_sales_by_date_path,
-      ticket_sales_by_type: manage_report_ticket_sales_by_type_path,
-      ticket_sales_by_channel: manage_report_ticket_sales_by_channel_path,
-      ticket_buyers: manage_report_ticket_buyers_path,
-      ticket_taxes: manage_ticket_taxes_path,
-      contract_money_by_date: manage_report_contract_money_by_date_path,
-      contract_money_by_contract: manage_report_contract_money_by_contract_path,
-      contract_payments: manage_report_contract_payments_path,
-      contract_dates_by_room: manage_report_contract_dates_by_room_path
-    }
-  %>
-
-  <% @report_catalog.each do |group| %>
-    <div class="mb-8">
-      <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-3"><%= group[:title] %></h2>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <% group[:reports].each do |report| %>
-          <% path = report_paths[report[:key]] %>
-          <%= link_to path, class: "block bg-white border border-gray-200 rounded-lg p-5 hover:border-pink-300 hover:shadow-sm transition" do %>
-            <div class="flex items-start justify-between">
-              <h3 class="text-base font-semibold text-gray-900"><%= report[:title] %></h3>
-              <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </div>
-            <p class="mt-1.5 text-sm text-gray-500"><%= report[:description] %></p>
+  <% if @sections.any? %>
+    <% @sections.each do |section| %>
+      <section id="<%= section[:key] %>" class="mb-8 scroll-mt-6" data-report-section="<%= section[:key] %>">
+        <h2 class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-gray-500 mb-3">
+          <svg class="w-5 h-5 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="<%= nav_icon_path(section[:icon]) %>"/>
+          </svg>
+          <%= section[:name] %>
+        </h2>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <% section[:reports].each do |report| %>
+            <%= link_to @report_catalog.path_for(report[:key]), class: "block bg-white border border-gray-200 rounded-lg p-5 hover:border-pink-300 hover:shadow-sm transition", data: { report: report[:key] } do %>
+              <div class="flex items-start justify-between">
+                <h3 class="text-base font-semibold text-gray-900"><%= report[:title] %></h3>
+                <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+              </div>
+              <p class="mt-1.5 text-sm text-gray-500"><%= report[:description] %></p>
+            <% end %>
           <% end %>
-        <% end %>
-      </div>
-    </div>
+        </div>
+      </section>
+    <% end %>
+  <% else %>
+    <%= render "shared/empty_state", icon: "clipboard", title: "Nothing to report on yet",
+          body: "Reports fill in as you use CocoScout: ticket sales once you sell tickets, course sales once you run a course, revenue once a show's money is worked out, contract money once a contract is signed, and your shows and casting once you add them." %>
   <% end %>
 </div>

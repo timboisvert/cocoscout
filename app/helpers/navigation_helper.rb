@@ -128,7 +128,7 @@ module NavigationHelper
       { label: "Sign-ups", path: manage_signups_path, icon: "signups", module: "signups",
         active: %w[signups org_signups sign_up_forms auditions audition_cycles audition_requests audition_sessions sign_up_form_wizard audition_cycle_wizard org_auditions org_forms].include?(controller_name) },
       { label: "Courses", path: manage_course_offerings_path, icon: "courses", module: "courses",
-        active: %w[course_offerings course_offering_wizard courses_with_you].include?(controller_name) },
+        active: %w[course_offerings course_offering_wizard courses_with_you course_reports].include?(controller_name) },
       { label: "Documents", path: manage_org_documents_path, icon: "documents", module: "documents",
         active: %w[org_documents documents].include?(controller_name) },
       { label: "Contacts", path: manage_contacts_path, icon: "contacts", module: "contacts",
@@ -171,7 +171,13 @@ module NavigationHelper
       ]
       if governed
         pro_items.select! do |item|
-          item[:module] == "money" ? OrganizationAccess.money_level(Current.user, Current.organization) != "none" : can_see.call(item[:module])
+          case item[:module]
+          when "money" then OrganizationAccess.money_level(Current.user, Current.organization) != "none"
+          # Reports is every section's reports: it's there for whoever
+          # reads any of them (a Box office role reads Ticketing's).
+          when "reports" then ReportCatalog.new(Current.user, Current.organization).opens?
+          else can_see.call(item[:module])
+          end
         end
       end
     end

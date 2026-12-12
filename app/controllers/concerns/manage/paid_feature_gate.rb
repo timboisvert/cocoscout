@@ -199,16 +199,16 @@ module Manage
       reports: {
         name: "Reports",
         icon: "chart-bar",
-        headline: "Understand your whole company at a glance",
-        subhead: "Revenue, payouts, participation, and programming — turned into clear reports.",
-        description: "Reports pulls data from across CocoScout into answers you can act on: what's making money, who's performing most, and where your programming is headed.",
+        headline: "Understand your whole organization at a glance",
+        subhead: "Ticket sales, course sales, revenue, payouts, contracts, and casting, turned into clear reports.",
+        description: "Reports gathers the numbers from each part of CocoScout you use into answers you can act on: what's selling, what's making money, what's still owed, and who performs most. Every report prints, or downloads as a spreadsheet.",
         capabilities: [
-          { title: "Revenue by production & over time", body: "See which productions drive revenue and how it trends month over month." },
-          { title: "Payouts", body: "Track what you've paid out and what's still owed." },
-          { title: "Cast participation", body: "See who's in the most shows and how your roster is being used." },
-          { title: "Events & programming", body: "Break down your calendar by event type and status to plan what's next." }
+          { title: "Ticket and course sales", body: "By show, by date, by ticket type, by channel, and by course, with what you keep after fees." },
+          { title: "Revenue and payouts", body: "Each production's revenue, day by day or month by month, and what you've paid out and what's still owed." },
+          { title: "Contracts", body: "Money in and out of every contract, every payment due, and how often each room is booked." },
+          { title: "Shows and casting", body: "Your calendar by kind of event, and who is in the most shows." }
         ],
-        outcome: "Make booking, budgeting, and casting decisions from real numbers — not gut feel."
+        outcome: "Make booking, budgeting, and casting decisions from real numbers, not gut feel."
       },
       agreements: {
         name: "Performer Agreements",

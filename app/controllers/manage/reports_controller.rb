@@ -1,125 +1,41 @@
 # frozen_string_literal: true
 
-require "csv"
-
 module Manage
-  # Reporting hub for the Pro plan. Every report is scoped to the current
-  # organization (through its productions/shows) and gated to the paid tier by
-  # Manage::PaidFeatureGate (controller_path "manage/reports" => :reports).
+  # Reports: every section's reports in one place (ReportCatalog), on Pro
+  # (Manage::PaidFeatureGate, controller_path "manage/reports" => :reports).
+  # Each section's reports are listed when the organization uses what they
+  # read and this person reads that section; the catalog decides both, and
+  # every report here is refused to anyone it doesn't open to.
   #
-  # Every report action builds a uniform +@report+ hash and renders through the
-  # shared "show" template, so all reports look consistent and can be downloaded
-  # as CSV (Excel) or printed to PDF (window.print) with no per-report work.
+  # Every report action builds a uniform report and renders it through the
+  # shared report page (Manage::ReportPage), so each looks and works the same
+  # way, prints, and downloads as a spreadsheet with no per-report work.
   class ReportsController < Manage::ManageController
-    include TicketingPeriods
     include Manage::ReportPage
-
-    TICKET_REPORTS = %i[ticket_sales_by_show ticket_sales_by_date ticket_sales_by_type ticket_sales_by_channel ticket_buyers].freeze
-    CONTRACT_REPORTS = %i[contract_money_by_date contract_money_by_contract contract_payments contract_dates_by_room].freeze
-    # How "Ticket Sales by Date" can add its rows up, in the words of its switch.
-    DATE_GRAINS = { "day" => "By day", "week" => "By week", "month" => "By month" }.freeze
-
-    before_action :ensure_reports_access
-    # Buyers' emails and phones are the organization's to see: its managers
-    # and whoever's role gives them Ticketing (they see the orders anyway),
-    # never a production-team member, and not a role that only reads Reports.
-    before_action -> { redirect_to(manage_reports_path, notice: "Only the organization's managers can see buyers.") unless sees_buyers? }, only: :ticket_buyers
-    # Contract reports cover every contract, so a production-team member who
-    # reports on their own productions doesn't get them.
-    before_action -> { redirect_to(manage_reports_path, notice: "Only the organization's managers can see contract reports.") unless reports_org_wide? },
-                  only: CONTRACT_REPORTS
-
-    # Landing-page catalog. Each report links to a built page.
-    REPORT_CATALOG = [
-      {
-        title: "Financials",
-        icon: "chart-bar",
-        reports: [
-          { key: :revenue_by_production, title: "Revenue by Production", description: "Ticket and other revenue totaled per production." },
-          { key: :revenue_over_time, title: "Revenue Over Time", description: "Monthly revenue across the last 12 months." },
-          { key: :course_sales_by_date, title: "Course Sales by Date", description: "Registrations and money by day, week, or month." },
-          { key: :course_sales_by_course, title: "Course Sales by Course", description: "Each course's registrations and money, then its runs and its prices." }
-        ]
-      },
-      {
-        title: "Payouts",
-        icon: "dollar-sign",
-        reports: [
-          { key: :payouts_summary, title: "Payouts Summary", description: "What you've paid out and what's still owed." }
-        ]
-      },
-      {
-        title: "Ticketing",
-        icon: "ticketing",
-        reports: [
-          { key: :ticket_sales_by_show, title: "Ticket Sales by Show", description: "Tickets, sales, products, refunds, and what you keep, per show." },
-          { key: :ticket_sales_by_date, title: "Ticket Sales by Date", description: "Tickets and money by day, week, or month, by the day sold or the day of the show." },
-          { key: :ticket_sales_by_type, title: "Ticket Sales by Type", description: "How each ticket type sold across a period." },
-          { key: :ticket_sales_by_channel, title: "Ticket Sales by Channel", description: "Online, your website, the door, and comps." },
-          { key: :ticket_buyers, title: "Ticket Buyers", description: "Everyone who bought in a period, with their contact details." },
-          { key: :ticket_taxes, title: "Sales Tax", description: "Tax collected on tickets and courses, what's set aside, and marking it paid." }
-        ]
-      },
-      {
-        title: "Programming",
-        icon: "calendar",
-        reports: [
-          { key: :events_summary, title: "Events Summary", description: "Shows and events broken down by type and status." },
-          { key: :cast_participation, title: "Cast Participation", description: "How many shows each performer and group is in." }
-        ]
-      },
-      {
-        title: "Contracts",
-        # Every contract in the organization, so only for who reports on all of it.
-        org_wide_only: true,
-        reports: [
-          { key: :contract_money_by_date, title: "Contract Money by Date", description: "Money in and out of your contracts by day, week, or month." },
-          { key: :contract_money_by_contract, title: "Contract Money by Contract", description: "Each contract's dates and money, or each contractor's." },
-          { key: :contract_payments, title: "Contract Payments", description: "Every contract payment due in a period, coming in or going out, and where it stands." },
-          { key: :contract_dates_by_room, title: "Contract Dates by Room", description: "How many dates each room is booked for contracts, by kind of event." }
-        ]
-      }
-    ].freeze
 
     CONTRACT_VIEWS = { "contract" => "By contract", "contractor" => "By contractor" }.freeze
     PAYMENT_DIRECTIONS = { "in" => "Coming in", "out" => "Going out" }.freeze
     PAYMENT_STATES = { "due" => "Still due", "overdue" => "Overdue", "paid" => "Paid" }.freeze
+    # The day a ticket sale counts on (TicketSalesReport::BASES).
+    BASES = { "sale" => "The day it sold", "event" => "The day of the show" }.freeze
+    # A show's payout, in plain words (ShowPayout::STATUSES).
+    PAYOUT_STATES = { "awaiting_payout" => "Still to pay", "paid" => "Paid" }.freeze
 
-    # Route helper for each report key, for the hub cards.
-    REPORT_PATH_HELPERS = {
-      revenue_by_production: :manage_report_revenue_by_production_path,
-      revenue_over_time: :manage_report_revenue_over_time_path,
-      course_sales_by_date: :manage_course_sales_by_date_path,
-      course_sales_by_course: :manage_course_sales_by_course_path,
-      payouts_summary: :manage_report_payouts_summary_path,
-      events_summary: :manage_report_events_summary_path,
-      cast_participation: :manage_report_cast_participation_path,
-      ticket_sales_by_show: :manage_report_ticket_sales_by_show_path,
-      ticket_sales_by_date: :manage_report_ticket_sales_by_date_path,
-      ticket_sales_by_type: :manage_report_ticket_sales_by_type_path,
-      ticket_sales_by_channel: :manage_report_ticket_sales_by_channel_path,
-      ticket_buyers: :manage_report_ticket_buyers_path,
-      ticket_taxes: :manage_ticket_taxes_path,
-      contract_money_by_date: :manage_report_contract_money_by_date_path,
-      contract_money_by_contract: :manage_report_contract_money_by_contract_path,
-      contract_payments: :manage_report_contract_payments_path,
-      contract_dates_by_room: :manage_report_contract_dates_by_room_path
-    }.freeze
+    before_action :ensure_reports_open, only: :index
+    before_action -> { ensure_report_readable(action_name) }, except: :index
 
     def index
-      @report_catalog = REPORT_CATALOG.reject do |group|
-        (group[:superadmin_only] && !Current.user&.superadmin?) || (group[:org_wide_only] && !reports_org_wide?)
-      end
+      @sections = report_catalog.sections
     end
 
-    # --- Ticketing: a month or quarter of ticket sales (TicketSalesReport),
-    # counted by the day each order was paid or the day of its show.
+    # --- Ticketing: a period of ticket sales (TicketSalesReport), counted by
+    # the day each order was paid or the day of its show.
 
     def ticket_sales_by_show
       report = ticket_report
       s = report.summary
       rows = report.by_show.map do |row|
-        [ "#{row.listing.display_title} · #{row.listing.show.date_and_time.strftime('%a %b %-d')}", row.tickets, row.outside, row.comps,
+        [ "#{row.listing.display_title} · #{full_day(row.listing.show.date_and_time)}", row.tickets, row.outside, row.comps,
           row.gross_cents / 100.0, row.outside_cents / 100.0, row.product_cents / 100.0, row.refunded_cents / 100.0, row.net_cents / 100.0,
           row.money_state ]
       end
@@ -136,51 +52,50 @@ module Manage
         columns: [ col("Show"), col("Sold here", :number), col("Other sites", :number), col("Comps", :number), col("Ticket sales", :currency),
                    col("Other sites' sales", :currency), col("Products", :currency), col("Refunded", :currency), col("You keep", :currency), col("Money") ],
         rows: rows,
-        total_row: [ "Total", s.tickets, s.outside, s.comps, s.gross_cents / 100.0, s.outside_cents / 100.0, s.product_cents / 100.0,
+        total_row: [ @period[:label], s.tickets, s.outside, s.comps, s.gross_cents / 100.0, s.outside_cents / 100.0, s.product_cents / 100.0,
                      s.refunded_cents / 100.0, s.net_cents / 100.0, nil ],
-        filters: ticket_filters(report)
+        switches: ticket_switches(report)
       )
     end
 
-    # The same sales a day, a week, or a month at a time, with a chart (the
-    # shared line chart): for every production or one of them. A longer
-    # period than the other ticket reports offer, so "By month" has months
-    # to show. Sales are before tax and fees; Tax has its own column and is
-    # never in "You keep".
+    # The same sales a day, a week, or a month at a time, with a chart: for
+    # every production or one of them. Sales are before tax and fees; Tax
+    # has its own column and is never in "You keep".
     def ticket_sales_by_date
-      chosen_period
-      year = { key: "last-12-months", label: "Last 12 months", from: Date.current.beginning_of_month << 11, to: Date.current.end_of_month }
-      @periods = [ @periods.first, year, *@periods.drop(1) ]
-      @period = year if params[:period] == year[:key]
-      grain = DATE_GRAINS.key?(params[:grain]) ? params[:grain] : "day"
-      one = reportable_productions.find_by(id: params[:production_id]) if params[:production_id].present?
-      report = TicketSalesReport.new(organization, from: @period[:from], to: @period[:to], basis: params[:basis],
-                                                   production_ids: one ? [ one.id ] : (reportable_productions.select(:id) unless reports_org_wide?))
+      grain = report_grain("day")
+      one = organization.productions.find_by(id: params[:production_id]) if params[:production_id].present?
+      report = ticket_report(production_ids: one && [ one.id ])
       s = report.summary
       dated = report.by_date(grain)
       rows = dated.select { |row| row.orders.positive? || row.comps.positive? || row.refunded_cents.positive? }.map do |row|
-        [ date_row_label(row, grain), row.orders, row.tickets, row.comps, row.gross_cents / 100.0, row.product_cents / 100.0, row.tax_cents / 100.0,
-          row.fee_cents / 100.0, row.refunded_cents / 100.0, row.net_cents / 100.0 ]
+        [ date_label(row.from, row.to, grain), row.orders, row.tickets, row.comps, row.gross_cents / 100.0, row.product_cents / 100.0,
+          row.tax_cents / 100.0, row.fee_cents / 100.0, row.refunded_cents / 100.0, row.net_cents / 100.0 ]
       end
-      kept = { period: @period[:key], basis: report.basis, grain: grain, production_id: one&.id }.compact
+      productions = organization.productions.order(:name).pluck(:name, :id)
       render_report(
         key: :ticket_sales_by_date, title: "Ticket Sales by Date",
         subtitle: "Tickets and money for each day, week, or month, by the day each sale was made or the day of its show. " \
                   "Sales are face value, before tax and fees. Tax has its own column and is never part of what you keep. " \
                   "Fees are our fee and card processing that came out of your sales; what buyers paid on top is not counted.",
         stats: ticket_stats(s),
-        columns: [ col(DATE_GRAINS.fetch(grain).delete_prefix("By ").capitalize), col("Orders", :number), col("Tickets sold", :number), col("Comps", :number),
+        columns: [ col(GRAINS.fetch(grain).delete_prefix("By ").capitalize), col("Orders", :number), col("Tickets sold", :number), col("Comps", :number),
                    col("Ticket sales", :currency), col("Products", :currency), col("Tax", :currency), col("Fees", :currency),
                    col("Refunded", :currency), col("You keep", :currency) ],
         rows: rows,
         total_row: [ @period[:label], s.orders, s.tickets, s.comps, s.gross_cents / 100.0, s.product_cents / 100.0, s.tax_cents / 100.0,
                      report.total_fee_cents / 100.0, s.refunded_cents / 100.0, s.net_cents / 100.0 ],
-        chart: {
-          period: @period, periods: @periods, basis: report.basis, grain: grain, grains: DATE_GRAINS, production: one,
-          productions: reportable_productions.order(:name).pluck(:name, :id), params: kept,
-          tickets: dated.to_h { |row| [ row.from.iso8601, row.tickets ] },
-          sales: dated.to_h { |row| [ row.from.iso8601, row.gross_cents / 100.0 ] }
-        }
+        switches: ticket_switches(
+          report, keep: { grain: grain, production_id: one&.id }, empty: "No tickets were sold in this period.",
+          dropdowns: [
+            grain_dropdown(grain),
+            *([ { label: "Production", name: "production_id", selected: one&.id.to_s,
+                  options: [ { value: nil, text: "Every production" } ] + productions.map { |name, id| { value: id, text: name } } } ] if productions.size > 1)
+          ],
+          charts: [
+            { title: "Tickets sold", data: dated.to_h { |row| [ row.from.iso8601, row.tickets ] }, label: "tickets", singular: "ticket" },
+            { title: "Ticket sales", data: dated.to_h { |row| [ row.from.iso8601, row.gross_cents / 100.0 ] }, label: "ticket sales", format: "money" }
+          ]
+        )
       )
     end
 
@@ -193,8 +108,8 @@ module Manage
         stats: ticket_stats(report.summary),
         columns: [ col("Ticket type"), col("Tickets", :number), col("Ticket sales", :currency) ],
         rows: rows,
-        total_row: [ "Total", rows.sum { |r| r[1] }, rows.sum { |r| r[2] } ],
-        filters: ticket_filters(report)
+        total_row: [ @period[:label], rows.sum { |r| r[1] }, rows.sum { |r| r[2] } ],
+        switches: ticket_switches(report)
       )
     end
 
@@ -203,153 +118,172 @@ module Manage
       rows = report.by_channel.map { |row| [ row.label, row.orders, row.tickets, row.gross_cents / 100.0 ] }
       render_report(
         key: :ticket_sales_by_channel, title: "Ticket Sales by Channel",
-        subtitle: "Where the orders came from: online, your own website, the door, and comps.",
+        subtitle: "Where the orders came from: online, your own website, your tools, sales at the door, comps, passes, and group sales.",
         stats: ticket_stats(report.summary),
         columns: [ col("Channel"), col("Orders", :number), col("Tickets", :number), col("Ticket sales", :currency) ],
         rows: rows,
-        total_row: [ "Total", rows.sum { |r| r[1] }, rows.sum { |r| r[2] }, rows.sum { |r| r[3] } ],
-        filters: ticket_filters(report)
+        total_row: [ @period[:label], rows.sum { |r| r[1] }, rows.sum { |r| r[2] }, rows.sum { |r| r[3] } ],
+        switches: ticket_switches(report)
       )
     end
 
     def ticket_buyers
       report = ticket_report
-      rows = report.buyer_rows.map do |row|
-        [ row.name, row.email, row.phone, "#{row.show} · #{row.show_at.strftime('%b %-d')}", row.code, row.bought_at&.strftime("%b %-d"),
+      buyers = report.buyer_rows
+      rows = buyers.map do |row|
+        [ row.name, row.email, row.phone, "#{row.show} · #{full_day(row.show_at)}", row.code, row.bought_at && full_day(row.bought_at),
           row.tickets, row.products, row.total_cents / 100.0, row.channel, row.status ]
       end
       render_report(
         key: :ticket_buyers, title: "Ticket Buyers",
-        subtitle: "Everyone who bought in the period, one row per order.",
+        subtitle: "Everyone who bought tickets in the period, one row per order, with their contact details.",
+        stats: [
+          { label: "Orders", value: buyers.size },
+          { label: "Buyers", value: buyers.map { |row| row.email.to_s.downcase.presence || row.name }.uniq.size },
+          { label: "Tickets", value: buyers.sum(&:tickets) },
+          { label: "Total", value: format_currency(buyers.sum(&:total_cents) / 100.0) }
+        ],
         columns: [ col("Name"), col("Email"), col("Phone"), col("Show"), col("Order"), col("Bought"), col("Tickets", :number),
                    col("Products"), col("Total", :currency), col("How"), col("Status") ],
         rows: rows,
-        filters: ticket_filters(report)
+        switches: ticket_switches(report)
       )
     end
+
+    # --- Money: what each show's financials say came in (ShowFinancials,
+    # filled in by ticket sales and settling up), by the day of each show,
+    # and what its payout says went out (ShowPayout).
 
     def revenue_by_production
-      rows = reportable_productions.active.schedulable.order(:name).map do |production|
-        financials = show_financials_for(production_ids: [ production.id ])
-        [
-          production.name,
-          financials.size,
-          financials.sum { |f| f.ticket_count.to_i },
-          financials.sum(&:total_revenue)
-        ]
+      report_period(default: "all")
+      by_production = period_financials.group_by { |financials| financials.show.production }
+      rows = by_production.sort_by { |production, _| production.name.to_s.downcase }.map do |production, list|
+        [ production.name, list.size, list.sum { |f| f.ticket_count.to_i }, list.sum(&:total_revenue) ]
       end
-      total_revenue = rows.sum { |r| r[3] }
-      total_tickets = rows.sum { |r| r[2] }
-
       render_report(
-        key: :revenue_by_production,
-        title: "Revenue by Production",
-        subtitle: "Ticket and other revenue totaled per production.",
+        key: :revenue_by_production, title: "Revenue by Production",
+        subtitle: "Each production's ticket and other revenue in the period, from its shows' financials, by the day of each show.",
+        stats: [
+          { label: "Productions", value: rows.size },
+          { label: "Events", value: rows.sum { |r| r[1] } },
+          { label: "Tickets", value: rows.sum { |r| r[2] } },
+          { label: "Revenue", value: format_currency(rows.sum { |r| r[3] }) }
+        ],
         columns: [ col("Production"), col("Events", :number), col("Tickets", :number), col("Revenue", :currency) ],
         rows: rows,
-        total_row: [ "Total", nil, total_tickets, total_revenue ]
+        total_row: [ @period[:label], rows.sum { |r| r[1] }, rows.sum { |r| r[2] }, rows.sum { |r| r[3] } ],
+        switches: report_switches
       )
     end
 
+    # Revenue a day, a week, or a month at a time, with a chart. Its address
+    # is still /revenue-over-time, its name before it was by date like the
+    # other reports by date.
     def revenue_over_time
-      show_ids = Show.where(production_id: reportable_productions.select(:id)).select(:id)
-      financials = ShowFinancials.where(show_id: show_ids).includes(:show)
-      by_month = Hash.new(0.0)
-      12.downto(0) { |i| by_month[(Time.zone.today.beginning_of_month - i.months)] = 0.0 }
-
-      financials.each do |f|
-        date = f.show&.date_and_time
-        next if date.nil?
-
-        month = date.to_date.beginning_of_month
-        by_month[month] += f.total_revenue if by_month.key?(month)
+      report_period(default: "last-12-months")
+      grain = report_grain("month")
+      financials = period_financials
+      days = financials.map { |f| f.show.date_and_time.to_date }
+      first = @period[:from] || days.min
+      dated = date_buckets(first, @period[:to] || days.max, grain)
+      by_start = financials.group_by { |f| bucket_start(f.show.date_and_time.to_date, grain, first) }
+      figures = dated.map do |start, finish|
+        list = by_start.fetch(start, [])
+        [ start, finish, list.size, list.sum { |f| f.ticket_count.to_i }, list.sum(&:total_revenue) ]
       end
-
-      months = by_month.sort_by(&:first)
-      rows = months.map { |month, amount| [ month.strftime("%b %Y"), amount ] }
-
       render_report(
-        key: :revenue_over_time,
-        title: "Revenue Over Time",
-        subtitle: "Monthly revenue across the last 12 months.",
-        columns: [ col("Month"), col("Revenue", :currency) ],
-        rows: rows,
-        total_row: [ "Total", months.sum { |_, amount| amount } ]
-      )
-    end
-
-    def events_summary
-      shows = Show.where(production_id: reportable_productions.select(:id))
-      by_type = shows.group(:event_type).count.sort_by { |_, count| -count }
-
-      render_report(
-        key: :events_summary,
-        title: "Events Summary",
-        subtitle: "Shows and events broken down by type and status.",
+        key: :revenue_over_time, title: "Revenue by Date",
+        subtitle: "Ticket and other revenue for each day, week, or month, from each show's financials, by the day of the show.",
         stats: [
-          { label: "Total events", value: shows.count },
-          { label: "Upcoming", value: shows.where(canceled: false).where("date_and_time >= ?", Time.current).count },
-          { label: "Past", value: shows.where(canceled: false).where("date_and_time < ?", Time.current).count },
-          { label: "Canceled", value: shows.where(canceled: true).count }
+          { label: "Events", value: financials.size },
+          { label: "Tickets", value: financials.sum { |f| f.ticket_count.to_i } },
+          { label: "Revenue", value: format_currency(financials.sum(&:total_revenue)) }
         ],
-        columns: [ col("Event type"), col("Count", :number) ],
-        rows: by_type.map { |type, count| [ (type.presence || "Show").to_s.titleize, count ] },
-        total_row: [ "Total", shows.count ]
-      )
-    end
-
-    def cast_participation
-      show_ids = Show.where(production_id: reportable_productions.select(:id)).select(:id)
-      assignments = ShowPersonRoleAssignment.where(show_id: show_ids).where.not(assignable_id: nil)
-
-      grouped = assignments.group(:assignable_type, :assignable_id)
-      counts = grouped.count
-      shows_per = grouped.distinct.count(:show_id)
-
-      people = Person.where(id: counts.keys.select { |type, _| type == "Person" }.map(&:last)).index_by(&:id)
-      groups = Group.where(id: counts.keys.select { |type, _| type == "Group" }.map(&:last)).index_by(&:id)
-
-      rows = counts.map do |(type, id), assignment_count|
-        entity = type == "Person" ? people[id] : groups[id]
-        next if entity.nil?
-
-        [ entity.name, type, shows_per[[ type, id ]].to_i, assignment_count ]
-      end.compact.sort_by { |r| -r[2] }
-
-      render_report(
-        key: :cast_participation,
-        title: "Cast Participation",
-        subtitle: "How many shows each performer and group is in.",
-        columns: [ col("Name"), col("Type"), col("Shows", :number), col("Role assignments", :number) ],
-        rows: rows
+        columns: [ col(GRAINS.fetch(grain).delete_prefix("By ").capitalize), col("Events", :number), col("Tickets", :number), col("Revenue", :currency) ],
+        rows: figures.select { |figure| figure[2].positive? }.map { |start, finish, *rest| [ date_label(start, finish, grain), *rest ] },
+        total_row: [ @period[:label], financials.size, financials.sum { |f| f.ticket_count.to_i }, financials.sum(&:total_revenue) ],
+        switches: report_switches(
+          keep: { grain: grain }, dropdowns: [ grain_dropdown(grain) ], empty: "No show in this period has any revenue.",
+          charts: [ { title: "Revenue", data: figures.to_h { |start, _, _, _, revenue| [ start.iso8601, revenue.to_f ] }, label: "revenue", format: "money" } ]
+        )
       )
     end
 
     def payouts_summary
-      show_ids = Show.where(production_id: reportable_productions.select(:id)).select(:id)
-      payouts = ShowPayout.where(show_id: show_ids)
-
+      report_period(default: "all")
+      payouts = ShowPayout.where(show_id: period_shows.select(:id))
       amount_by_status = payouts.group(:status).sum(:total_payout)
       count_by_status = payouts.group(:status).count
-      total_amount = payouts.sum(:total_payout)
+      total_amount = amount_by_status.values.sum
       paid_amount = amount_by_status["paid"] || 0
-
       rows = amount_by_status.sort_by { |_, amount| -amount }.map do |status, amount|
-        [ (status.presence || "unknown").to_s.titleize, count_by_status[status].to_i, amount ]
+        [ PAYOUT_STATES.fetch(status.to_s, status.to_s.humanize.presence || "Not worked out"), count_by_status[status].to_i, amount ]
       end
-
       render_report(
-        key: :payouts_summary,
-        title: "Payouts Summary",
-        subtitle: "What you've paid out and what's still owed.",
+        key: :payouts_summary, title: "Payouts Summary",
+        subtitle: "What the shows in the period have paid out and what's still owed, by the day of each show.",
         stats: [
           { label: "Total", value: format_currency(total_amount) },
           { label: "Paid", value: format_currency(paid_amount) },
-          { label: "Outstanding", value: format_currency(total_amount - paid_amount) }
+          { label: "Still to pay", value: format_currency(total_amount - paid_amount) }
         ],
         columns: [ col("Status"), col("Payouts", :number), col("Amount", :currency) ],
         rows: rows,
-        total_row: [ "Total", payouts.count, total_amount ]
+        total_row: [ @period[:label], count_by_status.values.sum, total_amount ],
+        switches: report_switches
+      )
+    end
+
+    # --- Shows and casting.
+
+    def events_summary
+      report_period(default: "all")
+      shows = period_shows
+      by_type = shows.group(:event_type).count.sort_by { |_, count| -count }
+      live = shows.where(canceled: false)
+      render_report(
+        key: :events_summary, title: "Events Summary",
+        subtitle: "The shows and events in the period by type, and how many are upcoming, past, and canceled.",
+        stats: [
+          { label: "Events", value: shows.count },
+          { label: "Upcoming", value: live.where(date_and_time: Time.current..).count },
+          { label: "Past", value: live.where(date_and_time: ...Time.current).count },
+          { label: "Canceled", value: shows.where(canceled: true).count }
+        ],
+        columns: [ col("Event type"), col("Events", :number) ],
+        rows: by_type.map { |type, count| [ (type.presence || "Show").to_s.titleize, count ] },
+        total_row: [ @period[:label], shows.count ],
+        switches: report_switches
+      )
+    end
+
+    def cast_participation
+      report_period(default: "all")
+      assignments = ShowPersonRoleAssignment.where(show_id: period_shows.select(:id)).where.not(assignable_id: nil)
+      grouped = assignments.group(:assignable_type, :assignable_id)
+      counts = grouped.count
+      shows_per = grouped.distinct.count(:show_id)
+      people = Person.where(id: counts.keys.select { |type, _| type == "Person" }.map(&:last)).index_by(&:id)
+      groups = Group.where(id: counts.keys.select { |type, _| type == "Group" }.map(&:last)).index_by(&:id)
+      rows = counts.filter_map do |(type, id), assignment_count|
+        entity = type == "Person" ? people[id] : groups[id]
+        next if entity.nil?
+
+        [ entity.name, type == "Person" ? "Performer" : "Group", shows_per[[ type, id ]].to_i, assignment_count ]
+      end.sort_by { |r| [ -r[2], r[0].to_s.downcase ] }
+      render_report(
+        key: :cast_participation, title: "Cast Participation",
+        subtitle: "How many of the period's shows each performer and group is in, and how many roles that adds up to.",
+        stats: [
+          { label: "Performers", value: rows.count { |r| r[1] == "Performer" } },
+          { label: "Groups", value: rows.count { |r| r[1] == "Group" } },
+          { label: "Shows cast", value: assignments.distinct.count(:show_id) },
+          { label: "Role assignments", value: rows.sum { |r| r[3] } }
+        ],
+        columns: [ col("Name"), col("Type"), col("Shows", :number), col("Role assignments", :number) ],
+        rows: rows,
+        total_row: [ @period[:label], nil, nil, rows.sum { |r| r[3] } ],
+        switches: report_switches
       )
     end
 
@@ -361,35 +295,31 @@ module Manage
                            "once that day has come or it's paid."
 
     def contract_money_by_date
-      contract_period(default: "last-12-months")
-      grain = DATE_GRAINS.key?(params[:grain]) ? params[:grain] : "month"
+      report_period(default: "last-12-months")
+      grain = report_grain("month")
       report = contract_report
       dated = report.by_date(grain)
-      kept = { period: @period[:key], grain: grain }
       render_report(
         key: :contract_money_by_date, title: "Contract Money by Date",
         subtitle: "Your contracts' dates and money for each day, week, or month. #{CONTRACT_MONEY_WORDS}",
         stats: contract_stats(report.summary),
-        columns: [ col(DATE_GRAINS.fetch(grain).delete_prefix("By ").capitalize), *contract_money_columns ],
-        rows: dated.select(&:any?).map { |row| [ contract_date_label(row, grain), *contract_figures(row) ] },
+        columns: [ col(GRAINS.fetch(grain).delete_prefix("By ").capitalize), *contract_money_columns ],
+        rows: dated.select(&:any?).map { |row| [ date_label(row.from, row.to, grain), *contract_figures(row) ] },
         total_row: [ @period[:label], *contract_figures(report.summary) ],
-        switches: {
-          period: @period, periods: @periods, params: kept, empty: "No contract has money in this period.",
-          dropdowns: [ { label: "Add up", name: "grain", selected: grain, options: DATE_GRAINS.map { |value, words| { value: value, text: words } } } ],
+        switches: report_switches(
+          keep: { grain: grain }, dropdowns: [ grain_dropdown(grain) ], empty: "No contract has money in this period.",
           charts: [
             { title: "Money in", data: dated.to_h { |row| [ row.from.iso8601, row.money_in ] }, label: "money in", format: "money" },
             { title: "You keep", data: dated.to_h { |row| [ row.from.iso8601, row.keep ] }, label: "you keep", format: "money" }
           ]
-        },
-        links: contract_report_links(:contract_money_by_date)
+        )
       )
     end
 
     def contract_money_by_contract
-      contract_period(default: "last-12-months")
+      report_period(default: "last-12-months")
       view = CONTRACT_VIEWS.key?(params[:view]) ? params[:view] : "contract"
       report = contract_report
-      kept = { period: @period[:key], view: view }
       rows =
         if view == "contractor"
           report.by_contractor.map { |row| [ row.key.name, row.contracts, *contract_figures(row) ] }
@@ -406,17 +336,16 @@ module Manage
                    *contract_money_columns ],
         rows: rows,
         total_row: [ @period[:label], nil, *contract_figures(report.summary) ],
-        switches: {
-          period: @period, periods: @periods, params: kept, charts: [],
+        switches: report_switches(
+          keep: { view: view },
           dropdowns: [ { label: "Show", name: "view", selected: view, options: CONTRACT_VIEWS.map { |value, words| { value: value, text: words } } } ]
-        },
-        links: contract_report_links(:contract_money_by_contract)
+        )
       )
     end
 
     # Every payment due in the period on a live contract, the earliest first.
     def contract_payments
-      contract_period(default: Date.current.beginning_of_month.strftime("%Y-%m"))
+      report_period(default: nil)
       direction = PAYMENT_DIRECTIONS.key?(params[:direction]) ? params[:direction] : nil
       state = PAYMENT_STATES.key?(params[:state]) ? params[:state] : nil
       scope = ContractPayment.joins(:contract)
@@ -429,7 +358,6 @@ module Manage
       payments = payments.select { |p| direction == "in" ? p.direction_incoming? : p.direction_outgoing? } if direction
       payments = payments.select { |p| contract_payment_state(p) == state } if state
       label = ContractReport.new(organization)
-      kept = { period: @period[:key], direction: direction, state: state }.compact
       render_report(
         key: :contract_payments, title: "Contract Payments",
         subtitle: "Every contract payment due in the period, coming in or going out, and where it stands. " \
@@ -449,25 +377,23 @@ module Manage
             (p.amount_tbd? && p.amount.to_f.zero? ? nil : p.amount.to_f),
             contract_payment_words(p) ]
         end,
-        switches: {
-          period: @period, periods: @periods, params: kept, charts: [],
+        switches: report_switches(
+          keep: { direction: direction, state: state },
           dropdowns: [
             { label: "Money", name: "direction", selected: direction.to_s,
               options: [ { value: nil, text: "Both ways" } ] + PAYMENT_DIRECTIONS.map { |value, words| { value: value, text: words } } },
             { label: "Where it stands", name: "state", selected: state.to_s,
               options: [ { value: nil, text: "Any" } ] + PAYMENT_STATES.map { |value, words| { value: value, text: words } } }
           ]
-        },
-        links: contract_report_links(:contract_payments)
+        )
       )
     end
 
     def contract_dates_by_room
-      contract_period(default: "last-12-months")
+      report_period(default: "last-12-months")
       report = contract_report
       rooms = report.by_room
       types = report.event_types
-      kept = { period: @period[:key] }
       render_report(
         key: :contract_dates_by_room, title: "Contract Dates by Room",
         subtitle: "How many dates each room is booked for contracts in the period, upcoming ones too, by kind of event.",
@@ -478,9 +404,8 @@ module Manage
         ],
         columns: [ col("Room"), col("Dates", :number), *types.map { |type| col(ContractDates.label(type).pluralize, :number) }, col("Contracts", :number) ],
         rows: rooms.map { |r| [ r[:room], r[:dates], *types.map { |type| r[:by_type][type].to_i }, r[:contracts] ] },
-        total_row: [ "Total", rooms.sum { |r| r[:dates] }, *types.map { |type| rooms.sum { |r| r[:by_type][type].to_i } }, nil ],
-        switches: { period: @period, periods: @periods, params: kept, charts: [], dropdowns: [] },
-        links: contract_report_links(:contract_dates_by_room)
+        total_row: [ @period[:label], rooms.sum { |r| r[:dates] }, *types.map { |type| rooms.sum { |r| r[:by_type][type].to_i } }, nil ],
+        switches: report_switches
       )
     end
 
@@ -490,21 +415,59 @@ module Manage
       Current.organization
     end
 
-    def report_csv_path(key, params)
-      send(REPORT_PATH_HELPERS.fetch(key), format: :csv, **params)
+    # Reports opens for whoever reads at least one report (ReportCatalog).
+    # PaidFeatureGate has already kept it the organization's managers' and
+    # its roles'.
+    def ensure_reports_open
+      return if report_catalog.opens?
+
+      redirect_to manage_path, notice: "Reports isn't open to you. One of your organization's managers can give you access."
+    end
+
+    # A day in full words, with the year when it isn't this year.
+    def full_day(time)
+      time.strftime(time.year == Date.current.year ? "%A, %B %-d" : "%A, %B %-d, %Y")
+    end
+
+    # --- Ticket report pieces.
+
+    # The period and basis chosen. Ticket reports have no "All time": a
+    # report covers a month, a quarter, or the last 12 months.
+    def ticket_report(production_ids: nil)
+      report_period(default: nil, all_time: false)
+      TicketSalesReport.new(organization, from: @period[:from], to: @period[:to], basis: params[:basis], production_ids: production_ids)
+    end
+
+    def ticket_stats(s)
+      [
+        { label: "Tickets sold", value: s.tickets },
+        { label: "Ticket sales", value: format_currency(s.gross_cents / 100.0) },
+        { label: "Refunded", value: format_currency(s.refunded_cents / 100.0) },
+        { label: "You keep", value: format_currency(s.net_cents / 100.0) }
+      ]
+    end
+
+    # The period, the day a sale counts on, and the report's own switches.
+    def ticket_switches(report, keep: {}, dropdowns: [], charts: [], empty: nil)
+      basis = { label: "Count each sale by", name: "basis", selected: report.basis, options: BASES.map { |value, words| { value: value, text: words } } }
+      report_switches(keep: { basis: report.basis }.merge(keep), dropdowns: [ basis, *dropdowns ], charts: charts, empty: empty)
+    end
+
+    # --- Money and show report pieces: the organization's shows in the
+    # period, by the day of each show.
+
+    def period_shows
+      shows = Show.where(production_id: organization.productions.select(:id))
+      return shows unless @period[:from]
+
+      shows.where(date_and_time: @period[:from].beginning_of_day..@period[:to].end_of_day)
+    end
+
+    def period_financials
+      ShowFinancials.where(show_id: period_shows.select(:id)).includes(show: :production).to_a
     end
 
     # --- Contract report pieces.
-
-    # The months and quarters, with the last 12 months and all time ahead of
-    # them (as Courses' reports offer).
-    def contract_period(default:)
-      chosen_period
-      year = { key: "last-12-months", label: "Last 12 months", from: Date.current.beginning_of_month << 11, to: Date.current.end_of_month }
-      all = { key: "all", label: "All time", from: nil, to: nil }
-      @periods = [ @periods.first, year, all, *@periods.drop(1) ]
-      @period = @periods.find { |period| period[:key] == (params[:period].presence || default) } || year
-    end
 
     def contract_report
       ContractReport.new(organization, from: @period[:from], to: @period[:to])
@@ -525,13 +488,6 @@ module Manage
         { label: "Money out", value: format_currency(summary.money_out) },
         { label: "You keep", value: format_currency(summary.keep) }
       ]
-    end
-
-    # The other contract reports, beside Download spreadsheet.
-    def contract_report_links(current)
-      REPORT_CATALOG.find { |group| group[:title] == "Contracts" }[:reports]
-                    .reject { |report| report[:key] == current }
-                    .map { |report| { text: report[:title].delete_prefix("Contract ").capitalize, path: send(REPORT_PATH_HELPERS.fetch(report[:key]), period: @period[:key]) } }
     end
 
     def contract_payment_state(payment)
@@ -556,104 +512,6 @@ module Manage
       incoming, outgoing = payments.partition(&:direction_incoming?)
       { received: sum.(incoming.select(&:status_paid?)), to_collect: sum.(incoming.reject(&:status_paid?)),
         paid_out: sum.(outgoing.select(&:status_paid?)), to_pay: sum.(outgoing.reject(&:status_paid?)) }
-    end
-
-    # A row's first cell on Contract Money by Date, in full words.
-    def contract_date_label(row, grain)
-      year = row.from.year == Date.current.year && row.to.year == Date.current.year ? "" : ", %Y"
-      case grain
-      when "month" then row.from.strftime("%B %Y")
-      when "week"
-        if row.from == row.to then row.from.strftime("%A, %B %-d#{year}")
-        elsif row.from.month == row.to.month then "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%-d#{year}")}"
-        else "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%B %-d#{year}")}"
-        end
-      else row.from.strftime("%A, %B %-d#{year}")
-      end
-    end
-
-    # The period and basis chosen (TicketingPeriods), scoped to the
-    # productions this person may report on.
-    def ticket_report
-      chosen_period
-      TicketSalesReport.new(organization, from: @period[:from], to: @period[:to], basis: params[:basis],
-                                          production_ids: (reportable_productions.select(:id) unless reports_org_wide?))
-    end
-
-    def ticket_stats(s)
-      [
-        { label: "Tickets sold", value: s.tickets },
-        { label: "Ticket sales", value: format_currency(s.gross_cents / 100.0) },
-        { label: "Refunded", value: format_currency(s.refunded_cents / 100.0) },
-        { label: "You keep", value: format_currency(s.net_cents / 100.0) }
-      ]
-    end
-
-    # The period and basis selectors above a ticket report; the CSV keeps them.
-    def ticket_filters(report)
-      { period: @period, periods: @periods, basis: report.basis, params: { period: @period[:key], basis: report.basis } }
-    end
-
-    # A row's first cell on "Ticket Sales by Date", in full words: a day, the
-    # days of a week, or a month.
-    def date_row_label(row, grain)
-      # A period that runs across two years says which year each row is in.
-      year = @period[:from].year == @period[:to].year ? "" : ", %Y"
-      case grain
-      when "month" then row.from.strftime("%B %Y")
-      when "week"
-        if row.from == row.to then row.from.strftime("%A, %B %-d#{year}")
-        elsif row.from.month == row.to.month then "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%-d#{year}")}"
-        else "#{row.from.strftime('%B %-d')} to #{row.to.strftime("%B %-d#{year}")}"
-        end
-      else row.from.strftime("%A, %B %-d#{year}")
-      end
-    end
-
-    # Reports are open to org owners/managers (org-wide) AND to production-team
-    # members who hold a per-production permission (scoped to just those
-    # productions). Everyone else is bounced. The paid-tier check still applies
-    # via Manage::PaidFeatureGate.
-    def ensure_reports_access
-      return if reports_org_wide? || own_production_ids.exists?
-
-      redirect_to manage_path, notice: "You do not have permission to access that page."
-    end
-
-    # True when the user should see every production in the org (owner/manager or
-    # superadmin). False for production-team members, who get a scoped view.
-    def reports_org_wide?
-      Current.user&.superadmin? || organization&.manageable_by?(Current.user) ||
-        OrganizationAccess.role_gives?(Current.user, organization, :reports)
-    end
-
-    def sees_buyers?
-      Current.user&.superadmin? || organization&.manageable_by?(Current.user) ||
-        OrganizationAccess.role_gives?(Current.user, organization, :ticketing)
-    end
-
-    # IDs of productions in this org the current user has a direct role on.
-    def own_production_ids
-      Current.user.production_permissions
-             .joins(:production)
-             .where(productions: { organization_id: organization.id })
-             .select(:production_id)
-    end
-
-    # The set of productions every report is built from — all of them for
-    # owners/managers, only the user's own for production-team members.
-    def reportable_productions
-      @reportable_productions ||= begin
-        scope = organization.productions
-        reports_org_wide? ? scope : scope.where(id: own_production_ids)
-      end
-    end
-
-    # ShowFinancials scoped to the org (optionally to specific productions).
-    def show_financials_for(production_ids: nil)
-      ids = production_ids || reportable_productions.select(:id)
-      show_ids = Show.where(production_id: ids).select(:id)
-      ShowFinancials.where(show_id: show_ids).to_a
     end
   end
 end

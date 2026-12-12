@@ -29,7 +29,8 @@
       extra_buttons: print_button,
       links: [
         *Array(@report[:links]),
-        { text: "Download spreadsheet", icon: "download", path: @report[:csv_path], variant: "primary" }
+        # Whoever opens a report downloads it (ReportCatalog opened it).
+        { text: "Download spreadsheet", icon: "download", path: @report[:csv_path], variant: "primary", any_manage_access: true }
       ]
     } %>
   </div>
@@ -37,80 +38,24 @@
   <%# Title (printed pages only — the breadcrumb carries it on screen) + subtitle. %>
   <div class="mb-6 mt-2">
     <h1 class="report-print-title text-2xl coustard-regular text-gray-900"><%= @report[:title] %></h1>
+    <% if (period = @report.dig(:switches, :period)) %>
+      <p class="report-print-title text-sm font-medium text-gray-900"><%= period[:label] %></p>
+    <% end %>
     <% if @report[:subtitle].present? %>
       <p class="text-sm text-gray-600"><%= @report[:subtitle] %></p>
     <% end %>
   </div>
 
-  <%# A period to report on (ticket reports): the selects submit by themselves. %>
-  <% if @report[:filters] %>
-    <% f = @report[:filters] %>
-    <% select_class = "px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500" %>
-    <%= form_with url: request.path, method: :get, class: "no-print flex flex-wrap items-end gap-3 mb-6", data: { controller: "auto-submit" } do %>
-      <div>
-        <label for="period" class="block text-sm font-medium text-gray-700 mb-1.5">Period</label>
-        <%= select_tag :period, options_for_select(f[:periods].map { |p| [ p[:label], p[:key] ] }, f[:period][:key]),
-              class: select_class, data: { action: "change->auto-submit#submit" } %>
-      </div>
-      <div>
-        <label for="basis" class="block text-sm font-medium text-gray-700 mb-1.5">Count each sale by</label>
-        <%= select_tag :basis, options_for_select([ [ "The day it sold", "sale" ], [ "The day of the show", "event" ] ], f[:basis]),
-              class: select_class, data: { action: "change->auto-submit#submit" } %>
-      </div>
-    <% end %>
-  <% end %>
-
-  <%# A report with a chart (Ticket Sales by Date): the period is the pink
-      Period select and each switch a pink dropdown, as on Ticketing's home,
-      and the chart is the shared line chart. Each choice reloads the page
-      with the others kept. %>
-  <% if (chart = @report[:chart]) %>
-    <div class="no-print bg-white border border-gray-200 rounded-xl px-5 py-4 mb-6" data-report-chart>
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div class="flex items-center gap-2">
-          <label for="report-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
-          <%= select_tag :period, options_for_select(chart[:periods].map { |p| [ p[:label], p[:key] ] }, chart[:period][:key]),
-                id: "report-period", data: { action: "change->page-frame#choose", page_frame_param: "period" },
-                class: "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
-        </div>
-        <%= render "shared/filters/dropdown_filter", label: "Count each sale by", name: "basis", selected: chart[:basis],
-              options: [ { value: "sale", text: "The day it sold" }, { value: "event", text: "The day of the show" } ],
-              extra_url_params: chart[:params] %>
-        <%= render "shared/filters/dropdown_filter", label: "Add up", name: "grain", selected: chart[:grain],
-              options: chart[:grains].map { |value, words| { value: value, text: words } }, extra_url_params: chart[:params] %>
-        <% if chart[:productions].size > 1 %>
-          <%= render "shared/filters/dropdown_filter", label: "Production", name: "production_id", selected: chart[:production]&.id.to_s,
-                options: [ { value: nil, text: "Every production" } ] + chart[:productions].map { |name, id| { value: id, text: name } },
-                extra_url_params: chart[:params] %>
-        <% end %>
-      </div>
-      <% if chart[:tickets].values.sum.positive? %>
-        <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div>
-            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Tickets sold</div>
-            <div class="mt-2 h-40" data-controller="line-chart" data-line-chart-data-value="<%= chart[:tickets].to_json %>" data-line-chart-label-value="tickets" data-line-chart-singular-value="ticket">
-              <canvas data-line-chart-target="canvas"></canvas>
-            </div>
-          </div>
-          <div>
-            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Ticket sales</div>
-            <div class="mt-2 h-40" data-controller="line-chart" data-line-chart-data-value="<%= chart[:sales].to_json %>" data-line-chart-label-value="ticket sales" data-line-chart-format-value="money">
-              <canvas data-line-chart-target="canvas"></canvas>
-            </div>
-          </div>
-        </div>
-      <% else %>
-        <p class="mt-4 text-sm text-gray-600">No tickets were sold in this period.</p>
-      <% end %>
-    </div>
-  <% end %>
-
-  <%# A report's own switches (Courses' sales reports): the pink Period
-      select, pink dropdowns, and the shared line chart, each choice
-      reloading the page with the others kept. %>
+  <%# The one bar of switches every report has: the section's other
+      reports (the Report switch), the pink Period select, and the report's
+      own pink dropdowns, then its charts (the shared line chart). Each
+      choice reloads the page with the others kept. %>
   <% if (switches = @report[:switches]) %>
     <div class="no-print bg-white border border-gray-200 rounded-xl px-5 py-4 mb-6" data-report-switches>
       <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <% if (family = switches[:reports]) %>
+          <%= render "shared/filters/dropdown_filter", label: "Report", name: "report", selected: family[:selected], options: family[:options] %>
+        <% end %>
         <div class="flex items-center gap-2">
           <label for="report-period" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Period</label>
           <%= select_tag :period, options_for_select(switches[:periods].map { |p| [ p[:label], p[:key] ] }, switches[:period][:key]),
@@ -124,7 +69,7 @@
       </div>
       <% if switches[:charts].any? %>
         <% if switches[:charts].first[:data].values.sum.positive? %>
-          <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="mt-4 grid grid-cols-1 <%= 'lg:grid-cols-2' if switches[:charts].size > 1 %> gap-5">
             <% switches[:charts].each do |drawn| %>
               <div>
                 <div class="text-xs font-medium text-gray-500 uppercase tracking-wide"><%= drawn[:title] %></div>

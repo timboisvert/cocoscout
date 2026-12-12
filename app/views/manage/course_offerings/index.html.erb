@@ -5,7 +5,8 @@
   # "Settings"; the sales reports are "Reports" (Tim, 2026-12-09).
   courses_actions = [
     *([ { icon: "clipboard-list", text: "Add a Course", description: "Start a new course, or add a run of an existing one", path: manage_course_wizard_start_path } ] if module_change?(:courses)),
-    { icon: "chart-bar", text: "Reports", description: "Registrations and money by date, by course, by run, and by price", path: manage_course_sales_by_date_path },
+    # The sales reports are for who manages Courses (ReportCatalog), not a viewer.
+    *([ { icon: "chart-bar", text: "Reports", description: "Registrations and money by date, by course, by run, and by price", path: manage_course_sales_by_date_path } ] if ReportCatalog.new(Current.user, Current.organization).readable?(:course_sales_by_date)),
     *([ { icon: "cog", text: "Settings", description: "Fees, taxes, waitlists, reminders, and your bank account", path: manage_course_settings_path } ] if module_change?(:courses))
   ]
 %>

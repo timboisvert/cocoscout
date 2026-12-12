@@ -48,9 +48,9 @@ class OpenSections
       body: "With Pro each show gets financials, and you pay your performers straight to their banks."
     },
     reports: {
-      intro: "Reports turns what happens across your organization into answers: what brings in money, who performs most, and where your programming is headed.",
+      intro: "Reports gathers the numbers from each part of CocoScout you use: ticket sales, course sales, revenue and payouts, contracts, and your shows and casting.",
       title: "Want reports on everything you run?",
-      body: "With Pro, Reports covers your shows: income by production, payouts, and who performs most."
+      body: "With Pro, Reports covers each part of CocoScout you use, from ticket and course sales to revenue, payouts, and contracts."
     },
     staffing: {
       intro: "Staffing is where an organization schedules and pays its own staff: box office, bar, technicians, and house managers.",
@@ -65,6 +65,11 @@ class OpenSections
   # staffing"). The other Pro features (casting tables, agreements,
   # services) are tools inside free sections and go by the plan alone.
   SECTIONS = %i[ticketing mailing_lists staffing money contracts reports].freeze
+
+  # The sections whose use opens Reports, with courses of the organization's
+  # own (own_things?). Shows and casting have reports too, but every
+  # organization has those: they don't open it alone.
+  REPORTED = %i[ticketing money contracts].freeze
 
   SIDE_LIST_NAMES = { ticketing: "Ticketing", mailing_lists: "Newsletters", staffing: "Staffing", money: "Money",
                       contracts: "Contracts", reports: "Reports" }.freeze
@@ -153,8 +158,9 @@ class OpenSections
     return true unless SECTIONS.include?(feature)
     return true if OPEN_TO_ALL.include?(feature)
     return true if organization.started_sections.include?(feature.to_s)
-    # Reports is about Money and Ticketing: it opens with either.
-    return true if feature == :reports && (started?(organization, :money) || started?(organization, :ticketing))
+    # Reports is made of the other sections' reports (ReportCatalog): it
+    # opens with Ticketing, Money, or Contracts, or with courses of its own.
+    return true if feature == :reports && REPORTED.any? { |reported| started?(organization, reported) }
     return false unless own_things?(organization, feature)
 
     remember!(organization, feature)
@@ -203,7 +209,7 @@ class OpenSections
         SettlementDay.where(organization_id: organization.id).exists? ||
         ShowFinancials.joins(show: :production).where(productions: { organization_id: organization.id }).exists?
     when :reports
-      own_things?(organization, :money) || own_things?(organization, :ticketing)
+      REPORTED.any? { |reported| own_things?(organization, reported) } || organization.productions.courses.exists?
     else false
     end
   end

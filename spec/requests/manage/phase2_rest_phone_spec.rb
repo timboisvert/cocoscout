@@ -54,6 +54,8 @@ RSpec.describe "Phase 2 pages on a phone", type: :request do
 
   describe "Reports" do
     it "draws each row as a card on a phone and keeps the table for sm up and print" do
+      # A production is a row once one of its shows has its money worked out.
+      create(:show_financials, show: create(:show, production: production))
       get manage_report_revenue_by_production_path
       expect(response).to have_http_status(:ok)
       doc = Nokogiri::HTML(response.body)

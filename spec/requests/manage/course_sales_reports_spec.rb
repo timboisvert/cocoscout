@@ -113,15 +113,24 @@ RSpec.describe "Course sales reports (manage)", type: :request do
     [ manage_course_sales_by_date_path, manage_course_sales_by_course_path, manage_course_sales_course_path(improv) ].each do |path|
       get path
       expect(response).to redirect_to(manage_path)
-      expect(flash[:notice]).to eq("You do not have permission to access that page.")
+      expect(flash[:notice]).to eq("That report isn't open to you. One of your organization's managers can give you access.")
     end
+    # So Courses doesn't offer them.
+    get manage_course_offerings_path
+    expect(response.body).not_to include(manage_course_sales_by_date_path)
   end
 
-  it "is offered from Courses, and from Reports in place of Course Revenue & Fees" do
+  it "is offered from Courses, and from Reports in its Courses section in place of Course Revenue & Fees" do
     get manage_course_offerings_path
     expect(response.body).to include("Reports", manage_course_sales_by_date_path)
-    titles = Manage::ReportsController::REPORT_CATALOG.flat_map { |group| group[:reports].map { |report| report[:title] } }
-    expect(titles).to include("Course Sales by Date", "Course Sales by Course")
-    expect(titles).not_to include("Course Revenue & Fees")
+    courses = ReportCatalog::SECTIONS.find { |section| section[:key] == :courses }
+    expect(courses[:reports].map { |report| report[:title] }).to eq([ "Course Sales by Date", "Course Sales by Course" ])
+    expect(ReportCatalog::REPORTS.values.map { |report| report[:title] }).not_to include("Course Revenue & Fees")
+
+    # Each course report switches to the other.
+    get manage_course_sales_by_date_path
+    labels = doc.css("[data-report-switches] [data-dropdown-filter-label]").map { |label| label.text.strip }
+    expect(labels.first).to eq("Course Sales by Date")
+    expect(response.body).to include(manage_course_sales_by_course_path(period: "2027-03"))
   end
 end

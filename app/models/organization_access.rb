@@ -42,7 +42,7 @@ class OrganizationAccess
     { key: "mailing_lists", label: "Newsletters", feature: :mailing_lists },
     { key: "staffing", label: "Staffing", feature: :staffing, note: "hours and schedules" },
     { key: "contracts", label: "Contracts", feature: :contracts },
-    { key: "reports", label: "Reports", feature: :reports },
+    { key: "reports", label: "Reports", feature: :reports, note: "every section's reports but the buyers list" },
     { key: "settle_up", label: "Settle up and Financials", feature: :money, money: true },
     { key: "payouts", label: "Payout runs", feature: :money, money: true, note: "view means review, not send" },
     { key: "bills_invoices", label: "Bills and invoices", feature: :money, money: true },
@@ -204,7 +204,7 @@ class OrganizationAccess
     "manage/audition_cycles" => "signups", "manage/audition_requests" => "signups", "manage/audition_sessions" => "signups",
     "manage/sign_up_form_wizard" => "signups", "manage/audition_cycle_wizard" => "signups",
     "manage/course_offerings" => "courses", "manage/course_offering_wizard" => "courses", "manage/course_settings" => "courses",
-    "manage/course_setups" => "courses", "manage/course_instructors" => "courses", "manage/course_approvals" => "courses", "manage/session_instructors" => "courses", "manage/course_sessions" => "courses", "manage/course_reports" => "courses", "manage/course_waitlists" => "courses", "manage/course_price_periods" => "courses",
+    "manage/course_setups" => "courses", "manage/course_instructors" => "courses", "manage/course_approvals" => "courses", "manage/session_instructors" => "courses", "manage/course_sessions" => "courses", "manage/course_waitlists" => "courses", "manage/course_price_periods" => "courses",
     "manage/course_money" => "courses", "manage/course_offering_payouts" => "courses", "manage/course_payout_runs" => "courses",
     "manage/org_documents" => "documents", "manage/documents" => "documents",
     "manage/directory" => "contacts", "manage/people" => "contacts", "manage/groups" => "contacts", "manage/questionnaires" => "contacts",
@@ -226,7 +226,6 @@ class OrganizationAccess
     "manage/contracts" => "contracts", "manage/contract_settings" => "contracts", "manage/contract_templates" => "contracts", "manage/contract_signatures" => "contracts",
     "manage/contract_payments" => "contracts", "manage/contract_wizard" => "contracts", "manage/contract_documents" => "contracts",
     "manage/contract_appendixes" => "contracts", "manage/contractors" => "contracts",
-    "manage/reports" => "reports",
     "manage/money_financials" => "settle_up", "manage/show_financials" => "settle_up", "manage/production_expenses" => "settle_up", "manage/settlement_days" => "settle_up",
     "manage/money_payouts" => "payouts", "manage/show_payouts" => "payouts", "manage/payout_calculations" => "payouts", "manage/payout_calculation_wizard" => "payouts",
     "manage/payout_batches" => "payouts", "manage/advances" => "payouts", "manage/bank_setup_emails" => "payouts",
@@ -271,6 +270,11 @@ class OrganizationAccess
     "manage/contracts_with_you" => "contracts other organizations wrote with this one",
     "manage/courses_with_you" => "courses another organization runs with this one",
     "manage/ticketing_base" => "the Ticketing controllers' parent, never routed to",
+    # Each report belongs to the section it reports on: whoever reads that
+    # section reads its reports, and the Reports grant reads them all
+    # (ReportCatalog, asked before every report).
+    "manage/reports" => "every section's reports, each read by that section's readers and the Reports grant (ReportCatalog)",
+    "manage/course_reports" => "Courses' reports, read by who manages Courses and the Reports grant (ReportCatalog)",
     "manage/money" => "the Money hub, which any Money grant opens"
   }.freeze
 

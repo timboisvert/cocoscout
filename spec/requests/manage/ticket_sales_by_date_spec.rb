@@ -3,8 +3,9 @@
 require "rails_helper"
 
 # Reports → Ticket Sales by Date: a row per day, week, or month with the
-# money, the shared line chart, the pink Period select, and pink dropdowns
-# for the day a sale counts on, how the rows add up, and the production.
+# money, the shared line chart, and the one bar of switches every report
+# has: the Report switch, the pink Period select, and pink dropdowns for the
+# day a sale counts on, how the rows add up, and the production.
 RSpec.describe "Ticket Sales by Date", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
@@ -45,7 +46,7 @@ RSpec.describe "Ticket Sales by Date", type: :request do
     expect(page.css("[data-report-table] tfoot td").first.text).to eq("November 2026")
 
     # The shared chart, twice (tickets and money), with every day of the month.
-    charts = page.css("[data-report-chart] [data-controller='line-chart']")
+    charts = page.css("[data-report-switches] [data-controller='line-chart']")
     expect(charts.size).to eq(2)
     tickets = JSON.parse(charts.first["data-line-chart-data-value"])
     expect(tickets.size).to eq(30)
@@ -54,13 +55,13 @@ RSpec.describe "Ticket Sales by Date", type: :request do
     expect(charts.last["data-line-chart-format-value"]).to eq("money")
 
     # The pink Period select and the pink dropdowns; never a form select for a switch.
-    period = page.at_css("[data-report-chart] select#report-period")
+    period = page.at_css("[data-report-switches] select#report-period")
     expect(period["data-action"]).to eq("change->page-frame#choose")
     expect(period["class"]).to include("bg-pink-500")
     expect(period.css("option").map(&:text)).to include("November 2026", "Last 12 months", "Q4 2026")
-    expect(page.css("[data-report-chart] select").size).to eq(1)
-    expect(page.css("[data-report-chart] [data-dropdown-filter-label]").map { |label| label.text.strip })
-      .to eq([ "The day it sold", "By day", "Every production" ])
+    expect(page.css("[data-report-switches] select").size).to eq(1)
+    expect(page.css("[data-report-switches] [data-dropdown-filter-label]").map { |label| label.text.strip })
+      .to eq([ "Ticket Sales by Date", "The day it sold", "By day", "Every production" ])
   end
 
   it "adds up by week or month, counts by the day of the show, narrows to a production, and downloads" do

@@ -322,6 +322,13 @@ most any of them gives.
   `organization.manageable_by?(Current.user)` for something a role should
   reach.
 - Never build a second permission system; add a section or a role there.
+- **Reports belong to the sections they report on (`ReportCatalog`).** Every
+  report is listed there under its section, with what it reads. Reports
+  lists a section only when the organization uses it and this person reads
+  it: whoever reads a section's own pages reads its reports, and the Reports
+  grant reads them all but a section's own (the buyers list, Sales tax). A
+  new report goes in the catalog and renders through `Manage::ReportPage`
+  (one switch bar, one period list); it never gets an access check of its own.
 
 ## Routes
 
