@@ -1,7 +1,7 @@
 <% content_for :title, "Ticketing: CocoScout" %>
 
 <%# /ticketing (Tim, 2026-12-11): the page that sells ticketing. It follows
-    one show from the day it goes on sale to the morning after, with a drawn
+    a show from the day it goes on sale to the day everyone is paid, with a drawn
     picture for each part, as the audience pages do. The headline sells how
     ticketing works with everything else in CocoScout; the price is in the
     sentence under it and near the foot of the page, never in the headline.
@@ -33,7 +33,7 @@
     <%= render "home/ticketing/fees", **shared %>
 
     <%= render "home/closing_band", heading: "Put your next show on sale.",
-          body: "Free to start. No credit card. Set up your first show in minutes.",
+          body: "Free to start. No credit card. Set up your first show in minutes, and add Pro when you're ready to sell tickets.",
           second: [ "Compare plans", pricing_path ] %>
   </main>
 

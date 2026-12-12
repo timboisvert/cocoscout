@@ -65,20 +65,7 @@
 <% end %>
 
 <%# ==================== THE PATCHWORK ENDS HERE ==================== %>
-<section class="w-full border-t border-slate-200">
-  <div class="<%= wrap %> py-14 sm:py-20">
-    <p class="<%= eyebrow %>">The patchwork ends here</p>
-    <h2 class="<%= h2 %>"><%= view[:instead_heading] %></h2>
-    <div class="mt-10 grid gap-4 sm:grid-cols-2">
-      <% view[:instead].each do |instead, replacement| %>
-        <div class="rounded-2xl border border-slate-200 bg-white p-6">
-          <div class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2"><%= instead %></div>
-          <div class="text-slate-900 leading-relaxed"><%= replacement %></div>
-        </div>
-      <% end %>
-    </div>
-  </div>
-</section>
+<%= render "home/instead", view: view %>
 
 <% if performer %>
   <%# The app sits at the bottom, right above the sign-up band (Tim, 2026-10-28). %>
@@ -91,7 +78,7 @@
   <%= render "home/tiers_section" %>
   <%= render "shared/marketing/get_the_app", audience: :producers %>
   <%= render "home/closing_band", heading: view[:closing],
-        body: "Free to start. No credit card. Set up your first show in minutes, and sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket." %>
+        body: "Free to start. No credit card. Set up your first show in minutes, and sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a paid ticket." %>
 <% end %>
 
 <%# From one audience page to the next (Tim, 2026-12-04): the headline's

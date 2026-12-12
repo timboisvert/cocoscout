@@ -1,20 +1,20 @@
 <%# 01, putting a show on sale: a production's ticket types, dates that go
-    on sale by themselves, and discount codes and comps. Price rules are not
+    on sale automatically, and discount codes and comps. Price rules are not
     pictured here (Tim, 2026-12-11: "It scares some people"). Made-up show,
     prices, and people. %>
 <%
   types = [
-    [ "General admission", "$20.00", "60 tickets", nil ],
+    [ "General", "$20.00", "120 seats, 24 of them at tables", nil ],
     [ "Front row", "$35.00", "16 seats", nil ],
-    [ "Student", "$12.00", "Sold from General admission", nil ],
+    [ "Student", "$12.00", "Shares the 120 General seats", nil ],
     [ "Four-pack", "$64.00", "One purchase admits four", nil ],
     [ "Cast and friends", "$10.00", nil, "Hidden until a code unlocks it" ],
     [ "Rush", "$15.00", nil, "Sold at the door only" ]
   ]
   dates = [
-    [ "Friday, December 5", "8:00 PM", "On sale", :green ],
-    [ "Saturday, December 6", "8:00 PM", "Only 8 left", :amber ],
-    [ "Wednesday, December 17", "Preview night, its own prices", "Opens November 17", :plain ]
+    [ "Thursday, February 4", "Preview night, its own prices", "Sold out", :amber ],
+    [ "Friday, February 5", "8:00 PM", "On sale", :green ],
+    [ "Friday, March 5", "8:00 PM", "Sales open February 5", :plain ]
   ]
   card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 flex flex-col gap-3"
   well = "flex flex-col gap-2 p-3 rounded-xl bg-[#f9f9f7]"
@@ -26,7 +26,7 @@
     <h2 class="<%= h2 %>">Set up a production once, and every date is ready to sell.</h2>
     <p class="<%= lead %>">
       Choose the ticket types and prices for a production. Each date uses them unless you give it its own, and dates
-      you add to the calendar later go on sale by themselves.
+      you add to the calendar later go on sale automatically.
     </p>
 
     <div class="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr]">
@@ -48,7 +48,7 @@
           <% end %>
         </ul>
         <div class="border-t border-slate-200 bg-slate-900 text-white grid sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/15">
-          <% [ [ "You choose", "Who pays the fees" ], [ "Sales tax", "Added or included" ], [ "Most per order", "10 tickets" ] ].each do |label, value| %>
+          <% [ [ "You choose", "Who pays the fees" ], [ "Sales tax", "Added or included" ], [ "Limit per order", "10 tickets" ] ].each do |label, value| %>
             <div class="px-5 py-4">
               <p class="text-xs font-bold uppercase tracking-wide text-slate-300"><%= label %></p>
               <p class="mt-0.5 text-[15px] font-bold"><%= value %></p>
@@ -58,7 +58,7 @@
       </figure>
 
       <article class="<%= card %>">
-        <h3 class="text-lg font-bold text-slate-900">Dates that go on sale by themselves</h3>
+        <h3 class="text-lg font-bold text-slate-900">Dates that go on sale automatically</h3>
         <div class="<%= well %>">
           <% dates.each do |date, line, status, tone| %>
             <div class="<%= slip %> flex flex-col gap-1">
@@ -71,8 +71,8 @@
           <% end %>
         </div>
         <p class="text-[15px] leading-relaxed text-slate-600">
-          Sales open as soon as a date is listed, or a number of days ahead, and close at showtime. Any date can have
-          its own ticket types and prices.
+          Sales open as soon as a date is listed, or a set number of days before the show. Online sales close at
+          showtime, and you keep selling at the door. Any date can have its own ticket types and prices.
         </p>
       </article>
 
@@ -89,8 +89,8 @@
           </div>
         </div>
         <p class="text-[15px] leading-relaxed text-slate-600">
-          Issue comps by name, or paste in a guest list. Your cast and visiting producers can issue their own within
-          the limit you set, and request more when they need them.
+          Issue comps by name, or paste in a guest list. Your cast, and producers who bring a show into your room, can
+          issue their own comps up to a limit you set, and request more when they need them.
         </p>
       </article>
     </div>

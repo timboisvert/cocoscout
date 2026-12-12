@@ -1,0 +1,44 @@
+<%# "The patchwork ends here" (Tim, 2026-12-11): one list, each tool
+    lightly crossed off on the left and what replaces it on the right,
+    closing on a dark band. On the home page and each audience page.
+    The sentence under the heading says CocoScout replaces all of these
+    tools (Tim, 2026-12-11, his words); a page with a different reader, as performers are, gives
+    its own in :instead_sub.
+    Locals: view (its :instead_heading, :instead, and :instead_sub); white
+    (the section sits on white, as on the home page). %>
+<%
+  white = local_assigns.fetch(:white, false)
+  sub = view[:instead_sub] || "CocoScout replaces all of them with one platform built for live entertainment."
+%>
+<section class="w-full border-t border-slate-200 <%= "bg-white" if white %>">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <p class="text-pink-600 font-bold text-sm uppercase tracking-wide mb-3">The patchwork ends here</p>
+    <h2 class="max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight"><%= view[:instead_heading] %></h2>
+    <p class="mt-4 max-w-3xl text-xl text-slate-600 leading-relaxed"><%= sub %></p>
+
+    <figure class="mt-10 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+      <figcaption class="hidden md:grid md:grid-cols-[5fr_8fr] border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+        <span class="px-6 py-3">Instead of</span>
+        <span class="px-6 py-3">You get</span>
+      </figcaption>
+      <ul class="divide-y divide-slate-200">
+        <% view[:instead].each do |instead, replacement| %>
+          <li class="md:grid md:grid-cols-[5fr_8fr]">
+            <p class="px-5 sm:px-6 pt-5 md:py-6 md:bg-slate-50/70 md:flex md:items-center">
+              <span class="block md:sr-only mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Instead of</span>
+              <s class="coustard-regular text-xl sm:text-[22px] leading-tight text-slate-500 decoration-pink-300 decoration-1"><%= replaced_tool(instead) %></s>
+            </p>
+            <p class="px-5 sm:px-6 pt-2 pb-5 md:py-6 flex items-start gap-3.5 text-[17px] leading-relaxed text-slate-900">
+              <svg class="hidden md:block w-5 h-5 shrink-0 mt-1 text-pink-500" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+              <span><%= replacement %></span>
+            </p>
+          </li>
+        <% end %>
+      </ul>
+      <div class="bg-slate-900 text-white px-5 sm:px-6 py-5 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+        <p class="coustard-regular text-2xl">One login for all of it.</p>
+        <p class="text-[15px] text-slate-300">The same people, the same calendar, the same books.</p>
+      </div>
+    </figure>
+  </div>
+</section>

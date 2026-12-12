@@ -1,18 +1,20 @@
 <%# 04, counting the money: one night settled up, a drawn chart from Ticket
     Sales by Date, and four facts about what happens to the money. Made-up
-    figures, the same night the comedy clubs page draws. %>
+    figures that add up: the ticket types on the page sold 136 paid tickets
+    (16 Front row, 79 General, 17 Student, four Four-packs, 4 Cast and
+    friends, and 4 Rush) and 6 comps, in a room that holds 176. %>
 <%
   lines = [
-    [ "Ticket sales", "$2,840.00", "142 tickets, kept in step with the box office" ],
-    [ "Headliner", "− $1,704.00", "60% of ticket sales, worked out for you" ],
+    [ "Ticket sales", "$2,700.00", "136 paid tickets and 6 comps, updated as they sell" ],
+    [ "Headliner", "− $1,620.00", "60% of ticket sales, worked out for you" ],
     [ "Host, feature, and guest spot", "− $175.00", "Flat fees" ]
   ]
-  stats = [ [ "Sold", "142" ], [ "Checked in", "131" ], [ "Did not come", "11" ], [ "Comps", "6" ] ]
+  stats = [ [ "Tickets", "142" ], [ "Checked in", "131" ], [ "Did not come", "11" ], [ "Comps", "6" ] ]
   facts = [
     [ "A summary after every show", "How many sold, how many came, how many did not, and what you keep, in your inbox when the night is over." ],
-    [ "Sales tax, set aside", "Add it on top or include it in the price. What you collect is kept apart from your balance until you mark the period paid." ],
-    [ "Books that fill themselves in", "Every sale posts to your books by show and by production, next to your bills, invoices, and payroll." ],
-    [ "Your money, the morning after", "Ticket money is released the morning after the show. Send it to your bank yourself, every Monday, or after each show." ]
+    [ "Sales tax, set aside", "Add it on top or include it in the price. What you collect is kept apart from your balance until you have paid it and marked it paid." ],
+    [ "Bookkeeping that keeps itself up to date", "Every sale is recorded by show and by production, next to your bills, invoices, and payroll." ],
+    [ "Your money, the next day", "Ticket money is yours the day after the show. Send it to your bank whenever you like, or have it sent automatically every Monday or as soon as each show's money is ready." ]
   ]
 
   # The drawn chart: fourteen days of sales, climbing toward the show.
@@ -27,8 +29,8 @@
     <p class="<%= eyebrow %>">04 · Count the money</p>
     <h2 class="<%= h2 %>">The ticket money is already there when it's time to pay the cast.</h2>
     <p class="<%= lead %>">
-      Ticket sales land in each show's financials as they happen. After the show you settle up, and everyone's pay goes
-      onto one payout run that is paid from your ticket money first.
+      Ticket sales land in each show's numbers as they happen. After the show, confirm the night's figures and everyone's
+      pay, and CocoScout pays them all at once: from your ticket money first, then from your bank for the rest.
     </p>
 
     <div class="mt-10 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
@@ -42,8 +44,8 @@
             </li>
           <% end %>
           <li class="py-3.5 flex justify-between items-baseline gap-4">
-            <span class="font-bold text-slate-900">What is left</span>
-            <span class="coustard-regular text-[22px] text-slate-900 whitespace-nowrap">$961.00</span>
+            <span><span class="block font-bold text-slate-900">Left for you</span><span class="block text-[13.5px] text-slate-600">Buyers paid the fees, so none come out of this</span></span>
+            <span class="coustard-regular text-[22px] text-slate-900 whitespace-nowrap">$905.00</span>
           </li>
         </ul>
         <div class="border-t border-slate-200 bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-4 divide-x divide-white/15">
@@ -69,7 +71,7 @@
           </svg>
         </div>
         <div class="px-5 pt-2 pb-5 flex flex-col gap-2.5">
-          <p class="text-[15px] leading-relaxed text-slate-600">Reports by show, by date, by ticket type, by where the ticket was sold, and by buyer. Every one downloads as a spreadsheet.</p>
+          <p class="text-[15px] leading-relaxed text-slate-600">Reports by show, by date, by ticket type, by where the ticket was sold, by buyer, and for sales tax. You can download every one as a spreadsheet.</p>
           <div class="flex flex-wrap gap-1.5">
             <% [ "Online · 96", "Your website · 22", "At the door · 18", "Comps · 6" ].each do |source| %><%= marketing_chip(source) %><% end %>
           </div>

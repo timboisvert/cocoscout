@@ -2,7 +2,8 @@
     that works with everything else in CocoScout. The price is in the
     sentence under it, never in the headline (Tim: "We don't want to be
     known as the 'value menu' cheap-o option"). Beside the words, a drawn
-    ticket and the green notice a scan shows. Made-up show and buyer. %>
+    ticket and the green notice a scan shows. Made-up show and buyer, the
+    same night every picture on the page draws. %>
 <section class="w-full bg-white overflow-hidden">
   <div class="<%= wrap %> py-12 sm:py-16 grid gap-12 lg:grid-cols-[1.15fr_1fr] items-center">
     <div class="min-w-0">
@@ -12,9 +13,9 @@
       </h1>
       <p class="mt-6 max-w-[39rem] text-lg sm:text-[21px] leading-normal text-slate-600">
         General admission, reserved seats, tables, and season subscriptions, at a low flat rate of
-        <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ a ticket for any kind of ticket. Buyers join your mailing list at
+        <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ for every paid ticket, of any kind. Buyers join your mailing list at
         checkout, you work the door with your phone, and every sale lands in the same place as your casting, your
-        payroll, and your books.
+        payroll, and your bookkeeping.
       </p>
       <div class="mt-7 flex flex-col sm:flex-row gap-3">
         <%= render "shared/button", text: "Start free", path: signup_path(intent: "producer"), variant: "primary", size: "large" %>
@@ -27,14 +28,14 @@
     </div>
 
     <div class="min-w-0 flex flex-col items-start px-2 py-3" role="img"
-         aria-label="A ticket for Late Night Sketch on Friday, December 5, and the green notice that it was checked in at 7:42 PM">
+         aria-label="A ticket for Late Night Sketch on Friday, February 5, and the green notice that it was checked in at 7:42 PM">
       <div class="w-full max-w-[520px] rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 overflow-hidden -rotate-2">
         <div class="bg-slate-900 text-white px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]">The Basement Theater</div>
         <div class="flex">
           <div class="flex-1 min-w-0 p-5 flex flex-col gap-3.5">
             <div>
               <p class="coustard-regular text-2xl sm:text-3xl leading-tight text-slate-900">Late Night Sketch</p>
-              <p class="mt-1.5 text-[15px] font-semibold text-slate-600">Friday, December 5 · 8:00 PM</p>
+              <p class="mt-1.5 text-[15px] font-semibold text-slate-600">Friday, February 5 · 8:00 PM</p>
             </div>
             <div class="flex gap-7">
               <% [ [ "Section", "Front row" ], [ "Row", "A" ], [ "Seat", "7" ] ].each do |label, value| %>

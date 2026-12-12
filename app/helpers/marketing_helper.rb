@@ -9,6 +9,12 @@ module MarketingHelper
     route ? send(route) : audience_path(slug)
   end
 
+  # The thing a line of "The patchwork ends here" replaces, by itself:
+  # "Instead of a ticketing site" is "A ticketing site" (MarketingAudiences, :instead).
+  def replaced_tool(label)
+    label.delete_prefix("Instead of ").upcase_first
+  end
+
   # A small rounded label in the drawn pictures on /ticketing ("On sale",
   # "Sold out"). tone: :plain, :green, :amber, :pink, :dark, or :action.
   MARKETING_CHIP_TONES = {

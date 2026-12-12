@@ -13,9 +13,9 @@
   points = [
     [ "General admission in a minute", "Set how many tickets to sell and what they cost. There is no chart to draw, and you can add one later for the nights that need it." ],
     [ "Buyers pick on the map, or take the best available", "Their seats are held for ten minutes while they pay." ],
-    [ "Tables sold three ways", "Seat by seat, to one party with a minimum size, or the whole table for one price." ],
-    [ "Seats held for whoever you choose", "Hold seats for the house, a group, members, or subscribers, and let them go by themselves before the show. The box office holds, comps, sells, and moves seats on the same chart." ],
-    [ "Wheelchair and companion seats", "They are kept for the people who need them until everything else is sold, at the same price, on general admission dates too." ]
+    [ "Tables sold three ways", "Seat by seat, the whole table to one party who pays per seat, or the whole table for one price." ],
+    [ "Seats held for whoever you choose", "Hold seats for the house, a group, members, or subscribers, and release them by hand or automatically at a time you set. Your box office staff hold, sell, and move seats, and issue comps, on the same chart." ],
+    [ "Wheelchair and companion seats", "They are kept for the people who need them until everything else is sold, and cost the same as the seats around them. General admission dates can keep wheelchair places too." ]
   ]
 %>
 <section id="room" class="w-full border-t border-slate-200 bg-white scroll-mt-16">
@@ -29,7 +29,7 @@
 
     <div class="mt-10 grid gap-10 lg:grid-cols-[1.5fr_1fr] items-start">
       <figure class="<%= figure %>">
-        <figcaption class="<%= caption %>"><span>The Basement Theater · Main room</span><span>Friday, December 5</span></figcaption>
+        <figcaption class="<%= caption %>"><span>The Basement Theater · Main room</span><span>Friday, February 5</span></figcaption>
         <div class="px-4 pt-4 pb-1.5"><%= render "home/ticketing/seat_chart" %></div>
         <ul class="px-5 pt-3 pb-4 flex flex-wrap gap-x-4 gap-y-2 text-[13px] font-semibold text-slate-700">
           <% legend.each do |dot, label| %>

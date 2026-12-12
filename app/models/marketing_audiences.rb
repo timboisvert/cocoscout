@@ -104,8 +104,10 @@ module MarketingAudiences
     points: [ "Bills and invoices", "A view for your accountant, with months you can lock and an export of the books", "Tax summaries" ]
   }.freeze
 
-  QUICKBOOKS = [ "Instead of QuickBooks", "Books that track money in and out by show and production, with bills, invoices, and tax summaries. Your accountant gets their own view of the books, plus an export." ].freeze
-  MAILCHIMP = [ "Instead of Mailchimp", "Newsletters that ticket buyers join at checkout, at #{PER_EMAIL} per email. Every email shows the tickets it sold." ].freeze
+  # The home page's two rows that read figures (Tim approved the wording,
+  # 2026-12-11); the email numbers are Pro's, read from what the app charges.
+  QUICKBOOKS = [ "Instead of QuickBooks", "Bookkeeping that tracks money in and out by show and production, with bills, invoices, and tax summaries. Your accountant gets their own login, and everything exports." ].freeze
+  MAILCHIMP = [ "Instead of Mailchimp", "Newsletters ticket buyers join at checkout, #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included and $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} for each #{EMAIL_PACK} after that. Every campaign shows the tickets it sold." ].freeze
 
   # What the home page says: the platform, for anyone.
   GENERAL = {
@@ -115,7 +117,7 @@ module MarketingAudiences
     eyebrow: "One platform",
     heading: "Everything it takes to run the show.",
     cards: [
-      { title: "Tickets and box office", body: "Your own box office page and short link, for #{FEE} a ticket.",
+      { title: "Tickets and box office", body: "Your own box office page and short link, for #{FEE} a paid ticket.",
         points: [ "Check guests in by QR code from a phone", "Discount codes, passes, and comps", "Ticket money is already there when it's time to pay the cast" ] },
       { title: "Cast and crew", body: "Define roles, build talent pools, and assign your cast.",
         points: [ "Every role across every show on one board", "Auditions and sign-ups with voting", "Messaging and shared documents" ] },
@@ -126,14 +128,14 @@ module MarketingAudiences
       MAILING_LISTS_CARD,
       BOOKS_CARD
     ],
-    instead_heading: "You've been running productions on tools that were never built for it.",
+    instead_heading: "You've been stitching productions together from tools that don't know what a show is.",
     instead: [
-      [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket, not the dollar or more ticketing sites usually take. Free tickets are free, and the money lands in the same place you pay your people from." ],
-      [ "Instead of Gusto", "Payroll for cast, crew, staff, and contractors, all paid at once, straight to their bank accounts. That includes the stipends you pay every month." ],
-      [ "Instead of DocuSign", "Contracts you send and get e-signed in minutes." ],
-      [ "Instead of Google Forms and Sheets", "Auditions with reviewing and voting built in, plus casting boards, schedules, and financials with no tangled spreadsheet tabs." ],
+      [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Free tickets, comps, and cash sales carry no fee, and the money lands in the same place you pay your people from." ],
+      MAILCHIMP,
       QUICKBOOKS,
-      MAILCHIMP
+      [ "Instead of Google Forms and Sheets", "Auditions with reviewing and voting built in, plus casting boards, schedules, and show budgets with no tangled spreadsheet tabs." ],
+      [ "Instead of DocuSign", "Contracts sent and e-signed without leaving CocoScout." ],
+      [ "Instead of Gusto", "Cast, crew, staff, and contractors paid straight to their bank accounts, show pay and monthly stipends alike." ]
     ],
     closing: "Start running your production today."
   }.freeze
@@ -171,11 +173,11 @@ module MarketingAudiences
       ],
       instead_heading: "One system for the box office, the donors, and the books.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Add the fees at checkout, and the full price of every ticket is yours. Free tickets and comps cost nothing." ],
+        [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to everyone, or only the people who haven't been back." ],
         [ "Instead of writing stipend checks", "Each stipend paid on its day with the rest of your staff, with the W-9 and the 1099 handled for you." ],
         [ "Instead of a donor database", "Giving and ticket buying in one record for each person, with receipts sent for you." ], # [donations]
-        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a login for your accountant, months you can lock, and an export ready for the audit." ],
-        [ "Instead of Mailchimp", "Mailing lists that ticket buyers join at checkout. Write to everyone, or only the people who haven't been back." ]
+        [ "Instead of QuickBooks", "Books for the whole theater and for each production, with a login for your accountant, months you can lock, and an export ready for the audit." ]
       ],
       closing: "Start running your theater today."
     },
@@ -198,6 +200,7 @@ module MarketingAudiences
           points: [ "Search by city and by night", "Save the ones you go to", "An alert when sign-up opens" ] }
       ],
       instead_heading: "You've been keeping track of your gigs in group chats and screenshots.",
+      instead_sub: "CocoScout replaces all of these with one simple-to-use place for your shows, your messages, and your pay.",
       instead: [
         [ "Instead of the group chat", "Messages from every company in one inbox, and a notification when something changes." ],
         [ "Instead of a calendar you fill in yourself", "Every show you're cast in lands on one calendar automatically." ],
@@ -221,16 +224,16 @@ module MarketingAudiences
         { title: "A different deal in every city", body: "Write each booking on your own terms.",
           points: [ "A share of ticket sales, a flat fee, a guarantee, or a rental", "Sent and e-signed in minutes", "Every payment tracked against its contract" ] },
         { title: "Every ticket counted", body: "Tickets the venue sold sit next to the ones you sold yourself.",
-          points: [ "Your own box office for #{FEE} a ticket", "Record the tickets the venue sold", "Revenue and expenses for each date" ] },
+          points: [ "Your own box office for #{FEE} a paid ticket", "Record the tickets the venue sold", "Revenue and expenses for each date" ] },
         { title: "The company paid on the road", body: "Pay performers the share of ticket sales or the fee you set, straight to their bank.",
           points: [ "Pay everyone at once, whichever city you're in", "W-9s collected online", "1099s ready at year end" ] }
       ],
       instead_heading: "The tour should not live in a spreadsheet and a group text.",
       instead: [
         [ "Instead of DocuSign", "A booking contract for every stop, written on your own terms and e-signed in minutes." ],
+        [ "Instead of Mailchimp", "A mailing list people join when they buy a ticket, so the next show in each city is easier to sell." ],
         [ "Instead of Google Sheets", "A tour sheet that shows which contracts are signed and which dates have been paid." ],
-        [ "Instead of the group text", "Messages that reach the whole company, and a notification when a show changes." ],
-        [ "Instead of Mailchimp", "A mailing list people join when they buy a ticket, so the next show in each city is easier to sell." ]
+        [ "Instead of the group text", "Messages that reach the whole company, and a notification when a show changes." ]
       ],
       closing: "Start running your tour today."
     },
@@ -257,9 +260,9 @@ module MarketingAudiences
       instead_heading: "A festival is too many shows for a spreadsheet and an inbox.",
       instead: [
         [ "Instead of a ticketing site", "Passes and single tickets from one box office, for #{FEE} a paid ticket." ],
+        [ "Instead of Mailchimp", "A mailing list people join when they buy, ready for next year's announcement." ],
         [ "Instead of Google Forms", "Applications with reviewing and voting built in." ],
-        [ "Instead of a spreadsheet of who is owed what", "Each act's share worked out for you, and everyone paid at once." ],
-        [ "Instead of Mailchimp", "A mailing list people join when they buy, ready for next year's announcement." ]
+        [ "Instead of a spreadsheet of who is owed what", "Each act's share worked out for you, and everyone paid at once." ]
       ],
       closing: "Start running your festival today."
     },
@@ -285,10 +288,10 @@ module MarketingAudiences
       ],
       instead_heading: "A club runs two shows a night. It should not need five apps to do it.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket, with check-in run from a phone." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket, with check-in run from a phone." ],
+        [ "Instead of Mailchimp", "A mailing list people join at checkout. Write to the regulars when a headliner is announced." ],
         [ "Instead of a shift scheduling app", "Build the week, assign the floor staff, and approve hours before you pay." ],
-        [ "Instead of a payment app", "Each comic paid a flat fee or a share of ticket sales, straight to their bank." ],
-        [ "Instead of Mailchimp", "A mailing list people join at checkout. Write to the regulars when a headliner is announced." ]
+        [ "Instead of a payment app", "Each comic paid a flat fee or a share of ticket sales, straight to their bank." ]
       ],
       closing: "Start running your club today."
     },
@@ -307,15 +310,15 @@ module MarketingAudiences
           points: [ "Auditions with reviewing and voting", "Every role across every show on one board", "A buzz on their phone when they are cast" ] },
         { title: "Classes and workshops", body: "Run classes with registration and payment, next to the company's shows.",
           points: [ "Students see their classes in one place", "Instructors paid by the session or a set amount", "No separate booking site" ] },
-        { title: "The concert", body: "A ticket page and short link for the run, for #{FEE} a ticket.",
+        { title: "The concert", body: "A ticket page and short link for the run, for #{FEE} a paid ticket.",
           points: [ "Comps for dancers' families", "Scan tickets from a phone as people arrive", "Ticket money pays the dancers" ] }
       ],
       instead_heading: "A company's schedule should not live in a group chat.",
       instead: [
         [ "Instead of Google Forms", "Auditions that dancers sign up for, with reviewing and voting built in." ],
+        [ "Instead of Mailchimp", "A mailing list that ticket buyers and students join, for the next concert and the next term." ],
         [ "Instead of the group chat", "A rehearsal calendar every dancer sees, with a notification when it changes." ],
-        [ "Instead of a class booking site", "Classes with registration and payment, in the same place as the shows." ],
-        [ "Instead of Mailchimp", "A mailing list that ticket buyers and students join, for the next concert and the next term." ]
+        [ "Instead of a class booking site", "Classes with registration and payment, in the same place as the shows." ]
       ],
       closing: "Start running your troupe today."
     },
@@ -341,7 +344,7 @@ module MarketingAudiences
       ],
       instead_heading: "One login for the building, not a tool for every department.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket, for your shows and your renters'." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket, for your shows and your renters'." ],
         [ "Instead of a shift scheduling app", "Build the week, assign the house staff, and approve hours before you pay." ],
         [ "Instead of DocuSign", "Rental and booking contracts, sent and e-signed in minutes." ],
         [ "Instead of QuickBooks", "Books that track the building's money by show and by production, with a view for your accountant." ]
@@ -368,10 +371,10 @@ module MarketingAudiences
       ],
       instead_heading: "You've been producing shows on tools that were never built for it.",
       instead: [
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket, not the dollar or more ticketing sites usually take. Free tickets are free, and the money lands in the same place you pay your people from." ],
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket, not the dollar or more ticketing sites usually take. Free tickets are free, and the money lands in the same place you pay your people from." ],
+        [ "Instead of Mailchimp", "A mailing list ticket buyers join at checkout. See how many tickets each email sold." ],
         [ "Instead of Google Forms and Sheets", "Auditions with reviewing and voting built in, and a casting board without the tangled spreadsheet tabs." ],
-        [ "Instead of DocuSign", "Contracts you send and get e-signed in minutes." ],
-        [ "Instead of Mailchimp", "A mailing list ticket buyers join at checkout. See how many tickets each email sold." ]
+        [ "Instead of DocuSign", "Contracts you send and get e-signed in minutes." ]
       ],
       closing: "Start producing your next show today."
     },
@@ -397,9 +400,9 @@ module MarketingAudiences
       ],
       instead_heading: "A rep season is too tangled for a spreadsheet.",
       instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket, with subscriptions and single tickets together." ], # [subscriptions]
         [ "Instead of Google Sheets", "One casting table for the whole season, with every actor across every production." ],
         [ "Instead of the group text", "Tonight's cast on everyone's phone, and a notification when it changes." ],
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket, with subscriptions and single tickets together." ], # [subscriptions]
         [ "Instead of Gusto", "The whole company paid for every show, all at once, straight to their bank accounts." ]
       ],
       closing: "Start running your season today."
@@ -426,9 +429,9 @@ module MarketingAudiences
       ],
       instead_heading: "A volunteer theater should not need a volunteer just to run the software.",
       instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Free tickets cost nothing." ],
         [ "Instead of Google Forms", "Auditions people sign up for, with the dates they can do on the form and voting for the directors." ],
         [ "Instead of a paper sign-up sheet", "Volunteer shifts everyone can see on their phone." ],
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket. Free tickets cost nothing." ],
         [ "Instead of the treasurer's spreadsheet", "Books that fill themselves in from ticket sales, with a report for the board." ]
       ],
       closing: "Start running your theater today."
@@ -446,17 +449,17 @@ module MarketingAudiences
       sections: [
         { title: "Booked as one act", body: "The troupe has a profile of its own, with everyone in it.",
           points: [ "A theater or festival on CocoScout can book the whole troupe", "Everyone gets the call time on their phone", "Free for every member" ] },
-        { title: "Your own night", body: "A ticket page and short link for #{FEE} a ticket.",
+        { title: "Your own night", body: "A ticket page and short link for #{FEE} a paid ticket.",
           points: [ "Free shows cost nothing", "Scan tickets from a phone as people arrive", "A mailing list people join when they buy" ] },
         { title: "The split and the troupe fund", body: "Split the ticket money evenly, or keep it for the troupe.",
           points: [ "Each player paid straight to their bank", "Record the coach's fee, the rehearsal room, and festival fees", "See what the troupe has, any time" ] }
       ],
       instead_heading: "Five people and a group chat is not a way to run a troupe.",
       instead: [
+        [ "Instead of a ticketing site", "Your own box office for #{FEE} a paid ticket. Free shows are free." ],
         [ "Instead of the group chat", "A poll for who can do the show, and one list of what is coming up." ],
         [ "Instead of a payment app", "The ticket money split up and paid straight to each player's bank." ],
-        [ "Instead of a shared spreadsheet", "The troupe fund kept for you: what came in, what went out, and what is left." ],
-        [ "Instead of a ticketing site", "Your own box office for #{FEE} a ticket. Free shows are free." ]
+        [ "Instead of a shared spreadsheet", "The troupe fund kept for you: what came in, what went out, and what is left." ]
       ],
       closing: "Start running your troupe today."
     },
@@ -483,9 +486,9 @@ module MarketingAudiences
       instead_heading: "A small room should not need a different app for the tables, the talent, and the bar.",
       instead: [
         [ "Instead of a reservations app", "Tables and tickets booked together, so the room and the show sell as one." ], # [tables]
+        [ "Instead of Mailchimp", "A mailing list of regulars, and you see how many tickets each email sold." ],
         [ "Instead of a payment app", "Each performer's fee paid straight to their bank when the show ends." ],
-        [ "Instead of a shift scheduling app", "Build the week, assign the bar and floor staff, and approve hours before you pay." ],
-        [ "Instead of Mailchimp", "A mailing list of regulars, and you see how many tickets each email sold." ]
+        [ "Instead of a shift scheduling app", "Build the week, assign the bar and floor staff, and approve hours before you pay." ]
       ],
       closing: "Start running your room today."
     }

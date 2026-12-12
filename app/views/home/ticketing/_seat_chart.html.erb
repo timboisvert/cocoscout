@@ -23,7 +23,7 @@
     <% [ 156, 396 ].each_with_index do |left, block| %>
       <% 8.times do |seat| %>
         <% x = left + seat * 24 %>
-        <% front = index < 2 %>
+        <% front = index.zero? %> <%# Row A is the Front row: 16 seats, as the ticket types say %>
         <% sold = random.rand < (front ? 0.72 : 0.5 - index * 0.04) %>
         <% if row == "G" && block.zero? && seat.zero? %>
           <%# A wheelchair space, and the companion seat beside it. %>

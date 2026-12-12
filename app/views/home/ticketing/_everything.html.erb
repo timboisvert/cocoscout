@@ -4,18 +4,18 @@
     higher on the page. %>
 <%
   lists = [
-    [ "Selling", [ "Ticket types and sales windows", "Hidden types a code unlocks", "Bundles, such as a four-pack", "Price rules you write yourself",
-                   "Discount codes", "Comps and comp requests", "A most-per-order limit", "A minimum age", "Sales tax, added or included" ] ],
-    [ "Seating", [ "General admission", "Reserved seating", "Both in one room", "A seat chart designer", "Tables, by the seat or whole",
+    [ "Selling", [ "Ticket types and sales windows", "Hidden ticket types a code unlocks", "Bundles, such as a four-pack", "Your own price rules",
+                   "Discount codes", "Comps and comp requests", "A per-order ticket limit", "A minimum age", "Sales tax, added or included" ] ],
+    [ "Seating", [ "General admission", "Reserved seating", "General admission and seats in one room", "A seat chart designer", "Tables by the seat or as a whole",
                    "Best available, or the map", "Seat holds", "Wheelchair and companion seats", "An access guide for each room" ] ],
     [ "Packages and giving", [ "Season subscriptions", "Season passes", "Punch cards", "Multi-show passes", "Memberships",
-                               "Donations", "Group sales on an invoice", "Waitlists", "Products and courses" ] ],
+                               "Donations", "Group sales on an invoice", "Waitlists", "Products at checkout" ] ],
     [ "Working the door", [ "Scan with the camera", "Check in by name or code", "Let in part of a party", "Cash and Scan to pay", "Tap to Pay",
                             "Comps for walk-ups", "Works with no connection", "A tablet layout", "A guest list to print" ] ],
-    [ "After the show", [ "A show summary by email", "Sales in show financials", "Settle up and one payout run", "Sales tax set aside", "Books",
+    [ "After the show", [ "A show summary by email", "Sales in each show's numbers", "Settle up and pay everyone at once", "Sales tax set aside", "Bookkeeping",
                           "Six ticket sales reports", "Spreadsheet downloads", "Refunds and ticket moves", "Move or cancel a date" ] ],
     [ "Reaching people", [ "A page in your colors", "Short links for posters", "PDF tickets", "Calendar links", "Reminder emails",
-                           "Mailing list sign-up", "Newsletters by who came", "A ticket card for your site", "An API and webhooks" ] ]
+                           "Mailing list sign-up", "Newsletters to the people who came", "A checkout card for your site", "An API and webhooks" ] ]
   ]
 %>
 <section class="w-full border-t border-slate-200">
@@ -37,7 +37,7 @@
     <div class="mt-9 rounded-2xl border border-slate-200 bg-white px-6 py-[22px] flex flex-wrap items-center justify-between gap-4">
       <p class="flex-[1_1_32rem] min-w-0 text-[17px] leading-normal text-slate-700">
         <strong class="text-slate-900">Sell from your own website and your own tools.</strong>
-        Put a ticket card on any page with one line, use the open API and webhooks, or connect Claude, ChatGPT, and other tools.
+        Put a checkout card on any page with one line of code, use the open API and webhooks, or connect Claude, ChatGPT, and other tools.
       </p>
       <%= render "shared/button", text: "See how it connects", path: developers_path, variant: "outline", size: "large" %>
     </div>

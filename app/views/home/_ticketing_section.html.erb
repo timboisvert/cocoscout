@@ -11,7 +11,7 @@
   row = "px-3.5 flex justify-between gap-2.5 text-[13.5px]"
   rule = tag.div(class: "h-px bg-slate-100 mx-3.5 my-2")
   sold = [ [ "Season subscription", "Row C, 7 and 8" ], [ "Punch card", "2 of 6 used" ], [ "Donation", "$50.00" ], [ "Lincoln High, group of 24", "Paid" ] ]
-  night = [ [ "Ticket sales", "$2,840.00" ], [ "Headliner, 60%", "− $1,704.00" ], [ "Host, feature, and guest", "− $175.00" ], [ "What is left", "$961.00" ] ]
+  night = [ [ "Ticket sales", "$2,700.00" ], [ "Headliner, 60%", "− $1,620.00" ], [ "Host, feature, and guest", "− $175.00" ], [ "Left for you", "$905.00" ] ]
 %>
 <section id="ticketing" class="w-full border-t border-slate-200">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
@@ -19,9 +19,9 @@
     <h2 class="max-w-5xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight text-balance">Complete ticketing solutions, integrated seamlessly with everything else you do.</h2>
     <p class="mt-4 max-w-4xl text-lg text-slate-600 leading-relaxed">
       General admission, reserved seats, tables, and season subscriptions, at a low flat rate of
-      <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ a ticket for any kind of ticket. Buyers join your mailing list at
+      <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ for every paid ticket, of any kind. Buyers join your mailing list at
       checkout, you work the door with your phone, and every sale lands in the same place as your casting, your
-      payroll, and your books.
+      payroll, and your bookkeeping.
     </p>
 
     <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -53,7 +53,7 @@
             <span class="text-[19px] font-bold">Checked in</span>
           </div>
           <div class="px-4 py-3">
-            <p class="text-[15px] font-bold text-slate-900">Dana Okafor</p>
+            <p class="text-[15px] font-bold text-slate-900">Kiki Alvarez</p>
             <p class="mt-0.5 text-[13.5px] text-slate-600">Table 2 · 2 of 3 are here</p>
           </div>
         </div>
@@ -72,7 +72,7 @@
         </div>
         <div>
           <h3 class="<%= title %>">Paid from the same place</h3>
-          <p class="<%= body %>">Ticket sales land in the show's financials, ready for the payout run.</p>
+          <p class="<%= body %>">Ticket sales land in each show's numbers, ready when it's time to pay everyone.</p>
         </div>
       </article>
     </div>

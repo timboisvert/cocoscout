@@ -45,10 +45,19 @@ RSpec.describe "Public marketing site", type: :request do
     end
 
     it "names the tools it replaces, QuickBooks and Mailchimp among them" do
-      expect(response.body).to include("You&#39;ve been running productions on tools that were never built for it.")
-      expect(response.body).to include("Instead of QuickBooks", "Instead of Mailchimp")
+      expect(response.body).to include("You&#39;ve been stitching productions together from tools that don&#39;t know what a show is.")
+      # Crossed off in Tim's order (2026-12-11): ticketing first, Mailchimp second, Gusto last.
+      list = Nokogiri::HTML(response.body).css("section").find { |section| section.text.include?("The patchwork ends here") }
+      expect(list.css("s").map { |tool| tool.text.squish }).to eq(
+        [ "A ticketing site", "Mailchimp", "QuickBooks", "Google Forms and Sheets", "DocuSign", "Gusto" ]
+      )
+      expect(list.css("li").size).to eq(6)
+      expect(list.at_css("h2 + p").text).to eq("CocoScout replaces all of them with one platform built for live entertainment.")
+      expect(list.text.squish).to include("Instead of", "You get", "One login for all of it.", "The same people, the same calendar, the same books.")
       expect(response.body).to include("Newsletters", "Books and accounting")
-      expect(response.body).to include("Newsletters that ticket buyers join at checkout, at a penny per email. Every email shows the tickets it sold.")
+      # Pro's figures, read from what the app charges.
+      expect(response.body).to include("Newsletters ticket buyers join at checkout, #{FollowerEmailAllowance::INCLUDED_PER_MONTH} emails a month included " \
+                                       "and $#{FollowerEmailBlock::PRO_PRICE_CENTS / 100} for each 1,000 after that. Every campaign shows the tickets it sold.")
       expect(response.body).to include("A penny per email, with nothing to pay per month")
       expect(response.body).to include("Booked by a venue? Your followers and your ticket page come with the contract.")
     end
@@ -90,12 +99,12 @@ RSpec.describe "Public marketing site", type: :request do
       expect(section.at_css("h2").text.squish).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
       expect(section.at_css("h2").text).not_to include("¢")
       # The figure is read from TicketPricing so the pitch can't drift from checkout.
-      expect(section.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket for any kind of ticket",
+      expect(section.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ for every paid ticket, of any kind",
                                              "Buyers join your mailing list at checkout", "General admission, seats, and tables",
                                              "Work the door with your phone", "Free tickets, comps, and cash sales carry no fee at all.")
       expect(section.css("a").to_h { |link| [ link.text.squish, link["href"] ] }).to eq("See everything ticketing does" => ticketing_path)
       expect(section.at_css("svg[aria-label^='A seat chart']")).to be_present
-      expect(response.body).to include("Instead of a ticketing site")
+      expect(Nokogiri::HTML(response.body).css("s").map(&:text)).to include("A ticketing site")
       expect(response.body).not_to include("2.9%") # rates differ by channel; never quote one
     end
 
@@ -114,7 +123,8 @@ RSpec.describe "Public marketing site", type: :request do
       expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq("The platform for independent show producers")
       expect(response.body).not_to include('data-controller="headline-wheel"') # the headline stays put
       expect(response.body).to include("From the first audition to the last payout.")
-      expect(response.body).to include("Did the show make money?", "Instead of Mailchimp")
+      expect(response.body).to include("Did the show make money?")
+      expect(Nokogiri::HTML(response.body).css("s").map(&:text).first(2)).to eq([ "A ticketing site", "Mailchimp" ])
       expect(response.body).to include("/cocoscout-small.png") # Coco
       expect(response.body).to include(%(href="#{mics_home_path}")) # shared header bridge
     end
@@ -123,7 +133,7 @@ RSpec.describe "Public marketing site", type: :request do
       section = Nokogiri::HTML(response.body).at_css("section#ticketing")
       expect(section.at_css("h2").text.squish).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
       expect(section.at_css("a")["href"]).to eq(ticketing_path)
-      expect(response.body).to include("Instead of a ticketing site")
+      expect(Nokogiri::HTML(response.body).css("s").map(&:text)).to include("A ticketing site")
     end
   end
 
@@ -237,7 +247,7 @@ RSpec.describe "Public marketing site", type: :request do
       expect(headline).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
       expect(headline).not_to match(/¢|\$|cast/)
       top = page.css("main section").first
-      expect(top.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket for any kind of ticket",
+      expect(top.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ for every paid ticket, of any kind",
                                          "Buyers join your mailing list at checkout", "you work the door with your phone")
       expect(top.css("a").to_h { |link| [ link.text.squish, link["href"] ] })
         .to eq("Start free" => signup_path(intent: "producer"), "See how it works" => "#sale", "See what it costs" => "#fees")
@@ -247,6 +257,27 @@ RSpec.describe "Public marketing site", type: :request do
       steps = page.at_css("nav[aria-label='On this page']").css("a").map { |link| link["href"] }
       expect(steps).to eq(%w[#sale #room #doors #money])
       steps.each { |anchor| expect(page.at_css("section#{anchor}")).to be_present }
+      expect(response.body).not_to match(/morning after/i) # it means something else (Tim, 2026-12-11)
+      expect(page.at_css("nav[aria-label='On this page']").text.squish).to include("From the day a show goes on sale to the day everyone is paid",
+                                                                                 "subscriptions, and waitlists", "bookkeeping")
+    end
+
+    # The English review of 2026-12-11: the fee says what counts as a ticket,
+    # nothing happens "by itself", and the sample night adds up.
+    it "says what the 50¢ counts, and that ticketing is what Pro adds" do
+      fees = page.at_css("section#fees").text.squish
+      expect(fees).to include("one for each person it admits, so a four-pack is $2.00",
+                              "A course seat and a donation count as one ticket each, and products carry no fee.",
+                              "it is a little less when you absorb the fees")
+      expect(response.body).not_to match(/by (them|it)sel(f|ves)|fill themselves|a ticket for any kind/)
+      expect(response.body).to include("add Pro when you&#39;re ready to sell tickets")
+    end
+
+    it "draws one night whose numbers add up" do
+      money = page.at_css("section#money").text.squish
+      expect(money).to include("$2,700.00", "136 paid tickets and 6 comps", "− $1,620.00", "Left for you", "$905.00")
+      expect(16 * 35 + 79 * 20 + 17 * 12 + 4 * 64 + 4 * 10 + 4 * 15).to eq(2700) # the ticket types' sales
+      expect(page.text).not_to include("December 5", "December 6", "December 17")
     end
 
     it "names general admission first and never pictures price rules" do
@@ -336,10 +367,11 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).to include('data-controller="billing-period"', "Pay monthly", "Pay yearly")
     end
 
-    it "names advanced ticketing as an Enterprise direction, not a Pro feature" do
-      expect(response.body).to include("Advanced ticketing: reserved seating, subscriptions, group sales")
-      expect(response.body).to include("Patron CRM &amp; donations")
-      # Nothing here is built yet, so the comparison table keeps ticketing as one row.
+    # All of ticketing is in Pro (advanced ticketing plan, D1): Enterprise is
+    # support and onboarding, never a feature gate, so it claims no ticketing.
+    it "keeps every part of ticketing in Pro, with none of it in Enterprise" do
+      expect(response.body).not_to include("Advanced ticketing", "Patron CRM")
+      expect(response.body).to include("Ticketing: your own box office, #{TicketPricing::PLATFORM_FEE_CENTS}¢ a paid ticket")
       expect(response.body).not_to include("Reserved seating</td>")
     end
 

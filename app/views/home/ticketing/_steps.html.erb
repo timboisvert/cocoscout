@@ -1,26 +1,30 @@
-<%# The four parts of a show's life the page walks through, as links to
-    each part. %>
+<%# The four parts of a show's life the page walks through, drawn as four
+    steps along one line, each a link to its part of the page. The line
+    over it never says "the morning after" (Tim, 2026-12-11: it "means
+    something else in English"), and step 02 names what fills a room. %>
 <%
   steps = [
     [ "01", "Put it on sale", "Ticket types, prices, discount codes, and comps", "sale" ],
-    [ "02", "Fill the room", "General admission, reserved seats, tables, and more", "room" ],
+    [ "02", "Fill the room", "General admission, reserved seats, tables, subscriptions, and waitlists", "room" ],
     [ "03", "Open the doors", "Check people in and sell to walk-ups", "doors" ],
-    [ "04", "Count the money", "Payouts, sales tax, books, and reports", "money" ]
+    [ "04", "Count the money", "Payouts, sales tax, bookkeeping, and reports", "money" ]
   ]
 %>
 <nav aria-label="On this page" class="w-full bg-slate-900">
-  <div class="<%= wrap %>">
-    <p class="pt-5 text-[13px] font-bold uppercase tracking-wide text-slate-300">One show, from the day it goes on sale to the morning after</p>
-    <div class="grid sm:grid-cols-2 lg:grid-cols-4 pb-1.5">
+  <div class="<%= wrap %> py-8 sm:py-10">
+    <p class="text-[13px] font-bold uppercase tracking-wide text-slate-300">From the day a show goes on sale to the day everyone is paid</p>
+    <ol class="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
       <% steps.each do |number, title, line, anchor| %>
-        <a href="#<%= anchor %>" class="group flex items-start gap-3.5 py-4 lg:py-5 lg:px-5 lg:border-l border-white/15">
-          <span class="coustard-regular text-[28px] leading-none text-pink-400" aria-hidden="true"><%= number %></span>
-          <span class="flex flex-col gap-0.5">
-            <span class="text-[17px] font-bold text-white group-hover:text-pink-300 transition"><%= title %></span>
-            <span class="text-sm leading-snug text-slate-300"><%= line %></span>
-          </span>
-        </a>
+        <li>
+          <a href="#<%= anchor %>" class="group flex h-full items-start gap-3.5 border-t-2 border-white/20 pt-4 transition hover:border-pink-400">
+            <span class="coustard-regular text-[28px] leading-none text-pink-400" aria-hidden="true"><%= number %></span>
+            <span class="flex flex-col gap-0.5">
+              <span class="text-[17px] font-bold text-white transition group-hover:text-pink-300"><%= title %></span>
+              <span class="text-sm leading-snug text-slate-300"><%= line %></span>
+            </span>
+          </a>
+        </li>
       <% end %>
-    </div>
+    </ol>
   </div>
 </nav>

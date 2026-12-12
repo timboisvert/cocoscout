@@ -7,11 +7,11 @@
   bar = "bg-black text-white px-4 py-3 flex justify-between gap-2 text-[13px] font-bold"
   under = "text-sm font-bold text-white"
   guests = [
-    [ "Kiki Alvarez", "2 General", "All in", :green ],
-    [ "Marcus Bell", "2 comps", "1 of 2 here", :plain ],
-    [ "Li Chen", "Row C, Seats 9 and 10", "Not in yet", :plain ],
+    [ "Kiki Alvarez", "Table 2, party of 3", "2 of 3 here", :plain ],
+    [ "Marcus Bell", "4 comps", "2 of 4 here", :plain ],
+    [ "Li Chen", "Row C, Seats 9 and 10", "All in", :green ],
     [ "Ray Dunn", "Wheelchair space and companion", "Not in yet", :plain ],
-    [ "Dana Okafor", "Table 2, party of 3", "2 of 3 here", :plain ]
+    [ "Dana Okafor", "Front row, Row A, Seats 7 and 8", "1 of 2 here", :plain ]
   ]
   ways = [
     [ "Tap to Pay", "Hold their card to this phone", true ],
@@ -21,9 +21,9 @@
   ]
   facts = [
     [ "A clear answer on every scan", "Already checked in, and by whom. A ticket for another date, and which one. Refunded. The person at the door never has to guess." ],
-    [ "It keeps working with no connection", "Keep checking people in from the saved guest list, and keep taking cash and issuing comps for general admission. It all catches up when the connection is back." ],
+    [ "It keeps working with no connection", "Keep checking people in from the saved guest list, and keep taking cash and issuing comps for general admission. Everything recorded at the door is sent once the connection is back." ],
     [ "Extra hands for the night", "Invite anyone to check people in, or to run the box office too. They don't have to be on your team." ],
-    [ "On a phone or a tablet", "On a tablet, the guest list sits beside the scanner or the sale. It all runs in the CocoScout app for iPhone, iPad, and Android, or in a browser." ]
+    [ "On a phone or a tablet", "On a tablet, the guest list sits beside the scanner or the walk-up sale screen. It all runs in the CocoScout app for iPhone, iPad, and Android, or in a browser." ]
   ]
 %>
 <section id="doors" class="w-full bg-slate-900 scroll-mt-16">
@@ -46,8 +46,8 @@
           </div>
           <div class="flex-1 px-4 py-3.5 flex flex-col gap-2.5">
             <div>
-              <p class="text-[17px] font-bold text-slate-900">Dana Okafor</p>
-              <p class="mt-0.5 text-sm text-slate-600">Front tables, Table 2</p>
+              <p class="text-[17px] font-bold text-slate-900">Kiki Alvarez</p>
+              <p class="mt-0.5 text-sm text-slate-600">Table 2, party of 3</p>
             </div>
             <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-[10px] bg-slate-100">
               <span class="text-[13.5px] font-semibold text-slate-900">Bottle of prosecco</span><%= marketing_chip("Delivered", :dark) %>

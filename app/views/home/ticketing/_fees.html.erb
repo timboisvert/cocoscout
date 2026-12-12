@@ -33,8 +33,9 @@
       <h2 class="<%= h2 %>">Plain fees, and you choose who pays them.</h2>
       <p class="<%= lead %>">
         Ticketing comes with Pro, at $<%= SubscriptionPlan::PRO_MONTHLY_CENTS / 100 %> a month or
-        $<%= SubscriptionPlan::PRO_ANNUAL_CENTS / 100 %> a year. Each paid ticket carries a <%= ticket_fee %>¢ fee,
-        and card processing passes through at cost.
+        $<%= SubscriptionPlan::PRO_ANNUAL_CENTS / 100 %> a year. Each paid ticket carries a <%= ticket_fee %>¢ fee, one
+        for each person it admits, so a four-pack is <%= money.(ticket_fee * 4) %>. A course seat and a donation count as
+        one ticket each, and products carry no fee. Card processing passes through at cost.
       </p>
       <ul class="mt-5 flex flex-col gap-2.5">
         <% points.each do |strong, rest| %>
@@ -61,6 +62,9 @@
           </div>
         <% end %>
       </div>
+      <p class="px-5 py-3 border-t border-slate-200 text-sm text-slate-600">
+        Card processing is a percentage of what the buyer pays, so it is a little less when you absorb the fees.
+      </p>
     </figure>
   </div>
 </section>
