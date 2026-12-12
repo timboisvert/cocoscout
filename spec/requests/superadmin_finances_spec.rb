@@ -27,9 +27,11 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       CocoScoutLedgerEntry.create!(entry_type: "funding_cost", amount_cents: -50_000, occurred_at: Time.current)
       get finances_path
       expect(response.body).to include("CocoScout is short", "What to do about it", "short until we add money or earn more", "Add $500.00 from our bank",
-                                       "$1,309.85 of it held for organizations",
-                                       "Spent more than earned", "$500.00 spent against $0.00 earned")
+                                       "$1,309.85 of it held for organizations")
       expect(response.body).not_to include("-$309.85", "-$500.00", "theater")
+      get finances_profit_path
+      expect(response.body).to include("Spent more than earned", "$500.00 spent against $0.00 earned")
+      expect(response.body).not_to include("-$500.00", "theater")
     end
 
     it "says what's ours to withdraw, what's owed to us, and where each stream's profit comes from" do
@@ -52,11 +54,18 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       get finances_path
       body = response.body
       # Profit $120 (the paid Pro bill counts), $50 already at the bank: $70 ours; Stripe has $120 available.
-      expect(body).to include("Ready to withdraw", "Profit since we started", "$120.00", "already gone to our bank", "Ours, still in Stripe")
-      expect(body).to include("$70.00 ready to withdraw, $0.00 still arriving", "Pro bills paid")
+      expect(body).to include("Ready to withdraw", "Profit since we started", "already gone to our bank", "Ours, still in Stripe")
+      expect(body).to include("$70.00 ready to withdraw, $0.00 still arriving")
       # The late bill is earned, just not collected: $162 profit, $42 of it still to collect.
-      expect(body).to include("$162.00", "Less bills sent, not collected yet", "Since we started")
+      expect(body).to include("$162.00", "Less bills sent, not collected yet")
       expect(body).to include("Owed to us", "Late", late.title, "$42.00", "Bills not yet paid")
+      # Where the profit comes from is on Profit now (Tim, 2026-12-12).
+      expect(body).not_to include("Month by month", "Went on to Stripe")
+      expect(body).to include(finances_profit_path)
+
+      get finances_profit_path
+      body = response.body
+      expect(body).to include("Pro bills paid", "Since we started", "$120.00")
       expect(body).to include("Tickets", "50¢ ticket fees (300 tickets)", "$150.00", "card processing on tickets", "less $80.00", "We kept", "$160.00")
       expect(body).to include("platform fees", "Stripe: Connect: Active Accounts", "Cost us", "$60.00")
       # Stripe's fees are their own kind of cost: $240 earned, $140 of it went on to Stripe.
@@ -71,7 +80,7 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       order.update!(buyer_name: "Avery", buyer_email: "avery@example.com")
       TicketOrderSettlement.settle!(order, payment_intent_id: "pi_1", charge_id: "ch_1")
 
-      get finances_path
+      get finances_profit_path
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Tickets", "50¢ ticket fees (2 tickets)", "$1.00", "Who paid us", organization.name)
 
@@ -254,8 +263,11 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
                                        "Stripe: Connect: Active Account Billing", "less $130.00", "Who paid us in October")
       get finances_month_path(month: "2026-13")
       expect(response).to have_http_status(:not_found)
+      # An old link to the CocoScout tab with a period opens Profit.
       get finances_path(period: "2026-10")
-      expect(response.body).to include("October 2026", "50¢ ticket fees (287 tickets)")
+      expect(response).to redirect_to(finances_profit_path(period: "2026-10"))
+      get finances_profit_path(period: "2026-10")
+      expect(response.body).to include("October 2026", "50¢ ticket fees (287 tickets)", finances_profit_path(period: "last_month"))
     end
 
     it "lists each organization's money, and one organization's in full" do
@@ -325,8 +337,75 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
 
     it "redirects non-superadmins" do
       sign_in_as_regular
-      get finances_path
-      expect(response).to redirect_to(my_dashboard_path)
+      [ finances_path, finances_profit_path, finances_projections_path ].each do |path|
+        get path
+        expect(response).to redirect_to(my_dashboard_path)
+      end
+    end
+
+    it "lists Profit and Projections right after CocoScout, and keeps the CPA's download where the apps open it" do
+      get finances_profit_path
+      tabs = response.body[response.body.index("flex gap-6 overflow-x-auto")..]
+      expect(%w[CocoScout Profit Projections Costs].map { |tab| tabs.index(">#{tab}<") }).to eq(%w[CocoScout Profit Projections Costs].map { |tab| tabs.index(">#{tab}<") }.sort)
+      expect(response.body).to include("Month by month", "Download for the CPA", finances_path(period: "this_month", format: :csv))
+    end
+
+    describe "Projections" do
+      around { |example| travel_to(Time.zone.local(2026, 12, 12, 12)) { example.run } }
+
+      let(:theater) { create(:organization, name: "Stars & Garters") }
+
+      before do
+        { 8 => 22_180, 9 => 18_500, 10 => 54_506 }.each do |month, cents|
+          CocoScoutLedgerEntry.create!(entry_type: "subscription", amount_cents: cents, occurred_at: Time.zone.local(2026, month, 15))
+        end
+        CocoScoutLedgerEntry.create!(entry_type: "ticket_fee", amount_cents: 19_450, occurred_at: Time.zone.local(2026, 11, 15), organization: theater)
+        CocoScoutLedgerEntry.create!(entry_type: "ticket_processing", amount_cents: 30_792, occurred_at: Time.zone.local(2026, 11, 15), organization: theater)
+        CocoScoutLedgerEntry.create!(entry_type: "subscription", amount_cents: 2_900, occurred_at: Time.zone.local(2026, 11, 15), organization: theater)
+        CocoScoutLedgerEntry.create!(entry_type: "processing_cost", amount_cents: -30_609, occurred_at: Time.zone.local(2026, 11, 15),
+                                     source_type: "TicketOrder", source_id: 1)
+        CompanyExpense.create!(vendor: "Amazon", category: "hosting", bill_total_cents: 13_513, period_month: Date.new(2026, 11, 1), confirmed_at: Time.current,
+                               breakdown: [ [ "Savings Plans for AWS Compute usage", 5_009 ], [ "Amazon Elastic Compute Cloud", 552 ], [ "Elastic Load Balancing", 1_892 ] ])
+        CompanyExpense.create!(vendor: "Anthropic", category: "development", bill_total_cents: 11_500, period_month: Date.new(2026, 11, 1), confirmed_at: Time.current)
+      end
+
+      it "starts from last month as Month by month ended it, in words" do
+        get finances_projections_path
+        expect(response).to have_http_status(:ok)
+        body = CGI.unescapeHTML(response.body)
+        # November: $531.42 earned, $306.09 to Stripe, $250.13 building and running: lost $24.80.
+        expect(body).to include("Every projection starts from November 2026, the last full month: we earned $531.42,",
+                                "Stripe took $306.09 of it, building and running cost $250.13, and we lost $24.80.",
+                                "December is projected too, since it isn't over yet.")
+        # August to October earned $951.86 with nothing spent, so we're ahead.
+        expect(body).to include("Since we started, we've made $927.06.", "Since we started carries on from the $927.06 we've made so far.")
+        expect(body).to include("November's bills were Amazon $135.13 and Anthropic $115.00.")
+        expect(body).not_to include("theater")
+      end
+
+      it "counts new Pro members from Pro's price and the tickets sold last month" do
+        get finances_projections_path
+        body = CGI.unescapeHTML(response.body)
+        expect(body).to include("New Pro members per month", "Tickets each one sells per month, on average",
+                                "In November, 389 tickets were sold by one organization (Stars & Garters).",
+                                "Pro is $29.00 per month, or $299.00 per year, which is $24.92 per month.",
+                                "buyers also paid us $0.79 per ticket in card processing, and Stripe charged us $0.78 per ticket for it")
+        servers = CocoScoutProjection.new.servers
+        expect(body).to include("Amazon's November 2026 bill spent $55.61 on compute for our #{servers} servers")
+      end
+
+      it "hands the page every number it projects from, and draws the chart from Month by month" do
+        get finances_projections_path
+        config = JSON.parse(CGI.unescapeHTML(response.body[/data-finance-projection-config-value="([^"]*)"/, 1]))
+        expect(config).to include("first_month" => "2026-12-01")
+        expect(config["base"]).to include("earned" => 53_142, "stripe" => 30_609, "fixed" => 25_013)
+        expect(config["windows"]["3"]).to include("dollars_cents" => ((53_142 - 22_180) / 3.0).round, "from" => "2026-09-01", "to" => "2026-11-01")
+        expect(config["windows"]["6"]["percent"]).to be_nil
+        expect(config["defaults"]).to include("mode" => "lately", "window" => 3, "members" => 0, "tickets" => 389, "pro" => 2_900, "fee" => 50,
+                                              "share" => (30_609 * 100.0 / 53_142).round(2), "horizon" => 12)
+        expect(config["history"].last).to eq("month" => "2026-11-01", "earned" => 53_142, "kept" => 53_142 - 30_609 - 25_013)
+        expect(response.body).to include('data-controller="line-chart"', 'data-line-chart-unit-value="month"', 'data-line-chart-projected-from-value="2026-12-01"')
+      end
     end
   end
 

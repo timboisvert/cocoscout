@@ -222,10 +222,9 @@ class CocoScoutFinances
     income.sort_by { |_, cents| -cents }.map { |id, cents| [ orgs[id], cents ] }.select(&:first)
   end
 
-  private
-
   # Stripe's card processing, by the stream that paid it: a ticket order's,
-  # a course's, a contract payment's; on a bill, the bill's kind.
+  # a course's, a contract payment's; on a bill, the bill's kind. Below
+  # zero: { tickets: -30_609, pro: -120, ... } (Projections reads it too).
   def processing_cost_by_stream
     scope = entries.where(entry_type: "processing_cost")
     direct = scope.where.not(source_type: "StripeBalanceTransaction").group(:source_type).sum(:amount_cents)
@@ -239,6 +238,8 @@ class CocoScoutFinances
     bills.each { |kind, cents| totals[kind.nil? ? :running : (kind == "usage" ? :usage : :pro)] += cents }
     totals
   end
+
+  private
 
   # Stripe's own fees, by what Stripe calls them, with its date ranges
   # dropped so a month's "Connect: Active Accounts" adds up as one line.

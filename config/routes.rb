@@ -517,6 +517,10 @@ Rails.application.routes.draw do
 
     # Finances: CocoScout's money, every org's money, bills, and the Stripe check.
     get    "/finances",               to: "superadmin/finances#cocoscout",      as: "finances"
+    # Profit: what CocoScout earned and spent for a period, and month by
+    # month. Projections: where that's headed, with numbers to try.
+    get    "/finances/profit",        to: "superadmin/finances#profit",         as: "finances_profit"
+    get    "/finances/projections",   to: "superadmin/finances#projections",    as: "finances_projections"
     # Email: how much mail CocoScout sends against its Mailgun plan, and the
     # extra follower emails organizations have bought (MailVolume).
     get    "/finances/email",          to: "superadmin/email_volume#index", as: "finances_email"

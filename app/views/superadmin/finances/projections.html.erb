@@ -1,0 +1,243 @@
+<% content_for :title, "Finances: Projections" %>
+<% pr = @projection %>
+<% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<% pick_class = "appearance-none pl-3 pr-8 py-1.5 rounded text-xs font-medium cursor-pointer bg-pink-500 text-white border-0 hover:bg-pink-600" %>
+<% radio_class = "mt-1 h-4 w-4 border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500" %>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ] ], text: "Finances", links: [] } %>
+
+  <%= render "superadmin/finances/tabs", current: :projections %>
+
+  <% if !pr.any? %>
+    <p class="mt-4 text-sm text-gray-600">There's no full month to start a projection from yet. Once a month has ended, it starts here.</p>
+  <% else %>
+    <% month = pr.base[:month].strftime("%B %Y") %>
+    <% short = pr.base[:month].strftime("%B") %>
+    <% config = pr.to_config %>
+    <% d = config[:defaults] %>
+    <% kept = pr.base[:kept_cents] %>
+    <p class="mt-4 text-sm text-gray-600 max-w-4xl">
+      Where CocoScout's money is headed. Every projection starts from <%= month %>, the last full month: we earned <%= usd(pr.earned_cents) %>,
+      Stripe took <%= usd(pr.stripe_cents) %> of it, building and running cost <%= usd(pr.fixed_cents) %>, and we <%= kept.negative? ? "lost #{usd(-kept)}" : "made #{usd(kept)}" %>.
+      Since we started, we've <%= pr.behind_cents.negative? ? "lost #{usd(-pr.behind_cents)}" : "made #{usd(pr.behind_cents)}" %>.
+      <%= pr.first_month.strftime("%B") %> is projected too, since it isn't over yet. Change any number below and the rest of the page follows. Nothing here is saved.
+    </p>
+
+    <div class="mt-4 grid grid-cols-1 lg:grid-cols-[22rem_minmax(0,1fr)] gap-6 items-start"
+         data-controller="finance-projection" data-finance-projection-config-value="<%= config.to_json %>">
+
+      <%# The numbers to try, each starting at what the numbers show. %>
+      <div class="bg-white border border-gray-200 rounded-xl">
+        <%= render "shared/section_heading", title: "What if", intro: "Each of these starts at what the numbers show." %>
+
+        <fieldset class="px-6 py-4 border-b border-gray-100 space-y-3">
+          <legend class="sr-only">How we grow</legend>
+          <div class="text-sm font-semibold text-gray-700">How we grow</div>
+          <label class="flex gap-3 text-sm text-gray-700 cursor-pointer">
+            <input type="radio" name="grow" value="lately" checked class="<%= radio_class %>"
+                   data-finance-projection-target="field" data-field="mode" data-action="change->finance-projection#update">
+            <span>
+              <span class="font-medium text-gray-900">As we have lately.</span>
+              <span class="mt-1 flex flex-wrap items-center gap-2 text-gray-600">Measured over the last
+              <%= select_tag :window, options_for_select(CocoScoutProjection::WINDOWS.map { |m| [ "#{m} months", m ] }, CocoScoutProjection::DEFAULT_WINDOW),
+                    class: pick_class, aria: { label: "Months to measure over" },
+                    data: { finance_projection_target: "field", field: "window", action: "change->finance-projection#update" } %></span>
+              <span class="block mt-1 text-xs text-gray-500" data-finance-projection-target="out" data-out="lately"></span>
+            </span>
+          </label>
+          <label class="flex gap-3 text-sm text-gray-700 cursor-pointer">
+            <input type="radio" name="grow" value="percent" class="<%= radio_class %>"
+                   data-finance-projection-target="field" data-field="mode" data-action="change->finance-projection#update">
+            <span><span class="font-medium text-gray-900">By a percentage.</span> Each month earns this much more than the month before.</span>
+          </label>
+          <div class="pl-7 flex items-center gap-2">
+            <div class="w-24">
+              <input type="number" step="0.5" value="<%= d[:percent] %>" class="<%= input_class %>" aria-label="Percent more each month"
+                     data-finance-projection-target="field" data-field="percent" data-action="input->finance-projection#update focus->finance-projection#choosePercent">
+            </div>
+            <span class="text-sm text-gray-600">% more per month</span>
+          </div>
+          <p class="pl-7 text-xs text-gray-500" data-finance-projection-target="out" data-out="percentNote"></p>
+          <label class="block text-sm text-gray-700">Stripe's share of what we earn today (%)
+            <input type="number" min="0" max="100" step="0.1" value="<%= d[:share] %>" class="<%= input_class %> mt-1"
+                   data-finance-projection-target="field" data-field="share" data-action="input->finance-projection#update">
+          </label>
+          <p class="text-xs text-gray-500">
+            In <%= short %>, Stripe took <%= number_to_percentage(pr.stripe_share * 100, precision: 1) %> of what we earned. Much of it is the card processing that buyers pay us, which goes straight on to Stripe.
+            This share applies to what we earn today as it grows. New Pro members are counted from their own numbers below.
+          </p>
+        </fieldset>
+
+        <div class="px-6 py-4 border-b border-gray-100 space-y-3">
+          <div class="text-sm font-semibold text-gray-700">New Pro members</div>
+          <label class="block text-sm text-gray-700">New Pro members per month
+            <input type="number" min="0" step="1" value="<%= d[:members] %>" class="<%= input_class %> mt-1"
+                   data-finance-projection-target="field" data-field="members" data-action="input->finance-projection#update">
+          </label>
+          <label class="block text-sm text-gray-700">Tickets each one sells per month, on average
+            <input type="number" min="0" step="10" value="<%= d[:tickets] %>" class="<%= input_class %> mt-1"
+                   data-finance-projection-target="field" data-field="tickets" data-action="input->finance-projection#update">
+          </label>
+          <p class="text-xs text-gray-500">
+            <% sellers = pr.ticket_sellers %>
+            <% if sellers.any? %>
+              In <%= short %>, <%= pluralize(pr.tickets, "ticket") %> <%= pr.tickets == 1 ? "was" : "were" %> sold by <%= sellers.size == 1 ? "one organization" : "#{sellers.size} organizations" %><% if sellers.size <= 4 %> (<%= sellers.map(&:name).to_sentence %>)<% end %><%= ", #{pr.tickets_per_seller} each on average" if sellers.size > 1 %>.
+              A smaller organization will sell fewer.
+            <% else %>
+              No tickets were sold in <%= short %>, so this starts at 0.
+            <% end %>
+          </p>
+          <label class="block text-sm text-gray-700">What Pro costs per month
+            <span class="relative block mt-1">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500">$</span>
+              <input type="number" min="0" step="1" value="<%= format('%.2f', d[:pro] / 100.0) %>" class="<%= input_class %> pl-7"
+                     data-finance-projection-target="field" data-field="pro" data-action="input->finance-projection#update">
+            </span>
+          </label>
+          <p class="text-xs text-gray-500">
+            Pro is <%= usd(SubscriptionPlan::PRO_MONTHLY_CENTS) %> per month, or <%= usd(SubscriptionPlan::PRO_ANNUAL_CENTS) %> per year, which is <%= usd((SubscriptionPlan::PRO_ANNUAL_CENTS / 12.0).round) %> per month.
+            <% if pr.pro_stripe_share.positive? %>In <%= short %>, Stripe took <%= number_to_percentage(pr.pro_stripe_share * 100, precision: 1) %> of what Pro bills brought in.<% end %>
+          </p>
+          <label class="block text-sm text-gray-700">Our fee per ticket
+            <span class="relative block mt-1">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500">$</span>
+              <input type="number" min="0" step="0.05" value="<%= format('%.2f', d[:fee] / 100.0) %>" class="<%= input_class %> pl-7"
+                     data-finance-projection-target="field" data-field="fee" data-action="input->finance-projection#update">
+            </span>
+          </label>
+          <p class="text-xs text-gray-500">
+            <% if pr.tickets.positive? %>
+              In <%= short %>, buyers also paid us <%= usd(pr.processing_in_per_ticket) %> per ticket in card processing, and Stripe charged us <%= usd(pr.processing_out_per_ticket) %> per ticket for it, so it goes straight through.
+            <% end %>
+            Usage bills for paying people are not counted for new members.
+          </p>
+        </div>
+
+        <div class="px-6 py-4 border-b border-gray-100 space-y-3">
+          <div class="text-sm font-semibold text-gray-700">Servers</div>
+          <label class="block text-sm text-gray-700">Add one server for every this many new Pro members
+            <input type="number" min="0" step="1" value="<%= d[:every] %>" class="<%= input_class %> mt-1"
+                   data-finance-projection-target="field" data-field="every" data-action="input->finance-projection#update">
+          </label>
+          <p class="text-xs text-gray-500">
+            <% if pr.servers %>Our <%= pluralize(pr.servers, "server") %> carry everyone today.<% end %>
+            Change this to how many new Pro members you think one more server can take.
+          </p>
+          <label class="block text-sm text-gray-700">What each server costs per month
+            <span class="relative block mt-1">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500">$</span>
+              <input type="number" min="0" step="0.01" value="<%= format('%.2f', d[:server] / 100.0) %>" class="<%= input_class %> pl-7"
+                     data-finance-projection-target="field" data-field="server" data-action="input->finance-projection#update">
+            </span>
+          </label>
+          <p class="text-xs text-gray-500">
+            <% if pr.amazon_bill && pr.servers %>
+              Amazon's <%= pr.amazon_bill.period_month.strftime("%B %Y") %> bill spent <%= usd(pr.compute_cents) %> on compute for our <%= pluralize(pr.servers, "server") %>, which is <%= usd(pr.server_cost_cents) %> per server.
+            <% elsif pr.amazon_bill %>
+              Amazon's <%= pr.amazon_bill.period_month.strftime("%B %Y") %> bill spent <%= usd(pr.compute_cents) %> on compute, but the servers in config/deploy.yml couldn't be counted, so this starts at $0.00.
+            <% else %>
+              No Amazon bill on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline" %> says what its servers cost yet, so this starts at $0.00.
+            <% end %>
+          </p>
+        </div>
+
+        <div class="px-6 py-4 space-y-3">
+          <div class="text-sm font-semibold text-gray-700">Building and running</div>
+          <label class="block text-sm text-gray-700">What it costs today, per month
+            <span class="relative block mt-1">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500">$</span>
+              <input type="number" min="0" step="0.01" value="<%= format('%.2f', d[:fixed] / 100.0) %>" class="<%= input_class %> pl-7"
+                     data-finance-projection-target="field" data-field="fixed" data-action="input->finance-projection#update">
+            </span>
+          </label>
+          <p class="text-xs text-gray-500">
+            <% if pr.building_lines.any? %>
+              <%= short %>'s bills were <%= pr.building_lines.map { |vendor, cents| "#{vendor} #{usd(cents)}" }.to_sentence %>. Each server you add goes on top.
+            <% else %>
+              <%= short %> had no bills on Costs. Each server you add goes on top.
+            <% end %>
+          </p>
+          <%= render "shared/button", text: "Back to what the numbers show", variant: "secondary", size: "small", type: :button,
+                data: { action: "finance-projection#reset" } %>
+        </div>
+      </div>
+
+      <div class="min-w-0 space-y-6">
+        <%# Where we're headed: the tiles and the chart. %>
+        <div class="bg-white border border-gray-200 rounded-xl">
+          <%= render "shared/section_heading", title: "Where we're headed" do %>
+            <label for="projection-horizon" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Look ahead</label>
+            <%= select_tag :horizon, options_for_select(CocoScoutProjection::HORIZONS.map { |m| [ "#{m} months", m ] }, CocoScoutProjection::DEFAULT_HORIZON),
+                  id: "projection-horizon", class: pick_class,
+                  data: { finance_projection_target: "field", field: "horizon", action: "change->finance-projection#update" } %>
+          <% end %>
+          <p class="px-6 pt-3 text-sm text-gray-600" data-finance-projection-target="out" data-out="headline"></p>
+          <div class="px-6 py-4 grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="rounded-lg bg-gray-50 px-4 py-3">
+              <div class="text-xs text-gray-500" data-finance-projection-target="out" data-out="endEarnedLabel">We'd earn</div>
+              <div class="mt-0.5"><span class="text-xl font-bold tabular-nums text-gray-900" data-finance-projection-target="out" data-out="endEarned"></span> <span class="text-xs text-gray-500">per month</span></div>
+              <div class="text-xs text-gray-500 mt-0.5" data-finance-projection-target="out" data-out="endEarnedNote"></div>
+            </div>
+            <div class="rounded-lg bg-gray-50 px-4 py-3" data-finance-projection-target="profitTile">
+              <div class="text-xs text-gray-500" data-finance-projection-target="out" data-out="endProfitLabel">We'd make</div>
+              <div class="mt-0.5"><span class="text-xl font-bold tabular-nums text-gray-900" data-finance-projection-target="out" data-out="endProfit"></span> <span class="text-xs text-gray-500">per month</span></div>
+              <div class="text-xs text-gray-500 mt-0.5" data-finance-projection-target="out" data-out="endProfitNote"></div>
+            </div>
+            <div class="rounded-lg bg-gray-50 px-4 py-3">
+              <div class="text-xs text-gray-500">We break even in</div>
+              <div class="text-xl font-bold text-gray-900 mt-0.5" data-finance-projection-target="out" data-out="breakEven"></div>
+              <div class="text-xs text-gray-500 mt-0.5" data-finance-projection-target="out" data-out="breakEvenNote"></div>
+            </div>
+            <div class="rounded-lg bg-gray-50 px-4 py-3">
+              <div class="text-xs text-gray-500">We've made back what we lost in</div>
+              <div class="text-xl font-bold text-gray-900 mt-0.5" data-finance-projection-target="out" data-out="backToZero"></div>
+              <div class="text-xs text-gray-500 mt-0.5" data-finance-projection-target="out" data-out="backToZeroNote"></div>
+            </div>
+          </div>
+          <div class="px-6 pb-5">
+            <div class="flex items-center justify-end gap-2">
+              <label for="projection-chart" class="text-xs font-medium text-gray-500 uppercase tracking-wide">Show</label>
+              <%= select_tag :chart, options_for_select([ [ "Profit per month", "profit" ], [ "What we earn per month", "earned" ], [ "Since we started", "total" ] ], "profit"),
+                    id: "projection-chart", class: pick_class,
+                    data: { finance_projection_target: "field", field: "chart", action: "change->finance-projection#update" } %>
+            </div>
+            <div class="mt-3 h-64" data-controller="line-chart" data-finance-projection-target="chart" data-line-chart-data-value="{}"
+                 data-line-chart-label-value="profit" data-line-chart-format-value="money" data-line-chart-unit-value="month"
+                 data-line-chart-projected-from-value="<%= pr.first_month.iso8601 %>">
+              <canvas data-line-chart-target="canvas"></canvas>
+            </div>
+            <p class="mt-2 text-xs text-gray-500">The solid line is what happened, from Month by month on <%= link_to "Profit", finances_profit_path, class: "text-pink-600 hover:underline" %>. The dashed line is the projection.</p>
+          </div>
+        </div>
+
+        <%# Month by month ahead. %>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          <%= render "shared/section_heading", title: "Month by month ahead", intro: "#{pr.first_month.strftime('%B')} is projected too, since it isn't over yet." %>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead class="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <tr>
+                  <th class="px-4 py-2">Month</th>
+                  <th class="px-4 py-2 text-right">Earned</th>
+                  <th class="px-4 py-2 text-right">To Stripe</th>
+                  <th class="px-4 py-2 text-right">Building and running</th>
+                  <th class="px-4 py-2 text-right">Profit</th>
+                  <th class="px-4 py-2 text-right">Since we started</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100" data-finance-projection-target="rows"></tbody>
+            </table>
+          </div>
+          <p class="px-6 py-3 border-t border-gray-200 text-xs text-gray-500">
+            Each month starts from <%= month %> as it ended. What we earn today grows as chosen under What if, and each new Pro member adds Pro and the fees on the tickets they sell.
+            Stripe takes its share of what we earn today, and the card processing on new members' tickets. Building and running stays at <%= short %>'s bills, plus one more server for every so many new Pro members.
+            Since we started carries on from <%= pr.behind_cents.negative? ? "the #{usd(-pr.behind_cents)} we've lost so far" : "the #{usd(pr.behind_cents)} we've made so far" %>.
+            Every number here comes from Month by month and the bills on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline" %>.
+          </p>
+        </div>
+      </div>
+    </div>
+  <% end %>
+</div>

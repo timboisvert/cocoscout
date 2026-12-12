@@ -24,7 +24,7 @@
       <% end %>
     </div>
     <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex justify-between items-center gap-2">
-      <%= link_to "Open #{month.strftime('%B')} as the page's period", finances_path(period: key), class: "text-sm text-pink-600 hover:underline", data: { turbo_frame: "_top" } %>
+      <%= link_to "Open #{month.strftime('%B')} as the page's period", finances_profit_path(period: key), class: "text-sm text-pink-600 hover:underline", data: { turbo_frame: "_top" } %>
       <%= render "shared/button", text: "Close", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
     </div>
   </div>

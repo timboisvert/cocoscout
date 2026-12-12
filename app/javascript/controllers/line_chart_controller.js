@@ -9,7 +9,11 @@ export default class extends Controller {
         // The label for exactly one ("ticket" beside "tickets"); the label itself when not given.
         singular: { type: String, default: "" },
         // How a value reads: "money" ($25.00) or "percent" (70%); a count with its label when not given.
-        format: { type: String, default: "" }
+        format: { type: String, default: "" },
+        // "month": one point per month, labeled "Dec 2026"; a day ("Jan 15") when not given.
+        unit: { type: String, default: "" },
+        // A date key: the line from it on is dashed, as a projection rather than what happened.
+        projectedFrom: { type: String, default: "" }
     }
 
     async connect() {
@@ -37,6 +41,7 @@ export default class extends Controller {
 
         const labels = entries.map(([date]) => this.formatLabel(date))
         const values = entries.map(([, value]) => value)
+        const projected = this.projectedFromValue ? entries.findIndex(([date]) => date >= this.projectedFromValue) : -1
 
         // Destroy existing chart if it exists
         if (this.chart) {
@@ -63,7 +68,8 @@ export default class extends Controller {
                     pointHoverRadius: 6,
                     pointHoverBackgroundColor: this.colorValue,
                     pointHoverBorderColor: "#fff",
-                    pointHoverBorderWidth: 2
+                    pointHoverBorderWidth: 2,
+                    segment: projected > 0 ? { borderDash: (ctx) => (ctx.p1DataIndex >= projected ? [6, 5] : undefined) } : undefined
                 }]
             },
             options: {
@@ -87,7 +93,7 @@ export default class extends Controller {
                             title: (items) => {
                                 if (items.length > 0) {
                                     const idx = items[0].dataIndex
-                                    return entries[idx][0]
+                                    return this.unitValue === "month" ? this.monthTitle(entries[idx][0]) : entries[idx][0]
                                 }
                                 return ""
                             },
@@ -133,22 +139,32 @@ export default class extends Controller {
         })
     }
 
-    // A value in the chart's format; money shows cents in the tooltip only.
+    // A value in the chart's format; money shows cents in the tooltip only, and a minus before the dollar sign.
     formatted(value, cents) {
-        if (this.formatValue === "money") return "$" + Number(value).toFixed(cents)
+        if (this.formatValue === "money") {
+            const amount = Math.abs(Number(value)).toLocaleString("en-US", { minimumFractionDigits: cents, maximumFractionDigits: cents })
+            return `${Number(value) < 0 ? "-" : ""}$${amount}`
+        }
         if (this.formatValue === "percent") return `${value}%`
         return value
     }
 
     formatLabel(dateStr) {
         const date = new Date(dateStr + "T00:00:00")
+        if (this.unitValue === "month") return date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
         // Format as "Jan 15" or similar
         return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
     }
 
-    // Allow external updates to the data
+    // "December 2026", for a month's tooltip.
+    monthTitle(dateStr) {
+        return new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    }
+
+    // Allow external updates to the data (once Chart.js has loaded, even if
+    // the first data was empty and nothing was drawn).
     dataValueChanged() {
-        if (this.chart) {
+        if (this.Chart) {
             this.draw()
         }
     }

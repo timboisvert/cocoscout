@@ -11,6 +11,7 @@ Rails.autoloaders.each do |autoloader|
     "cocoscout_finances" => "CocoScoutFinances",
     "cocoscout_identity" => "CocoScoutIdentity",
     "cocoscout_invoice" => "CocoScoutInvoice",
-    "cocoscout_money_now" => "CocoScoutMoneyNow"
+    "cocoscout_money_now" => "CocoScoutMoneyNow",
+    "cocoscout_projection" => "CocoScoutProjection"
   )
 end

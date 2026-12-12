@@ -163,11 +163,13 @@ RSpec.describe "Superadmin Finances - Costs", type: :request do
       expect(money.ours_in_stripe_cents).to eq(95_000)
 
       get finances_path
-      expect(response.body).to include("Plus costs paid from our bank, not from Stripe", "$415.00", "1 uploaded bill", "counted yet")
+      expect(response.body).to include("Plus costs paid from our bank, not from Stripe", "$415.00")
+      get finances_profit_path
+      expect(response.body).to include("1 uploaded bill", "counted yet")
       expect(response.body).to include("Went on to Stripe", "$50.00", "Left after Stripe", "$950.00", "95% of what we earned",
                                        "Building and running CocoScout", "Keeping it running", "Amazon (hosting)", "$300.00", "$650.00")
 
-      get finances_path(period: "all_time")
+      get finances_profit_path(period: "all_time")
       expect(response.body).to include("Building it", "Anthropic (development tools)", "$115.00")
 
       get finances_month_path(month: this_month.strftime("%Y-%m"))

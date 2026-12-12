@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 # Superadmin Finances: CocoScout's own money, every organization's money,
-# the bills CocoScout sends, and the daily check against Stripe. Four pages
-# and an org page (a fifth, Costs, is Superadmin::CostsController):
+# the bills CocoScout sends, and the daily check against Stripe. Six pages
+# and an org page (Costs is Superadmin::CostsController, Email
+# Superadmin::EmailVolumeController):
 #
-#   /superadmin/finances                CocoScout: ours now, owed to us, owed back, profit by stream
+#   /superadmin/finances                CocoScout: ours now, owed to us, owed back
+#   /superadmin/finances/profit         earned and spent for a period, by stream and month by month
+#   /superadmin/finances/projections    where that's headed, with numbers to try (CocoScoutProjection)
 #   /superadmin/finances/organizations  each org: held, in flight, billed, paid us
 #   /superadmin/finances/subscriptions  plans, comps, bills, usage
 #   /superadmin/finances/stripe         does it all match Stripe?
@@ -14,19 +17,39 @@ module Superadmin
     before_action :require_superadmin
     before_action :use_superadmin_sidebar
 
+    # What's ours right now. The period part moved to Profit (Tim,
+    # 2026-12-12), so an old link with a period opens there. The CPA's
+    # download stays at /superadmin/finances.csv, which the apps open as a
+    # document.
     def cocoscout
-      @check = PlatformReconciliation.latest
-      @give_back = UsageOverbilling.all_rows
-      @finances = CocoScoutFinances.new(params[:period], give_back: @give_back)
-      @money_now = CocoScoutMoneyNow.new(check: @check, give_back: @give_back)
-      @monthly = CocoScoutFinances.monthly(give_back: @give_back)
       respond_to do |format|
-        format.html
+        format.html do
+          return redirect_to finances_profit_path(period: params[:period]) if params[:period].present?
+
+          @check = PlatformReconciliation.latest
+          @give_back = UsageOverbilling.all_rows
+          @money_now = CocoScoutMoneyNow.new(check: @check, give_back: @give_back)
+        end
         format.csv do
-          send_data ledger_csv(@finances.entries.includes(:organization).order(:occurred_at), @finances.outside_costs.order(:period_month, :vendor, :id)),
-                    filename: "cocoscout-ledger-#{@finances.period}-#{Date.current.iso8601}.csv", type: "text/csv"
+          finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)
+          send_data ledger_csv(finances.entries.includes(:organization).order(:occurred_at), finances.outside_costs.order(:period_month, :vendor, :id)),
+                    filename: "cocoscout-ledger-#{finances.period}-#{Date.current.iso8601}.csv", type: "text/csv"
         end
       end
+    end
+
+    # What CocoScout earned and spent for a period, stream by stream, and
+    # month by month since it started.
+    def profit
+      @give_back = UsageOverbilling.all_rows
+      @finances = CocoScoutFinances.new(params[:period], give_back: @give_back)
+      @monthly = CocoScoutFinances.monthly(give_back: @give_back)
+    end
+
+    # Where it's headed: the last full month carried forward on the page,
+    # from Month by month's own numbers.
+    def projections
+      @projection = CocoScoutProjection.new(give_back: UsageOverbilling.all_rows)
     end
 
     # One month in full, for the month-by-month table's panel: where its
