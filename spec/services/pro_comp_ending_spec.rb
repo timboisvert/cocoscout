@@ -9,9 +9,12 @@ RSpec.describe "Complimentary Pro ending", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password, email_address: "owner@sg.example") }
   let!(:owner_person) { create(:person, user: owner, name: "Tim Owner") }
+  # Made months before the frozen clock: what Pro did is counted from the
+  # organization's start, and one made on the real day would start after the
+  # show this spec ran (it failed from 2026-12-12 on).
   let(:org) do
     create(:organization, name: "Stars & Garters", owner: owner, stripe_customer_id: "cus_sg", comped_indefinitely: false,
-                          comped_until: Time.zone.local(2026, 12, 31).end_of_day)
+                          comped_until: Time.zone.local(2026, 12, 31).end_of_day, created_at: Time.zone.local(2026, 6, 1))
   end
   let(:now) { Time.zone.local(2026, 12, 17, 10) }
 
