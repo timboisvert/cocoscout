@@ -11,8 +11,9 @@
 #
 #   - the organization uses what the report reads: listings of its own for
 #     the ticket reports, courses for the course reports, live contracts for
-#     the contract reports, a show's money worked out for Revenue, a payout
-#     worked out for Payouts Summary, and so on. One EXISTS each, asked once
+#     the contract reports, books set up for Books' statements, a show's
+#     money worked out for Show Revenue, a payout worked out for Payouts
+#     Summary, and so on. One EXISTS each, asked once
 #     per page. A report with nothing to read isn't listed;
 #   - this person can read it. Whoever can read a section's own pages reads
 #     that section's reports, at the level those pages ask of a role (view in
@@ -20,17 +21,19 @@
 #     role_opens_this_page?), so a Box office role reads Ticketing's reports
 #     and an Education manager reads Courses'. The Reports grant reads every
 #     section's reports, except what is a section's own (`own: true`): the
-#     buyers' contact details and the Sales tax page stay with Ticketing.
+#     buyers' contact details and the Sales tax page stay with Ticketing,
+#     and Books' statements with Books.
 #     Owners, managers, and superadmins read everything. Nobody else on the
 #     team reads any (Pro sections are the managers': PaidFeatureGate).
 #
 # This is the one list: the Reports page, each report's "Report" switch, the
 # side list's Reports link, and the reports' own access all come from it.
 class ReportCatalog
-  # key, title, short (the words on another section's link), description,
-  # path (a route helper), module (the OrganizationAccess section whose
-  # readers read it, when not the section's own), uses (what it reads, when
-  # not the section's own), own (the Reports grant doesn't read it).
+  # key, title, description, path (a route helper) and params (fixed ones
+  # for it), module (the OrganizationAccess section whose readers read it,
+  # when not the section's own), uses (what it reads, when not the section's
+  # own), own (the Reports grant doesn't read it), page (another section's
+  # own page, listed here and opened there: no Report switch).
   SECTIONS = [
     {
       key: :ticketing, name: "Ticketing", icon: "ticketing", module: "ticketing", uses: :ticket_listings,
@@ -63,10 +66,28 @@ class ReportCatalog
     {
       key: :money, name: "Money", icon: "money",
       reports: [
-        { key: :revenue_by_production, title: "Revenue by Production", path: :manage_report_revenue_by_production_path,
-          module: "settle_up", uses: :show_financials, description: "Each production's ticket and other revenue, from its shows' financials." },
-        { key: :revenue_over_time, title: "Revenue by Date", path: :manage_report_revenue_over_time_path,
-          module: "settle_up", uses: :show_financials, description: "Revenue by day, week, or month, by the day of each show." },
+        # Books' own statements and year summary (Tim, 2026-12-12: "Yes, list
+        # them"): listed here, never copied, so there is one profit and loss.
+        # They open in Books, where their entries, accounts, and period lock
+        # are, for whoever reads Books.
+        { key: :books_profit_and_loss, title: "Profit and Loss", path: :manage_money_statements_path, params: { kind: "pnl" },
+          module: "books", uses: :books, own: true, page: true,
+          description: "From your books: what came in, what went out, and what's left, for any month, quarter, or year." },
+        { key: :books_balance_sheet, title: "Balance Sheet", path: :manage_money_statements_path, params: { kind: "balance" },
+          module: "books", uses: :books, own: true, page: true,
+          description: "From your books: what you have, what you owe, and what's yours, on any day." },
+        { key: :books_cash_flow, title: "Cash Flow", path: :manage_money_statements_path, params: { kind: "cash" },
+          module: "books", uses: :books, own: true, page: true,
+          description: "From your books: the cash that came in and went out, and where it went." },
+        { key: :books_year_summary, title: "Year Summary", path: :manage_money_tax_year_path,
+          module: "books", uses: :books, own: true, page: true,
+          description: "From your books: the year's receipts and expenses as your tax return asks for them, with sales tax, forms, and fees." },
+        # What each show's financials record, not the books: named so nobody
+        # takes them for the profit and loss.
+        { key: :revenue_by_production, title: "Show Revenue by Production", path: :manage_report_revenue_by_production_path,
+          module: "settle_up", uses: :show_financials, description: "Each production's ticket and other revenue, as its shows' financials record it." },
+        { key: :revenue_over_time, title: "Show Revenue by Date", path: :manage_report_revenue_over_time_path,
+          module: "settle_up", uses: :show_financials, description: "Show revenue by day, week, or month, by the day of each show." },
         { key: :payouts_summary, title: "Payouts Summary", path: :manage_report_payouts_summary_path,
           module: "payouts", uses: :show_payouts, description: "What you've paid out and what's still owed." }
       ]
@@ -156,7 +177,8 @@ class ReportCatalog
   end
 
   def path_for(key, **params)
-    Rails.application.routes.url_helpers.public_send(REPORTS.fetch(key.to_sym)[:path], **params)
+    report = REPORTS.fetch(key.to_sym)
+    Rails.application.routes.url_helpers.public_send(report[:path], **report.fetch(:params, {}), **params)
   end
 
   private
@@ -181,6 +203,8 @@ class ReportCatalog
     shows = Show.joins(:production).where(productions: { organization_id: org.id })
     @uses[what] = case what
     when :ticket_listings then org.ticket_listings.exists?
+    # Books starts when its categories are set up (BooksCategoriesGate).
+    when :books then org.books_categories_set_up_at.present?
     when :courses then org.productions.courses.exists?
     when :show_financials then ShowFinancials.where(show_id: shows.select(:id)).exists?
     when :show_payouts then ShowPayout.where(show_id: shows.select(:id)).exists?

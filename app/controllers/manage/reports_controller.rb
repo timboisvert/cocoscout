@@ -161,8 +161,9 @@ module Manage
         [ production.name, list.size, list.sum { |f| f.ticket_count.to_i }, list.sum(&:total_revenue) ]
       end
       render_report(
-        key: :revenue_by_production, title: "Revenue by Production",
-        subtitle: "Each production's ticket and other revenue in the period, from its shows' financials, by the day of each show.",
+        key: :revenue_by_production, title: "Show Revenue by Production",
+        subtitle: "Each production's ticket and other revenue in the period, as its shows' financials record it, by the day of each show. " \
+                  "Your books' profit and loss is in Books.",
         stats: [
           { label: "Productions", value: rows.size },
           { label: "Events", value: rows.sum { |r| r[1] } },
@@ -176,9 +177,9 @@ module Manage
       )
     end
 
-    # Revenue a day, a week, or a month at a time, with a chart. Its address
-    # is still /revenue-over-time, its name before it was by date like the
-    # other reports by date.
+    # Show revenue a day, a week, or a month at a time, with a chart. Its
+    # address is still /revenue-over-time, its name before it was by date
+    # like the other reports by date.
     def revenue_over_time
       report_period(default: "last-12-months")
       grain = report_grain("month")
@@ -192,8 +193,9 @@ module Manage
         [ start, finish, list.size, list.sum { |f| f.ticket_count.to_i }, list.sum(&:total_revenue) ]
       end
       render_report(
-        key: :revenue_over_time, title: "Revenue by Date",
-        subtitle: "Ticket and other revenue for each day, week, or month, from each show's financials, by the day of the show.",
+        key: :revenue_over_time, title: "Show Revenue by Date",
+        subtitle: "Ticket and other revenue for each day, week, or month, as each show's financials record it, by the day of the show. " \
+                  "Your books' profit and loss is in Books.",
         stats: [
           { label: "Events", value: financials.size },
           { label: "Tickets", value: financials.sum { |f| f.ticket_count.to_i } },

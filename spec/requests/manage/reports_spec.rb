@@ -9,7 +9,8 @@ require "rails_helper"
 RSpec.describe "Manage::Reports", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
-  let!(:org) { create(:organization, :pro, owner: owner) }
+  # Without books, as an organization starts (the factory sets them up).
+  let!(:org) { create(:organization, :pro, owner: owner, books_categories_set_up_at: nil) }
   let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
   let!(:production) { create(:production, organization: org, name: "Rising Stars") }
 
@@ -71,7 +72,7 @@ RSpec.describe "Manage::Reports", type: :request do
 
     it "opens for a Pro organization that writes contracts or runs courses, though it sells no tickets and keeps no money" do
       other = create(:user, password: password)
-      contracts_org = create(:organization, :pro, owner: other, started_sections: [])
+      contracts_org = create(:organization, :pro, owner: other, started_sections: [], books_categories_set_up_at: nil)
       create(:organization_role, :manager, user: other, organization: contracts_org)
       create(:production, organization: contracts_org, production_type: "course")
       get signout_path
@@ -111,7 +112,7 @@ RSpec.describe "Manage::Reports", type: :request do
     end
   end
 
-  it "counts the period's shows, by the day of each show, and calls revenue over time Revenue by Date" do
+  it "counts the period's shows, by the day of each show, and calls revenue over time Show Revenue by Date" do
     travel_to(Time.zone.local(2026, 11, 17, 12)) do
       create(:show_financials, show: create(:show, production: production, date_and_time: Time.zone.local(2026, 11, 7, 20)), ticket_count: 40, ticket_revenue: 600)
       create(:show_financials, show: create(:show, production: production, date_and_time: Time.zone.local(2026, 9, 12, 20)), ticket_count: 10, ticket_revenue: 150)
@@ -124,7 +125,7 @@ RSpec.describe "Manage::Reports", type: :request do
       expect(page.css("[data-report-table] tfoot td").map { |td| td.text.strip }).to eq([ "November 2026", "1", "40", "$600.00" ])
 
       get manage_report_revenue_over_time_path
-      expect(response.body).to include("Revenue by Date")
+      expect(page.text.squish).to include("Show Revenue by Date", "Your books' profit and loss is in Books.")
       expect(page.at_css("#report-period option[selected]").text).to eq("Last 12 months")
       # Twelve months, not thirteen; a row for each month with revenue.
       expect(JSON.parse(page.at_css("[data-controller='line-chart']")["data-line-chart-data-value"]).size).to eq(12)
@@ -132,6 +133,40 @@ RSpec.describe "Manage::Reports", type: :request do
 
       get manage_report_revenue_over_time_path(grain: "week", period: "2026-11")
       expect(page.css("[data-report-table] tbody tr td").first.text.strip).to eq("November 1 to 7")
+    end
+  end
+
+  describe "Books' statements" do
+    before { create(:show_financials, show: create(:show, production: production, date_and_time: 3.days.ago)) }
+
+    it "are listed under Money once the organization keeps books, and open in Books, never as a copy" do
+      get manage_reports_path
+      expect(listed["money"]).to eq(%w[revenue_by_production revenue_over_time])
+
+      org.update!(books_categories_set_up_at: Time.current)
+      get manage_reports_path
+      expect(listed["money"]).to eq(%w[books_profit_and_loss books_balance_sheet books_cash_flow books_year_summary revenue_by_production revenue_over_time])
+      money = page.at_css("[data-report-section='money']")
+      expect(money.css("a").map { |a| a["href"] }.first(4))
+        .to eq([ manage_money_statements_path(kind: "pnl"), manage_money_statements_path(kind: "balance"), manage_money_statements_path(kind: "cash"), manage_money_tax_year_path ])
+      expect(money.text.squish).to include("Profit and Loss", "From your books", "Show Revenue by Production")
+
+      get manage_money_statements_path(kind: "balance")
+      expect(response).to have_http_status(:ok)
+      # Not a report page here, so not in the revenue reports' Report switch.
+      get manage_report_revenue_by_production_path
+      expect(page.css("[data-report-switches] a").map(&:text).map(&:squish)).not_to include("Profit and Loss")
+    end
+
+    it "are for whoever reads Books: an Accountant, not a Show scheduler who reads show money" do
+      org.update!(books_categories_set_up_at: Time.current)
+      sign_in(role("accountant"))
+      get manage_reports_path
+      expect(listed["money"]).to include("books_profit_and_loss", "books_year_summary")
+
+      sign_in(role("show_scheduler"))
+      get manage_reports_path
+      expect(listed["money"]).to eq(%w[revenue_by_production revenue_over_time])
     end
   end
 
