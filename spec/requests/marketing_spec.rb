@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # The public marketing site: the home page, the page written for each
-# audience (MarketingAudiences), /for and /pricing. It was reviewed
+# audience (MarketingAudiences), /for, /pricing and /ticketing. It was reviewed
 # under /new before it replaced the old pages (Tim, 2026-12-05).
 RSpec.describe "Public marketing site", type: :request do
   describe "the addresses it was reviewed at" do
@@ -18,7 +18,7 @@ RSpec.describe "Public marketing site", type: :request do
     end
 
     it "is open to search engines and links nowhere under /new" do
-      [ root_path, pricing_path, who_its_for_path, producers_path, performers_path, audience_path("comedy-clubs") ].each do |path|
+      [ root_path, pricing_path, ticketing_path, who_its_for_path, producers_path, performers_path, audience_path("comedy-clubs") ].each do |path|
         get path
         expect(response).to have_http_status(:ok), path
         expect(response.headers["X-Robots-Tag"]).to be_nil
@@ -83,13 +83,26 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).not_to include("Where performers and<br>productions connect")
     end
 
-    it "sells ticketing as a headline feature at the real per-ticket fee" do
+    # Tim, 2026-12-11: sell what ticketing does and how it works with the
+    # rest; the price is in the sentence, never the headline.
+    it "sells ticketing by what it does, with the real fee in the sentence under the headline" do
+      section = Nokogiri::HTML(response.body).at_css("section#ticketing")
+      expect(section.at_css("h2").text.squish).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
+      expect(section.at_css("h2").text).not_to include("¢")
       # The figure is read from TicketPricing so the pitch can't drift from checkout.
-      expect(response.body).to include("Sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket.")
+      expect(section.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket for any kind of ticket",
+                                             "Buyers join your mailing list at checkout", "General admission, seats, and tables",
+                                             "Work the door with your phone", "Free tickets, comps, and cash sales carry no fee at all.")
+      expect(section.css("a").to_h { |link| [ link.text.squish, link["href"] ] }).to eq("See everything ticketing does" => ticketing_path)
+      expect(section.at_css("svg[aria-label^='A seat chart']")).to be_present
       expect(response.body).to include("Instead of a ticketing site")
-      expect(response.body).to include("for free tickets, comps &amp; cash sales")
-      expect(response.body).to include("standard card processing, nothing added")
       expect(response.body).not_to include("2.9%") # rates differ by channel; never quote one
+    end
+
+    it "links to the ticketing page from the header and the footer" do
+      page = Nokogiri::HTML(response.body)
+      expect(page.css("header a").map { |link| link["href"] }.count(ticketing_path)).to eq(2) # the menu, and the phone's drawer
+      expect(page.css("footer a").map { |link| link["href"] }).to include(ticketing_path)
     end
   end
 
@@ -106,8 +119,10 @@ RSpec.describe "Public marketing site", type: :request do
       expect(response.body).to include(%(href="#{mics_home_path}")) # shared header bridge
     end
 
-    it "sells ticketing at 50¢ a ticket" do
-      expect(response.body).to include("Sell tickets for #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket.")
+    it "shows the ticketing segment and its way to the ticketing page" do
+      section = Nokogiri::HTML(response.body).at_css("section#ticketing")
+      expect(section.at_css("h2").text.squish).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
+      expect(section.at_css("a")["href"]).to eq(ticketing_path)
       expect(response.body).to include("Instead of a ticketing site")
     end
   end
@@ -207,6 +222,73 @@ RSpec.describe "Public marketing site", type: :request do
     it "is not found for an audience with no page" do
       get "/for/theaters"
       expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "GET /ticketing (the page that sells ticketing)" do
+    before { get ticketing_path }
+
+    let(:page) { Nokogiri::HTML(response.body) }
+
+    it "leads with how ticketing works with everything else, and keeps the price out of the headline" do
+      expect(response).to have_http_status(:ok)
+      expect(ticketing_path).to eq("/ticketing")
+      headline = page.at_css("h1").text.squish
+      expect(headline).to eq("Complete ticketing solutions, integrated seamlessly with everything else you do.")
+      expect(headline).not_to match(/¢|\$|cast/)
+      top = page.css("main section").first
+      expect(top.text.squish).to include("at a low flat rate of #{TicketPricing::PLATFORM_FEE_CENTS}¢ a ticket for any kind of ticket",
+                                         "Buyers join your mailing list at checkout", "you work the door with your phone")
+      expect(top.css("a").to_h { |link| [ link.text.squish, link["href"] ] })
+        .to eq("Start free" => signup_path(intent: "producer"), "See how it works" => "#sale", "See what it costs" => "#fees")
+    end
+
+    it "walks through one show in four parts, each a link to its section" do
+      steps = page.at_css("nav[aria-label='On this page']").css("a").map { |link| link["href"] }
+      expect(steps).to eq(%w[#sale #room #doors #money])
+      steps.each { |anchor| expect(page.at_css("section#{anchor}")).to be_present }
+    end
+
+    it "names general admission first and never pictures price rules" do
+      room = page.at_css("section#room")
+      expect(room.at_css("h2").text).to start_with("General admission")
+      expect(room.css("li h3").first.text).to eq("General admission in a minute")
+      # Price rules are one line in the full list, and nowhere higher (Tim: "It scares some people").
+      expect(response.body.scan(/price rules/i).size).to eq(1)
+      expect(response.body).not_to match(/dynamic pricing|prices that change/i)
+    end
+
+    it "draws its pictures rather than showing screenshots, and nothing in them can be typed into" do
+      expect(page.css("main figure").size).to be >= 10
+      expect(page.at_css("svg[aria-label^='A seat chart']")).to be_present
+      expect(page.css("main input, main textarea, main select, main button")).to be_empty
+      expect(page.css("main img").map { |image| image["src"] }).to eq([ "/cocoscout-small.png" ]) # Coco, in the closing band
+    end
+
+    it "works one ticket out at the real fees, both ways, without quoting a card rate" do
+      fees = page.at_css("section#fees figure").css("dt, dd").map { |cell| cell.text.squish }.join(" ")
+      words = page.at_css("section#fees").text.squish
+      buyer = TicketPricing.quote(items: [ { price_cents: 2000 } ], fee_mode: "buyer")
+      org = TicketPricing.quote(items: [ { price_cents: 2000 } ], fee_mode: "org")
+      dollars = ->(cents) { format("$%.2f", cents / 100.0) }
+      expect(words).to include("at $#{SubscriptionPlan::PRO_MONTHLY_CENTS / 100} a month or $#{SubscriptionPlan::PRO_ANNUAL_CENTS / 100} a year",
+                              "Each paid ticket carries a #{TicketPricing::PLATFORM_FEE_CENTS}¢ fee")
+      expect(fees).to include("The buyer pays #{dollars.(buyer.total_cents)} You keep #{dollars.(buyer.org_net_cents)}",
+                              "You keep #{dollars.(org.org_net_cents)}")
+      expect(response.body).not_to match(/\d\.\d%/)
+    end
+
+    it "talks about tools, and uses the words the app uses" do
+      text = page.at_css("main").text
+      expect(text).to include("Work the door with your phone.", "connect Claude, ChatGPT, and other tools", "Multi-show passes", "Group sales")
+      expect(text).not_to match(/\bAI\b|Stripe|your theater|—/)
+      expect(response.body).not_to include("&amp;amp;")
+    end
+
+    it "ends on the sign-up band, with the plans as the second button" do
+      band = page.css("main section").last
+      expect(band.text).to include("Put your next show on sale.")
+      expect(band.css("a").to_h { |link| [ link.text.squish, link["href"] ] }).to eq("Start free" => signup_path(intent: "producer"), "Compare plans" => pricing_path)
     end
   end
 

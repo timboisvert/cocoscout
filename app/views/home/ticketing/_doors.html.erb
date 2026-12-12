@@ -1,0 +1,109 @@
+<%# 03, working the door: three drawn phones (a scan, the guest list, and
+    a sale to a walk-up) and four facts. The feature is always "work the
+    door with your phone" (Tim). The phones are pictures: nothing in them
+    can be pressed. Made-up show and guests. %>
+<%
+  phone = "w-full max-w-[270px] min-h-[430px] border-8 border-slate-700 rounded-[34px] bg-white overflow-hidden flex flex-col"
+  bar = "bg-black text-white px-4 py-3 flex justify-between gap-2 text-[13px] font-bold"
+  under = "text-sm font-bold text-white"
+  guests = [
+    [ "Kiki Alvarez", "2 General", "All in", :green ],
+    [ "Marcus Bell", "2 comps", "1 of 2 here", :plain ],
+    [ "Li Chen", "Row C, Seats 9 and 10", "Not in yet", :plain ],
+    [ "Ray Dunn", "Wheelchair space and companion", "Not in yet", :plain ],
+    [ "Dana Okafor", "Table 2, party of 3", "2 of 3 here", :plain ]
+  ]
+  ways = [
+    [ "Tap to Pay", "Hold their card to this phone", true ],
+    [ "Scan to pay", "They pay on their own phone", false ],
+    [ "Cash", "No fees at all", false ],
+    [ "Comp", "2 of 10 issued tonight", false ]
+  ]
+  facts = [
+    [ "A clear answer on every scan", "Already checked in, and by whom. A ticket for another date, and which one. Refunded. The person at the door never has to guess." ],
+    [ "It keeps working with no connection", "Keep checking people in from the saved guest list, and keep taking cash and issuing comps for general admission. It all catches up when the connection is back." ],
+    [ "Extra hands for the night", "Invite anyone to check people in, or to run the box office too. They don't have to be on your team." ],
+    [ "On a phone or a tablet", "On a tablet, the guest list sits beside the scanner or the sale. It all runs in the CocoScout app for iPhone, iPad, and Android, or in a browser." ]
+  ]
+%>
+<section id="doors" class="w-full bg-slate-900 scroll-mt-16">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="text-pink-400 font-bold text-sm uppercase tracking-wide mb-3">03 · Open the doors</p>
+    <h2 class="max-w-4xl text-3xl sm:text-4xl text-white coustard-regular leading-tight text-balance">Work the door with your phone.</h2>
+    <p class="mt-4 max-w-3xl text-lg text-slate-300 leading-relaxed">
+      Scan tickets with the camera, tap a name on the guest list, or search for someone. Every phone at the door works
+      from the same list, and no ticket gets in twice.
+    </p>
+
+    <div class="mt-11 grid gap-7 sm:grid-cols-2 lg:grid-cols-3 items-start">
+      <figure class="flex flex-col items-center gap-3">
+        <div class="<%= phone %>">
+          <div class="<%= bar %>"><span>Late Night Sketch</span><span>131 of 142 here</span></div>
+          <div class="bg-green-700 text-white px-4 py-5 flex flex-col items-center gap-1.5 text-center">
+            <%= marketing_check("w-11 h-11") %>
+            <span class="text-[22px] font-bold">Checked in</span>
+            <span class="text-sm">2 of 3 in the party are here</span>
+          </div>
+          <div class="flex-1 px-4 py-3.5 flex flex-col gap-2.5">
+            <div>
+              <p class="text-[17px] font-bold text-slate-900">Dana Okafor</p>
+              <p class="mt-0.5 text-sm text-slate-600">Front tables, Table 2</p>
+            </div>
+            <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-[10px] bg-slate-100">
+              <span class="text-[13.5px] font-semibold text-slate-900">Bottle of prosecco</span><%= marketing_chip("Delivered", :dark) %>
+            </div>
+            <span class="mt-auto flex items-center justify-center min-h-11 rounded-[10px] border border-slate-300 text-[14.5px] font-bold text-slate-900">Scan the next one</span>
+          </div>
+        </div>
+        <figcaption class="<%= under %>">Scan a ticket</figcaption>
+      </figure>
+
+      <figure class="flex flex-col items-center gap-3">
+        <div class="<%= phone %>">
+          <div class="<%= bar %>"><span>Guest list</span><span>131 of 142 here</span></div>
+          <div class="flex-1 px-4 pt-3 pb-1.5 flex flex-col gap-2.5">
+            <span class="h-10 rounded-[10px] border border-slate-300 px-3 flex items-center text-[13.5px] text-slate-500">Name, email, or order code</span>
+            <div class="flex gap-1.5"><%= marketing_chip("Everyone", :dark) %><%= marketing_chip("Not in yet") %><%= marketing_chip("Comps") %></div>
+            <ul class="divide-y divide-slate-100">
+              <% guests.each do |guest, tickets, status, tone| %>
+                <li class="py-2.5 flex justify-between items-center gap-2">
+                  <span class="min-w-0">
+                    <span class="block text-[14.5px] font-bold text-slate-900"><%= guest %></span>
+                    <span class="block text-[12.5px] text-slate-600"><%= tickets %></span>
+                  </span>
+                  <%= marketing_chip(status, tone) %>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+        </div>
+        <figcaption class="<%= under %>">Or find them by name</figcaption>
+      </figure>
+
+      <figure class="flex flex-col items-center gap-3 sm:col-span-2 lg:col-span-1">
+        <div class="<%= phone %>">
+          <div class="<%= bar %>"><span>Sell to a walk-up</span></div>
+          <div class="flex-1 px-4 py-3.5 flex flex-col gap-2.5">
+            <div class="flex justify-between items-center px-3 py-2.5 rounded-[10px] bg-slate-100 text-[14.5px] font-bold text-slate-900"><span>General</span><span>2 × $20.00</span></div>
+            <div class="flex justify-between items-baseline px-0.5 pb-1.5"><span class="text-sm text-slate-600">Total</span><span class="coustard-regular text-3xl text-slate-900">$40.00</span></div>
+            <% ways.each do |way, line, chosen| %>
+              <span class="flex flex-col items-center justify-center gap-0.5 min-h-[58px] rounded-xl text-center <%= chosen ? "bg-pink-600 text-white" : "bg-white text-slate-900 border border-slate-300" %>">
+                <span class="font-bold"><%= way %></span><span class="text-xs"><%= line %></span>
+              </span>
+            <% end %>
+          </div>
+        </div>
+        <figcaption class="<%= under %>">Sell to walk-ups</figcaption>
+      </figure>
+    </div>
+
+    <div class="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <% facts.each do |title, body| %>
+        <div class="p-[22px] rounded-2xl border border-white/15 bg-white/5">
+          <h3 class="text-[17px] font-bold text-white"><%= title %></h3>
+          <p class="mt-2 text-[15px] leading-relaxed text-slate-300"><%= body %></p>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</section>

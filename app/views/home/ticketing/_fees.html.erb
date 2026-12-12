@@ -1,0 +1,66 @@
+<%# What it costs, near the foot of the page: the Pro price, the fee per
+    paid ticket, and one $20.00 ticket worked out both ways. Every figure
+    is read from the code that charges it (SubscriptionPlan, TicketPricing),
+    so the page can't drift from checkout. The card rate is never quoted,
+    since it differs by how the card is taken; the example is a ticket paid
+    for online. %>
+<%
+  ticket_fee = TicketPricing::PLATFORM_FEE_CENTS
+  price_cents = 2000
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  buyer_pays = TicketPricing.quote(items: [ { price_cents: price_cents } ], fee_mode: "buyer")
+  absorbed = TicketPricing.quote(items: [ { price_cents: price_cents } ], fee_mode: "org")
+  ways = [
+    [ "The buyer pays the fees",
+      [ [ "Ticket", money.(price_cents) ], [ "CocoScout", money.(buyer_pays.platform_fee_cents) ],
+        [ "Card processing", money.(buyer_pays.processing_cents) ], [ "The buyer pays", money.(buyer_pays.total_cents) ] ],
+      money.(buyer_pays.org_net_cents) ],
+    [ "You absorb the fees",
+      [ [ "The buyer pays", money.(absorbed.total_cents) ], [ "CocoScout", "− #{money.(absorbed.platform_fee_cents)}" ],
+        [ "Card processing", "− #{money.(absorbed.processing_cents)}" ], nil ],
+      money.(absorbed.org_net_cents) ]
+  ]
+  points = [
+    [ "No fee at all", "on free tickets, comps, and cash sales." ],
+    [ "Card processing at cost,", "with nothing added, once per order." ],
+    [ "No setup fee", "and no percentage of the sale." ]
+  ]
+%>
+<section id="fees" class="w-full border-t border-slate-200 bg-white scroll-mt-16">
+  <div class="<%= wrap %> py-14 sm:py-20 grid gap-x-12 gap-y-8 lg:grid-cols-[1fr_1.1fr] items-center">
+    <div class="min-w-0">
+      <p class="<%= eyebrow %>">What it costs</p>
+      <h2 class="<%= h2 %>">Plain fees, and you choose who pays them.</h2>
+      <p class="<%= lead %>">
+        Ticketing comes with Pro, at $<%= SubscriptionPlan::PRO_MONTHLY_CENTS / 100 %> a month or
+        $<%= SubscriptionPlan::PRO_ANNUAL_CENTS / 100 %> a year. Each paid ticket carries a <%= ticket_fee %>¢ fee,
+        and card processing passes through at cost.
+      </p>
+      <ul class="mt-5 flex flex-col gap-2.5">
+        <% points.each do |strong, rest| %>
+          <li class="flex gap-2.5 leading-normal text-slate-700"><%= marketing_check %><span><strong class="text-slate-900"><%= strong %></strong> <%= rest %></span></li>
+        <% end %>
+      </ul>
+      <p class="mt-6"><%= render "shared/button", text: "See pricing", path: pricing_path, variant: "outline", size: "large" %></p>
+    </div>
+
+    <figure class="<%= figure %> min-w-0">
+      <figcaption class="<%= caption %>"><span>A <%= money.(price_cents) %> ticket, paid for online by card</span><span>You choose who pays the fees</span></figcaption>
+      <div class="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <% ways.each do |title, rows, kept| %>
+          <div class="px-5 py-[18px]">
+            <p class="mb-2 font-bold text-slate-900"><%= title %></p>
+            <dl class="divide-y divide-slate-100 border-t border-slate-100">
+              <% rows.each do |label, sum| %>
+                <div class="py-2 flex justify-between gap-4 text-[15px] font-medium text-slate-700 <%= "max-sm:hidden" unless label %>">
+                  <dt><%= label || raw("&nbsp;") %></dt><dd><%= sum %></dd>
+                </div>
+              <% end %>
+              <div class="py-2 flex justify-between gap-4 text-[17px] font-bold text-slate-900"><dt>You keep</dt><dd><%= kept %></dd></div>
+            </dl>
+          </div>
+        <% end %>
+      </div>
+    </figure>
+  </div>
+</section>

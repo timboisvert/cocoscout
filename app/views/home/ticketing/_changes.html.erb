@@ -1,0 +1,41 @@
+<%# When plans change: moving or canceling a date, with the email the
+    organization reads before it goes out. The two buttons in the picture
+    are drawn, not real. Made-up show. %>
+<%
+  points = [
+    "You read and edit the email before it goes out.",
+    "Canceling a date refunds every buyer in full, fees included.",
+    "Move someone's tickets to another date or another ticket type, and refund a whole order or part of one.",
+    "Set your refund policy once: up to a time before the show, no refunds, or case by case."
+  ]
+  drawn_button = "inline-flex items-center justify-center rounded px-5 py-2.5 text-sm font-medium"
+%>
+<section class="w-full border-t border-slate-200">
+  <div class="<%= wrap %> py-14 sm:py-20 grid gap-12 lg:grid-cols-2 items-center">
+    <div class="min-w-0">
+      <p class="<%= eyebrow %>">When plans change</p>
+      <h2 class="<%= h2 %>">Move or cancel a date, and every buyer is notified.</h2>
+      <ul class="mt-6 flex flex-col gap-3">
+        <% points.each do |point| %>
+          <li class="flex gap-2.5 leading-normal text-slate-700"><%= marketing_check %><span><%= point %></span></li>
+        <% end %>
+      </ul>
+    </div>
+
+    <figure class="<%= figure %> min-w-0">
+      <figcaption class="<%= caption %>"><span>To 118 buyers</span><span>Ready for you to read</span></figcaption>
+      <div class="p-[22px] flex flex-col gap-3">
+        <p class="coustard-regular text-[22px] leading-tight text-slate-900">Late Night Sketch has moved to Sunday, December 7</p>
+        <p class="text-[15.5px] leading-relaxed text-slate-700">
+          Saturday's 8:00 PM show is now on <strong class="text-slate-900">Sunday, December 7 at 7:00 PM</strong>, in
+          the same room. Your tickets and your seats are still good, and there is nothing you need to do.
+        </p>
+        <p class="text-[15.5px] leading-relaxed text-slate-700">If you can't make the new date, reply to this email and we will sort it out.</p>
+        <div class="pt-1.5 flex flex-wrap gap-2.5" aria-hidden="true">
+          <span class="<%= drawn_button %> bg-pink-500 text-white">Send to 118 buyers</span>
+          <span class="<%= drawn_button %> bg-white border border-gray-300 text-gray-700">Change text</span>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>

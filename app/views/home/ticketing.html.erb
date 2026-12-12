@@ -1,0 +1,41 @@
+<% content_for :title, "Ticketing: CocoScout" %>
+
+<%# /ticketing (Tim, 2026-12-11): the page that sells ticketing. It follows
+    one show from the day it goes on sale to the morning after, with a drawn
+    picture for each part, as the audience pages do. The headline sells how
+    ticketing works with everything else in CocoScout; the price is in the
+    sentence under it and near the foot of the page, never in the headline.
+    General admission is named first, and price rules are one line in the
+    full list. Every figure is read from the code that charges it. %>
+<%
+  shared = {
+    wrap: "max-w-7xl mx-auto px-4 sm:px-6",
+    eyebrow: "text-pink-600 font-bold text-sm uppercase tracking-wide mb-3",
+    h2: "max-w-4xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight text-balance",
+    lead: "mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed",
+    figure: "rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden",
+    caption: "px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold uppercase tracking-wide text-slate-500"
+  }
+%>
+<div class="min-h-screen bg-[#f9f9f7]">
+  <%= render "shared/marketing/header" %>
+
+  <main class="flex flex-col min-w-full">
+    <%= render "home/ticketing/hero", **shared %>
+    <%= render "home/ticketing/steps", **shared %>
+    <%= render "home/ticketing/sale", **shared %>
+    <%= render "home/ticketing/room", **shared %>
+    <%= render "home/ticketing/buyer", **shared %>
+    <%= render "home/ticketing/doors", **shared %>
+    <%= render "home/ticketing/money", **shared %>
+    <%= render "home/ticketing/changes", **shared %>
+    <%= render "home/ticketing/everything", **shared %>
+    <%= render "home/ticketing/fees", **shared %>
+
+    <%= render "home/closing_band", heading: "Put your next show on sale.",
+          body: "Free to start. No credit card. Set up your first show in minutes.",
+          second: [ "Compare plans", pricing_path ] %>
+  </main>
+
+  <%= render "shared/marketing/footer" %>
+</div>

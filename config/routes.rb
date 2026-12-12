@@ -151,6 +151,9 @@ Rails.application.routes.draw do
   get "/for-performers", to: "home#new_performers", as: "performers"
   get "/for-producers", to: "home#new_producers", as: "producers"
   get "/pricing", to: "home#pricing", as: "pricing"
+  # The page that sells ticketing (Tim, 2026-12-11). The home page and every
+  # audience page link to it from home/_ticketing_section.
+  get "/ticketing", to: "home#ticketing", as: "ticketing"
   # Every audience on one page, and a page written for each of them
   # (MarketingAudiences::PAGES). Two of them keep the older addresses above.
   get "/for", to: "home#who_its_for", as: "who_its_for"

@@ -1,0 +1,57 @@
+<%# 02, filling the room: general admission first (most shows are; Tim,
+    2026-12-11), then a drawn seat chart with seats, tables, and standing
+    room, and under it the other things a box office sells. %>
+<%
+  legend = [
+    [ "rounded-full bg-pink-500", "Front row, $35" ],
+    [ "rounded-full bg-slate-700", "General, $20" ],
+    [ "rounded-full bg-slate-300", "Sold" ],
+    [ "rounded-[3px] bg-blue-700", "Wheelchair space" ],
+    [ "rounded-full border-[3px] border-blue-700", "Companion seat" ],
+    [ "rounded-full bg-amber-100 border-2 border-amber-700", "Held table" ]
+  ]
+  points = [
+    [ "General admission in a minute", "Set how many tickets to sell and what they cost. There is no chart to draw, and you can add one later for the nights that need it." ],
+    [ "Buyers pick on the map, or take the best available", "Their seats are held for ten minutes while they pay." ],
+    [ "Tables sold three ways", "Seat by seat, to one party with a minimum size, or the whole table for one price." ],
+    [ "Seats held for whoever you choose", "Hold seats for the house, a group, members, or subscribers, and let them go by themselves before the show. The box office holds, comps, sells, and moves seats on the same chart." ],
+    [ "Wheelchair and companion seats", "They are kept for the people who need them until everything else is sold, at the same price, on general admission dates too." ]
+  ]
+%>
+<section id="room" class="w-full border-t border-slate-200 bg-white scroll-mt-16">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>">02 · Fill the room</p>
+    <h2 class="<%= h2 %>">General admission, reserved seats, or tables. Sell any of them, or all three in the same room.</h2>
+    <p class="<%= lead %>">
+      Most shows are general admission, and that takes one number: how many tickets to sell. When a room has seats or
+      tables, draw it once, and the chart is ready for every show in that room.
+    </p>
+
+    <div class="mt-10 grid gap-10 lg:grid-cols-[1.5fr_1fr] items-start">
+      <figure class="<%= figure %>">
+        <figcaption class="<%= caption %>"><span>The Basement Theater · Main room</span><span>Friday, December 5</span></figcaption>
+        <div class="px-4 pt-4 pb-1.5"><%= render "home/ticketing/seat_chart" %></div>
+        <ul class="px-5 pt-3 pb-4 flex flex-wrap gap-x-4 gap-y-2 text-[13px] font-semibold text-slate-700">
+          <% legend.each do |dot, label| %>
+            <li class="inline-flex items-center gap-1.5"><span class="w-3 h-3 shrink-0 <%= dot %>" aria-hidden="true"></span><%= label %></li>
+          <% end %>
+        </ul>
+      </figure>
+
+      <ul class="flex flex-col gap-5">
+        <% points.each do |title, body| %>
+          <li class="flex gap-3">
+            <%= marketing_check %>
+            <div>
+              <h3 class="text-[17px] font-bold text-slate-900"><%= title %></h3>
+              <p class="mt-1 text-[15px] leading-relaxed text-slate-600"><%= body %></p>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+
+    <h3 class="mt-12 coustard-regular text-[26px] text-slate-900">More ways to fill it</h3>
+    <%= render "home/ticketing/more_ways" %>
+  </div>
+</section>

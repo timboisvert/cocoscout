@@ -1,0 +1,99 @@
+<%# What the audience sees, in three drawn panels: the organization's box
+    office page, the checkout (where a buyer joins the mailing list), and
+    the email with the tickets. Nothing here can be typed into or pressed:
+    the fields and buttons are pictures. Made-up shows and buyer. %>
+<%
+  step = "mb-3 flex items-baseline gap-2.5"
+  number = "coustard-regular text-2xl text-pink-500"
+  step_title = "text-[17px] font-bold text-slate-900"
+  panel = "#{figure} flex-1 flex flex-col"
+  inside = "flex-1 p-[18px] flex flex-col gap-3"
+  note = "mt-3 mx-0.5 text-[14.5px] leading-normal text-slate-600"
+  field = "h-10 rounded-lg border border-slate-300 px-3 flex items-center text-[14.5px] text-slate-900"
+  address = caption.sub("uppercase tracking-wide", "") # a web address, as typed
+  light = "inline-flex items-center justify-center min-h-[38px] px-3.5 rounded border border-slate-300 bg-white text-[13.5px] font-medium text-slate-700"
+  posters = [
+    [ "bg-slate-900", "text-white", "text-slate-300", "Late Night Sketch", "From $20" ],
+    [ "bg-pink-200", "text-slate-900", "text-slate-700", "Twelfth Night", "From $28" ],
+    [ "bg-amber-200", "text-slate-900", "text-slate-700", "Open Mic", "Free" ]
+  ]
+%>
+<section class="w-full border-t border-slate-200">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>">What your audience sees</p>
+    <h2 class="<%= h2 %>">A box office page in your colors, and a checkout with no account to create.</h2>
+
+    <div class="mt-10 grid gap-6 md:grid-cols-3">
+      <div class="flex flex-col">
+        <p class="<%= step %>"><span class="<%= number %>" aria-hidden="true">1</span><span class="<%= step_title %>">They find the show</span></p>
+        <figure class="<%= panel %>">
+          <figcaption class="<%= address %>"><span>cocoscout.com/tickets/basement</span></figcaption>
+          <div class="<%= inside %>">
+            <p class="coustard-regular text-[22px] text-slate-900">The Basement Theater</p>
+            <div class="flex gap-2.5">
+              <% posters.each do |background, name_color, line_color, name, line| %>
+                <div class="flex-1 min-w-0 aspect-[3/4] rounded-[10px] p-3 flex flex-col justify-end gap-0.5 <%= background %>">
+                  <span class="coustard-regular text-base leading-tight <%= name_color %>"><%= name %></span>
+                  <span class="text-[11.5px] <%= line_color %>"><%= line %></span>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </figure>
+        <p class="<%= note %>">Share it with a short link and a printable code for your posters, and see which one sold the tickets. It goes on your own website with one pasted line.</p>
+      </div>
+
+      <div class="flex flex-col">
+        <p class="<%= step %>"><span class="<%= number %>" aria-hidden="true">2</span><span class="<%= step_title %>">They pay in a minute</span></p>
+        <figure class="<%= panel %>">
+          <figcaption class="<%= caption %>"><span>Checkout</span><span>Seats held for 9:41</span></figcaption>
+          <div class="<%= inside %>">
+            <p class="text-[14.5px] text-slate-700"><strong class="text-slate-900">2 × Front row</strong> · Row A, Seats 7 and 8</p>
+            <% [ [ "Name", "Dana Okafor" ], [ "Email", "dana@example.com" ] ].each do |label, value| %>
+              <div class="flex flex-col gap-1">
+                <span class="text-[12.5px] font-semibold text-slate-700"><%= label %></span>
+                <span class="<%= field %>"><%= value %></span>
+              </div>
+            <% end %>
+            <div class="flex gap-2">
+              <% [ "Apple Pay", "Google Pay", "Card" ].each_with_index do |method, index| %>
+                <span class="flex-1 inline-flex items-center justify-center min-h-[42px] rounded-lg text-sm font-bold <%= index.zero? ? "bg-slate-900 text-white" : "bg-white text-slate-900 border border-slate-300" %>"><%= method %></span>
+              <% end %>
+            </div>
+            <span class="flex items-center gap-2 text-[13.5px] text-slate-700">
+              <span class="w-4 h-4 rounded bg-pink-500 inline-flex items-center justify-center shrink-0"><%= marketing_check("w-3 h-3 text-white") %></span>
+              Send me news from The Basement Theater
+            </span>
+          </div>
+        </figure>
+        <p class="<%= note %>">Card, Apple Pay, or Google Pay, with their seats held while they pay. One tick adds them to your mailing list.</p>
+      </div>
+
+      <div class="flex flex-col">
+        <p class="<%= step %>"><span class="<%= number %>" aria-hidden="true">3</span><span class="<%= step_title %>">Their tickets arrive</span></p>
+        <figure class="<%= panel %>">
+          <figcaption class="<%= caption %>"><span>Email</span><span>From The Basement Theater</span></figcaption>
+          <div class="<%= inside %>">
+            <div>
+              <p class="coustard-regular text-xl leading-tight text-slate-900">You're going to Late Night Sketch</p>
+              <p class="mt-1.5 text-sm font-semibold text-slate-600">Friday, December 5 · 8:00 PM</p>
+            </div>
+            <div class="flex gap-4">
+              <% [ [ 3, "Row A, Seat 7" ], [ 5, "Row A, Seat 8" ] ].each do |seed, seat| %>
+                <div class="flex flex-col items-center gap-1 p-2 border border-slate-200 rounded-[10px]">
+                  <%= drawn_ticket_code(seed: seed, class: "block w-[84px] h-[84px]") %>
+                  <span class="text-[12.5px] font-bold text-slate-900"><%= seat %></span>
+                </div>
+              <% end %>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span class="<%= light %>">Add to calendar</span>
+              <span class="<%= light %>">Download tickets (PDF)</span>
+            </div>
+          </div>
+        </figure>
+        <p class="<%= note %>">A reminder goes out by itself before the show. Ticket emails never use your email credits.</p>
+      </div>
+    </div>
+  </div>
+</section>

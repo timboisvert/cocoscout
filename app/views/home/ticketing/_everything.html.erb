@@ -1,0 +1,45 @@
+<%# Everything the box office does, as six plain lists, and under them the
+    way into Connect your tools (tools, never "AI"; Tim, 2026-11-25). Only
+    what is built is listed. Price rules are one line here and nowhere
+    higher on the page. %>
+<%
+  lists = [
+    [ "Selling", [ "Ticket types and sales windows", "Hidden types a code unlocks", "Bundles, such as a four-pack", "Price rules you write yourself",
+                   "Discount codes", "Comps and comp requests", "A most-per-order limit", "A minimum age", "Sales tax, added or included" ] ],
+    [ "Seating", [ "General admission", "Reserved seating", "Both in one room", "A seat chart designer", "Tables, by the seat or whole",
+                   "Best available, or the map", "Seat holds", "Wheelchair and companion seats", "An access guide for each room" ] ],
+    [ "Packages and giving", [ "Season subscriptions", "Season passes", "Punch cards", "Multi-show passes", "Memberships",
+                               "Donations", "Group sales on an invoice", "Waitlists", "Products and courses" ] ],
+    [ "Working the door", [ "Scan with the camera", "Check in by name or code", "Let in part of a party", "Cash and Scan to pay", "Tap to Pay",
+                            "Comps for walk-ups", "Works with no connection", "A tablet layout", "A guest list to print" ] ],
+    [ "After the show", [ "A show summary by email", "Sales in show financials", "Settle up and one payout run", "Sales tax set aside", "Books",
+                          "Six ticket sales reports", "Spreadsheet downloads", "Refunds and ticket moves", "Move or cancel a date" ] ],
+    [ "Reaching people", [ "A page in your colors", "Short links for posters", "PDF tickets", "Calendar links", "Reminder emails",
+                           "Mailing list sign-up", "Newsletters by who came", "A ticket card for your site", "An API and webhooks" ] ]
+  ]
+%>
+<section class="w-full border-t border-slate-200">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>">Everything in the box office</p>
+    <h2 class="<%= h2 %>">All of it comes with Pro.</h2>
+
+    <div class="mt-9 grid gap-x-7 gap-y-9 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+      <% lists.each do |title, items| %>
+        <div>
+          <h3 class="mb-2.5 coustard-regular text-xl text-slate-900"><%= title %></h3>
+          <ul class="border-t border-slate-200 divide-y divide-slate-200 text-[14.5px] leading-snug text-slate-900">
+            <% items.each do |item| %><li class="py-[7px]"><%= item %></li><% end %>
+          </ul>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="mt-9 rounded-2xl border border-slate-200 bg-white px-6 py-[22px] flex flex-wrap items-center justify-between gap-4">
+      <p class="flex-[1_1_32rem] min-w-0 text-[17px] leading-normal text-slate-700">
+        <strong class="text-slate-900">Sell from your own website and your own tools.</strong>
+        Put a ticket card on any page with one line, use the open API and webhooks, or connect Claude, ChatGPT, and other tools.
+      </p>
+      <%= render "shared/button", text: "See how it connects", path: developers_path, variant: "outline", size: "large" %>
+    </div>
+  </div>
+</section>

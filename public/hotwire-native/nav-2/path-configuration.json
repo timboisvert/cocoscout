@@ -112,6 +112,7 @@
         "^/for/",
         "^/who-its-for",
         "^/pricing",
+        "^/ticketing$",
         "^/manage/billing",
         "^/manage/organizations/[^/]+/section/billing"
       ],

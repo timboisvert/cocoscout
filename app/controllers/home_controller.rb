@@ -8,7 +8,7 @@ class HomeController < ApplicationController
   # The app doesn't carry the marketing site: App Review rejects an app that
   # shows a website (and these pages sell Pro). Links to them open in Safari
   # (path-configuration.json); a redirect here lands on My, or the app's welcome screen.
-  before_action :keep_out_of_the_app, only: %i[new_landing new_performers new_producers who_its_for audience pricing app]
+  before_action :keep_out_of_the_app, only: %i[new_landing new_performers new_producers who_its_for audience pricing ticketing app]
 
   # Use the public facing layout
   layout "home"
@@ -38,6 +38,9 @@ class HomeController < ApplicationController
 
   # Free vs. Pro plan comparison
   def pricing; end
+
+  # Everything ticketing does, on a page of its own.
+  def ticketing; end
 
   # cocoscout.com/app. A phone is sent straight to its own store, so nobody
   # on a phone ever sees two badges; everyone else gets the page with both

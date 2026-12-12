@@ -1,13 +1,85 @@
-<%# "Sell tickets for 50¢ a ticket", on the home page and each audience page. %>
+<%# Ticketing, on the home page and each audience page: four drawn cards
+    and a button to /ticketing, which has the rest (Tim, 2026-12-11). The
+    headline is Andie's and sells how ticketing works with everything else;
+    the price is in the sentence under it, never in the headline. Made-up
+    figures, the same night /ticketing draws. %>
+<%
+  card = "rounded-2xl border border-slate-200 bg-white p-[18px] flex flex-col gap-3.5"
+  picture = "h-[168px] rounded-xl bg-white border border-slate-200 overflow-hidden flex flex-col justify-center"
+  title = "text-lg font-bold text-slate-900"
+  body = "mt-1.5 text-[15px] leading-relaxed text-slate-600"
+  row = "px-3.5 flex justify-between gap-2.5 text-[13.5px]"
+  rule = tag.div(class: "h-px bg-slate-100 mx-3.5 my-2")
+  sold = [ [ "Season subscription", "Row C, 7 and 8" ], [ "Punch card", "2 of 6 used" ], [ "Donation", "$50.00" ], [ "Lincoln High, group of 24", "Paid" ] ]
+  night = [ [ "Ticket sales", "$2,840.00" ], [ "Headliner, 60%", "− $1,704.00" ], [ "Host, feature, and guest", "− $175.00" ], [ "What is left", "$961.00" ] ]
+%>
 <section id="ticketing" class="w-full border-t border-slate-200">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
     <p class="text-pink-600 font-bold text-sm uppercase tracking-wide mb-3">Ticketing</p>
-    <h2 class="max-w-3xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight">Sell tickets for <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ a ticket.</h2>
-    <p class="mt-4 max-w-3xl text-lg text-slate-600 leading-relaxed">
-      Other ticketing sites usually take a dollar or more from every ticket before card processing even starts.
-      Your box office, your check-in, and your payouts all live in one place, so the money from the show is
-      already there when you pay the cast.
+    <h2 class="max-w-5xl text-3xl sm:text-4xl text-slate-900 coustard-regular leading-tight text-balance">Complete ticketing solutions, integrated seamlessly with everything else you do.</h2>
+    <p class="mt-4 max-w-4xl text-lg text-slate-600 leading-relaxed">
+      General admission, reserved seats, tables, and season subscriptions, at a low flat rate of
+      <%= TicketPricing::PLATFORM_FEE_CENTS %>¢ a ticket for any kind of ticket. Buyers join your mailing list at
+      checkout, you work the door with your phone, and every sale lands in the same place as your casting, your
+      payroll, and your books.
     </p>
-    <div class="mt-10"><%= render "home/ticketing_fees" %></div>
+
+    <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <article class="<%= card %>">
+        <div class="<%= picture %>"><div class="px-1.5"><%= render "home/ticketing/seat_chart", small: true %></div></div>
+        <div>
+          <h3 class="<%= title %>">General admission, seats, and tables</h3>
+          <p class="<%= body %>">Set how many tickets to sell, or draw the room and let buyers pick their seats.</p>
+        </div>
+      </article>
+
+      <article class="<%= card %>">
+        <div class="<%= picture %>">
+          <% sold.each_with_index do |(name, detail), index| %>
+            <%= rule unless index.zero? %>
+            <div class="<%= row %>"><span class="font-bold text-slate-900"><%= name %></span><span class="text-slate-600 whitespace-nowrap"><%= detail %></span></div>
+          <% end %>
+        </div>
+        <div>
+          <h3 class="<%= title %>">More than single tickets</h3>
+          <p class="<%= body %>">Season subscriptions, multi-show passes, memberships, donations, and group sales.</p>
+        </div>
+      </article>
+
+      <article class="<%= card %>">
+        <div class="<%= picture %> justify-start">
+          <div class="flex-1 bg-green-700 text-white p-4 flex items-center gap-2.5">
+            <%= marketing_check("w-[30px] h-[30px] shrink-0") %>
+            <span class="text-[19px] font-bold">Checked in</span>
+          </div>
+          <div class="px-4 py-3">
+            <p class="text-[15px] font-bold text-slate-900">Dana Okafor</p>
+            <p class="mt-0.5 text-[13.5px] text-slate-600">Table 2 · 2 of 3 are here</p>
+          </div>
+        </div>
+        <div>
+          <h3 class="<%= title %>">Work the door with your phone</h3>
+          <p class="<%= body %>">Scan tickets, and sell to walk-ups by cash, card, or Tap to Pay.</p>
+        </div>
+      </article>
+
+      <article class="<%= card %>">
+        <div class="<%= picture %>">
+          <% night.each_with_index do |(name, sum), index| %>
+            <%= rule unless index.zero? %>
+            <div class="<%= row %>"><span class="font-bold text-slate-900"><%= name %></span><span class="text-slate-600 whitespace-nowrap"><%= sum %></span></div>
+          <% end %>
+        </div>
+        <div>
+          <h3 class="<%= title %>">Paid from the same place</h3>
+          <p class="<%= body %>">Ticket sales land in the show's financials, ready for the payout run.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
+      <%= render "shared/button", text: "See everything ticketing does", path: ticketing_path, variant: "primary", size: "large" %>
+      <p class="flex-[1_1_26rem] min-w-0 text-base leading-relaxed text-slate-600">Ticketing comes with Pro. Free tickets, comps, and cash sales carry no fee at all.</p>
+    </div>
   </div>
 </section>

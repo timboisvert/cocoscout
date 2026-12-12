@@ -1,0 +1,89 @@
+<%# 04, counting the money: one night settled up, a drawn chart from Ticket
+    Sales by Date, and four facts about what happens to the money. Made-up
+    figures, the same night the comedy clubs page draws. %>
+<%
+  lines = [
+    [ "Ticket sales", "$2,840.00", "142 tickets, kept in step with the box office" ],
+    [ "Headliner", "− $1,704.00", "60% of ticket sales, worked out for you" ],
+    [ "Host, feature, and guest spot", "− $175.00", "Flat fees" ]
+  ]
+  stats = [ [ "Sold", "142" ], [ "Checked in", "131" ], [ "Did not come", "11" ], [ "Comps", "6" ] ]
+  facts = [
+    [ "A summary after every show", "How many sold, how many came, how many did not, and what you keep, in your inbox when the night is over." ],
+    [ "Sales tax, set aside", "Add it on top or include it in the price. What you collect is kept apart from your balance until you mark the period paid." ],
+    [ "Books that fill themselves in", "Every sale posts to your books by show and by production, next to your bills, invoices, and payroll." ],
+    [ "Your money, the morning after", "Ticket money is released the morning after the show. Send it to your bank yourself, every Monday, or after each show." ]
+  ]
+
+  # The drawn chart: fourteen days of sales, climbing toward the show.
+  sales = [ 6, 9, 8, 14, 12, 19, 17, 26, 24, 33, 41, 52, 68, 96 ]
+  width = 420
+  height = 150
+  points = sales.each_with_index.map { |sold, day| [ (20 + day * (width - 40) / (sales.size - 1.0)).round(1), (height - 24 - sold * (height - 44) / 100.0).round(1) ] }
+  line = points.map { |x, y| "#{x},#{y}" }.join(" ")
+%>
+<section id="money" class="w-full border-t border-slate-200 bg-white scroll-mt-16">
+  <div class="<%= wrap %> py-14 sm:py-20">
+    <p class="<%= eyebrow %>">04 · Count the money</p>
+    <h2 class="<%= h2 %>">The ticket money is already there when it's time to pay the cast.</h2>
+    <p class="<%= lead %>">
+      Ticket sales land in each show's financials as they happen. After the show you settle up, and everyone's pay goes
+      onto one payout run that is paid from your ticket money first.
+    </p>
+
+    <div class="mt-10 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+      <figure class="<%= figure %> flex flex-col">
+        <figcaption class="<%= caption %>"><span>Friday night · Late Night Sketch</span><span>Settle up</span></figcaption>
+        <ul class="flex-1 px-5 py-1 divide-y divide-slate-100">
+          <% lines.each do |label, sum, detail| %>
+            <li class="py-3.5 flex justify-between items-baseline gap-4">
+              <span><span class="block font-medium text-slate-900"><%= label %></span><span class="block text-[13.5px] text-slate-600"><%= detail %></span></span>
+              <span class="font-bold text-slate-900 whitespace-nowrap"><%= sum %></span>
+            </li>
+          <% end %>
+          <li class="py-3.5 flex justify-between items-baseline gap-4">
+            <span class="font-bold text-slate-900">What is left</span>
+            <span class="coustard-regular text-[22px] text-slate-900 whitespace-nowrap">$961.00</span>
+          </li>
+        </ul>
+        <div class="border-t border-slate-200 bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-4 divide-x divide-white/15">
+          <% stats.each do |label, count| %>
+            <div class="px-5 py-4">
+              <p class="text-xs font-bold uppercase tracking-wide text-slate-300"><%= label %></p>
+              <p class="coustard-regular text-2xl"><%= count %></p>
+            </div>
+          <% end %>
+        </div>
+      </figure>
+
+      <figure class="<%= figure %> flex flex-col">
+        <figcaption class="<%= caption %>"><span>Ticket Sales by Date</span><span>Last 14 days</span></figcaption>
+        <div class="px-4 pt-4">
+          <svg role="img" aria-label="A line chart of ticket sales rising toward the show" viewBox="0 0 <%= width %> <%= height %>" class="block w-full h-auto">
+            <% [ height - 24, height - 62, height - 100 ].each do |y| %>
+              <line x1="20" y1="<%= y %>" x2="<%= width - 20 %>" y2="<%= y %>" stroke-width="1" class="stroke-slate-200"/>
+            <% end %>
+            <polygon points="20,<%= height - 24 %> <%= line %> <%= width - 20 %>,<%= height - 24 %>" class="fill-pink-50"/>
+            <polyline points="<%= line %>" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" class="stroke-pink-500"/>
+            <circle cx="<%= points.last[0] %>" cy="<%= points.last[1] %>" r="5" class="fill-pink-500"/>
+          </svg>
+        </div>
+        <div class="px-5 pt-2 pb-5 flex flex-col gap-2.5">
+          <p class="text-[15px] leading-relaxed text-slate-600">Reports by show, by date, by ticket type, by where the ticket was sold, and by buyer. Every one downloads as a spreadsheet.</p>
+          <div class="flex flex-wrap gap-1.5">
+            <% [ "Online · 96", "Your website · 22", "At the door · 18", "Comps · 6" ].each do |source| %><%= marketing_chip(source) %><% end %>
+          </div>
+        </div>
+      </figure>
+    </div>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <% facts.each do |title, body| %>
+        <div class="rounded-2xl border border-slate-200 bg-[#f9f9f7] p-[22px]">
+          <h3 class="text-[17px] font-bold text-slate-900"><%= title %></h3>
+          <p class="mt-2 text-[15px] leading-relaxed text-slate-600"><%= body %></p>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</section>

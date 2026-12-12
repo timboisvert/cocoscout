@@ -352,6 +352,8 @@ RSpec.describe "The iOS app's web side", type: :request do
     expect(response).to redirect_to(welcome_path)
     get pricing_path, headers: in_app
     expect(response).to redirect_to(welcome_path)
+    get ticketing_path, headers: in_app
+    expect(response).to redirect_to(welcome_path)
 
     sign_in
     get root_path, headers: in_app

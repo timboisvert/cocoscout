@@ -30,6 +30,14 @@ RSpec.describe "The apps' page rules" do
     expect(nav2["rules"].flat_map { |r| r["patterns"] }).not_to include("^/manage", "^/select/")
   end
 
+  # The marketing pages open in Safari. /ticketing is one (Tim, 2026-12-11);
+  # the box office in Manage, at /manage/ticketing, is not.
+  it "opens the marketing site's ticketing page in Safari, and keeps Manage's box office in the app" do
+    safari = nav2["rules"].select { |r| r.dig("properties", "open_in") == "safari" }.flat_map { |r| r["patterns"] }.map { |pattern| Regexp.new(pattern) }
+    expect(%w[/ /pricing /ticketing /for/comedy-clubs]).to all(satisfy { |path| safari.any? { |pattern| pattern.match?(path) } })
+    expect(%w[/manage/ticketing /manage/ticketing/settings /tickets/basement]).to all(satisfy { |path| safari.none? { |pattern| pattern.match?(path) } })
+  end
+
   # From the organization menu's sheet, Create another organization opens as
   # a page of its own, not inside the sheet (Tim, 2026-11-09).
   it "opens a new organization as a page, after the rule that makes every /new a modal" do
