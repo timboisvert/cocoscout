@@ -103,7 +103,7 @@ RSpec.describe "Pro modules are for managers", type: :request do
     show.reload
     expect(show.secondary_name).to eq("Late show") # the free settings still save
     expect(show.tickets_mode).to be_nil
-    expect(production.production_ticketing.reload.excluded_show_ids).not_to include(show.id)
+    expect(production.production_ticketing.reload.matching_shows).to include(show)
 
     get manage_edit_show_path(production, show)
     expect(response).to have_http_status(:ok)

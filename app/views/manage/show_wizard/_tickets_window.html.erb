@@ -1,0 +1,71 @@
+<%# The window the Tickets row's Edit opens on Review and create (Tim,
+    2026-12-12): sell tickets for this date (or these dates) or not, side by
+    side, the production's usual choice marked. Under them, where that usual
+    choice comes from, with a button to change it there and one to Ticketing
+    settings; both open a new tab, so the event being made stays here. Done
+    keeps the choice with the wizard, and it is stored when the date is
+    created. Locals: tickets (NewDateTickets), production. %>
+<%
+  rule_path = tickets.rule_source == :box_office ? manage_ticketing_settings_section_path(section: "box_office", anchor: "ticketed-event-types") : manage_edit_production_ticketing_path(production, section: "dates", anchor: "which-dates")
+  card_class = "flex flex-col gap-1.5 p-4 rounded-lg border-2 border-gray-200 bg-gray-50 cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50"
+%>
+<div id="wizard-tickets-window"
+     class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal"
+     data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-2xl sm:mx-4 overflow-hidden max-h-[90vh] overflow-y-auto"
+       role="dialog" aria-modal="true" aria-labelledby="wizard-tickets-window-title"
+       data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 id="wizard-tickets-window-title" class="text-lg font-semibold text-white"><%= tickets.window_title %></h3>
+      <button type="button" aria-label="Close" data-action="click->modal#close"
+              class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <%= form_with url: manage_shows_wizard_save_tickets_path(production), method: :post do %>
+      <div class="px-6 py-5 space-y-4">
+        <p class="text-sm text-gray-700"><%= tickets.window_intro %></p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="<%= card_class %>">
+            <span class="flex items-center gap-2 text-sm font-semibold text-gray-900">
+              <%= radio_button_tag :tickets_choice, "skip", !tickets.sells?, id: "tickets_choice_skip", class: "h-4 w-4 accent-pink-500" %>
+              Don't sell tickets
+            </span>
+            <span class="text-sm text-gray-600"><%= tickets.skip_words %></span>
+            <% unless tickets.usually_sells? %>
+              <span class="self-start mt-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-700"><%= tickets.usual_tag %></span>
+            <% end %>
+          </label>
+          <label class="<%= card_class %>">
+            <span class="flex items-center gap-2 text-sm font-semibold text-gray-900">
+              <%= radio_button_tag :tickets_choice, "sell", tickets.sells?, id: "tickets_choice_sell", class: "h-4 w-4 accent-pink-500" %>
+              Sell tickets
+            </span>
+            <span class="text-sm text-gray-600"><%= tickets.sell_words %></span>
+            <% if tickets.usually_sells? %>
+              <span class="self-start mt-1 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-700"><%= tickets.usual_tag %></span>
+            <% end %>
+          </label>
+        </div>
+
+        <div class="pt-4 border-t border-gray-200 space-y-3">
+          <p class="text-sm text-gray-600"><%= tickets.rule_words %></p>
+          <div class="flex flex-wrap gap-2">
+            <%= render "shared/button", text: tickets.rule_button, variant: "secondary", size: "small", type: :link, path: rule_path, target: "_blank", rel: "noopener" %>
+            <%= render "shared/button", text: "Ticketing settings", variant: "secondary", size: "small", type: :link, path: manage_ticketing_settings_path, target: "_blank", rel: "noopener" %>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: "Done", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

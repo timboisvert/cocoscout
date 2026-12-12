@@ -44,6 +44,34 @@
       </div>
     <% end %>
   </div>
+  <%# Which kinds of event go on sale on their own (Tim, 2026-12-12): every
+      event type, Shows ticked to start. A production can override them on
+      its Basic info, and one date can answer for itself. Saving lists or
+      takes off the dates of every production that uses these. %>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24" id="ticketed-event-types" data-settings-card="event-types">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-900">Which dates sell tickets</h2>
+      <p class="text-sm text-gray-600 mt-1">When a production sells tickets on CocoScout, its dates of these kinds go on sale on their own. A production can override this for its dates, and each date can be changed on its own.</p>
+    </div>
+    <%= form_with model: profile, url: manage_ticketing_settings_path, method: :patch do |f| %>
+      <div class="px-6 py-5 space-y-3">
+        <p class="text-sm font-medium text-gray-700">Event types that sell tickets</p>
+        <%= hidden_field_tag "ticketing_profile[ticketed_event_types][]", "", id: nil %>
+        <div class="flex flex-wrap gap-2">
+          <% EventTypes.for_select.each do |label, key| %>
+            <label class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border-2 border-gray-300 bg-white text-sm text-gray-700 cursor-pointer transition-colors hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 has-[:checked]:text-pink-700 has-[:checked]:font-medium">
+              <%= check_box_tag "ticketing_profile[ticketed_event_types][]", key, profile.ticketed_event_types.include?(key.to_s), id: "ticketed_event_type_#{key}", class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" %>
+              <%= label %>
+            </label>
+          <% end %>
+        </div>
+        <p class="text-xs text-gray-500">If you add a kind, its coming dates go on sale on each production's schedule. If you take one away, its dates come off sale, except a date that already has tickets purchased, which stays on sale.</p>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
+      </div>
+    <% end %>
+  </div>
   <%# The rest in titled white boxes, each saved on its own, as the Door and
       Comps tabs are (Tim, 2026-11-13: "really just busy and doesn't have
       clear sections"). %>

@@ -52,10 +52,10 @@ RSpec.describe "The Tickets question", type: :request do
     # A date answering for itself leaves the production's CocoScout sales; following it again rejoins.
     patch manage_show_path(production, show), params: { show: { tickets_override: "1", tickets_mode: "none" } }
     expect(show.reload.tickets_mode).to eq("none")
-    expect(setup.reload.excluded_show_ids).to eq([ show.id ])
+    expect(setup.reload.matching_shows).not_to include(show)
     expect(show.ticket_listing).to be_nil
     patch manage_show_path(production, show), params: { show: { tickets_override: "0" } }
-    expect(setup.reload.excluded_show_ids).to eq([])
+    expect(setup.reload.matching_shows).to include(show)
     expect(show.reload.ticket_listing).to have_attributes(status: "on_sale")
   end
 

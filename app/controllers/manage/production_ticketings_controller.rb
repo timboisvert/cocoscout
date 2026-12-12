@@ -203,7 +203,22 @@ module Manage
       was = @setup.dup
       attrs = params.require(:production_ticketing).permit(:enabled, :event_matching, :schedule_mode, :opens_days_before,
                                                            :online_close_minutes, event_type_filter: [])
-      attrs[:event_type_filter] ||= [] if attrs[:event_matching] == "event_types"
+      # Which dates: off, the box office's event types; on, its own kinds or
+      # the dates picked (manage/ticketing/own_switch). A form without the
+      # switch leaves the choice as it is.
+      case params.dig(:production_ticketing, :own_dates)
+      when "0"
+        attrs[:event_matching] = nil
+        attrs[:event_type_filter] = []
+      when "1"
+        attrs[:event_matching] = attrs[:event_matching].presence_in(ProductionTicketing::EVENT_MATCHING) || "event_types"
+        if attrs[:event_matching] == "event_types" && Array(attrs[:event_type_filter]).compact_blank.empty?
+          return redirect_to(section_path(@section), alert: "Choose at least one kind of event, or choose Specific dates.")
+        end
+      else
+        attrs[:event_matching] = attrs[:event_matching].presence if attrs.key?(:event_matching)
+        attrs[:event_type_filter] ||= [] if attrs[:event_matching] == "event_types"
+      end
       ProductionTicketing.transaction do
         @setup.update!(attrs)
         choose_dates! if @setup.event_matching == "manual"

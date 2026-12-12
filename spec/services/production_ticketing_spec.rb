@@ -4,7 +4,7 @@ require "rails_helper"
 
 # Ticketing set up once for a repeating production, the way sign-ups handle
 # repeating events: it says which of the production's events are included
-# (all performances, some event types, or dates picked by hand) and when each
+# (the box office's event types, its own, or dates picked by hand) and when each
 # one's sales open; every included show gets a listing that reads the
 # production's settings unless it has its own, and the production's ticket
 # types stay in sync on every show that uses them.
@@ -28,7 +28,7 @@ RSpec.describe ProductionTicketing do
   end
 
   describe "which shows are included" do
-    it "lists every upcoming performance, each opening N days before, inheriting the production's prices" do
+    it "lists every upcoming show (the box office's event types), each opening N days before, inheriting the production's prices" do
       soon = show_on(5)
       later = show_on(45)
       class_night = show_on(8, type: :class)
@@ -37,8 +37,8 @@ RSpec.describe ProductionTicketing do
 
       result = ProductionTicketingDates.sync!(setup)
 
-      expect(result.added.map(&:show)).to contain_exactly(soon, later, class_night)
-      expect([ rehearsal, canceled ].map(&:ticket_listing)).to all(be_nil)
+      expect(result.added.map(&:show)).to contain_exactly(soon, later)
+      expect([ class_night, rehearsal, canceled ].map(&:ticket_listing)).to all(be_nil)
       listing = soon.reload.ticket_listing
       expect(listing.attributes.slice("status", "inherits_tiers")).to eq("status" => "on_sale", "inherits_tiers" => true)
       expect(listing.ticket_tiers.map { |t| [ t.name, t.price_cents, t.quantity, t.source_tier_id.present? ] })
@@ -64,8 +64,41 @@ RSpec.describe ProductionTicketing do
       expect(class_night.reload.ticket_listing).to be_nil
     end
 
+    # Tim, 2026-12-12: which kinds sell is the box office's setting first,
+    # overridden by the production, and one date can answer for itself.
+    it "sells the kinds the box office chooses, unless the production or the date says otherwise" do
+      show_night = show_on(5)
+      class_night = show_on(8, type: :class)
+      rehearsal = show_on(6, type: :rehearsal)
+      sold_rehearsal = show_on(9, type: :rehearsal)
+      sold_rehearsal.update!(tickets_mode: "cocoscout")
+      private_show = show_on(10)
+      private_show.update!(tickets_mode: "none")
+      elsewhere_show = show_on(11)
+      elsewhere_show.update!(tickets_mode: "elsewhere", tickets_url: "https://www.eventbrite.com/e/1")
+
+      expect(setup.event_matching).to be_nil
+      expect(setup.matching_shows).to contain_exactly(show_night, sold_rehearsal)
+
+      TicketingProfile.for(org).update!(ticketed_event_types: %w[class show])
+      expect(TicketingProfile.for(org).ticketed_event_types).to eq(%w[show class]) # the event types' own order
+      expect(setup.reload.matching_shows).to contain_exactly(show_night, class_night, sold_rehearsal)
+
+      setup.update!(event_matching: "event_types", event_type_filter: [ "rehearsal" ])
+      expect(setup.matching_shows).to contain_exactly(rehearsal, sold_rehearsal)
+      expect(setup.sells_kind?("rehearsal")).to be(true)
+      expect(setup.sells_kind?("show")).to be(false)
+
+      setup.update!(event_matching: "manual")
+      setup.production_ticketing_shows.create!(show: show_night)
+      setup.production_ticketing_shows.create!(show: private_show)
+      expect(setup.matching_shows).to contain_exactly(show_night, sold_rehearsal)
+      expect(setup.sells_kind?("show")).to be(false)
+    end
+
     it "keeps a date someone bought for, even when it stops matching" do
       class_night = show_on(8, type: :class)
+      setup.update!(event_matching: "event_types", event_type_filter: %w[show class])
       ProductionTicketingDates.sync!(setup)
       listing = class_night.reload.ticket_listing
       create(:ticket_order, ticket_listing: listing, status: "paid", paid_at: Time.current, expires_at: nil)

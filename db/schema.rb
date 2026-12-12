@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3290,7 +3290,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_020000) do
     t.string "price_display"
     t.bigint "production_id", null: false
     t.boolean "enabled", default: false, null: false
-    t.string "event_matching", default: "all", null: false
+    t.string "event_matching"
     t.jsonb "event_type_filter", default: [], null: false
     t.string "schedule_mode", default: "immediate", null: false
     t.integer "opens_days_before", default: 30, null: false
@@ -6088,6 +6088,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_020000) do
     t.boolean "donations_at_door", default: true, null: false
     t.boolean "donation_page", default: true, null: false
     t.boolean "donation_tax_receipts", default: false, null: false
+    t.jsonb "ticketed_event_types", default: ["show"], null: false
     t.index ["organization_id"], name: "index_ticketing_profiles_on_organization_id", unique: true
     t.index ["previous_slugs"], name: "index_ticketing_profiles_on_previous_slugs", using: :gin
     t.index ["slug"], name: "index_ticketing_profiles_on_slug", unique: true

@@ -85,6 +85,11 @@ class TicketingProfile < ApplicationRecord
   validates :box_office_layout, inclusion: { in: BOX_OFFICE_LAYOUTS }
   validates :welcome_line, length: { maximum: WELCOME_LINE_LIMIT }
   validates :door_hours_before, inclusion: { in: DOOR_HOURS_BEFORE }, allow_nil: true
+  # The kinds of event that go on sale on their own when a production sells
+  # on CocoScout (Tim, 2026-12-12): Shows to start. A production can override
+  # them (ProductionTicketing#event_types), and one date can answer for
+  # itself (Show#tickets_mode). Kept in the event types' own order.
+  before_validation { self.ticketed_event_types = EventTypes.all & Array(ticketed_event_types).map(&:to_s) }
   validates :team_manager_sales, inclusion: { in: TEAM_MANAGER_SALES }
   validates :team_viewer_sales, inclusion: { in: TEAM_VIEWER_SALES }
   validates :cast_sales, inclusion: { in: CAST_SALES }

@@ -181,6 +181,16 @@ module Manage
     def review
       @location = @wizard_state[:location_id].present? ? Current.organization.locations.find_by(id: @wizard_state[:location_id]) : nil
       @location_space = @location && @wizard_state[:location_space_id].present? ? @location.location_spaces.find_by(id: @wizard_state[:location_space_id]) : nil
+      @tickets = new_date_tickets
+    end
+
+    # The Tickets row's window: sell tickets for this date (or these dates)
+    # or not. Kept with the rest of the wizard and stored when the date is
+    # created. Only whoever can change Ticketing can choose.
+    def save_tickets
+      @wizard_state[:tickets_choice] = params[:tickets_choice].presence_in(NewDateTickets::CHOICES) if can_change_tickets?
+      save_wizard_state
+      redirect_to manage_shows_wizard_review_path(@production)
     end
 
     def create_show
@@ -195,24 +205,35 @@ module Manage
       end
     end
 
-    # "Not this one" on the review step: the production sells on CocoScout, but
-    # these dates don't (ProductionTicketing#excluded_show_ids). Inside the
-    # shows' transaction, so the sale-opening job never sees them unexcluded.
-    def keep_out_of_ticket_sales!(shows)
-      return true unless params[:exclude_from_tickets] == "1" && shows.any?
-
-      setup = @production.production_ticketing
-      return true unless setup
-
-      setup.update!(excluded_show_ids: (setup.excluded_show_ids + shows.map(&:id)).uniq)
-    end
-
     def cancel
       clear_wizard_state
       redirect_to manage_production_shows_path(@production), notice: "Show creation cancelled"
     end
 
     private
+
+    # The Tickets row (NewDateTickets): what the production's rule says for
+    # this kind of event, and the manager's choice from the window.
+    def new_date_tickets
+      recurring = @wizard_state[:event_frequency] == "recurring"
+      raw = recurring ? @wizard_state[:recurrence_start_datetime] : @wizard_state[:date_and_time]
+      starts_at = raw.is_a?(String) ? (Time.zone.parse(raw) rescue nil) : raw
+      NewDateTickets.new(production: @production, event_type: @wizard_state[:event_type], recurring: recurring,
+                         starts_at: starts_at, choice: (@wizard_state[:tickets_choice] if can_change_tickets?))
+    end
+
+    def can_change_tickets?
+      OrganizationAccess.allows?(Current.user, Current.organization, :ticketing, :manage)
+    end
+
+    # A production that sells only the dates it picks: the dates chosen in
+    # the window are picked, and listed once they are.
+    def pick_for_ticket_sales!(shows, tickets)
+      return unless tickets.pick? && shows.any?
+
+      shows.each { |show| tickets.setup.production_ticketing_shows.find_or_create_by!(show: show) }
+      ProductionTicketingDatesJob.perform_later(tickets.setup.id)
+    end
 
     # What we'd call an event of the kind this wizard is building.
     def suggested_show_name
@@ -250,6 +271,7 @@ module Manage
     end
 
     def create_single_event
+      tickets = new_date_tickets
       @show = @production.shows.new(
         event_type: @wizard_state[:event_type],
         date_and_time: @wizard_state[:date_and_time],
@@ -262,19 +284,21 @@ module Manage
         casting_enabled: @wizard_state[:casting_enabled],
         public_profile_visible: @wizard_state[:public_profile_visible],
         call_time_enabled: @wizard_state[:call_time_enabled] || false,
-        call_time: wizard_call_time(@wizard_state[:date_and_time])
+        call_time: wizard_call_time(@wizard_state[:date_and_time]),
+        # Its own answer from the Tickets row's window, set as it's made, so
+        # the job that lists new dates reads it the first time.
+        tickets_mode: tickets.tickets_mode
       )
 
-      saved = Show.transaction do
-        @show.save && keep_out_of_ticket_sales!([ @show ]) && true
-      end
-      if saved
+      if @show.save
+        pick_for_ticket_sales!([ @show ], tickets)
         clear_wizard_state
         redirect_to manage_production_shows_path(@production), notice: "Show was successfully created"
       else
         flash.now[:alert] = @show.errors.full_messages.join(", ")
         @location = @wizard_state[:location_id].present? ? Current.organization.locations.find_by(id: @wizard_state[:location_id]) : nil
         @location_space = @location && @wizard_state[:location_space_id].present? ? @location.location_spaces.find_by(id: @wizard_state[:location_space_id]) : nil
+        @tickets = tickets
         render :review, status: :unprocessable_content
       end
     end
@@ -291,6 +315,7 @@ module Manage
       recurrence_group_id = SecureRandom.uuid
 
       created = []
+      tickets = new_date_tickets
       dates.each do |date|
         show = @production.shows.new(
           event_type: @wizard_state[:event_type],
@@ -306,14 +331,15 @@ module Manage
           recurrence_group_id: recurrence_group_id,
           recurrence_pattern: pattern,
           call_time_enabled: @wizard_state[:call_time_enabled] || false,
-          call_time: wizard_call_time(date)
+          call_time: wizard_call_time(date),
+          tickets_mode: tickets.tickets_mode
         )
         if show.save
           created_count += 1
           created << show
         end
       end
-      Show.transaction { keep_out_of_ticket_sales!(created) }
+      pick_for_ticket_sales!(created, tickets)
 
       clear_wizard_state
       redirect_to manage_production_shows_path(@production), notice: "#{created_count} recurring events were successfully created"

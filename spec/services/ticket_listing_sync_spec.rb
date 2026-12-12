@@ -139,10 +139,10 @@ RSpec.describe TicketListingSync do
     contract.update!(production: production)
     setup = ProductionTicketing.for(production)
     setup.ticket_tiers.create!(name: "General", price_cents: 1_500, quantity: 40)
-    setup.update!(event_matching: "all", enabled: true)
+    setup.update!(event_matching: nil, enabled: true)
 
     expect(contract.activate!).to be(true)
-    expect(setup.reload.event_matching).to eq("all")
+    expect(setup.reload.event_matching).to be_nil
     expect(listings_for(contract).size).to eq(2)
   end
 

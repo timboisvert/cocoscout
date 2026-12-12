@@ -62,22 +62,14 @@ class TicketsAnswer
     Result.new(mode: "cocoscout", listings: result)
   end
 
-  # A date's own answer (Show#tickets_mode), after it's saved: a date answering
-  # for itself isn't sold on CocoScout, so it leaves the production's setup
-  # (its unsold listing goes); one following the production again rejoins.
+  # A date's own answer (Show#tickets_mode), after it's saved: one sold
+  # somewhere else or with no tickets leaves the production's CocoScout sales
+  # (its unsold listing goes), one sold here joins them whatever its kind,
+  # and one using the production's answer again goes by its event types
+  # (ProductionTicketing#matching_shows).
   def self.apply_show!(show)
     setup = show.production&.production_ticketing
-    return unless setup
-
-    excluded = setup.excluded_show_ids.include?(show.id)
-    if show.tickets_override? && !excluded
-      setup.update!(excluded_show_ids: setup.excluded_show_ids + [ show.id ])
-    elsif !show.tickets_override? && excluded
-      setup.update!(excluded_show_ids: setup.excluded_show_ids - [ show.id ])
-    else
-      return
-    end
-    ProductionTicketingDates.sync!(setup) if setup.enabled?
+    ProductionTicketingDates.sync!(setup) if setup&.enabled?
   end
 
   def self.elsewhere!(production, url)

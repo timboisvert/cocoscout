@@ -89,9 +89,11 @@ class Show < ApplicationRecord
   has_one :show_financials, dependent: :destroy
   # On sale through CocoScout Ticketing. A draft goes with its show; one with
   # orders refuses (the show gets cancelled and refunded instead).
-  # This date's own answer to the Tickets question (TicketLink): nil follows
-  # the production; "elsewhere" points at tickets_url; "none" means no tickets.
-  TICKETS_MODES = %w[elsewhere none].freeze
+  # This date's own answer to the Tickets question (TicketLink): nil uses
+  # the production's; "cocoscout" is sold on CocoScout though the
+  # production's event types leave it out (a rehearsal sold once); "elsewhere"
+  # points at tickets_url; "none" means no tickets, sold nowhere.
+  TICKETS_MODES = %w[cocoscout elsewhere none].freeze
   validates :tickets_mode, inclusion: { in: TICKETS_MODES }, allow_nil: true
   validates :tickets_url, format: { with: %r{\Ahttps?://\S+\z}, message: "must start with http:// or https://" }, allow_blank: true
 

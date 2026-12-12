@@ -118,8 +118,8 @@ class TicketListingSync
     existing.each_value(&:destroy!)
   end
 
-  # The contract's nights join the setup. A setup already covering them (all
-  # performances, or by event type) is left as it is; a hand-picked one
+  # The contract's nights join the setup. A setup already covering them (by
+  # the box office's event types or its own) is left as it is; a hand-picked one
   # (or a fresh one) gets them added, and loses only the nights this contract
   # itself added that have since left the deal.
   def pick_dates(setup, ids)

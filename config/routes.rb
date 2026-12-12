@@ -1116,6 +1116,7 @@ Rails.application.routes.draw do
     get  "/shows/:production_id/wizard/details", to: "show_wizard#details", as: "shows_wizard_details"
     post "/shows/:production_id/wizard/details", to: "show_wizard#save_details", as: "shows_wizard_save_details"
     get  "/shows/:production_id/wizard/review", to: "show_wizard#review", as: "shows_wizard_review"
+    post "/shows/:production_id/wizard/tickets", to: "show_wizard#save_tickets", as: "shows_wizard_save_tickets"
     post "/shows/:production_id/wizard/create", to: "show_wizard#create_show", as: "shows_wizard_create"
     delete "/shows/:production_id/wizard/cancel", to: "show_wizard#cancel", as: "shows_wizard_cancel"
 

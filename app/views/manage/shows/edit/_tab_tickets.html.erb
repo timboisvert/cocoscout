@@ -1,26 +1,42 @@
-<%# Tickets tab (Pro): this date follows the production's answer to the
+<%# Tickets tab (Pro): this date uses the production's answer to the
     Tickets question unless it answers for itself, the way a date can set its
     own ticket prices (ticket_listings/settings/_tickets). Off, the
     production's answer shows grayed; on, this date says where its tickets
-    are, or that it has none, and leaves the production's CocoScout sales. %>
+    are: on CocoScout whatever kind of event it is (Tim, 2026-12-12: a
+    rehearsal sold once), somewhere else, or nowhere. %>
 <%
   production = @show.production
   organization = production.organization
   listing = @show.ticket_listing
   listing = nil if listing&.status == "canceled"
   own = @show.tickets_override?
+  setup = production.production_ticketing
+  sells_here = production.tickets_mode == "cocoscout" && setup&.enabled?
+  # Whether the production's own rule sells this date: its event types, or
+  # the dates it picks (ProductionTicketing#matching_shows).
+  by_rule = setup && (setup.event_matching == "manual" ? setup.production_ticketing_shows.exists?(show_id: @show.id) : setup.sells_kind?(@show.event_type))
   inherited = case production.tickets_mode
-              when "cocoscout" then "Sold on CocoScout#{listing ? ': this date is listed' : ''}"
+              when "cocoscout"
+                if !own && listing then "Sold on CocoScout, and this date is listed"
+                elsif by_rule || setup.nil? then "Sold on CocoScout"
+                elsif setup.event_matching == "manual" then "Not sold on CocoScout, because #{production.name} sells only the dates you choose and this one isn't chosen"
+                else "Not sold on CocoScout, because #{production.name} doesn't sell tickets for its #{EventTypeWords.plural(@show.event_type)}"
+                end
               when "elsewhere" then "Sold on #{TicketLink.recognize(production.tickets_url)&.dig(:name) || 'another site'}"
               when "none" then "No tickets"
               else "Not set yet"
               end
-  mode = @show.tickets_mode.presence || "elsewhere"
+  mode = @show.tickets_mode.presence || (sells_here ? (by_rule ? "none" : "cocoscout") : "elsewhere")
+  own_words = case @show.tickets_mode
+              when "cocoscout" then "Sold on CocoScout"
+              when "none" then "No tickets for this date"
+              else "Sold on #{TicketLink.recognize(@show.tickets_url)&.dig(:name) || 'another site'}"
+              end
 %>
 <% if !OrganizationAccess.allows?(Current.user, organization, :ticketing, :manage) %>
   <%# Ticketing is the organization's managers'; a producer sees the answer, not the switch. %>
   <%= render layout: "manage/shows/edit/card", locals: { title: "Tickets", intro: "Where people get tickets for this date." } do %>
-    <p class="text-sm text-gray-900"><%= own ? (@show.tickets_mode == "none" ? "No tickets for this date" : "Sold on #{TicketLink.recognize(@show.tickets_url)&.dig(:name) || 'another site'}") : inherited %></p>
+    <p class="text-sm text-gray-900"><%= own ? own_words : inherited %></p>
     <p class="text-xs text-gray-500">Your organization's managers set where people get tickets.</p>
   <% end %>
 <% elsif organization.feature_available?(:ticketing) %>
@@ -42,7 +58,7 @@
       <div>
         <div class="text-sm font-medium text-gray-900">Set tickets for this date only</div>
         <div class="text-xs text-gray-600 mt-0.5">
-          When this is turned off, this date uses <%= possessive(production.name) %> answer. When it's on, you choose where this date's tickets are sold, or that it has none<% if production.tickets_mode == "cocoscout" %>, and the date comes out of CocoScout's sales for <%= production.name %><%= listing && listing.ticket_orders.paid_like.exists? ? ". Tickets already sold here stay valid" : "" %><% end %>.
+          When this is turned off, this date uses <%= possessive(production.name) %> answer. When it's on, you choose where this date's tickets are sold, or that it has none<% if sells_here %>. Choosing somewhere else or no tickets takes the date out of CocoScout's sales for <%= production.name %><%= listing && listing.ticket_orders.paid_like.exists? ? ", and tickets already sold here stay valid" : "" %><% end %>.
         </div>
       </div>
       <%= render "shared/toggle_switch", form: form, field: :tickets_override, checked: own, unchecked_value: "0",
@@ -50,6 +66,15 @@
     </div>
 
     <fieldset <%= "disabled" unless own %> data-fieldset-toggle-target="fields" class="min-w-0 space-y-3 disabled:opacity-50 disabled:pointer-events-none transition-opacity">
+      <% if sells_here %>
+        <label class="flex items-start gap-3 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
+          <%= form.radio_button :tickets_mode, "cocoscout", checked: mode == "cocoscout", class: "mt-0.5 accent-pink-500" %>
+          <span class="flex-1">
+            <span class="block text-sm font-medium text-gray-900">On CocoScout</span>
+            <span class="block text-xs text-gray-600 mt-0.5">This date sells <%= possessive(production.name) %> tickets on CocoScout, whatever kind of event it is.</span>
+          </span>
+        </label>
+      <% end %>
       <label class="flex items-start gap-3 p-3 border border-gray-300 rounded-lg cursor-pointer has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 transition-colors">
         <%= form.radio_button :tickets_mode, "elsewhere", checked: mode == "elsewhere", class: "mt-0.5 accent-pink-500" %>
         <span class="flex-1">

@@ -3,9 +3,11 @@
 # Ticketing set up once for a whole production — the way most shows run, as
 # repeating dates — modeled on how sign-ups handle repeating events:
 #
-#   which events  — all its performances (shows, classes, workshops), only
-#                   some event types, or dates picked by hand
-#                   (event_matching: all / event_types / manual)
+#   which events  — the kinds of event the box office sells (Shows, to
+#                   start: TicketingProfile#ticketed_event_types), kinds of
+#                   its own, or dates picked by hand (event_matching: nil /
+#                   event_types / manual); a date can still answer for itself
+#                   (Show#tickets_mode)
 #   when sales open — as soon as a date is listed, or N days before it
 #                   (schedule_mode: immediate / relative), and online sales
 #                   close at showtime or a set time before
@@ -19,7 +21,12 @@
 # sync while the listing inherits_tiers (ProductionTicketingSync). The time
 # always comes from the calendar.
 class ProductionTicketing < ApplicationRecord
-  EVENT_MATCHING = %w[all event_types manual].freeze
+  # Dates kept out of sales now say so themselves (Show#tickets_mode "none");
+  # the column goes in a later migration.
+  self.ignored_columns += [ "excluded_show_ids" ]
+  # nil: the box office's event types. "event_types": its own (event_type_filter).
+  # "manual": only the dates picked (production_ticketing_shows).
+  EVENT_MATCHING = %w[event_types manual].freeze
   SCHEDULE_MODES = %w[immediate relative].freeze
 
   belongs_to :organization
@@ -48,7 +55,7 @@ class ProductionTicketing < ApplicationRecord
                                 reject_if: ->(attrs) { attrs["id"].blank? && attrs["name"].blank? && attrs["price_cents"].to_i.zero? }
 
   validates :production_id, uniqueness: true
-  validates :event_matching, inclusion: { in: EVENT_MATCHING }
+  validates :event_matching, inclusion: { in: EVENT_MATCHING }, allow_nil: true
   validates :schedule_mode, inclusion: { in: SCHEDULE_MODES }
   validates :opens_days_before, numericality: { only_integer: true, in: 1..365 }
   validates :online_close_minutes, numericality: { only_integer: true, in: 0..1440 }
@@ -132,17 +139,34 @@ class ProductionTicketing < ApplicationRecord
     TicketListing.where(production_id: production_id)
   end
 
-  # The production's upcoming, uncanceled shows this setup sells.
+  # The production's upcoming, uncanceled shows this setup sells: those of
+  # its event types (or the dates picked by hand), and any date sold here
+  # though it isn't one of them. A date sold somewhere else or with no
+  # tickets of its own is never one.
   def matching_shows(now: Time.current)
     base = production.shows.where(canceled: false).where("shows.date_and_time > ?", now)
-    # A date the theater kept out of sales ("Not this one" when it was made).
-    base = base.where.not(id: excluded_show_ids) if excluded_show_ids.present?
+                     .where(tickets_mode: [ nil, "cocoscout" ])
+    chosen = event_matching == "manual" ? base.where(id: production_ticketing_shows.select(:show_id)) : base.where(event_type: event_types)
+    base.where(tickets_mode: "cocoscout").or(chosen.where(tickets_mode: nil))
+  end
+
+  # The kinds of event this production sells on its own: its own choice, or
+  # the box office's. None for one that sells only the dates picked by hand.
+  def event_types
     case event_matching
-    when "event_types" then base.where(event_type: event_type_filter.presence || EventTypes.revenue_event_types)
-    when "manual" then base.where(id: production_ticketing_shows.select(:show_id))
-    else base.where(event_type: EventTypes.revenue_event_types)
+    when "manual" then []
+    when "event_types" then event_type_filter
+    else box_office_event_types
     end
   end
+
+  def box_office_event_types
+    organization&.ticketing_profile&.ticketed_event_types || TicketingProfile.column_defaults["ticketed_event_types"]
+  end
+
+  # Would a new date of this kind go on sale by the production's own rule,
+  # before the date answers for itself?
+  def sells_kind?(event_type) = event_types.include?(event_type.to_s)
 
   # When online sales open for a show: right away, or N days before it.
   def on_sale_at_for(starts_at)

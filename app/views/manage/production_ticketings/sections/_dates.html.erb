@@ -1,11 +1,14 @@
-<%# Which dates the production sells, and when their sales open and close —
-    the same three ways sign-ups pick a repeating form's events.
+<%# Which dates the production sells, and when their sales open and close.
+    Which dates: the box office's event types, or (the one override control)
+    its own, by event type or the dates picked by hand (Tim, 2026-12-12).
     Locals: setup, production. %>
 <%
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   shows = production.shows.where(canceled: false).where("date_and_time > ?", Time.current).includes(:location).order(:date_and_time).limit(200).to_a
   selected_ids = setup.persisted? ? setup.production_ticketing_shows.pluck(:show_id).to_set : Set.new
-  matching = setup.event_matching
+  own_dates = setup.event_matching.present?
+  matching = setup.event_matching.presence || "event_types"
+  chosen_types = setup.event_matching == "event_types" ? setup.event_type_filter : setup.box_office_event_types
   option_class = ->(value) { "block cursor-pointer p-4 rounded-lg border-2 transition-colors hover:border-pink-300 #{matching == value ? 'border-pink-500 bg-pink-50' : 'border-gray-200 bg-gray-50'}" }
 %>
 <%= form_with model: setup, scope: :production_ticketing, url: manage_update_production_ticketing_path(production, section: "dates"), method: :patch, class: "space-y-6" do |f| %>
@@ -37,25 +40,29 @@
     </div>
   </div>
 
-  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="event-matching" data-event-matching-selected-value="<%= matching %>" data-settings-card="dates">
-    <%= render "shared/section_heading", title: "Which dates?" %>
-    <div class="px-6 py-5">
-    <div class="space-y-3">
-      <div class="<%= option_class.call('all') %>" data-event-matching-target="option" data-value="all" data-action="click->event-matching#select">
-        <%= f.radio_button :event_matching, "all", class: "sr-only", data: { event_matching_target: "input" } %>
-        <p class="font-medium text-gray-900">All performances</p>
-        <p class="text-sm text-gray-500 mt-1">Every show, class, and workshop of <%= production.name %>, never rehearsals or meetings. New ones join on their own.</p>
+  <div class="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24" id="which-dates" data-controller="fieldset-toggle event-matching" data-event-matching-selected-value="<%= matching %>" data-settings-card="dates">
+    <%= render "manage/ticketing/own_switch", title: "Which dates sell tickets", what: "event types", follows: "your box office",
+          settings_path: manage_ticketing_settings_section_path(section: "box_office", anchor: "ticketed-event-types"),
+          intro: "Dates of these kinds go on sale on their own, new ones too. One date can still be changed on its own Tickets tab.",
+          only: production.name, name: "production_ticketing[own_dates]", id: "production_ticketing_own_dates", checked: own_dates %>
+    <fieldset <%= "disabled" unless own_dates %> data-fieldset-toggle-target="fields" class="min-w-0 px-6 py-5 space-y-4 disabled:opacity-50 disabled:pointer-events-none">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="<%= option_class.call('event_types') %>" data-event-matching-target="option" data-value="event_types" data-action="click->event-matching#select">
+          <%= f.radio_button :event_matching, "event_types", checked: matching == "event_types", class: "sr-only", data: { event_matching_target: "input" } %>
+          <p class="font-medium text-gray-900">By event type</p>
+          <p class="text-sm text-gray-500 mt-1">Dates of the kinds you choose go on sale on their own, new ones too.</p>
+        </div>
+        <div class="<%= option_class.call('manual') %>" data-event-matching-target="option" data-value="manual" data-action="click->event-matching#select">
+          <%= f.radio_button :event_matching, "manual", checked: matching == "manual", class: "sr-only", data: { event_matching_target: "input" } %>
+          <p class="font-medium text-gray-900">Specific dates</p>
+          <p class="text-sm text-gray-500 mt-1">Only the dates you choose go on sale. A new date doesn't until you choose it.</p>
+        </div>
       </div>
-
-      <div class="<%= option_class.call('event_types') %>" data-event-matching-target="option" data-value="event_types" data-action="click->event-matching#select">
-        <%= f.radio_button :event_matching, "event_types", class: "sr-only", data: { event_matching_target: "input" } %>
-        <p class="font-medium text-gray-900">By event type</p>
-        <p class="text-sm text-gray-500 mt-1">Only some kinds of events. New ones of those kinds join on their own.</p>
-      </div>
-      <div data-event-matching-target="eventTypes" class="<%= matching == 'event_types' ? '' : 'hidden' %> ml-4">
+      <div data-event-matching-target="eventTypes" class="<%= matching == 'event_types' ? '' : 'hidden' %>">
+        <input type="hidden" name="production_ticketing[event_type_filter][]" value="">
         <div class="flex flex-wrap gap-2">
           <% EventTypes.for_select.each do |label, key| %>
-            <% chosen = setup.event_type_filter.include?(key.to_s) %>
+            <% chosen = chosen_types.include?(key.to_s) %>
             <div class="px-3 py-1.5 rounded-full border-2 cursor-pointer transition-colors text-sm <%= chosen ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-gray-300 bg-white text-gray-700' %> hover:border-pink-300"
                  data-event-matching-target="eventTypeChip" data-value="<%= key %>" data-action="click->event-matching#selectEventType">
               <input type="checkbox" name="production_ticketing[event_type_filter][]" value="<%= key %>" <%= "checked" if chosen %> class="sr-only" data-event-matching-target="eventTypeInput">
@@ -63,12 +70,6 @@
             </div>
           <% end %>
         </div>
-      </div>
-
-      <div class="<%= option_class.call('manual') %>" data-event-matching-target="option" data-value="manual" data-action="click->event-matching#select">
-        <%= f.radio_button :event_matching, "manual", class: "sr-only", data: { event_matching_target: "input" } %>
-        <p class="font-medium text-gray-900">Specific dates</p>
-        <p class="text-sm text-gray-500 mt-1">Only the dates you pick. New ones don't join until you pick them.</p>
       </div>
       <div data-event-matching-target="manual" class="<%= matching == 'manual' ? '' : 'hidden' %> ml-4 space-y-2 max-h-80 overflow-y-auto" data-controller="multi-event-select">
         <input type="hidden" name="selected_show_ids[]" value="">
@@ -101,8 +102,7 @@
           <p class="text-sm text-gray-500 py-4 text-center">No upcoming dates on the calendar.</p>
         <% end %>
       </div>
-    </div>
-    </div>
+    </fieldset>
     <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
       <%= render "shared/button", text: "Save", variant: "primary", size: "small", type: :submit %>
     </div>

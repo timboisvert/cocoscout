@@ -98,6 +98,33 @@ RSpec.describe "Manage ticketing settings", type: :request do
                "support_email" => "box@starsandgarters.com", "enabled" => true)
     end
 
+    # Tim, 2026-12-12: which kinds of event go on sale on their own, every
+    # event type listed, Shows ticked to start.
+    it "chooses which event types sell tickets, and relists the productions that use them" do
+      own = create(:production, organization: org, name: "Rising Stars")
+      ProductionTicketing.for(own).update!(enabled: true)
+      overriding = create(:production, organization: org, name: "Jazz Hands")
+      ProductionTicketing.for(overriding).update!(enabled: true, event_matching: "event_types", event_type_filter: [ "show" ])
+
+      get manage_ticketing_settings_section_path(section: "box_office")
+      doc = Nokogiri::HTML(response.body)
+      card = doc.at_css("#ticketed-event-types")
+      expect(card.text).to include("Which dates sell tickets", "Show", "Rehearsal", "Class", "Workshop", "Meeting")
+      expect(card.css("input[type=checkbox][checked]").map { |i| i["value"] }).to eq([ "show" ])
+      expect(card.css("input[type=checkbox]")).to all(satisfy { |i| i["class"].include?("accent-pink-500") })
+
+      expect {
+        patch manage_ticketing_settings_path, params: { ticketing_profile: { ticketed_event_types: [ "", "workshop", "show" ] } }
+      }.to have_enqueued_job(ProductionTicketingDatesJob).with(own.production_ticketing.id).exactly(:once)
+      expect(response).to redirect_to(manage_ticketing_settings_section_path(section: "box_office"))
+      expect(flash[:notice]).to eq("Saved. At every production that sells tickets on CocoScout and uses your box office's event types, shows and workshops go on sale on their own.")
+      expect(TicketingProfile.for(org).reload.ticketed_event_types).to eq(%w[show workshop])
+
+      patch manage_ticketing_settings_path, params: { ticketing_profile: { ticketed_event_types: [ "" ] } }
+      expect(TicketingProfile.for(org).reload.ticketed_event_types).to eq([])
+      expect(flash[:notice]).to start_with("Saved. No kind of event goes on sale on its own now")
+    end
+
     # Cash at the door (Tim, 2026-11-13): the same as any other sale until
     # the box office says cash holds its tax.
     it "saves how cash is taxed, the same as any other sale by default" do

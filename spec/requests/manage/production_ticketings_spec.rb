@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Setting ticketing up once for a repeating production, sign-ups style: which
-# dates (all performances, some event types, or picked by hand), when sales
+# dates (the box office's event types, its own, or picked by hand), when sales
 # open and close, and the ticket prices for every date — then the
 # production's page lists each date and how it's selling.
 RSpec.describe "Production ticketing", type: :request do
@@ -37,7 +37,7 @@ RSpec.describe "Production ticketing", type: :request do
 
   def save_dates(**attrs)
     patch manage_update_production_ticketing_path(production, section: "dates"),
-          params: { production_ticketing: { enabled: "1", event_matching: "all", schedule_mode: "relative",
+          params: { production_ticketing: { enabled: "1", schedule_mode: "relative",
                                             opens_days_before: "30", online_close_minutes: "0" }.merge(attrs.except(:selected_show_ids)),
                     selected_show_ids: attrs[:selected_show_ids] }
   end
@@ -88,7 +88,9 @@ RSpec.describe "Production ticketing", type: :request do
     expect(setup.enabled).to be(false)
 
     get manage_edit_production_ticketing_path(production, section: "dates")
-    expect(response.body).to include("Which dates?", "All performances", "By event type", "Specific dates", "When sales open and close")
+    expect(response.body).to include("Which dates sell tickets", "Override your box office&#39;s event types for Rising Stars",
+                                     "By event type", "Specific dates", "When sales open and close")
+    expect(response.body).not_to include("All performances")
 
     save_dates
     expect(flash[:notice]).to eq("Saved. 2 dates added.")
@@ -97,7 +99,7 @@ RSpec.describe "Production ticketing", type: :request do
     expect(first_show.ticket_listing.on_sale_at).to eq(first_show.date_and_time - 30.days)
 
     get manage_production_ticketing_path(production)
-    expect(response.body).to include("Selling", "All performances", "New dates join on their own",
+    expect(response.body).to include("Selling", "Shows", "New dates join on their own",
                                      manage_ticket_listing_path(first_show.ticket_listing), "/t/#{production.reload.short_link.code}")
     # One Settings link, the way a date's page has, instead of a link per tab.
     expect(response.body).to include("Dates, ticket prices, products, sales, refunds, and codes", %(href="#{manage_edit_production_ticketing_path(production)}"))
@@ -123,16 +125,39 @@ RSpec.describe "Production ticketing", type: :request do
 
   it "takes dates picked by hand, and drops a date nobody bought when it's unpicked" do
     save_tickets("0" => { name: "General", price: "20", position: "0" })
-    save_dates(event_matching: "manual", selected_show_ids: [ first_show.id, second_show.id ])
+    save_dates(own_dates: "1", event_matching: "manual", selected_show_ids: [ first_show.id, second_show.id ])
     expect(production.reload.production_ticketing.selected_shows).to contain_exactly(first_show, second_show)
 
-    save_dates(event_matching: "manual", selected_show_ids: [ "", first_show.id.to_s ])
+    save_dates(own_dates: "1", event_matching: "manual", selected_show_ids: [ "", first_show.id.to_s ])
     expect(flash[:notice]).to eq("Saved. 1 removed.")
     expect(second_show.reload.ticket_listing).to be_nil
 
     get manage_production_ticketing_path(production)
     expect(response.body).to include("upcoming date picked by hand")
     expect(response.body).not_to include("New dates join on their own")
+  end
+
+  # Tim, 2026-12-12: which kinds of event sell is the box office's, unless
+  # the production overrides it with its own.
+  it "uses the box office's event types until the production overrides them" do
+    save_tickets("0" => { name: "General", price: "20", position: "0" })
+    save_dates
+    expect(production.reload.production_ticketing.event_matching).to be_nil
+    expect(rehearsal.reload.ticket_listing).to be_nil
+
+    save_dates(own_dates: "1", event_matching: "event_types", event_type_filter: [ "" ])
+    expect(flash[:alert]).to eq("Choose at least one kind of event, or choose Specific dates.")
+
+    save_dates(own_dates: "1", event_matching: "event_types", event_type_filter: [ "", "show", "rehearsal" ])
+    setup = production.reload.production_ticketing
+    expect([ setup.event_matching, setup.event_type_filter ]).to eq([ "event_types", %w[show rehearsal] ])
+    expect(rehearsal.reload.ticket_listing).to be_present
+    get manage_production_ticketing_path(production)
+    expect(response.body).to include("Shows and rehearsals")
+
+    save_dates(own_dates: "0", event_matching: "event_types", event_type_filter: [ "", "rehearsal" ])
+    expect([ setup.reload.event_matching, setup.event_type_filter ]).to eq([ nil, [] ])
+    expect(rehearsal.reload.ticket_listing).to be_nil
   end
 
   # Tim, 2026-11-11: a canceled date with nothing sold was reported as "1 date
@@ -147,7 +172,7 @@ RSpec.describe "Production ticketing", type: :request do
     expect(response.body).not_to include("Still on sale", "No longer in your selection")
 
     create(:ticket_order, ticket_listing: first_show.ticket_listing, status: "paid", paid_at: Time.current)
-    save_dates(event_matching: "manual", selected_show_ids: [ "" ])
+    save_dates(own_dates: "1", event_matching: "manual", selected_show_ids: [ "" ])
     get manage_production_ticketing_path(production)
     expect(response.body).to include("Still on sale", first_show.date_and_time.strftime("%A, %B %-d at %-l:%M %p"),
                                      "no longer one of the dates you chose to sell", "Open that date")

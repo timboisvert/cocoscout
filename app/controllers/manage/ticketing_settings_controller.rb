@@ -213,7 +213,7 @@ module Manage
     def update
       attrs = params.require(:ticketing_profile)
                     .permit(:slug, :support_email, :default_fee_mode, :price_display, :cash_tax, :default_max_per_order,
-                            :reminder_days_before, :attach_pdf_tickets, :enabled)
+                            :reminder_days_before, :attach_pdf_tickets, :enabled, ticketed_event_types: [])
       # Closing a box office (or reopening it from here) is a superadmin's call;
       # managers open theirs with open_box_office.
       # (The Selling tickets switch: a manager can switch a closed one on.)
@@ -221,6 +221,10 @@ module Manage
       attrs.delete(:enabled) unless Current.user.superadmin? || opening
 
       if ticketing_profile.update(attrs)
+        if ticketing_profile.saved_change_to_ticketed_event_types?
+          relist_dates_by_event_type!
+          return redirect_to(section_path("box_office"), notice: event_types_notice)
+        end
         # The fees box sits on the Fees and taxes tab and comes back to it.
         back = params[:from].to_s.presence_in(SECTIONS) || "box_office"
         redirect_to section_path(back), notice: { "tax" => "Fees and prices saved.", "notifications" => "Buyer emails saved." }.fetch(back, "Basic info saved.")
@@ -434,6 +438,21 @@ module Manage
       SECTIONS.map { |key| { key: key, label: SECTION_LABELS.fetch(key), path: section_path(key), group: SECTION_GROUPS[key] } }
     end
     helper_method :sections
+
+    # The box office's event types changed: every production selling by them
+    # lists its dates of the kinds added and takes off the ones removed
+    # (ProductionTicketingDates, which keeps any date with tickets purchased).
+    def relist_dates_by_event_type!
+      ProductionTicketing.where(organization_id: Current.organization.id, enabled: true, event_matching: nil)
+                         .pluck(:id).each { |id| ProductionTicketingDatesJob.perform_later(id) }
+    end
+
+    def event_types_notice
+      kinds = EventTypeWords.plural_sentence(ticketing_profile.ticketed_event_types)
+      return "Saved. No kind of event goes on sale on its own now, except at a production with event types of its own." if kinds.blank?
+
+      "Saved. At every production that sells tickets on CocoScout and uses your box office's event types, #{kinds} go on sale on their own."
+    end
 
     # What the Donations tab says it saved.
     def donations_notice(tax_card)
