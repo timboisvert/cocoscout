@@ -37,8 +37,6 @@ RSpec.describe "Ticket group sales", type: :request do
   end
 
   it "holds the seats on an invoice, tells the leader, and keeps the block out of sale" do
-    get manage_ticket_listing_path(listing)
-    expect(response.body).to include("Group sales", "Blocks of seats held on an invoice", manage_ticket_group_sales_path(date: listing.id))
     get manage_new_ticket_listing_group_path(listing)
     expect(response.body).to include("Hold seats for a group", "Group rate per seat", "Seats held until", "Email the invoice to the leader now")
 

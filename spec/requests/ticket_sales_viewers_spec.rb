@@ -34,8 +34,9 @@ RSpec.describe "Ticket sales viewers", type: :request, landing: false do
   it "shares a show with someone found by search, who then sees names but never emails, and can be cut off" do
     sign_in(superadmin)
     get manage_path
+    # Not on the show's ticket page any more (Tim, 2026-12-13); the production's has it.
     get manage_ticket_listing_path(listing)
-    expect(response.body).to include("Visibility", manage_ticket_listing_visibility_path(listing))
+    expect(response.body).not_to include(manage_ticket_listing_visibility_path(listing))
 
     get manage_ticket_listing_visibility_path(listing)
     expect(response.body).to include("Shared with", "Nobody yet", "Add someone else")

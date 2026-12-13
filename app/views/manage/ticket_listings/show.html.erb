@@ -8,26 +8,30 @@
   live = !@listing.status.in?(%w[canceled]) && !show.canceled
   upcoming = show.date_and_time > Time.current
   short_url = short_link_url(code: ShortLink.canonical_for!(@listing.production).code, date: ShortLink.date_suffix(@listing.show))
+  # Where the show stands for checking people in (DoorTonight.phase):
+  # :presale and :door are while check-in is open.
+  door_phase = DoorTonight.phase(@listing)
+  check_in_open = door_phase.in?(%i[presale door])
   # Heroicons (outline), one per action.
   icons = {
     door: "M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z",
     orders: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
     eye: [ "M15 12a3 3 0 11-6 0 3 3 0 016 0z", "M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" ],
-    cog: [ "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z", "M15 12a3 3 0 11-6 0 3 3 0 016 0z" ],
-    cancel: "M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z",
-    share: "M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"
+    cog: [ "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z", "M15 12a3 3 0 11-6 0 3 3 0 016 0z" ]
   }
   # Comps and Sold elsewhere are tiles in the numbers (Tim, 2026-10-06), each opening its modal.
+  # A few things (Tim, 2026-12-13): Work the door at the top, black, only
+  # while check-in is open; then Orders, what this date has (a waitlist,
+  # what phones did with no connection, a seat map), and Settings last.
+  # Group sales, Visibility, and Cancel or move live on Ticketing's Group
+  # sales, the production's ticketing page, and the show's own page.
   actions = [
-    ({ text: "Work the door", description: "Scan tickets and sell at the door", path: door_path(@listing), icon: icons[:door] } if live && @listing.status != "draft"),
+    ({ text: "Work the door", description: "Check-in is open: scan tickets and sell at the door", path: door_path(@listing), icon: icons[:door], tone: :door } if check_in_open),
     { text: "Orders", description: "Every order for this show", path: manage_ticket_orders_path(listing_id: @listing.id), icon: icons[:orders] },
     ({ text: "Waitlist", description: (@waitlist_count.positive? ? "#{pluralize(@waitlist_count, 'party')} waiting for seats" : "Who's waiting for seats"), path: manage_ticket_listing_waitlist_path(@listing), icon: icons[:orders] } if @listing.production_ticketing&.waitlist? || @waitlist_count.positive?),
     ({ text: "Working the door with no connection", description: (@door_actions_to_look_at.positive? ? "#{pluralize(@door_actions_to_look_at, 'action')} from working the door with no connection to look at" : "What phones did while working the door with no connection"), path: manage_ticket_listing_door_actions_path(@listing), icon: icons[:door] } if @door_action_count.to_i.positive?),
     ({ text: "Seat map", description: "Every seat: free, sold, or held; hold house seats", path: manage_ticket_listing_seats_path(@listing), icon: icons[:eye] } if @listing.seated?),
-    ({ text: "Group sales", description: (@group_count.positive? ? "#{pluralize(@group_count, 'group')} holding seats" : "Blocks of seats held on an invoice"), path: manage_ticket_group_sales_path(date: @listing.id), icon: icons[:orders] } if upcoming),
-    { text: "Settings", description: "Prices, seats, sales window, page, and image", path: manage_edit_ticket_listing_path(@listing), icon: icons[:cog] },
-    { text: "Visibility", description: "Who can see this show's sales", path: manage_ticket_listing_visibility_path(@listing), icon: icons[:share] },
-    ({ text: "Cancel or move this show", description: "Refunds or emails the buyers, and notifies everyone else", path: manage_new_date_change_path(@listing.production, show), icon: icons[:cancel], tone: :muted } if @listing.status != "canceled" && !show.canceled && upcoming)
+    { text: "Settings", description: "Prices, seats, sales window, page, and image", path: manage_edit_ticket_listing_path(@listing), icon: icons[:cog] }
   ]
 %>
 
@@ -45,7 +49,6 @@
       over they go, so nobody lands on a sales page that has closed. %>
   <%# Requests for more comps, waiting for a decision (CompRequest). %>
   <%= render "manage/ticket_listings/comp_requests", listing: @listing, stats: @stats %>
-  <% door_phase = DoorTonight.phase(@listing) %>
   <% sales = capture do %>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <% unless door_phase == :presale %>
@@ -69,7 +72,7 @@
     <%# Just the short address: the production's code with this date picked. %>
     <%= render "shared/copy_url", url: short_url, show_qr: true, qr_title: "Scan for tickets" %>
   <% end %>
-  <% if door_phase.in?(%i[presale door]) %>
+  <% if check_in_open %>
     <%= render "manage/ticket_listings/door_card", listing: @listing, stats: @stats, phase: door_phase, sales: sales %>
   <% else %>
     <div class="bg-white border border-gray-200 rounded-lg p-5 space-y-4 mb-6"><%= sales %></div>
@@ -161,44 +164,13 @@
         <%= render "manage/settlement_days/outside_tickets_modal", id: "outside-sales-modal", title: "Sold elsewhere", show: show, listing: @listing,
               financials: show.show_financials, editable: true, return_to: nil, settled: false %>
       <% end %>
-
-      <div class="bg-white rounded-lg border border-gray-200 p-5">
-        <h3 class="font-semibold text-gray-900 mb-4">Money</h3>
-        <div class="space-y-2 text-sm">
-          <div class="flex justify-between gap-4">
-            <span class="text-gray-600">
-              <% if @listing.status == "canceled" %>Going back to buyers<% elsif @listing.released_at %>In your available balance<% else %>Held for this show<% end %>
-            </span>
-            <span class="font-medium tabular-nums text-gray-900"><%= number_to_currency(@stats.net_cents / 100.0) %></span>
-          </div>
-          <% if @stats.tax_cents.positive? %>
-            <div class="flex justify-between gap-4">
-              <span class="text-gray-600">Tax collected, yours to pay</span>
-              <span class="tabular-nums text-gray-900"><%= number_to_currency(@stats.tax_cents / 100.0) %></span>
-            </div>
-          <% end %>
-        </div>
-        <p class="text-xs text-gray-500 mt-3">
-          <% if @listing.released_at %>
-            The show happened, so it's yours to spend or withdraw.
-          <% elsif @listing.status == "canceled" %>
-            The show was canceled, so its money refunds its buyers.
-          <% else %>
-            It becomes yours to spend the day after the show.
-          <% end %>
-        </p>
-        <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <%= link_to "Show financials", manage_money_show_financials_path(show), class: "font-medium text-pink-600 hover:text-pink-700" %>
-          <%= link_to "Your balance", manage_ticket_balance_path, class: "font-medium text-pink-600 hover:text-pink-700" %>
-        </div>
-      </div>
     </aside>
   </div>
 
   <%# On a phone (V1.1 plan §4): the show's status, its other actions in a ⋯
-      menu, and the Door a thumb away (the existing /door page; tonight it's
-      the way in). Only the status: how many are sold is in the tiles above
-      (Tim, 2026-11-06). %>
+      menu, and Work the door a thumb away while check-in is open (the
+      existing /door page). Only the status: how many are sold is in the
+      tiles above (Tim, 2026-11-06). %>
   <% door_action = actions.compact.find { |a| a[:text] == "Work the door" } %>
   <% menu_items = actions.compact.reject { |a| a[:text] == "Work the door" }.map { |a| { text: a[:text], path: a[:path], icon: Array(a[:icon]).join(" ") } } %>
   <div class="sm:hidden h-24" aria-hidden="true"></div>

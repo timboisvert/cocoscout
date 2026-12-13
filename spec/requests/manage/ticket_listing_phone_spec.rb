@@ -16,15 +16,24 @@ RSpec.describe "A ticketed show on a phone", type: :request do
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
   end
 
-  it "pins the Door and a ⋯ menu of the other actions to the bottom" do
+  # Work the door only while check-in is open (Tim, 2026-12-13), and a few
+  # things in the menu: Group sales, Visibility, and Cancel or move live
+  # elsewhere.
+  it "pins a ⋯ menu of the other actions to the bottom, and Work the door while check-in is open" do
     get manage_ticket_listing_path(listing)
     expect(response).to have_http_status(:ok)
     bar = Nokogiri::HTML(response.body).at_css("[data-ticketing-phone-bar]")
     expect(bar["class"]).to include("sm:hidden", "fixed", "bottom-0")
-    expect(bar.css("a").map { |a| a["href"] }).to include(door_path(listing))
+    expect(bar.css("a").map { |a| a["href"] }).not_to include(door_path(listing))
     menu = Nokogiri::HTML(response.body).at_css("#ticket-listing-#{listing.id}-actions-sheet")
-    expect(menu.text).to include("Orders", "Settings", "Visibility")
-    expect(menu.text).not_to include("Scan tickets")
+    expect(menu.text).to include("Orders", "Settings")
+    expect(menu.text).not_to include("Visibility", "Group sales", "Cancel or move", "Work the door")
+
+    travel_to(listing.show.date_and_time - 1.hour) do
+      get manage_ticket_listing_path(listing)
+      bar = Nokogiri::HTML(response.body).at_css("[data-ticketing-phone-bar]")
+      expect(bar.css("a").map { |a| a["href"] }).to include(door_path(listing))
+    end
   end
 
   # The tiles above already count what's sold (Tim, 2026-11-06).

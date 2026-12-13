@@ -280,11 +280,13 @@ RSpec.describe "Manage ticketing money", type: :request do
 
   # Canceling happens in Cancel or move this date (Tim, 2026-11-27): the
   # buyers are the first thing it touches, with their email read first.
-  it "cancels a show from its ticket page, refunding ticket buyers with an email read first" do
+  # Its ticket page no longer lists it (Tim, 2026-12-13); the show's own
+  # page does.
+  it "cancels a show, refunding ticket buyers with an email read first" do
     sold(1)
     show = listing.show
     get manage_ticket_listing_path(listing)
-    expect(response.body).to include(manage_new_date_change_path(show.production, show))
+    expect(response.body).not_to include(manage_new_date_change_path(show.production, show))
 
     post manage_create_date_change_path(show.production, show), params: { kind: "cancel" }
     change = DateChange.last

@@ -26,15 +26,25 @@
   # The tiles, two rows (Tim, 2026-10-09): what sold here and its money, then
   # refunds; under them what sold elsewhere and its money, then comps. The
   # whole picture ("14 of 49 sold in all") rides under Sold here, what you
-  # keep under Ticket sales here.
+  # keep (and when) under Ticket sales here.
   # On a phone they pair up two by two instead: here, elsewhere, then
   # refunds and comps (the order classes; literal, so Tailwind sees them).
+  # What the organization keeps, and when it stops being held for this show
+  # (TicketMoneyRelease: the day after the show). This line replaced the
+  # show page's Money box (Tim, 2026-12-13). A canceled show's money is
+  # never released: it refunds its buyers.
+  tax_words = stats.tax_cents.positive? ? ", plus #{money.call(stats.tax_cents)} tax to pay" : " after fees"
+  keep_words =
+    if read_only then "Before fees and tax"
+    elsif listing.status == "canceled" || listing.show.canceled then "Canceled, so it goes back to its buyers"
+    elsif listing.released_at then "You keep #{money.call(stats.net_cents)}#{tax_words}"
+    else "Yours on #{(listing.show.date_and_time.to_date + 1).strftime('%B %-d')}: #{money.call(stats.net_cents)}#{tax_words}"
+    end
   # [label, value, note, tint, modal it opens, order, anchor it goes to]
   tiles = [
     [ "Sold here", stats.paid_sold.to_s,
       seats ? "#{stats.sold_anywhere} of #{seats} sold in all" : (stats.sold_anywhere == stats.paid_sold ? "No seat limit" : "#{stats.sold_anywhere} sold in all"), nil, nil, "order-1" ],
-    [ "Ticket sales here", money.call(stats.gross_cents),
-      read_only ? "Before fees and tax" : "You keep #{money.call(stats.net_cents)}#{stats.tax_cents.positive? ? ", plus #{money.call(stats.tax_cents)} tax to pay" : ' after fees'}", nil, nil, "order-2" ],
+    [ "Ticket sales here", money.call(stats.gross_cents), keep_words, nil, nil, "order-2" ],
     [ "Refunded", stats.refunded_tickets.to_s, stats.refunded_cents.positive? ? "#{money.call(stats.refunded_cents)} back" : "None",
       stats.refunded_tickets.positive? ? "bg-amber-50 border-amber-200" : nil, nil, "order-5 lg:order-3" ],
     (elsewhere ? [ "Sold elsewhere", outside.to_s, outside.positive? ? stats.outside_words : "On other sites, off these seats",

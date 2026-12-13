@@ -49,7 +49,6 @@ module Manage
       @query = params[:q].to_s.strip
       @guest_orders = guest_orders(@guest_filter, @query)
       @waitlist_count = @listing.waitlist_entries.live.count
-      @group_count = @listing.group_bookings.live.count
       # What phones did while working the door with no connection, and how
       # much of it is still to look at (Manage::TicketDoorActionsController).
       @door_action_count = @listing.door_actions.count

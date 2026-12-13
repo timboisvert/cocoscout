@@ -145,4 +145,56 @@ RSpec.describe "Manage a show's tickets", type: :request do
     expect(response).to redirect_to(manage_ticket_listing_url(listing))
     expect(listing.reload.status).to eq("paused")
   end
+
+  # A few things beside the page (Tim, 2026-12-13): Work the door at the
+  # top, black, only while check-in is open; Orders; Settings last.
+  it "lists Orders and Settings beside the page, with Work the door on top only while check-in is open" do
+    side = -> { Nokogiri::HTML(response.body).at_css("aside > div").css("a").map { |a| a.text.squish } }
+
+    get manage_ticket_listing_path(listing)
+    expect(side.call.first).to start_with("Orders")
+    expect(side.call.last).to start_with("Settings")
+    expect(side.call.join(" ")).not_to include("Work the door", "Group sales", "Visibility", "Cancel or move")
+
+    travel_to(listing.show.date_and_time - 1.hour) do
+      get manage_ticket_listing_path(listing)
+      expect(side.call.first).to start_with("Work the door")
+      door = Nokogiri::HTML(response.body).at_css("aside a[href='#{door_path(listing)}']")
+      expect(door["class"]).to include("bg-gray-900")
+    end
+  end
+
+  # The page has no Money box: Ticket sales here says what the organization
+  # keeps and when it stops being held for the show (Tim, 2026-12-13).
+  it "says under Ticket sales here when the money is theirs, and has no Money box" do
+    buy(2, "Dana Scully")
+    tile = -> { Nokogiri::HTML(response.body).css("div").find { |d| d.text.squish.start_with?("Ticket sales here") && d.text.squish.length < 200 }.text.squish }
+    day_after = (listing.show.date_and_time.to_date + 1).strftime("%B %-d")
+
+    get manage_ticket_listing_path(listing)
+    expect(tile.call).to match(/Yours on #{day_after}: \$\d+\.\d\d after fees/)
+    expect(response.body).not_to include("Held for this show", "Your balance")
+
+    listing.update!(released_at: Time.current)
+    get manage_ticket_listing_path(listing)
+    expect(tile.call).to match(/You keep \$\d+\.\d\d after fees/)
+
+    listing.update!(released_at: nil)
+    listing.show.update!(canceled: true)
+    get manage_ticket_listing_path(listing)
+    expect(tile.call).to include("Canceled, so it goes back to its buyers")
+  end
+
+  # Orders for one show say which show, as Ticketing's home draws it
+  # (Tim, 2026-12-13).
+  it "puts the show's row at the top of its orders" do
+    buy(2, "Dana Scully")
+    get manage_ticket_orders_path(listing_id: listing.id)
+    row = Nokogiri::HTML(response.body).at_css("[data-orders-show]")
+    expect(row.text).to include(listing.display_title, "2 of 40 sold")
+    expect(row.at_css("a[href='#{manage_ticket_listing_path(listing)}']")).to be_present
+
+    get manage_ticket_orders_path
+    expect(response.body).not_to include("data-orders-show")
+  end
 end
