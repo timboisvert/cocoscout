@@ -55,14 +55,14 @@
 
   <%= form_with url: add_url, method: :post, class: "hidden", data: { invite_search_target: "inviteForm" } do %>
     <%= hidden_field_tag :person_id, nil, data: { invite_search_target: "selectedPersonIdInput" } %>
-    <div class="hidden px-5 pt-4 flex items-center justify-between gap-3" data-invite-search-target="selectedPerson">
+    <div class="hidden px-5 py-4 flex items-center justify-between gap-3" data-invite-search-target="selectedPerson">
       <div class="min-w-0">
         <div class="text-sm font-medium text-gray-900 truncate" data-invite-search-target="selectedPersonName"></div>
         <div class="text-xs text-gray-500 truncate" data-invite-search-target="selectedPersonEmail"></div>
       </div>
       <%= render "shared/button", text: "Choose someone else", variant: "ghost", size: "small", type: :button, data: { action: "click->invite-search#backToSearch" } %>
     </div>
-    <div class="px-5 pt-4 space-y-3" data-invite-search-target="personDetailsSection">
+    <div class="px-5 py-4 space-y-3" data-invite-search-target="personDetailsSection">
       <p class="text-sm text-gray-700">Invite them: <%= invite_blurb %></p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
