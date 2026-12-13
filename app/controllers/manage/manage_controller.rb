@@ -43,6 +43,11 @@ module Manage
     before_action :show_manage_sidebar
 
     def index
+      # Home is a page. A fetch that asked for JSON and was sent here (by a
+      # redirect it followed) gets a 406, not a 500 from a JSON Home that
+      # doesn't exist (Sentry 4963fb53, 2026-12-13).
+      return head(:not_acceptable) if request.format.json?
+
       # Explicitly ensure cookie is set before any redirect
       track_last_dashboard
 
@@ -389,11 +394,11 @@ module Manage
       if production
         # Check production-specific permission
         unless Current.user&.manager_for_production?(production)
-          redirect_to manage_path, notice: "You do not have permission to access that page."
+          send_home "You do not have permission to access that page."
         end
       else
         # Fall back to checking default role for production company
-        redirect_to manage_path, notice: "You do not have permission to access that page." unless Current.user&.manager?
+        send_home "You do not have permission to access that page." unless Current.user&.manager?
       end
     end
 
@@ -403,14 +408,14 @@ module Manage
       # Used for production-company level resources (people, team, locations)
       return if Current.user&.manager?
 
-      redirect_to manage_path, notice: "You do not have permission to access that page."
+      send_home "You do not have permission to access that page."
     end
 
     # Gate for features still restricted to superadmins (e.g. Staffing, pre-launch).
     def ensure_user_is_superadmin
       return if Current.user&.superadmin?
 
-      redirect_to manage_path, notice: "That area isn't available yet."
+      send_home "That area isn't available yet."
     end
 
     # Gate for org owner/manager-only areas (e.g. Staffing). Superadmins always pass.
@@ -429,7 +434,7 @@ module Manage
 
       # The same words the Pro sections use (Manage::PaidFeatureGate): a
       # viewer was told two different things for the same reason.
-      redirect_to manage_path, notice: "That part of CocoScout is for your organization's managers."
+      send_home "That part of CocoScout is for your organization's managers."
     end
 
     # A link (an email, a push, a bookmark) brought someone from My into
@@ -497,6 +502,16 @@ module Manage
     end
 
     private
+
+    # Where someone goes when a page isn't theirs: Home, with the reason. A
+    # page's JSON fetch gets a 403 instead, so it doesn't follow the
+    # redirect and ask for Home as JSON, and the reason doesn't wait as a
+    # notice on their next page (Sentry 4963fb53, 2026-12-13).
+    def send_home(notice)
+      return head(:forbidden) if request.format.json?
+
+      redirect_to manage_path, notice: notice
+    end
 
     def offer_tell_people
       batch = Current.show_change_batch

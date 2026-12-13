@@ -158,9 +158,11 @@ RSpec.describe "Access by section", type: :request do
       expect(production.reload.archived_at).to be_nil
     end
 
+    # Asked as JSON, so it's a 403 rather than a redirect to Home
+    # (Sentry 4963fb53, 2026-12-13).
     it "never opens the team's page" do
       patch update_access_manage_team_path(id: organization.owner_id), params: { manager: true }, as: :json
-      expect(response).to redirect_to(manage_path)
+      expect(response).to have_http_status(:forbidden)
     end
   end
 

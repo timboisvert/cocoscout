@@ -265,7 +265,7 @@ module Manage
       # included, so what a plan doesn't have is really not there.
       # Superadmins who need a Pro feature can comp the organization.
       if organization.feature_available?(feature)
-        return redirect_to(manage_path, notice: "That part of CocoScout is for your organization's managers.") unless theirs
+        return send_home("That part of CocoScout is for your organization's managers.") unless theirs
         # On Pro a section shows by use (Tim, 2026-12-04): until the
         # organization starts using it, its front page opens as what others
         # have with it, or as what the section is, with the way in. Every
