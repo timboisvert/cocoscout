@@ -41,6 +41,7 @@ class PersonMerge
     [ "shift_vacancies", "vacated_by_id", nil ],
     [ "shift_vacancies", "filled_by_id", nil ],
     [ "show_change_notices", "person_id", nil ],
+    [ "people", "signed_up_from_person_id", nil ],
     [ "message_recipients", "recipient_id", "recipient_type" ],
     [ "email_logs", "recipient_entity_id", "recipient_entity_type" ]
   ].freeze

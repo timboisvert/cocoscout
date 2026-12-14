@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2999,6 +2999,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_200000) do
     t.string "headline", limit: 80
     t.string "city", limit: 80
     t.boolean "coming_dates_visible", default: true, null: false
+    t.bigint "signed_up_from_person_id"
     t.index ["archived_at"], name: "index_people_on_archived_at"
     t.index ["created_at"], name: "index_people_on_created_at"
     t.index ["email"], name: "index_people_on_email"
@@ -3006,6 +3007,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_200000) do
     t.index ["public_key"], name: "index_people_on_public_key", unique: true
     t.index ["stripe_account_id"], name: "index_people_on_stripe_account_id", unique: true, where: "(stripe_account_id IS NOT NULL)"
     t.index ["user_id"], name: "index_people_on_user_id"
+    t.index ["signed_up_from_person_id"], name: "index_people_on_signed_up_from_person_id"
   end
 
   create_table "performance_credits", force: :cascade do |t|

@@ -77,6 +77,9 @@ module Authentication
     if new_signup && intent == "producer"
       return producer_intent_landing_path(plan: plan, interval: interval)
     end
+    # They pressed "Make yours" on a performer's page: their own page, ready
+    # to fill in, and never the dashboard.
+    return profile_path if new_signup && intent == "page"
 
     first_visit_path_for(user) || contract_to_place_path_for(user) || last_mode_path(user)
   end

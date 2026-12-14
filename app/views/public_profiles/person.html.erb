@@ -273,7 +273,8 @@
       <span><%= page_address %></span>
       <span class="inline-flex flex-wrap items-center gap-3">A free page from CocoScout.
         <% unless Current.user %>
-          <%= render "shared/button", text: "Make yours", variant: "secondary", size: "small", path: signup_path %>
+          <%# Sign-up remembers whose page this was, and lands them on a page of their own (SignupTracking). %>
+          <%= render "shared/button", text: "Make yours", variant: "secondary", size: "small", classes: "min-h-11", path: signup_path(intent: "page", from: person.public_key) %>
         <% end %>
       </span>
     </div>

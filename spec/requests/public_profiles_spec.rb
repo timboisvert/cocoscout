@@ -208,6 +208,55 @@ RSpec.describe "Public profiles", type: :request do
       end
     end
 
+    describe "a visitor making a page of their own from it" do
+      it "offers it to a visitor, and not to someone signed in" do
+        get public_profile_path(person.public_key)
+        link = Nokogiri::HTML(response.body).css("a").find { |a| a.text.strip == "Make yours" }
+        expect(link["href"]).to eq(signup_path(intent: "page", from: "danamorris"))
+
+        post handle_signin_path, params: { step: "start", email_address: user.email_address, signup_token: SignupFormToken.generate(30.seconds.ago) }
+        post handle_signin_path, params: { step: "password", password: password }
+        get public_profile_path(person.public_key)
+        expect(response.body).not_to include("Make yours")
+      end
+
+      it "says whose page brought them, makes the account, and lands them on their own page" do
+        get signup_path(intent: "page", from: person.public_key)
+        follow_redirect!
+        expect(response.body).to include("Make your page", "You are making a page like", "Dana Morris’s")
+
+        complete_signup("alex@example.com", first_name: "Alex", last_name: "Rivera")
+
+        expect(response).to redirect_to(profile_path)
+        alex = User.find_by!(email_address: "alex@example.com").person
+        expect(alex.signed_up_from_person_id).to eq(person.id)
+        follow_redirect!
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "names nobody for a page that is turned off or an address that is nobody's, and still makes their page" do
+        person.update!(public_profile_enabled: false)
+        get signup_path(intent: "page", from: "danamorris")
+        follow_redirect!
+        expect(response.body).to include("Make your page")
+        expect(response.body).not_to include("Dana Morris")
+
+        get signup_path(intent: "page", from: "no-such-page")
+        follow_redirect!
+        complete_signup("alex@example.com", first_name: "Alex", last_name: "Rivera")
+
+        expect(response).to redirect_to(profile_path)
+        expect(User.find_by!(email_address: "alex@example.com").person.signed_up_from_person_id).to be_nil
+      end
+
+      it "leaves the ordinary sign-in screen as it was" do
+        get signin_path
+
+        expect(response.body).to include("Sign in or create an account")
+        expect(response.body).not_to include("Make your page")
+      end
+    end
+
     it "keeps the email address and phone off the page unless the person shows them" do
       person.update!(phone: "3125550142")
 
