@@ -84,63 +84,19 @@ class PublicProfilesController < ApplicationController
   def find_entity
     key = params[:public_key]
 
-    # Try to find a person with this key
+    # People, groups, and productions share these addresses. Whoever holds
+    # the address now comes first, of any kind; an address somebody used to
+    # have is only looked at when nobody holds it now, so an old address
+    # never takes a page away from its current holder.
     @person = Person.find_by(public_key: key)
-
-    # If not found, check if it's an old key that was changed
-    unless @person
-      Person.where.not(old_keys: nil).find_each do |person|
-        old_keys_array = begin
-          JSON.parse(person.old_keys)
-        rescue StandardError
-          []
-        end
-        if old_keys_array.include?(key)
-          @person = person
-          # Redirect to new key
-          redirect_to public_profile_path(@person.public_key), status: :moved_permanently
-          return
-        end
-      end
-    end
-
-    # Try to find a group with this key
     @group = Group.find_by(public_key: key) unless @person
-
-    # If not found, check if it's an old group key that was changed
-    unless @group || @person
-      Group.where.not(old_keys: nil).find_each do |group|
-        old_keys_array = begin
-          JSON.parse(group.old_keys)
-        rescue StandardError
-          []
-        end
-        if old_keys_array.include?(key)
-          @group = group
-          # Redirect to new key
-          redirect_to public_profile_path(@group.public_key), status: :moved_permanently
-          return
-        end
-      end
-    end
-
-    # Try to find a production with this key
     @production = Production.find_by(public_key: key) unless @person || @group
 
-    # If not found, check if it's an old production key that was changed
-    unless @production || @group || @person
-      Production.where.not(old_keys: nil).find_each do |production|
-        old_keys_array = begin
-          JSON.parse(production.old_keys)
-        rescue StandardError
-          []
-        end
-        if old_keys_array.include?(key)
-          @production = production
-          # Redirect to new key
-          redirect_to public_profile_path(@production.public_key), status: :moved_permanently
-          return
-        end
+    unless @person || @group || @production
+      moved = PublicKeyService::KINDS.lazy.filter_map { |kind| holder_of_old_address(kind, key) }.first
+      if moved
+        redirect_to public_profile_path(moved.public_key), status: :moved_permanently
+        return
       end
     end
 
@@ -161,18 +117,10 @@ class PublicProfilesController < ApplicationController
 
     # If not found, check if it's an old key that was changed
     unless @production
-      Production.where.not(old_keys: nil).find_each do |production|
-        old_keys_array = begin
-          JSON.parse(production.old_keys)
-        rescue StandardError
-          []
-        end
-        if old_keys_array.include?(key)
-          @production = production
-          # Redirect to new key with show_id
-          redirect_to public_profile_show_path(@production.public_key, params[:show_id]), status: :moved_permanently
-          return
-        end
+      moved = holder_of_old_address(Production, key)
+      if moved
+        redirect_to public_profile_show_path(moved.public_key, params[:show_id]), status: :moved_permanently
+        return
       end
     end
 
@@ -181,6 +129,19 @@ class PublicProfilesController < ApplicationController
       render "public_profiles/not_found", status: :not_found
       nil
     end
+  end
+
+  # The record of this kind that used to have this address, if any.
+  def holder_of_old_address(kind, key)
+    kind.where.not(old_keys: nil).find_each do |record|
+      old_keys = begin
+        JSON.parse(record.old_keys)
+      rescue StandardError
+        []
+      end
+      return record if old_keys.include?(key)
+    end
+    nil
   end
 
   def resume_session_if_present

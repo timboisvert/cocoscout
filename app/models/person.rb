@@ -5,6 +5,7 @@ class Person < ApplicationRecord
   include Monogram
   include SuspiciousDetection
   include StripeConnectable
+  include SharedPublicAddress
   invalidates_cache :person_card, :person_profile
 
   has_many :socials, as: :sociable, dependent: :destroy

@@ -13,6 +13,19 @@ class PublicKeyService
     new(proposed_key, entity_type: entity_type, exclude_entity: exclude_entity).validate
   end
 
+  # The kinds of record that share cocoscout.com/<address>, in the order a
+  # public address is looked up.
+  KINDS = [ Person, Group, Production ].freeze
+
+  # True when a record of another kind holds this record's address now.
+  # Each model checks its own kind itself (SharedPublicAddress asks this).
+  def self.taken_by_another_kind?(record)
+    key = record.public_key.to_s.strip.downcase
+    return false if key.blank?
+
+    KINDS.any? { |kind| !record.is_a?(kind) && kind.where(public_key: key).exists? }
+  end
+
   def initialize(key, entity_type: nil, exclude_entity: nil)
     @key = key&.strip&.downcase
     @entity_type = entity_type

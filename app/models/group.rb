@@ -3,6 +3,7 @@
 class Group < ApplicationRecord
   include CacheInvalidation
   include Monogram
+  include SharedPublicAddress
   invalidates_cache :group_card, :group_profile
 
   has_many :group_memberships, dependent: :destroy

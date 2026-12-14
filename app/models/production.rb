@@ -92,6 +92,7 @@ class Production < ApplicationRecord
 
   include HasWideImage
   include Monogram
+  include SharedPublicAddress
 
   # Ticketing set up for the whole production, and each show's listing.
   has_one :production_ticketing, dependent: :destroy
