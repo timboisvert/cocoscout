@@ -194,8 +194,13 @@ module Manage
       { name: raw[:name].to_s, kind: raw[:kind].to_s.presence_in(ProductionSeatHold::KINDS) || "house", release_hours_before: raw[:release_hours_before].presence&.to_i }
     end
 
+    # A code limited to some ticket types keeps only this production's own.
     def code_attributes
-      TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
+      attrs = TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
+      if attrs[:ticket_tier_ids].present?
+        attrs[:ticket_tier_ids] = TicketTier.where(production_ticketing_id: @production.production_ticketing&.id, id: attrs[:ticket_tier_ids]).order(:position, :id).pluck(:id)
+      end
+      attrs
     end
 
     # Which dates, and when their sales open and close.

@@ -541,8 +541,11 @@ module Manage
       raise ActionController::BadRequest, "Prices must be numbers"
     end
 
+    # A code limited to some ticket types keeps only this date's own.
     def code_params
-      TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
+      attrs = TicketDiscountCode.attributes_from_form(params.require(:ticket_discount_code).permit(*TicketDiscountCode::FORM_FIELDS))
+      attrs[:ticket_tier_ids] = @listing.ticket_tiers.where(id: attrs[:ticket_tier_ids]).order(:position, :id).pluck(:id) if attrs[:ticket_tier_ids].present?
+      attrs
     end
   end
 end

@@ -6,6 +6,8 @@
   input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
   codes = production.organization.ticket_discount_codes.where(production: production, active: true).order(:code).to_a
   modal_id = "add-code-modal"
+  # The types a code can be limited to: the production's own, still sold.
+  tiers = setup ? setup.ticket_tiers.reject(&:archived_at).to_a : []
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-settings-card="codes">
   <%= render "shared/section_heading", title: "Discount codes",
@@ -27,12 +29,12 @@
     <p class="px-6 py-5 text-sm text-gray-500">No codes yet. Add one and buyers can enter it at checkout.</p>
   <% end %>
 </div>
-<%= render "manage/ticketing/code_modal", id: modal_id, url: manage_production_ticketing_codes_path(production), what: "every date of #{production.name}", input_class: input_class %>
+<%= render "manage/ticketing/code_modal", id: modal_id, url: manage_production_ticketing_codes_path(production), what: "every date of #{production.name}", input_class: input_class, tiers: tiers %>
 <%= render "manage/ticketing/code_transfer_modals", export_url: manage_production_ticketing_codes_export_path(production), import_url: manage_production_ticketing_codes_import_path(production),
       count: codes.size, what: "every date of #{production.name}", input_class: input_class %>
 <% codes.each do |code| %>
   <%= render "manage/ticketing/code_modal", id: "edit-code-#{code.id}", url: manage_production_ticketing_code_path(production, code_id: code.id),
-        what: "every date of #{production.name}", input_class: input_class, code: code %>
+        what: "every date of #{production.name}", input_class: input_class, code: code, tiers: tiers %>
   <%= render "shared/confirm_modal", id: "confirm-remove-code-#{code.id}", title: "Remove #{code.code}?",
         message: "Buyers won't be able to use it anymore. Orders that already used it keep their discount.",
         confirm_text: "Remove code", url: manage_production_ticketing_code_path(production, code_id: code.id), method: :delete %>

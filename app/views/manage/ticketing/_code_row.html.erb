@@ -1,5 +1,5 @@
 <%# One discount code in a Codes tab's list: the code, what it takes off,
-    its minimum when it has one, its uses, who it's shared with (a select),
+    its minimum and its ticket types when it has them, its uses, who it's shared with (a select),
     Edit, and Remove. Locals: code, share_form (where the share select
     posts), edit_modal_id, remove_modal_id. %>
 <li class="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
@@ -7,6 +7,7 @@
     <span class="font-mono text-sm font-semibold text-gray-900"><%= code.code %></span>
     <span class="text-sm text-gray-600"> · <%= code.off_words %></span>
     <% if code.minimum_words %><span class="text-sm text-gray-600" data-code-minimum> · <%= code.minimum_words %></span><% end %>
+    <% if (types = code.types_words) %><span class="text-sm text-gray-600" data-code-types-words> · <%= types %></span><% end %>
     <span class="text-xs text-gray-500"> · used <%= pluralize(code.uses_count, "time") %><%= " of #{code.max_uses}" if code.max_uses %></span>
   </div>
   <div class="flex items-center gap-2">

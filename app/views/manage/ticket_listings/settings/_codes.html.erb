@@ -10,6 +10,8 @@
   production_codes = listing.organization.ticket_discount_codes.where(production: listing.production, active: true).order(:code).to_a
   followed = production_codes.any? ? production_codes.map { |c| "#{c.code} (#{c.off_words})" }.to_sentence : "none yet"
   modal_id = "add-code-modal"
+  # The types a code can be limited to: this date's own, still sold.
+  tiers = listing.ticket_tiers.reject(&:archived_at).sort_by { |tier| [ tier.position.to_i, tier.id ] }
 %>
 <div class="bg-white border border-gray-200 rounded-xl overflow-hidden" data-controller="fieldset-toggle" data-settings-card="codes">
   <%= form_with url: manage_ticket_listing_path(listing, section: "codes"), method: :patch, data: { controller: "auto-submit" } do %>
@@ -41,12 +43,12 @@
     <% end %>
   </fieldset>
 </div>
-<%= render "manage/ticketing/code_modal", id: modal_id, url: manage_ticket_listing_codes_path(listing), what: "this date only", input_class: input_class %>
+<%= render "manage/ticketing/code_modal", id: modal_id, url: manage_ticket_listing_codes_path(listing), what: "this date only", input_class: input_class, tiers: tiers %>
 <%= render "manage/ticketing/code_transfer_modals", export_url: manage_ticket_listing_codes_export_path(listing), import_url: manage_ticket_listing_codes_import_path(listing),
       count: codes.size, what: "this date only", input_class: input_class %>
 <% codes.each do |code| %>
   <%= render "manage/ticketing/code_modal", id: "edit-code-#{code.id}", url: manage_ticket_listing_code_path(listing, code_id: code.id),
-        what: "this date only", input_class: input_class, code: code %>
+        what: "this date only", input_class: input_class, code: code, tiers: tiers %>
   <%= render "shared/confirm_modal", id: "confirm-remove-code-#{code.id}", title: "Remove #{code.code}?",
         message: "Buyers won't be able to use it anymore. Orders that already used it keep their discount.",
         confirm_text: "Remove code", url: manage_ticket_listing_code_path(listing, code_id: code.id), method: :delete %>

@@ -12,7 +12,8 @@ class TicketDiscountCode < ApplicationRecord
   # gives it to them.
   SHARED_WITH = %w[team_and_cast team nobody].freeze
   # What Add and Edit's form sends (manage/ticketing/_code_fields).
-  FORM_FIELDS = %i[code kind amount limit_uses max_uses require_minimum min_tickets shared_with].freeze
+  FORM_FIELDS = [ :code, :kind, :amount, :limit_uses, :max_uses, :require_minimum, :min_tickets, :shared_with,
+                  :limit_types, { ticket_tier_ids: [] } ].freeze
   SHARED_WITH_LABELS = { "team_and_cast" => "Production team and cast", "team" => "Production team only", "nobody" => "Nobody" }.freeze
 
   belongs_to :organization
@@ -30,6 +31,11 @@ class TicketDiscountCode < ApplicationRecord
   validate :minimum_is_a_ticket_count
   validates :shared_with, inclusion: { in: SHARED_WITH }
   validate :one_scope
+  validate :limited_to_some_type
+
+  # The form's "Limit it to some ticket types" switch: on with nothing
+  # ticked is an error the form reports, never a code that works on all.
+  attr_accessor :limit_types
 
   # A code typed into a manager's form: "$ off" or "% off", an amount like
   # "5" or "$5.00" or "20%", and optionally the most uses and the minimum
@@ -43,6 +49,13 @@ class TicketDiscountCode < ApplicationRecord
               max_uses: number_behind_toggle(raw, :limit_uses, :max_uses),
               min_tickets: number_behind_toggle(raw, :require_minimum, :min_tickets) }
     attrs[:shared_with] = raw[:shared_with].presence_in(SHARED_WITH) if raw.key?(:shared_with)
+    # The ticket types it's limited to (Tim, 2026-12-14: single tickets and
+    # not the family bundle). Off, it works on every type. The controller
+    # keeps only the types of the production or date the code is for.
+    if raw.key?(:limit_types)
+      attrs[:limit_types] = ActiveModel::Type::Boolean.new.cast(raw[:limit_types]) == true
+      attrs[:ticket_tier_ids] = attrs[:limit_types] ? Array(raw[:ticket_tier_ids]).map(&:to_i).select(&:positive?).uniq : []
+    end
     if attrs[:kind] == "percent"
       attrs[:percent] = amount.presence && BigDecimal(amount)
     else
@@ -117,6 +130,31 @@ class TicketDiscountCode < ApplicationRecord
     ids.include?(tier.id) || (tier.source_tier_id.present? && ids.include?(tier.source_tier_id))
   end
 
+  # Limited to some ticket types: a date's copy of a production's type
+  # counts as that type.
+  def limited_types?
+    ticket_tier_ids.present?
+  end
+
+  # Whether any ticket type on this date takes the code. A code limited to
+  # types the date doesn't have (a date with its own types, under a
+  # production's code) takes nothing off there, so checkout turns it away.
+  def covers_a_type_on?(listing)
+    return true unless limited_types?
+
+    ids = ticket_tier_ids.map(&:to_i)
+    listing.ticket_tiers.any? { |tier| ids.include?(tier.id) || (tier.source_tier_id.present? && ids.include?(tier.source_tier_id)) }
+  end
+
+  # "General Admission only", "General and Student only", or nil when it
+  # works on every type.
+  def types_words
+    return unless limited_types?
+
+    names = TicketTier.where(id: ticket_tier_ids.map(&:to_i)).order(:position, :id).pluck(:name).uniq
+    "#{names.to_sentence} only" if names.any?
+  end
+
   # A minimum of 1 is no minimum: every order has a ticket.
   def minimum?
     min_tickets.to_i > 1
@@ -129,7 +167,7 @@ class TicketDiscountCode < ApplicationRecord
 
   # "10% off", or "10% off 6 or more tickets": what a buyer is told.
   def terms_words
-    [ off_words, minimum_words ].compact.join(" ")
+    [ [ off_words, minimum_words ].compact.join(" "), types_words ].compact.join(", ")
   end
 
   # What the ticket page tells a buyer who applied the code: "Your code
@@ -138,7 +176,7 @@ class TicketDiscountCode < ApplicationRecord
   def buyer_sentence
     off = kind == "percent" ? off_words : "#{off_words} each ticket"
     order = "#{'on ' unless kind == 'percent'}an order of #{minimum_words}" if minimum?
-    "Your code #{code} takes #{[ off, order ].compact.join(' ')}."
+    [ "Your code #{code} takes #{[ off, order ].compact.join(' ')}.", (types = types_words) && "It works on #{types}." ].compact.join(" ")
   end
 
   # How many of an order's tickets count toward the minimum: the people
@@ -172,6 +210,10 @@ class TicketDiscountCode < ApplicationRecord
     return if min_tickets_before_type_cast.to_s.match?(/\A\s*[1-9]\d*\s*\z/)
 
     errors.add(:base, "Enter the minimum number of tickets, 1 or more")
+  end
+
+  def limited_to_some_type
+    errors.add(:base, "Choose the ticket types the code works on") if limit_types && ticket_tier_ids.blank?
   end
 
   def one_scope
