@@ -245,7 +245,7 @@
                 <div class="mb-3">
                   <%= f.label :target_person_id, "Merge into Person ID", class: "block text-xs font-medium text-gray-700 mb-1" %>
                   <%= f.number_field :target_person_id, required: true, placeholder: "Enter Person ID to merge into", class: "block shadow-sm rounded-lg border px-3 py-2 w-full border-gray-300 text-sm" %>
-                  <p class="text-xs text-gray-500 mt-1">This person's data will be merged into the target, then this person will be deleted.</p>
+                  <p class="text-xs text-gray-500 mt-1">What this person did (casting, availability, sign-ups, auditions, and messages) moves to the target. Then this person is deleted, with their own profile (headshots, résumés, and credits). A person with pay, tax forms, contracts, or anything else a merge can't move is not merged, and the page lists what was in the way.</p>
                 </div>
                 <button type="button" data-controller="modal" data-action="click->modal#open" data-modal-id="<%= merge_cid %>"
                         class="w-full rounded-lg px-3 py-2 text-white bg-amber-500 hover:bg-amber-600 font-medium text-sm cursor-pointer">

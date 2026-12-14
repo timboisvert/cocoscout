@@ -203,13 +203,16 @@ class SuperadminController < ApplicationController
     source_name = @person.name
     target_name = target_person.name
 
-    ActiveRecord::Base.transaction do
-      merge_person_records(@person, target_person)
-    end
+    # PersonMerge moves what it knows how to move and refuses, changing
+    # nothing, when deleting the merged-away person would delete or strand
+    # anything else (pay, tax forms, contracts, a second account).
+    PersonMerge.new(@person, into: target_person).call
 
     redirect_to person_detail_path(target_person), notice: "Successfully merged #{source_name} into #{target_name}"
-  rescue ActiveRecord::RecordInvalid => e
-    redirect_to person_detail_path(@person), alert: "Merge failed: #{e.message}"
+  rescue PersonMerge::Refused => e
+    redirect_to person_detail_path(@person), alert: "Not merged. #{e.message}"
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::InvalidForeignKey, ActiveRecord::RecordNotDestroyed => e
+    redirect_to person_detail_path(@person), alert: "Merge failed, and nothing was changed: #{e.message.truncate(300)}"
   end
 
   def organizations_list
@@ -1826,79 +1829,6 @@ class SuperadminController < ApplicationController
 
     # Now destroy the person (dependent associations will be handled automatically)
     person.destroy!
-  end
-
-  # Merge source person's associations into target person, then delete source
-  def merge_person_records(source, target)
-    # Transfer talent pool memberships (skip duplicates)
-    source.talent_pool_memberships.each do |membership|
-      unless target.talent_pool_memberships.exists?(talent_pool_id: membership.talent_pool_id)
-        membership.update!(member: target)
-      end
-    end
-
-    # Transfer organization associations (skip duplicates)
-    source.organizations.each do |org|
-      target.organizations << org unless target.organizations.include?(org)
-    end
-
-    # Transfer audition requests
-    source.audition_requests.update_all(requestable_id: target.id)
-
-    # Transfer cast assignment stages
-    source.cast_assignment_stages.update_all(assignable_id: target.id)
-
-    # Transfer show person role assignments
-    source.show_person_role_assignments.update_all(assignable_id: target.id)
-    ShowPersonRoleAssignment.where(person_id: source.id).update_all(person_id: target.id)
-
-    # Transfer questionnaire invitations and responses
-    source.questionnaire_invitations.update_all(invitee_id: target.id)
-    source.questionnaire_responses.update_all(respondent_id: target.id)
-
-    # Transfer sign-up registrations
-    source.sign_up_registrations.update_all(person_id: target.id)
-
-    # Transfer group memberships (skip duplicates)
-    source.group_memberships.each do |gm|
-      unless target.group_memberships.exists?(group_id: gm.group_id)
-        gm.update!(person_id: target.id)
-      end
-    end
-
-    # Transfer role eligibilities (skip duplicates)
-    source.role_eligibilities.each do |re|
-      unless target.role_eligibilities.exists?(role_id: re.role_id)
-        re.update!(member: target)
-      end
-    end
-
-    # Transfer vacancy-related associations
-    source.role_vacancy_invitations.update_all(person_id: target.id)
-    RoleVacancy.where(vacated_by_id: source.id).update_all(vacated_by_id: target.id)
-    RoleVacancy.where(filled_by_id: source.id).update_all(filled_by_id: target.id)
-    source.shift_vacancy_invitations.update_all(person_id: target.id)
-    ShiftVacancy.where(vacated_by_id: source.id).update_all(vacated_by_id: target.id)
-    ShiftVacancy.where(filled_by_id: source.id).update_all(filled_by_id: target.id)
-
-    # Transfer show availabilities
-    source.show_availabilities.update_all(available_entity_id: target.id)
-
-    # If source has a user but target doesn't, transfer the user
-    if source.user.present? && target.user.blank?
-      user = source.user
-      source.update_column(:user_id, nil)
-      target.update!(user: user)
-      user.update!(person: target, default_person: target)
-    end
-
-    # Clean up remaining associations
-    source.talent_pool_memberships.destroy_all
-    source.organizations.clear
-    source.reload
-
-    # Now destroy the source person
-    source.destroy!
   end
 
   # Safely constantize job class names - only allows ApplicationJob subclasses
