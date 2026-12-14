@@ -19,8 +19,18 @@
   playable = videos.select(&:playable?)
   linked_only = (videos - playable).select(&:safe_url)
 
-  sections = person.performance_credits_visible? ? person.performance_sections.includes(:performance_credits).order(:position).select { |section| section.performance_credits.any? } : []
-  training = person.training_credits_visible? ? person.training_credits.order(year_start: :desc, created_at: :desc).to_a : []
+  # Credits and training are in the order their owner keeps them in the
+  # editor. Credits with no section come last, under "Other credits" when
+  # there are sections above them and with no heading when there are none.
+  credit_lists = []
+  if person.performance_credits_visible?
+    credit_lists = person.performance_sections.includes(:performance_credits).order(:position).filter_map do |section|
+      [ section.name, section.performance_credits.sort_by { |credit| [ credit.position, credit.id ] } ] if section.performance_credits.any?
+    end
+    loose = person.performance_credits.where(performance_section_id: nil).order(:position, :id).to_a
+    credit_lists << [ (credit_lists.any? ? "Other credits" : nil), loose ] if loose.any?
+  end
+  training = person.training_credits_visible? ? person.training_credits.order(:position, :id).to_a : []
   skills = person.profile_skills_visible? ? person.profile_skills.to_a : []
   coming = @coming_dates
 
@@ -28,7 +38,7 @@
   nav << [ "Shows", "shows" ] if coming.any?
   nav << [ "Reel", "reel" ] if playable.any? || linked_only.any?
   nav << [ "Photos", "photos" ] if photos.size > 1
-  nav << [ "Credits", "credits" ] if sections.any?
+  nav << [ "Credits", "credits" ] if credit_lists.any?
   nav << [ "Training and skills", "training" ] if training.any? || skills.any?
 
   share_title = [ person.name, person.headline_line ].compact.join(" · ")
@@ -177,15 +187,15 @@
     </section>
   <% end %>
 
-  <% if sections.any? %>
+  <% if credit_lists.any? %>
     <section id="credits" class="bg-gray-50 scroll-mt-4">
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6">
         <h2 class="coustard-regular text-3xl text-gray-900">Credits</h2>
-        <% sections.each do |section| %>
+        <% credit_lists.each do |heading, credits| %>
           <%# "With" is who the show was with. Credits written before it was asked for have none, and get no empty column. %>
-          <% with = section.performance_credits.any? { |credit| credit.location.present? } %>
-          <div class="flex flex-col gap-2">
-            <h3 class="text-base font-semibold text-gray-900"><%= section.name %></h3>
+          <% with = credits.any? { |credit| credit.location.present? } %>
+          <div class="flex flex-col gap-2" data-credit-list>
+            <% if heading %><h3 class="text-base font-semibold text-gray-900"><%= heading %></h3><% end %>
             <div class="overflow-x-auto bg-white border border-gray-200 rounded-lg">
               <table class="w-full min-w-[640px] table-fixed text-left text-[15px]">
                 <thead>
@@ -197,7 +207,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <% section.performance_credits.sort_by { |credit| [ -credit.year_start.to_i, -credit.created_at.to_i ] }.each do |credit| %>
+                  <% credits.each do |credit| %>
                     <tr class="border-t border-gray-200">
                       <td class="px-5 py-3 text-gray-600 whitespace-nowrap"><%= profile_years(credit) %></td>
                       <td class="px-5 py-3 font-semibold text-gray-900">
@@ -206,6 +216,8 @@
                         <% else %>
                           <%= credit.title %>
                         <% end %>
+                        <%# What the performer wrote about the credit, for a visitor. %>
+                        <% if credit.notes.present? %><p class="mt-1 text-sm font-normal text-gray-600 break-words" data-credit-note><%= credit.notes %></p><% end %>
                       </td>
                       <td class="px-5 py-3 text-gray-800"><%= credit.role %></td>
                       <% if with %><td class="px-5 py-3 text-gray-700"><%= credit.location %></td><% end %>
@@ -230,6 +242,7 @@
               <p>
                 <strong class="font-semibold text-gray-900"><%= credit.program.presence || credit.institution %></strong><br>
                 <span class="text-gray-600"><%= [ (credit.institution if credit.program.present?), credit.location.presence, profile_years(credit) ].compact.join(" · ") %></span>
+                <% if credit.notes.present? %><br><span class="text-sm text-gray-600 break-words" data-training-note><%= credit.notes %></span><% end %>
               </p>
             <% end %>
           </div>

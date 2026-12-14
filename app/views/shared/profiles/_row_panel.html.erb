@@ -1,0 +1,47 @@
+<%#
+  Where a list row in the profile editor is changed, and where a new one is
+  typed in. From sm up it is a box in the page: under its row for a row
+  being changed, at the top of the list for a new one. On a phone it is a
+  bottom sheet with the pink header every modal wears. One set of fields
+  either way, so nothing is drawn twice.
+
+  Rendered as a layout around its fields:
+    render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: capture { ... } } do
+      ...the fields...
+    end
+
+  Locals:
+    title   the sheet's header on a phone, and the box's name for a screen reader
+    footer  the buttons (shared/button); full width and stacked on a phone
+    add     true for the panel that adds a new row: always open from sm up,
+            and opened by its own button on a phone
+    hint    optional words beside the buttons from sm up
+    classes optional classes for the box's place in the page from sm up
+%>
+<% add = local_assigns[:add] %>
+<div class="<%= "max-sm:hidden" if add %> <%= local_assigns[:classes] %> max-sm:fixed max-sm:inset-0 max-sm:m-0 max-sm:z-50 max-sm:bg-black/50"
+     <%= "hidden" unless add %> data-row-panel <%= "data-add-panel" if add %>
+     data-action="click->profile-rows#backdrop keydown->profile-rows#key">
+  <div class="bg-white max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[90vh] max-sm:flex max-sm:flex-col max-sm:rounded-t-2xl max-sm:overflow-hidden max-sm:shadow-2xl sm:border sm:border-gray-200 sm:rounded-lg"
+       role="group" aria-label="<%= title %>" data-panel-box>
+    <div class="sm:hidden flex-none bg-gradient-to-r from-pink-500 to-pink-600">
+      <span class="block mx-auto mt-2 w-10 h-1 rounded-full bg-white/70" aria-hidden="true"></span>
+      <div class="flex items-center justify-between gap-3 pl-5 pr-2 py-2">
+        <h3 class="text-[17px] font-semibold text-white min-w-0 truncate"><%= title %></h3>
+        <button type="button" data-action="click->profile-rows#cancel" aria-label="Close"
+                class="w-11 h-11 flex items-center justify-center rounded-full text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-none">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="max-sm:flex-1 max-sm:overflow-y-auto p-4">
+      <%= yield %>
+    </div>
+    <div class="flex-none px-4 pb-4 max-sm:pt-3 max-sm:pb-[calc(env(safe-area-inset-bottom)+12px)] max-sm:bg-gray-50 max-sm:border-t max-sm:border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 max-sm:[&>button]:w-full">
+      <% if local_assigns[:hint].present? %>
+        <p class="hidden sm:block mr-auto text-sm text-gray-600"><%= hint %></p>
+      <% end %>
+      <%= footer %>
+    </div>
+  </div>
+</div>

@@ -30,8 +30,10 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     actions = row.at_css("[data-row-actions]")
     expect(actions.at_css("span")["class"]).to include("hidden", "sm:pointer-fine:inline-flex")
     expect(actions.at_css("div")["class"]).to include("sm:pointer-fine:hidden")
-    # Nothing in the row is a button with words on it, outside its menu.
-    worded = row.css("button").reject { |button| button["role"] == "menuitem" }.map { |button| button.text.squish }.reject(&:empty?)
+    # Nothing in the row's line is a button with words on it, outside its menu.
+    # (The fields its pencil opens, under the line, have Save and Cancel.)
+    line = row.matches?("[data-row-line]") || row.at_css("[data-row-line]").nil? ? row : row.at_css("[data-row-line]")
+    worded = line.css("button").reject { |button| button["role"] == "menuitem" }.map { |button| button.text.squish }.reject(&:empty?)
     expect(worded).to be_empty
   end
 
@@ -55,17 +57,15 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       expect(row.at_css("[data-row-grip]")["class"]).to include("credit-drag-handle")
       expect(row.at_css("[data-row-grip]")["aria-label"]).to include("Move Friday Showcase")
       pencil = row.at_css("button[aria-label='Edit credit']")
-      expect(pencil["data-action"]).to eq("click->performance-credits#editCredit")
-      expect([ pencil["data-credit-id"], pencil["data-section-id"] ]).to eq([ credits[1].id.to_s, improv.id.to_s ])
+      expect(pencil["data-action"]).to eq("click->profile-rows#edit")
       x = row.at_css("[data-row-actions] button[aria-label='Remove credit']")
-      expect([ x["data-action"], x["data-credit-id"] ]).to eq([ "click->performance-credits#removeCredit", credits[1].id.to_s ])
+      expect([ x["data-action"], x["data-remove-title"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Remove this credit?", "Friday Showcase comes off your page." ])
 
       expect(menu(rows[0], "credit-#{credits[0].id}-actions")).to eq([ "Move down", "Edit credit", "Remove credit" ])
       expect(menu(rows[1], "credit-#{credits[1].id}-actions")).to eq([ "Move up", "Move down", "Edit credit", "Remove credit" ])
       expect(menu(rows[2], "credit-#{credits[2].id}-actions")).to eq([ "Move up", "Edit credit", "Remove credit" ])
       edit = rows[1].at_css("#credit-#{credits[1].id}-actions-sheet").css("[role='menuitem']")[2]
-      expect(edit["data-action"]).to eq("click->menu-item#close click->performance-credits#editCredit")
-      expect([ edit["data-credit-id"], edit["data-section-id"] ]).to eq([ credits[1].id.to_s, improv.id.to_s ])
+      expect(edit["data-action"]).to eq("click->menu-item#close click->profile-rows#edit")
       expect(rows[1].at_css("[role='menuitem']")["data-action"]).to eq("click->menu-item#close reorderable#moveUp")
     end
 
@@ -78,7 +78,10 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       expect(headings[0].at_css("[data-row-grip]")["class"]).to include("section-drag-handle")
       expect(headings[0].ancestors("[data-position]").first["data-row-key"]).to eq("credit-section-#{improv.id}")
       rename = headings[0].at_css("button[aria-label='Rename section']")
-      expect([ rename["data-action"], rename["data-section-id"], rename["data-section-name"] ]).to eq([ "click->performance-credits#editSection", improv.id.to_s, "Improv" ])
+      expect(rename["data-action"]).to eq("click->profile-rows#edit")
+      remove = headings[0].at_css("[data-row-actions] button[aria-label='Remove section']")
+      expect([ remove["data-action"], remove["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Improv and its 3 credits come off your page." ])
+      expect(headings[1].at_css("[data-row-actions] button[aria-label='Remove section']")["data-remove-message"]).to eq("Sketch comes off your page.")
       expect(menu(headings[0], "credit-section-#{improv.id}-actions")).to eq([ "Move down", "Rename section", "Remove section" ])
       expect(menu(headings[1], "credit-section-#{sketch.id}-actions")).to eq([ "Move up", "Rename section", "Remove section" ])
     end
@@ -109,9 +112,9 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       rows.each { |row| expect_the_chosen_controls(row, grip: true) }
       expect(rows[0].at_css("[data-row-grip]")["class"]).to include("training-drag-handle")
       pencil = rows[0].at_css("button[aria-label='Edit training']")
-      expect([ pencil["data-action"], pencil["data-training-id"] ]).to eq([ "click->profile-training#edit", trainings[0].id.to_s ])
+      expect(pencil["data-action"]).to eq("click->profile-rows#edit")
       x = rows[0].at_css("[data-row-actions] button[aria-label='Remove training']")
-      expect([ x["data-action"], x["data-training-id"] ]).to eq([ "click->profile-training#remove", trainings[0].id.to_s ])
+      expect([ x["data-action"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Conservatory comes off your page." ])
       expect(menu(rows[0], "training-#{trainings[0].id}-actions")).to eq([ "Move down", "Edit training", "Remove training" ])
       expect(menu(rows[1], "training-#{trainings[1].id}-actions")).to eq([ "Move up", "Edit training", "Remove training" ])
     end

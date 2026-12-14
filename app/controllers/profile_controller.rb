@@ -105,7 +105,7 @@ class ProfileController < ApplicationController
             streams << turbo_stream.replace("skills", partial: "shared/profiles/skills", locals: { entity: @person })
           end
 
-          if person_params[:performance_sections_attributes].present?
+          if person_params[:performance_sections_attributes].present? || person_params[:performance_credits_attributes].present?
             streams << turbo_stream.replace("performance-history", partial: "shared/profiles/performance_credits",
                                                                    locals: { entity: @person })
           end
@@ -135,7 +135,7 @@ class ProfileController < ApplicationController
           render json: { success: false, errors: @person.errors.full_messages }, status: :unprocessable_content
         end
         format.turbo_stream do
-          error_message = @person.errors.full_messages.join(", ")
+          error_message = save_errors_in_words(@person)
           render turbo_stream: turbo_stream.update(
             "notice-container",
             partial: "shared/notice",
@@ -265,6 +265,23 @@ class ProfileController < ApplicationController
 
   private
 
+  # What stopped a save, in the editor's own words for each field ("The year
+  # must be less than or equal to 2031"), not the names the records go by.
+  SAVE_ERROR_FIELDS = {
+    "title" => "The show or production", "role" => "The role", "location" => "The company or venue",
+    "year_start" => "The year", "year_end" => "The year it ended", "notes" => "The note", "link_url" => "The link",
+    "institution" => "The school, studio, or teacher", "program" => "The program or class", "name" => "The name"
+  }.freeze
+
+  def save_errors_in_words(person)
+    person.errors.map do |error|
+      field = error.attribute.to_s.split(".").last
+      next error.message if field == "base"
+
+      "#{SAVE_ERROR_FIELDS[field] || field.humanize} #{error.message}"
+    end.uniq.join(". ")
+  end
+
   # Videos added before a video's site was asked about it get asked, once
   # their owner opens the editor.
   def ask_about_videos_never_asked_about
@@ -323,7 +340,14 @@ class ProfileController < ApplicationController
         { performance_credits_attributes: %i[
           id section_name title location role
           year_start year_end ongoing notes link_url position _destroy
+          section_choice new_section_name
         ] }
+      ],
+      # A credit with no section, and every credit the editor's Add adds.
+      performance_credits_attributes: %i[
+        id title location role
+        year_start year_end ongoing notes link_url position _destroy
+        section_choice new_section_name
       ],
       training_credits_attributes: %i[
         id institution program

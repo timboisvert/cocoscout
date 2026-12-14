@@ -4,6 +4,11 @@ class PerformanceCredit < ApplicationRecord
   belongs_to :profileable, polymorphic: true
   belongs_to :performance_section, optional: true
 
+  # The editor's Section list, in its own words: a section's id, "" for no
+  # section, or "new" with the name beside it. Only the owner's own sections
+  # are ever looked at, so a credit can't be put under somebody else's.
+  attr_reader :section_choice, :new_section_name
+
   # Validations
   validates :title, presence: true, length: { maximum: 200 }
   validates :section_name, length: { maximum: 50 }, allow_blank: true
@@ -22,14 +27,40 @@ class PerformanceCredit < ApplicationRecord
     allow_nil: true
   }
   validate :year_end_after_year_start
+  validate :section_is_the_owners
   validates :position, presence: true, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
   # Scopes
   default_scope { order(:position) }
 
   # Callbacks
-  before_validation :set_default_position, on: :create
+  before_validation :choose_section
   before_validation :clear_year_end_if_ongoing
+  before_validation :tidy_link
+  before_save :place_by_year, if: :needs_a_place?
+
+  # A saved credit takes the choice as it is set: a credit whose section is
+  # the only thing changed would otherwise look unchanged and never be
+  # saved. A new credit has no owner yet when its fields are set, so it
+  # chooses when it is checked.
+  def section_choice=(value)
+    @section_choice = value.to_s
+    return if persisted? && @section_choice == performance_section_id.to_s
+
+    @section_chosen = true
+    choose_section if persisted? && @section_choice != "new"
+  end
+
+  # A position given by hand is kept, 0 included.
+  def position=(value)
+    @position_given = true
+    super
+  end
+
+  def new_section_name=(value)
+    @new_section_name = value
+    choose_section if persisted? && @section_chosen && section_choice == "new"
+  end
 
   def display_year_range
     return year_start.to_s if year_end.blank? && !ongoing?
@@ -60,15 +91,73 @@ class PerformanceCredit < ApplicationRecord
     errors.add(:year_end, "must be greater than or equal to start year")
   end
 
-  def set_default_position
-    return if position.present?
+  # "blueroom.org/friday" is a link once it says how to reach it. Anything
+  # with a scheme of its own is left as typed; the page links only http and
+  # https.
+  def tidy_link
+    return if link_url.nil?
 
-    max_position = if performance_section_id.present?
-                     performance_section&.performance_credits&.maximum(:position) || -1
+    self.link_url = link_url.strip
+    self.link_url = "https://#{link_url}" if link_url.match?(/\A[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/|\z)/i)
+  end
+
+  def choose_section
+    return unless @section_chosen
+
+    @section_chosen = false
+    case section_choice
+    when "" then self.performance_section = nil
+    when "new" then self.performance_section = section_named(new_section_name)
     else
-                     profileable&.performance_credits&.where(section_name: section_name)&.maximum(:position) || -1
+      self.performance_section = profileable&.performance_sections&.find_by(id: section_choice)
+      @section_missing = performance_section.nil?
     end
+  end
 
-    self.position = max_position + 1
+  # The owner's section of that name, made if they have none. A blank name
+  # leaves the credit with no section.
+  def section_named(name)
+    name = name.to_s.squish
+    return nil if name.blank? || profileable.nil?
+
+    existing = profileable.performance_sections.detect { |section| section.name.to_s.squish.casecmp?(name) }
+    return existing if existing
+
+    section = PerformanceSection.new(profileable: profileable, name: name)
+    return section if section.save
+
+    @section_error = section.errors.full_messages.to_sentence
+    nil
+  end
+
+  def section_is_the_owners
+    errors.add(:base, "That section is no longer on your profile.") if @section_missing
+    errors.add(:base, "Section #{@section_error.to_s.sub(/\AName /, 'name ')}") if @section_error
+    return if performance_section.nil? || profileable.nil?
+    return if performance_section.profileable_type == profileable.class.base_class.name && performance_section.profileable_id == profileable.id
+
+    errors.add(:base, "That section is not on this profile.")
+  end
+
+  # A new credit, and one moved to another section, takes its place by its
+  # year: above the first credit that is older, so a list kept newest first
+  # stays that way. A position given by hand is kept.
+  def needs_a_place?
+    new_record? ? !@position_given : will_save_change_to_performance_section_id?
+  end
+
+  def place_by_year
+    siblings = PerformanceCredit.unscoped
+                                .where(profileable_type: profileable_type, profileable_id: profileable_id, performance_section_id: performance_section_id)
+                                .where.not(id: id).order(:position, :id).to_a
+    at = siblings.index { |credit| credit.year_start.to_i < year_start.to_i } || siblings.size
+    siblings.insert(at, self)
+    siblings.each_with_index do |credit, index|
+      if credit.equal?(self)
+        self.position = index
+      elsif credit.position != index
+        credit.update_columns(position: index)
+      end
+    end
   end
 end

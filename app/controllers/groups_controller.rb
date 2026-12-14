@@ -78,7 +78,7 @@ class GroupsController < ApplicationController
             streams << turbo_stream.replace("videos", partial: "shared/profiles/videos", locals: { entity: @group })
           end
 
-          if group_params[:performance_sections_attributes].present?
+          if group_params[:performance_sections_attributes].present? || group_params[:performance_credits_attributes].present?
             streams << turbo_stream.replace("performance-history", partial: "shared/profiles/performance_credits",
                                                                    locals: { entity: @group })
           end
@@ -262,7 +262,13 @@ class GroupsController < ApplicationController
         { performance_credits_attributes: %i[
           id section_name title location role
           year_start year_end ongoing notes link_url position _destroy
+          section_choice new_section_name
         ] }
+      ],
+      performance_credits_attributes: %i[
+        id title location role
+        year_start year_end ongoing notes link_url position _destroy
+        section_choice new_section_name
       ],
       profile_resumes_attributes: %i[id name position file _destroy]
     )

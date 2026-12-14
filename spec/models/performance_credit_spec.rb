@@ -120,18 +120,36 @@ RSpec.describe PerformanceCredit, type: :model do
   describe 'callbacks' do
     let(:person) { create(:person) }
 
-    describe '#set_default_position' do
-      it 'sets position to 0 for first credit' do
-        credit = PerformanceCredit.new(profileable: person, title: 'First Show', year_start: 2020, position: nil)
-        credit.valid?
+    describe 'its place among the credits beside it' do
+      it 'is first when it is the only one' do
+        credit = PerformanceCredit.create!(profileable: person, title: 'First Show', year_start: 2020)
         expect(credit.position).to eq(0)
       end
 
-      it 'increments position for subsequent credits' do
-        PerformanceCredit.create!(profileable: person, title: 'First Show', year_start: 2020, position: 0)
-        credit = PerformanceCredit.new(profileable: person, title: 'Second Show', year_start: 2021, position: nil)
-        credit.valid?
-        expect(credit.position).to eq(1)
+      it 'goes above the first credit that is older, and moves the rest down' do
+        newest = PerformanceCredit.create!(profileable: person, title: 'Newest', year_start: 2024)
+        oldest = PerformanceCredit.create!(profileable: person, title: 'Oldest', year_start: 2019)
+        middle = PerformanceCredit.create!(profileable: person, title: 'Middle', year_start: 2022)
+
+        expect([ newest, middle, oldest ].map { |credit| credit.reload.position }).to eq([ 0, 1, 2 ])
+      end
+
+      it 'goes last among credits of its own year' do
+        first = PerformanceCredit.create!(profileable: person, title: 'First', year_start: 2022)
+        second = PerformanceCredit.create!(profileable: person, title: 'Second', year_start: 2022)
+        expect([ first.reload.position, second.position ]).to eq([ 0, 1 ])
+      end
+
+      it 'keeps a position given by hand' do
+        credit = PerformanceCredit.create!(profileable: person, title: 'Placed', year_start: 2020, position: 4)
+        expect(credit.position).to eq(4)
+      end
+
+      it 'is placed only among the credits of its own section' do
+        improv = person.performance_sections.create!(name: 'Improv')
+        PerformanceCredit.create!(profileable: person, title: 'Loose', year_start: 2024)
+        credit = PerformanceCredit.create!(profileable: person, performance_section: improv, title: 'In a section', year_start: 2020)
+        expect(credit.position).to eq(0)
       end
     end
 
