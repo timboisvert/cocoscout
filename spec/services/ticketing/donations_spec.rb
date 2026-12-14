@@ -150,6 +150,19 @@ RSpec.describe Ticketing::Donations do
       expect(books(donation, "refund")).to eq(cocoscout_balance: -2_150, donation_income: 2_200, ticketing_fees: -50)
       expect(CocoScoutLedgerEntry.find_by(source: donation, entry_type: "ticket_refund").amount_cents).to eq(-50)
     end
+
+    # Its money waits two days before it can be spent, but it's there for its
+    # own refund, so one refunded the day it was given needs nothing else.
+    it "is refunded the day it was given from its own money, though that money is still waiting" do
+      order = checkout
+      donation = described_class.set!(order, amount_cents: 2_000, covered: true)
+      TicketPurchaseSettlement.settle!(order.ticket_purchase, payment_intent_id: "pi_today", amount_cents: 2_200)
+      allow(Stripe::Refund).to receive(:create).and_return(double(id: "re_today"))
+      expect(CocoScoutBalance.available_cents(org)).to eq(0)
+
+      described_class.refund!(donation.reload)
+      expect(donation.reload.status).to eq("refunded")
+    end
   end
 
   describe "cash at the door" do

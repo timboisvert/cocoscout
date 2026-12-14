@@ -167,7 +167,8 @@ module Ticketing
           # paid from someone else's money. Card processing is not given
           # back on a refund, so the debit is a little more than that; the
           # difference is the organization's own cost, as it is on a ticket.
-          available = OrgCashEntry.available_cents(organization)
+          # Its own money, still waiting its two days, counts.
+          available = OrgCashEntry.available_cents(organization) + CocoScoutBalance.own_settling_cents(donation, "donation")
           if available < [ donation.org_net_cents, debit ].min
             raise Error, "Your CocoScout balance has #{ActiveSupport::NumberHelper.number_to_currency([ available, 0 ].max / 100.0)}, " \
                          "not enough to refund #{ActiveSupport::NumberHelper.number_to_currency(debit / 100.0)}. " \

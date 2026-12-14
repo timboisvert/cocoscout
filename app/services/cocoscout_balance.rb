@@ -98,6 +98,16 @@ class CocoScoutBalance
     [ OrgCashEntry.where(organization: organization, entry_type: OTHER_CREDITS).where("occurred_at > ?", SETTLE_AFTER.ago).sum(:amount_cents), 0 ].max
   end
 
+  # A record's own credit while it waits its two days: held, so it isn't in
+  # the available balance, but it's there for that record's own refund, as a
+  # show's sales are before the show (TicketOrderRefund.reserve!). A donation
+  # or a membership refunded the day it was paid is paid from it.
+  def self.own_settling_cents(record, entry_type)
+    return 0 unless pooled?(record.organization)
+
+    [ OrgCashEntry.where(source: record, entry_type: entry_type).where("occurred_at > ?", SETTLE_AFTER.ago).sum(:amount_cents), 0 ].max
+  end
+
   # Spendable money that's been here more than a year, oldest first: what
   # the 12-month rule sends back to the theater's bank.
   def self.aged_cents(organization, now: Time.current)
