@@ -294,6 +294,65 @@ RSpec.describe "Paying a payout run in a job", type: :request do
     end
   end
 
+  # Days after a run is submitted its bank debit clears, and the payment
+  # provider's webhook says so. Everyone waiting on the debit is paid then,
+  # in a job too (spec/requests/stripe_webhooks_spec.rb has the webhook).
+  describe "the bank debit clearing" do
+    before { batch.update!(status: "funding", funding_status: "processing", funding_payment_intent_id: "pi_1", payday: Date.current) }
+
+    it "marks the run funded and pays each payee once, and running it again pays nobody" do
+      claims = []
+      allow(PayoutBatchService).to receive(:paying_now!).and_wrap_original do |original, run, item|
+        claims << [ run.paying_action, run.paying? ]
+        original.call(run, item)
+      end
+
+      expect { PayoutRunDebitClearedJob.perform_now(batch.id, 10_000) }
+        .to have_enqueued_job(PayoutRunFundedNotificationJob).with(batch.id).exactly(:once)
+
+      expect(destinations).to eq(%w[acct_a acct_b acct_c])
+      # While it pays, the run's page shows each payee, as for a manager's pass.
+      expect(claims.uniq).to eq([ [ "debit_cleared", true ] ])
+      batch.reload
+      expect(batch.funded_at).to be_present
+      expect(batch.status).to eq("partially_paid") # Ned still has no bank
+      expect(batch.paying?).to be(false)
+      expect(OrgCashEntry.where(source: batch, entry_type: "funding").sum(:amount_cents)).to eq(10_000)
+
+      # The provider repeats its webhooks.
+      expect { PayoutRunDebitClearedJob.perform_now(batch.id, 10_000) }.not_to have_enqueued_job(PayoutRunFundedNotificationJob)
+      expect(sent.size).to eq(3)
+      expect(OrgCashEntry.where(source: batch, entry_type: "funding").count).to eq(1)
+    end
+
+    it "pays only who is left when the job was stopped part way, with the same key for the payee it was on" do
+      cut_off_at << "acct_b"
+      expect { PayoutRunDebitClearedJob.perform_now(batch.id, 10_000) }.to raise_error(stopped)
+      expect(batch.reload.status).to eq("processing")
+      expect(status_of(ada)).to eq("paid")
+      bens_first_key = sent.last.last
+
+      cut_off_at.clear
+      sent.clear
+      PayoutRunDebitClearedJob.perform_now(batch.id, 10_000)
+
+      expect(destinations).to eq(%w[acct_b acct_c])
+      expect(sent.first.last).to eq(bens_first_key)
+      batch.reload
+      expect(batch.status).to eq("partially_paid")
+      expect(batch.paying_seen_at).to be_nil
+    end
+
+    it "waits its turn when a manager's pass has the run, and looks again shortly" do
+      batch.update_columns(paying_seen_at: Time.current, paying_action: "pay_rest")
+
+      expect { PayoutRunDebitClearedJob.perform_now(batch.id, 10_000) }
+        .to have_enqueued_job(PayoutRunDebitClearedJob).with(batch.id, 10_000, 1)
+      expect(sent).to be_empty
+      expect(batch.reload.funded_at).to be_nil
+    end
+  end
+
   describe "the background passes" do
     it "leave a run alone while a manager's pass is paying it" do
       post manage_fund_payout_batch_path(batch)

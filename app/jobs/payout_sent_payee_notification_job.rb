@@ -12,9 +12,9 @@
 # a transfer reaches the payee's payout-provider balance, and their bank
 # deposit follows a couple of business days later.
 #
-# Enqueued from PayoutBatchService.process! (staff/performer/balance runs,
-# which only reaches that point once funding succeeded) and from
-# CoursePayoutRunExecutor.pay! (course runs, which skip funding entirely).
+# Enqueued from PayoutBatchService.process!, which only reaches that point
+# once funding succeeded, and from pay_from_balance! when the balance pays
+# someone before the run is funded.
 class PayoutSentPayeeNotificationJob < ApplicationJob
   queue_as :default
 

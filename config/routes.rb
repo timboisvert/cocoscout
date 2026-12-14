@@ -2247,7 +2247,6 @@ Rails.application.routes.draw do
     get  "money/payout-runs/:id",  to: "payout_batches#show",   as: "payout_batch"
     get  "money/payout-runs/:id/progress", to: "payout_batches#progress", as: "payout_batch_progress"
     post "money/payout-runs/:id/fund", to: "payout_batches#fund", as: "fund_payout_batch"
-    post "money/payout-runs/:id/pay-now", to: "payout_batches#pay_now", as: "pay_now_payout_batch"
     post "money/payout-runs/:id/pay-remaining", to: "payout_batches#pay_remaining", as: "pay_remaining_payout_batch"
     post "money/payout-runs/:id/pay-rest", to: "payout_batches#pay_rest", as: "pay_rest_payout_batch"
     patch "money/payout-runs/:id/pay-order", to: "payout_batches#update_pay_order", as: "pay_order_payout_batch"

@@ -218,7 +218,7 @@ class PayoutBatchService
 
   # Runs that pay from the organization's CocoScout balance before its bank.
   def self.balance_first?(batch)
-    !batch.skips_funding? && CocoScoutBalance.pooled?(batch.organization)
+    CocoScoutBalance.pooled?(batch.organization)
   end
 
   # Balance first (Tim, 2026-11-22): the run pays everyone the balance covers
@@ -854,7 +854,7 @@ class PayoutBatchService
   # Why Pay remaining can't run on this run, or nil when it can. The page's
   # button asks before it hands the run to PayoutRunPayJob.
   def self.pay_remaining_problem(batch)
-    return "This run hasn't been funded yet — fund it first." unless batch.funding_status == "succeeded" || batch.skips_funding?
+    return "This run hasn't been funded yet — fund it first." unless batch.funding_status == "succeeded"
     return "This run has nothing left to pay." unless PAY_REMAINING_STATUSES.include?(batch.status)
 
     nil

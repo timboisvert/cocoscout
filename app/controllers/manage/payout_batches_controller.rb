@@ -142,7 +142,7 @@ module Manage
       @pay_rank = @balance_plan ? PayoutPayOrder.sort(@batch, @balance_plan[:now] + @balance_plan[:later]).each_with_index.to_h { |item, i| [ item.id, i + 1 ] } : {}
       # Unpaid items whose payee has since become payable (connected a bank, or
       # a failed transfer worth retrying) — what "Pay remaining" would send.
-      @payable_remaining_items = if @batch.status == "partially_paid" && (@batch.funding_status == "succeeded" || @batch.skips_funding?)
+      @payable_remaining_items = if @batch.status == "partially_paid" && @batch.funding_status == "succeeded"
         @items.select { |i| PayoutBatch.item_state(i) == :ready }
       else
         []
@@ -223,12 +223,6 @@ module Manage
       unless batch.open? && batch.items.pending.any?
         redirect_to(manage_payout_batch_path(batch), alert: "There's nothing to pay in this run.") and return
       end
-      # A fund-free run pays from money already held — ACH-debiting the org to
-      # pay itself would charge them twice. pay_now is that run's button.
-      if batch.skips_funding?
-        redirect_to(manage_payout_batch_path(batch), alert: "This run pays from money CocoScout already holds — use Pay now.") and return
-      end
-
       start_paying(batch, "fund")
     end
 
@@ -284,32 +278,6 @@ module Manage
                                    "payees" => Array(params[:payees]).map(&:to_s) & keys })
       end
       redirect_to manage_payout_batch_path(batch), notice: "Pay order saved."
-    end
-
-    # LEGACY: pay a pre-fold course-kind run (skips_funding?) — the money is
-    # already in CocoScout's balance, so there's no ACH step. New runs carry
-    # held money as held-funds lines on the performer run and go through #fund,
-    # which debits nothing when held money covers the run.
-    def pay_now
-      batch = organization.payout_batches.find(params[:id])
-      unless batch.skips_funding?
-        redirect_to(manage_payout_batch_path(batch), alert: "This run needs funding first.") and return
-      end
-      unless batch.items.pending.any?
-        redirect_to(manage_payout_batch_path(batch), alert: "There's nothing to pay in this run.") and return
-      end
-      if Stripe.api_key.blank?
-        redirect_to(manage_payout_batch_path(batch), alert: "Payouts aren't configured yet.") and return
-      end
-
-      result = CoursePayoutRunExecutor.pay!(batch)
-      if result.error.present?
-        redirect_to manage_payout_batch_path(batch), alert: result.error
-      else
-        notice = "Paid #{result.paid} #{'payout'.pluralize(result.paid)} straight to their bank."
-        notice += " #{result.failed} couldn't be sent — see below." if result.failed.positive?
-        redirect_to manage_payout_batch_path(batch), notice: notice
-      end
     end
 
     # Discard an unfunded draft run: undo everything it staged. Staff hours it

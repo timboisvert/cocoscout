@@ -193,16 +193,5 @@ RSpec.describe "Manage remitting collected contract money", type: :request do
       expect(Stripe::Transfer).to have_received(:create)
         .with(hash_including(amount: 24_200, destination: "acct_org"), anything)
     end
-
-    it "refuses Pay now on a run that needs funding" do
-      person = create(:person)
-      batch = PayoutBatch.create!(organization: org, status: "draft", kind: "performer")
-      batch.items.create!(payee: person, amount_cents: 1_000)
-
-      post manage_pay_now_payout_batch_path(batch)
-
-      expect(flash[:alert]).to include("needs funding")
-      expect(batch.reload.status).to eq("draft")
-    end
   end
 end

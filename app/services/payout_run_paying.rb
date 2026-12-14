@@ -22,15 +22,16 @@
 class PayoutRunPaying
   ACTIONS = %w[fund pay_rest pay_remaining].freeze
 
+  # Not a button: the run's bank debit cleared, and everyone it was waiting
+  # to pay is paid (debit_cleared!, from PayoutRunDebitClearedJob).
+  DEBIT_CLEARED = "debit_cleared"
+
   # The run each button is for. Part of the claim, so a press that arrives
   # after the run has moved on claims nothing.
   READY = {
     "fund" => ->(runs) { runs.where(status: "draft") },
     "pay_rest" => ->(runs) { runs.where(status: "funding", funding_status: "awaiting_balance") },
-    "pay_remaining" => ->(runs) {
-      runs.where(status: PayoutBatchService::PAY_REMAINING_STATUSES)
-          .where("funding_status = 'succeeded' OR kind = 'course'")
-    }
+    "pay_remaining" => ->(runs) { runs.where(status: PayoutBatchService::PAY_REMAINING_STATUSES, funding_status: "succeeded") }
   }.freeze
 
   # Namespace of the lock a pass holds on its run (pay_from_balance! has 3085).
@@ -86,7 +87,7 @@ class PayoutRunPaying
   # cut off and runs again carries on instead of starting over.
   def self.pass!(batch)
     action = batch.paying_action
-    funded = batch.funding_status == "succeeded" || batch.skips_funding?
+    funded = batch.funding_status == "succeeded"
 
     if batch.open?
       PayoutBatchService.fund!(batch, method: "ach") if action == "fund"
@@ -102,6 +103,46 @@ class PayoutRunPaying
       # Funded, and cut off before everyone's transfer went: the rest of them.
       PayoutBatchService.process!(batch)
     end
+  end
+
+  # The run's bank debit cleared (the payment provider's webhook, days after
+  # the run was submitted): the run is marked funded and everyone it was
+  # waiting to pay is paid, here in a job, for the same reason a manager's
+  # pass is. The webhook used to do it in its own request, where a run with
+  # many payees outlived the provider's wait, and a server restart part way
+  # left the run reading "Paying out" with no way to finish it.
+  #
+  # :busy when another pass is paying this run right now (the job tries
+  # again shortly), else :done. Safe to run twice: a run already funded and
+  # paid is left alone, and one that was cut off after funding pays whoever
+  # is left. The run's page shows the payees being paid while it goes, as it
+  # does for a manager's pass.
+  def self.debit_cleared!(batch, funded_cents:)
+    done = with_run_lock(batch) do
+      batch.reload
+      # A manager's pass has claimed the run and is about to start.
+      next :busy if batch.paying? && batch.paying_action != DEBIT_CLEARED
+
+      cut_off = batch.funded_at.present?
+      next :done if cut_off && !(batch.funding_status == "succeeded" && %w[funded processing].include?(batch.status))
+
+      now = Time.current
+      PayoutBatch.where(id: batch.id).update_all(paying_seen_at: now, paying_action: DEBIT_CLEARED, paying_item_id: nil,
+                                                 paying_error: nil, updated_at: now)
+      batch.reload
+      begin
+        if cut_off then PayoutBatchService.process!(batch)
+        else PayoutBatchService.advance_funding!(batch, "succeeded", funded_cents: funded_cents)
+        end
+        finish!(batch)
+      rescue StandardError
+        settle_cut_off!(batch)
+        finish!(batch, error: STOPPED)
+        raise
+      end
+      :done
+    end
+    done || :busy
   end
 
   def self.finish!(batch, error: nil)

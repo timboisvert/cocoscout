@@ -414,6 +414,15 @@ RSpec.describe "StripeWebhooksController", type: :request do
       deliver("payment_intent.succeeded", intent)
       deliver("payment_intent.succeeded", intent)
 
+      # The webhook only hands the run to a job (a run's transfers take longer
+      # than a webhook may); nobody is paid until it runs.
+      expect(funding.reload.funded_at).to be_nil
+      expect(Stripe::Transfer).not_to have_received(:create)
+      expect(enqueued_jobs.select { |j| j["job_class"] == "PayoutRunDebitClearedJob" }.map { |j| j["arguments"] })
+        .to eq([ [ funding.id, 5_000 ], [ funding.id, 5_000 ] ])
+      perform_enqueued_jobs(only: PayoutRunDebitClearedJob)
+      expect(Stripe::Transfer).to have_received(:create).once
+
       funded = enqueued_jobs.select { |j| j["job_class"] == "PayoutRunFundedNotificationJob" }
       expect(funded.map { |j| j["arguments"] }).to eq([ [ funding.id ] ])
       expect(funding.reload.funded_at).to be_present

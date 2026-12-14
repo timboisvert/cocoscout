@@ -123,14 +123,6 @@ class PayoutBatch < ApplicationRecord
     end
   end
 
-  # LEGACY: a course-kind run pays out money CocoScout already holds, so it has
-  # no funding (ACH/card) step at all. New runs are never created with this
-  # kind — course money now rides the performer run as held-funds lines (see
-  # #held_cents) — but old course runs still render and pay this way.
-  def skips_funding?
-    kind == "course"
-  end
-
   # Money on this run's unpaid items that CocoScout already holds for the org —
   # course sales and collected contract payments (see
   # PayoutContribution#held_funds?). Funding the run debits the org's bank only
@@ -163,7 +155,7 @@ class PayoutBatch < ApplicationRecord
   # items and skipped it forever.
   def awaiting_retry?
     status == "partially_paid" &&
-      (funding_status == "succeeded" || skips_funding?) &&
+      funding_status == "succeeded" &&
       items.any? { |i| RETRYABLE_ITEM_STATUSES.include?(i.status) }
   end
 

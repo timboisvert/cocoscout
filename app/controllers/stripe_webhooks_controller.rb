@@ -109,14 +109,16 @@ class StripeWebhooksController < ApplicationController
   end
 
   # A payout batch's funding PaymentIntent settled (ACH) or failed. On success,
-  # advance the batch into processing (transfers go out); on failure, mark it
-  # failed. Guarded by funding_payment_intent_id so non-batch PIs are ignored.
+  # the run is marked funded and its transfers go out, in a job
+  # (PayoutRunDebitClearedJob): one payee after another takes longer than a
+  # webhook may. On failure, mark it failed. Guarded by
+  # funding_payment_intent_id so non-batch PIs are ignored.
   def handle_payout_funding(intent, event_type)
     batch = PayoutBatch.find_by(funding_payment_intent_id: intent.id)
     return unless batch
 
     if event_type == "payment_intent.succeeded"
-      PayoutBatchService.advance_funding!(batch, "succeeded", funded_cents: intent.amount)
+      PayoutRunDebitClearedJob.perform_later(batch.id, intent.amount)
     else
       PayoutBatchService.funding_failed!(batch, reason: intent.try(:last_payment_error)&.try(:message))
       # A bounced debit used to be silent — the run just sat there "failed"
