@@ -25,12 +25,15 @@ RSpec.describe "Public ticketing", type: :request do
   end
 
   # Search Console, 2026-10-22: the same pages listed under cocoscout.com and
-  # www as duplicates, and Events missing a performer.
-  it "names each date's page as its one address, with the production as the Event's performer" do
+  # www as duplicates. (It also asked for a performer, and the production's
+  # own name went in as a performing group, which was wrong: there is none
+  # until an organization can name who's billed, with 1.7.)
+  it "names each date's page as its one address, with no performer made up for its Event" do
     get event_path
     canonicals = response.body.scan(/<link rel="canonical" href="([^"]+)"/).flatten
     expect(canonicals).to eq([ "http://www.example.com#{event_path}" ])
-    expect(response.body).to include('"performer":{"@type":"PerformingGroup","name":"Improvised Animorphs"}')
+    expect(response.body).to include('"@type":"Event"')
+    expect(response.body).not_to include('"performer"')
 
     get tickets_event_path(org: "starsandgarters", event: production.public_key, date: show.date_and_time.to_date.iso8601)
     expect(response.body.scan(/<link rel="canonical" href="([^"]+)"/).flatten).to eq([ "http://www.example.com#{event_path}" ])

@@ -13,10 +13,14 @@ module Ticketing
     def initialize(listing)
       @listing = listing
       @show = listing.show
+      # One clock for the whole description, so a date and its ticket types
+      # can't disagree about whether sales have opened.
+      @at = Time.current
     end
 
     def to_h
       inventory = @listing.inventory
+      sold_out = inventory.sold_out?
       {
         title: @listing.display_title,
         production: @listing.production.name,
@@ -25,8 +29,8 @@ module Ticketing
         organizer: @listing.organization.name,
         starts_at: @listing.starts_at&.iso8601,
         ends_at: @listing.ends_at&.iso8601,
-        selling: @listing.selling?,
-        sold_out: inventory.sold_out?,
+        selling: @listing.selling?(@at),
+        sold_out: sold_out,
         waitlist: @listing.waitlist_open?(inventory),
         online: @show.is_online,
         minimum_age: @listing.effective_minimum_age,
@@ -34,7 +38,7 @@ module Ticketing
         currency: "usd",
         fee_mode: @listing.effective_fee_mode,
         seating: seating(inventory),
-        tiers: @listing.ticket_tiers.active.reject(&:hidden).reject(&:unlisted?).select(&:sells_online?).map { |tier| tier_payload(tier, inventory) }
+        tiers: @listing.ticket_tiers.active.reject(&:hidden).reject(&:unlisted?).select(&:sells_online?).map { |tier| tier_payload(tier, inventory, sold_out) }
       }
     end
 
@@ -76,7 +80,26 @@ module Ticketing
       [ tier.sales_start_at, @listing.on_sale_at ].compact.max || @listing.created_at
     end
 
-    def tier_payload(tier, inventory)
+    # What a ticket site or a search engine may say about purchasing this
+    # ticket type online, from the same rules the ticket page sells by:
+    # "pre_order" before its sales open (the date's, or the type's own),
+    # "sold_out" when the date is sold out or the type has none left, else
+    # "in_stock". nil is no offer at all: the date is canceled, a draft,
+    # paused, or closed online (after its last moment of online sales too),
+    # or the type's own sales are over.
+    def offer(tier, remaining, date_sold_out)
+      return nil unless @listing.status == "on_sale" && !@show.canceled
+      return nil if @listing.off_sale_at && @listing.off_sale_at <= @at
+      return nil if tier.sales_end_at && tier.sales_end_at <= @at
+      return "sold_out" if date_sold_out || tier.marked_sold_out? || remaining&.zero?
+      return nil unless tier.available?
+      return "pre_order" if [ @listing.on_sale_at, tier.sales_start_at ].compact.any? { |opens| opens > @at }
+
+      "in_stock"
+    end
+
+    def tier_payload(tier, inventory, date_sold_out)
+      remaining = inventory.remaining(tier: tier)
       {
         id: tier.id,
         name: tier.name,
@@ -84,8 +107,9 @@ module Ticketing
         price_cents: tier.current_price_cents(@listing),
         list_price_cents: tier.price_cents,
         all_in_price_cents: TicketPricing.all_in_price_cents(@listing, tier),
-        remaining: inventory.remaining(tier: tier),
-        selling: tier.selling?,
+        remaining: remaining,
+        selling: tier.selling?(@at),
+        offer: offer(tier, remaining, date_sold_out),
         on_sale_from: on_sale_from(tier)&.iso8601
       }
     end

@@ -48,15 +48,28 @@
 %>
 <%
   # Search engines read this to list the chosen date (schema.org Event with
-  # all-in offers), as the date's own page did.
-  structured = if selected && !@preview
+  # all-in offers). Only a date's own page carries it (the 1.7 plan's §1,
+  # step 1): the production's page with no date chosen was marking up its
+  # next date at a second address. An online-only date has none, since
+  # search engines no longer list those. There is no performer until an
+  # organization can name who's billed (1.7's "Who's performing"); the
+  # production's own name as a performing group was wrong.
+  structured = if selected && @dated && !@preview && !show.is_online
     payload = Ticketing::ListingPayload.for(selected)
     pv = payload[:venue]
+    # One offer per ticket type that can be purchased online, now or once
+    # its sales open (ListingPayload's offer): none at all while the date is
+    # canceled, paused, or closed online.
+    availability = { "in_stock" => "https://schema.org/InStock", "sold_out" => "https://schema.org/SoldOut", "pre_order" => "https://schema.org/PreOrder" }
+    offers = payload[:tiers].select { |tier| tier[:offer] }.map do |tier|
+      { "@type" => "Offer", "name" => tier[:name], "price" => format("%.2f", tier[:all_in_price_cents] / 100.0), "priceCurrency" => "USD",
+        "availability" => availability.fetch(tier[:offer]), "url" => page_url, "validFrom" => tier[:on_sale_from] }.compact
+    end
     {
       "@context" => "https://schema.org", "@type" => "Event", "name" => payload[:title],
       "startDate" => payload[:starts_at], "endDate" => payload[:ends_at],
-      "eventStatus" => show.canceled ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
-      "eventAttendanceMode" => show.is_online ? "https://schema.org/OnlineEventAttendanceMode" : "https://schema.org/OfflineEventAttendanceMode",
+      "eventStatus" => show.canceled || selected.status == "canceled" ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
+      "eventAttendanceMode" => "https://schema.org/OfflineEventAttendanceMode",
       # Search Console asks every Event for a description (2026-10-27); a date
       # with none of its own says what and where in a line.
       "description" => description&.to_plain_text.to_s.squish.truncate(500).presence ||
@@ -64,15 +77,10 @@
       "image" => full_image_address(image),
       "typicalAgeRange" => (selected.effective_minimum_age && "#{selected.effective_minimum_age}-"),
       "organizer" => { "@type" => "Organization", "name" => @organization.name, "url" => tickets_box_office_url(org: @ticketing_profile.slug) },
-      "performer" => { "@type" => "PerformingGroup", "name" => @production.name },
       "location" => pv && { "@type" => "Place", "name" => pv[:name],
                             "address" => { "@type" => "PostalAddress", "streetAddress" => pv[:address1], "addressLocality" => pv[:city],
                                            "addressRegion" => pv[:state], "postalCode" => pv[:postal_code], "addressCountry" => "US" }.compact },
-      "offers" => payload[:tiers].map { |tier|
-        { "@type" => "Offer", "name" => tier[:name], "price" => format("%.2f", tier[:all_in_price_cents] / 100.0), "priceCurrency" => "USD",
-          "availability" => tier[:remaining]&.zero? ? "https://schema.org/SoldOut" : "https://schema.org/InStock", "url" => page_url,
-          "validFrom" => tier[:on_sale_from] }.compact
-      }
+      "offers" => offers.presence
     }.compact
   end
 %>
