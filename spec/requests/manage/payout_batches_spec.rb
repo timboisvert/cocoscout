@@ -3,6 +3,13 @@
 require "rails_helper"
 
 RSpec.describe "Manage::PayoutBatches", type: :request do
+  include ActiveJob::TestHelper
+
+  # Pay now, Pay the rest from my bank, and Pay remaining hand the run to
+  # PayoutRunPayJob (PayoutRunPaying). These examples are about what the pass
+  # does, so the job runs here; spec/requests/manage/payout_run_paying_spec.rb
+  # covers the handing over and the page while it's being paid.
+  def post_and_pay(path) = perform_enqueued_jobs(only: PayoutRunPayJob) { post path }
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, owner: owner, stripe_customer_id: "cus_1", funding_payment_method_id: "pm_1", funding_payment_method_type: "us_bank_account") }
@@ -104,7 +111,7 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     end
 
     it "funds the full total, pays the ready, and keeps the run open as partially paid" do
-      post manage_fund_payout_batch_path(batch)
+      post_and_pay manage_fund_payout_batch_path(batch)
 
       batch.reload
       expect(batch.status).to eq("partially_paid")
@@ -121,13 +128,13 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     end
 
     it "pays the remaining person once they connect a bank, then completes" do
-      post manage_fund_payout_batch_path(batch)
+      post_and_pay manage_fund_payout_batch_path(batch)
       not_ready.update!(stripe_account_id: "acct_n", payouts_enabled: true)
 
       get manage_payout_batch_path(batch)
       expect(response.body).to include("Pay remaining")
 
-      post manage_pay_remaining_payout_batch_path(batch)
+      post_and_pay manage_pay_remaining_payout_batch_path(batch)
 
       batch.reload
       expect(batch.status).to eq("completed")
@@ -155,7 +162,7 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     end
 
     it "lists what each run is waiting on in the runs index" do
-      post manage_fund_payout_batch_path(batch)
+      post_and_pay manage_fund_payout_batch_path(batch)
       get manage_payout_batches_path
       expect(response.body).to include("Waiting on bank")
       expect(response.body).to include("1 payee waiting on bank info")
@@ -195,7 +202,7 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
     end
 
     it "reaches the chosen managers as a Notification and an email, with names, amounts, the window, and a link" do
-      expect { post manage_fund_payout_batch_path(batch) }
+      expect { post_and_pay manage_fund_payout_batch_path(batch) }
         .to have_enqueued_job(PayoutRunSubmittedNotificationJob).with(batch.id, funded: true)
 
       # The job records the Notification and hands the email to the mail queue.
@@ -219,7 +226,7 @@ RSpec.describe "Manage::PayoutBatches", type: :request do
 
     it "sends nothing when no recipients are chosen" do
       org.update!(payout_notification_user_ids: [])
-      post manage_fund_payout_batch_path(batch)
+      post_and_pay manage_fund_payout_batch_path(batch)
       expect {
         perform_enqueued_jobs(only: PayoutRunSubmittedNotificationJob)
         perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob)

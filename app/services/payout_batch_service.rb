@@ -228,17 +228,19 @@ class PayoutBatchService
   # on the run's bank_due_at (bank_due_at_for: the organization's days after
   # submit, or at once), fund_rest! funds what's left, from the balance and the bank,
   # and the run carries on exactly as a funded run always has.
-  def self.start_from_balance!(batch, attempt:, payment_method_id: nil)
+  def self.start_from_balance!(batch, attempt:, payment_method_id: nil, resume: false)
     # The bank pays whatever the balance can't, sooner or later: a run the
     # balance can't cover today needs a bank behind it before it starts.
-    if (payment_method_id.presence || batch.organization.funding_payment_method_id).blank? && rest_bank_cents(batch).positive?
+    if !resume && (payment_method_id.presence || batch.organization.funding_payment_method_id).blank? && rest_bank_cents(batch).positive?
       message = "Connect a bank or card to fund payouts first."
       batch.update!(funding_error: message)
       raise Error, message
     end
 
-    batch.update!(status: "funding", funding_status: "awaiting_balance", funding_started_at: Time.current,
-                  funding_payment_intent_id: nil, bank_due_at: bank_due_at_for(batch.organization))
+    unless resume
+      batch.update!(status: "funding", funding_status: "awaiting_balance", funding_started_at: Time.current,
+                    funding_payment_intent_id: nil, bank_due_at: bank_due_at_for(batch.organization))
+    end
     begin
       advance_from_balance!(batch, attempt: attempt, payment_method_id: payment_method_id)
     rescue Error
@@ -258,6 +260,17 @@ class PayoutBatchService
       PayoutRunSubmittedNotificationJob.perform_later(batch.id, funded: false)
     end
     batch
+  end
+
+  # A submit that was cut off after the run began paying from the balance
+  # (its job was stopped, by a deploy say) carries on from where the run
+  # stands: whoever is paid stays paid, the balance pays whoever it still
+  # covers, and the bank is asked under the same attempt number, so a debit
+  # that had already started is that same debit, never a second one.
+  def self.resume_from_balance!(batch)
+    return batch unless batch.awaiting_balance?
+
+    start_from_balance!(batch, attempt: batch.funding_attempts, resume: true)
   end
 
   # A balance-first run that paid nobody and couldn't start its bank debit.
@@ -633,6 +646,7 @@ class PayoutBatchService
   # anything that stops it leaves the item waiting on the run rather than
   # failed: the bank's funding pays it later if the balance doesn't.
   def self.send_transfer!(batch, item, transfer_group:, source_charge: nil, source_group: nil, from_balance: false)
+    paying_now!(batch, item)
     params = {
       amount: item.amount_cents,
       currency: "usd",
@@ -714,6 +728,7 @@ class PayoutBatchService
   # A funded run's money is already in this organization's ledger, so its
   # items are never blocked; a run paid from the balance must fit within it.
   def self.pay_into_balance!(batch, item, from_balance: false)
+    paying_now!(batch, item)
     target = item.payee
     unless ContractConnections.balance_available?(target)
       item.mark_failed!("#{target.name} can't be paid into a CocoScout balance any more. Take this out of the run and add it again to pay their bank.")
@@ -736,6 +751,16 @@ class PayoutBatchService
   rescue OrgCashEntry::InsufficientFunds
     # Paying from the balance before the run is funded: it simply waits.
     item.mark_failed!("Insufficient held balance — not sent") unless from_balance
+  end
+
+  # While a manager's pass is paying the run (PayoutRunPaying): who is being
+  # paid this moment, for the run's page, and a sign the pass is alive. The
+  # run's own row only; the item isn't touched, because its updated_at is
+  # part of its transfer's idempotency key.
+  def self.paying_now!(batch, item)
+    return if batch.paying_seen_at.blank?
+
+    batch.update_columns(paying_item_id: item.id, paying_seen_at: Time.current)
   end
 
   # Stripe refused the transfer because the destination account can't receive
@@ -816,16 +841,23 @@ class PayoutBatchService
   # pass (connected a bank, or a transient transfer failure). No new funding —
   # the original debit already covered the full run; these transfers draw on
   # that money. Failed items get one more chance each call.
+  PAY_REMAINING_STATUSES = %w[partially_paid processing failed].freeze
+
   def self.pay_remaining!(batch)
-    unless batch.funding_status == "succeeded" || batch.skips_funding?
-      raise Error, "This run hasn't been funded yet — fund it first."
-    end
-    unless %w[partially_paid processing failed].include?(batch.status)
-      raise Error, "This run has nothing left to pay."
-    end
+    problem = pay_remaining_problem(batch)
+    raise Error, problem if problem
 
     batch.items.where(status: "failed").update_all(status: "pending", error: nil, updated_at: Time.current)
     process!(batch)
+  end
+
+  # Why Pay remaining can't run on this run, or nil when it can. The page's
+  # button asks before it hands the run to PayoutRunPayJob.
+  def self.pay_remaining_problem(batch)
+    return "This run hasn't been funded yet — fund it first." unless batch.funding_status == "succeeded" || batch.skips_funding?
+    return "This run has nothing left to pay." unless PAY_REMAINING_STATUSES.include?(batch.status)
+
+    nil
   end
 
   # Flip each of a paid item's contribution sources to "paid" for traceability

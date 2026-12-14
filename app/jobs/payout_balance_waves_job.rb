@@ -11,6 +11,10 @@ class PayoutBalanceWavesJob < ApplicationJob
 
   def perform
     PayoutBatch.where(status: "funding", funding_status: "awaiting_balance").find_each do |batch|
+      # A manager's pass is paying this run right now (PayoutRunPaying):
+      # tomorrow morning looks again.
+      next if batch.paying?
+
       PayoutBatchService.advance_from_balance!(batch, notify: true)
     rescue PayoutBatchService::Error => e
       # The reason is on the run (funding_error); a manager tries the bank again.

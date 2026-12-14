@@ -6,6 +6,13 @@ require "rails_helper"
 # Pay now and Manage payout priority, the Pay order window, the waiting run's
 # Pay the rest from my bank, and Money settings → Payout runs.
 RSpec.describe "Manage balance-first payout runs", type: :request do
+  include ActiveJob::TestHelper
+
+  # Pay now, Pay the rest from my bank, and Pay remaining hand the run to
+  # PayoutRunPayJob (PayoutRunPaying). These examples are about what the pass
+  # does, so the job runs here; spec/requests/manage/payout_run_paying_spec.rb
+  # covers the handing over and the page while it's being paid.
+  def post_and_pay(path) = perform_enqueued_jobs(only: PayoutRunPayJob) { post path }
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:org) do
@@ -90,7 +97,7 @@ RSpec.describe "Manage balance-first payout runs", type: :request do
     expect(covered.call).to include("Pat Performer", "$30.00")
     expect(waiting.call).to include("Sam Staff")
 
-    post manage_fund_payout_batch_path(batch)
+    post_and_pay manage_fund_payout_batch_path(batch)
     get manage_payout_batch_path(batch)
     expect(waiting.call).to include("Sam Staff")
     expect(response.body[response.body.index("Paid <span")..]).to include("Pat Performer")
@@ -116,7 +123,10 @@ RSpec.describe "Manage balance-first payout runs", type: :request do
   end
 
   it "shows a waiting run, and has the bank pay the rest on request" do
-    post manage_fund_payout_batch_path(batch)
+    post_and_pay manage_fund_payout_batch_path(batch)
+    # What the pass did, said once when the progress view sends the manager back.
+    get manage_payout_batch_path(batch, finished: 1)
+    expect(response).to redirect_to(manage_payout_batch_path(batch))
     expect(flash[:notice]).to start_with("Paid 1 payee from your CocoScout balance. The other 1 is paid as ticket money clears")
 
     get manage_payout_batch_path(batch)
@@ -126,14 +136,15 @@ RSpec.describe "Manage balance-first payout runs", type: :request do
                                      "See each day", "If you wait", "Bank debit scheduled")
 
     allow(Stripe::PaymentIntent).to receive(:create).and_return(double("pi", id: "pi_rest", status: "processing", amount: 2_000))
-    post manage_pay_rest_payout_batch_path(batch)
+    post_and_pay manage_pay_rest_payout_batch_path(batch)
     expect(Stripe::PaymentIntent).to have_received(:create).with(hash_including(amount: 2_000), anything)
     expect(batch.reload.funding_status).to eq("processing")
+    get manage_payout_batch_path(batch, finished: 1)
     expect(flash[:notice]).to eq("Paid 1 payee from your CocoScout balance. The rest are paid when your bank debit clears.")
   end
 
   it "moves a waiting run's scheduled bank debit, within two weeks" do
-    post manage_fund_payout_batch_path(batch)
+    post_and_pay manage_fund_payout_batch_path(batch)
     zone = ActiveSupport::TimeZone[org.time_zone]
     day = Time.current.in_time_zone(zone).to_date + 5
     patch manage_bank_day_payout_batch_path(batch), params: { date: day.iso8601 }

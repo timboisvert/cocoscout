@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_230000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_153700) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2865,6 +2865,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_230000) do
     t.datetime "funding_started_at"
     t.jsonb "pay_order", default: {}, null: false
     t.datetime "bank_due_at"
+    t.datetime "paying_seen_at"
+    t.string "paying_action"
+    t.bigint "paying_item_id"
+    t.string "paying_error"
     t.index ["created_by_id"], name: "index_payout_batches_on_created_by_id"
     t.index ["organization_id", "status"], name: "idx_payout_batches_org_status"
     t.index ["organization_id"], name: "idx_payout_batches_one_open_run_per_org", unique: true, where: "(((status)::text = 'draft'::text) AND ((kind)::text <> 'course'::text))"

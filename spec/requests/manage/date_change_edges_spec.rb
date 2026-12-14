@@ -123,7 +123,7 @@ RSpec.describe "Cancel or move this date, the edges", type: :request do
     expect(page.at_css("turbo-frame#date-change-progress")["src"]).to eq(manage_date_change_progress_path(change))
     get manage_date_change_progress_path(change)
     expect(page.at_css("turbo-frame#date-change-progress")["src"]).to be_nil
-    expect(page.at_css("[data-controller='date-change-progress']")["data-date-change-progress-finished-value"]).to eq("true")
+    expect(page.at_css("[data-controller='progress-frame']")["data-progress-frame-finished-value"]).to eq("true")
     get manage_path
     expect(response.body).not_to include("left to sort out")
   end

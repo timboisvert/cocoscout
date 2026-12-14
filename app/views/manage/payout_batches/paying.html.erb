@@ -1,0 +1,21 @@
+<%#
+  A payout run while a pass is paying it (PayoutRunPaying): each payee, and
+  where they stand, until the pass is done. Nothing here can be pressed; the
+  run's own page comes back when it finishes.
+%>
+<% content_for :title, "Payout Run" %>
+
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+
+  <%= render partial: "shared/top_menu", locals: {
+    breadcrumbs: [
+      ["Money", manage_money_index_path],
+      ["Payout Runs", manage_payout_batches_path]
+    ],
+    text: "#{@batch.kind_label} · #{@batch.created_at.strftime("%b %-d, %Y")}",
+    links: []
+  } %>
+
+  <%= render "manage/payout_batches/paying_progress", batch: @batch, items: @items, reloads: true %>
+</div>

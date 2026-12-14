@@ -5,6 +5,13 @@ require "rails_helper"
 # Getting collected contract money to the org's own bank, from the payment
 # page and the contract page — the whole flow lives in Money, not Courses.
 RSpec.describe "Manage remitting collected contract money", type: :request do
+  include ActiveJob::TestHelper
+
+  # Pay now, Pay the rest from my bank, and Pay remaining hand the run to
+  # PayoutRunPayJob (PayoutRunPaying). These examples are about what the pass
+  # does, so the job runs here; spec/requests/manage/payout_run_paying_spec.rb
+  # covers the handing over and the page while it's being paid.
+  def post_and_pay(path) = perform_enqueued_jobs(only: PayoutRunPayJob) { post path }
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
   let!(:org) { create(:organization, :pro, owner: owner) }
@@ -178,7 +185,7 @@ RSpec.describe "Manage remitting collected contract money", type: :request do
       batch = payment.reload.payout_contribution.payout_batch
       allow(Stripe::Transfer).to receive(:create).and_return(double(id: "tr_remit"))
 
-      post manage_fund_payout_batch_path(batch)
+      post_and_pay manage_fund_payout_batch_path(batch)
 
       expect(response).to redirect_to(manage_payout_batch_path(batch))
       expect(batch.reload.status).to eq("completed")

@@ -55,6 +55,16 @@ class PayoutBatch < ApplicationRecord
     status == "draft"
   end
 
+  # A manager's pass is paying this run right now, in a job (PayoutRunPaying):
+  # the page shows each payee being paid, and its buttons wait. A pass that
+  # has shown no sign of life for ten minutes is taken for dead, so its run
+  # can be paid again; a pass pays a payee every second or two.
+  PAYING_STALE_AFTER = 10.minutes
+
+  def paying?
+    paying_seen_at.present? && paying_seen_at > PAYING_STALE_AFTER.ago
+  end
+
   # Submitted and money moving: funding debit in progress, funded, paying out,
   # or funded-but-partially-paid. The payee-facing "we've sent it" state.
   def in_flight?
