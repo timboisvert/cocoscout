@@ -398,11 +398,14 @@ class AccountController < ApplicationController
         TalentPoolMembership.where(talent_pool_id: talent_pool_ids, member_type: "Group", member_id: group_ids).destroy_all
       end
 
-      # Remove all show assignments for this org's productions
+      # Remove show assignments for this org's productions, for shows that
+      # haven't happened yet. A show that has happened keeps who was in it,
+      # and their attendance with it (Tim, 2026-12-13: "keep past shows").
       show_ids = Show.where(production_id: production_ids).pluck(:id)
-      ShowPersonRoleAssignment.where(show_id: show_ids, assignable_type: "Person", assignable_id: people_ids).destroy_all
+      upcoming_show_ids = Show.where(id: show_ids).where("date_and_time IS NULL OR date_and_time >= ?", Time.current).pluck(:id)
+      ShowPersonRoleAssignment.where(show_id: upcoming_show_ids, assignable_type: "Person", assignable_id: people_ids).destroy_all
       if group_ids.any?
-        ShowPersonRoleAssignment.where(show_id: show_ids, assignable_type: "Group", assignable_id: group_ids).destroy_all
+        ShowPersonRoleAssignment.where(show_id: upcoming_show_ids, assignable_type: "Group", assignable_id: group_ids).destroy_all
       end
 
       # Remove audition requests
