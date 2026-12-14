@@ -52,10 +52,12 @@ class ContractPaymentCheckoutController < ApplicationController
       metadata: checkout_metadata,
       # Session metadata doesn't reach the charge, so stamp the intent too —
       # that's what shows up next to the money in the Stripe dashboard.
-      # transfer_group segregates each org's money flows Stripe-side.
+      # transfer_group segregates each org's money flows Stripe-side. A card
+      # payment shows the organization's name on the statement.
       payment_intent_data: {
         transfer_group: "org_#{@organization.id}",
-        metadata: checkout_metadata
+        metadata: checkout_metadata,
+        **StatementDescriptor.params_for(@organization)
       }
     )
 

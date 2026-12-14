@@ -131,7 +131,11 @@ class TapToPay
       description: "#{listing.display_title} · #{listing.organization.name}".first(250),
       metadata: metadata.transform_values(&:to_s),
       # Segregates each org's money flows Stripe-side, like the cash ledger.
-      transfer_group: "org_#{order.organization_id}"
+      transfer_group: "org_#{order.organization_id}",
+      # The organization's name on the buyer's card statement. The apps set
+      # it on the PaymentIntent in builds after 2026-12-14; installs before
+      # them leave it off, and the statement reads COCOSCOUT.
+      statement_descriptor_suffix: StatementDescriptor.suffix_for(listing.organization)
     }
   end
 
@@ -146,7 +150,8 @@ class TapToPay
       metadata: { type: "ticket_purchase", ticket_purchase_id: purchase.id, ticket_donation_id: donation.id,
                   organization_id: organization.id, ticket_listing_id: donation.ticket_listing_id, door: "tap",
                   terminal_location: location_for(organization) }.transform_values(&:to_s),
-      transfer_group: "org_#{organization.id}"
+      transfer_group: "org_#{organization.id}",
+      statement_descriptor_suffix: StatementDescriptor.suffix_for(organization)
     }
   end
 

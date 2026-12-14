@@ -484,7 +484,9 @@ RSpec.describe "Public ticketing", type: :request do
         expect(response.parsed_body).to eq("client_secret" => "pi_123_secret")
         expect(Stripe::PaymentIntent).to have_received(:create).with(
           hash_including(amount: 4_253, currency: "usd",
-                         metadata: hash_including(type: "ticket_purchase", ticket_purchase_id: order.ticket_purchase_id, ticket_order_id: order.id)),
+                         metadata: hash_including(type: "ticket_purchase", ticket_purchase_id: order.ticket_purchase_id, ticket_order_id: order.id),
+                         # The buyer's statement reads "COCOSCOUT* STARS GARTE".
+                         statement_descriptor_suffix: "STARS GARTE"),
           hash_including(:idempotency_key)
         )
         expect(order.reload.attributes.slice("buyer_name", "buyer_email", "stripe_payment_intent_id"))

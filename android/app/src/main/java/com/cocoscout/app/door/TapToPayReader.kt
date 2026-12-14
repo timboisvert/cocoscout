@@ -240,6 +240,7 @@ object TapToPayReader {
             .setMetadata(sale.stripeMetadata)
             .setDescription(sale.description)
             .setTransferGroup(sale.transferGroup)
+            .apply { sale.statementDescriptorSuffix?.let { setStatementDescriptorSuffix(it) } }
             .build()
         val intent = suspendCancellableCoroutine { continuation ->
             Terminal.getInstance().createPaymentIntent(params, intentCallback(continuation))
@@ -369,6 +370,8 @@ data class TapToPayPayment(
     /** The PaymentIntent's metadata (the bridge keeps "metadata" for itself). */
     val stripeMetadata: Map<String, String> = emptyMap(),
     val transferGroup: String,
+    /** The organization's name on the buyer's card statement, after COCOSCOUT (StatementDescriptor). */
+    val statementDescriptorSuffix: String? = null,
     val connectionTokenUrl: String,
     val locationId: String = "",
     val label: String = "",

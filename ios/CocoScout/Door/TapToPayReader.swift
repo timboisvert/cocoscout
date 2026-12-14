@@ -145,6 +145,7 @@ final class TapToPayReader: NSObject {
             .setMetadata(sale.stripeMetadata)
             .setStripeDescription(sale.description)
             .setTransferGroup(sale.transferGroup)
+            .setStatementDescriptorSuffix(sale.statementDescriptorSuffix)
             .build()
         let intent = try await Terminal.shared.createPaymentIntent(params)
         pending = (orderId, intent)
@@ -200,6 +201,9 @@ struct TapToPayPayment: Decodable {
     /// The PaymentIntent's metadata (the bridge keeps "metadata" for itself).
     let stripeMetadata: [String: String]
     let transferGroup: String
+    /// The organization's name on the buyer's card statement, after
+    /// COCOSCOUT (StatementDescriptor). Nil when the name has nothing to print.
+    let statementDescriptorSuffix: String?
     let connectionTokenUrl: String
     let locationId: String
     let label: String

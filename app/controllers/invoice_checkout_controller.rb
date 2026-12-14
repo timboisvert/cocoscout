@@ -32,7 +32,8 @@ class InvoiceCheckoutController < ApplicationController
       cancel_url: pay_invoice_url(token: @token),
       customer_email: @invoice.bill_to_email.presence,
       metadata: metadata,
-      payment_intent_data: { transfer_group: "org_#{@organization.id}", metadata: metadata }
+      # A card payment shows the organization's name on the statement.
+      payment_intent_data: { transfer_group: "org_#{@organization.id}", metadata: metadata, **StatementDescriptor.params_for(@organization) }
     )
     redirect_to session.url, allow_other_host: true
   rescue Stripe::StripeError => e

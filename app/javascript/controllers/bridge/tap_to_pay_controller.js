@@ -24,6 +24,8 @@ export default class extends BridgeComponent {
       // Not "metadata": the bridge stamps its own (the page's URL) on that key.
       stripeMetadata: payment.metadata,
       transferGroup: payment.transfer_group,
+      // The organization's name on the buyer's card statement.
+      statementDescriptorSuffix: payment.statement_descriptor_suffix,
       connectionTokenUrl: new URL(this.connectionTokenUrlValue, window.location.href).toString(),
       locationId: this.locationIdValue,
       label: this.labelValue,

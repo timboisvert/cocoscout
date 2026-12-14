@@ -336,7 +336,9 @@ class TicketCheckoutsController < ApplicationController
         description: "#{@listing.display_title} · #{@listing.organization.name}".first(250),
         metadata: metadata,
         # Segregates each org's money flows Stripe-side, like the cash ledger.
-        transfer_group: "org_#{@order.organization_id}"
+        transfer_group: "org_#{@order.organization_id}",
+        # The organization's name on the buyer's card statement.
+        **StatementDescriptor.params_for(@listing.organization)
       },
       { idempotency_key: @purchase ? "ticket-purchase-#{@purchase.id}-#{@purchase.card_cents}" : "ticket-order-#{@order.id}-#{@order.card_cents}" }
     )

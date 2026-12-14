@@ -118,7 +118,7 @@ class TicketDonationPurchasesController < ApplicationController
       { amount: @purchase.total_cents, currency: "usd", automatic_payment_methods: { enabled: true },
         description: "Donation · #{@organization.name}".first(250),
         metadata: { type: "ticket_purchase", ticket_purchase_id: @purchase.id, organization_id: @organization.id, ticket_donation_id: @donation.id },
-        transfer_group: "org_#{@organization.id}" },
+        transfer_group: "org_#{@organization.id}", **StatementDescriptor.params_for(@organization) },
       { idempotency_key: "ticket-purchase-#{@purchase.id}-#{@purchase.total_cents}" }
     )
     @purchase.update!(stripe_payment_intent_id: intent.id)

@@ -141,7 +141,7 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     get my_course_checkout_done_path(code: run.short_code, token: registration.token)
 
     sign_in(owner)
-    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(allowed_payment_method_types: [ "card" ]), anything)
+    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(allowed_payment_method_types: [ "card" ], statement_descriptor_suffix: "STARS GARTE"), anything)
       .and_return(Stripe::PaymentIntent.construct_from(id: "pi_1", status: "processing"))
     expect { post manage_course_registration_approve_path(registration) }.not_to have_enqueued_mail(CourseRegistrationMailer, :approved_pay)
     expect(flash[:notice]).to eq("Fox Mulder is approved. Their payment is still going through, and they are registered as soon as it clears.")

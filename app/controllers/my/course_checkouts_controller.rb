@@ -195,7 +195,8 @@ module My
           description: "#{@course_offering.title} · #{@storefront_organization.name}",
           metadata: { type: "course_registration", course_registration_id: @registration.id, course_offering_id: @course_offering.id,
                       person_id: @registration.person_id, organization_id: organization_id },
-          transfer_group: "org_#{organization_id}"
+          transfer_group: "org_#{organization_id}",
+          **StatementDescriptor.params_for(@storefront_organization)
         },
         { idempotency_key: "course-registration-#{@registration.id}-#{@registration.total_cents}" }
       )

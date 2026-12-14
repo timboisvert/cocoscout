@@ -115,7 +115,8 @@ class CourseApproval
           description: "#{offering.title} · #{organization.name}",
           metadata: { type: "course_registration", course_registration_id: registration.id, course_offering_id: offering.id,
                       person_id: registration.person_id, organization_id: organization.id },
-          transfer_group: "org_#{organization.id}"
+          transfer_group: "org_#{organization.id}",
+          **StatementDescriptor.params_for(organization)
         },
         { idempotency_key: "course-approval-card-#{registration.id}-#{registration.total_cents}" }
       )

@@ -134,7 +134,8 @@ RSpec.describe "Donations at the door", type: :request do
     expect(response.body).to include("A $22.00 donation", "$22.00", door_tap_settle_path(listing, token: purchase.token), "Scan for a receipt")
     get tickets_donation_path(token: donation.token)
     expect(response.body).to include("This donation wasn't completed", "Nothing was charged.")
-    expect(TapToPay.donation_payment_params(purchase.reload)).to include(amount_cents: 2_200, metadata: hash_including(type: "ticket_purchase", ticket_purchase_id: purchase.id.to_s))
+    expect(TapToPay.donation_payment_params(purchase.reload)).to include(amount_cents: 2_200, metadata: hash_including(type: "ticket_purchase", ticket_purchase_id: purchase.id.to_s),
+                                                                         statement_descriptor_suffix: "LAKEVIEW RE")
 
     succeeded("pi_tap", 2_200, type: "ticket_purchase", ticket_purchase_id: purchase.id)
     post door_tap_settle_path(listing, token: purchase.token), params: { payment_intent_id: "pi_tap" }, as: :json, headers: in_app
@@ -154,7 +155,8 @@ RSpec.describe "Donations at the door", type: :request do
     get door_tap_path(listing, token: order.token), headers: in_app
     expect(response.body).to include("1 × General, a $20.00 donation", ActiveSupport::NumberHelper.number_to_currency(purchase.card_cents / 100.0))
     expect(TapToPay.payment_params(order)).to include(amount_cents: purchase.card_cents, metadata: hash_including(type: "ticket_purchase", ticket_purchase_id: purchase.id.to_s,
-                                                                                                                  ticket_order_id: order.id.to_s))
+                                                                                                                  ticket_order_id: order.id.to_s),
+                                                      statement_descriptor_suffix: "LAKEVIEW RE")
     expect(purchase.card_cents).to eq(order.total_cents + 2_000)
 
     succeeded("pi_both", purchase.card_cents, type: "ticket_purchase", ticket_purchase_id: purchase.id, ticket_order_id: order.id)

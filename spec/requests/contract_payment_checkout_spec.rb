@@ -126,6 +126,8 @@ RSpec.describe "Contract payment checkout", type: :request do
       expect(captured[:metadata][:contract_payment_id]).to eq(payment.id)
       # Session metadata doesn't reach the charge — the intent has to carry it too.
       expect(captured[:payment_intent_data][:metadata][:contract_payment_id]).to eq(payment.id)
+      # The organization's name on the card statement, after COCOSCOUT.
+      expect(captured[:payment_intent_data][:statement_descriptor_suffix]).to eq(StatementDescriptor.suffix(org.name)).and be_present
     end
 
     it "won't start checkout for an amount that isn't settled yet" do
