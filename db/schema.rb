@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_153700) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -755,6 +755,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_153700) do
     t.index ["created_by_id"], name: "index_casting_tables_on_created_by_id"
     t.index ["finalized_by_id"], name: "index_casting_tables_on_finalized_by_id"
     t.index ["organization_id"], name: "index_casting_tables_on_organization_id"
+  end
+
+  create_table "charge_disputes", force: :cascade do |t|
+    t.integer "amount_cents"
+    t.datetime "checked_at"
+    t.datetime "created_at", null: false
+    t.datetime "evidence_due_by"
+    t.bigint "organization_id", null: false
+    t.string "reason"
+    t.bigint "source_id", null: false
+    t.string "source_type", null: false
+    t.string "status", null: false
+    t.string "stripe_dispute_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_charge_disputes_on_organization_id"
+    t.index ["source_type", "source_id"], name: "index_charge_disputes_on_source"
+    t.index ["stripe_dispute_id"], name: "index_charge_disputes_on_stripe_dispute_id", unique: true
   end
 
   create_table "city_hub_memberships", force: :cascade do |t|
@@ -6496,6 +6513,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_153700) do
   add_foreign_key "casting_tables", "organizations"
   add_foreign_key "casting_tables", "users", column: "created_by_id"
   add_foreign_key "casting_tables", "users", column: "finalized_by_id"
+  add_foreign_key "charge_disputes", "organizations"
   add_foreign_key "city_hub_memberships", "city_hubs"
   add_foreign_key "cocoscout_ledger_entries", "organizations"
   add_foreign_key "comp_requests", "organizations"

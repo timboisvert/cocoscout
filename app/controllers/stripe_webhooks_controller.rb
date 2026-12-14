@@ -59,7 +59,8 @@ class StripeWebhooksController < ApplicationController
       ConnectPayoutTracker.created!(event.data.object, event.account) if event.account
     when "payout.paid"
       ConnectPayoutTracker.paid!(event.data.object, event.account) if event.account
-    when "charge.dispute.created", "charge.dispute.closed"
+    when "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"
+      # Updated carries a response sent: nothing moves, the status is kept.
       TicketDispute.handle(event.data.object, event.type)
     when "payment_intent.succeeded", "payment_intent.payment_failed"
       intent = event.data.object

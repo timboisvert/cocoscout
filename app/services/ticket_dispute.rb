@@ -4,7 +4,9 @@
 # disputed amount back, plus its $15 fee, out of CocoScout's balance — so it
 # comes out of the theater's money, in the cash ledger and the books. Winning
 # the dispute brings both back. Evidence is submitted from Stripe's dashboard
-# for now (check-in time and the buyer's details are on the order).
+# for now (check-in time and the buyer's details are on the order). Where
+# the dispute stands (waiting for a response, with the bank, won, lost) is
+# ChargeDispute, which the notices read.
 #
 # The charge can be for a ticket order, or for something bought with no
 # order: a pass (a "They choose" season is one), a membership, a donation
@@ -18,10 +20,51 @@ class TicketDispute
     return unless record
 
     record.update_columns(stripe_dispute_id: dispute.id) if record.is_a?(TicketOrder) && dispute.respond_to?(:id) && dispute.id.present?
+    # Where it stands (ChargeDispute), on every event: a response sent moves
+    # it to the bank's review, which is when the notices stop asking for one.
+    ChargeDispute.record!(record, dispute) if dispute.respond_to?(:id)
     case event_type
     when "charge.dispute.created" then opened!(record, dispute.amount.to_i)
     when "charge.dispute.closed" then closed!(record) if dispute.status == "won"
     end
+  end
+
+  # Asks Stripe where every dispute that isn't closed stands
+  # (ChargeDisputeRefreshJob), so a missed event never leaves a notice
+  # asking for a response that was sent, or a won dispute's money out of the
+  # balance. A dispute from before ChargeDispute is found by its order's
+  # dispute id or its payment, and recorded.
+  def self.refresh_all!
+    OrgCashEntry.where(entry_type: "ticket_dispute").where(amount_cents: ...0).includes(:source).find_each do |entry|
+      record = entry.source
+      next if record.nil? || ChargeDispute.exists?(source: record)
+
+      dispute = at_stripe(record)
+      ChargeDispute.record!(record, dispute) if dispute
+    rescue Stripe::StripeError => e
+      Rails.logger.warn("[TicketDispute] couldn't find the dispute for #{entry.source_type} #{entry.source_id}: #{e.message}")
+    end
+    ChargeDispute.still_open.includes(:source).find_each do |row|
+      dispute = Stripe::Dispute.retrieve(row.stripe_dispute_id)
+      ChargeDispute.record!(row.source, dispute)
+      closed!(row.source) if dispute.status == "won" && open?(row.source)
+    rescue Stripe::StripeError => e
+      Rails.logger.warn("[TicketDispute] couldn't read dispute #{row.stripe_dispute_id}: #{e.message}")
+    end
+  end
+
+  # The Stripe dispute on something bought: by the id an order kept, or the
+  # newest on its payment.
+  def self.at_stripe(record)
+    id = record.stripe_dispute_id.presence if record.is_a?(TicketOrder)
+    return Stripe::Dispute.retrieve(id) if id
+
+    intent = case record
+    when TicketOrder then record.payment_intent_id
+    when CourseRegistration then record.stripe_payment_intent_id
+    else record.try(:ticket_purchase)&.stripe_payment_intent_id
+    end
+    intent.present? ? Stripe::Dispute.list(payment_intent: intent, limit: 1).data.first : nil
   end
 
   # What the disputed charge paid for. Tickets moved to another date share
@@ -90,5 +133,5 @@ class TicketDispute
     end
   end
 
-  private_class_method :memo, :dims
+  private_class_method :memo, :dims, :at_stripe
 end

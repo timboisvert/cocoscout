@@ -478,6 +478,11 @@ RSpec.describe "StripeWebhooksController", type: :request do
       deliver("charge.dispute.created", dispute.call("needs_response"))
       expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-(order.total_cents + 1_500))
 
+      # A response sent at Stripe: the money stays out, and the status is kept (ChargeDispute).
+      deliver("charge.dispute.updated", dispute.call("under_review"))
+      expect(ChargeDispute.sole).to have_attributes(source: order, status: "under_review")
+      expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-(order.total_cents + 1_500))
+
       deliver("charge.dispute.closed", dispute.call("won"))
       expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute")).to be_empty
     end
