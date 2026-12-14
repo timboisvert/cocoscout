@@ -9,13 +9,18 @@
     items  [{ text:, path:, method: (default :get), icon: (an SVG path d, optional),
              data: {} }], in the order they should appear. Never red: the
            key action is pink elsewhere, and these are all secondary.
+           An item with no path is a button that only runs its data
+           action (a row's own script moves or renames it), so it can
+           sit inside a form.
     title  the phone sheet's header (default "Actions")
     label  the button's accessible name (default "More actions")
+    fixed  true floats the dropdown over the page, for a menu inside a
+           card that clips (overflow-hidden) or scrolls
 %>
 <% id = local_assigns.fetch(:id) %>
 <% items = Array(local_assigns[:items]).compact %>
 <% if items.any? %>
-<div class="relative inline-block" data-controller="action-menu dropdown" data-action-menu-sheet-id-value="<%= id %>-sheet">
+<div class="relative inline-block" data-controller="action-menu dropdown" data-action-menu-sheet-id-value="<%= id %>-sheet"<%= " data-dropdown-fixed-value=true".html_safe if local_assigns[:fixed] %>>
   <button type="button" data-action="action-menu#open"
           class="w-11 h-11 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors cursor-pointer"
           aria-label="<%= local_assigns[:label] || "More actions" %>" aria-haspopup="menu">

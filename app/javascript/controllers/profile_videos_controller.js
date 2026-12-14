@@ -5,11 +5,23 @@ import { confirmDialog } from "controllers/lib/confirm_dialog"
 // its own site is asked what it is (its name, picture, and length), so the
 // performer sees it is the right video before adding it. Every change is
 // saved by sending the section's form, and the section comes back redrawn.
+const MOVED = "profile-videos-moved"
+
 export default class extends Controller {
   static targets = ["list", "row", "link", "problem", "found", "foundPicture", "foundHeading", "foundTitle", "foundSite", "foundNote", "name"]
   static values = { detailsUrl: String, scope: String }
 
   get form() { return this.element.querySelector("form") }
+
+  // A row moved with the arrow keys keeps the keyboard after the section is
+  // redrawn, so it can be moved again.
+  connect() {
+    const moved = sessionStorage.getItem(MOVED)
+    if (!moved) return
+    sessionStorage.removeItem(MOVED)
+    const grip = this.rowTargets.find(row => row.dataset.videoId === moved)?.querySelector("[data-row-grip]")
+    if (grip && grip.offsetParent) grip.focus({ preventScroll: true })
+  }
 
   // The pasted text isn't in the field until after the paste event.
   pasted() { setTimeout(() => this.find(), 0) }
@@ -77,28 +89,29 @@ export default class extends Controller {
   }
 
   editName(event) {
-    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    const row = this.rowOf(event)
     this.naming(row, true)
     row.querySelector("[data-name-edit] input").focus()
   }
 
   cancelName(event) {
-    this.naming(event.currentTarget.closest("[data-profile-videos-target='row']"), false)
+    this.naming(this.rowOf(event), false)
   }
 
   saveName(event) {
     if (event) event.preventDefault()
-    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    const row = this.rowOf(event)
     row.querySelector("[data-field='title']").value = row.querySelector("[data-name-edit] input").value.trim()
     this.form.requestSubmit()
   }
 
-  moveUp(event) { this.move(event.currentTarget.closest("[data-profile-videos-target='row']"), -1) }
-  moveDown(event) { this.move(event.currentTarget.closest("[data-profile-videos-target='row']"), 1) }
+  moveUp(event) { this.move(event, this.rowTargets.indexOf(this.rowOf(event)) - 1) }
+  moveDown(event) { this.move(event, this.rowTargets.indexOf(this.rowOf(event)) + 1) }
+  makeFirst(event) { this.move(event, 0) }
 
   async remove(event) {
     event.preventDefault()
-    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    const row = this.rowOf(event)
     if (!(await confirmDialog({ title: "Remove this video?", message: "It comes off your page. The video itself stays where you posted it.", confirmText: "Remove" }))) return
 
     row.querySelector(".destroy-field").value = "1"
@@ -108,14 +121,25 @@ export default class extends Controller {
 
   // private
 
-  move(row, by) {
-    const rows = this.rowTargets
-    const to = rows.indexOf(row) + by
-    if (to < 0 || to >= rows.length) return
+  // The row a button belongs to. Its menu (a dropdown, or a sheet on a
+  // phone) has done its job once one of its items is pressed, so it closes.
+  rowOf(event) {
+    const pressed = event.currentTarget
+    pressed.closest("[data-sheet]")?.classList.add("hidden")
+    pressed.closest("[data-dropdown-target='menu']")?.classList.add("hidden")
+    return pressed.closest("[data-profile-videos-target='row']")
+  }
 
-    if (by < 0) rows[to].before(row)
+  move(event, to) {
+    const row = this.rowOf(event)
+    const rows = this.rowTargets
+    const from = rows.indexOf(row)
+    if (to < 0 || to >= rows.length || to === from) return
+
+    if (to < from) rows[to].before(row)
     else rows[to].after(row)
     this.rowTargets.forEach((each, index) => { each.querySelector("[data-field='position']").value = index })
+    if (event.type === "keydown") sessionStorage.setItem(MOVED, row.dataset.videoId)
     this.form.requestSubmit()
   }
 

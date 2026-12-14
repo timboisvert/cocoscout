@@ -95,6 +95,39 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(section["data-profile-videos-details-url-value"]).to eq(profile_video_details_path)
     end
 
+    # Tim, 2026-12-14: no line of text buttons on a row. With a mouse a row is
+    # dragged by its grip, renamed by a pencil, and removed by an X; on a
+    # phone or a tablet one button opens the same things.
+    it "gives each row a grip, a pencil, and an X, and one menu for a phone, with no line of text buttons" do
+      3.times { |n| person.profile_videos.create!(title: "Clip #{n + 1}", url: "https://vimeo.com/10000000#{n}") }
+
+      get profile_path
+
+      section = Nokogiri::HTML(response.body).at_css("#videos")
+      list = section.at_css("[data-profile-videos-target='list']")
+      rows = section.css("[data-profile-videos-target='row']")
+      expect(list["data-controller"]).to eq("reorderable")
+      expect(list["data-reorderable-handle-value"]).to eq(".video-drag-handle")
+      expect(rows.map { |row| row["data-position"] }).to eq(%w[0 1 2])
+
+      row = rows[1]
+      grip = row.at_css(".video-drag-handle")
+      expect(grip["class"]).to include("hidden", "sm:pointer-fine:flex")
+      expect(grip["aria-label"]).to include("Clip 2", "arrow keys")
+      expect(grip["data-action"]).to include("keydown.up->profile-videos#moveUp", "keydown.down->profile-videos#moveDown")
+      expect(row.at_css("button[aria-label='Rename']")["data-action"]).to eq("profile-videos#editName")
+      expect(row.at_css("button[aria-label='Remove']")["data-action"]).to eq("profile-videos#remove")
+      expect(row.at_css("[data-row-actions]").css("button").map { |button| button.text.squish }.reject(&:empty?) - [ "Make this your reel", "Move up", "Move down", "Rename", "Remove" ]).to be_empty
+
+      menu = ->(at) { rows[at].at_css("#video-#{person.profile_videos.order(:position, :id)[at].id}-actions-sheet").css("[role='menuitem']").map { |item| item.text.squish } }
+      expect(menu.call(0)).to eq([ "Move down", "Rename", "Remove" ])
+      expect(menu.call(1)).to eq([ "Make this your reel", "Move up", "Move down", "Rename", "Remove" ])
+      expect(menu.call(2)).to eq([ "Make this your reel", "Move up", "Rename", "Remove" ])
+      expect(row.css("[role='menuitem']").map(&:name).uniq).to eq([ "button" ])
+      expect(row.css("form")).to be_empty
+      expect(row.at_css("[data-row-actions] > div")["class"]).to include("sm:pointer-fine:hidden")
+    end
+
     it "asks the sites of videos never asked about, when their owner opens the editor" do
       person.profile_videos.create!(title: "My reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
       asked = person.profile_videos.create!(title: "Asked", url: "https://vimeo.com/123456789")

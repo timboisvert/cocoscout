@@ -6,7 +6,9 @@
     <span><%= item[:text] %></span>
   <% end %>
   <% method = (item[:method] || :get).to_sym %>
-  <% if method == :get %>
+  <% if item[:path].nil? %>
+    <%= button_tag inner, type: "button", class: row, role: "menuitem", data: item[:data] || {} %>
+  <% elsif method == :get %>
     <%= link_to inner, item[:path], class: row, role: "menuitem", data: item[:data] || {} %>
   <% else %>
     <%= button_to inner, item[:path], method: method, class: row, form_class: "block", role: "menuitem", data: item[:data] || {} %>
