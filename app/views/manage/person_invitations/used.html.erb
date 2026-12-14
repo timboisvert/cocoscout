@@ -1,0 +1,20 @@
+<% content_for :title, "Your CocoScout invitation" %>
+<%
+  # An invitation that was already accepted or declined: its link is spent
+  # (Manage::PersonInvitationsController#stop_used_invitation). It says what
+  # happened and points at the sign-in screen, which has no place to show a
+  # message of its own.
+  inv = @person_invitation
+  org = inv.organization
+  if inv.accepted_at
+    title = org ? "You've already joined #{org.name}" : "You've already accepted this invitation"
+    lede = "This invitation was accepted on #{inv.accepted_at.strftime('%B %-d, %Y')}, so its link is used up. Sign in as #{inv.email} to carry on."
+  else
+    title = "This invitation was declined"
+    lede = "Its link is used up. To join, request a new invitation from #{org ? org.name : "whoever invited you"}."
+  end
+%>
+<%= render layout: "shared/auth/shell", locals: { title: title, lede: lede, legal: false } do %>
+  <%= render "shared/button", text: "Sign in", variant: (inv.accepted_at ? "primary" : "secondary"), size: "jumbo",
+        path: signin_path(start_over: 1, email_address: inv.email), classes: "w-full" %>
+<% end %>

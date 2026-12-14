@@ -7,18 +7,26 @@ module Manage
     skip_before_action :require_current_organization, only: %i[accept do_accept decline]
     skip_before_action :show_manage_sidebar
 
+    include InvitationSignIn
+
     before_action :set_person_invitation, only: %i[accept do_accept decline]
+    # A link that was accepted or declined is spent. It used to work forever,
+    # and for someone not signed in it chose a new password for the account
+    # at that address each time.
+    before_action :stop_used_invitation, only: %i[accept do_accept decline]
 
     def accept
-      # Check if user is already signed in with matching email
-      @existing_user = Current.user && Current.user.email_address.downcase == @person_invitation.email.downcase
-
-      # Renders a form for the invitee to accept or decline
+      @invited_user = invited_user
+      # Already signed in with the invited address: one tap.
+      @existing_user = signed_in_to_invited_address?
+      # Otherwise the page chooses a password only for an account nobody has
+      # used yet, from a link that is still new.
+      @must_sign_in = !@existing_user && must_prove_account?(@invited_user)
     end
 
     def do_accept
       # Check if existing user is already signed in with matching email
-      if Current.user && Current.user.email_address.downcase == @person_invitation.email.downcase
+      if signed_in_to_invited_address?
         user = Current.user
         person = user.person
 
@@ -45,15 +53,24 @@ module Manage
       end
 
       # Not signed in - need to handle password
-      user = User.find_by(email_address: @person_invitation.email.downcase)
+      user = invited_user
       person = Person.find_by(email: @person_invitation.email.downcase)
 
-      if user && user.authenticate(params[:password])
+      if user && user.authenticate(params[:password].to_s)
         # The submitted password already matches this account (they typed their
         # existing password) — proceed to the linking below without touching it.
+      elsif must_prove_account?(user)
+        # An account somebody already uses, or a link past its lifetime:
+        # holding the link is not enough. They sign in (their password, or a
+        # code to the invited address) and come back; the password is never
+        # replaced from here.
+        @invited_user = user
+        @must_sign_in = true
+        @authentication_error = params[:password].present?
+        render :accept, status: :unprocessable_content and return
       elsif user
-        # Existing account, different password: treat the submission as setting
-        # a new password (the normal path for manager-created accounts).
+        # An account nobody has used yet: the submission chooses its password
+        # (the normal path for manager-created accounts).
         user.password = params[:password]
         # The invitation link came to this address, so opening it proves it.
         user.email_verified_at = Time.current
@@ -134,6 +151,37 @@ module Manage
       return if @person_invitation
 
       redirect_to root_path, alert: "Invalid or expired invitation"
+    end
+
+    def stop_used_invitation
+      return if @person_invitation.pending?
+
+      if @person_invitation.accepted_at && signed_in_to_invited_address?
+        redirect_to my_dashboard_path, notice: "You've already accepted this invitation.", status: :see_other
+      elsif request.get?
+        # The sign-in screen has no place for a message, so the page says it.
+        render :used
+      else
+        redirect_to manage_accept_person_invitations_path(token: @person_invitation.token), status: :see_other
+      end
+    end
+
+    def invited_user
+      User.find_by(email_address: @person_invitation.email.downcase)
+    end
+
+    def signed_in_to_invited_address?
+      authenticated? && Current.user.present? &&
+        Current.user.email_address.downcase == @person_invitation.email.downcase
+    end
+
+    # Must whoever opened the link show the account is theirs before it does
+    # anything? Yes once somebody has used the account (they have signed in,
+    # or chose a password), and yes for any account once the link is old.
+    def must_prove_account?(user)
+      return true if @person_invitation.password_link_expired?
+
+      user.present? && (user.claimed? || user.password_chosen?)
     end
   end
 end

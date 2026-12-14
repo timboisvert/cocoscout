@@ -20,4 +20,15 @@ class PersonInvitation < ApplicationRecord
   def pending?
     accepted_at.nil? && declined_at.nil?
   end
+
+  # How long the emailed link can choose the password of an account nobody
+  # has used yet. After that the link still joins, for someone who signs in
+  # first (a code to the invited address), so nobody is stranded and an old
+  # email isn't a way in for whoever holds it. Every invitation accepted
+  # before this was added (67) was accepted within 18 days.
+  PASSWORD_LINK_LIFETIME = 30.days
+
+  def password_link_expired?
+    created_at < PASSWORD_LINK_LIFETIME.ago
+  end
 end

@@ -32,6 +32,57 @@
     <% end %>
   <% end %>
 
+<% elsif @must_sign_in %>
+  <%#
+    The invited address has an account somebody already uses, or this link
+    is past the time it can choose a password. They prove the account is
+    theirs (its password, or a code to the address) and come back to join.
+  %>
+  <%
+    has_password = @invited_user&.password_chosen?
+    this_page = manage_accept_person_invitations_path(token: inv.token)
+    joining = org ? " to join #{org.name}" : " to accept the invitation"
+    lede = if has_password
+      "Enter the password for #{inv.email}#{joining}."
+    else
+      "Sign in as #{inv.email} with a 6-digit code sent to that address, and we'll bring you straight back here#{joining}."
+    end
+  %>
+  <% notices = capture do %>
+    <% if @authentication_error %>
+      <%= render layout: "shared/auth/notice", locals: { kind: :error } do %>
+        That password didn't match. Try again, or <%= link_to "sign in with a code", code_way_in_link(inv.email, return_to: this_page), class: "font-semibold underline" %>.
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "shared/auth/shell",
+        locals: { title: (org ? "Sign in to join #{org.name}" : "Sign in to accept the invitation"), strip: strip, notices: notices, lede: lede, legal: "joining" } do %>
+    <%= form_with url: accept_path, method: :post, local: true, class: "space-y-4" do |form| %>
+      <%= render "shared/auth/account_row", email: inv.email %>
+
+      <% if has_password %>
+        <%= render "shared/auth/password_field", form: form, autocomplete: "current-password", error: @authentication_error.present? %>
+        <div class="pt-1">
+          <%= render "shared/button", text: (org ? "Join #{org.name}" : "Accept invitation"), variant: "primary", size: "jumbo", type: :submit %>
+        </div>
+      <% else %>
+        <%= render "shared/auth/code_way_in", email: inv.email, return_to: this_page, primary: true %>
+      <% end %>
+    <% end %>
+
+    <% if has_password %>
+      <%= render "shared/auth/code_way_in", email: inv.email, return_to: this_page %>
+    <% end %>
+
+    <% if org %>
+      <div class="text-center">
+        <%= render "shared/button", text: "Decline this invitation", variant: "ghost-cancel", size: "xs", type: :button,
+              classes: "!px-0 font-medium text-slate-500", data: { controller: "modal", action: "click->modal#open", modal_id: decline_cid } %>
+      </div>
+    <% end %>
+  <% end %>
+
 <% else %>
   <% notices = capture do %>
     <% if @user&.errors&.any? %>
