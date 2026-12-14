@@ -243,10 +243,11 @@
         <h2 class="text-lg sm:text-xl font-bold text-gray-900 inter-bold mb-3">Videos & Reels</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <% @entity.profile_videos.each do |video| %>
-            <a href="<%= video.url %>" target="_blank" rel="noopener" class="group relative bg-gray-50 rounded-lg overflow-hidden border border-gray-200 group-hover:border-pink-300 group-hover:shadow-md transition-all flex flex-col">
-              <% if video.embed_html.present? %>
+            <a href="<%= video.safe_url %>" target="_blank" rel="noopener" class="group relative bg-gray-50 rounded-lg overflow-hidden border border-gray-200 group-hover:border-pink-300 group-hover:shadow-md transition-all flex flex-col">
+              <% player = video.embed_html %>
+              <% if player.present? %>
                 <div class="aspect-video w-full">
-                  <%= video.embed_html.html_safe %>
+                  <%= player %>
                 </div>
               <% end %>
               <div class="p-3 flex-1 flex flex-col">
