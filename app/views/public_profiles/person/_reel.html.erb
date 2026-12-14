@@ -6,9 +6,11 @@
   <div class="grid gap-5 <%= "lg:grid-cols-[minmax(0,1fr)_19rem]" if playable.size > 1 %>" data-controller="profile-reel"
        data-profile-reel-src-value="<%= first.embed_src(autoplay: true) %>"
        data-profile-reel-name-value="<%= first.display_title %>"
+       data-profile-reel-tall-value="<%= first.tall? %>"
        data-profile-reel-allow-value="<%= ProfileVideo::PLAYER_ALLOW %>">
     <div class="flex flex-col gap-3 min-w-0 <%= "max-w-4xl" if playable.size == 1 %>">
-    <div class="relative w-full aspect-video rounded-lg overflow-hidden bg-gray-900" data-profile-reel-target="stage">
+    <%# A phone video (Instagram, TikTok, a YouTube Short) gets a tall player; everything else a wide one. %>
+    <div class="relative w-full aspect-video data-[tall=true]:aspect-[9/16] data-[tall=true]:max-w-[22rem] data-[tall=true]:mx-auto rounded-lg overflow-hidden bg-gray-900" data-profile-reel-target="stage" data-tall="<%= first.tall? %>">
       <button type="button" data-action="profile-reel#play" aria-label="Play" class="group absolute inset-0 w-full h-full flex items-center justify-center cursor-pointer">
         <% if first.poster_url %>
           <%= image_tag first.poster_url, alt: "", class: "absolute inset-0 w-full h-full object-cover" %>
@@ -20,20 +22,33 @@
     </div>
     <p class="text-base font-semibold text-gray-900">
       <span data-profile-reel-target="title"><%= first.display_title %></span>
-      <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_name %></span></span>
+      <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
     </p>
     </div>
+    <% if playable.size > 1 %>
+      <%# Shown where the player was when a video ends: the next clip, one press away. %>
+      <template data-profile-reel-target="next">
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 bg-gray-900 text-center" data-reel-next>
+          <p class="text-sm font-semibold uppercase tracking-wide text-gray-300">Next</p>
+          <p class="text-lg font-semibold text-white" data-reel-next-title></p>
+          <div class="flex flex-wrap justify-center gap-3">
+            <%= render "shared/button", text: "Play it", variant: "primary", size: "medium", classes: "min-h-11", type: :button, data: { action: "profile-reel#playNext" } %>
+            <%= render "shared/button", text: "Play this one again", variant: "secondary", size: "medium", classes: "min-h-11", type: :button, data: { action: "profile-reel#play" } %>
+          </div>
+        </div>
+      </template>
+    <% end %>
     <% if playable.size > 1 %>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-3 content-start">
         <% playable.each_with_index do |video, index| %>
           <button type="button" class="flex flex-col lg:flex-row lg:items-center gap-1.5 lg:gap-3 p-1 rounded-lg text-left cursor-pointer <%= "ring-2 ring-pink-500" if index.zero? %>"
                   aria-pressed="<%= index.zero? %>" data-profile-reel-target="clip" data-action="profile-reel#choose"
-                  data-src="<%= video.embed_src(autoplay: true) %>" data-name="<%= video.display_title %>" data-site="<%= video.site_name %>">
+                  data-src="<%= video.embed_src(autoplay: true) %>" data-name="<%= video.display_title %>" data-site="<%= video.site_and_length %>" data-tall="<%= video.tall? %>">
             <span class="relative block w-full lg:w-32 lg:flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
               <% if video.poster_url %>
                 <%= image_tag video.poster_url, alt: "", loading: "lazy", class: "absolute inset-0 w-full h-full object-cover" %>
               <% end %>
-              <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[11px] font-semibold"><%= video.site_name %></span>
+              <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[11px] font-semibold"><%= video.length_text || video.site_name %></span>
             </span>
             <span class="text-sm font-semibold text-gray-900 line-clamp-2"><%= video.display_title %></span>
           </button>

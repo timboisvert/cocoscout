@@ -17,7 +17,7 @@ RSpec.describe "Public profiles", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include("<iframe")
-      expect(response.body).to include('data-profile-reel-src-value="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"')
+      expect(response.body).to include('data-profile-reel-src-value="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&amp;enablejsapi=1"')
       expect(response.body).to include('src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"')
       expect(response.body).to include("My reel")
     end
@@ -25,15 +25,43 @@ RSpec.describe "Public profiles", type: :request do
     it "offers each clip when there are several, and a button for a site with no player" do
       person.profile_videos.create!(title: "My reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
       person.profile_videos.create!(title: "Hosting", url: "https://vimeo.com/123456789")
-      person.profile_videos.create!(title: "Crowd work", url: "https://www.instagram.com/reel/abc123/")
+      person.profile_videos.create!(title: "Crowd work", url: "https://www.instagram.com/reel/C8abcDEF_-1/")
+      person.profile_videos.create!(title: "On the news", url: "https://www.facebook.com/watch/?v=123456789")
 
       get public_profile_path("danamorris")
 
       page = Nokogiri::HTML(response.body)
       clips = page.css("[data-profile-reel-target='clip']")
-      expect(clips.map { |clip| clip["data-name"] }).to eq([ "My reel", "Hosting" ])
-      expect(clips.last["data-src"]).to eq("https://player.vimeo.com/video/123456789?autoplay=1")
-      expect(page.at_css("a[href='https://www.instagram.com/reel/abc123/']").text).to include("Crowd work on instagram.com")
+      expect(clips.map { |clip| clip["data-name"] }).to eq([ "My reel", "Hosting", "Crowd work" ])
+      expect(clips[1]["data-src"]).to eq("https://player.vimeo.com/video/123456789?autoplay=1")
+      expect(clips.map { |clip| clip["data-tall"] }).to eq(%w[false false true])
+      expect(clips.last["data-src"]).to eq("https://www.instagram.com/reel/C8abcDEF_-1/embed/")
+      expect(page.at_css("a[href='https://www.facebook.com/watch/?v=123456789']").text).to include("On the news on facebook.com")
+      expect(page.at_css("template[data-profile-reel-target='next']")).to be_present
+    end
+
+    it "shows a video's length, and its site's name for it when the performer gave none" do
+      clip = person.profile_videos.create!(url: "https://vimeo.com/123456789")
+      clip.update_columns(found_title: "Stand-up reel 2026", duration_seconds: 168, poster_url: "https://i.vimeocdn.com/video/1_640.jpg", plays_here: true)
+
+      get public_profile_path("danamorris")
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("[data-profile-reel-target='title']").text).to eq("Stand-up reel 2026")
+      expect(page.at_css("[data-profile-reel-target='site']").text).to eq("Vimeo · 2:48")
+      expect(response.body).to include('src="https://i.vimeocdn.com/video/1_640.jpg"')
+      expect(page.at_css("template[data-profile-reel-target='next']")).to be_nil
+    end
+
+    it "shows a video its site won't let play elsewhere as a button to that site" do
+      clip = person.profile_videos.create!(title: "Private reel", url: "https://vimeo.com/123456789")
+      clip.update_columns(plays_here: false, details_checked_at: Time.current)
+
+      get public_profile_path("danamorris")
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("[data-controller='profile-reel']")).to be_nil
+      expect(page.at_css("a[href='https://vimeo.com/123456789']").text).to include("Private reel on Vimeo")
     end
 
     it "shows no videos when the person turned them off" do
