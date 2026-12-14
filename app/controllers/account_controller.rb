@@ -407,15 +407,13 @@ class AccountController < ApplicationController
 
       # Remove audition requests
       AuditionRequest.where(requestable_type: "Person", requestable_id: people_ids)
-                     .joins(:audition_window)
-                     .joins("INNER JOIN audition_cycles ON audition_windows.audition_cycle_id = audition_cycles.id")
+                     .joins(:audition_cycle)
                      .where(audition_cycles: { production_id: production_ids })
                      .destroy_all
 
       if group_ids.any?
         AuditionRequest.where(requestable_type: "Group", requestable_id: group_ids)
-                       .joins(:audition_window)
-                       .joins("INNER JOIN audition_cycles ON audition_windows.audition_cycle_id = audition_cycles.id")
+                       .joins(:audition_cycle)
                        .where(audition_cycles: { production_id: production_ids })
                        .destroy_all
       end
@@ -439,11 +437,11 @@ class AccountController < ApplicationController
                        .destroy_all
       end
 
-      # Remove vacancy invitations
-      RoleVacancyInvitation.where(person_id: people_ids)
-                           .joins(role_vacancy: { show_person_role_assignment: :show })
-                           .where(shows: { production_id: production_ids })
-                           .destroy_all
+      # Remove vacancy invitations: for a vacancy in one of these shows, or
+      # one that covers one of them (role_vacancy_shows, for linked dates).
+      vacancies = RoleVacancy.where(show_id: show_ids)
+                             .or(RoleVacancy.where(id: RoleVacancyShow.where(show_id: show_ids).select(:role_vacancy_id)))
+      RoleVacancyInvitation.where(person_id: people_ids, role_vacancy_id: vacancies.select(:id)).destroy_all
 
       # Remove show availabilities
       ShowAvailability.where(available_entity_type: "Person", available_entity_id: people_ids, show_id: show_ids).destroy_all
