@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3000,6 +3000,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_210000) do
     t.string "city", limit: 80
     t.boolean "coming_dates_visible", default: true, null: false
     t.bigint "signed_up_from_person_id"
+    t.string "union_status", limit: 60
     t.index ["archived_at"], name: "index_people_on_archived_at"
     t.index ["created_at"], name: "index_people_on_created_at"
     t.index ["email"], name: "index_people_on_email"

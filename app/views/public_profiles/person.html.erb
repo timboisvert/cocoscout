@@ -90,9 +90,10 @@
           <p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p>
         <% end %>
       </div>
-      <% if person.pronouns.present? %>
-        <div class="flex flex-wrap gap-2 text-sm font-medium text-gray-700">
-          <span class="px-3 py-1.5 rounded-full bg-gray-100"><%= person.pronouns %></span>
+      <% tags = [ person.pronouns, person.union_status ].compact_blank %>
+      <% if tags.any? %>
+        <div class="flex flex-wrap gap-2 text-sm font-medium text-gray-700" data-tags>
+          <% tags.each do |tag| %><span class="px-3 py-1.5 rounded-full bg-gray-100"><%= tag %></span><% end %>
         </div>
       <% end %>
       <% if bio %>

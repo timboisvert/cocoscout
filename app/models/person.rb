@@ -81,6 +81,10 @@ class Person < ApplicationRecord
 
   # Profile system associations
   has_many :profile_headshots, as: :profileable, dependent: :destroy
+  # A performer's union, in their own words; these are offered as they type.
+  UNION_SUGGESTIONS = [ "Non-union", "SAG-AFTRA", "Actors' Equity (AEA)", "SAG-AFTRA and Actors' Equity", "AGVA", "AGMA", "Equity Membership Candidate (EMC)", "SAG-AFTRA eligible" ].freeze
+  validates :union_status, length: { maximum: 60 }
+
   has_many :profile_resumes, as: :profileable, dependent: :destroy
   has_many :profile_videos, as: :profileable, dependent: :destroy
   has_many :performance_sections, as: :profileable, dependent: :destroy

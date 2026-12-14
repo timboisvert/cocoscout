@@ -13,7 +13,8 @@
     <div class="min-w-0 flex flex-col gap-0.5">
       <p class="text-2xl coustard-regular text-gray-900 break-words"><%= person.name %></p>
       <% if card.headline %><p class="text-[15px] text-gray-800"><%= card.headline %></p><% end %>
-      <% if person.pronouns.present? %><p class="text-sm text-gray-600"><%= person.pronouns %></p><% end %>
+      <% under = [ person.pronouns, person.union_status ].compact_blank.join(" · ") %>
+      <% if under.present? %><p class="text-sm text-gray-600"><%= under %></p><% end %>
     </div>
   </div>
 

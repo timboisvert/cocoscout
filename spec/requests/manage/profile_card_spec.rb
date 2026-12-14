@@ -166,4 +166,13 @@ RSpec.describe "The profile card", type: :request do
 
     expect(response.body).not_to include("profile-card-sheet")
   end
+
+  it "says their pronouns and their union under their name" do
+    person.update!(union_status: "SAG-AFTRA")
+    post handle_signin_path, params: { email_address: owner.email_address, password: password }
+
+    get card_manage_person_path(person)
+
+    expect(card.text.squish).to include("she/her · SAG-AFTRA")
+  end
 end

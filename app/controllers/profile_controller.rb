@@ -115,6 +115,9 @@ class ProfileController < ApplicationController
                                                             locals: { entity: @person })
           end
 
+          # What is left on the page changes with every save.
+          streams << turbo_stream.replace("profile-checklist", partial: "profile/checklist", locals: { person: @person })
+
           # Always show success message using standard notice
           streams << turbo_stream.update(
             "notice-container",
@@ -309,7 +312,7 @@ class ProfileController < ApplicationController
 
   def person_params
     permitted_params = params.require(:person).permit(
-      :name, :email, :phone, :pronouns, :headline, :city, :coming_dates_visible, :resume, :headshot, :hide_contact_info, :show_contact_info, :bio, :public_profile_enabled,
+      :name, :email, :phone, :pronouns, :headline, :city, :union_status, :coming_dates_visible, :resume, :headshot, :hide_contact_info, :show_contact_info, :bio, :public_profile_enabled,
       profile_visibility_settings: {},
       socials_attributes: %i[id platform handle name _destroy],
       profile_headshots_attributes: %i[id category is_primary position image _destroy],

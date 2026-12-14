@@ -220,11 +220,15 @@ RSpec.describe "The iOS app's web side", type: :request do
 
   it "drops the profile pages' web menu inside the app" do
     sign_in
+    # The menu's own link to a section. The list of what is left on the page
+    # links to sections too, in the app as on the web, so the menu is found by
+    # a link no list has: Groups.
     get profile_path
-    expect(response.body).to include("#basic-info")
+    expect(response.body).to include("href=\"#groups\"")
 
     get profile_path, headers: in_app
-    expect(response.body).not_to include("href=\"#basic-info\"")
+    expect(response.body).not_to include("href=\"#groups\"")
+    expect(response.body).to include("profile-checklist")
     expect(response.body).to include("bridge--menu")
   end
 
