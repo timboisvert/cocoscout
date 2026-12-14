@@ -49,7 +49,7 @@ class EmailPackPurchase
     ensure_customer!(organization, by)
     Stripe::PaymentIntent.create(
       amount: amount_cents(organization, packs), currency: "usd", customer: organization.stripe_customer_id,
-      payment_method_types: [ "card" ], setup_future_usage: "off_session", receipt_email: by&.email_address,
+      allowed_payment_method_types: [ "card" ], setup_future_usage: "off_session", receipt_email: by&.email_address,
       description: description(packs), metadata: metadata(organization, packs, by, follower_email)
     )
   rescue Stripe::StripeError => e

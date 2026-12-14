@@ -13,8 +13,9 @@ class PayoutFundingService
   end
 
   # The Stripe payment-method configuration that allows ACH debits. Stripe
-  # manages payment methods from the Dashboard now (the account rejects
-  # `payment_method_types` since Oct 2026), and the Default configuration
+  # manages payment methods from the Dashboard now (API version
+  # 2026-09-30.endive dropped `payment_method_types` for
+  # `allowed_payment_method_types`), and the Default configuration
   # keeps bank debit OFF so ticket buyers never see it — so everything that
   # debits an org's bank (funding a run, a balance top-up, connecting the
   # bank) passes the configuration that has it on. Found by what it allows,
@@ -42,8 +43,8 @@ class PayoutFundingService
     ensure_customer!
     # Bank accounts (ACH) only — we don't fund payouts from cards. The
     # ACH configuration does that under Dashboard-managed payment methods;
-    # without one, ask for the type outright (test/dev accounts still allow it).
-    only_bank = self.class.ach_configuration_params.presence || { payment_method_types: %w[us_bank_account] }
+    # without one, ask for the type outright.
+    only_bank = self.class.ach_configuration_params.presence || { allowed_payment_method_types: %w[us_bank_account] }
     Stripe::Checkout::Session.create(
       mode: "setup",
       customer: @organization.stripe_customer_id,

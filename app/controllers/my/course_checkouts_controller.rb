@@ -142,7 +142,7 @@ module My
       intent = Stripe::SetupIntent.create(
         # Cards only: a card charged on approval answers at once, paid or
         # refused. A bank debit would sit "processing" for days.
-        { customer: customer_id, usage: "off_session", payment_method_types: [ "card" ], metadata: metadata },
+        { customer: customer_id, usage: "off_session", allowed_payment_method_types: [ "card" ], metadata: metadata },
         { idempotency_key: "course-request-card-#{@registration.id}" }
       )
       @registration.update!(stripe_customer_id: customer_id, stripe_setup_intent_id: intent.id)

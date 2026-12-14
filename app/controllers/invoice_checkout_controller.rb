@@ -25,7 +25,7 @@ class InvoiceCheckoutController < ApplicationController
     methods << "us_bank_account" if @invoice.bank_transfer_allowed?
     session = Stripe::Checkout::Session.create(
       mode: "payment",
-      payment_method_types: methods,
+      allowed_payment_method_types: methods,
       line_items: [ { quantity: 1, price_data: { currency: "usd", unit_amount: @invoice.unpaid_cents,
                                                 product_data: { name: "Invoice #{@invoice.display_number}", description: "#{@organization.name} · #{@invoice.invoice_lines.first&.description}".truncate(200) } } } ],
       success_url: pay_invoice_success_url(token: @token) + "?session_id={CHECKOUT_SESSION_ID}",

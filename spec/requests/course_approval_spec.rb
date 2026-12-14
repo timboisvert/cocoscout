@@ -134,14 +134,14 @@ RSpec.describe "Course registration that waits for approval", type: :request do
     registration = run.course_registrations.order(:id).last
     travel 5.seconds
     allow(Stripe::Customer).to receive(:create).and_return(Stripe::Customer.construct_from(id: "cus_1"))
-    expect(Stripe::SetupIntent).to receive(:create).with(hash_including(payment_method_types: [ "card" ], usage: "off_session"), anything)
+    expect(Stripe::SetupIntent).to receive(:create).with(hash_including(allowed_payment_method_types: [ "card" ], usage: "off_session"), anything)
       .and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "requires_payment_method", client_secret: "seti_1_secret"))
     post my_course_checkout_pay_path(code: run.short_code, token: registration.token), as: :json
     allow(Stripe::SetupIntent).to receive(:retrieve).with("seti_1").and_return(Stripe::SetupIntent.construct_from(id: "seti_1", status: "succeeded", payment_method: "pm_1"))
     get my_course_checkout_done_path(code: run.short_code, token: registration.token)
 
     sign_in(owner)
-    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(payment_method_types: [ "card" ]), anything)
+    expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(allowed_payment_method_types: [ "card" ]), anything)
       .and_return(Stripe::PaymentIntent.construct_from(id: "pi_1", status: "processing"))
     expect { post manage_course_registration_approve_path(registration) }.not_to have_enqueued_mail(CourseRegistrationMailer, :approved_pay)
     expect(flash[:notice]).to eq("Fox Mulder is approved. Their payment is still going through, and they are registered as soon as it clears.")

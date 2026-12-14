@@ -111,7 +111,7 @@ class CourseApproval
         {
           amount: registration.total_cents, currency: registration.currency.presence || "usd",
           customer: registration.stripe_customer_id, payment_method: registration.stripe_payment_method_id,
-          payment_method_types: [ "card" ], off_session: true, confirm: true,
+          allowed_payment_method_types: [ "card" ], off_session: true, confirm: true,
           description: "#{offering.title} · #{organization.name}",
           metadata: { type: "course_registration", course_registration_id: registration.id, course_offering_id: offering.id,
                       person_id: registration.person_id, organization_id: organization.id },

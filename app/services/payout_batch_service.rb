@@ -453,9 +453,10 @@ class PayoutBatchService
       raise Error, message
     end
 
-    # No payment_method_types: Stripe rejects that parameter on this account
-    # since Oct 2026 (payment methods are managed from the Dashboard). The
-    # ACH configuration allows the bank debit the Default one keeps off.
+    # No payment_method_types: Stripe's API version 2026-09-30.endive (the
+    # stripe gem from 20.0.0) no longer takes it; allowed_payment_method_types
+    # replaced it. The ACH configuration allows the bank debit the Default
+    # one keeps off.
     intent = Stripe::PaymentIntent.create({
       amount: debit_cents,
       currency: "usd",
