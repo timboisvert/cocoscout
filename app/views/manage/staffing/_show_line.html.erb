@@ -1,5 +1,6 @@
 <%#
-  One show as a single slim line ("8:00 Laugh-Along, Live! · needs Security"),
+  One show as a single slim line ("8:00 Laugh-Along, Live! · needs Security",
+  "7:00 Bootleg Rehearsal" for a date that isn't a show),
   on the week grid's Shows row and the phone's Shows today list. Click opens
   the show's detail modal (show-detail-<id>, rendered once by
   _show_detail_modal); from sm up, hovering shows the cast and Role Call.
@@ -21,6 +22,11 @@
   end
   popover = local_assigns.fetch(:popover, true)
   venue = local_assigns[:venue] ? show.place_name : nil
+  # A date that isn't a show says what it is after the name, as Home's week
+  # does ("Bootleg Rehearsal"), unless the name already says it; a show says
+  # nothing (Tim, 2026-12-14: "I shouldn't have to mouse over it").
+  kind = show.event_type.to_s == "show" ? nil : event_type_label(show.event_type)
+  kind = nil if kind && show.production&.name.to_s.downcase.include?(kind.downcase)
 %>
 <button type="button"
         class="relative flex items-baseline gap-1.5 w-full min-w-0 text-left rounded px-1 -mx-1 py-0.5 cursor-pointer bg-transparent border-0 hover:bg-gray-100 <%= 'bg-amber-50' if uncovered %>"
@@ -28,7 +34,13 @@
         data-action="click->modal#open" data-modal-id="show-detail-<%= show.id %>" data-show-line
         title="<%= show.display_name %> · <%= show_time %>">
   <span class="font-semibold text-gray-800 tabular-nums flex-shrink-0"><%= show.date_and_time.strftime("%-l:%M") %></span>
-  <span class="truncate flex-1 min-w-0 text-gray-700"><%= show.production&.name %><% if venue %><span class="text-gray-400"> · <%= venue %></span><% end %></span>
+  <%# Name and type side by side; where they don't both fit (a narrow day),
+      the type drops under the name instead of either being cut short. %>
+  <span class="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-1 text-gray-700" data-show-line-name>
+    <span class="truncate min-w-0 max-w-full"><%= show.production&.name %></span>
+    <% if kind %><span class="flex-shrink-0"><%= kind %></span><% end %>
+    <% if venue %><span class="truncate min-w-0 text-gray-400">· <%= venue %></span><% end %>
+  </span>
   <% if uncovered %>
     <span class="flex-shrink-0 text-amber-700 font-semibold" title="This show needs <%= uncovered.to_sentence %>">needs <%= uncovered.size %></span>
   <% end %>

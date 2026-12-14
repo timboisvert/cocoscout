@@ -151,6 +151,19 @@ RSpec.describe "Show services on Scheduling", type: :request do
     expect(lines.find { |line| line.include?("Nuns4Fun") }).to include("needs 1", "Still needs Booth Tech")
   end
 
+  # A date that isn't a show says what it is on its line, as Home's week does,
+  # so nobody has to hover to find out (Tim, 2026-12-14); a show says nothing.
+  it "names the type of a date that isn't a show after its name" do
+    create(:show, production: production, event_type: "rehearsal", date_and_time: (week_start + 2).in_time_zone.change(hour: 14), duration_minutes: 120)
+    meetings = create(:production, organization: org, name: "Monday Meeting")
+    create(:show, production: meetings, event_type: "meeting", date_and_time: (week_start + 3).in_time_zone.change(hour: 10), duration_minutes: 60)
+    get manage_staffing_scheduling_path(week_start: week_start.to_s)
+    # The week's lines, and the phone's list for the first day with a date (it adds the room after a dot).
+    names = Nokogiri::HTML(response.body).css("[data-show-line-name]").map { |name| name.text.squish.sub(/ · .*\z/, "") }
+    expect(names).to contain_exactly("Halloween o' Weens Rehearsal", "Halloween o' Weens", "Monday Meeting",
+                                     "Halloween o' Weens Rehearsal", "Halloween o' Weens")
+  end
+
   it "says nothing about services without Pro" do
     org.update!(comped_indefinitely: false)
     get manage_staffing_scheduling_path(week_start: week_start.to_s)
