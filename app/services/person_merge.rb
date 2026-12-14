@@ -135,7 +135,8 @@ class PersonMerge
 
   def move(table, id_column, type_column)
     quoted = connection.quote_table_name(table)
-    connection.select_values("SELECT id FROM #{quoted} WHERE #{naming(@source, id_column, type_column)}").each do |id|
+    rows = Arel::Table.new(table)
+    connection.select_values(rows.project(rows[:id]).where(naming(rows, @source, id_column, type_column))).each do |id|
       # Its own savepoint: a row that can't move doesn't undo the ones that did.
       ActiveRecord::Base.transaction(requires_new: true) do
         connection.update("UPDATE #{quoted} SET #{connection.quote_column_name(id_column)} = #{@target.id.to_i} WHERE id = #{id.to_i}")
@@ -183,9 +184,8 @@ class PersonMerge
       # The merged-away person's own account link was settled in move_account.
       next if table == "users" && id_column == "user_id"
 
-      count = connection.select_value(
-        "SELECT COUNT(*) FROM #{connection.quote_table_name(table)} WHERE #{naming(@source, id_column, type_column)}"
-      ).to_i
+      rows = Arel::Table.new(table)
+      count = connection.select_value(rows.project(Arel.star.count).where(naming(rows, @source, id_column, type_column))).to_i
       [ table, count ] if count.positive?
     end
     return if left.empty?
@@ -199,9 +199,10 @@ class PersonMerge
   end
 
   # The SQL condition for "this row names this person".
-  def naming(person, id_column, type_column)
-    condition = "#{connection.quote_column_name(id_column)} = #{person.id.to_i}"
-    condition += " AND #{connection.quote_column_name(type_column)} = 'Person'" if type_column
-    condition
+  # The rows of a table that name the person, as an Arel condition (no SQL
+  # built from strings: Brakeman reads that as a way in, 2026-12-14).
+  def naming(rows, person, id_column, type_column)
+    condition = rows[id_column].eq(person.id.to_i)
+    type_column ? condition.and(rows[type_column].eq("Person")) : condition
   end
 end
