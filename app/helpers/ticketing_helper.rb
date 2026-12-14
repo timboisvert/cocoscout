@@ -44,6 +44,13 @@ module TicketingHelper
     [ image, page_image ]
   end
 
+  # A picture's full address (https://cocoscout.com/rails/active_storage/...),
+  # for og:image and an Event's image: link previews (Messages, Facebook,
+  # Slack) and search engines can't use the relative one url_for gives.
+  def full_image_address(image)
+    image && polymorphic_url(image)
+  end
+
   # A date on an organization's own ticket page: its own open its own page;
   # one another organization sells under contract opens that organization's
   # page for the date, carrying where the buyer came from (ContractTicketPage).

@@ -41,7 +41,7 @@
   <meta property="og:description" content="<%= og_description %>">
   <meta property="og:url" content="<%= my_course_entry_url(code: offering.short_code) %>">
   <% if image_url %>
-    <meta property="og:image" content="<%= image_url %>">
+    <meta property="og:image" content="<%= full_image_address(image) %>">
     <meta name="twitter:card" content="summary_large_image">
   <% end %>
 <% end %>

@@ -6,13 +6,13 @@
 <%
   page_url = tickets_pass_url(org: @ticketing_profile.slug, pass: @pass.slug)
   if @pass.wide_image.attached? && (variant = @pass.safe_wide_image_variant)
-    image_url = url_for(variant)
+    image = variant
     wide = true
   elsif (first = @rows.first&.ticket_listing)
     image, page_image = ticket_page_image(first)
-    image_url = image && url_for(image)
     wide = page_image&.wide?
   end
+  image_url = image && url_for(image)
   zones = @pass.priced_zones
   series_prices = @selling && @pass.zone_priced? ? zones.filter_map { |name, _| (cents = Ticketing::Subscriptions.all_in_cents(@pass, @rows, name)) && [ name, cents ] } : []
   max = @selling ? @pass.effective_max_per_order(@rows).to_i : 0
@@ -23,7 +23,7 @@
   <meta name="description" content="<%= @pass.description.to_s.truncate(160) %>">
   <meta property="og:title" content="<%= @pass.name %>">
   <meta property="og:url" content="<%= page_url %>">
-  <% if image_url %><meta property="og:image" content="<%= image_url %>"><meta name="twitter:card" content="summary_large_image"><% end %>
+  <% if image_url %><meta property="og:image" content="<%= full_image_address(image) %>"><meta name="twitter:card" content="summary_large_image"><% end %>
 <% end %>
 
 <div class="mx-auto max-w-xl space-y-5">

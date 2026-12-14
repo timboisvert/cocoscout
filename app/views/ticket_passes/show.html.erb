@@ -7,13 +7,13 @@
   separately = @pass.separately_all_in_cents(rows)
   page_url = tickets_pass_url(org: @ticketing_profile.slug, pass: @pass.slug)
   if @pass.wide_image.attached? && (variant = @pass.safe_wide_image_variant)
-    image_url = url_for(variant)
+    image = variant
     wide = true
   elsif (first = @pass.page_image_listing(rows))
     image, page_image = ticket_page_image(first)
-    image_url = image && url_for(image)
     wide = page_image&.wide?
   end
+  image_url = image && url_for(image)
   max = [ @pass.effective_max_per_order(rows), @remaining ].compact.min
 %>
 <% content_for :title, "#{@pass.name} · #{@organization.name}" %>
@@ -22,7 +22,7 @@
   <meta property="og:title" content="<%= @pass.name %>">
   <meta property="og:url" content="<%= page_url %>">
   <% if image_url %>
-    <meta property="og:image" content="<%= image_url %>">
+    <meta property="og:image" content="<%= full_image_address(image) %>">
     <meta name="twitter:card" content="summary_large_image">
   <% end %>
 <% end %>

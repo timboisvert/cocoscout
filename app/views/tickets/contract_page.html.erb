@@ -11,7 +11,7 @@
   <meta property="og:title" content="Tickets · <%= @organization.name %>">
   <meta property="og:type" content="website">
   <meta property="og:url" content="<%= tickets_box_office_url(org: @ticketing_profile.slug) %>">
-  <% if (og = @ticketing_profile.safe_wide_image_variant(:display)) %><meta property="og:image" content="<%= url_for(og) %>"><% end %>
+  <% if (og = @ticketing_profile.safe_wide_image_variant(:display)) %><meta property="og:image" content="<%= full_image_address(og) %>"><% end %>
 <% end %>
 <% wide = @ticketing_profile.safe_wide_image_variant(:display) %>
 

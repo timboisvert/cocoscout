@@ -34,7 +34,7 @@
   image_url = image && url_for(image)
   # A shared link to the production shows the production's picture; one to a
   # date shows that date's.
-  share_image_url = @dated ? image_url : (production_image && url_for(production_image)) || image_url
+  share_image_url = full_image_address(@dated ? image : production_image || image)
   # The chosen date's ages, which can differ from the production's.
   ages = selected ? selected.age_words : setup&.age_words
   show = selected&.show
@@ -61,7 +61,7 @@
       # with none of its own says what and where in a line.
       "description" => description&.to_plain_text.to_s.squish.truncate(500).presence ||
         [ "#{payload[:title]}#{" at #{pv[:name]}" if pv}", show.date_and_time.strftime("%A, %B %-d, %Y at %-l:%M %p") ].join(", ") + ".",
-      "image" => image_url,
+      "image" => full_image_address(image),
       "typicalAgeRange" => (selected.effective_minimum_age && "#{selected.effective_minimum_age}-"),
       "organizer" => { "@type" => "Organization", "name" => @organization.name, "url" => tickets_box_office_url(org: @ticketing_profile.slug) },
       "performer" => { "@type" => "PerformingGroup", "name" => @production.name },
