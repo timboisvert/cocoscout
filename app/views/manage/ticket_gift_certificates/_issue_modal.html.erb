@@ -1,4 +1,5 @@
-<%# Issue a gift certificate: its value, who it's for, what it's good for.
+<%# Issue a gift certificate: its value, who it's for, what it's good for,
+    and whether it was paid for (for Books).
     "Good for" is any show, or a checklist of the productions with
     ticketing, each narrowable to some of its dates (gift_scope_controller).
     Locals: productions ([[production, listings]] with dates still to come). %>
@@ -91,6 +92,8 @@
             </div>
           </div>
         </fieldset>
+
+        <%= render "manage/ticket_gift_certificates/paid_fields", certificate: nil, prefix: "issue_gift", dated: false %>
 
         <label class="flex items-start gap-3 text-sm text-gray-800 cursor-pointer">
           <%= check_box_tag :email_it, "1", true, id: "gift_email_it", class: "mt-0.5 #{check_class}", data: { gift_scope_target: "emailIt" } %>

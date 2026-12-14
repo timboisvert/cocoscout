@@ -1826,6 +1826,7 @@ Rails.application.routes.draw do
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"
     patch  "ticketing/gift-certificates/:id/void", to: "ticket_gift_certificates#void", as: "ticket_gift_certificate_void"
+    patch  "ticketing/gift-certificates/:id/paid", to: "ticket_gift_certificates#record_paid", as: "ticket_gift_certificate_paid"
     get    "ticketing/gift-certificates/:id",       to: "ticket_gift_certificates#show",         as: "ticket_gift_certificate"
     get    "ticketing/gift-certificates/:id/print", to: "ticket_gift_certificates#print",        as: "print_ticket_gift_certificate"
     get    "ticketing/gift-certificates/:id/send",  to: "ticket_gift_certificates#send_preview", as: "send_ticket_gift_certificate"

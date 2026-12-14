@@ -10,8 +10,15 @@
 #
 # Barebones (Tim, 2026-10-30): issued by hand, redeemed on the web checkout
 # only, not sold online or at the door, no balance lookup for buyers yet.
+#
+# What was paid for it (the 1.7 plan's "Fix on main first" item 2; Tim,
+# 2026-12-13): paid_cents is nil until it's recorded (every certificate
+# issued before then), 0 for one given away, and otherwise what it was sold
+# for, into the bank or the door cash (paid_into) on paid_on. Books posts it
+# (BooksOutsidePoster.post_gift_certificate!).
 class TicketGiftCertificate < ApplicationRecord
   SCOPES = %w[any some].freeze
+  PAID_INTO = { "bank" => "the bank", "door_cash" => "the door cash" }.freeze
   # No 0/O or 1/I, so a code reads right over the phone. Twelve characters
   # from 31 is about 59 bits: with the checkout's tries capped (rack_attack,
   # TicketCheckoutsController), guessing one is hopeless.
@@ -37,9 +44,16 @@ class TicketGiftCertificate < ApplicationRecord
   validates :scope, inclusion: { in: SCOPES }
   validates :recipient_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   validates :recipient_name, :note, length: { maximum: 200 }
+  validates :paid_cents, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :paid_into, inclusion: { in: PAID_INTO.keys }, if: -> { paid_cents.to_i.positive? }
+  validate :paid_no_more_than_its_value
 
   before_validation :assign_code, on: :create
   before_validation { self.remaining_cents = amount_cents if remaining_cents.nil? }
+  before_validation { self.paid_into = nil unless paid_cents.to_i.positive? }
+  # Its sale, and its void, in Books; nothing until what was paid is recorded.
+  after_commit -> { BooksOutsidePoster.post_gift_certificate!(self) }, on: %i[create update],
+                                                                       if: -> { !paid_cents.nil? || previous_changes.key?("paid_cents") }
 
   scope :live, -> { where(voided_at: nil) }
 
@@ -99,6 +113,21 @@ class TicketGiftCertificate < ApplicationRecord
     scopes.includes(:production).map { |s| s.production.name }.uniq.sort
   end
 
+  def paid_recorded? = !paid_cents.nil?
+  def given_away? = paid_cents&.zero?
+
+  # "Given away", "$40.00, into the bank on Dec 13, 2026", or nil when it
+  # isn't recorded.
+  def paid_words
+    return nil unless paid_recorded?
+    return "Given away" if given_away?
+
+    money = ->(cents) { ActiveSupport::NumberHelper.number_to_currency(cents / 100.0) }
+    words = "#{money.call(paid_cents)}, into #{PAID_INTO.fetch(paid_into, 'the bank')}#{" on #{paid_on.strftime('%b %-d, %Y')}" if paid_on}"
+    gap = amount_cents - paid_cents
+    gap.positive? ? "#{words}. The other #{money.call(gap)} was given away." : words
+  end
+
   def status_words
     return "Voided" if voided?
     return "Used" if spent?
@@ -108,6 +137,12 @@ class TicketGiftCertificate < ApplicationRecord
   end
 
   private
+
+  def paid_no_more_than_its_value
+    return if paid_cents.nil? || amount_cents.nil? || paid_cents <= amount_cents
+
+    errors.add(:base, "What was paid for it can't be more than its value.")
+  end
 
   def assign_code
     self.code = self.class.generate_code if code.blank?

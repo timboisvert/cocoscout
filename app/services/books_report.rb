@@ -28,6 +28,8 @@ class BooksReport
     "production_expense" => "Production expense",
     "contract_payment" => "Contract payment",
     "cocoscout_bill" => "CocoScout bill",
+    "gift_certificate" => "Gift certificate issued",
+    "gift_certificate_void" => "Gift certificate voided",
     "recorded" => "Recorded by hand",
     "bill" => "Bill",
     "bill_payment" => "Bill paid",

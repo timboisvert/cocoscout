@@ -1,0 +1,48 @@
+<%# Was it paid for? Given away, or purchased: what was paid, into the bank
+    or the door cash, and (recorded later, on its page) on what day. Books
+    records it (BooksOutsidePoster.post_gift_certificate!).
+    Locals: certificate (nil when issuing), prefix (keeps ids unique on the
+    page), dated (ask the day). %>
+<%
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  radio_class = "h-4 w-4 text-pink-600 border-gray-300 focus:ring-pink-500 accent-pink-500"
+  purchased = certificate&.paid_cents.to_i.positive?
+  paid_amount = purchased ? format("%.2f", certificate.paid_cents / 100.0) : nil
+  paid_on = certificate && (certificate.paid_on || certificate.created_at.to_date)
+%>
+<fieldset data-controller="show-when" data-gift-paid-fields>
+  <legend class="block text-sm font-medium text-gray-700 mb-2">Was it paid for?</legend>
+  <div class="space-y-2.5">
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :paid_for, "no", certificate&.given_away? || false, id: "#{prefix}_paid_no", required: true, class: radio_class %>
+      <span>No, it was given away (a prize, a thank-you, or an apology)</span>
+    </label>
+    <label class="flex items-center gap-3 text-sm text-gray-800 cursor-pointer">
+      <%= radio_button_tag :paid_for, "yes", purchased, id: "#{prefix}_paid_yes", required: true, class: radio_class %>
+      <span>Yes, someone purchased it</span>
+    </label>
+    <div class="ml-7" data-show-when="<%= prefix %>_paid_yes">
+      <div class="grid grid-cols-1 <%= dated ? 'sm:grid-cols-3' : 'sm:grid-cols-2' %> gap-4">
+        <div>
+          <label for="<%= prefix %>_paid_amount" class="block text-sm font-medium text-gray-700 mb-1.5">Amount paid</label>
+          <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+            <%= text_field_tag :paid_amount, paid_amount, id: "#{prefix}_paid_amount", inputmode: "decimal", placeholder: "50.00", autocomplete: "off", class: "#{input_class} pl-7" %>
+          </div>
+        </div>
+        <div>
+          <label for="<%= prefix %>_paid_into" class="block text-sm font-medium text-gray-700 mb-1.5">Paid into</label>
+          <%= select_tag :paid_into, options_for_select([ [ "The bank", "bank" ], [ "The door cash", "door_cash" ] ], certificate&.paid_into || "bank"),
+                id: "#{prefix}_paid_into", class: input_class %>
+        </div>
+        <% if dated %>
+          <div>
+            <label for="<%= prefix %>_paid_on" class="block text-sm font-medium text-gray-700 mb-1.5">Paid on</label>
+            <%= date_field_tag :paid_on, paid_on, id: "#{prefix}_paid_on", class: input_class %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <p class="mt-2 text-xs text-gray-500">In your books, a certificate's value is owed in tickets until it's spent. What was paid goes into the bank or the door cash, and any part given away counts as marketing.</p>
+</fieldset>

@@ -14,6 +14,9 @@
 #   Flat fee            — a show played for a fee with no contract behind it
 #                       (Bank / Rental and contract income)
 #   BillingInvoice      — a paid CocoScout bill: Software and subscriptions / Bank
+#   TicketGiftCertificate — what was paid for it (Bank or Door cash), the rest
+#                       as Marketing, its value on Gift certificates
+#                       outstanding; voided, what was left comes off again
 #   ProductionExpense   — a cost spread over shows, posted once on its date
 #   ContractPayment     — contract money, from the date it's for. Due and not
 #                       paid yet: owed to you (Money owed to you / Rental and
@@ -103,6 +106,40 @@ class BooksOutsidePoster
     raise if Rails.env.test?
 
     Rails.logger.error("[BooksOutsidePoster] billing invoice #{invoice.id}: #{e.class}: #{e.message}")
+  end
+
+  # A gift certificate (the 1.7 plan's "Fix on main first" item 2; Tim,
+  # 2026-12-13): issuing one puts its full value on Gift certificates
+  # outstanding, which spending it takes back down (TicketOrderSettlement).
+  # What was paid for it went into the bank or the door cash, and the rest,
+  # all of it for one given away, is Marketing. Voiding one takes what was
+  # left on it off again, back out of Marketing, so the account is always
+  # what's still good on the certificates. One issued before this records
+  # nothing until its page says what was paid. Idempotent; restated when the
+  # record changes.
+  def self.post_gift_certificate!(certificate)
+    organization = certificate.organization
+    face = certificate.amount_cents
+    paid = certificate.paid_cents
+    date = certificate.paid_on || certificate.created_at.to_date
+    lines = if paid.nil? then []
+    else
+      [ { account: (certificate.paid_into || "bank").to_sym, amount_cents: paid },
+        { account: :marketing, amount_cents: face - paid },
+        { account: :gift_certificates_outstanding, amount_cents: -face } ]
+    end
+    LedgerPosting.post!(organization: organization, source: certificate, kind: "gift_certificate", entry_date: date, cash_date: date,
+                        memo: "Gift certificate #{certificate.code}#{' given away' if paid&.zero?}", lines: lines)
+
+    left = !paid.nil? && certificate.voided? ? certificate.remaining_cents : 0
+    void_date = certificate.voided_at&.to_date || date
+    LedgerPosting.post!(organization: organization, source: certificate, kind: "gift_certificate_void", entry_date: void_date, cash_date: void_date,
+                        memo: "Gift certificate #{certificate.code} voided",
+                        lines: left.zero? ? [] : [ { account: :gift_certificates_outstanding, amount_cents: left }, { account: :marketing, amount_cents: -left } ])
+  rescue StandardError => e
+    raise if Rails.env.test?
+
+    Rails.logger.error("[BooksOutsidePoster] gift certificate #{certificate.id}: #{e.class}: #{e.message}")
   end
 
   # Contract money that never touched CocoScout's rail, on the books from

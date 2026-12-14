@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5244,6 +5244,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_200000) do
     t.datetime "emailed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "paid_cents"
+    t.string "paid_into"
+    t.date "paid_on"
     t.index ["code"], name: "index_ticket_gift_certificates_on_code", unique: true
     t.index ["issued_by_id"], name: "index_ticket_gift_certificates_on_issued_by_id"
     t.index ["organization_id"], name: "index_ticket_gift_certificates_on_organization_id"

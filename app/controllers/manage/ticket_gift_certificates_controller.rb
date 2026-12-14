@@ -6,9 +6,10 @@ module Manage
   # manager hands over or we email. Each has its own page: print it, or send
   # it to someone later (their name and email, the email seen before it
   # goes; Tim, 2026-10-30). Void stops a code that got out. Buyers spend them
-  # on the checkout page (TicketGiftCertificates).
+  # on the checkout page (TicketGiftCertificates). Issuing one, or later on its
+  # page, says whether it was paid for, and Books records it (2026-12-13).
   class TicketGiftCertificatesController < Manage::TicketingBaseController
-    before_action :set_certificate, only: %i[show print send_preview send_to void]
+    before_action :set_certificate, only: %i[show print send_preview send_to void record_paid]
 
     def index
       @certificates = Current.organization.ticket_gift_certificates.includes(:issued_by, :voided_by, scopes: :production)
@@ -21,6 +22,10 @@ module Manage
 
     def create
       certificate = Current.organization.ticket_gift_certificates.new(certificate_params.merge(issued_by: Current.user))
+      paid = paid_attributes(on: Date.current)
+      return redirect_to(manage_ticket_gift_certificates_path, alert: paid) if paid.is_a?(String)
+
+      certificate.assign_attributes(paid)
       scopes = scope_rows
       if params[:good_for] == "some" && scopes.empty?
         return redirect_to manage_ticket_gift_certificates_path, alert: "Pick at least one production or date it's good for, or make it good for any show."
@@ -78,6 +83,20 @@ module Manage
       redirect_to manage_ticket_gift_certificate_path(@certificate), notice: "Sending #{@certificate.code} to #{name} at #{email}."
     end
 
+    # What was paid for it, recorded or changed on its page (for one issued
+    # before issuing asked, or recorded wrong).
+    def record_paid
+      paid = paid_attributes(on: paid_on_param || @certificate.created_at.to_date)
+      paid = "Choose whether it was paid for." if paid == {}
+      return redirect_to(manage_ticket_gift_certificate_path(@certificate), alert: paid, status: :see_other) if paid.is_a?(String)
+
+      if @certificate.update(paid)
+        redirect_to manage_ticket_gift_certificate_path(@certificate), notice: "Recorded what was paid for #{@certificate.code}.", status: :see_other
+      else
+        redirect_to manage_ticket_gift_certificate_path(@certificate), alert: @certificate.errors.full_messages.to_sentence, status: :see_other
+      end
+    end
+
     # A voided code stops working at checkout. Money already held by a
     # checkout in progress still settles; what's left is gone.
     def void
@@ -109,6 +128,34 @@ module Manage
       permitted
     rescue ArgumentError
       { amount_cents: 0 }
+    end
+
+    # "Was it paid for?": no is given away; yes is what was paid, typed as
+    # dollars, into the bank or the door cash. Nothing chosen is nothing
+    # recorded ({}); a String is what's wrong with the answer.
+    def paid_attributes(on:)
+      case params[:paid_for]
+      when "no" then { paid_cents: 0, paid_into: nil, paid_on: on }
+      when "yes"
+        cents = dollars_to_cents(params[:paid_amount])
+        return "Enter what was paid for it, or choose that it was given away." unless cents&.positive?
+
+        { paid_cents: cents, paid_into: params[:paid_into].presence_in(TicketGiftCertificate::PAID_INTO.keys) || "bank", paid_on: on }
+      else {}
+      end
+    end
+
+    def dollars_to_cents(raw)
+      amount = raw.to_s.delete("$,").strip
+      amount.empty? ? nil : (BigDecimal(amount) * 100).round.to_i
+    rescue ArgumentError
+      nil
+    end
+
+    def paid_on_param
+      Date.iso8601(params[:paid_on].to_s)
+    rescue Date::Error
+      nil
     end
 
     # "Only these": productions[<id>][all]=1 means every date of it;

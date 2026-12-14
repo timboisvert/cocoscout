@@ -52,6 +52,7 @@ class BooksBackfill
     payments.find_each { |payment| BooksOutsidePoster.post_contract_payment!(payment) }
     bills = BillingInvoice.where(organization: organization)
     bills.find_each { |bill| BooksOutsidePoster.post_billing_invoice!(bill) }
+    TicketGiftCertificate.where(organization: organization).where.not(paid_cents: nil).find_each { |c| BooksOutsidePoster.post_gift_certificate!(c) }
     Row.new(organization: organization, cash_rows: cash.count, owed_rows: owed.count, financials: financials.count, expenses: expenses.count,
             contract_payments: payments.count, bills: bills.count,
             mismatches: BooksReconciliation.check(organization), trial_balance_cents: LedgerPosting.trial_balance(organization).values.sum,

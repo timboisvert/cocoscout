@@ -1,7 +1,8 @@
 <% content_for :title, "Gift certificate #{@certificate.code}" %>
 <%#
   One gift certificate (Tim, 2026-10-30): what it's worth and what's left,
-  what it's good for, who it's for, and what it's paid for. Print it, send it
+  what it's good for, who it's for, what it's paid for, and what was paid for
+  it (for Books, 2026-12-13). Print it, send it
   to someone (now, again, or to someone else: their name and email, the
   email seen before it goes), or void it.
 %>
@@ -36,6 +37,11 @@
              ([ "Emailed", certificate.emailed_at.strftime("%b %-d, %Y at %-l:%M %p") ] if certificate.emailed_at),
              ([ "Note", certificate.note ] if certificate.note.present?),
              [ "Issued", "#{certificate.created_at.strftime('%b %-d, %Y')}#{" by #{certificate.issued_by.person&.name || certificate.issued_by.email_address}" if certificate.issued_by}" ],
+             [ "Paid for it", tag.span(class: "flex flex-wrap items-center gap-x-3 gap-y-1", data: { gift_paid: certificate.id }) do
+               safe_join([ certificate.paid_words || tag.span("Not recorded", class: "text-gray-500"),
+                           render("shared/button", text: "Edit", variant: "secondary", size: "xs", type: :button,
+                                  data: { controller: "modal", action: "click->modal#open", modal_id: "paid-gift-certificate-#{certificate.id}" }) ])
+             end ],
              ([ "Voided", "#{certificate.voided_at.strftime('%b %-d, %Y')}#{" by #{certificate.voided_by.person&.name || certificate.voided_by.email_address}" if certificate.voided_by}" ] if certificate.voided?)
            ].compact.each do |label, value| %>
           <div class="px-6 py-2.5 flex gap-4">
@@ -90,6 +96,8 @@
     <% end %>
   </div>
 </div>
+
+<%= render "manage/ticket_gift_certificates/paid_modal", certificate: certificate %>
 
 <% if certificate.usable? %>
   <%= render "shared/confirm_modal", id: "void-gift-certificate-#{certificate.id}", title: "Void #{certificate.code}?",
