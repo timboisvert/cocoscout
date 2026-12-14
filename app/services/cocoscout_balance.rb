@@ -112,10 +112,12 @@ class CocoScoutBalance
   # Where the money came from and where it went, for the Balance page.
   def self.sources(organization)
     sums = OrgCashEntry.where(organization: organization).group(:entry_type).sum(:amount_cents)
+    # A disputed course charge is the courses' (TicketDispute).
+    course_disputes = OrgCashEntry.where(organization: organization, entry_type: "ticket_dispute", source_type: "CourseRegistration").sum(:amount_cents)
     {
-      tickets: TicketBalance::ENTRY_TYPES.sum { |t| sums.fetch(t, 0) },
+      tickets: TicketBalance::ENTRY_TYPES.sum { |t| sums.fetch(t, 0) } - course_disputes,
       donations: sums.fetch("donation", 0) + sums.fetch("donation_refund", 0),
-      courses: sums.fetch("course_registration", 0) + sums.fetch("refund", 0),
+      courses: sums.fetch("course_registration", 0) + sums.fetch("refund", 0) + course_disputes,
       contracts: sums.fetch("contract_payment", 0) + sums.fetch("partner_payment_in", 0),
       added: sums.fetch("top_up", 0) + sums.fetch("funding", 0),
       paid_out: -(sums.fetch("transfer", 0) + sums.fetch("transfer_reversal", 0)) - BalanceWithdrawal.where(organization_id: organization.id).not_failed.sum(:amount_cents),

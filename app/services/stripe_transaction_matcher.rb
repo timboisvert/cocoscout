@@ -143,10 +143,11 @@ class StripeTransactionMatcher
     [ record ? "transfer_reversal" : "unknown", record, nil ]
   end
 
+  # A ticket order, or a pass, membership, donation, or course registration
+  # bought without one (TicketDispute.disputed).
   def self.dispute(refs)
-    order = TicketOrder.where(stripe_payment_intent_id: refs["payment_intent"]).order(:id).first if refs["payment_intent"].present?
-    order ||= TicketOrder.where(stripe_charge_id: refs["charge"]).order(:id).first if refs["charge"].present?
-    [ order ? "dispute" : "unknown", order, nil ]
+    record = TicketDispute.disputed(refs["payment_intent"].presence, refs["charge"].presence)
+    [ record ? "dispute" : "unknown", record, nil ]
   end
 
   def self.organization_for(record)

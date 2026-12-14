@@ -203,14 +203,44 @@ class TicketingNotificationContent
     )
   end
 
-  def self.dispute(order, opened:, amount_cents:)
-    show_vars(order.ticket_listing).merge(
-      headline: opened ? "Disputed charge" : "Dispute won",
-      explanation: opened ? "The buyer requested their money back from their bank. The amount and Stripe's $15 fee came out of your balance. Respond in Stripe; the check-in times on the order are good evidence." :
-                            "The bank sided with you. The money and the dispute fee are back in your balance.",
-      buyer_name: h(order.buyer_name.presence || "A buyer"), amount: money(amount_cents), order_code: order.code,
-      order_url: routes.manage_ticket_order_url(order.id, **url_options)
-    )
+  # A disputed charge (TicketDispute): a ticket order, or a pass, a
+  # membership, a donation, or a course registration bought without one.
+  def self.dispute(record, opened:, amount_cents:)
+    explanation = if opened
+      "The buyer requested their money back from their bank. The amount and Stripe's $15 fee came out of your balance. Respond in Stripe#{record.is_a?(TicketOrder) ? '; the check-in times on the order are good evidence' : ''}."
+    else
+      "The bank sided with you. The money and the dispute fee are back in your balance."
+    end
+    { headline: opened ? "Disputed charge" : "Dispute won", explanation: explanation, amount: money(amount_cents) }.merge(disputed_vars(record))
+  end
+
+  # What was disputed, who bought it, and the page that shows it.
+  def self.disputed_vars(record)
+    case record
+    when TicketOrder
+      vars = show_vars(record.ticket_listing)
+      url = routes.manage_ticket_order_url(record.id, **url_options)
+      vars.merge(disputed_line: "Order #{record.code} for <strong>#{vars[:show_title]}</strong> on #{vars[:show_date]}",
+                 buyer_name: h(record.buyer_name.presence || "A buyer"), view_text: "View the order", record_url: url,
+                 order_code: record.code, order_url: url)
+    when TicketPassHolding
+      url = routes.manage_ticket_pass_url(record.ticket_pass_id, **url_options)
+      { disputed_line: "<strong>#{h(record.ticket_pass.name)}</strong>, bought on #{record.paid_at&.strftime('%B %-d, %Y')}",
+        buyer_name: h(record.holder_name.presence || "A buyer"), view_text: "View the pass", record_url: url, show_url: url }
+    when TicketMembership
+      url = routes.manage_ticket_membership_url(record.token, **url_options)
+      { disputed_line: "A <strong>#{h(record.level.name)}</strong> membership, bought on #{record.paid_at&.strftime('%B %-d, %Y')}",
+        buyer_name: h(record.holder_name.presence || "A buyer"), view_text: "View the membership", record_url: url, show_url: url }
+    when TicketDonation
+      url = routes.manage_ticket_donations_url(**url_options)
+      { disputed_line: "A donation given on #{record.paid_at&.strftime('%B %-d, %Y')}",
+        buyer_name: h(record.donor_name.presence || "A donor"), view_text: "View donations", record_url: url, show_url: url }
+    when CourseRegistration
+      offering = record.course_offering
+      url = routes.manage_course_offering_url(offering.id, **url_options)
+      { disputed_line: "A seat in <strong>#{h(offering.title)}</strong>, paid on #{(record.paid_at || record.registered_at)&.strftime('%B %-d, %Y')}",
+        buyer_name: h(record.person&.name.presence || "A student"), view_text: "View the course", record_url: url, show_url: url }
+    end
   end
 
   def self.withdrawal(withdrawal)
