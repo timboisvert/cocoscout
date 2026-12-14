@@ -1,0 +1,34 @@
+<%#
+  Shows the performer was cast in on CocoScout that are not in their
+  credits, each with a tick-box, and one button that adds the ticked ones
+  as credits the organization confirms (ProfileShowCredits).
+
+  Its tick-boxes sit inside the Credits form, which never nests another,
+  so they belong to a small form of their own drawn after it (form_id).
+
+  Locals: entries, form_id, ticked (whether they start ticked),
+  sections (the performer's, for "Add them to").
+%>
+<% entries.each do |entry| %>
+  <label class="flex items-start gap-3 min-h-11 py-1 cursor-pointer" data-show-you-were-in="<%= entry.id %>">
+    <input type="hidden" name="listed[]" value="<%= entry.id %>" form="<%= form_id %>">
+    <input type="checkbox" name="production_ids[]" value="<%= entry.id %>" form="<%= form_id %>" <%= "checked" if ticked %>
+           class="mt-1 h-4 w-4 flex-shrink-0 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+    <span class="min-w-0">
+      <span class="block text-[15px] font-semibold text-gray-900 break-words"><%= entry.title %></span>
+      <span class="block text-sm text-gray-600 break-words"><%= entry.meta %></span>
+    </span>
+  </label>
+<% end %>
+<div class="mt-3 flex flex-col sm:flex-row sm:items-end gap-3">
+  <% if sections.any? %>
+    <div class="sm:w-56">
+      <label for="<%= form_id %>-section" class="block text-sm font-medium text-gray-700 mb-1">Add them to</label>
+      <select id="<%= form_id %>-section" name="section_choice" form="<%= form_id %>"
+              class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
+        <%= options_for_select([ [ "No section", "" ] ] + sections.map { |section| [ section.name, section.id.to_s ] }) %>
+      </select>
+    </div>
+  <% end %>
+  <%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: form_id, classes: "min-h-11" %>
+</div>

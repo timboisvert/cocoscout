@@ -2921,6 +2921,8 @@ Rails.application.routes.draw do
   patch  "/profile/:id", to: "profile#update", as: "update_profile", constraints: { id: /\d+/ }
   post   "/profile/:id/check-url-availability", to: "profile#check_url_availability", as: "check_url_availability_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/update-url", to: "profile#update_url", as: "update_url_profile", constraints: { id: /\d+/ }
+  # The shows they were in on CocoScout, added to their credits as confirmed.
+  post   "/profile/:id/show-credits", to: "profile#add_show_credits", as: "show_credits_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/change-email", to: "profile#change_email", as: "change_email_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/change-email", to: "profile#update_email", as: "update_email_profile", constraints: { id: /\d+/ }
 

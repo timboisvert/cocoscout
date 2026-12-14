@@ -12,12 +12,38 @@ class ProfileController < ApplicationController
     # If @person is nil, set_person already issued a redirect. The first-visit
     # education is the profile_intro guide on the page itself (shared/_intro_guide).
     ask_about_videos_never_asked_about
+    keep_confirmed_credits_true
+  end
+
+  # "3 shows you were in are not in your credits": the ticked ones become
+  # credits the organization confirms, and the ones unticked are left off
+  # and not offered again.
+  def add_show_credits
+    shows = ProfileShowCredits.new(@person)
+    listed = Array(params[:listed]).map(&:to_i)
+    ticked = Array(params[:production_ids]).map(&:to_i) & listed
+    added = shows.add!(ticked, section_choice: params[:section_choice])
+    shows.leave_off!(listed - ticked)
+    @person.reload
+
+    notice = added.any? ? "#{added.size} #{'credit'.pluralize(added.size)} added" : "Left off your credits"
+    respond_to do |format|
+      format.turbo_stream do
+        render turbo_stream: [
+          turbo_stream.replace("performance-history", partial: "shared/profiles/performance_credits", locals: { entity: @person }),
+          turbo_stream.replace("profile-checklist", partial: "profile/checklist", locals: { person: @person }),
+          turbo_stream.update("notice-container", partial: "shared/notice", locals: { notice: notice })
+        ]
+      end
+      format.html { redirect_to edit_profile_path(@person, anchor: "performance-history"), notice: notice }
+    end
   end
 
   # Show/edit a specific profile (when selected from dropdown)
   def show
     # @person is already set by set_person with the ID from params
     ask_about_videos_never_asked_about
+    keep_confirmed_credits_true
     render :index
   end
 
@@ -290,6 +316,14 @@ class ProfileController < ApplicationController
 
     @person.profile_videos.select { |video| video.details_checked_at.nil? && VideoLinkDetails.asks?(video) }
            .each { |video| ProfileVideoDetailsJob.perform_later(video) }
+  end
+
+  # A credit the organization confirms says what the organization says now:
+  # checked when its owner opens the editor.
+  def keep_confirmed_credits_true
+    return unless @person
+
+    ProfileShowCredits.new(@person).sync! if @person.performance_credits.any?(&:confirmed?)
   end
 
   def set_person

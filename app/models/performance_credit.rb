@@ -3,6 +3,13 @@
 class PerformanceCredit < ApplicationRecord
   belongs_to :profileable, polymorphic: true
   belongs_to :performance_section, optional: true
+  # The production the performer was cast in on CocoScout, when the credit
+  # is for one: the organization confirms it (ProfileShowCredits).
+  belongs_to :production, optional: true
+
+  # What a confirmed credit takes from the organization. The role's wording,
+  # the section, the link, and the note stay the performer's.
+  FROM_THE_ORGANIZATION = %w[title location year_start year_end ongoing].freeze
 
   # The editor's Section list, in its own words: a section's id, "" for no
   # section, or "new" with the name beside it. Only the owner's own sections
@@ -34,10 +41,32 @@ class PerformanceCredit < ApplicationRecord
   default_scope { order(:position) }
 
   # Callbacks
+  before_validation :keep_what_the_organization_set
   before_validation :choose_section
   before_validation :clear_year_end_if_ongoing
   before_validation :tidy_link
   before_save :place_by_year, if: :needs_a_place?
+  after_destroy :leave_its_show_off
+
+  def confirmed? = production_id.present?
+
+  # Makes this the credit for a show the organization cast them in, or
+  # brings a confirmed credit up to date. Returns whether it saved.
+  def confirm(production:, title:, location:, year_start:, year_end:)
+    @from_the_organization = true
+    self.production = production
+    assign_attributes(title: title.to_s.truncate(200), location: location.to_s.truncate(100),
+                      year_start: year_start, year_end: (year_end unless year_end == year_start), ongoing: false)
+    save
+  ensure
+    @from_the_organization = false
+  end
+
+  # The organization no longer has them in it: the credit stays, as one of
+  # the performer's own.
+  def unconfirm
+    update(production: nil)
+  end
 
   # A saved credit takes the choice as it is set: a credit whose section is
   # the only thing changed would otherwise look unchanged and never be
@@ -78,6 +107,21 @@ class PerformanceCredit < ApplicationRecord
   end
 
   private
+
+  # The show's name, the organization, and the years of a confirmed credit
+  # are the organization's, whatever a form sends.
+  def keep_what_the_organization_set
+    return if @from_the_organization || !persisted? || production_id.blank? || will_save_change_to_production_id?
+
+    restore_attributes(FROM_THE_ORGANIZATION & changed)
+  end
+
+  # A confirmed credit the performer removes is not offered to them again.
+  def leave_its_show_off
+    return if destroyed_by_association || production_id.blank? || !profileable.is_a?(Person) || profileable.destroyed?
+
+    profileable.update_column(:shows_left_off_credits, profileable.shows_left_off_credits | [ production_id ])
+  end
 
   def clear_year_end_if_ongoing
     self.year_end = nil if ongoing?

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_233000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_234000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3001,6 +3001,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_233000) do
     t.boolean "coming_dates_visible", default: true, null: false
     t.bigint "signed_up_from_person_id"
     t.string "union_status", limit: 60
+    t.bigint "shows_left_off_credits", default: [], null: false, array: true
     t.index ["archived_at"], name: "index_people_on_archived_at"
     t.index ["created_at"], name: "index_people_on_created_at"
     t.index ["email"], name: "index_people_on_email"
@@ -3027,7 +3028,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_233000) do
     t.datetime "updated_at", null: false
     t.bigint "performance_section_id"
     t.boolean "ongoing", default: false, null: false
+    t.bigint "production_id"
     t.index ["performance_section_id"], name: "index_performance_credits_on_performance_section_id"
+    t.index ["production_id"], name: "index_performance_credits_on_production_id"
     t.index ["profileable_type", "profileable_id", "section_name", "position"], name: "index_performance_credits_on_profileable_and_section"
     t.index ["profileable_type", "profileable_id"], name: "index_performance_credits_on_profileable"
   end
@@ -6737,6 +6740,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_233000) do
   add_foreign_key "payout_schemes", "productions"
   add_foreign_key "people", "users"
   add_foreign_key "performance_credits", "performance_sections"
+  add_foreign_key "performance_credits", "productions", on_delete: :nullify
   add_foreign_key "performer_activations", "organizations"
   add_foreign_key "performer_activations", "people"
   add_foreign_key "person_advances", "people"

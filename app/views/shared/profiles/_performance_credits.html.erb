@@ -25,6 +25,10 @@
   new_key = 1_000_000
   new_credit = "#{entity_name}[performance_credits_attributes][#{new_key}]"
   row_locals = { section_options: section_options, input_class: input_class, label_class: label_class }
+  # The shows they were cast in on CocoScout that are not in their credits.
+  shows = entity.is_a?(Person) ? ProfileShowCredits.new(entity) : nil
+  shows_offered = shows ? shows.offered : []
+  shows_left_off = shows ? shows.left_off : []
 %>
 
 <div id="performance-history" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6"
@@ -42,6 +46,17 @@
       <p class="text-sm text-gray-600">
         The shows and productions you have been in. Your page lists them in the order they are in here.
       </p>
+
+      <%# Shows they were in on CocoScout: asked about once. One they untick is left off and listed at the foot instead. %>
+      <% if shows_offered.any? %>
+        <div class="rounded-lg border border-pink-300 p-4 sm:p-5" data-shows-you-were-in>
+          <h3 class="text-base font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h3>
+          <p class="mt-1 mb-2 text-sm text-gray-600">
+            <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. Untick it if you would rather leave it off." : "These arrive confirmed, because the organization cast you. Untick any you would rather leave off." %>
+          </p>
+          <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "shows-offered-form", ticked: true, sections: sections %>
+        </div>
+      <% end %>
 
       <%# A new credit. Its fields have no name until Add is pressed, so a save of anything else never adds a half-typed credit. %>
       <div class="sm:hidden">
@@ -173,6 +188,24 @@
           <%= render "shared/button", text: "Add section", variant: "secondary", type: :button, classes: "min-h-11", data: { action: "click->profile-rows#add" } %>
         </div>
       </div>
+
+      <%# The shows they chose to leave off, if they change their mind. %>
+      <% if shows_left_off.any? %>
+        <details class="border-t border-gray-200 pt-5" data-shows-left-off>
+          <summary class="text-base font-semibold text-gray-900 cursor-pointer min-h-11 sm:min-h-0 flex items-center gap-2">
+            <svg class="w-4 h-4 text-gray-500 flex-shrink-0 transition-transform [details[open]_&]:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            Shows you left off (<%= shows_left_off.size %>)
+          </summary>
+          <p class="mt-1 mb-2 text-sm text-gray-600">You were in <%= shows_left_off.one? ? "this show" : "these shows" %> and left <%= shows_left_off.one? ? "it" : "them" %> off your credits. Tick <%= shows_left_off.one? ? "it" : "one" %> to add it, confirmed by the organization.</p>
+          <%= render "shared/profiles/shows_you_were_in", entries: shows_left_off, form_id: "shows-left-off-form", ticked: false, sections: sections %>
+        </details>
+      <% end %>
     </div>
+<% end %>
+<%# The tick-boxes above belong to these: a form is never drawn inside another. %>
+<% if shows %>
+  <% [ ("shows-offered-form" if shows_offered.any?), ("shows-left-off-form" if shows_left_off.any?) ].compact.each do |form_id| %>
+    <%= form_with url: show_credits_profile_path(entity), method: :post, id: form_id, data: { turbo: true } do %><% end %>
+  <% end %>
 <% end %>
 </div>
