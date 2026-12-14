@@ -154,12 +154,12 @@ class ProfileController < ApplicationController
   end
 
   def set_primary_headshot
+    # The headshot says whose profile this is: any of this account's
+    # profiles. It used to be looked for on the default profile only, so
+    # choosing the main headshot on a second profile was "not found".
+    @person = profile_holding(ProfileHeadshot.where(profileable_type: "Person"), :profileable_id)
     headshot = @person.profile_headshots.find(params[:id])
-    Rails.logger.info "Setting headshot #{headshot.id} as primary. Current is_primary: #{headshot.is_primary}"
-    result = headshot.update(is_primary: true)
-    Rails.logger.info "Update result: #{result}, is_primary after: #{headshot.is_primary}"
-
-    Rails.logger.error "Validation errors: #{headshot.errors.full_messages.join(', ')}" unless result
+    headshot.update(is_primary: true)
 
     # Reload to get fresh data
     @person.reload
@@ -218,7 +218,7 @@ class ProfileController < ApplicationController
   end
 
   def leave_group
-    membership = @person.group_memberships.find(params[:id])
+    membership = own_group_memberships.find(params[:id])
 
     # Don't allow leaving if you're the only owner
     if membership.owner?
@@ -237,7 +237,7 @@ class ProfileController < ApplicationController
   end
 
   def toggle_group_visibility
-    membership = @person.group_memberships.find(params[:membership_id])
+    membership = own_group_memberships.find(params[:membership_id])
     membership.update!(show_on_profile: params[:show_on_profile])
     render json: { success: true }
   rescue ActiveRecord::RecordNotFound
@@ -269,6 +269,19 @@ class ProfileController < ApplicationController
         nil
       end
     end
+  end
+
+  # The profile of this account that holds the record params[:id] names.
+  # Raises RecordNotFound (a 404) for a record on anybody else's profile.
+  def profile_holding(records, profile_column)
+    record = records.where(profile_column => Current.user.people.select(:id)).find(params[:id])
+    Current.user.people.includes(profile_headshots: { image_attachment: :blob }).find(record[profile_column])
+  end
+
+  # Group memberships of any of this account's profiles, not only the
+  # default one's.
+  def own_group_memberships
+    GroupMembership.where(person_id: Current.user.people.select(:id))
   end
 
   def person_params

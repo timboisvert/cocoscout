@@ -22,9 +22,12 @@
 
   <% if local_assigns[:visibility_toggle] && local_assigns[:visibility_field].present? %>
     <%
-      # Determine the correct visibility update path based on entity
+      # Determine the correct visibility update path based on entity. A
+      # person's path names the profile: an account can have several, and
+      # without it the switch changed the default profile whichever one the
+      # editor was showing.
       if local_assigns[:entity].present? && local_assigns[:entity].is_a?(Person)
-        visibility_path = update_profile_visibility_path
+        visibility_path = update_profile_visibility_path(id: local_assigns[:entity].id)
       elsif local_assigns[:entity].present?
         visibility_path = update_group_visibility_path(local_assigns[:entity])
       else
