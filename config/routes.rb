@@ -2909,6 +2909,7 @@ Rails.application.routes.draw do
   get    "/profile",         to: "profile#index",   as: "profile"
   patch  "/profile", to: "profile#update"  # Fallback for requests without ID (uses default profile)
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
+  post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
   delete "/profile/leave_group/:id", to: "profile#leave_group", as: "leave_group_profile"
   patch  "/profile/toggle_group_visibility", to: "profile#toggle_group_visibility", as: "toggle_group_visibility_profile"

@@ -3,17 +3,31 @@
 class ProfileController < ApplicationController
   include ModeNeutralPage
   before_action :set_person
+  # Each call asks a video site about one link.
+  rate_limit to: 30, within: 1.minute, only: :video_details, name: "profile_video_details",
+             with: -> { head :too_many_requests }
   layout "profile", except: %i[preview]
 
   def index
     # If @person is nil, set_person already issued a redirect. The first-visit
     # education is the profile_intro guide on the page itself (shared/_intro_guide).
+    ask_about_videos_never_asked_about
   end
 
   # Show/edit a specific profile (when selected from dropdown)
   def show
     # @person is already set by set_person with the ID from params
+    ask_about_videos_never_asked_about
     render :index
+  end
+
+  # What a pasted link is, before it is added: the video's name, picture, and
+  # length from its own site, and whether it can play in the page. Changes
+  # nothing.
+  def video_details
+    video = ProfileVideo.new(url: params[:url].to_s.strip)
+    video.valid?
+    render json: VideoLinkDetails.preview(video)
   end
 
   def update
@@ -247,6 +261,15 @@ class ProfileController < ApplicationController
   end
 
   private
+
+  # Videos added before a video's site was asked about it get asked, once
+  # their owner opens the editor.
+  def ask_about_videos_never_asked_about
+    return unless @person
+
+    @person.profile_videos.select { |video| video.details_checked_at.nil? && VideoLinkDetails.asks?(video) }
+           .each { |video| ProfileVideoDetailsJob.perform_later(video) }
+  end
 
   def set_person
     # For these actions params[:id] identifies something other than a Person

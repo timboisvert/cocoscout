@@ -1,212 +1,132 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
+// The videos on a profile, in the editor. A video is a link: paste one and
+// its own site is asked what it is (its name, picture, and length), so the
+// performer sees it is the right video before adding it. Every change is
+// saved by sending the section's form, and the section comes back redrawn.
 export default class extends Controller {
-    static targets = ["modal", "form", "list"]
+  static targets = ["list", "row", "link", "problem", "found", "foundPicture", "foundHeading", "foundTitle", "foundSite", "foundNote", "name"]
+  static values = { detailsUrl: String, scope: String }
 
-    connect() {
-        this.keyHandler = this.handleKeydown.bind(this)
-    }
+  get form() { return this.element.querySelector("form") }
 
-    disconnect() {
-        document.removeEventListener('keydown', this.keyHandler)
-    }
+  // The pasted text isn't in the field until after the paste event.
+  pasted() { setTimeout(() => this.find(), 0) }
 
-    handleKeydown(event) {
-        if (event.key === 'Escape' && this.hasModalTarget && !this.modalTarget.classList.contains('hidden')) {
-            this.closeModal()
-        }
-        if (event.key === 'Enter' && this.hasModalTarget && !this.modalTarget.classList.contains('hidden')) {
-            event.preventDefault()
-            this.save(event)
-        }
-    }
-    static values = {
-        editingId: String
-    }
+  async find(event) {
+    if (event) event.preventDefault()
+    const url = this.linkTarget.value.trim()
+    if (!url) return
 
-    openModal(event) {
-        event.preventDefault()
-        this.editingIdValue = null
+    this.say("")
+    this.foundTarget.classList.add("hidden")
+    const asked = this.asking = url
+    let details = null
+    try {
+      const response = await fetch(this.detailsUrlValue, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
+        body: JSON.stringify({ url })
+      })
+      if (response.ok) details = await response.json()
+    } catch { details = null }
+    if (this.asking !== asked) return
 
-        // Manually clear fields since formTarget is now a div
-        this.formTarget.querySelector('[data-field="title"]').value = ''
-        this.formTarget.querySelector('[data-field="url"]').value = ''
+    // We couldn't ask (no connection, or too many links at once): the video
+    // can still be added, and its site is asked again later.
+    if (!details) details = { ok: true, title: "", site: "", note: "" }
+    if (!details.ok) return this.say(details.problem)
 
-        // Update modal title
-        const modalTitle = this.modalTarget.querySelector('h3')
-        if (modalTitle) modalTitle.textContent = 'Add Video'
+    this.foundUrl = url
+    this.foundHeadingTarget.textContent = details.title ? "We found it" : "Ready to add"
+    this.foundTitleTarget.textContent = details.title || ""
+    this.foundSiteTarget.textContent = [details.site, details.length].filter(Boolean).join(" · ")
+    this.foundNoteTarget.textContent = details.note || ""
+    this.foundNoteTarget.classList.toggle("hidden", !details.note)
+    if (details.poster_url) this.foundPictureTarget.src = details.poster_url
+    this.foundPictureTarget.classList.toggle("hidden", !details.poster_url)
+    this.nameTarget.value = details.title || ""
+    this.foundTarget.classList.remove("hidden")
+    this.nameTarget.focus()
+  }
 
-        this.modalTarget.classList.remove("hidden")
-        document.addEventListener('keydown', this.keyHandler)
+  add(event) {
+    if (event) event.preventDefault()
+    if (!this.foundUrl) return
 
-        // Focus the first field (title)
-        const firstField = this.formTarget.querySelector('[data-field="title"]')
-        if (firstField) {
-            setTimeout(() => firstField.focus(), 100)
-        }
-    }
+    const key = Date.now()
+    const fields = { title: this.nameTarget.value.trim(), url: this.foundUrl, position: this.rowTargets.length }
+    Object.entries(fields).forEach(([field, value]) => {
+      const input = document.createElement("input")
+      input.type = "hidden"
+      input.name = `${this.scopeValue}[profile_videos_attributes][${key}][${field}]`
+      input.value = value
+      this.form.appendChild(input)
+    })
+    this.foundUrl = null
+    this.form.requestSubmit()
+  }
 
-    closeModal() {
-        this.modalTarget.classList.add("hidden")
-        this.editingIdValue = null
+  cancel() {
+    this.foundUrl = null
+    this.linkTarget.value = ""
+    this.foundTarget.classList.add("hidden")
+    this.say("")
+    this.linkTarget.focus()
+  }
 
-        // Manually clear fields since formTarget is now a div
-        this.formTarget.querySelector('[data-field="title"]').value = ''
-        this.formTarget.querySelector('[data-field="url"]').value = ''
+  editName(event) {
+    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    this.naming(row, true)
+    row.querySelector("[data-name-edit] input").focus()
+  }
 
-        document.removeEventListener('keydown', this.keyHandler)
-    }
+  cancelName(event) {
+    this.naming(event.currentTarget.closest("[data-profile-videos-target='row']"), false)
+  }
 
-    edit(event) {
-        event.preventDefault()
-        const videoId = event.currentTarget.dataset.videoId
-        const videoEl = document.querySelector(`[data-video-id="${videoId}"]`)
+  saveName(event) {
+    if (event) event.preventDefault()
+    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    row.querySelector("[data-field='title']").value = row.querySelector("[data-name-edit] input").value.trim()
+    this.form.requestSubmit()
+  }
 
-        if (!videoEl) return
+  moveUp(event) { this.move(event.currentTarget.closest("[data-profile-videos-target='row']"), -1) }
+  moveDown(event) { this.move(event.currentTarget.closest("[data-profile-videos-target='row']"), 1) }
 
-        this.editingIdValue = videoId
+  async remove(event) {
+    event.preventDefault()
+    const row = event.currentTarget.closest("[data-profile-videos-target='row']")
+    if (!(await confirmDialog({ title: "Remove this video?", message: "It comes off your page. The video itself stays where you posted it.", confirmText: "Remove" }))) return
 
-        // Update modal title
-        const modalTitle = this.modalTarget.querySelector('h3')
-        if (modalTitle) modalTitle.textContent = 'Edit Video'
+    row.querySelector(".destroy-field").value = "1"
+    row.classList.add("hidden")
+    this.form.requestSubmit()
+  }
 
-        this.formTarget.querySelector('[data-field="title"]').value = videoEl.dataset.title || ''
-        this.formTarget.querySelector('[data-field="url"]').value = videoEl.dataset.url || ''
-        this.modalTarget.classList.remove("hidden")
-    }
+  // private
 
-    save(event) {
-        event.preventDefault()
-        const title = this.formTarget.querySelector('[data-field="title"]').value
-        const url = this.formTarget.querySelector('[data-field="url"]').value
+  move(row, by) {
+    const rows = this.rowTargets
+    const to = rows.indexOf(row) + by
+    if (to < 0 || to >= rows.length) return
 
-        if (!title || !url) {
-            alert('Please enter both title and URL')
-            return
-        }
+    if (by < 0) rows[to].before(row)
+    else rows[to].after(row)
+    this.rowTargets.forEach((each, index) => { each.querySelector("[data-field='position']").value = index })
+    this.form.requestSubmit()
+  }
 
-        if (this.editingIdValue && this.editingIdValue !== 'null') {
-            this.updateVideoInDOM(this.editingIdValue, title, url)
-        } else {
-            this.addVideoToDOM(title, url)
-        }
+  naming(row, editing) {
+    row.querySelector("[data-name-view]").classList.toggle("hidden", editing)
+    row.querySelector("[data-name-edit]").classList.toggle("hidden", !editing)
+    row.querySelector("[data-row-actions]").classList.toggle("hidden", editing)
+  }
 
-        this.closeModal()
-
-        // Submit the form to save changes
-        const form = document.getElementById('videos-form')
-        if (form) {
-            form.requestSubmit()
-        }
-    }
-
-    async remove(event) {
-        event.preventDefault()
-        if (!(await confirmDialog({ title: "Remove video?", message: "Remove this video?", confirmText: "Remove" }))) return
-
-        const videoId = event.currentTarget.dataset.videoId
-        const videoEl = document.querySelector(`[data-video-id="${videoId}"]`)
-
-        if (videoEl) {
-            const destroyInput = videoEl.querySelector('.destroy-field')
-            if (destroyInput) {
-                destroyInput.value = '1'
-            }
-            videoEl.style.display = 'none'
-
-            // Submit the form to save the deletion
-            const form = document.getElementById('videos-form')
-            if (form) {
-                form.requestSubmit()
-            }
-        }
-    }
-
-    addVideoToDOM(title, url) {
-        const timestamp = new Date().getTime()
-
-        // Detect entity scope from the form
-        const form = document.getElementById('videos-form')
-        const entityScope = form ? this.getEntityScope(form) : 'person'
-
-        const html = `
-      <div class="border border-gray-200 rounded-lg overflow-hidden" data-video-id="new-${timestamp}" data-title="${this.escapeHtml(title)}" data-url="${this.escapeHtml(url)}">
-        <input type="hidden" name="${entityScope}[profile_videos_attributes][${timestamp}][title]" value="${this.escapeHtml(title)}">
-        <input type="hidden" name="${entityScope}[profile_videos_attributes][${timestamp}][url]" value="${this.escapeHtml(url)}">
-        <input type="hidden" name="${entityScope}[profile_videos_attributes][${timestamp}][position]" value="0">
-        <input type="hidden" name="${entityScope}[profile_videos_attributes][${timestamp}][_destroy]" value="0" class="destroy-field">
-
-        <div class="p-4">
-          <div class="flex items-center justify-between">
-            <div class="flex-1">
-              <div class="font-medium text-gray-900">${this.escapeHtml(title)}</div>
-            </div>
-            <div class="flex gap-2 ml-4">
-              <button type="button"
-                      class="text-sm text-pink-500 hover:text-pink-700 underline"
-                      data-action="click->profile-videos#edit"
-                      data-video-id="new-${timestamp}">
-                Edit
-              </button>
-              <button type="button"
-                      class="text-sm text-pink-500 hover:text-pink-700 underline"
-                      data-action="click->profile-videos#remove"
-                      data-video-id="new-${timestamp}">
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    `
-
-        this.listTarget.insertAdjacentHTML('beforeend', html)
-    }
-
-    updateVideoInDOM(videoId, title, url) {
-        const videoEl = document.querySelector(`[data-video-id="${videoId}"]`)
-        if (!videoEl) return
-
-        videoEl.dataset.title = title
-        videoEl.dataset.url = url
-
-        videoEl.querySelector('input[name*="[title]"]').value = title
-        videoEl.querySelector('input[name*="[url]"]').value = url
-
-        const titleElement = videoEl.querySelector('.font-medium')
-        if (titleElement) {
-            titleElement.textContent = title
-        }
-    }
-
-    escapeHtml(text) {
-        const map = {
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#039;'
-        }
-        return String(text).replace(/[&<>"']/g, m => map[m])
-    }
-
-    getEntityScope(form) {
-        // Check the form's action or existing input names to determine if it's person or group
-        const existingInput = form.querySelector('input[name*="[profile_videos_attributes]"]')
-        if (existingInput) {
-            const match = existingInput.name.match(/^(person|group)\[/)
-            if (match) return match[1]
-        }
-
-        // Fallback: check form action URL
-        const action = form.action
-        if (action.includes('/groups/')) return 'group'
-
-        return 'person'
-    }
-
-    stopPropagation(event) {
-        event.stopPropagation()
-    }
+  say(problem) {
+    this.problemTarget.textContent = problem || ""
+    this.problemTarget.classList.toggle("hidden", !problem)
+  }
 }

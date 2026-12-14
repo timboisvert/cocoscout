@@ -43,6 +43,28 @@ class VideoLinkDetails
       details
     end
 
+    # What the editor shows when a link is pasted, before it is added: what
+    # was found, or what is wrong with the link, in words for the performer.
+    def preview(video)
+      if video.url.blank? || video.errors[:url].any?
+        return { ok: false, problem: "That doesn’t look like a link. Paste the whole address, starting with https://." }
+      end
+
+      details = self.for(video)
+      if details&.answered && !details.found
+        return { ok: false, problem: "We couldn’t find a video at that link. Check it, and paste it again." }
+      end
+
+      video.take_details(details)
+      site = video.site_name
+      note = if video.embed_src.blank?
+        "We can’t play this link in the page. On your page it is a button that opens it on #{site}."
+      elsif video.plays_here == false
+        "This video is private, or its owner turned off playing on other sites. On your page it is a button that opens it on #{site}."
+      end
+      { ok: true, site: site, title: video.found_title, poster_url: video.poster_url, length: video.length_text, plays_here: video.playable?, note: note }
+    end
+
     # The answer from a moment ago, if there is one. Never asks.
     def remembered(video)
       return nil unless asks?(video)
