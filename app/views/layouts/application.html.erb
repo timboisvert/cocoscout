@@ -113,6 +113,8 @@
 
     <%# Global modal turbo frames %>
     <%= turbo_frame_tag "contact_modal" %>
+    <%# The profile card, wherever a person appears on the organization's pages. %>
+    <%= render "manage/people/card_sheet" if controller_path.start_with?("manage/") && Current.organization.present? && Current.user.present? %>
     <%# Modals teleported here to escape overflow-hidden containers %>
     <%= yield :modals %>
 

@@ -1673,6 +1673,8 @@ Rails.application.routes.draw do
         patch :update_availability
         get :availability_modal
         get :history
+        # The profile card: a person at a glance, opened from their name or headshot.
+        get :card
       end
     end
 

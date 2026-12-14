@@ -1,0 +1,10 @@
+<%# The one sheet every profile card opens in (a bottom sheet on a phone),
+    and the listener that opens it: a press on any plain link to a person's
+    page in Contacts shows their card instead. The card's own "Full profile"
+    button goes on to the page. See profile_card_controller. %>
+<div data-controller="profile-card" data-action="click@document->profile-card#open"
+     data-profile-card-url-value="<%= card_manage_person_path(":id") %>" data-profile-card-sheet-id-value="profile-card-sheet">
+  <%= render layout: "shared/sheet", locals: { id: "profile-card-sheet", title: "Profile" } do %>
+    <div data-profile-card-target="body" aria-live="polite"></div>
+  <% end %>
+</div>

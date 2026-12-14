@@ -1,0 +1,67 @@
+<%# The profile card (Profile refresh, piece 3): a person at a glance, opened
+    from their name or headshot wherever they appear. card: a ProfileCard. %>
+<% person = card.person %>
+<% headshot = person.safe_headshot_variant(:thumb) %>
+<% heading = "text-xs font-semibold uppercase tracking-wide text-gray-600" %>
+<div class="flex flex-col gap-5" data-profile-card-person="<%= person.id %>">
+  <div class="flex items-start gap-4">
+    <% if headshot %>
+      <%= image_tag headshot, alt: "", class: "w-20 h-20 flex-none rounded-lg object-cover" %>
+    <% else %>
+      <div class="w-20 h-20 flex-none rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-2xl" aria-hidden="true"><%= person.initials %></div>
+    <% end %>
+    <div class="min-w-0 flex flex-col gap-0.5">
+      <p class="text-2xl coustard-regular text-gray-900 break-words"><%= person.name %></p>
+      <% if card.headline %><p class="text-[15px] text-gray-800"><%= card.headline %></p><% end %>
+      <% if person.pronouns.present? %><p class="text-sm text-gray-600"><%= person.pronouns %></p><% end %>
+    </div>
+  </div>
+
+  <% if card.reel %>
+    <%# A phone video stands tall; in a card it is kept small enough to leave the rest in view. %>
+    <div class="[&_[data-tall=true]]:max-w-[11rem]!" data-card-reel>
+      <%= render "public_profiles/person/reel", playable: [ card.reel ], linked_only: [] %>
+    </div>
+  <% end %>
+
+  <% if card.with_the_organization? %>
+    <section class="flex flex-col gap-1" data-card-with-us>
+      <h4 class="<%= heading %>">With <%= card.organization.name %></h4>
+      <% if card.roles_sentence %>
+        <p class="text-[15px] text-gray-800"><%= card.roles_sentence %>.<% if card.most_recent_date %> Most recently <%= l(card.most_recent_date.to_date, format: :long) %>.<% end %></p>
+      <% end %>
+      <% if card.next_date %>
+        <p class="text-[15px] text-gray-800">Next cast <%= card.next_date.strftime("%A, %B %-d, %Y") %>.</p>
+      <% end %>
+      <% if card.pools_sentence %>
+        <p class="text-[15px] text-gray-800"><%= card.pools_sentence %>.</p>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if card.credits.any? %>
+    <section class="flex flex-col gap-1" data-card-credits>
+      <h4 class="<%= heading %>">Elsewhere</h4>
+      <% card.credits.each do |credit| %>
+        <p class="text-[15px] text-gray-800"><span class="font-semibold"><%= credit.title %></span><% detail = [ credit.role.presence, credit.display_year_range_with_present.presence ].compact.join(", ") %><% if detail.present? %> · <%= detail %><% end %></p>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if card.skills.any? %>
+    <ul class="flex flex-wrap gap-2" aria-label="Skills" data-card-skills>
+      <% card.skills.first(ProfileCard::SKILLS_SHOWN).each do |skill| %>
+        <li class="px-2.5 py-1 rounded-full bg-gray-100 text-sm text-gray-800"><%= skill %></li>
+      <% end %>
+      <% more = card.skills.size - ProfileCard::SKILLS_SHOWN %>
+      <% if more.positive? %><li class="px-2.5 py-1 text-sm text-gray-600">and <%= more %> more</li><% end %>
+    </ul>
+  <% end %>
+
+  <div class="flex flex-wrap gap-2 pt-1">
+    <%= render "shared/button", text: "Full profile", variant: "primary", classes: "min-h-11", path: manage_contacts_person_path(person), data: { profile_card: "false", turbo_frame: "_top" } %>
+    <% if card.resume %>
+      <%= render "shared/button", text: "Résumé", variant: "secondary", classes: "min-h-11", path: rails_blob_path(card.resume.file, disposition: "inline"), target: "_blank", rel: "noopener" %>
+    <% end %>
+  </div>
+</div>
