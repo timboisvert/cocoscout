@@ -1,0 +1,76 @@
+<%# Inside the Hold seats for a group window (manage/ticket_group_sales/
+    _new_window): which production, then which of its dates. A production
+    opens its dates in the window; a date opens its group form on the page.
+    What it reads comes from #choose_date: @by_production ({ production => its
+    upcoming dates, soonest first }), @production (the one chosen), @dates. %>
+<%
+  row = "flex items-center gap-3 w-full px-4 py-3 rounded-lg border-2 border-gray-200 bg-gray-50 hover:border-pink-400 hover:bg-pink-50 transition-colors text-left"
+  chevron = '<svg class="w-5 h-5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>'.html_safe
+  when_words = ->(at) { "#{at.strftime('%A, %B %-d')} at #{at.strftime('%-l:%M %p')}" }
+%>
+<%= turbo_frame_tag "group-new-date" do %>
+  <% if @by_production.empty? %>
+    <div class="px-6 py-5"><p class="text-sm text-gray-700">There is no upcoming date on sale to hold seats on.</p></div>
+    <div class="flex justify-end px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <%= render "shared/button", text: "Close", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+    </div>
+
+  <% elsif @production.nil? %>
+    <%# Which production: soonest next date first, searchable when there are many. %>
+    <div class="px-6 pt-5 pb-6" data-controller="production-selector" data-group-new-step="production">
+      <p class="text-sm font-medium text-gray-900">Which production is the group coming to?</p>
+      <% if @by_production.size > 5 %>
+        <input type="text" placeholder="Search productions" autocomplete="off" aria-label="Search productions"
+               data-production-selector-target="search" data-action="input->production-selector#filter"
+               class="mt-3 block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+      <% end %>
+      <div class="mt-3 space-y-2">
+        <% @by_production.each do |production, dates| %>
+          <%= link_to manage_ticket_group_sales_choose_date_path(production_id: production.id), class: row,
+                data: { production_selector_target: "row", name: production.name.downcase } do %>
+            <%= render "shared/wide_thumb", image: production.safe_wide_image_variant(:small), name: production.name, width: "w-16" %>
+            <span class="flex-1 min-w-0">
+              <span class="block text-sm font-medium text-gray-900 truncate"><%= production.name %></span>
+              <span class="block text-xs text-gray-500 truncate">Next on <%= when_words.call(dates.first.show.date_and_time) %></span>
+            </span>
+            <%= chevron %>
+          <% end %>
+        <% end %>
+      </div>
+      <p class="mt-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500" style="display: none" data-production-selector-target="empty">No production matches that search.</p>
+    </div>
+
+  <% else %>
+    <%# Which date: the production's dates that can still sell, by month. %>
+    <div class="px-6 pt-5 pb-6" data-group-new-step="date">
+      <% if @by_production.size > 1 %>
+        <div class="-ml-2 mb-3">
+          <%= render "shared/button", text: "Choose another production", variant: "ghost", size: "small", icon: "chevron-left", path: manage_ticket_group_sales_choose_date_path %>
+        </div>
+      <% end %>
+      <div class="flex items-center gap-3">
+        <%= render "shared/wide_thumb", image: @production.safe_wide_image_variant(:small), name: @production.name, width: "w-16" %>
+        <div class="min-w-0">
+          <div class="text-base font-semibold text-gray-900 truncate"><%= @production.name %></div>
+          <p class="text-sm text-gray-600">Which date is the group coming to?</p>
+        </div>
+      </div>
+      <% @dates.group_by { |listing| listing.show.date_and_time.beginning_of_month }.each do |month, listings| %>
+        <div class="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500"><%= month.strftime("%B %Y") %></div>
+        <div class="space-y-2">
+          <% listings.each do |listing| %>
+            <% at = listing.show.date_and_time %>
+            <% note = [ at.strftime("%-l:%M %p"), listing.own_title, ({ "draft" => "Not on sale yet", "paused" => "Sales paused" }[listing.status]) ].compact_blank.join(" · ") %>
+            <%= link_to manage_new_ticket_listing_group_path(listing), class: row, data: { turbo_frame: "_top" } do %>
+              <span class="flex-1 min-w-0">
+                <span class="block text-sm font-medium text-gray-900"><%= at.strftime("%A, %B %-d") %></span>
+                <span class="block text-xs text-gray-500 truncate"><%= note %></span>
+              </span>
+              <%= chevron %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

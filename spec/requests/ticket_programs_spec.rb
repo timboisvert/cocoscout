@@ -80,11 +80,10 @@ RSpec.describe "Ticket packages", type: :request do
     get manage_ticket_programs_path(q: "nobody-here")
     expect(response.body).to include("Nobody among your subscribers, members, pass holders, or groups matches")
 
-    # "Hold seats for a group" starts on the chosen date's group form.
-    get manage_ticket_programs_group_path(listing_id: listings.last.id)
-    expect(response).to redirect_to(manage_new_ticket_listing_group_path(listings.last))
-    get manage_ticket_programs_group_path(listing_id: 0)
-    expect(response).to redirect_to(manage_ticket_programs_path)
+    # "Hold seats for a group" opens the window that chooses the production,
+    # then the date (the Group sales spec has the steps).
+    get manage_ticket_programs_path
+    expect(Nokogiri::HTML(response.body).at_css("#group-new turbo-frame#group-new-date")["src"]).to eq(manage_ticket_group_sales_choose_date_path)
 
     # The pages under it lead back to it.
     get manage_ticket_memberships_path

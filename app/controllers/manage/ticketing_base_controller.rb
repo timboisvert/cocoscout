@@ -35,14 +35,6 @@ module Manage
     end
     helper_method :tier_choices
 
-    # Upcoming dates, grouped by production, for a select.
-    def listing_choices
-      upcoming_listings.group_by { |listing| listing.production&.name || "Other" }.map do |production, dates|
-        [ production, dates.map { |listing| [ listing.show.date_and_time.strftime("%a %b %-d, %-l:%M %p"), listing.id ] } ]
-      end
-    end
-    helper_method :listing_choices
-
     def production_choices
       Current.organization.productions.order(:name).map { |production| [ production.name, production.id ] }
     end

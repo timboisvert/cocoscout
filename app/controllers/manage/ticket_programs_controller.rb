@@ -12,13 +12,5 @@ module Manage
       @found = @page.search(@q)
       @all = params[:all].presence_in(%w[seasons passes])
     end
-
-    # "Hold seats for a group" starts from a date: its group form.
-    def group
-      listing = Current.organization.ticket_listings.find_by(id: params[:listing_id])
-      return redirect_to(manage_ticket_programs_path, alert: "Choose the date the group is coming to.") unless listing
-
-      redirect_to manage_new_ticket_listing_group_path(listing)
-    end
   end
 end

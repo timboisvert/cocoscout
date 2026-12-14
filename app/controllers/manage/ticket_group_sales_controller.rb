@@ -32,5 +32,25 @@ module Manage
       @held_seats = @live.select(&:booked?).sum(&:seats)
       @owed_cents = @live.sum(&:owed_cents)
     end
+
+    # Hold seats for a group, in its window: the production first, then
+    # its date (Tim, 2026-12-13: a list of every date "is not
+    # sustainable"). The window loads this when it opens and each step
+    # loads in its place; an organization with one production goes
+    # straight to its dates. The dates are the ones that can still sell.
+    def choose_date
+      # Only ever inside the window; the address on its own goes to the page.
+      return redirect_to(manage_ticket_group_sales_path) unless turbo_frame_request?
+
+      listings = Current.organization.ticket_listings.joins(:show).includes(:show, production: { wide_image_attachment: :blob })
+                        .where.not(status: %w[canceled closed]).where(shows: { canceled: false })
+                        .where("shows.date_and_time > ?", Time.current).order("shows.date_and_time").to_a
+      # Soonest next date first, as Ticketing's productions are.
+      @by_production = listings.select(&:production).group_by(&:production)
+      @production = @by_production.keys.find { |production| production.id.to_s == params[:production_id].to_s }
+      @production ||= @by_production.keys.first if @by_production.one?
+      @dates = @production ? @by_production[@production] : []
+      render layout: false
+    end
   end
 end

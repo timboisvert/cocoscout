@@ -1820,7 +1820,6 @@ Rails.application.routes.draw do
     post   "ticketing/passes/:id/holdings/:holding_id/refund", to: "ticket_passes#refund_holding", as: "ticket_pass_holding_refund"
     # Ticket packages: the one page for what is sold around the tickets.
     get    "ticketing/programs",                      to: "ticket_programs#index",      as: "ticket_programs"
-    get    "ticketing/programs/group",                to: "ticket_programs#group",      as: "ticket_programs_group"
     # Memberships (advanced ticketing §2b): levels from a menu of perks, and who's a member.
     get    "ticketing/memberships",                   to: "ticket_memberships#index",   as: "ticket_memberships"
     post   "ticketing/memberships/levels",            to: "ticket_memberships#create",  as: "ticket_membership_levels"
@@ -1964,6 +1963,7 @@ Rails.application.routes.draw do
     # Group sales (advanced ticketing §3): a date's blocks of seats on invoices.
     # Group sales: every group on one board; a group's own page lives on its date.
     get    "ticketing/group-sales",                        to: "ticket_group_sales#index",      as: "ticket_group_sales"
+    get    "ticketing/group-sales/choose-date",            to: "ticket_group_sales#choose_date", as: "ticket_group_sales_choose_date"
     post   "ticketing/shows/:id/groups/:token/send",       to: "ticket_group_bookings#send_invoice", as: "send_ticket_listing_group"
     post   "ticketing/shows/:id/groups/:token/payment",    to: "ticket_group_bookings#payment",  as: "payment_ticket_listing_group"
     get    "ticketing/shows/:id/groups/:token/seats",      to: "ticket_group_bookings#seats",    as: "seats_ticket_listing_group"
@@ -2910,8 +2910,6 @@ Rails.application.routes.draw do
   patch  "/profile", to: "profile#update"  # Fallback for requests without ID (uses default profile)
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
-  get    "/profile/search_groups", to: "profile#search_groups", as: "search_groups_profile"
-  post   "/profile/join_group", to: "profile#join_group", as: "join_group_profile"
   delete "/profile/leave_group/:id", to: "profile#leave_group", as: "leave_group_profile"
   patch  "/profile/toggle_group_visibility", to: "profile#toggle_group_visibility", as: "toggle_group_visibility_profile"
 

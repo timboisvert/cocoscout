@@ -279,6 +279,60 @@ RSpec.describe "Ticket group sales", type: :request do
     end
   end
 
+  # Hold seats for a group chooses the production first, then its date
+  # (Tim, 2026-12-13: one list of every date "is not sustainable"). The
+  # window loads the steps when it opens.
+  describe "choosing the date" do
+    let(:other) { create(:production, organization: org, name: "Our Town") }
+    let!(:other_listing) { TicketListing.create!(show: create(:show, production: other, date_and_time: 10.days.from_now.change(hour: 20)), status: "on_sale") }
+    let(:in_window) { { "Turbo-Frame" => "group-new-date" } }
+
+    it "starts with the productions, soonest first, then lists the chosen one's dates, each opening its group form" do
+      gone = TicketListing.create!(show: create(:show, production: production, date_and_time: 40.days.from_now.change(hour: 19)), status: "canceled")
+      past = TicketListing.create!(show: create(:show, production: production, date_and_time: 2.days.ago), status: "on_sale")
+
+      get manage_ticket_group_sales_path
+      window = Nokogiri::HTML(response.body).at_css("#group-new turbo-frame#group-new-date")
+      expect(window["src"]).to eq(manage_ticket_group_sales_choose_date_path)
+      expect(window["loading"]).to eq("lazy")
+      expect(response.body).not_to include(manage_new_ticket_listing_group_path(listing))
+
+      get manage_ticket_group_sales_choose_date_path, headers: in_window
+      step = Nokogiri::HTML(response.body).at_css("turbo-frame#group-new-date [data-group-new-step='production']")
+      expect(step.css("a").map { |a| a.css("span span").map { |span| span.text.squish } }).to eq([
+        [ "Our Town", "Next on #{other_listing.show.date_and_time.strftime('%A, %B %-d')} at 8:00 PM" ],
+        [ "Boylesque", "Next on #{listing.show.date_and_time.strftime('%A, %B %-d')} at 7:00 PM" ]
+      ])
+      expect(step.at_css("a")["href"]).to eq(manage_ticket_group_sales_choose_date_path(production_id: other.id))
+
+      get manage_ticket_group_sales_choose_date_path(production_id: production.id), headers: in_window
+      step = Nokogiri::HTML(response.body).at_css("turbo-frame#group-new-date [data-group-new-step='date']")
+      expect(step.text).to include("Boylesque", "Which date is the group coming to?", "Choose another production", listing.show.date_and_time.strftime("%A, %B %-d"))
+      dates = step.css("a[data-turbo-frame='_top']").map { |a| a["href"] }
+      expect(dates).to eq([ manage_new_ticket_listing_group_path(listing) ])
+      expect(dates).not_to include(manage_new_ticket_listing_group_path(gone), manage_new_ticket_listing_group_path(past))
+    end
+
+    it "goes straight to the dates when only one production has any" do
+      other_listing.update!(status: "closed")
+      get manage_ticket_group_sales_choose_date_path, headers: in_window
+      step = Nokogiri::HTML(response.body).at_css("[data-group-new-step='date']")
+      expect(step.text).to include("Boylesque")
+      expect(step.text).not_to include("Choose another production")
+    end
+
+    it "sends the step's own address, opened outside the window, to the page" do
+      get manage_ticket_group_sales_choose_date_path
+      expect(response).to redirect_to(manage_ticket_group_sales_path)
+    end
+
+    it "says so when there is no date on sale" do
+      [ listing, other_listing ].each { |date| date.update!(status: "closed") }
+      get manage_ticket_group_sales_choose_date_path, headers: in_window
+      expect(response.body).to include("There is no upcoming date on sale to hold seats on.")
+    end
+  end
+
   describe "on a date sold by seat" do
     let!(:location) { create(:location, organization: org, name: "Main Stage") }
     let!(:chart) do
