@@ -110,12 +110,15 @@ export default class extends Controller {
     event.preventDefault();
     event.stopPropagation();
 
+    // The pressed button is read before the question: once the script has
+    // waited for an answer, the event no longer says what was pressed.
+    const auditionId = event.currentTarget.dataset.auditionId;
+    const sessionId = event.currentTarget.dataset.sessionId;
+
     if (!(await confirmDialog({ title: "Remove from session?", message: "Are you sure you want to remove this person from this audition session?", confirmText: "Remove" }))) {
       return;
     }
 
-    const auditionId = event.currentTarget.dataset.auditionId;
-    const sessionId = event.currentTarget.dataset.sessionId;
 
     fetch("/manage/auditions/remove_from_session", {
       method: "POST",

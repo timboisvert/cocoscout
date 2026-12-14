@@ -171,9 +171,11 @@ export default class extends Controller {
 
     async remove(event) {
         event.preventDefault()
+        // The pressed button is read before the question: once the script has
+        // waited for an answer, the event no longer says what was pressed.
+        const trainingId = event.currentTarget.dataset.trainingId
         if (!(await confirmDialog({ title: "Remove training?", message: "Remove this training?", confirmText: "Remove" }))) return
 
-        const trainingId = event.currentTarget.dataset.trainingId
         const trainingEl = document.querySelector(`[data-training-id="${trainingId}"]`)
 
         if (trainingEl) {

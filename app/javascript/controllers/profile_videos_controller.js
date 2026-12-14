@@ -103,9 +103,11 @@ export default class extends Controller {
 
     async remove(event) {
         event.preventDefault()
+        // The pressed button is read before the question: once the script has
+        // waited for an answer, the event no longer says what was pressed.
+        const videoId = event.currentTarget.dataset.videoId
         if (!(await confirmDialog({ title: "Remove video?", message: "Remove this video?", confirmText: "Remove" }))) return
 
-        const videoId = event.currentTarget.dataset.videoId
         const videoEl = document.querySelector(`[data-video-id="${videoId}"]`)
 
         if (videoEl) {
