@@ -140,9 +140,11 @@ export default class extends Controller {
 
     async removeSection(event) {
         event.preventDefault()
+        // The pressed button is read before the question: once the script has
+        // waited for an answer, the event no longer says what was pressed.
+        const sectionId = event.currentTarget.dataset.sectionId
         if (!(await confirmDialog({ title: "Remove section?", message: "Remove this section and all its credits?", confirmText: "Remove" }))) return
 
-        const sectionId = event.currentTarget.dataset.sectionId
         const sectionEl = document.querySelector(`[data-section-id="${sectionId}"]`)
 
         if (sectionEl) {
@@ -291,9 +293,9 @@ export default class extends Controller {
 
     async removeCredit(event) {
         event.preventDefault()
+        const creditId = event.currentTarget.dataset.creditId
         if (!(await confirmDialog({ title: "Remove credit?", message: "Remove this credit?", confirmText: "Remove" }))) return
 
-        const creditId = event.currentTarget.dataset.creditId
         const creditEl = document.querySelector(`[data-credit-id="${creditId}"]`)
 
         if (creditEl) {

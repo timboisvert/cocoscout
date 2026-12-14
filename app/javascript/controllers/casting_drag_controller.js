@@ -231,12 +231,14 @@ export default class extends Controller {
 
     async removePerson(event) {
         event.preventDefault()
+        // The pressed button is read before the question: once the script has
+        // waited for an answer, the event no longer says what was pressed.
+        const button = event.currentTarget
 
         if (!(await confirmDialog({ title: "Remove from talent pool?", message: "Are you sure you want to remove this auditionee from this talent pool?", confirmText: "Remove" }))) {
             return
         }
 
-        const button = event.currentTarget
         const talentPoolId = button.dataset.talentPoolId
         const auditioneeType = button.dataset.auditioneeType
         const auditioneeId = button.dataset.auditioneeId
