@@ -591,8 +591,14 @@ class Production < ApplicationRecord
 
   # Get unique cast members (people and groups) from the talent pool
   # Returns an array of mixed Person and Group objects
+  #
+  # A course has no cast to show. Its talent pool is its students (and its
+  # instructors), so the listing printed everyone registered for the course,
+  # by name and photo, under "Cast". The course's own page names its
+  # instructors.
   def public_cast_members
     return [] unless show_cast_members?
+    return [] if type_course?
     return [] unless talent_pool
 
     memberships = talent_pool.talent_pool_memberships

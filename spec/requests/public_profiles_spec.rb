@@ -105,4 +105,36 @@ RSpec.describe "Public profiles", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+
+  # A production's listing shows its talent pool as "Cast". A course's talent
+  # pool is the people registered for it.
+  describe "a production's cast" do
+    let(:student) { create(:person, name: "Sam Student", public_key: "samstudent") }
+
+    def listing_with(person, **attributes)
+      production = create(:production, **attributes)
+      production.talent_pool.talent_pool_memberships.create!(member: person)
+      production
+    end
+
+    it "lists the talent pool of a production of the organization's own" do
+      listing_with(student, name: "The Big Show", public_key: "thebigshow")
+
+      get public_profile_path("thebigshow")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Cast", "Sam Student")
+    end
+
+    it "never lists the people registered for a course" do
+      course = listing_with(student, name: "Card Magic for Beginners", public_key: "cardmagic", production_type: "course")
+
+      get public_profile_path("cardmagic")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Card Magic for Beginners")
+      expect(response.body).not_to include("Sam Student", "samstudent")
+      expect(course.public_cast_members).to eq([])
+    end
+  end
 end
