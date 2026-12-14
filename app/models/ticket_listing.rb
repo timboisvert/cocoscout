@@ -11,6 +11,9 @@
 # read them through the effective_* methods.
 class TicketListing < ApplicationRecord
   STATUSES = %w[draft on_sale paused closed canceled].freeze
+  # A date the public sees listed: on sale or about to be, paused, or closed
+  # online. Never a draft or a canceled one.
+  PUBLIC_STATUSES = %w[on_sale paused closed].freeze
   # Online sales close at showtime unless the theater says otherwise; after
   # that it's door sales.
   DEFAULT_RUNTIME = 2.hours
@@ -75,6 +78,7 @@ class TicketListing < ApplicationRecord
   before_validation :take_production_and_organization_from_show, on: :create
   before_validation :default_slug, on: :create
   before_validation :default_off_sale_at, on: :create
+  before_save :note_first_public
   before_create :take_access_places_from_production
   # A date with nothing sold can go with its show, taking its abandoned
   # checkouts and given-back comps along; once anyone has really bought, the
@@ -92,6 +96,10 @@ class TicketListing < ApplicationRecord
     orders_worth_keeping.any?
   end
 
+  # Dates the public has been shown: never a draft, and never a draft that
+  # was canceled with its show (#announced?).
+  scope :announced, -> { where.not(status: "draft").where.not(first_public_at: nil) }
+
   scope :on_sale_now, ->(at = Time.current) {
     where(status: "on_sale")
       .where("ticket_listings.on_sale_at IS NULL OR ticket_listings.on_sale_at <= ?", at)
@@ -104,6 +112,18 @@ class TicketListing < ApplicationRecord
   # managers' lists.)
   def display_title
     title.presence || production_ticketing&.title.presence || show.secondary_name.presence || production&.name || show.display_name
+  end
+
+  # Has the public ever been shown this date? A draft hasn't, and neither
+  # has a draft that was canceled with its show: its status says "canceled"
+  # like a date people purchased tickets for, but it was never announced,
+  # so its page stays the organization's own.
+  def announced?
+    status != "draft" && first_public_at.present?
+  end
+
+  def note_first_public
+    self.first_public_at ||= Time.current if PUBLIC_STATUSES.include?(status)
   end
 
   def publish_words_change

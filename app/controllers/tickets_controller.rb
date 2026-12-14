@@ -19,7 +19,7 @@ class TicketsController < ApplicationController
   CAMPAIGN_COOKIE = "cs_campaign"
   # A date the public sees listed: on sale or about to be, paused, or closed
   # online. Never a draft or a canceled one.
-  PUBLIC_STATUSES = %w[on_sale paused closed].freeze
+  PUBLIC_STATUSES = TicketListing::PUBLIC_STATUSES
 
   # The organization's page (Tim, 2026-10-18): a hero (name, welcome line,
   # the venue, a wide image), then either dates first (this weekend's shows
@@ -82,8 +82,11 @@ class TicketsController < ApplicationController
       return production(found)
     end
 
-    # A draft's page is for the organization's managers (and superadmins) checking it before it goes on sale.
-    if @listing.status == "draft"
+    # A draft's page is for the organization's managers (and superadmins)
+    # checking it before it goes on sale. So is the page of a draft that
+    # was canceled with its show: it was never announced, so "This show was
+    # canceled" isn't for the public to read.
+    unless @listing.announced?
       raise ActiveRecord::RecordNotFound unless preview_viewer?(@organization)
 
       @preview = true

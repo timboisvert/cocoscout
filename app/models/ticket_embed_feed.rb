@@ -21,7 +21,7 @@ class TicketEmbedFeed
 
     organization = profile.organization
     chosen = organization.ticket_listings.find_by(slug: event.to_s)
-    chosen = nil if chosen && chosen.status == "draft"
+    chosen = nil if chosen && !chosen.announced?
     key = event.to_s.downcase
     production = chosen&.production || ProductionTicketing.production_at(organization, key) ||
                  organization.productions.find_by(public_key: key) || ProductionTicketing.production_once_at(organization, key)
@@ -37,7 +37,7 @@ class TicketEmbedFeed
     return nil unless profile&.enabled?
 
     organization = profile.organization
-    ids = organization.ticket_listings.where.not(status: "draft").distinct.pluck(:production_id)
+    ids = organization.ticket_listings.announced.distinct.pluck(:production_id)
     codes = Hash.new { |by_production, id| by_production[id] = [] }
     ShortLink.live.where(target_type: "Production", target_id: ids).order(:id).each do |link|
       codes[link.target_id].concat([ link.code, *Array(link.past_codes) ])
@@ -146,7 +146,7 @@ class TicketEmbedFeed
   end
 
   def announced?
-    profile.organization.ticket_listings.where(production_id: production.id).where.not(status: "draft").exists?
+    profile.organization.ticket_listings.where(production_id: production.id).announced.exists?
   end
 
   private

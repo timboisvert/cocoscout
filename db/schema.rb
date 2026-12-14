@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_230000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3050,35 +3050,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
     t.index ["person_id"], name: "index_performer_activations_on_person_id"
   end
 
-  create_table "personal_calendar_events", force: :cascade do |t|
-    t.bigint "personal_calendar_id", null: false
-    t.string "key", null: false
-    t.string "external_id", null: false
-    t.string "digest", null: false
-    t.datetime "starts_at", null: false
-    t.datetime "synced_at", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["personal_calendar_id", "key"], name: "index_personal_calendar_events_on_what", unique: true
-  end
-
-  create_table "personal_calendars", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.string "feed_token", null: false
-    t.string "google_status", default: "disconnected", null: false
-    t.text "credentials"
-    t.jsonb "settings", default: {}, null: false
-    t.datetime "connected_at"
-    t.datetime "last_synced_at"
-    t.text "last_error"
-    t.datetime "sync_requested_at"
-    t.datetime "feed_read_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["feed_token"], name: "index_personal_calendars_on_feed_token", unique: true
-    t.index ["user_id"], name: "index_personal_calendars_on_user_id", unique: true
-  end
-
   create_table "person_advances", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.bigint "production_id", null: false
@@ -3116,6 +3087,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
     t.index ["organization_id"], name: "index_person_invitations_on_organization_id"
     t.index ["talent_pool_id"], name: "index_person_invitations_on_talent_pool_id"
     t.index ["token"], name: "index_person_invitations_on_token", unique: true
+  end
+
+  create_table "personal_calendar_events", force: :cascade do |t|
+    t.bigint "personal_calendar_id", null: false
+    t.string "key", null: false
+    t.string "external_id", null: false
+    t.string "digest", null: false
+    t.datetime "starts_at", null: false
+    t.datetime "synced_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["personal_calendar_id", "key"], name: "index_personal_calendar_events_on_what", unique: true
+  end
+
+  create_table "personal_calendars", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "feed_token", null: false
+    t.string "google_status", default: "disconnected", null: false
+    t.text "credentials"
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "connected_at"
+    t.datetime "last_synced_at"
+    t.text "last_error"
+    t.datetime "sync_requested_at"
+    t.datetime "feed_read_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["feed_token"], name: "index_personal_calendars_on_feed_token", unique: true
+    t.index ["user_id"], name: "index_personal_calendars_on_user_id", unique: true
   end
 
   create_table "platform_reconciliations", force: :cascade do |t|
@@ -5347,6 +5347,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
     t.datetime "access_seats_let_go_at"
     t.integer "access_wheelchair_places"
     t.integer "access_companion_places"
+    t.datetime "first_public_at"
     t.index ["contract_id"], name: "index_ticket_listings_on_contract_id"
     t.index ["organization_id", "slug"], name: "index_ticket_listings_on_organization_id_and_slug", unique: true
     t.index ["organization_id", "status"], name: "index_ticket_listings_on_organization_id_and_status"
@@ -6726,8 +6727,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
   add_foreign_key "performance_credits", "performance_sections"
   add_foreign_key "performer_activations", "organizations"
   add_foreign_key "performer_activations", "people"
-  add_foreign_key "personal_calendar_events", "personal_calendars"
-  add_foreign_key "personal_calendars", "users"
   add_foreign_key "person_advances", "people"
   add_foreign_key "person_advances", "productions"
   add_foreign_key "person_advances", "shows"
@@ -6735,6 +6734,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
   add_foreign_key "person_advances", "users", column: "paid_by_id"
   add_foreign_key "person_invitations", "organizations"
   add_foreign_key "person_invitations", "talent_pools"
+  add_foreign_key "personal_calendar_events", "personal_calendars"
+  add_foreign_key "personal_calendars", "users"
   add_foreign_key "posters", "productions"
   add_foreign_key "production_assets", "asset_requests"
   add_foreign_key "production_assets", "asset_specs"

@@ -23,15 +23,12 @@ module Ticketing
     # The dates listed, among these: coming up, and either what the box
     # office page lists or canceled.
     #
-    # Nothing records whether a canceled date was ever on sale, and a draft
-    # canceled with its show was never announced, so a canceled date is
-    # listed only when it has an order (it was on sale to someone).
+    # A draft canceled with its show was never announced, so a canceled
+    # date is listed only when it was public once (TicketListing.announced).
     def self.dates(listings, at: Time.current)
       upcoming = listings.joins(:show).where("shows.date_and_time >= ?", at)
       on_the_page = upcoming.where(status: TicketsController::PUBLIC_STATUSES, shows: { canceled: false })
-      canceled = upcoming.where.not(status: "draft")
-                         .where("shows.canceled = ? OR ticket_listings.status = ?", true, "canceled")
-                         .where(TicketOrder.where("ticket_orders.ticket_listing_id = ticket_listings.id").arel.exists)
+      canceled = upcoming.announced.where("shows.canceled = ? OR ticket_listings.status = ?", true, "canceled")
       on_the_page.or(canceled)
     end
 
