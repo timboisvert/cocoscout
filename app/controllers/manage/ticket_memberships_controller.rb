@@ -70,6 +70,22 @@ module Manage
       @membership = Current.organization.ticket_memberships.where.not(status: "pending").includes(:level).find_by!(token: params[:token])
       @orders = @membership.ticket_orders.was_paid.includes(:tickets, ticket_listing: [ :show, :production ]).order(created_at: :desc).to_a
       @renewal = Current.organization.ticket_memberships.where.not(status: "pending").find_by(renewed_from_id: @membership.id)
+      @refunds = @membership.refunds.succeeded.order(:created_at).to_a
+      @saved = Ticketing::MembershipRefunds.saved(@membership)
+    end
+
+    # Refund, all or part (Ticketing::MembershipRefunds): the amount is typed
+    # as dollars. All of what's left ends the membership; part keeps it.
+    def refund
+      membership = Current.organization.ticket_memberships.where.not(status: "pending").find_by!(token: params[:token])
+      refund = Ticketing::MembershipRefunds.refund!(membership, amount_cents: dollars(params[:amount]), by: Current.user)
+      who = membership.holder_name.presence || membership.holder_email.presence || "the member"
+      ended = membership.reload.status == "canceled" && membership.refundable_cents.zero?
+      notice = "#{ActiveSupport::NumberHelper.number_to_currency(refund.amount_cents / 100.0)} was refunded to #{who}." +
+               (ended ? " The membership has ended." : "")
+      redirect_to manage_ticket_membership_path(membership.token), notice: notice, status: :see_other
+    rescue Ticketing::MembershipRefunds::Error => e
+      redirect_to manage_ticket_membership_path(params[:token]), alert: e.message, status: :see_other
     end
 
     # Ending a membership by hand. It does not refund it.

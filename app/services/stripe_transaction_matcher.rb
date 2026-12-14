@@ -108,6 +108,9 @@ class StripeTransactionMatcher
     if (donation = TicketDonation.find_by(stripe_refund_id: row.source_id))
       return [ "ticket_refund", donation, -donation.refunded_cents ]
     end
+    if (membership_refund = TicketMembershipRefund.find_by(stripe_refund_id: row.source_id))
+      return [ "ticket_refund", membership_refund, -membership_refund.amount_cents ]
+    end
     registration = CourseRegistration.find_by(stripe_refund_id: row.source_id) ||
                    (refs["payment_intent"].present? && CourseRegistration.find_by(stripe_payment_intent_id: refs["payment_intent"], status: "refunded"))
     if registration

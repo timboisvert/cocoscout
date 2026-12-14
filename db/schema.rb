@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -5375,6 +5375,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_210000) do
     t.index ["organization_id"], name: "index_ticket_membership_levels_on_organization_id"
   end
 
+  create_table "ticket_membership_refunds", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "ticket_membership_id", null: false
+    t.bigint "refunded_by_id"
+    t.integer "amount_cents", default: 0, null: false
+    t.integer "platform_fee_waived_cents", default: 0, null: false
+    t.integer "org_debit_cents", default: 0, null: false
+    t.string "status", default: "pending", null: false
+    t.string "stripe_refund_id"
+    t.string "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_ticket_membership_refunds_on_organization_id"
+    t.index ["refunded_by_id"], name: "index_ticket_membership_refunds_on_refunded_by_id"
+    t.index ["stripe_refund_id"], name: "index_ticket_membership_refunds_on_stripe_refund_id"
+    t.index ["ticket_membership_id"], name: "index_ticket_membership_refunds_on_ticket_membership_id"
+  end
+
   create_table "ticket_memberships", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.bigint "ticket_membership_level_id", null: false
@@ -6963,6 +6981,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_210000) do
   add_foreign_key "ticket_listings", "seat_charts"
   add_foreign_key "ticket_listings", "shows"
   add_foreign_key "ticket_membership_levels", "organizations"
+  add_foreign_key "ticket_membership_refunds", "organizations"
+  add_foreign_key "ticket_membership_refunds", "ticket_memberships"
+  add_foreign_key "ticket_membership_refunds", "users", column: "refunded_by_id"
   add_foreign_key "ticket_memberships", "followers"
   add_foreign_key "ticket_memberships", "organizations"
   add_foreign_key "ticket_memberships", "ticket_membership_levels"

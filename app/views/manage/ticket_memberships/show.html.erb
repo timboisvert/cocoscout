@@ -1,6 +1,7 @@
 <% content_for :title, "#{@membership.holder_name.presence || @membership.holder_email} · Memberships" %>
 <%# One member (Tim, 2026-12-09, the redrawn memberships page): the
-    membership, the tickets purchased with it, and ending it. %>
+    membership, the tickets purchased with it, refunding it (all or part,
+    2026-12-13: Ticketing::MembershipRefunds), and ending it. %>
 <%
   m = @membership
   name = m.holder_name.presence || m.holder_email.presence || "This member"
@@ -12,6 +13,9 @@
   else m.status_label
   end
   perks = m.perk_words
+  money = ->(cents) { number_to_currency(cents / 100.0) }
+  left = m.refundable_cents
+  saved_words = @saved[:cents].positive? ? "#{name} has saved #{money.call(@saved[:cents])} with it so far, on #{pluralize(@saved[:orders], 'order')}." : "#{name} hasn't saved anything with it yet."
 %>
 <div class="w-full mb-10">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
@@ -51,6 +55,12 @@
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Standing</dt><dd><span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium <%= tone %>"><%= words %></span></dd></div>
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Runs</dt><dd class="text-gray-900"><%= m.starts_on.strftime("%b %-d, %Y") %> to <%= m.ends_on.strftime("%b %-d, %Y") %></dd></div>
           <div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Dues paid</dt><dd class="text-gray-900 tabular-nums"><%= number_to_currency(m.price_cents / 100.0) %><% if m.paid_at %> on <%= m.paid_at.strftime("%B %-d, %Y") %><% end %></dd></div>
+          <% if @refunds.any? %>
+            <div class="flex items-start justify-between gap-3" data-membership-refunded>
+              <dt class="text-gray-600">Refunded</dt>
+              <dd class="text-right text-gray-900 tabular-nums"><%= safe_join(@refunds.map { |refund| "#{money.call(refund.amount_cents)} on #{refund.created_at.strftime('%b %-d, %Y')}" }, tag.br) %></dd>
+            </div>
+          <% end %>
           <% if m.holder_email.present? %><div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Email</dt><dd class="text-gray-900 truncate"><%= m.holder_email %></dd></div><% end %>
           <% if m.renewal_reminders.positive? && live %><div class="flex items-center justify-between gap-3"><dt class="text-gray-600">Renewal</dt><dd class="text-gray-900">Reminded <%= m.renewal_reminders == 1 ? "once" : "#{m.renewal_reminders} times" %></dd></div><% end %>
         </dl>
@@ -69,6 +79,15 @@
         </div>
       </div>
 
+      <% if left.positive? %>
+        <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2" data-membership-refund>
+          <h2 class="text-sm font-semibold text-gray-900">Refund</h2>
+          <p class="text-xs text-gray-600">Give back all of what <%= name %> paid, or part of it. All of it ends the membership today. Part of it keeps the membership and its perks until <%= m.ends_on.strftime("%B %-d, %Y") %>.</p>
+          <p class="text-xs text-gray-600"><%= saved_words %></p>
+          <%= render "shared/button", text: "Refund", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "membership-refund" } %>
+        </div>
+      <% end %>
+
       <% if m.status == "active" %>
         <div class="bg-white border border-gray-200 rounded-lg px-5 py-4 space-y-2">
           <h2 class="text-sm font-semibold text-gray-900">End this membership</h2>
@@ -83,4 +102,38 @@
   <%= render "shared/confirm_modal", id: "membership-end", title: "End #{name}'s membership?",
         message: "#{name} loses the perks today and keeps the tickets already purchased. This does not refund the dues.",
         confirm_text: "End the membership", url: manage_cancel_ticket_membership_path(m.token), method: :post %>
+<% end %>
+<% if left.positive? %>
+  <%# Refund, in a window with its amount (CLAUDE.md: a confirm that carries
+      its own input keeps its form). %>
+  <div id="membership-refund" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+       data-controller="modal" data-action="click->modal#closeOnBackdrop">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden" data-action="click->modal#stopPropagation">
+      <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+        <h3 class="text-lg font-semibold text-white">Refund <%= name %>'s membership</h3>
+        <button type="button" data-action="click->modal#close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <%= form_with url: manage_refund_ticket_membership_path(m.token), method: :post do %>
+        <div class="p-6 space-y-4 text-sm text-gray-700">
+          <p><%= name %> paid <%= money.call(m.total_cents) %><% if m.buyer_fee_cents.positive? %> (<%= money.call(m.price_cents) %> in dues and <%= money.call(m.buyer_fee_cents) %> in fees)<% end %><% if m.refunded_cents.positive? %>, and <%= money.call(m.refunded_cents) %> has been refunded<% end %>. Up to <%= money.call(left) %> can be refunded.</p>
+          <p data-membership-saved><%= saved_words %></p>
+          <div>
+            <label for="membership_refund_amount" class="block text-sm font-medium text-gray-700 mb-1.5">Amount to refund</label>
+            <div class="relative max-w-[12rem]">
+              <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">$</span>
+              <%= text_field_tag :amount, format("%.2f", left / 100.0), id: "membership_refund_amount", inputmode: "decimal", required: true, autocomplete: "off",
+                    class: "block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+            </div>
+          </div>
+          <p class="text-xs text-gray-600">The money goes back to the card <%= name %> paid with. Refunding all <%= money.call(left) %> ends the membership today. A smaller amount keeps the membership and its perks until <%= m.ends_on.strftime("%B %-d, %Y") %>.</p>
+        </div>
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+          <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+          <%= render "shared/button", text: "Refund", variant: "primary", size: "medium", type: :submit %>
+        </div>
+      <% end %>
+    </div>
+  </div>
 <% end %>

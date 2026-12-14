@@ -22,9 +22,10 @@ class TicketBalance
   # pass_sale: a credit pass's money (TicketPassCredits), held until the pass
   # ends; it never joins an order, so the per-show buckets skip it.
   # membership_sale joins no order either: it waits its two days with course
-  # money (CocoScoutBalance::OTHER_CREDITS), and is listed here so the
-  # balance counts it as ticket money.
-  ENTRY_TYPES = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in pass_sale pass_refund membership_sale].freeze
+  # money (CocoScoutBalance::OTHER_CREDITS), and is listed here, with its
+  # refunds, so the balance counts it as ticket money.
+  ENTRY_TYPES = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in pass_sale pass_refund membership_sale
+                   membership_refund].freeze
   ORDER_OF_ENTRY = <<~SQL.squish
     LEFT JOIN ticket_refunds r ON e.source_type = 'TicketRefund' AND r.id = e.source_id
     LEFT JOIN ticket_exchanges x ON e.source_type = 'TicketExchange' AND x.id = e.source_id

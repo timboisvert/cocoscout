@@ -37,7 +37,7 @@ class OrgCashEntry < ApplicationRecord
                    refund transfer_reversal opening_balance adjustment
                    ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in
                    top_up pass_sale pass_refund partner_payment_in membership_sale
-                   donation donation_refund].freeze
+                   donation donation_refund membership_refund].freeze
 
   # Namespace for pg_advisory_xact_lock so our (ns, org_id) pairs can't collide
   # with any other advisory-lock user in the app.

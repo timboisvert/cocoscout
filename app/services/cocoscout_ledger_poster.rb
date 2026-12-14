@@ -9,6 +9,7 @@
 #   TicketOrder          ticket fee (50¢ a ticket), the card processing it
 #                        charged, Stripe's processing
 #   TicketRefund         the fees that went back to the buyer
+#   TicketMembershipRefund  likewise: our 50¢, given back on a full refund
 #   CourseRegistration   the course fee, Stripe's processing; on a refund,
 #                        the fee that went back
 #   ContractPayment      collected online: the processing passed on to the
@@ -31,6 +32,7 @@ class CocoScoutLedgerPoster
     "TicketMembership" => %w[ticket_fee ticket_processing processing_cost],
     "TicketDonation" => %w[ticket_fee ticket_processing processing_cost ticket_refund],
     "TicketRefund" => %w[ticket_refund],
+    "TicketMembershipRefund" => %w[ticket_refund],
     "TicketGroupBooking" => %w[ticket_fee],
     "CourseRegistration" => %w[course_fee course_processing processing_cost course_refund],
     "ContractPayment" => %w[contract_processing processing_cost],
@@ -41,7 +43,8 @@ class CocoScoutLedgerPoster
   }.freeze
 
   # Sources an OrgCashEntry can point at whose CocoScout share depends on it.
-  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketGroupBooking CourseRegistration ContractPayment OrgPayout].freeze
+  CASH_SOURCES = %w[TicketOrder TicketPassHolding TicketMembership TicketDonation TicketRefund TicketMembershipRefund TicketGroupBooking
+                    CourseRegistration ContractPayment OrgPayout].freeze
 
   def self.post_for!(record)
     return if record.nil?
@@ -85,6 +88,7 @@ class CocoScoutLedgerPoster
     when TicketMembership then membership(record)
     when TicketDonation then donation(record)
     when TicketRefund then ticket_refund(record)
+    when TicketMembershipRefund then membership_refund(record)
     when TicketGroupBooking then group_booking(record)
     when CourseRegistration then course_registration(record)
     when ContractPayment then contract_payment(record)
@@ -160,6 +164,15 @@ class CocoScoutLedgerPoster
   # fees we returned (our 50¢ and, unless the theater kept them, processing).
   def self.ticket_refund(refund)
     debit = cash(refund, "ticket_refund")
+    return {} if debit.nil?
+
+    { "ticket_refund" => -(refund.amount_cents.to_i + debit) }
+  end
+
+  # The member got back more than the organization gave up: our 50¢, on the
+  # refund that gives back the rest (Ticketing::MembershipRefunds).
+  def self.membership_refund(refund)
+    debit = cash(refund, "membership_refund")
     return {} if debit.nil?
 
     { "ticket_refund" => -(refund.amount_cents.to_i + debit) }
@@ -289,6 +302,7 @@ class CocoScoutLedgerPoster
     when TicketMembership then "Membership #{record.level.name} ##{record.id}"
     when TicketDonation then "Donation ##{record.id}, #{record.for_words}"
     when TicketRefund then "Ticket refund, order ##{record.ticket_order_id}"
+    when TicketMembershipRefund then "Membership refund, membership ##{record.ticket_membership_id}"
     when TicketGroupBooking then "Group tickets, #{record.name}"
     when CourseRegistration then "Course registration ##{record.id}"
     when ContractPayment then "Contract payment ##{record.id}"
@@ -299,6 +313,6 @@ class CocoScoutLedgerPoster
     end
   end
 
-  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :ticket_refund, :group_booking, :course_registration, :contract_payment,
+  private_class_method :entries_for, :cash, :ticket_order, :pass_holding, :membership, :donation, :ticket_refund, :membership_refund, :group_booking, :course_registration, :contract_payment,
                        :billing_invoice, :org_payout, :billing_refund, :stripe_line, :occurred_at_for, :fee_period_end, :description_for
 end

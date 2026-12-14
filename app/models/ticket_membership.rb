@@ -16,6 +16,7 @@ class TicketMembership < ApplicationRecord
   belongs_to :follower, optional: true
   belongs_to :renewed_from, class_name: "TicketMembership", optional: true
   has_many :ticket_orders, dependent: :nullify
+  has_many :refunds, class_name: "TicketMembershipRefund", dependent: :restrict_with_exception
 
   validates :status, inclusion: { in: STATUSES }
   validates :holder_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
@@ -45,6 +46,12 @@ class TicketMembership < ApplicationRecord
   end
 
   def days_left(on = Date.current) = (ends_on - on).to_i
+
+  # Refund (Ticketing::MembershipRefunds): what's been given back, and what's
+  # left to give, on one paid by card.
+  def refunded_cents = refunds.succeeded.sum(:amount_cents)
+  def refundable_cents = paid_by_card? ? [ total_cents - refunded_cents, 0 ].max : 0
+  def paid_by_card? = paid_at.present? && total_cents.positive? && ticket_purchase&.stripe_payment_intent_id.present?
 
   # Their own copy of a perk (the level's, for a membership made before copies were kept).
   def perk(name) = perks.key?(name.to_s) ? perks[name.to_s] : level.public_send(name)

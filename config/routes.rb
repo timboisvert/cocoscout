@@ -1822,6 +1822,7 @@ Rails.application.routes.draw do
     delete "ticketing/memberships/levels/:id",        to: "ticket_memberships#destroy", as: "ticket_membership_level"
     get    "ticketing/memberships/:token",            to: "ticket_memberships#show",    as: "ticket_membership"
     post   "ticketing/memberships/:token/cancel",     to: "ticket_memberships#cancel",  as: "cancel_ticket_membership"
+    post   "ticketing/memberships/:token/refund",     to: "ticket_memberships#refund",  as: "refund_ticket_membership"
     # Gift certificates (TicketGiftCertificate): issued here, spent at checkout.
     get    "ticketing/gift-certificates",         to: "ticket_gift_certificates#index",  as: "ticket_gift_certificates"
     post   "ticketing/gift-certificates",         to: "ticket_gift_certificates#create"
