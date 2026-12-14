@@ -136,5 +136,19 @@ RSpec.describe "Public profiles", type: :request do
       expect(response.body).not_to include("Sam Student", "samstudent")
       expect(course.public_cast_members).to eq([])
     end
+
+    # The page answers "not changed" to a browser holding a current copy. A
+    # copy saved while students were listed must not count as current.
+    it "doesn't count a copy saved before that as current" do
+      course = listing_with(student, name: "Card Magic for Beginners", public_key: "cardmagic", production_type: "course")
+      stamp_before = Digest::MD5.hexdigest([ course.id, course.public_profile_last_modified.to_i, course.show_cast_members,
+                                             course.show_upcoming_events, course.public_profile_enabled ].join("-"))
+
+      get public_profile_path("cardmagic"), headers: { "If-None-Match" => %(W/"#{stamp_before}") }
+      expect(response).to have_http_status(:ok)
+
+      get public_profile_path("cardmagic"), headers: { "If-None-Match" => response.headers["ETag"] }
+      expect(response).to have_http_status(:not_modified)
+    end
   end
 end

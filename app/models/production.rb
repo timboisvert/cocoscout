@@ -489,6 +489,12 @@ class Production < ApplicationRecord
   end
 
   # Cache key for public profile - used for HTTP caching and fragment caching
+  # Raise this when the listing's page changes for a reason its data
+  # doesn't show, so a browser's saved copy stops counting as current.
+  # 2: a course's listing lost its "Cast" (it listed the course's students),
+  # and a copy saved before that still had them on it.
+  PUBLIC_PROFILE_ETAG_VERSION = 2
+
   def public_profile_cache_key
     "production_public_profile_v1_#{id}"
   end
@@ -524,6 +530,7 @@ class Production < ApplicationRecord
   # ETag for HTTP caching
   def public_profile_etag
     Digest::MD5.hexdigest([
+      PUBLIC_PROFILE_ETAG_VERSION,
       id,
       public_profile_last_modified.to_i,
       show_cast_members,
