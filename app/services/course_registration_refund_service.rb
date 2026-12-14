@@ -42,7 +42,10 @@ class CourseRegistrationRefundService
     end
 
     # The refund leaves the shared Stripe balance, so it must fit within this
-    # org's own held money — reserve it on the cash ledger first.
+    # org's own held money — reserve it on the cash ledger first. The seat's
+    # own money counts while it's still waiting its two days, as a donation's
+    # and a membership's do, so a seat refunded the day it was paid is
+    # treated as it would be two days later.
     back = @registration.refund_amount_cents(keep_fees: @keep_fees)
     net = @registration.refund_debit_cents(back)
     if net.positive?
@@ -52,7 +55,8 @@ class CourseRegistrationRefundService
           amount_cents: net,
           source: @registration,
           entry_type: "refund",
-          description: "Refund of course registration ##{@registration.id}"
+          description: "Refund of course registration ##{@registration.id}",
+          held_for_it_cents: CocoScoutBalance.own_settling_cents(@registration, "course_registration")
         )
       rescue OrgCashEntry::InsufficientFunds
         return Result.new(ok: false, error: "Your organization's held balance can't cover this refund right now.")

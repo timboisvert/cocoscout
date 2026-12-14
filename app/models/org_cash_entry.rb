@@ -179,8 +179,12 @@ class OrgCashEntry < ApplicationRecord
   # A retry of an already-posted source restates the same row, so the amount
   # any prior attempt reserved is credited back before the availability check —
   # a crash between debit and transfer can't wrongly fail the retry.
+  #
+  # held_for_it_cents: money the balance holds that this draw may use anyway,
+  # such as a refund's own sale still waiting its two days
+  # (CocoScoutBalance.own_settling_cents).
   def self.debit!(organization:, amount_cents:, source:, entry_type: "transfer",
-                  enforce: true, description: nil, occurred_at: Time.current)
+                  enforce: true, description: nil, occurred_at: Time.current, held_for_it_cents: 0)
     raise ArgumentError, "amount_cents must be positive" unless amount_cents.positive?
 
     with_org_lock(organization) do
@@ -190,7 +194,7 @@ class OrgCashEntry < ApplicationRecord
           source_id: source.id,
           entry_type: entry_type
         ).sum(:amount_cents) : 0
-        available = available_cents(organization, except: source) - already_reserved
+        available = available_cents(organization, except: source) - already_reserved + held_for_it_cents
 
         if available < amount_cents
           raise InsufficientFunds.new(available_cents: available, requested_cents: amount_cents)
