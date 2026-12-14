@@ -161,11 +161,11 @@ RSpec.describe "Gift certificates", type: :request do
 
       post tickets_checkout_gift_certificate_path(token: order.token), params: { code: certificate.code.downcase }, as: :json
       data = response.parsed_body
-      expect([ data["total_cents"], data["card_cents"] ]).to eq([ 7_909, 2_909 ])
-      expect(data["summary_html"]).to include("Gift certificate", certificate.code, "−$50.00", "Left to pay", "$29.09", "Remove")
+      expect([ data["total_cents"], data["card_cents"] ]).to eq([ 7_760, 2_760 ])
+      expect(data["summary_html"]).to include("Gift certificate", certificate.code, "−$50.00", "Left to pay", "$27.60", "Remove")
 
       get tickets_checkout_path(token: order.token)
-      expect(response.body).to include("Pay the rest · $29.09", "Pay $29.09")
+      expect(response.body).to include("Pay the rest · $27.60", "Pay $27.60")
       expect(response.body).not_to include("Have a gift certificate?\n")
 
       delete tickets_checkout_gift_certificate_path(token: order.token), as: :json
@@ -193,7 +193,7 @@ RSpec.describe "Gift certificates", type: :request do
       big = org.ticket_gift_certificates.create!(amount_cents: 10_000)
       post tickets_checkout_gift_certificate_path(token: order.token), params: { code: big.code }, as: :json
       expect(response.parsed_body["card_cents"]).to eq(0)
-      expect(response.parsed_body["summary_html"]).to include("$20.91 stays on the certificate")
+      expect(response.parsed_body["summary_html"]).to include("$23.50 stays on the certificate")
 
       get tickets_checkout_path(token: order.token)
       expect(response.body).to include("Get my tickets")
@@ -202,11 +202,11 @@ RSpec.describe "Gift certificates", type: :request do
       post tickets_checkout_pay_path(token: order.token), params: { buyer_name: "Dana Whitfield", buyer_email: "dana@example.com" }, as: :json
       expect(response.parsed_body["redirect"]).to eq(tickets_order_path(token: order.token))
       order.reload
-      expect([ order.status, order.gift_certificate_cents, order.card_cents ]).to eq([ "paid", 7_909, 0 ])
-      expect(big.reload.remaining_cents).to eq(2_091)
+      expect([ order.status, order.gift_certificate_cents, order.card_cents ]).to eq([ "paid", 7_650, 0 ])
+      expect(big.reload.remaining_cents).to eq(2_350)
 
       get tickets_order_path(token: order.token)
-      expect(response.body).to include("How you paid", "Gift certificate", big.code, "$79.09", "$20.91 is still on your gift certificate")
+      expect(response.body).to include("How you paid", "Gift certificate", big.code, "$76.50", "$23.50 is still on your gift certificate")
 
       get tickets_order_receipt_path(token: order.token)
       expect(response.body).to include("Paid with gift certificate")
@@ -215,13 +215,13 @@ RSpec.describe "Gift certificates", type: :request do
       get manage_ticket_order_path(order.id)
       expect(response.body).to include("Paid with gift certificate (#{big.code})", "Into your CocoScout balance", "−$1.50")
       get manage_ticket_gift_certificates_path
-      expect(response.body).to include("$20.91 left", "spent on", "order #{order.code}")
+      expect(response.body).to include("$23.50 left", "spent on", "order #{order.code}")
     end
 
     it "hands the card only the rest when it pays some" do
       post tickets_checkout_gift_certificate_path(token: order.token), params: { code: certificate.code }, as: :json
-      intent = Stripe::PaymentIntent.construct_from(id: "pi_rest", client_secret: "pi_rest_secret", amount: 2_909, status: "requires_payment_method")
-      expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(amount: 2_909), anything).and_return(intent)
+      intent = Stripe::PaymentIntent.construct_from(id: "pi_rest", client_secret: "pi_rest_secret", amount: 2_760, status: "requires_payment_method")
+      expect(Stripe::PaymentIntent).to receive(:create).with(hash_including(amount: 2_760), anything).and_return(intent)
 
       post tickets_checkout_pay_path(token: order.token), params: { buyer_name: "Dana Whitfield", buyer_email: "dana@example.com" }, as: :json
       expect(response.parsed_body["client_secret"]).to eq("pi_rest_secret")

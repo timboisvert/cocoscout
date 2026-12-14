@@ -120,7 +120,8 @@ RSpec.describe Ticketing::Donations do
     it "is never paid for by a gift certificate" do
       adult = listing.ticket_tiers.create!(name: "Adult", price_cents: 2_500, quantity: 50)
       order = checkout(1, tier: adult)
-      tickets = order.total_cents
+      # The ticket and our 50¢: with no card for it, no processing.
+      tickets = 2_550
       certificate = org.ticket_gift_certificates.create!(amount_cents: 10_000)
       described_class.set!(order, amount_cents: 2_000)
       TicketGiftCertificates.apply!(order.ticket_purchase, certificate.code)

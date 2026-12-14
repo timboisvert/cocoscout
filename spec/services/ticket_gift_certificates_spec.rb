@@ -3,9 +3,11 @@
 require "rails_helper"
 
 # A gift certificate paying at checkout: it's payment, not a discount. The
-# total stands; the certificate covers what it can and the card pays the
-# rest; its money is held like seats, spent when the order settles, and
-# never reaches the theater's balance (they took it when they sold it).
+# certificate covers what it can and the card pays the rest, with card
+# processing on the card's part only (and, when buyers pay the fees, the
+# total with it); its money is held like seats, spent when the order
+# settles, and never reaches the theater's balance (they took it when they
+# sold it).
 RSpec.describe TicketGiftCertificates do
   let(:org) { create(:organization, :pro) }
   let(:production) { create(:production, organization: org, name: "Late Night Cabaret") }
@@ -40,10 +42,15 @@ RSpec.describe TicketGiftCertificates do
     order.reload
     purchase = order.ticket_purchase
 
-    expect([ purchase.gift_certificate_cents, purchase.card_cents, order.gift_certificate_cents, order.total_cents ]).to eq([ 5_000, 2_909, 5_000, 7_909 ])
-    expect(order.processing_cents).to eq(TicketPricing.processing_cents(2_909))
+    # $75 + 3 × 50¢ = $76.50; the certificate pays $50 and the card $26.50
+    # plus its own processing ($1.10): $27.60, so the total is $77.60.
+    expect([ purchase.gift_certificate_cents, purchase.card_cents, order.gift_certificate_cents, order.total_cents ]).to eq([ 5_000, 2_760, 5_000, 7_760 ])
+    expect(purchase.total_cents).to eq(7_760)
+    expect(order.processing_cents).to eq(TicketPricing.processing_cents(2_760))
     expect(order.processing_cents).to be < quoted_processing
-    expect(order.org_net_cents).to eq(7_909 - order.processing_cents - 150)
+    expect([ order.buyer_fee_cents, purchase.buyer_fee_cents ]).to eq([ 150 + order.processing_cents ] * 2)
+    # The show nets exactly its tickets, as when the card pays it all.
+    expect(order.org_net_cents).to eq(7_500)
     # The money is held on the certificate at once.
     expect(certificate.reload.remaining_cents).to eq(0)
     expect(certificate.redemptions.held.sole.amount_cents).to eq(5_000)
@@ -55,8 +62,69 @@ RSpec.describe TicketGiftCertificates do
     described_class.apply!(order.ticket_purchase, big.code)
     order.reload
 
-    expect([ order.ticket_purchase.card_cents, order.gift_certificate_cents, order.processing_cents ]).to eq([ 0, 7_909, 0 ])
-    expect(big.reload.remaining_cents).to eq(2_091)
+    # No card, so no processing: $75 and our 50¢s, $76.50, not $79.09.
+    expect([ order.ticket_purchase.card_cents, order.gift_certificate_cents, order.processing_cents ]).to eq([ 0, 7_650, 0 ])
+    expect([ order.total_cents, order.buyer_fee_cents, order.org_net_cents ]).to eq([ 7_650, 150, 7_500 ])
+    expect(big.reload.remaining_cents).to eq(2_350)
+  end
+
+  describe "a $20 ticket when buyers pay the fees" do
+    let!(:twenty) { listing.ticket_tiers.create!(name: "Twenty", price_cents: 2_000, quantity: 20) }
+
+    def one_twenty
+      TicketCheckout.start!(listing: listing, quantities: { twenty.id.to_s => "1" })
+    end
+
+    it "costs $20.50 when the certificate pays all of it: no card, so no processing" do
+      order = one_twenty
+      expect(order.total_cents).to eq(2_142)
+
+      described_class.apply!(order.ticket_purchase, certificate.code)
+      order.reload
+      purchase = order.ticket_purchase
+      expect([ purchase.total_cents, purchase.gift_certificate_cents, purchase.card_cents ]).to eq([ 2_050, 2_050, 0 ])
+      expect([ order.processing_cents, order.buyer_fee_cents, order.org_net_cents ]).to eq([ 0, 50, 2_000 ])
+      expect(certificate.reload.remaining_cents).to eq(5_000 - 2_050)
+
+      TicketPurchaseSettlement.settle!(purchase)
+      expect(OrgCashEntry.where(source: order).sole.amount_cents).to eq(-50)
+      expect(balance(:gift_certificates_outstanding)).to eq(-2_050)
+      expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
+    end
+
+    it "charges processing only on the card's part when the certificate pays some of it" do
+      ten = org.ticket_gift_certificates.create!(amount_cents: 1_000)
+      order = one_twenty
+      described_class.apply!(order.ticket_purchase, ten.code)
+      order.reload
+      purchase = order.ticket_purchase
+
+      # $20.50 less $10 is $10.50, grossed up to $11.12 for its processing (62¢).
+      expect([ purchase.total_cents, purchase.gift_certificate_cents, purchase.card_cents ]).to eq([ 2_112, 1_000, 1_112 ])
+      expect([ order.processing_cents, order.buyer_fee_cents, order.org_net_cents ]).to eq([ 62, 112, 2_000 ])
+
+      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 1_112)
+      expect(order.reload.status).to eq("paid")
+      expect(OrgCashEntry.where(source: order).sole.amount_cents).to eq(2_000 - 1_000)
+      expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
+    end
+
+    it "puts the quoted total back when the code comes off" do
+      order = one_twenty
+      described_class.apply!(order.ticket_purchase, certificate.code)
+      described_class.remove!(order.ticket_purchase)
+      order.reload
+      expect([ order.total_cents, order.ticket_purchase.total_cents, order.buyer_fee_cents ]).to eq([ 2_142, 2_142, 142 ])
+    end
+
+    it "leaves the total alone when the organization absorbs the fees" do
+      listing.update!(fee_mode: "org")
+      order = one_twenty
+      expect(order.total_cents).to eq(2_000)
+      described_class.apply!(order.ticket_purchase, certificate.code)
+      order.reload
+      expect([ order.total_cents, order.gift_certificate_cents, order.processing_cents, order.org_net_cents ]).to eq([ 2_000, 2_000, 0, 1_950 ])
+    end
   end
 
   it "gives one bland answer for a code that's wrong, spent or voided" do
@@ -126,7 +194,7 @@ RSpec.describe TicketGiftCertificates do
       described_class.apply!(purchase, certificate.code)
       order.reload
 
-      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_760)
       order.reload
       expect(order.status).to eq("paid")
       expect(certificate.reload.redemptions.sole.status).to eq("redeemed")
@@ -161,7 +229,7 @@ RSpec.describe TicketGiftCertificates do
 
       TicketPurchaseSettlement.settle!(purchase)
       order.reload
-      expect([ order.status, order.gift_certificate_cents, order.processing_cents ]).to eq([ "paid", 7_909, 0 ])
+      expect([ order.status, order.gift_certificate_cents, order.processing_cents ]).to eq([ "paid", 7_650, 0 ])
       # 50¢ × 3 tickets comes out of the theater's balance; nothing came in.
       expect(OrgCashEntry.where(source: order).sole.amount_cents).to eq(-150)
       expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
@@ -177,10 +245,10 @@ RSpec.describe TicketGiftCertificates do
       # Another buyer spends the same certificate.
       other = checkout
       described_class.apply!(other.ticket_purchase, certificate.code)
-      TicketPurchaseSettlement.settle!(other.ticket_purchase, payment_intent_id: "pi_other", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(other.ticket_purchase, payment_intent_id: "pi_other", amount_cents: 2_760)
       allow(Stripe::Refund).to receive(:create)
 
-      TicketPurchaseSettlement.settle!(purchase.reload, payment_intent_id: "pi_late", charge_id: "ch_late", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(purchase.reload, payment_intent_id: "pi_late", charge_id: "ch_late", amount_cents: 2_760)
       expect(Stripe::Refund).to have_received(:create).with(hash_including(payment_intent: "pi_late"), anything)
       expect(purchase.reload.status).to eq("canceled")
       expect(other.reload.status).to eq("paid")
@@ -194,17 +262,17 @@ RSpec.describe TicketGiftCertificates do
       order = checkout
       purchase = order.ticket_purchase
       described_class.apply!(purchase, certificate.code)
-      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_760)
       order.reload
 
       refund = TicketOrderRefund.issue!(order, by: nil)
-      expect(refund.amount_cents).to eq(7_909)
+      expect(refund.amount_cents).to eq(7_760)
       expect(refund.gift_certificate_cents).to eq(5_000)
-      expect(Stripe::Refund).to have_received(:create).with(hash_including(amount: 2_909), anything)
+      expect(Stripe::Refund).to have_received(:create).with(hash_including(amount: 2_760), anything)
       expect(certificate.reload.remaining_cents).to eq(5_000)
       expect(certificate.redemptions.where(status: "refunded").sole.amount_cents).to eq(5_000)
       # The balance gives up only what the card put in, less our returned 50¢s.
-      expect(refund.org_debit_cents).to eq(2_909 - 150)
+      expect(refund.org_debit_cents).to eq(2_760 - 150)
       expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
       expect(balance(:gift_certificates_outstanding)).to eq(0)
     end
@@ -213,7 +281,7 @@ RSpec.describe TicketGiftCertificates do
       order = checkout
       purchase = order.ticket_purchase
       described_class.apply!(purchase, certificate.code)
-      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(purchase, payment_intent_id: "pi_1", charge_id: "ch_1", amount_cents: 2_760)
       order.reload
 
       refund = TicketOrderRefund.issue!(order, ticket_ids: [ order.tickets.first.id ], by: nil)
@@ -225,7 +293,7 @@ RSpec.describe TicketGiftCertificates do
     it "won't move tickets a certificate paid for" do
       order = checkout
       described_class.apply!(order.ticket_purchase, certificate.code)
-      TicketPurchaseSettlement.settle!(order.ticket_purchase, payment_intent_id: "pi_1", amount_cents: 2_909)
+      TicketPurchaseSettlement.settle!(order.ticket_purchase, payment_intent_id: "pi_1", amount_cents: 2_760)
       other_show = create(:show, production: production, date_and_time: 12.days.from_now.change(hour: 22))
       target = create(:ticket_listing, organization: org, show: other_show)
       target.ticket_tiers.create!(name: "General", price_cents: 2_500, quantity: 20)

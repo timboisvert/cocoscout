@@ -17,6 +17,9 @@
 # gift_certificate_cents, and the books carry the rest against "Gift
 # certificates outstanding". Card processing is charged on what the card
 # pays, nothing when it pays nothing; our 50¢ a ticket stands either way.
+# When buyers pay the fees, the total follows: the tickets, our 50¢s, and
+# processing on the card's part only, so a certificate that pays everything
+# pays no processing at all ($20.50 for a $20 ticket, not $21.42).
 class TicketGiftCertificates
   class Error < StandardError; end
   # At settlement the held money is gone (a late payment after the hold ran
@@ -29,8 +32,8 @@ class TicketGiftCertificates
   # (TicketPurchase) or, for an order from before checkouts, the order.
   def self.apply!(payable, code)
     raise Error, "This order can't be changed anymore." unless payable.pending? && !payable.hold_expired?
-    raise Error, "There's nothing left to pay." unless coverable_cents(payable).positive?
     raise Error, "A gift certificate can't pay for a pass yet." if payable.is_a?(TicketPurchase) && payable.ticket_pass_holdings.exists?
+    raise Error, "There's nothing left to pay." unless coverable_cents(payable).positive?
 
     certificate = find_for!(payable, code)
     ActiveRecord::Base.transaction do
@@ -148,47 +151,69 @@ class TicketGiftCertificates
 
   # The checkout's certificate money, shared onto its shows' orders in
   # proportion to their totals, and every order's processing redone on what
-  # the card pays (nothing when it pays nothing). With no certificate it
-  # restores what TicketPricing quoted.
+  # the card pays (nothing when it pays nothing). When buyers pay the fees,
+  # each order's fee and total are redone with it: its own 50¢s plus its
+  # share of the card's processing, so every show still nets exactly its
+  # tickets. With no certificate it restores what TicketPricing quoted.
   def self.share!(payable)
     orders = payable.is_a?(TicketPurchase) ? payable.ticket_orders.to_a : [ payable ]
     return if orders.empty?
 
     gift = payable.gift_certificate_cents.to_i
-    total = orders.sum(&:total_cents)
-    card = total - gift
     in_person = orders.any? { |order| order.channel == "door_tap" }
-    processing_total = if card.zero? || orders.first.money_path != "cocoscout"
-      0
+    bases = orders.map { |order| base_cents(order) }
+    through_us = orders.first.money_path == "cocoscout"
+    buyer_pays = through_us && orders.first.fee_mode == "buyer"
+    card = if buyer_pays
+      owed = no_card_cents(orders) - gift
+      owed.positive? ? TicketPricing.gross_up(owed, in_person: in_person) : 0
     else
-      TicketPricing.processing_cents(card, in_person: in_person)
+      orders.sum(&:total_cents) - gift
     end
-    gifts = TicketPricing.share(gift, orders.map(&:total_cents))
-    processing = TicketPricing.share(processing_total, orders.map { |o| o.subtotal_cents - o.discount_cents + o.tax_cents })
+    processing_total = card.positive? && through_us ? TicketPricing.processing_cents(card, in_person: in_person) : 0
+    processing = TicketPricing.share(processing_total, bases)
+    totals = orders.each_with_index.map do |order, index|
+      buyer_pays ? bases[index] + order.platform_fee_cents + processing[index] : order.total_cents
+    end
+    gifts = TicketPricing.share(gift, totals)
     ActiveRecord::Base.transaction do
       orders.each_with_index do |order, index|
         order.update!(ticket_gift_certificate_id: payable.ticket_gift_certificate_id, gift_certificate_cents: gifts[index],
-                      processing_cents: processing[index],
-                      org_net_cents: order.total_cents - processing[index] - order.platform_fee_cents)
+                      processing_cents: processing[index], total_cents: totals[index],
+                      buyer_fee_cents: buyer_pays ? totals[index] - bases[index] : order.buyer_fee_cents,
+                      org_net_cents: totals[index] - processing[index] - order.platform_fee_cents)
       end
       if payable.is_a?(TicketPurchase)
         # A donation in the checkout is the card's alone: priced against what
         # the card still pays for the tickets.
         donations = payable.ticket_donations.where(status: "pending").to_a
-        donations.each { |donation| donation.price!(alongside_cents: card) }
-        payable.update!(processing_cents: orders.sum(&:processing_cents) + payable.ticket_pass_holdings.sum(:processing_cents) + donations.sum(&:processing_cents),
-                        org_net_cents: orders.sum(&:org_net_cents) + payable.ticket_pass_holdings.sum(:org_net_cents) + donations.sum(&:org_net_cents),
-                        total_cents: total + payable.ticket_pass_holdings.sum(:total_cents) + donations.sum(&:total_cents))
+        donations.each { |donation| donation.price!(alongside_cents: [ totals.sum - gift, 0 ].max) }
+        lines = orders + payable.ticket_pass_holdings.to_a + payable.ticket_memberships.to_a + donations
+        payable.update!(processing_cents: lines.sum(&:processing_cents), buyer_fee_cents: lines.sum(&:buyer_fee_cents),
+                        org_net_cents: lines.sum(&:org_net_cents), total_cents: lines.sum(&:total_cents))
       end
     end
   end
 
-  # What a certificate can pay for: everything but a donation, which is
-  # the card's alone (a gift certificate pays for tickets, not for a gift).
+  # What a certificate can pay for: the tickets and products as they'd cost
+  # with no card at all, so no processing (and our 50¢s on top when buyers
+  # pay the fees). Never a donation, which is the card's alone (a gift
+  # certificate pays for tickets, not for a gift).
   def self.coverable_cents(payable)
-    return payable.total_cents unless payable.is_a?(TicketPurchase)
+    no_card_cents(payable.is_a?(TicketPurchase) ? payable.ticket_orders.to_a : [ payable ])
+  end
 
-    payable.total_cents - payable.ticket_donations.where(status: "pending").sum(:total_cents)
+  def self.no_card_cents(orders)
+    orders.sum do |order|
+      buyer_pays = order.money_path == "cocoscout" && order.fee_mode == "buyer"
+      buyer_pays ? base_cents(order) + order.platform_fee_cents : order.total_cents
+    end
+  end
+
+  # The order's tickets and products, tax added on top included: its total
+  # before any fees.
+  def self.base_cents(order)
+    order.subtotal_cents - order.discount_cents + order.tax_cents
   end
 
   # The code's certificate, when it's good for every show in the checkout.
@@ -221,5 +246,5 @@ class TicketGiftCertificates
     payable.is_a?(TicketPurchase) ? { ticket_purchase: payable, ticket_order: payable.primary_order } : { ticket_order: payable }
   end
 
-  private_class_method :find_for!, :held_redemption, :owner
+  private_class_method :find_for!, :held_redemption, :owner, :no_card_cents, :base_cents
 end
