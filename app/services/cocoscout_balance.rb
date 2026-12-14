@@ -95,7 +95,30 @@ class CocoScoutBalance
   end
 
   def self.settling_other_cents(organization)
-    [ OrgCashEntry.where(organization: organization, entry_type: OTHER_CREDITS).where("occurred_at > ?", SETTLE_AFTER.ago).sum(:amount_cents), 0 ].max
+    since = SETTLE_AFTER.ago
+    credits = OrgCashEntry.where(organization: organization, entry_type: OTHER_CREDITS).where("occurred_at > ?", since).sum(:amount_cents)
+    [ credits + settling_refunds(organization, since: since).sum(&:last), 0 ].max
+  end
+
+  # Refunds of sales still waiting their two days, as [the sale's time, the
+  # refund's cents]: a refund and the sale it undoes settle together, as a
+  # ticket refund lands in its sale's bucket (TicketBalance), so it comes
+  # out of what's waiting, not out of what's available. A donation's and a
+  # course seat's refund post against the sale's own record; a membership's,
+  # against its TicketMembershipRefund.
+  def self.settling_refunds(organization, since:)
+    OrgCashEntry.from("org_cash_entries r")
+                .joins("LEFT JOIN ticket_membership_refunds mr ON r.source_type = 'TicketMembershipRefund' AND mr.id = r.source_id")
+                .joins(<<~SQL.squish)
+                  JOIN org_cash_entries s ON s.organization_id = r.organization_id AND (
+                    (r.entry_type = 'donation_refund' AND s.entry_type = 'donation' AND s.source_type = r.source_type AND s.source_id = r.source_id) OR
+                    (r.entry_type = 'refund' AND r.source_type = 'CourseRegistration' AND s.entry_type = 'course_registration'
+                      AND s.source_type = r.source_type AND s.source_id = r.source_id) OR
+                    (r.entry_type = 'membership_refund' AND s.entry_type = 'membership_sale' AND s.source_type = 'TicketMembership'
+                      AND s.source_id = mr.ticket_membership_id))
+                SQL
+                .where("r.organization_id = ? AND s.occurred_at > ?", organization.id, since)
+                .pluck("s.occurred_at", "r.amount_cents")
   end
 
   # A record's own credit while it waits its two days: held, so it isn't in

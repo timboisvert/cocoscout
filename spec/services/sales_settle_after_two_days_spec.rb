@@ -36,6 +36,24 @@ RSpec.describe "Sales settle after two days" do
     expect(summary.available_cents).to eq(old.org_net_cents)
   end
 
+  # A refund and the sale it undoes settle together: refunding a membership
+  # paid an hour ago takes from what's waiting, never from what was already
+  # available.
+  it "takes a refund of a sale still waiting from what's waiting" do
+    OrgCashEntry.post!(organization: org, entry_type: "adjustment", amount_cents: 10_000, description: "Float", occurred_at: 5.days.ago)
+    membership = membership_paid(1.hour.ago)
+    membership.ticket_purchase.update!(stripe_payment_intent_id: "pi_card")
+    allow(Stripe::Refund).to receive(:create).and_return(double(id: "re_card"))
+    expect(CocoScoutBalance.available_cents(org)).to eq(10_000)
+
+    refund = Ticketing::MembershipRefunds.refund!(membership, amount_cents: membership.total_cents)
+    # What the organization gives up beyond what the membership brought in is
+    # the processing it pays; the rest of the float is still there.
+    expect(CocoScoutBalance.available_cents(org)).to eq(10_000 - (refund.org_debit_cents - membership.org_net_cents))
+    expect(CocoScoutBalance.summary(org).settling_cents).to eq(0)
+    expect(PayoutBalanceForecast.send(:other_money, org, now: Time.current).sum(&:last)).to eq(membership.org_net_cents - refund.org_debit_cents)
+  end
+
   it "holds a donation's money for two days, and lists it as donations" do
     OrgCashEntry.post!(organization: org, entry_type: "donation", amount_cents: 1_900, source: org, description: "Donation", occurred_at: 1.hour.ago)
     summary = CocoScoutBalance.summary(org)

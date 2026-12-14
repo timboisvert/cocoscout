@@ -126,11 +126,14 @@ class PayoutBalanceForecast
     end
   end
 
+  # Credits waiting their two days, and the refunds that take from them
+  # (CocoScoutBalance.settling_refunds), each ready when its sale is.
   def self.other_money(organization, now:)
-    OrgCashEntry.where(organization: organization, entry_type: CocoScoutBalance::OTHER_CREDITS)
-                .where("occurred_at > ?", now - TicketBalance::SETTLE_AFTER)
-                .pluck(:occurred_at, :amount_cents)
-                .map { |at, cents| [ at + TicketBalance::SETTLE_AFTER, cents ] }
+    since = now - TicketBalance::SETTLE_AFTER
+    credits = OrgCashEntry.where(organization: organization, entry_type: CocoScoutBalance::OTHER_CREDITS)
+                          .where("occurred_at > ?", since).pluck(:occurred_at, :amount_cents)
+    (credits + CocoScoutBalance.settling_refunds(organization, since: since))
+      .map { |at, cents| [ at + TicketBalance::SETTLE_AFTER, cents ] }
   end
 
   private_class_method :covered, :ticket_money, :other_money
