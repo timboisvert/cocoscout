@@ -68,9 +68,24 @@ RSpec.describe ProfileSkillsService do
   end
 
   describe ".category_display_name" do
-    it "titleizes and formats category name" do
-      expect(described_class.category_display_name("voice_acting")).to eq("Voice Acting")
-      expect(described_class.category_display_name("dance")).to eq("Dance")
+    it "names a category in plain words" do
+      expect(described_class.category_display_name("dance_styles")).to eq("Dance styles")
+      expect(described_class.category_display_name("accents_dialects")).to eq("Accents and dialects")
+      expect(described_class.category_display_name("languages")).to eq("Languages")
+      expect(described_class.category_display_name(ProfileSkill::OWN)).to eq("Your own")
+    end
+
+    it "has words for every category on the list" do
+      names = described_class.all_categories.map { |category| described_class.category_display_name(category) }
+      expect(names).to all(match(/\A[A-Z][a-z]+( and| [a-z]+)*\z/))
+    end
+  end
+
+  describe ".find_listed" do
+    it "finds a listed skill however it was typed" do
+      expect(described_class.find_listed("  spanish ")).to eq(%w[languages Spanish])
+      expect(described_class.find_listed("Auctioneering")).to be_nil
+      expect(described_class.find_listed("")).to be_nil
     end
   end
 end

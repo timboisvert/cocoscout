@@ -270,7 +270,8 @@ class ProfileController < ApplicationController
   SAVE_ERROR_FIELDS = {
     "title" => "The show or production", "role" => "The role", "location" => "The company or venue",
     "year_start" => "The year", "year_end" => "The year it ended", "notes" => "The note", "link_url" => "The link",
-    "institution" => "The school, studio, or teacher", "program" => "The program or class", "name" => "The name"
+    "institution" => "The school, studio, or teacher", "program" => "The program or class", "name" => "The name",
+    "skill_name" => "That skill"
   }.freeze
 
   def save_errors_in_words(person)
@@ -359,7 +360,7 @@ class ProfileController < ApplicationController
     if params[:person][:profile_skills_attributes].present?
       permitted_skills = {}
       params[:person][:profile_skills_attributes].each do |key, attrs|
-        permitted_skills[key] = attrs.permit(:id, :category, :skill_name, :_destroy).to_h
+        permitted_skills[key] = attrs.permit(:id, :category, :skill_name, :position, :_destroy).to_h
       end
       permitted_params[:profile_skills_attributes] = permitted_skills
     end

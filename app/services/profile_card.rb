@@ -86,7 +86,7 @@ class ProfileCard
   def skills
     return [] unless person.profile_skills_visible?
 
-    @skills ||= person.profile_skills.order(:category, :skill_name).pluck(:skill_name)
+    @skills ||= person.profile_skills.pluck(:skill_name)
   end
 
   # The first video that plays in the page: their reel.
