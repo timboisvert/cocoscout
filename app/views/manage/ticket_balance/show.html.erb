@@ -47,7 +47,7 @@
 
     <%# Everything CocoScout has held for you, and where it went. %>
     <% src = s.sources %>
-    <% rows = [ [ "Tickets", src[:tickets] ], [ "Classes", src[:courses] ], [ "Contract payments", src[:contracts] ], [ "Added from your bank", src[:added] ],
+    <% rows = [ [ "Tickets", src[:tickets] ], [ "Donations", src[:donations] ], [ "Classes", src[:courses] ], [ "Contract payments", src[:contracts] ], [ "Added from your bank", src[:added] ],
                 [ "Paid out to people", src[:paid_out] ], [ "Withdrawn to your bank", src[:withdrawn] ] ].reject { |_, cents| cents.zero? } %>
     <% if rows.any? %>
       <div class="rounded-xl border border-gray-200 bg-white px-5 py-4">

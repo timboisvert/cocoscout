@@ -21,7 +21,10 @@ class TicketBalance
   # the new one (ticket_exchange_in), so it's held for the show it's for.
   # pass_sale: a credit pass's money (TicketPassCredits), held until the pass
   # ends; it never joins an order, so the per-show buckets skip it.
-  ENTRY_TYPES = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in pass_sale pass_refund].freeze
+  # membership_sale joins no order either: it waits its two days with course
+  # money (CocoScoutBalance::OTHER_CREDITS), and is listed here so the
+  # balance counts it as ticket money.
+  ENTRY_TYPES = %w[ticket_sale ticket_refund ticket_dispute ticket_exchange_out ticket_exchange_in pass_sale pass_refund membership_sale].freeze
   ORDER_OF_ENTRY = <<~SQL.squish
     LEFT JOIN ticket_refunds r ON e.source_type = 'TicketRefund' AND r.id = e.source_id
     LEFT JOIN ticket_exchanges x ON e.source_type = 'TicketExchange' AND x.id = e.source_id
@@ -96,22 +99,24 @@ class TicketBalance
       OrgCashEntry.sanitize_sql([ sql, { organization_id: organization.id, types: ENTRY_TYPES, cutoff: SETTLE_AFTER.ago } ])
     ).first
     upcoming, settling, settled = row.map(&:to_i)
-    held_passes, ended_passes = pass_buckets(organization)
-    [ upcoming + held_passes, settling, settled + ended_passes ]
+    held_passes, settling_passes, ended_passes = pass_buckets(organization)
+    [ upcoming + held_passes, settling + settling_passes, settled + ended_passes ]
   end
 
   # Credit passes' money: held while the pass runs (its credits are shows
-  # still to come), the organization's once it ends.
+  # still to come), the organization's once it ends, and two days after it
+  # was paid, like every sale (a pass bought the day before its last show).
   def self.pass_buckets(organization)
     sql = <<~SQL.squish
       SELECT
         COALESCE(SUM(e.amount_cents) FILTER (WHERE h.status NOT IN ('ended', 'canceled')), 0),
-        COALESCE(SUM(e.amount_cents) FILTER (WHERE h.status IN ('ended', 'canceled')), 0)
+        COALESCE(SUM(e.amount_cents) FILTER (WHERE h.status IN ('ended', 'canceled') AND h.paid_at > :cutoff), 0),
+        COALESCE(SUM(e.amount_cents) FILTER (WHERE h.status IN ('ended', 'canceled') AND (h.paid_at IS NULL OR h.paid_at <= :cutoff)), 0)
       FROM org_cash_entries e
       JOIN ticket_pass_holdings h ON e.source_type = 'TicketPassHolding' AND h.id = e.source_id
       WHERE e.organization_id = :organization_id AND e.entry_type IN ('pass_sale', 'pass_refund')
     SQL
-    OrgCashEntry.connection.select_rows(OrgCashEntry.sanitize_sql([ sql, { organization_id: organization.id } ])).first.map(&:to_i)
+    OrgCashEntry.connection.select_rows(OrgCashEntry.sanitize_sql([ sql, { organization_id: organization.id, cutoff: SETTLE_AFTER.ago } ])).first.map(&:to_i)
   end
 
   # A run claims its share while it's being funded (still a draft for those

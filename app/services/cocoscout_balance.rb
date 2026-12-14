@@ -9,8 +9,8 @@
 #   upcoming  — ticket money for shows that haven't happened (TicketBalance).
 #               Not spendable: it refunds the buyers if a show is canceled.
 #   settling  — money still reaching Stripe's available balance: ticket money
-#               from shows that just happened, and course or contract money
-#               from the last two days.
+#               from shows that just happened, and course, contract,
+#               membership, or donation money from the last two days.
 #   tax set aside — sales tax collected that the organization owes the
 #               government (SalesTaxSetAside), kept apart until it marks
 #               the period paid. On by default; a setting turns it off.
@@ -29,7 +29,10 @@
 # each day, since it can no longer open the balance page.
 class CocoScoutBalance
   SETTLE_AFTER = TicketBalance::SETTLE_AFTER
-  OTHER_CREDITS = %w[course_registration contract_payment].freeze
+  # Card money tied to no show: it settles two days after it was paid, like
+  # every sale. Memberships and donations were spendable the moment they
+  # were paid until 2026-12-13.
+  OTHER_CREDITS = %w[course_registration contract_payment membership_sale donation].freeze
 
   Summary = Data.define(:upcoming_cents, :settling_cents, :tax_set_aside_cents, :available_cents, :sources) do
     def total_cents
@@ -111,6 +114,7 @@ class CocoScoutBalance
     sums = OrgCashEntry.where(organization: organization).group(:entry_type).sum(:amount_cents)
     {
       tickets: TicketBalance::ENTRY_TYPES.sum { |t| sums.fetch(t, 0) },
+      donations: sums.fetch("donation", 0) + sums.fetch("donation_refund", 0),
       courses: sums.fetch("course_registration", 0) + sums.fetch("refund", 0),
       contracts: sums.fetch("contract_payment", 0) + sums.fetch("partner_payment_in", 0),
       added: sums.fetch("top_up", 0) + sums.fetch("funding", 0),
