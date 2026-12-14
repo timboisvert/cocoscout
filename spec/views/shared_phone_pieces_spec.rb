@@ -31,7 +31,9 @@ RSpec.describe "Shared phone pieces", type: :view do
     items = [ { text: "Move up", data: { action: "rows#moveUp" } }, { text: "Edit", path: "/shows/1/edit" } ]
     doc = html(partial: "shared/action_menu", locals: { id: "row-1-actions", items: items, fixed: true })
     buttons = doc.css("button[role='menuitem']")
-    expect(buttons.map { |button| [ button["type"], button["data-action"], button.text.squish ] }.uniq).to eq([ [ "button", "rows#moveUp", "Move up" ] ])
+    expect(buttons.map { |button| [ button["type"], button["data-action"], button.text.squish ] }.uniq).to eq([ [ "button", "click->menu-item#close rows#moveUp", "Move up" ] ])
+    # Its menu closes before its own action runs.
+    expect(buttons.map { |button| button["data-controller"] }.uniq).to eq([ "menu-item" ])
     expect(doc.css("form")).to be_empty
     expect(doc.at_css("[data-controller='action-menu dropdown']")["data-dropdown-fixed-value"]).to eq("true")
   end

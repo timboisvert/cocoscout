@@ -7,7 +7,9 @@
   <% end %>
   <% method = (item[:method] || :get).to_sym %>
   <% if item[:path].nil? %>
-    <%= button_tag inner, type: "button", class: row, role: "menuitem", data: item[:data] || {} %>
+    <%# Its menu closes, then its own action runs (menu_item_controller). %>
+    <% data = (item[:data] || {}).symbolize_keys %>
+    <%= button_tag inner, type: "button", class: row, role: "menuitem", data: data.merge(controller: "menu-item", action: [ "click->menu-item#close", data[:action] ].compact.join(" ")) %>
   <% elsif method == :get %>
     <%= link_to inner, item[:path], class: row, role: "menuitem", data: item[:data] || {} %>
   <% else %>

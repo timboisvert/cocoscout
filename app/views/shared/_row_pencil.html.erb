@@ -1,0 +1,6 @@
+<%# The pencil beside a list row's name, with a mouse. On a phone or a tablet
+    the row's menu (shared/row_actions) has the same thing by name.
+    Locals: text (what it does, for a screen reader), data. %>
+<span class="hidden sm:pointer-fine:inline-flex" data-row-pencil>
+  <%= render "shared/button", text: text, icon: "pencil", icon_only: true, variant: "ghost", size: "small", type: :button, data: data %>
+</span>

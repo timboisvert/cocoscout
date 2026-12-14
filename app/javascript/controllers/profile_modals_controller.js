@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 export default class extends Controller {
     static targets = ["changeUrlModal", "changeGroupUrlModal", "changeEmailModal", "shareModal", "addSocialModal", "editSocialModal"]
@@ -45,6 +46,16 @@ export default class extends Controller {
         event.preventDefault()
         this.addSocialModalTarget.classList.remove('hidden')
         document.addEventListener('keydown', this.keyHandler)
+    }
+
+    // A link's X, or Remove in its menu: asks first, then sends the row's own form.
+    async removeSocial(event) {
+        event.preventDefault()
+        const { formId, linkName } = event.currentTarget.dataset
+        const form = document.getElementById(formId)
+        if (!form) return
+        if (!(await confirmDialog({ title: "Remove this link?", message: `${linkName || "This link"} comes off your page.`, confirmText: "Remove" }))) return
+        form.requestSubmit()
     }
 
     openEditSocial(event) {

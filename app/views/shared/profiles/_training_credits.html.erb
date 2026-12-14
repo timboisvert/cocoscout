@@ -17,20 +17,24 @@
 
   <div class="p-4 sm:p-6 space-y-4" data-profile-section-target="content">
     <p class="text-sm text-gray-600 mb-4">
-      Add your training, education, and professional development. Drag to reorder.
+      Add your training, education, and professional development.
     </p>
 
     <div id="training-credits-container" data-profile-training-target="list">
       <div class="space-y-2" data-reorderable-target="list">
       <%= person_form.fields_for :training_credits do |training_form| %>
-        <div class="flex items-center justify-between py-3 px-4 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors group"
-             data-training-id="<%= training_form.object.id || "new-#{training_form.object.object_id}" %>"
-             data-institution="<%= training_form.object.institution %>"
-             data-program="<%= training_form.object.program %>"
-             data-year-start="<%= training_form.object.year_start %>"
-             data-year-end="<%= training_form.object.year_end %>"
-             data-ongoing="<%= training_form.object.ongoing? %>"
-             data-notes="<%= training_form.object.notes %>"
+        <% training = training_form.object %>
+        <% training_key = training.id || "new-#{training.object_id}" %>
+        <% training_line = [ training.program, training.institution, training.year_start.present? ? training.display_year_range_with_present : nil ].compact.reject(&:blank?).join(" • ") %>
+        <div class="flex items-center gap-2 sm:gap-3 py-2 pl-3 pr-2 sm:pointer-fine:pl-2 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
+             data-training-id="<%= training_key %>"
+             data-row-key="training-<%= training_key %>"
+             data-institution="<%= training.institution %>"
+             data-program="<%= training.program %>"
+             data-year-start="<%= training.year_start %>"
+             data-year-end="<%= training.year_end %>"
+             data-ongoing="<%= training.ongoing? %>"
+             data-notes="<%= training.notes %>"
              data-position="<%= training_form.index %>">
           <%= training_form.hidden_field :id %>
           <%= training_form.hidden_field :institution %>
@@ -42,31 +46,15 @@
           <%= training_form.hidden_field :position %>
           <%= training_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
 
-          <div class="flex items-center gap-3 flex-1 min-w-0">
-            <div class="training-drag-handle cursor-grab active:cursor-grabbing text-gray-400 hover:text-gray-600 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-              </svg>
-            </div>
-            <div class="text-sm font-medium text-gray-900">
-              <%= [training_form.object.program, training_form.object.institution, training_form.object.year_start.present? ? training_form.object.display_year_range_with_present : nil].compact.reject(&:blank?).join(' • ') %>
-            </div>
-          </div>
-
-          <div class="flex gap-2 ml-4 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
-            <%= render "shared/button",
-                text: "Edit Training/Education",
-                variant: "ghost",
-                size: "small",
-                data: { action: "click->profile-training#edit", training_id: (training_form.object.id || "new-#{training_form.object.object_id}") },
-                type: :button %>
-            <%= render "shared/button",
-                text: "Remove Training/Education",
-                variant: "ghost",
-                size: "small",
-                data: { action: "click->profile-training#remove", training_id: (training_form.object.id || "new-#{training_form.object.object_id}") },
-                type: :button %>
-          </div>
+          <%= render "shared/row_grip", handle: "training-drag-handle", name: training.program.presence || training.institution %>
+          <p class="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 text-sm font-medium text-gray-900">
+            <span class="min-w-0 break-words"><%= training_line %></span>
+            <%= render "shared/row_pencil", text: "Edit training", data: { action: "click->profile-training#edit", training_id: training_key } %>
+          </p>
+          <%= render "shared/row_actions", id: "training-#{training_key}-actions", title: training.program.presence || training.institution.presence || "Training",
+                moves: { first: training_form.index.zero?, last: training_form.index == entity.training_credits.size - 1 },
+                edit: { text: "Edit training", data: { action: "click->profile-training#edit", training_id: training_key } },
+                remove: { text: "Remove training", data: { action: "click->profile-training#remove", training_id: training_key } } %>
         </div>
       <% end %>
       </div>
