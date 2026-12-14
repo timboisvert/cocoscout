@@ -16,4 +16,5 @@ Disallow: /mics/m/*/challenge
 Disallow: /mics/favorites
 Disallow: /mics/alerts
 
+Sitemap: https://cocoscout.com/sitemap.xml
 Sitemap: https://cocoscout.com/mics/sitemap.xml

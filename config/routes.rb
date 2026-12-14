@@ -616,6 +616,13 @@ Rails.application.routes.draw do
   # optional suffix (/t/K7M2P/oct-10).
   get "/t/:code(/:date)", to: "short_links#show", as: "short_link", constraints: { code: /[A-Za-z0-9]{4,12}/ }
 
+  # The ticket sitemap (TicketSitemapsController): an index, and one sitemap
+  # per organization that sells tickets. At the top level, so each may list
+  # addresses anywhere under /tickets, and robots.txt names the index.
+  get "/sitemap.xml",              to: "ticket_sitemaps#index",        as: "sitemap", defaults: { format: :xml }
+  get "/sitemap-tickets-:org.xml", to: "ticket_sitemaps#organization", as: "ticket_sitemap", format: false,
+      defaults: { format: :xml }, constraints: { org: /[a-z0-9][a-z0-9-]*/ }
+
   # CocoScout Ticketing: the public box office (no sign-in). Orders, checkout
   # and ticket links come first so an org's address can never shadow them
   # (they're also reserved slugs). /t/CODE is the short link (ShortLinksController).
