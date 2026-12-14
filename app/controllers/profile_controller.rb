@@ -217,57 +217,6 @@ class ProfileController < ApplicationController
     end
   end
 
-  def search_groups
-    query = params[:q]&.strip
-
-    if query.blank? || query.length < 2
-      render json: { groups: [] }
-      return
-    end
-
-    # Search for groups, excluding ones the person is already a member of
-    groups = Group.active
-                  .where("LOWER(name) LIKE ?", "%#{query.downcase}%")
-                  .where.not(id: @person.group_memberships.pluck(:group_id))
-                  .limit(10)
-
-    groups_data = groups.map do |group|
-      {
-        id: group.id,
-        name: group.name,
-        initials: group.initials,
-        member_count: group.members.count,
-        headshot_url: group.headshot.attached? ? url_for(group.headshot.variant(:thumb)) : nil
-      }
-    end
-
-    render json: { groups: groups_data }
-  end
-
-  def join_group
-    group = Group.find(params[:group_id])
-
-    # Check if already a member
-    if @person.group_memberships.exists?(group: group)
-      render json: { error: "You're already a member of this group" }, status: :unprocessable_content
-      return
-    end
-
-    # Create membership with default view permission
-    membership = @person.group_memberships.create!(
-      group: group,
-      permission_level: :view
-    )
-
-    render json: {
-      success: true,
-      membership_id: membership.id,
-      message: "Successfully joined #{group.name}"
-    }
-  rescue ActiveRecord::RecordInvalid => e
-    render json: { error: e.message }, status: :unprocessable_content
-  end
-
   def leave_group
     membership = @person.group_memberships.find(params[:id])
 
