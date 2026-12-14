@@ -12,12 +12,12 @@ RSpec.describe PersonHistoryFeed, "shift vacancies" do
     assignment = shift.shift_assignments.create!(person: dana, position: 1).tap { |a| a.decline!(reason: "Sick") }
     assignment.active_vacancy.fill!(priya, accepted: true)
 
-    dropped = described_class.new(dana).page.find { |e| e.kind == :vacancy_created }
+    dropped = described_class.new(dana, organization: org).page.find { |e| e.kind == :vacancy_created }
     expect(dropped.title).to eq("Said they can't make a shift")
     expect(dropped.subtitle).to eq("Stars & Garters")
     expect(dropped.details).to include("Bar", "“Sick”")
 
-    covered = described_class.new(priya).page.find { |e| e.kind == :vacancy_filled }
+    covered = described_class.new(priya, organization: org).page.find { |e| e.kind == :vacancy_filled }
     expect(covered.title).to eq("Covered a shift")
     expect(covered.details).to include("Bar", "for Dana Morris")
   end

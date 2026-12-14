@@ -1,6 +1,16 @@
 # frozen_string_literal: true
 
-# Aggregates a chronological feed of a Person's activity across the system.
+# A chronological feed of what a Person has done at one organization: the
+# History tile and window on a contact's page, and on the audition pages.
+#
+# A person can belong to several organizations, and each reads only its own
+# part of that person's history. Every source below is limited to the
+# organization reading it, by the path that source has to an organization
+# (its production, through an audition cycle, a sign-up form, a course, or a
+# show; a shift carries its organization itself). Nothing here reads a
+# person's whole history across organizations: a page that ever needs that
+# gets its own class, so this one can't be asked for it by leaving an
+# argument out.
 #
 # Pagination strategy: each source query pushes its `< before` cursor filter
 # and `LIMIT n+1` down to SQL, so we never load entire tables into memory.
@@ -19,8 +29,11 @@ class PersonHistoryFeed
     keyword_init: true
   )
 
-  def initialize(person)
+  # `organization` is the one reading the history (`Current.organization` on
+  # the manage pages). With none, the feed is empty.
+  def initialize(person, organization:)
     @person = person
+    @organization = organization
   end
 
   def most_recent
@@ -29,7 +42,7 @@ class PersonHistoryFeed
 
   # Returns up to `limit` entries strictly older than `before` (a Time or nil).
   def page(limit: 20, before: nil)
-    return [] if @person.nil?
+    return [] if @person.nil? || @organization.nil?
 
     # Ask each source for one more than we need so the controller can detect
     # whether more pages exist after merging.
@@ -79,9 +92,36 @@ class PersonHistoryFeed
     relation.order(Arel.sql("#{column} DESC")).limit(limit)
   end
 
+  # The organization's productions, archived ones too: what a person did in
+  # a production that has since closed is still this organization's history.
+  def organization_productions
+    Production.where(organization_id: @organization.id).select(:id)
+  end
+
+  def organization_audition_cycles
+    AuditionCycle.where(production_id: organization_productions).select(:id)
+  end
+
+  def organization_audition_sessions
+    AuditionSession.where(audition_cycle_id: organization_audition_cycles).select(:id)
+  end
+
+  def organization_shows
+    Show.where(production_id: organization_productions).select(:id)
+  end
+
+  def organization_sign_up_forms
+    SignUpForm.where(production_id: organization_productions).select(:id)
+  end
+
+  def organization_shifts
+    Shift.where(organization_id: @organization.id).select(:id)
+  end
+
   def audition_request_entries(limit, before)
     scope = AuditionRequest
       .where(requestable_type: "Person", requestable_id: @person.id)
+      .where(audition_cycle_id: organization_audition_cycles)
     scope = scope_with_cursor(scope, "audition_requests.created_at", before, limit)
       .includes(audition_cycle: :production, answers: :question)
 
@@ -103,6 +143,7 @@ class PersonHistoryFeed
     scope = Audition
       .joins(:audition_session)
       .where(auditionable_type: "Person", auditionable_id: @person.id)
+      .where(audition_session_id: organization_audition_sessions)
     scope = scope_with_cursor(scope, "audition_sessions.start_at", before, limit)
       .includes(audition_session: [ :location, { audition_cycle: :production } ])
 
@@ -124,15 +165,25 @@ class PersonHistoryFeed
     end
   end
 
+  # A registration is in a slot, or queued on a date's instance of the form
+  # with no slot yet; either way the form is the organization's. A slot always
+  # has its form, and not always an instance, so the form is read from the
+  # slot first.
   def sign_up_entries(limit, before)
+    forms = organization_sign_up_forms
+    in_a_slot = SignUpSlot.where(sign_up_form_id: forms).select(:id)
+    queued = SignUpFormInstance.where(sign_up_form_id: forms).select(:id)
     scope = @person.sign_up_registrations
+      .where(sign_up_slot_id: in_a_slot)
+      .or(@person.sign_up_registrations.where(sign_up_slot_id: nil, sign_up_form_instance_id: queued))
     scope = scope_with_cursor(scope, "sign_up_registrations.registered_at", before, limit)
-      .includes(sign_up_slot: { sign_up_form_instance: [ :show, { sign_up_form: :production } ] })
+      .includes(sign_up_slot: [ { sign_up_form: :production }, { sign_up_form_instance: :show } ],
+                sign_up_form_instance: [ :show, { sign_up_form: :production } ])
 
     scope.map do |reg|
       slot = reg.sign_up_slot
-      instance = slot&.sign_up_form_instance
-      form = instance&.sign_up_form
+      instance = slot ? slot.sign_up_form_instance : reg.sign_up_form_instance
+      form = slot ? slot.sign_up_form : instance&.sign_up_form
       production = form&.production
       Entry.new(
         occurred_at: reg.registered_at,
@@ -148,6 +199,7 @@ class PersonHistoryFeed
 
   def course_entries(limit, before)
     scope = @person.course_registrations
+      .where(course_offering_id: CourseOffering.where(production_id: organization_productions).select(:id))
     scope = scope_with_cursor(scope, "course_registrations.registered_at", before, limit)
       .includes(course_offering: :production)
 
@@ -169,6 +221,7 @@ class PersonHistoryFeed
   def audition_acceptance_entries(limit, before)
     scope = Audition
       .where(auditionable_type: "Person", auditionable_id: @person.id)
+      .where(audition_session_id: organization_audition_sessions)
       .where.not(accepted_at: nil)
     scope = scope_with_cursor(scope, "auditions.accepted_at", before, limit)
       .includes(audition_session: { audition_cycle: :production })
@@ -191,6 +244,7 @@ class PersonHistoryFeed
   def audition_session_availability_entries(limit, before)
     scope = AuditionSessionAvailability
       .where(available_entity_type: "Person", available_entity_id: @person.id)
+      .where(audition_session_id: organization_audition_sessions)
       .where.not(status: AuditionSessionAvailability.statuses[:unset])
     scope = scope_with_cursor(scope, "audition_session_availabilities.updated_at", before, limit)
       .includes(audition_session: { audition_cycle: :production })
@@ -216,6 +270,7 @@ class PersonHistoryFeed
     # vacated_at may be nil on older records; fall back to created_at.
     sort_expr = "COALESCE(role_vacancies.vacated_at, role_vacancies.created_at)"
     scope = RoleVacancy.where(vacated_by_type: "Person", vacated_by_id: @person.id)
+      .where(show_id: organization_shows)
     scope = scope_with_cursor(scope, sort_expr, before, limit).includes(:show, :role)
 
     scope.map do |v|
@@ -234,6 +289,7 @@ class PersonHistoryFeed
   def vacancy_filled_entries(limit, before)
     scope = RoleVacancy
       .where(filled_by_id: @person.id)
+      .where(show_id: organization_shows)
       .where.not(filled_at: nil)
     scope = scope_with_cursor(scope, "role_vacancies.filled_at", before, limit).includes(:show, :role)
 
@@ -252,7 +308,7 @@ class PersonHistoryFeed
 
   # Shifts they said they couldn't make (ShiftVacancy, the staff flow).
   def shift_vacancy_created_entries(limit, before)
-    scope = ShiftVacancy.where(vacated_by_id: @person.id)
+    scope = ShiftVacancy.where(vacated_by_id: @person.id, shift_id: organization_shifts)
     scope = scope_with_cursor(scope, "shift_vacancies.vacated_at", before, limit).includes(shift: [ :house_role, :organization ])
 
     scope.map do |v|
@@ -270,7 +326,7 @@ class PersonHistoryFeed
 
   # Shifts they covered for someone who couldn't make it.
   def shift_vacancy_filled_entries(limit, before)
-    scope = ShiftVacancy.where(filled_by_id: @person.id).where.not(filled_at: nil)
+    scope = ShiftVacancy.where(filled_by_id: @person.id, shift_id: organization_shifts).where.not(filled_at: nil)
     scope = scope_with_cursor(scope, "shift_vacancies.filled_at", before, limit).includes(:vacated_by, shift: [ :house_role, :organization ])
 
     scope.map do |v|
@@ -290,6 +346,7 @@ class PersonHistoryFeed
     scope = ShowPersonRoleAssignment
       .where(assignable_type: "Person", assignable_id: @person.id)
       .joins(:show)
+      .where(shows: { production_id: organization_productions })
       .where.not(shows: { casting_finalized_at: nil })
     scope = scope_with_cursor(scope, "shows.casting_finalized_at", before, limit)
       .includes(:role, show: :production)

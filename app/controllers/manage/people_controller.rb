@@ -14,14 +14,14 @@ module Manage
       @training_credits = @person.training_credits.order(:position)
       @socials = @person.socials
       @talent_pools = @person.talent_pools.includes(:production)
-      @recent_history_entry = PersonHistoryFeed.new(@person).most_recent
+      @recent_history_entry = PersonHistoryFeed.new(@person, organization: Current.organization).most_recent
     end
 
     # Paginated JSON feed of a person's activity (used by the History modal).
     def history
       before = params[:before].present? ? Time.zone.parse(params[:before]) : nil
       limit = (params[:limit].presence || 20).to_i.clamp(1, 50)
-      entries = PersonHistoryFeed.new(@person).page(limit: limit + 1, before: before)
+      entries = PersonHistoryFeed.new(@person, organization: Current.organization).page(limit: limit + 1, before: before)
       has_more = entries.size > limit
       entries = entries.first(limit)
 
