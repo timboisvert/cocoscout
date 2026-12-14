@@ -108,6 +108,32 @@ RSpec.describe "The Donations page", type: :request do
     expect(doc.css("[data-donation-tiles] > div").first.text.squish).to eq("Given $72.00 2 donations")
   end
 
+  it "is a report in Reports, under Ticketing, through the one report page, and the page links to it" do
+    get manage_reports_path
+    expect(doc.css("[data-report='donations']")).to be_empty
+
+    give_three
+    get manage_ticket_donations_path
+    expect(doc.css("a[href='#{manage_report_donations_path}']")).to be_present
+
+    get manage_reports_path
+    expect(doc.css("[data-report-section='ticketing'] [data-report]").map { |r| r["data-report"] }).to include("ticket_buyers", "donations")
+
+    get manage_report_donations_path
+    expect(response).to have_http_status(:ok)
+    expect(doc.at_css("[data-report-switches]")).to be_present
+    expect(response.body).to include("Dana Whitfield", "dana@example.com", "Priya Raman", "Online or at the door", "Download spreadsheet")
+    # $22.00, $10.00 cash, and $50.00: given and received for the period.
+    expect(response.body).to include("$82.00")
+
+    get manage_report_donations_path(how: "door")
+    expect(response.body).not_to include("Priya Raman")
+
+    get manage_report_donations_path(format: :csv)
+    expect(response.media_type).to eq("text/csv")
+    expect(response.body).to include("Given on,From,Email,For,How,Donated,Fees covered,You received,Status,Order", "priya@example.com")
+  end
+
   it "belongs to another organization's people not at all" do
     give_three
     other = create(:organization, :pro)

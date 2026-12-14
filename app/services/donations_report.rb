@@ -22,16 +22,27 @@ class DonationsReport
 
   attr_reader :organization, :period, :production_key, :how
 
-  def initialize(organization, period: nil, production: nil, how: nil)
+  # A period key (the Donations page's choice), or, for Reports' Donations
+  # report, the days from and to (both nil for all time).
+  def initialize(organization, period: nil, production: nil, how: nil, from: nil, to: nil, days: false)
     @organization = organization
+    @days = days
+    @from = from
+    @to = to
     @period = FinancialSummaryService::PERIODS.key?(period.to_s.to_sym) ? period.to_s.to_sym : :last_30_days
     @how = how.to_s.presence_in(HOW.keys)
     @production_key = production.to_s == PAGE ? PAGE : production.to_s.presence&.to_i
     @production_key = nil if @production_key.is_a?(Integer) && productions.none? { |p| p.id == @production_key }
   end
 
-  def range = FinancialSummaryService::PERIODS.fetch(period).call
-  def all_time? = period == :all_time
+  def range
+    return FinancialSummaryService::PERIODS.fetch(period).call unless @days
+    return nil unless @from
+
+    @from.beginning_of_day..@to.end_of_day
+  end
+
+  def all_time? = @days ? @from.nil? : period == :all_time
 
   # Has this organization ever been given anything? An empty page says how
   # to start; a quiet period says only that.

@@ -10,6 +10,8 @@
                        (report.page_donations? ? [ [ "The donation page", DonationsReport::PAGE ] ] : [])
   links = [
     (@settings.page? ? { text: "Donation page", path: tickets_give_path(org: ticketing_profile.slug), data: { turbo: false } } : nil),
+    # The Donations report in Reports (ReportCatalog), for whoever reads it.
+    (report.any_ever? && ReportCatalog.new(Current.user, Current.organization).readable?(:donations) ? { text: "Report", path: manage_report_donations_path } : nil),
     (module_change?(:ticketing) ? { text: "Settings", path: manage_ticketing_settings_section_path(section: "donations") } : nil)
   ].compact
 %>

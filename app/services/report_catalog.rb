@@ -48,6 +48,9 @@ class ReportCatalog
           description: "Where the orders came from: online, your website, your tools, sales at the door, comps, passes, and group sales." },
         { key: :ticket_buyers, title: "Ticket Buyers", path: :manage_report_ticket_buyers_path, own: true,
           description: "Everyone who bought tickets in a period, with their contact details." },
+        # Ticketing's own, like the buyers list: it has each donor's email.
+        { key: :donations, title: "Donations", path: :manage_report_donations_path, own: true, uses: :donations,
+          description: "Every donation in a period: who gave, what for, online or at the door, and what you received." },
         # Ticketing's own page, where tax is set aside and marked paid, not a
         # report page: it has no Report switch.
         { key: :ticket_taxes, title: "Sales Tax", path: :manage_ticket_taxes_path, own: true, page: true,
@@ -203,6 +206,7 @@ class ReportCatalog
     shows = Show.joins(:production).where(productions: { organization_id: org.id })
     @uses[what] = case what
     when :ticket_listings then org.ticket_listings.exists?
+    when :donations then org.ticket_donations.was_given.exists?
     # Books starts when its categories are set up (BooksCategoriesGate).
     when :books then org.books_categories_set_up_at.present?
     when :courses then org.productions.courses.exists?

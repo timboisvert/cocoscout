@@ -150,6 +150,48 @@ module Manage
       )
     end
 
+    # Ticketing's donations (DonationsReport), by the day each was given: one
+    # row each, refunded ones kept and marked, with the donor's details.
+    def donations
+      report_period(default: nil, all_time: true)
+      report = DonationsReport.new(organization, from: @period[:from], to: @period[:to], days: true,
+                                                 production: params[:production], how: params[:how])
+      donations = report.donations.to_a
+      s = report.summary
+      rows = donations.map do |donation|
+        [ donation.paid_at && full_day(donation.paid_at), donation.donor_name.presence || "No name", donation.donor_email, donation.for_words,
+          donation.how_words, donation.total_cents / 100.0, donation.fees_covered? ? "Yes" : "No", donation.org_net_cents / 100.0,
+          donation.status == "refunded" ? "Refunded" : "Given",
+          donation.ticket_order ? { text: donation.ticket_order.code, path: manage_ticket_order_path(donation.ticket_order) } : nil ]
+      end
+      given = donations.reject { |donation| donation.status == "refunded" }
+      production_options = [ { value: nil, text: "Every production" } ] + report.productions.map { |p| { value: p.id, text: p.name } } +
+                           (report.page_donations? ? [ { value: DonationsReport::PAGE, text: "The donation page" } ] : [])
+      how_options = [ { value: nil, text: "Online and at the door" } ] + DonationsReport::HOW_LABELS.map { |key, words| { value: key, text: words } }
+      render_report(
+        key: :donations, title: "Donations",
+        subtitle: "Every donation given in the period, by the day it was given. A refunded donation stays on the list, marked, and isn't counted in the totals.",
+        stats: [
+          { label: "Donations", value: s.count },
+          { label: "Given", value: format_currency(s.given_cents / 100.0) },
+          { label: "You received", value: format_currency(s.received_cents / 100.0) },
+          { label: "Average donation", value: s.count.zero? ? "None" : format_currency(s.average_cents / 100.0) }
+        ],
+        columns: [ col("Given on"), col("From"), col("Email"), col("For"), col("How"), col("Donated", :currency), col("Fees covered"),
+                   col("You received", :currency), col("Status"), col("Order") ],
+        rows: rows,
+        total_row: [ @period[:label], nil, nil, nil, nil, given.sum(&:total_cents) / 100.0, nil, given.sum(&:org_net_cents) / 100.0, nil, nil ],
+        switches: report_switches(
+          keep: { production: report.production_key, how: report.how }, empty: "Nothing was given in this period.",
+          dropdowns: [
+            *([ { label: "Production", name: "production", selected: report.production_key.to_s, options: production_options } ] if production_options.size > 2),
+            { label: "Online or at the door", name: "how", selected: report.how.to_s, options: how_options }
+          ],
+          charts: [ { title: "Donations given", data: report.daily, label: "donations", singular: "donation" } ]
+        )
+      )
+    end
+
     # --- Money: what each show's financials say came in (ShowFinancials,
     # filled in by ticket sales and settling up), by the day of each show,
     # and what its payout says went out (ShowPayout).
