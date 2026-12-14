@@ -106,17 +106,30 @@ export default class extends Controller {
         if (file) {
             // Show file name with icon
             const fileNameDisplay = this.modalTarget.querySelector('.file-name')
+            // A file dropped on the chooser, or picked with "All files", can
+            // be a kind a résumé can't be. Say so here, before it's saved.
+            if (!this.acceptableFile(file)) {
+                event.target.value = ''
+                if (fileNameDisplay) {
+                    fileNameDisplay.textContent = 'A résumé must be a PDF, JPG, or PNG file. Choose another file.'
+                }
+                return
+            }
             if (fileNameDisplay) {
                 fileNameDisplay.innerHTML = `
                     <span class="inline-flex items-center gap-2 text-gray-700">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 text-pink-500">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                         </svg>
-                        <span class="font-medium">${file.name}</span>
+                        <span class="font-medium">${this.escapeHtml(file.name)}</span>
                     </span>
                 `
             }
         }
+    }
+
+    acceptableFile(file) {
+        return ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'].includes(file.type)
     }
 
     save(event) {

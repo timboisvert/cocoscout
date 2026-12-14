@@ -116,7 +116,7 @@
               <input type="file"
                      data-profile-resumes-target="fileField"
                      data-action="change->profile-resumes#selectFile"
-                     accept=".pdf,.doc,.docx"
+                     accept="<%= ProfileResume::FILE_EXTENSIONS.join(",") %>"
                      class="hidden"
                      id="resume-file-input">
               <button type="button"
@@ -129,6 +129,7 @@
                   <span class="text-sm font-medium">Choose File</span>
                 </div>
               </button>
+              <p class="text-xs text-gray-500 mt-2 text-center">PDF, JPG, or PNG</p>
               <p class="file-name text-sm text-gray-600 mt-2 text-center"></p>
             </div>
           </div>

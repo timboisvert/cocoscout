@@ -3,6 +3,11 @@
 class ProfileResume < ApplicationRecord
   include HierarchicalStorageKey
 
+  # What a résumé can be. The editor's file chooser offers exactly these
+  # (it used to offer Word files, which were then refused).
+  CONTENT_TYPES = %w[application/pdf image/jpeg image/jpg image/png].freeze
+  FILE_EXTENSIONS = %w[.pdf .jpg .jpeg .png].freeze
+
   belongs_to :profileable, polymorphic: true
   has_one_attached :file
 
@@ -45,7 +50,7 @@ class ProfileResume < ApplicationRecord
   def acceptable_file
     return unless file.attached?
 
-    return if file.content_type.in?(%w[application/pdf image/jpeg image/jpg image/png])
+    return if file.content_type.in?(CONTENT_TYPES)
 
     errors.add(:file, "must be a PDF, JPG, or PNG file")
   end
