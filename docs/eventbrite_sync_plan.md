@@ -1,6 +1,6 @@
 # Eventbrite: list our shows there and keep the seats in step
 
-**Part of V1.4, and no longer held (Tim, 2026-11-18).** It was held on 2026-11-04 until V1.3 was deployed; V1.3 went live on 2026-11-11.
+**Part of 1.7, Ticketing Growth (Tim, 2026-12-13).** It was first held until V1.3 was deployed (live 2026-11-11), then planned for the release that became 1.5. The 1.7 plan (`~/.claude/plans/cocoscout-v1-7-ticketing-growth.md`, §2) places it, adds that Eventbrite buyers become patrons, and leaves step 4 (shows sold by the seat) out of 1.7. It waits on Tim's answer about the clause in §7.
 
 Plan, 2026-11-04. Not built. Tim's model (11/4): the integration belongs to the organization, like Square. Listing is switched on in ticketing, at three levels. Both sites sell from one pool of seats, and CocoScout keeps the two counts in step.
 
@@ -70,7 +70,7 @@ The Eventbrite page in Integrations shows when we last heard from them and each 
 
 ## 5. Door and money
 
-- **Door.** Eventbrite buyers are on the CocoScout door list, marked Eventbrite, and their Eventbrite barcodes scan in our scanner. Same mechanism as the 1.5 import ("upcoming tickets that still scan at our door").
+- **Door.** Eventbrite buyers are on the CocoScout door list, marked Eventbrite, and their Eventbrite barcodes scan in our scanner. The scanner already reads `tickets.external_barcode`.
 - **Money.** Buyers there pay Eventbrite, and Eventbrite pays the organization. The sales land on the show's financials under the Eventbrite ticket source with that source's tax handling, as hand-typed outside sales do today, and flow to Books the same way. No CocoScout ticket fee is charged on them (as today for outside sales).
 
 ## 6. Build order
