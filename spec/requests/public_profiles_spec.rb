@@ -121,6 +121,65 @@ RSpec.describe "Public profiles", type: :request do
       expect(page.at_css("nav[aria-label='On this page']")).to be_nil
     end
 
+    describe "what a profile already held before the page was made new" do
+      def resume!(name, primary: false)
+        person.profile_resumes.new(name: name, is_primary: primary).tap do |resume|
+          resume.file.attach(io: StringIO.new("%PDF-1.4 #{name}"), filename: "#{name}.pdf", content_type: "application/pdf")
+          resume.save!
+        end
+      end
+
+      it "keeps every résumé: the main one on the button, and the others by name" do
+        resume!("Commercial")
+        resume!("Theatrical", primary: true)
+
+        get public_profile_path(person.public_key)
+
+        page = Nokogiri::HTML(response.body)
+        expect(page.css("a").map { |link| link.text.strip }).to include("Download résumé")
+        expect(page.at_css("[data-more-resumes]").css("a").map(&:text)).to eq([ "Commercial" ])
+      end
+
+      it "has no list of more résumés for someone with one" do
+        resume!("Theatrical")
+
+        get public_profile_path(person.public_key)
+
+        expect(response.body).to include("Download résumé")
+        expect(Nokogiri::HTML(response.body).at_css("[data-more-resumes]")).to be_nil
+      end
+
+      it "names the groups they are in, but not one they chose not to show or one that is archived" do
+        shown = create(:group, name: "The Late Bloomers")
+        hidden = create(:group, name: "Quiet Company")
+        archived = create(:group, name: "Old Troupe", archived_at: 1.day.ago)
+        create(:group_membership, group: shown, person: person)
+        create(:group_membership, group: hidden, person: person, show_on_profile: false)
+        create(:group_membership, group: archived, person: person)
+
+        get public_profile_path(person.public_key)
+
+        section = Nokogiri::HTML(response.body).at_css("section#groups")
+        expect(section.css("a span:last-child").map(&:text)).to eq([ "The Late Bloomers" ])
+        expect(section.at_css("a")["href"]).to eq(public_profile_path(shown.public_key))
+      end
+
+      it "lists credits written before \"With\" was asked for with no empty column" do
+        section = person.performance_sections.create!(name: "Stand-up", position: 0)
+        section.performance_credits.create!(profileable: person, title: "Late Night Laughs", role: "Host", year_start: 2024)
+
+        get public_profile_path(person.public_key)
+        headings = Nokogiri::HTML(response.body).css("section#credits th").map(&:text)
+        expect(headings).to eq(%w[Year Show Role])
+        expect(response.body).to include("Late Night Laughs", "Host", "2024")
+
+        section.performance_credits.first.update!(location: "Blue Room Theater")
+        get public_profile_path(person.public_key)
+        expect(Nokogiri::HTML(response.body).css("section#credits th").map(&:text)).to eq(%w[Year Show Role With])
+        expect(response.body).to include("Blue Room Theater")
+      end
+    end
+
     it "keeps the email address and phone off the page unless the person shows them" do
       person.update!(phone: "3125550142")
 
