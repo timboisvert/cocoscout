@@ -220,7 +220,8 @@ module Ticketing
       pass = subscription.ticket_pass
       holding = subscription.ticket_pass_holding
       listings = choice_listings(pass).group_by(&:production_id)
-      taken = holding.tickets.where(status: Ticket::SOLD_STATUSES).includes(:seat, :ticket_order, ticket_listing: :show).group_by { |ticket| ticket.ticket_listing.production_id }
+      # In the order they were picked, so "B 1, B 2" never reads "B 2, B 1".
+      taken = holding.tickets.where(status: Ticket::SOLD_STATUSES).order(:id).includes(:seat, :ticket_order, ticket_listing: :show).group_by { |ticket| ticket.ticket_listing.production_id }
       pass.season_productions.map do |production|
         tickets = taken[production.id]
         open = tickets ? [] : listings[production.id].to_a.select { |listing| listing.selling? && zone_tier(pass, listing, subscription.zone_name)&.available? }
