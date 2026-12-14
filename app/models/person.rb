@@ -114,6 +114,7 @@ class Person < ApplicationRecord
   validates :name, presence: true, length: { minimum: 2, maximum: 100 }
   validates :email, presence: true, length: { maximum: 100 }
   validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "must be a valid email address" }
+  validates :headline, :city, length: { maximum: 80 }
   validates :public_key, uniqueness: true, allow_nil: true
   validates :public_key,
             format: { with: /\A[a-z0-9][a-z0-9-]{2,29}\z/, message: "must be 3-30 characters, lowercase letters, numbers, and hyphens only" }, allow_blank: true
@@ -132,6 +133,12 @@ class Person < ApplicationRecord
   before_save :track_public_key_change
 
   # Extract first name from full name
+  # What a person does and where, under their name on their page:
+  # "Comic and host · Chicago". Nil until either is filled in.
+  def headline_line
+    [ headline, city ].filter_map { |part| part.to_s.strip.presence }.join(" · ").presence
+  end
+
   def first_name
     return nil if name.blank?
 

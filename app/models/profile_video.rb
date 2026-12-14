@@ -43,26 +43,52 @@ class ProfileVideo < ApplicationRecord
 
   # The player for a public page, already safe to print: the tag helper
   # escapes every attribute. Nil when the link has no player.
-  def embed_html
+  PLAYER_ALLOW = "accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture"
+
+  # Where the video plays from, in a frame on our own page. Nil when the link
+  # is to a site whose videos can't play here, and then the page links to it.
+  # Built from the checked id, never from the link as typed.
+  def embed_src(autoplay: false)
     case video_type&.to_sym
     when :youtube
       video_id = extract_youtube_id
-      return nil unless video_id
-
-      player(src: "https://www.youtube.com/embed/#{video_id}", frameborder: "0", allowfullscreen: true,
-             allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture")
+      video_id && "https://www.youtube.com/embed/#{video_id}#{'?autoplay=1' if autoplay}"
     when :vimeo
       video_id = extract_vimeo_id
-      return nil unless video_id
-
-      player(src: "https://player.vimeo.com/video/#{video_id}", frameborder: "0", allowfullscreen: true,
-             allow: "autoplay; fullscreen; picture-in-picture")
+      video_id && "https://player.vimeo.com/video/#{video_id}#{'?autoplay=1' if autoplay}"
     when :google_drive
       file_id = extract_google_drive_id
-      return nil unless file_id
-
-      player(src: "https://drive.google.com/file/d/#{file_id}/preview", allow: "autoplay")
+      file_id && "https://drive.google.com/file/d/#{file_id}/preview"
     end
+  end
+
+  def playable? = embed_src.present?
+
+  # The video's own picture, shown until someone presses play so the page
+  # loads no player it doesn't need. Only YouTube's can be told from the link.
+  def poster_url
+    video_id = youtube? ? extract_youtube_id : nil
+    video_id && "https://i.ytimg.com/vi/#{video_id}/hqdefault.jpg"
+  end
+
+  def embed_html
+    src = embed_src
+    return nil unless src
+
+    player(src: src, frameborder: "0", allowfullscreen: true, allow: PLAYER_ALLOW)
+  end
+
+  # What the page calls the video when it has no name of its own.
+  def display_title = title.presence || "#{site_name} video"
+
+  # The site the video is on: "YouTube", or the link's own host for a site we
+  # have no player for ("instagram.com").
+  def site_name
+    return platform unless other?
+
+    URI.parse(url.to_s).host.to_s.delete_prefix("www.").presence || "Video"
+  rescue URI::InvalidURIError
+    "Video"
   end
 
   def platform

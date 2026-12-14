@@ -1,0 +1,39 @@
+<%# One date a performer is cast in, on their page's dark band.
+    date: a ProfileComingDates::Entry. %>
+<%
+  starts = date.starts_at
+  place = [ date.show.location&.name, date.show.location&.city ].compact.uniq.join(", ").presence || ("Online" if date.show.is_online?)
+  link = date.ticket_link
+  listing = date.listing
+  # A button while tickets can be purchased, and plain words otherwise.
+  ticket_button, ticket_words =
+    if link.none?
+      [ nil, nil ]
+    elsif link.outside?
+      [ (link.site.present? ? "Tickets on #{link.site}" : "Tickets on their site"), nil ]
+    elsif link.state == :on_sale
+      from = listing && listing_from_price_cents(listing)
+      [ (from && from.positive? ? listing_from_price_text(listing, from, word: "Tickets from") : "Get tickets"), nil ]
+    else
+      [ nil, link.label ]
+    end
+%>
+<article class="flex gap-4 p-5 rounded-lg bg-gray-800" data-coming-date="<%= date.show.id %>">
+  <div class="flex-none w-14 text-center">
+    <div class="text-xs font-bold tracking-widest uppercase text-pink-300"><%= starts.strftime("%b") %></div>
+    <div class="coustard-regular text-3xl leading-tight"><%= starts.day %></div>
+  </div>
+  <div class="min-w-0 flex flex-col gap-1">
+    <h3 class="text-[17px] font-semibold leading-snug"><%= date.name %></h3>
+    <% if date.subtitle %><p class="text-sm text-gray-200"><%= date.subtitle %></p><% end %>
+    <p class="text-sm text-gray-300"><%= [ date.role_names.to_sentence.presence, place ].compact.join(" · ") %></p>
+    <p class="text-sm text-gray-300"><%= starts.strftime("%A · %-l:%M %p") %></p>
+    <% if ticket_button %>
+      <div class="pt-2">
+        <%= render "shared/button", text: ticket_button, variant: "primary", size: "small", classes: "min-h-11", path: link.url, target: "_blank", rel: "noopener" %>
+      </div>
+    <% elsif ticket_words %>
+      <p class="pt-2 text-sm font-semibold text-gray-300"><%= ticket_words %></p>
+    <% end %>
+  </div>
+</article>

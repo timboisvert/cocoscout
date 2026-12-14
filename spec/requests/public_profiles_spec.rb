@@ -8,19 +8,47 @@ RSpec.describe "Public profiles", type: :request do
   describe "a person's videos" do
     let(:person) { create(:person, name: "Dana Morris", public_key: "danamorris") }
 
-    it "plays a YouTube link in a player" do
+    # The page shows the video's picture until someone presses play, so it
+    # carries the player's address and loads no player of its own.
+    it "is ready to play a YouTube link in the page" do
       person.profile_videos.create!(title: "My reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
 
       get public_profile_path("danamorris")
 
       expect(response).to have_http_status(:ok)
-      expect(response.body.scan("<iframe").size).to eq(1)
-      expect(response.body).to include('src="https://www.youtube.com/embed/dQw4w9WgXcQ"')
-      expect(response.body).to include('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"')
+      expect(response.body).not_to include("<iframe")
+      expect(response.body).to include('data-profile-reel-src-value="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"')
+      expect(response.body).to include('src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"')
+      expect(response.body).to include("My reel")
+    end
+
+    it "offers each clip when there are several, and a button for a site with no player" do
+      person.profile_videos.create!(title: "My reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+      person.profile_videos.create!(title: "Hosting", url: "https://vimeo.com/123456789")
+      person.profile_videos.create!(title: "Crowd work", url: "https://www.instagram.com/reel/abc123/")
+
+      get public_profile_path("danamorris")
+
+      page = Nokogiri::HTML(response.body)
+      clips = page.css("[data-profile-reel-target='clip']")
+      expect(clips.map { |clip| clip["data-name"] }).to eq([ "My reel", "Hosting" ])
+      expect(clips.last["data-src"]).to eq("https://player.vimeo.com/video/123456789?autoplay=1")
+      expect(page.at_css("a[href='https://www.instagram.com/reel/abc123/']").text).to include("Crowd work on instagram.com")
+    end
+
+    it "shows no videos when the person turned them off" do
+      person.profile_videos.create!(title: "My reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+      person.update!(videos_visible: false)
+
+      get public_profile_path("danamorris")
+
+      expect(response.body).not_to include("My reel", "profile-reel")
     end
 
     # A row from before the link was checked properly, and a good address
-    # whose id decodes to markup: neither puts anything of its own on the page.
+    # whose id decodes to markup: neither puts anything of its own on the
+    # page. The first has no address left to link to, so it isn't shown; the
+    # second is a button that opens the link as it was typed, escaped.
     it "never prints markup carried in a link" do
       old = person.profile_videos.create!(title: "Old reel", url: "https://youtu.be/dQw4w9WgXcQ")
       old.update_column(:url, %(https://youtu.be/abc"></iframe><script>alert("old")</script>))
@@ -30,8 +58,8 @@ RSpec.describe "Public profiles", type: :request do
       get public_profile_path("danamorris")
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Old reel", "New reel")
-      expect(response.body).not_to include("<iframe")
+      expect(response.body).to include("New reel")
+      expect(response.body).not_to include("Old reel", "<iframe", "profile-reel-src-value")
       expect(response.body).not_to include('alert("old")', 'alert("new")')
     end
 
@@ -44,6 +72,123 @@ RSpec.describe "Public profiles", type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.body.scan("<iframe").size).to eq(1)
       expect(response.body).to include('src="https://player.vimeo.com/video/123456789"')
+    end
+  end
+
+  # The page itself (the Profile refresh, 1.5.1).
+  describe "a person's page" do
+    let(:password) { "Password123!" }
+    let(:user) { create(:user, password: password) }
+    let(:org) { create(:organization, name: "Blue Room Theater") }
+    let(:production) { create(:production, organization: org, name: "The Friday Showcase") }
+    let(:person) do
+      create(:person, name: "Dana Morris", public_key: "danamorris", user: user, email: user.email_address,
+                      pronouns: "she/her", headline: "Comic and host", city: "Chicago",
+                      bio: "Dana hosts the Friday showcase.")
+    end
+
+    def cast!(show, role_name: "Host")
+      create(:show_person_role_assignment, show: show, assignable: person, role: create(:role, production: production, name: role_name))
+      show.finalize_casting!
+    end
+
+    it "says who they are, what they do, and where, and is ready to be shared" do
+      get public_profile_path(person.public_key)
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("h1").text).to eq("Dana Morris")
+      expect(page.at_css("[data-headline]").text).to eq("Comic and host · Chicago")
+      expect(response.body).to include("she/her", "Dana hosts the Friday showcase.")
+      expect(page.at_css("title").text).to include("Dana Morris · Comic and host · Chicago")
+      expect(page.at_css("meta[property='og:title']")["content"]).to eq("Dana Morris · Comic and host · Chicago")
+      expect(page.at_css("meta[name='description']")["content"]).to eq("Dana hosts the Friday showcase.")
+      expect(page.at_css("link[rel='canonical']")["href"]).to end_with("/danamorris")
+      expect(JSON.parse(page.at_css("script[type='application/ld+json']").text)).to include("@type" => "Person", "name" => "Dana Morris", "jobTitle" => "Comic and host")
+      expect(page.at_css("[data-own-page]")).to be_nil
+      expect(response.headers["Cache-Control"].to_s).not_to include("public")
+    end
+
+    it "has no headline line, and no empty sections, for someone who filled in nothing" do
+      create(:person, name: "Sam Blank", public_key: "samblank")
+
+      get public_profile_path("samblank")
+
+      page = Nokogiri::HTML(response.body)
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css("h1").text).to eq("Sam Blank")
+      expect(page.at_css("[data-headline]")).to be_nil
+      expect(page.css("section[id]").map { |section| section["id"] }).to be_empty
+      expect(page.at_css("nav[aria-label='On this page']")).to be_nil
+    end
+
+    it "keeps the email address and phone off the page unless the person shows them" do
+      person.update!(phone: "3125550142")
+
+      get public_profile_path(person.public_key)
+      expect(response.body).not_to include(person.email, "3125550142", "Contact Dana")
+
+      person.update!(hide_contact_info: false)
+      get public_profile_path(person.public_key)
+      expect(response.body).to include("Contact Dana", "mailto:#{person.email}", "tel:3125550142")
+    end
+
+    it "lists the dates they are cast in, with a ticket button for a date on sale" do
+      TicketingProfile.for(org).update!(enabled: true, slug: "blueroom")
+      show = create(:show, production: production, date_and_time: 5.days.from_now.change(hour: 20), public_profile_visible: true)
+      listing = TicketListing.create!(show: show, status: "on_sale")
+      listing.ticket_tiers.create!(name: "General", price_cents: 1_500, quantity: 40)
+      cast!(show)
+      unannounced = create(:show, production: production, date_and_time: 9.days.from_now, public_profile_visible: true)
+      create(:show_person_role_assignment, show: unannounced, assignable: person, role: create(:role, production: production, name: "Comic"))
+
+      get public_profile_path(person.public_key)
+
+      page = Nokogiri::HTML(response.body)
+      cards = page.css("[data-coming-date]")
+      expect(cards.map { |card| card["data-coming-date"] }).to eq([ show.id.to_s ])
+      expect(cards.first.text).to include("The Friday Showcase", "Host")
+      expect(cards.first.at_css("a").text).to include("Tickets from $")
+      expect(page.at_css("nav[aria-label='On this page'] a[href='#shows']")).to be_present
+    end
+
+    it "says a date is sold somewhere else, and lists none once the person turns dates off" do
+      production.update!(tickets_mode: "elsewhere", tickets_url: "https://www.eventbrite.com/e/123")
+      cast!(create(:show, production: production, date_and_time: 5.days.from_now, public_profile_visible: true))
+
+      get public_profile_path(person.public_key)
+      link = Nokogiri::HTML(response.body).at_css("[data-coming-date] a")
+      expect(link.text).to include("Tickets on Eventbrite")
+      expect(link["href"]).to eq("https://www.eventbrite.com/e/123")
+
+      person.update!(coming_dates_visible: false)
+      get public_profile_path(person.public_key)
+      expect(response.body).not_to include("data-coming-date", "On stage next")
+    end
+
+    it "lists credits by section, training, and skills, each only while it is shown" do
+      section = person.performance_sections.create!(name: "Stand-up", position: 0)
+      person.performance_credits.create!(performance_section: section, title: "Late Lineup", role: "Featured comic",
+                                         location: "Blue Room Theater", year_start: 2025)
+      person.training_credits.create!(institution: "Lakeshore Improv School", program: "Conservatory", year_start: 2022, year_end: 2024)
+      person.profile_skills.create!(category: "comedy_styles", skill_name: "Crowd Work")
+
+      get public_profile_path(person.public_key)
+      expect(response.body).to include("Stand-up", "Late Lineup", "Featured comic", "Blue Room Theater", "Conservatory", "Lakeshore Improv School", "Crowd Work")
+
+      person.update!(performance_credits_visible: false, training_credits_visible: false, profile_skills_visible: false)
+      get public_profile_path(person.public_key)
+      expect(response.body).not_to include("Late Lineup", "Conservatory", "Crowd Work")
+    end
+
+    it "shows the way to the editor only to the person whose page it is" do
+      post handle_signin_path, params: { email_address: user.email_address, password: password }
+
+      get public_profile_path(person.public_key)
+      expect(Nokogiri::HTML(response.body).at_css("[data-own-page] a")["href"]).to eq(profile_path)
+
+      create(:person, name: "Someone Else", public_key: "someoneelse")
+      get public_profile_path("someoneelse")
+      expect(response.body).not_to include("data-own-page")
     end
   end
 

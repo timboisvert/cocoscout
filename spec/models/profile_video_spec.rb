@@ -32,6 +32,37 @@ RSpec.describe ProfileVideo do
     end
   end
 
+  # What a performer's page needs to play a video in place.
+  describe "playing in the page" do
+    it "gives the player's address, built from the id, and starts it when asked" do
+      reel = video("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
+
+      expect(reel).to be_playable
+      expect(reel.embed_src).to eq("https://www.youtube.com/embed/dQw4w9WgXcQ")
+      expect(reel.embed_src(autoplay: true)).to eq("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1")
+      expect(video("https://vimeo.com/123456789").embed_src(autoplay: true)).to eq("https://player.vimeo.com/video/123456789?autoplay=1")
+    end
+
+    it "knows a YouTube video's picture, and no other site's" do
+      expect(video("https://youtu.be/dQw4w9WgXcQ").poster_url).to eq("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+      expect(video("https://vimeo.com/123456789").poster_url).to be_nil
+      expect(video("https://www.youtube.com/watch?v=abc%22%3E%3Cscript%3E").poster_url).to be_nil
+    end
+
+    it "can't play a site it has no player for, and names that site by its address" do
+      clip = video("https://www.instagram.com/reel/abc123/")
+
+      expect(clip).not_to be_playable
+      expect(clip.site_name).to eq("instagram.com")
+      expect(video("https://vimeo.com/123456789").site_name).to eq("Vimeo")
+    end
+
+    it "has a name to show when none was given" do
+      expect(described_class.new(profileable: person, url: "https://vimeo.com/123456789").tap(&:valid?).display_title).to eq("Vimeo video")
+      expect(video("https://vimeo.com/123456789").display_title).to eq("Reel")
+    end
+  end
+
   describe "#embed_html" do
     it "is a YouTube player for a watch link, a short link, and an embed link" do
       [ "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30", "https://youtu.be/dQw4w9WgXcQ?si=abc",

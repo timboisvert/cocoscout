@@ -21,12 +21,12 @@ class PublicProfilesController < ApplicationController
 
     # Render appropriate template with HTTP caching
     if @person
-      # HTTP caching for person profile
-      fresh_when etag: @person.cache_key_for(:person_profile),
-                 last_modified: @person.updated_at,
-                 public: true
-      return if request.fresh?(response)
-
+      # A person's page is built on every visit and never stored by anything
+      # in between: it lists the dates they are cast in and what tickets cost
+      # today, which change without the person changing, and its owner sees
+      # an edit link that nobody else should.
+      @coming_dates = ProfileComingDates.for(@person)
+      @own_page = Current.user.present? && Current.user.people.exists?(id: @person.id)
       render "public_profiles/person"
     elsif @group
       # HTTP caching for group profile
