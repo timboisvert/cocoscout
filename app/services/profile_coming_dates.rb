@@ -36,18 +36,24 @@ class ProfileComingDates
 
   def self.for(person, at: Time.current) = new(person, at: at).entries
 
-  def initialize(person, at: Time.current)
+  # through: the last moment a date may start at. whatever_their_switch: for
+  # the performer's own post (ProfilePost), which does not ask the switch
+  # that keeps coming dates off their public profile.
+  def initialize(person, at: Time.current, through: nil, limit: LIMIT, whatever_their_switch: false)
     @person = person
     @at = at
+    @through = through
+    @limit = limit
+    @whatever_their_switch = whatever_their_switch
   end
 
   def entries
-    return [] unless @person.coming_dates_visible?
+    return [] unless @whatever_their_switch || @person.coming_dates_visible?
 
     shown = assignments.group_by(&:show)
                        .select { |show, _| announced?(show) }
                        .sort_by { |show, _| show.date_and_time }
-                       .first(LIMIT)
+                       .first(@limit)
     # Where tickets are: the same answer every other page gives (TicketLink).
     links = TicketLink.for_all(shown.map(&:first), public: true)
     shown.map do |show, mine|
@@ -59,12 +65,13 @@ class ProfileComingDates
   private
 
   def assignments
-    ShowPersonRoleAssignment
-      .visible_to_performers
-      .where(assignable_type: "Person", assignable_id: @person.id)
-      .where(shows: { canceled: false })
-      .where("shows.date_and_time >= ?", @at)
-      .includes(:role, show: [ :location, { production: [ :organization ] }, { ticket_listing: :ticket_tiers } ])
+    found = ShowPersonRoleAssignment
+            .visible_to_performers
+            .where(assignable_type: "Person", assignable_id: @person.id)
+            .where(shows: { canceled: false })
+            .where("shows.date_and_time >= ?", @at)
+    found = found.where("shows.date_and_time <= ?", @through) if @through
+    found.includes(:role, show: [ :location, { production: [ :organization ] }, { ticket_listing: :ticket_tiers } ])
   end
 
   def announced?(show)

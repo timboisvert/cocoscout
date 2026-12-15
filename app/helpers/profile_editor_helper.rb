@@ -8,7 +8,7 @@ module ProfileEditorHelper
   SECTIONS = [
     [ "overview", "Overview" ], [ "about", "About you" ], [ "headshots", "Headshots" ], [ "links", "Links" ],
     [ "videos", "Videos" ], [ "credits", "Credits" ], [ "training", "Training" ], [ "skills", "Skills" ],
-    [ "resumes", "Résumés" ]
+    [ "resumes", "Résumés" ], [ "post", "My shows this month" ]
   ].freeze
 
   SECTION_KEYS = SECTIONS.map(&:first).freeze

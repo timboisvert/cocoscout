@@ -1,0 +1,166 @@
+<%#
+  The "My shows this month" post (Profile refresh, piece 10; the screens
+  Tim approved are canvas screens 9 to 15): a picture for Instagram of the
+  dates a performer is cast in this month, in five styles, as a post
+  (1080 by 1440) or a story (1080 by 1920), with "Find out more" and the
+  address of their public profile.
+
+  The picture is drawn in the browser (profile_post_controller.js) from the
+  post's data, and shared or saved from there. Nothing is stored on the
+  server: the style, the line of their own, and the dates they add are
+  kept in the browser they made them in.
+
+  Locals: person, post (a ProfilePost).
+%>
+<%
+  styles = [
+    { key: "night", name: "Night", bg: "#111827", head: "#ffffff", head_w: "34px", align: "flex-start", rule: "#4b5563", foot: "#f9a8d4", photo: "0px" },
+    { key: "poster", name: "Poster", bg: "#f472b6", head: "#111827", head_w: "46px", align: "flex-start", rule: "#111827", foot: "#111827", photo: "0px" },
+    { key: "photo", name: "Photo", bg: "#ffffff", head: "#111827", head_w: "30px", align: "flex-start", rule: "#d1d5db", foot: "#be185d", photo: "22px" },
+    { key: "tour", name: "Tour", bg: "#ffffff", head: "#111827", head_w: "40px", align: "center", rule: "#111827", foot: "#111827", photo: "0px" },
+    { key: "calendar", name: "Calendar", bg: "#fdf2f8", head: "#111827", head_w: "34px", align: "flex-start", rule: "#111827", foot: "#111827", photo: "0px", grid: true }
+  ]
+  input_class = "block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-[15px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1"
+  first_day = [ Date.current, post.month ].max
+%>
+<div id="post" class="grid gap-8 xl:grid-cols-[minmax(0,24.5rem)_minmax(0,1fr)] items-start"
+     data-controller="profile-post" data-profile-post-data-value="<%= post.data.to_json %>">
+  <div class="min-w-0 flex flex-col gap-3">
+    <div class="flex items-baseline justify-between gap-3">
+      <h1 class="coustard-regular text-[26px] leading-tight text-gray-900" data-post-title>My shows in <%= post.month_name %></h1>
+      <%= link_to post.other_month.strftime("%B"), profile_editor_path(person, "post") + "?month=#{post.other_month.strftime('%Y-%m')}",
+            class: "flex-none text-xs font-medium text-gray-600 underline hover:text-gray-900", data: { post_other_month: true, turbo_action: "replace" } %>
+    </div>
+
+    <% if post.data[:address].blank? %>
+      <p class="text-sm text-gray-700" data-post-no-link>Your public profile is switched off, so the picture leaves your link out.</p>
+    <% end %>
+
+    <div role="group" aria-label="Style" class="flex flex-col gap-1.5">
+      <p class="text-sm font-semibold text-gray-700" data-profile-post-target="styleName">Style: Night</p>
+      <div class="grid grid-cols-5 gap-2">
+        <% styles.each do |style| %>
+          <button type="button" class="group flex flex-col items-stretch gap-1 p-0 bg-transparent cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                  aria-pressed="false" data-profile-post-target="style" data-style="<%= style[:key] %>" data-name="<%= style[:name] %>" data-action="click->profile-post#pickStyle">
+            <span aria-hidden="true" class="h-[78px] rounded-md border border-gray-300 overflow-hidden flex flex-col outline-offset-2 outline-pink-700 group-aria-pressed:outline-[3px] group-aria-pressed:outline" style="background: <%= style[:bg] %>">
+              <span class="flex-none bg-pink-300" style="height: <%= style[:photo] %>"></span>
+              <span class="flex-1 p-1.5 flex flex-col gap-[3px]">
+                <span class="h-2 rounded-[1px]" style="width: <%= style[:head_w] %>; align-self: <%= style[:align] %>; background: <%= style[:head] %>"></span>
+                <% if style[:grid] %>
+                  <span class="grid gap-[2px] mt-[3px]" style="grid-template-columns: repeat(7, 5px)">
+                    <% 21.times do |cell| %><span class="h-[5px] rounded-full" style="background: <%= [ 5, 6, 8, 14, 18 ].include?(cell) ? "#be185d" : "#9ca3af" %>"></span><% end %>
+                  </span>
+                <% else %>
+                  <span class="flex flex-col gap-1.5 mt-[5px]">
+                    <% 3.times do %><span class="h-0.5" style="background: <%= style[:rule] %>"></span><% end %>
+                  </span>
+                <% end %>
+                <span class="mt-auto h-[9px] rounded-sm" style="background: <%= style[:foot] %>"></span>
+              </span>
+            </span>
+            <span class="text-[13px] font-semibold text-center text-gray-900"><%= style[:name] %></span>
+          </button>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between gap-3">
+      <div role="group" aria-label="Shape" class="flex gap-1.5">
+        <% [ [ "post", "Post" ], [ "story", "Story" ] ].each do |key, name| %>
+          <%= render "shared/button", text: name, variant: "secondary", type: :button,
+                classes: "min-h-11 min-w-[76px] aria-pressed:border-pink-700! aria-pressed:bg-pink-50! aria-pressed:text-pink-800! aria-pressed:ring-1 aria-pressed:ring-pink-700",
+                data: { profile_post_target: "shape", shape: key, action: "click->profile-post#pickShape" } %>
+        <% end %>
+      </div>
+      <a href="#" target="_blank" rel="noopener" class="inline-flex items-center min-h-11 text-sm font-semibold text-gray-900 underline" data-profile-post-target="full">See it full size</a>
+    </div>
+
+    <div class="flex items-center gap-3 min-h-11">
+      <span aria-hidden="true" class="flex-none w-9 h-11 rounded-md border border-gray-300 bg-gray-100 bg-cover bg-center" data-profile-post-target="pictureSwatch"></span>
+      <p class="flex-1 min-w-0 text-sm leading-snug text-gray-700"><strong class="font-semibold text-gray-900">Picture</strong><br><span data-profile-post-target="pictureWords"></span></p>
+      <span data-profile-post-target="pictureChange">
+        <%= render "shared/button", text: "Change", variant: "secondary", type: :button, classes: "min-h-11",
+              data: { controller: "modal", action: "click->modal#open", modal_id: "post-picture" } %>
+      </span>
+    </div>
+
+    <div class="flex flex-col border border-gray-200 rounded-lg bg-white overflow-hidden" data-post-dates>
+      <div data-profile-post-target="dates" class="flex flex-col divide-y divide-gray-100"></div>
+      <p class="hidden px-3.5 py-3 text-sm text-gray-700" data-profile-post-target="none">CocoScout has no dates for you in <%= post.month_name %><%= " from today on" if post.month == Date.current.beginning_of_month %>.</p>
+      <button type="button" class="min-h-11 border-t border-gray-100 bg-white text-gray-900 font-semibold text-[15px] text-left px-3.5 underline hover:bg-gray-50 cursor-pointer"
+              data-controller="modal" data-action="click->modal#open" data-modal-id="post-own-date" data-post-add-own>Add a date of your own</button>
+    </div>
+
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-gray-700">A line of your own
+      <input type="text" maxlength="140" autocomplete="off" class="<%= input_class %>" data-profile-post-target="line" data-action="input->profile-post#lineChanged">
+    </label>
+
+    <div class="mt-2 flex flex-col gap-2">
+      <%= render "shared/button", text: "Share", variant: "primary", size: "large", type: :button, classes: "w-full min-h-[52px] justify-center text-[17px]",
+            data: { profile_post_target: "share", action: "click->profile-post#share" } %>
+      <%= render "shared/button", text: "Save the picture", variant: "secondary", type: :button, classes: "w-full min-h-[46px] justify-center",
+            data: { profile_post_target: "save", action: "click->profile-post#save" } %>
+      <p class="text-[13px] text-center text-gray-600" role="status" data-profile-post-target="said"><% if post.data[:address].present? %>Share also copies a caption with your link, ready to paste.<% else %>Share also copies a caption, ready to paste.<% end %></p>
+    </div>
+  </div>
+
+  <%# The picture as it will be shared, beside the choices on a computer. On a phone it opens from "See it full size". %>
+  <div class="max-xl:hidden min-w-0 flex justify-center xl:sticky xl:top-24">
+    <img alt="The picture as it will be shared" class="max-h-[calc(100dvh-8rem)] w-auto max-w-full rounded-lg border border-gray-200 shadow-sm" data-profile-post-target="preview">
+  </div>
+
+  <%# Where the picture is laid out, at its real size and off the screen: the script reads the layout and draws it. %>
+  <div aria-hidden="true" class="fixed top-0 -left-[20000px] pointer-events-none" data-profile-post-target="stage"></div>
+
+  <%= render layout: "shared/sheet", locals: { id: "post-picture", title: "Choose a picture",
+        footer: capture { render("shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" }) } } do %>
+    <div class="flex flex-col gap-2" data-profile-post-target="pictures">
+      <% post.data[:pictures].each do |picture| %>
+        <button type="button" class="flex items-center gap-3 min-h-[52px] px-3.5 rounded-lg border border-gray-300 bg-white text-left cursor-pointer hover:bg-gray-50 aria-pressed:border-2 aria-pressed:border-pink-700 aria-pressed:bg-pink-50"
+                aria-pressed="false" data-picture="<%= picture[:key] %>" data-action="click->profile-post#pickPicture">
+          <%= image_tag picture[:thumb], alt: "", class: "flex-none w-[30px] h-9 rounded object-cover border border-gray-300" %>
+          <span class="text-[15px] font-semibold text-gray-900"><%= picture[:name] %></span>
+        </button>
+      <% end %>
+      <label class="flex items-center gap-3 min-h-[52px] px-3.5 rounded-lg border border-gray-300 bg-white text-left cursor-pointer hover:bg-gray-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500" data-picture="own">
+        <span aria-hidden="true" class="flex-none w-[30px] h-9 rounded border border-gray-300 bg-pink-50"></span>
+        <span class="text-[15px] font-semibold text-gray-900">A new photo from your phone or computer</span>
+        <input type="file" accept="image/*" class="sr-only" data-profile-post-target="file" data-action="change->profile-post#ownPicture">
+      </label>
+      <button type="button" class="flex items-center gap-3 min-h-[52px] px-3.5 rounded-lg border border-gray-300 bg-white text-left cursor-pointer hover:bg-gray-50 aria-pressed:border-2 aria-pressed:border-pink-700 aria-pressed:bg-pink-50"
+              aria-pressed="false" data-picture="none" data-action="click->profile-post#pickPicture">
+        <span aria-hidden="true" class="flex-none w-[30px] h-9 rounded border border-gray-300 bg-white"></span>
+        <span class="text-[15px] font-semibold text-gray-900">No picture</span>
+      </button>
+    </div>
+  <% end %>
+
+  <% own_footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+    <%= render "shared/button", text: "Add", variant: "primary", type: :submit, form_id: "post-own-date-form" %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "post-own-date", title: "Add a date of your own", footer: own_footer } do %>
+    <form id="post-own-date-form" class="space-y-4" data-action="submit->profile-post#addOwn">
+      <p class="text-sm text-gray-700">For a date CocoScout does not have. It goes on this picture only.</p>
+      <div>
+        <label class="<%= label_class %>" for="post-own-day">Date</label>
+        <input type="date" id="post-own-day" required class="<%= input_class %>" min="<%= first_day.iso8601 %>" max="<%= post.month.end_of_month.iso8601 %>" value="<%= first_day.iso8601 %>" data-profile-post-target="ownDay">
+      </div>
+      <div>
+        <label class="<%= label_class %>" for="post-own-title">Name of the show</label>
+        <input type="text" id="post-own-title" required maxlength="60" autocomplete="off" class="<%= input_class %>" data-profile-post-target="ownTitle">
+      </div>
+      <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+        <div>
+          <label class="<%= label_class %>" for="post-own-venue">Where</label>
+          <input type="text" id="post-own-venue" maxlength="40" autocomplete="off" class="<%= input_class %>" data-profile-post-target="ownVenue">
+        </div>
+        <div>
+          <label class="<%= label_class %>" for="post-own-time">Time</label>
+          <input type="text" id="post-own-time" maxlength="12" autocomplete="off" placeholder="8 PM" class="<%= input_class %>" data-profile-post-target="ownTime">
+        </div>
+      </div>
+    </form>
+  <% end %>
+</div>

@@ -2897,7 +2897,7 @@ Rails.application.routes.draw do
   get    "/profile",         to: "profile#index",   as: "profile"
   # A section of the profile, each at its own address (ProfileEditorHelper::SECTIONS).
   get    "/profile/:section", to: "profile#index", as: "profile_section",
-         constraints: { section: /about|headshots|links|videos|credits|training|skills|resumes/ }
+         constraints: { section: /about|headshots|links|videos|credits|training|skills|resumes|post/ }
   patch  "/profile", to: "profile#update"  # Fallback for requests without ID (uses default profile)
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
   post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
@@ -2906,7 +2906,7 @@ Rails.application.routes.draw do
   # Profile routes with ID (for editing specific profiles)
   get    "/profile/:id", to: "profile#show", as: "edit_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/:section", to: "profile#show", as: "edit_profile_section",
-         constraints: { id: /\d+/, section: /about|headshots|links|videos|credits|training|skills|resumes/ }
+         constraints: { id: /\d+/, section: /about|headshots|links|videos|credits|training|skills|resumes|post/ }
   patch  "/profile/:id", to: "profile#update", as: "update_profile", constraints: { id: /\d+/ }
   post   "/profile/:id/check-url-availability", to: "profile#check_url_availability", as: "check_url_availability_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/update-url", to: "profile#update_url", as: "update_url_profile", constraints: { id: /\d+/ }

@@ -253,8 +253,8 @@ RSpec.describe "The profile editor, My profile", type: :request do
     it "are listed down the left of the page, and in one row and sheet on a phone, in the public profile's order" do
       get profile_path
 
-      labels = [ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés" ]
-      paths = [ "/profile" ] + parts.keys.map { |section| "/profile/#{section}" }
+      labels = [ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés", "My shows this month" ]
+      paths = [ "/profile" ] + parts.keys.map { |section| "/profile/#{section}" } + [ "/profile/post" ]
       list = page.css("[data-section-list] a")
       expect(list.map { |a| [ a.text.squish, a["href"] ] }).to eq(labels.zip(paths))
       expect(page.at_css("[data-section-list] a[aria-current='page']").text.squish).to eq("Overview")
@@ -380,7 +380,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
         expect(response.body).not_to include("My Groups", "New Group", "Group invitations", "join a group"), path
       end
       get profile_path
-      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq(%w[Overview About\ you Headshots Links Videos Credits Training Skills Résumés].map { |name| name.delete("\\") })
+      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq([ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés", "My shows this month" ])
     end
 
     it "have no pages of their own" do
@@ -409,6 +409,76 @@ RSpec.describe "The profile editor, My profile", type: :request do
       expect(card.at_css("a")["href"]).to eq(public_profile_resume_path("danamorris"))
       expect(card.at_css("a").text.squish).to eq("Open it")
       expect(page.at_css("#resumes").text).to include("Your files")
+    end
+  end
+
+  # The "My shows this month" post (piece 10): a picture for Instagram of the
+  # month's dates, drawn in the browser from what this page hands the script.
+  describe "My shows this month" do
+    let(:org) { create(:organization, :pro, name: "Blue Room Theater") }
+    let(:production) { create(:production, organization: org, name: "The Friday Showcase") }
+
+    def maker = page.at_css("#post[data-controller='profile-post']")
+
+    def handed = JSON.parse(maker["data-profile-post-data-value"])
+
+    it "hands the script the month, their name and address, and the dates they are cast in, with no role" do
+      show = create(:show, production: production, date_and_time: 2.hours.from_now, public_profile_visible: true)
+      create(:show_person_role_assignment, show: show, assignable: person, role: create(:role, production: production, name: "Host"))
+      show.finalize_casting!
+
+      get profile_section_path("post")
+
+      expect(response).to have_http_status(:ok)
+      expect(maker.at_css("[data-post-title]").text).to eq("My shows in #{Date.current.strftime('%B')}")
+      expect(handed).to include("name" => "Dana Morris", "month" => Date.current.strftime("%B"))
+      expect(handed["address"]).to end_with("/danamorris")
+      expect(handed["dates"].map { |date| date.slice("key", "title", "from") }).to eq([ { "key" => "show-#{show.id}", "title" => "The Friday Showcase", "from" => "You are cast" } ])
+      expect(maker["data-profile-post-data-value"]).not_to include("Host")
+      expect(maker.css("[data-profile-post-target='style']").map { |style| style["data-name"] }).to eq(%w[Night Poster Photo Tour Calendar])
+      expect(maker.css("[data-profile-post-target='shape']").map { |shape| shape.text.squish }).to eq(%w[Post Story])
+      expect(maker.css("button").map { |button| button.text.squish }).to include("Share", "Save the picture", "Add a date of your own")
+      expect(maker.at_css("[data-post-no-link]")).to be_nil
+    end
+
+    it "offers the next month, and only this month and the next" do
+      get profile_section_path("post")
+      other = maker.at_css("[data-post-other-month]")
+      expect(other.text).to eq(Date.current.next_month.strftime("%B"))
+
+      get other["href"]
+      expect(maker.at_css("[data-post-title]").text).to eq("My shows in #{Date.current.next_month.strftime('%B')}")
+      expect(maker.at_css("[data-post-other-month]").text).to eq(Date.current.strftime("%B"))
+
+      get profile_section_path("post", month: "2031-06")
+      expect(maker.at_css("[data-post-title]").text).to eq("My shows in #{Date.current.strftime('%B')}")
+    end
+
+    it "leaves their link off the picture, and says so, while the public profile is switched off" do
+      person.update!(public_profile_enabled: false)
+
+      get profile_section_path("post")
+
+      expect(handed).to include("address" => nil, "link" => nil)
+      expect(maker.at_css("[data-post-no-link]").text).to eq("Your public profile is switched off, so the picture leaves your link out.")
+      expect(maker.at_css("[data-profile-post-target='said']").text.squish).to eq("Share also copies a caption, ready to paste.")
+    end
+
+    it "offers their headshots for the picture, the main one first" do
+      [ [ "second", false ], [ "main", true ] ].each do |name, primary|
+        person.profile_headshots.new(is_primary: primary).tap do |photo|
+          photo.image.attach(io: File.open(Rails.root.join("spec/fixtures/files/test_image.png")), filename: "#{name}.png", content_type: "image/png")
+          photo.save!
+        end
+      end
+
+      get profile_section_path("post")
+
+      expect(handed["pictures"].map { |picture| picture["name"] }).to eq([ "Your main headshot", "Another photo from your profile" ])
+      expect(handed["pictures"].first["url"]).to start_with("/rails/active_storage/representations/proxy/")
+      expect(maker.css("#post-picture [data-picture]").map { |choice| choice.text.squish }).to eq(
+        [ "Your main headshot", "Another photo from your profile", "A new photo from your phone or computer", "No picture" ]
+      )
     end
   end
 end
