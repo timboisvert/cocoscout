@@ -90,19 +90,38 @@ RSpec.describe "The profile editor, My Profile", type: :request do
 
       card = page.at_css("#basic-info")
       expect(page.css("main section[id]").map { |node| node["id"] }.first).to eq("basic-info")
-      expect(%w[name pronouns headline city].map { |name| card.at_css("input[name='person[#{name}]']")&.[]("value") }).to eq([ "Dana Morris", nil, "Comic and host", "Chicago" ])
-      # The pronouns are beside the name; the union is not among these fields.
-      expect(card.css("input[type='text']").map { |input| input["aria-label"] }).to eq([ "Name on your profile", "Pronouns", "One line: what you do", "City" ])
+      expect(%w[name headline city].map { |name| card.at_css("input[name='person[#{name}]']")&.[]("value") }).to eq([ "Dana Morris", "Comic and host", "Chicago" ])
+      # The name is the words themselves; the other two are fields with a label, and nothing explains them.
+      expect(card.css("input[type='text']").size).to eq(3)
+      expect(card.css("label").map { |label| label.text.squish }).to eq([ "What you do, in one line", "City" ])
+      expect(card.text).not_to include("This is the top of your public profile")
       expect(card.ancestors("form").first["action"]).to eq(update_profile_path(person))
+    end
+
+    # Tim, 2026-12-15: an item below, pronouns first, in a window.
+    it "asks for the pronouns in a window, opened by the first of the small links" do
+      get profile_path
+
+      first = page.at_css("#basic-info [data-name-details] button")
+      expect([ first.text.squish, first["data-modal-id"] ]).to eq([ "Add pronouns", "pronouns-sheet" ])
+      expect(page.at_css("#pronouns-sheet").ancestors("form")).to be_empty
+      expect(page.at_css("#pronouns-form input[name='person[pronouns]']")).to be_present
+
+      patch update_profile_path(person), params: { person: { pronouns: "they/them" }, whole_page: "1" }
+      follow_redirect!
+
+      expect(person.reload.pronouns).to eq("they/them")
+      expect(page.at_css("#basic-info [data-pronouns]").text.squish).to eq("they/them Change")
+      expect(page.at_css("#basic-info").text).not_to include("Add pronouns")
     end
 
     # Tim, 2026-12-14: few performers have a union or representation, so they are asked for in a window.
     it "asks for the union and who represents them in a window, and says them in one line once they are saved" do
       get profile_path
 
-      line = page.at_css("#basic-info [data-union-and-representation]")
+      line = page.at_css("#basic-info [data-name-details]")
       # Small links, not buttons: most performers have neither.
-      expect(line.css("button").map { |link| [ link.text.squish, link["data-modal-id"] ] }).to eq([ [ "Add union status", "union-sheet" ], [ "Add representation", "union-sheet" ] ])
+      expect(line.css("button").map { |link| [ link.text.squish, link["data-modal-id"] ] }).to eq([ [ "Add pronouns", "pronouns-sheet" ], [ "Add union status", "union-sheet" ], [ "Add representation", "union-sheet" ] ])
       expect(line.css("button").map { |link| link["class"] }).to all(include("text-xs"))
       sheet = page.at_css("#union-sheet")
       expect(sheet.css("label").map { |label| label.text.squish }).to eq([ "Union status", "Represented by" ])

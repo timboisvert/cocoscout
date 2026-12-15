@@ -2,19 +2,19 @@
   The top of My Profile's Overview: the performer as the top of their
   public profile shows them, changed where it sits. The picture is the
   control for the main headshot (press it, or drop a photo on it:
-  profile_photo_controller), and the name, the pronouns beside it, the one
-  line, and the city are the words themselves, each a field that saves
-  when it is left (profile-auto-save, on the form around this). The union
-  and who represents them are a line of their own under those, changed in
-  a window (profile/_union_sheet, drawn after the form).
+  profile_photo_controller). The name is the words themselves, at their own
+  size; the one line and the city are fields like any other (Tim,
+  2026-12-15: the bare dashed ones "don't fit our style"). Each saves when
+  it is left (profile-auto-save, on the form around this). The pronouns,
+  the union, and who represents them are small under those, each changed in
+  a window (profile/_pronouns_sheet and _union_sheet, drawn after the form).
 
   Locals: person, person_form (the form builder of the form around it).
 %>
 <%
   big_headshot = person.safe_headshot_variant(:tile)
-  # A field that reads as the words it holds: no box until it is pointed at or typed in.
-  plain = "block w-full bg-transparent border-0 border-b border-dashed border-gray-300 rounded-none px-0 text-gray-900 placeholder-gray-500 hover:border-gray-500 focus:outline-none focus:ring-0 focus:border-solid focus:border-pink-500 transition-colors"
-  pill = "field-sizing-content min-w-28 max-w-full min-h-11 sm:min-h-9 px-3.5 rounded-full border border-transparent bg-gray-100 text-sm font-medium text-gray-900 placeholder-gray-600 hover:border-gray-400 focus:outline-none focus:ring-0 focus:bg-white focus:border-pink-500 transition-colors"
+  field = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  field_label = "block text-sm font-medium text-gray-700 mb-1"
 %>
 <section id="basic-info" class="<%= profile_card_class("p-5 sm:p-7") %> flex flex-col sm:flex-row gap-5 sm:gap-7">
   <div class="flex-none" data-controller="profile-photo" data-profile-photo-url-value="<%= update_profile_path(person) %>" data-main-headshot>
@@ -43,46 +43,48 @@
   </div>
 
   <div class="flex-1 min-w-0 flex flex-col gap-3 sm:pt-1">
-    <%# The name, with the pronouns beside it. %>
-    <div class="flex flex-col sm:flex-row sm:items-end gap-3">
-      <div class="flex-1 min-w-0">
-        <%= person_form.text_field :name, placeholder: "Your name", autocomplete: "off",
-              aria: { label: "Name on your profile" },
-              class: "#{plain} py-1 coustard-regular text-3xl sm:text-[40px] leading-tight #{'border-solid border-pink-500' if person.errors[:name].any?}",
-              data: { action: "blur->profile-auto-save#save" } %>
-        <% if person.errors[:name].any? %>
-          <p class="mt-1 text-sm text-pink-600">Name <%= person.errors[:name].first %></p>
-        <% end %>
-      </div>
-      <div class="flex-none sm:pb-2">
-        <%= person_form.text_field :pronouns, placeholder: "Add pronouns", size: 12, autocomplete: "off",
-              aria: { label: "Pronouns" }, class: pill, data: { action: "blur->profile-auto-save#save" } %>
-      </div>
+    <div>
+      <%= person_form.text_field :name, placeholder: "Your name", autocomplete: "off",
+            aria: { label: "Name on your profile" },
+            class: "block w-full bg-transparent border-0 border-b border-dashed border-gray-300 rounded-none px-0 py-1 coustard-regular text-3xl sm:text-[40px] leading-tight text-gray-900 placeholder-gray-500 hover:border-gray-500 focus:outline-none focus:ring-0 focus:border-solid focus:border-pink-500 transition-colors #{'border-solid border-pink-500' if person.errors[:name].any?}",
+            data: { action: "blur->profile-auto-save#save" } %>
+      <% if person.errors[:name].any? %>
+        <p class="mt-1 text-sm text-pink-600">Name <%= person.errors[:name].first %></p>
+      <% end %>
     </div>
-    <div class="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-2">
+    <div class="mt-1 flex flex-col sm:flex-row gap-4">
       <div class="sm:flex-[3_1_0%] min-w-0">
-        <%= person_form.text_field :headline, maxlength: 80, placeholder: "One line: what you do", autocomplete: "off",
-              aria: { label: "One line: what you do" },
-              class: "#{plain} py-1.5 text-lg sm:text-xl text-gray-800", data: { action: "blur->profile-auto-save#save" } %>
+        <%= person_form.label :headline, "What you do, in one line", class: field_label %>
+        <%= person_form.text_field :headline, maxlength: 80, placeholder: "Comic and host", autocomplete: "off",
+              class: field, data: { action: "blur->profile-auto-save#save" } %>
       </div>
-      <span class="hidden sm:block pb-2 text-xl text-gray-400" aria-hidden="true">·</span>
       <div class="sm:flex-[2_1_0%] min-w-0">
-        <%= person_form.text_field :city, maxlength: 80, placeholder: "City", autocomplete: "off",
-              aria: { label: "City" },
-              class: "#{plain} py-1.5 text-lg sm:text-xl text-gray-800", data: { action: "blur->profile-auto-save#save" } %>
+        <%= person_form.label :city, "City", class: field_label %>
+        <%= person_form.text_field :city, maxlength: 80, placeholder: "Chicago", autocomplete: "off",
+              class: field, data: { action: "blur->profile-auto-save#save" } %>
       </div>
     </div>
-    <p class="text-sm text-gray-600">This is the top of your public profile, and what a producer sees beside your name. Press any of it to change it; it saves when you leave the field.</p>
 
-    <%# Few performers have these, so they are small and out of the way
+    <%# Asked for once or by few, so they are small and out of the way
         (Tim, 2026-12-14: "very small links ... there should not be large
         buttons"): each opens the window drawn after this form. %>
     <% small_link = "text-xs text-gray-600 underline decoration-gray-300 underline-offset-2 hover:text-gray-900 hover:decoration-gray-600 cursor-pointer max-sm:py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded" %>
     <% opens = { controller: "modal", action: "click->modal#open", modal_id: "union-sheet" } %>
-    <div class="mt-auto pt-1 flex flex-wrap items-center gap-x-4 gap-y-1" data-union-and-representation>
+    <% opens_pronouns = opens.merge(modal_id: "pronouns-sheet") %>
+    <div class="mt-auto pt-2 flex flex-wrap items-center gap-x-5 gap-y-1" data-name-details>
+      <% if person.pronouns.present? %>
+        <div class="min-w-0 flex items-baseline gap-2" data-pronouns>
+          <p class="min-w-0 text-sm text-gray-700 break-words"><%= person.pronouns %></p>
+          <%= button_tag "Change", type: "button", class: small_link, aria: { label: "Change your pronouns" }, data: opens_pronouns %>
+        </div>
+      <% else %>
+        <%= button_tag "Add pronouns", type: "button", class: small_link, data: opens_pronouns %>
+      <% end %>
       <% if person.union_and_representation_line %>
-        <p class="min-w-0 text-sm text-gray-700 break-words"><%= person.union_and_representation_line %></p>
-        <%= button_tag "Change", type: "button", class: small_link, aria: { label: "Change your union status and representation" }, data: opens %>
+        <div class="min-w-0 flex items-baseline gap-2" data-union-and-representation>
+          <p class="min-w-0 text-sm text-gray-700 break-words"><%= person.union_and_representation_line %></p>
+          <%= button_tag "Change", type: "button", class: small_link, aria: { label: "Change your union status and representation" }, data: opens %>
+        </div>
       <% end %>
       <% if person.union_status.blank? %>
         <%= button_tag "Add union status", type: "button", class: small_link, data: opens %>

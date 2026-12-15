@@ -78,6 +78,7 @@
       <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, id: "basic-info-form", class: "max-xl:order-1", data: { controller: "profile-auto-save", turbo: true }) do |person_form| %>
         <%= render "profile/identity", person: @person, person_form: person_form %>
       <% end %>
+      <%= render "profile/pronouns_sheet", person: @person %>
       <%= render "profile/union_sheet", person: @person %>
 
       <% if shows_offered.any? %>
