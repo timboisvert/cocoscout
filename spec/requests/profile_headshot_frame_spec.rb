@@ -40,6 +40,20 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
     expect(shown).to include(headshot.picture(resize_to_limit: [ 1200, 1500 ]).variation.key)
   end
 
+  it "is turned the right way up before it is cut, when the phone was held on its side" do
+    headshot = add!(picture_of_someone(size: [ 1800, 1000 ], at: [ 300, 500 ], turned: 6))
+    expect(headshot.placed.crop).to eq([ 0, 0, 1000, 1250 ])
+
+    shown = Vips::Image.new_from_buffer(headshot.picture(resize_to_limit: [ 400, 500 ]).processed.download, "")
+    expect(shown.size).to eq([ 400, 500 ])
+    # The face, 300 down from the top once it is turned, is where it should be: skin, not wall.
+    red, _, blue = shown.getpoint(200, 120)
+    expect(red - blue).to be > 50
+    # Storage measures it the same way round, which is what the older ones go by.
+    headshot.image.blob.analyze
+    expect(headshot.image.blob.metadata.values_at("width", "height")).to eq([ 1000, 1800 ])
+  end
+
   it "has its small pictures made ahead of the first page they are on" do
     headshot = nil
     expect { headshot = add!(tall) }.to have_enqueued_job(ProfileHeadshotPicturesJob)
