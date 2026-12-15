@@ -56,13 +56,18 @@ RSpec.describe "The review card and the vote bar", type: :request do
     expect(doc.css("[data-review-card]").map(&:text).join).to include("Added to cast")
   end
 
-  it "votes from one bar on a request's page and on a session audition's page, in words" do
+  # A request's page votes on a card among its others (Tim, 2026-12-14:
+  # "Make it a card", "Card on phones too"); a session audition's page on
+  # the bar pinned to its bottom. Both in words, through vote-form.
+  it "votes from a card on a request's page and from the bar on a session audition's page, in words" do
     get manage_signups_auditions_cycle_request_path(production, cycle, request_row)
     expect(response).to have_http_status(:ok)
-    bar = Nokogiri::HTML(response.body).at_css("[data-audition-phone-vote-bar]")
-    expect(bar["data-action"]).to include("touchstart->vote-form#touchStart")
-    expect(bar.text).to include("Yes", "No", "Not sure", "left to vote on")
-    expect(bar.css("[data-vote-form-vote-param='maybe']").size).to eq(2) # phone and wide
+    doc = Nokogiri::HTML(response.body)
+    card = doc.at_css("[data-vote-card][data-controller='vote-form']")
+    expect(card["data-action"]).to include("touchstart->vote-form#touchStart")
+    expect(card.text).to include("Yes", "No", "Not sure", "left to vote on")
+    expect(card.css("[data-vote-form-vote-param='maybe']").size).to eq(1)
+    expect(doc.at_css("[data-audition-phone-vote-bar]")).to be_nil
 
     get manage_signups_auditions_cycle_session_audition_path(production, cycle, session, audition)
     expect(response).to have_http_status(:ok)

@@ -2,8 +2,9 @@
 
 require "rails_helper"
 
-# V1.1 plan Phase 1b: voting on sign-ups from a phone. The vote bar names
-# the next request I haven't voted on and how many are left.
+# V1.1 plan Phase 1b: voting on sign-ups from a phone. The vote names the
+# next request I haven't voted on and how many are left. On a request's page
+# it is a card at every width (Tim, 2026-12-14: "Card on phones too").
 RSpec.describe "Manage::AuditionRequests phone voting", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
@@ -56,11 +57,16 @@ RSpec.describe "Manage::AuditionRequests phone voting", type: :request do
     expect(row.at_css("a")).to be_nil
   end
 
-  it "uses words, not emoji, and swipe targets on the phone bar" do
-    bar = page_for(second).at_css("[data-audition-phone-vote-bar]")
-    expect(bar["data-action"]).to include("touchstart->vote-form#touchStart")
-    expect(bar.at_css("[data-vote-form-target='previous']")["href"]).to end_with("/#{first.id}")
-    expect(bar.at_css("[data-vote-form-target='next']")["href"]).to end_with("/#{third.id}")
-    expect(bar.text).not_to match(/[\u{1F44D}\u{1F44E}\u{1F914}]/)
+  it "uses words, not emoji, and a swipe across the card goes to the one before or after" do
+    doc = page_for(second)
+    card = doc.at_css("[data-vote-card]")
+    expect(card["data-action"]).to include("touchstart->vote-form#touchStart", "touchend->vote-form#touchEnd")
+    expect(card.at_css("[data-vote-form-target='previous']")["href"]).to end_with("/#{first.id}")
+    expect(card.at_css("[data-vote-form-target='next']")["href"]).to end_with("/#{third.id}")
+    expect(card.css("[data-vote-form-target='previous'], [data-vote-form-target='next']").map { |link| link["hidden"] }).to eq([ "", "" ])
+    expect(card.text).not_to match(/[\u{1F44D}\u{1F44E}\u{1F914}]/)
+    # Nothing is pinned to the bottom of the page, and the card is not kept for wide screens.
+    expect(doc.at_css("[data-audition-phone-vote-bar]")).to be_nil
+    expect(card["class"]).not_to include("hidden")
   end
 end

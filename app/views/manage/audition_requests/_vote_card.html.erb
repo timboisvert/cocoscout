@@ -1,10 +1,11 @@
 <%#
-  "Your vote", as a card among the audition request's other cards (Tim,
-  2026-12-14: "Make it a card", the way the screen he approved drew it):
-  the three answers, a comment, and how many reviewers have voted. Shown
-  where the page has two columns; on a phone and a tablet the vote stays on
-  the bar pinned to the bottom (shared/_vote_bar), with its swipe. Both post
-  through the vote-form controller, which keeps the two in step.
+  "Your vote", as a card among the audition request's other cards, at every
+  width (Tim, 2026-12-14: "Make it a card", the way the screen he approved
+  drew it, then "Card on phones too"): the three answers, a comment, how
+  many reviewers have voted, and the next one I haven't voted on. On a
+  phone a swipe across the card goes to the next or the previous request,
+  as it did on the bar this replaces (vote-form). A scheduled audition's
+  page still votes on the bar (shared/_vote_bar).
 
   Locals:
     question          what the vote decides
@@ -15,6 +16,7 @@
     next_unvoted_path the next one I haven't voted on, or nil
     unvoted_left      how many are left to vote on, this one included
     others_unvoted    how many others I haven't voted on
+    previous_path, next_path   the neighbours a swipe goes to, or nil
 %>
 <%
   current_vote = local_assigns[:current_vote]
@@ -24,8 +26,9 @@
   reviewers = [ local_assigns[:reviewers].to_i, voted ].max
   pressed = "data-[pressed=true]:border-2! data-[pressed=true]:border-pink-700! data-[pressed=true]:bg-pink-50! data-[pressed=true]:text-pink-800!"
 %>
-<section class="max-lg:hidden bg-white border border-gray-200 rounded-lg p-5 flex flex-col gap-3.5" aria-labelledby="your-vote-title"
+<section class="bg-white border border-gray-200 rounded-lg p-5 flex flex-col gap-3.5" aria-labelledby="your-vote-title"
          data-vote-card data-controller="vote-form"
+         data-action="touchstart->vote-form#touchStart touchend->vote-form#touchEnd"
          data-vote-form-others-unvoted-value="<%= local_assigns[:others_unvoted].to_i %>"
          data-vote-form-voted-value="<%= current_vote.present? %>"
          data-vote-form-reviewers-value="<%= reviewers %>"
@@ -43,15 +46,18 @@
   <div class="flex items-center gap-2">
     <label for="vote-card-comment" class="sr-only">A comment with your vote</label>
     <input type="text" id="vote-card-comment" data-vote-form-target="comment" placeholder="Add a comment" value="<%= current_vote&.comment %>" autocomplete="off"
-           class="flex-1 min-w-0 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
-    <%= render "shared/button", text: "Save", variant: "secondary", type: :button, data: { action: "click->vote-form#submitComment", vote_form_url_param: vote_url } %>
+           class="flex-1 min-w-0 max-sm:min-h-11 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+    <%= render "shared/button", text: "Save", variant: "secondary", type: :button, classes: "max-sm:min-h-11", data: { action: "click->vote-form#submitComment", vote_form_url_param: vote_url } %>
   </div>
+  <%# Where a swipe goes: never shown, the page's header has Previous and Next. %>
+  <% if local_assigns[:previous_path] %><a href="<%= local_assigns[:previous_path] %>" hidden data-vote-form-target="previous"></a><% end %>
+  <% if local_assigns[:next_path] %><a href="<%= local_assigns[:next_path] %>" hidden data-vote-form-target="next"></a><% end %>
   <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-gray-600">
     <p data-vote-form-target="voted" data-voted="<%= voted %>"><%= voted.zero? ? "No one has voted yet." : "#{voted} of #{reviewers} #{'reviewer'.pluralize(reviewers)} #{voted == 1 ? 'has' : 'have'} voted." %></p>
-    <p class="flex items-center gap-3">
-      <span data-vote-form-target="left"><%= local_assigns[:unvoted_left].to_i.zero? ? "You've voted on every one" : "#{local_assigns[:unvoted_left]} left to vote on" %></span>
+    <p class="flex items-center gap-3" data-next-unvoted>
+      <span data-unvoted-left data-vote-form-target="left"><%= local_assigns[:unvoted_left].to_i.zero? ? "You've voted on every one" : "#{local_assigns[:unvoted_left]} left to vote on" %></span>
       <% if local_assigns[:next_unvoted_path] %>
-        <%= link_to "Next I haven't voted on", local_assigns[:next_unvoted_path], class: "font-semibold text-gray-900 underline", data: { action: "click->vote-form#navigateWithSave" } %>
+        <%= link_to "Next I haven't voted on", local_assigns[:next_unvoted_path], class: "inline-flex items-center max-sm:min-h-11 font-semibold text-gray-900 underline", data: { action: "click->vote-form#navigateWithSave" } %>
       <% end %>
     </p>
   </div>

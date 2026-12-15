@@ -1,6 +1,6 @@
 <% content_for :title, "Audition Requests" %>
 <% can_vote = (current_user_can_review?(@production) || current_user_can_manage?(@production)) && current_user_can_review?(@production) && @audition_cycle.voting_enabled && @audition_cycle.active %>
-<div class="w-full <%= can_vote ? 'pb-64 sm:pb-48 lg:pb-8' : 'pb-8' %> relative">
+<div class="w-full pb-8 relative">
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%# Archived stamp - inky rubber stamp effect %>
@@ -47,7 +47,7 @@
       organization knows of them, their answers, and the vote on the right
       (Profile refresh, piece 8). On a phone the profile comes first. %>
   <% card = @requestable.present? ? ProfileCard.new(@requestable, organization: Current.organization) : nil %>
-  <%# The vote's numbers, for the card on the right and the bar on a phone. %>
+  <%# The vote's numbers, for the card on the right. %>
   <% if can_vote %>
     <% vote_question = @audition_cycle.decided_from_requests? ? "Should this person be added to #{@production.name}'s talent pool?" : "Should this person get an audition?" %>
     <% vote_url = manage_cast_vote_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request) %>
@@ -241,11 +241,15 @@
       </div>
     </div>
 
-    <%# Your vote, as a card (the screen Tim approved; "Make it a card", 2026-12-14). %>
+    <%# Your vote, as a card at every width (the screen Tim approved; "Make it
+        a card" and "Card on phones too", 2026-12-14). Nothing is pinned to
+        the bottom of this page. %>
     <% if can_vote %>
       <%= render "manage/audition_requests/vote_card",
             question: vote_question, vote_url: vote_url, current_vote: current_vote, vote_counts: @audition_request.vote_counts,
             reviewers: @audition_cycle.reviewer_count, next_unvoted_path: next_unvoted_path,
+            previous_path: (@audition_request.previous && manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.previous)),
+            next_path: (@audition_request.next && manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.next)),
             unvoted_left: others_unvoted + (current_vote ? 0 : 1), others_unvoted: others_unvoted %>
     <% end %>
 
@@ -343,21 +347,6 @@
   </div>
 </div>
 
-
-<% if can_vote %>
-  <%# On a phone and a tablet the vote stays on the shared bar pinned to the
-      bottom (shared/_vote_bar), with the swipe and the next one I haven't
-      voted on. Where the page has two columns it is the card above. %>
-  <div class="lg:hidden">
-    <%= render "shared/vote_bar",
-          title: vote_question, vote_url: vote_url,
-          current_vote: current_vote, vote_counts: @audition_request.vote_counts,
-          previous_path: (@audition_request.previous && manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.previous)),
-          next_path: (@audition_request.next && manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.next)),
-          next_unvoted_path: next_unvoted_path,
-          unvoted_left: others_unvoted + (current_vote ? 0 : 1), others_unvoted: others_unvoted %>
-  </div>
-<% end %>
 
 <%# Compose Message Modal %>
 <%= render "shared/compose_message_modal" %>

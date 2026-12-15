@@ -163,9 +163,9 @@ RSpec.describe "A person's profile at an audition", type: :request do
     expect(panel.at_css("[data-panel-all]").text).to eq("All 2 credits, training, and skills")
   end
 
-  # "Your vote" is a card among the others where the page has two columns
-  # (Tim, 2026-12-14: "Make it a card"); on a phone it stays on the bar
-  # pinned to the bottom. Both are on the page, and only one shows at a width.
+  # "Your vote" is a card among the others, at every width (Tim, 2026-12-14:
+  # "Make it a card", then "Card on phones too"). Nothing is pinned to the
+  # bottom of this page.
   describe "Your vote" do
     before { cycle.update!(voting_enabled: true) }
 
@@ -184,7 +184,7 @@ RSpec.describe "A person's profile at an audition", type: :request do
       )
       expect(answers.map { |answer| answer["data-vote-form-url-param"] }.uniq).to eq([ manage_cast_vote_signups_auditions_cycle_request_path(production, cycle, request_for_dana) ])
       expect(vote_card.at_css("input#vote-card-comment")).to be_present
-      expect(vote_card["class"].split).to include("max-lg:hidden")
+      expect(vote_card["class"]).not_to include("hidden")
       # After their answers, before everyone's votes and the rare actions.
       order = page.css("[data-vote-card], #votes-list-container, [data-request-actions]").map { |node| node["id"] || node.attributes.keys.find { |key| key.start_with?("data-vote-card", "data-request-actions") } }
       expect(order).to eq([ "data-vote-card", "votes-list-container", "data-request-actions" ])
@@ -201,12 +201,11 @@ RSpec.describe "A person's profile at an audition", type: :request do
       expect(vote_card.text.squish).to include("You've voted on every one")
     end
 
-    it "keeps the bar pinned to the bottom for a phone, hidden where the card shows" do
+    it "has no bar pinned to the bottom, on a phone or anywhere" do
       open_request
 
-      bar = page.at_css("[data-audition-phone-vote-bar]")
-      expect(bar).to be_present
-      expect(bar.ancestors.any? { |node| node["class"].to_s.split.include?("lg:hidden") }).to be(true)
+      expect(page.at_css("[data-audition-phone-vote-bar]")).to be_nil
+      expect(page.css("[data-controller='vote-form']").map { |node| node.key?("data-vote-card") }).to eq([ true ])
     end
 
     it "is not there when voting is not enabled" do

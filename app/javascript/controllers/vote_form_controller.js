@@ -4,17 +4,12 @@ export default class extends Controller {
     static targets = ["comment", "count", "previous", "next", "left", "voted"]
     static values = { saveUrl: String, othersUnvoted: Number, voted: Boolean, reviewers: Number }
 
-    // An audition request's page has the vote twice: a card where the page
-    // has two columns, and the bar pinned to the bottom on a phone. Only one
-    // shows at a time, and a vote in either is drawn on both.
+    // The vote is a bar pinned to the bottom of a scheduled audition's page
+    // (shared/_vote_bar) and a card on an audition request's
+    // (manage/audition_requests/_vote_card). The card's answers say which
+    // one is pressed.
     connect() {
         this.element.querySelectorAll('[data-vote-look="card"]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.pressed === 'true'))
-        this.others = (event) => { if (event.detail.from !== this) this.drawVote(event.detail) }
-        document.addEventListener('vote-form:voted', this.others)
-    }
-
-    disconnect() {
-        document.removeEventListener('vote-form:voted', this.others)
     }
 
     // What a vote changes here: this reviewer has voted, which answer is
@@ -25,7 +20,7 @@ export default class extends Controller {
         this.updateCounts(counts)
     }
 
-    // Phone: swipe the vote bar left for the next one, right for the previous.
+    // Phone: swipe the vote bar (or the vote card) left for the next one, right for the previous.
     touchStart(event) {
         const t = event.changedTouches[0]
         this.touchOrigin = { x: t.clientX, y: t.clientY }
@@ -93,7 +88,6 @@ export default class extends Controller {
                 if (data.success) {
                     this.drawVote({ vote, counts: data.counts })
                     this.updateVotesList(data.votes_html)
-                    document.dispatchEvent(new CustomEvent('vote-form:voted', { detail: { from: this, vote, counts: data.counts } }))
                 }
             })
             .catch(e => console.error('[vote-form] Vote failed:', e))
