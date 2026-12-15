@@ -177,7 +177,7 @@
           <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
             <% cast_assignments.each do |assignment| %>
               <% member = assignment.assignable %>
-              <% has_public_profile = member.respond_to?(:public_profile_enabled) && member.public_profile_enabled && member.public_key.present? %>
+              <% has_public_profile = member.respond_to?(:open_public_page_key) && member.open_public_page_key.present? %>
               <% if has_public_profile %>
                 <%= link_to public_profile_path(member.public_key), class: "group text-center" do %>
                   <div class="aspect-square rounded-lg overflow-hidden bg-gray-100 mb-2">

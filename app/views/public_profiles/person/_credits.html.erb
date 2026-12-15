@@ -1,0 +1,74 @@
+<%#
+  One section of a performer's credits on their public profile: a table where
+  there is room for its columns, and on a phone each credit stacked, the year
+  on the left and the show, the role, and who it was with under each other
+  (the screens Tim approved). The two say the same things.
+
+  Locals: heading (nil for credits in no section), credits.
+%>
+<%# "With" is who the show was with. Credits written before it was asked for have none, and get no empty column. %>
+<% with = credits.any? { |credit| credit.location.present? } %>
+<%
+  show_title = lambda do |credit|
+    if credit.link_url.present? && credit.link_url.match?(%r{\Ahttps?://}i)
+      link_to(credit.title, credit.link_url, target: "_blank", rel: "noopener", class: "underline decoration-gray-300 hover:text-pink-600")
+    else
+      credit.title
+    end
+  end
+  tick = tag.svg(tag.path(d: "M20 6 9 17l-5-5"), class: "w-[18px] h-[18px] mt-0.5 flex-shrink-0 text-green-800", role: "img", aria: { label: "Confirmed" },
+                 viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round", data: { confirmed: true })
+%>
+<div class="flex flex-col gap-2" data-credit-list>
+  <% if heading %><h3 class="text-base font-semibold text-gray-900"><%= heading %></h3><% end %>
+
+  <ul class="md:hidden bg-white border border-gray-200 rounded-lg divide-y divide-gray-200" data-credits-stacked>
+    <% credits.each do |credit| %>
+      <li class="flex items-start gap-3 px-4 py-3.5 text-sm">
+        <span class="flex-none w-[58px] text-gray-600"><%= profile_years(credit) %></span>
+        <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+          <p class="text-[15px] leading-5 font-semibold text-gray-900 break-words"><%= show_title.call(credit) %></p>
+          <% if credit.role.present? %><p class="text-gray-800 break-words"><%= credit.role %></p><% end %>
+          <% if credit.location.present? %><p class="text-gray-600 break-words"><%= credit.location %></p><% end %>
+          <% if credit.notes.present? %><p class="mt-1 text-gray-600 break-words"><%= credit.notes %></p><% end %>
+        </div>
+        <%= tick if credit.confirmed? %>
+      </li>
+    <% end %>
+  </ul>
+
+  <div class="hidden md:block bg-white border border-gray-200 rounded-lg" data-credits-table>
+    <table class="w-full table-fixed text-left text-[15px]">
+      <thead>
+        <tr class="text-xs uppercase tracking-wide text-gray-600">
+          <th scope="col" class="px-5 py-3 font-semibold w-36">Year</th>
+          <th scope="col" class="px-5 py-3 font-semibold <%= with ? "w-[30%]" : "w-[45%]" %>">Show</th>
+          <th scope="col" class="px-5 py-3 font-semibold <%= "w-[32%]" if with %>">Role</th>
+          <% if with %><th scope="col" class="px-5 py-3 font-semibold">With</th><% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% credits.each do |credit| %>
+          <tr class="border-t border-gray-200">
+            <td class="px-5 py-3 text-gray-600 whitespace-nowrap"><%= profile_years(credit) %></td>
+            <td class="px-5 py-3 font-semibold text-gray-900 break-words">
+              <%= show_title.call(credit) %>
+              <%# What the performer wrote about the credit, for a visitor. %>
+              <% if credit.notes.present? %><p class="mt-1 text-sm font-normal text-gray-600 break-words" data-credit-note><%= credit.notes %></p><% end %>
+            </td>
+            <td class="px-5 py-3 text-gray-800 break-words"><%= credit.role %></td>
+            <% if with %>
+              <td class="px-5 py-3 text-gray-700 break-words">
+                <% if credit.confirmed? %>
+                  <span class="inline-flex items-start gap-2"><span class="min-w-0"><%= credit.location %></span><%= tick %></span>
+                <% else %>
+                  <%= credit.location %>
+                <% end %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>

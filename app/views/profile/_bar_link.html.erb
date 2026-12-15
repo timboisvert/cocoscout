@@ -1,0 +1,12 @@
+<%# The way out of My profile to the public profile, in the bar across the top. Nothing while it is not open
+    to anyone. A save draws it again, since a save can open it (ProfileController#public_profile_streams).
+    Locals: person. %>
+<div id="profile-bar-link" class="flex items-center gap-2">
+  <% if (page_key = person&.open_public_page_key) %>
+    <% address = public_profile_url(page_key) %>
+    <div class="flex items-center gap-2" data-profile-bar-links>
+      <span class="max-sm:hidden"><%= render "shared/button", text: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address %></span>
+      <span class="sm:hidden"><%= render "shared/button", text: "View", title: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address, classes: "min-h-11" %></span>
+    </div>
+  <% end %>
+</div>

@@ -152,6 +152,13 @@ class Person < ApplicationRecord
     public_key if public_key.to_s.match?(PUBLIC_PAGE_KEY)
   end
 
+  # Their address while anyone can open their public profile there, and
+  # nothing while it is turned off or has only a name on it (PublicProfile).
+  # What a link to a public profile asks.
+  def open_public_page_key
+    public_page_key if PublicProfile.new(self).open?
+  end
+
   def headline_line
     [ headline, city ].filter_map { |part| part.to_s.strip.presence }.join(" · ").presence
   end

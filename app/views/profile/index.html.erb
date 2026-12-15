@@ -13,7 +13,7 @@
   has_multiple_profiles = all_profiles.count > 1
   nav_sections = profile_editor_sections(@person).map { |section| section.merge(active: section[:key] == @section) }
   side_headshot = @person.safe_headshot_variant(:thumb)
-  side_address = @person.public_profile_enabled && @person.public_key.present? ? public_profile_url(@person.public_key) : nil
+  page_key = @person.open_public_page_key
 %>
 
 <div class="w-full" data-controller="profile-modals" data-profile-editor="<%= @section %>">
@@ -40,11 +40,7 @@
           <% end %>
           <div class="min-w-0">
             <p class="text-sm font-semibold text-gray-900 truncate"><%= @person.name %></p>
-            <% if side_address %>
-              <p class="text-xs text-gray-600 truncate"><%= side_address.sub(%r{\Ahttps?://}, "") %></p>
-            <% else %>
-              <p class="text-xs text-gray-600">Public profile off</p>
-            <% end %>
+            <%= render "profile/side_address", person: @person %>
           </div>
         </div>
         <% if has_multiple_profiles %>
@@ -227,8 +223,8 @@
   <% when "post" %>
     <%= render "profile/post", person: @person,
           post: ProfilePost.new(@person, month: params[:month],
-                                address: (profile_address_words(@person) if @person.public_page_key && @person.public_profile_enabled),
-                                link: (canonical_address(public_profile_path(@person.public_page_key)) if @person.public_page_key && @person.public_profile_enabled)) %>
+                                address: (profile_address_words(@person) if page_key),
+                                link: (canonical_address(public_profile_path(page_key)) if page_key)) %>
   <% end %>
     </div>
   </div>

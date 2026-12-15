@@ -47,6 +47,13 @@ class ProfileComingDates
     @whatever_their_switch = whatever_their_switch
   end
 
+  # Whether there is a date to list, without working out where its tickets are.
+  def any?
+    return false unless @whatever_their_switch || @person.coming_dates_visible?
+
+    assignments.map(&:show).uniq.any? { |show| announced?(show) }
+  end
+
   def entries
     return [] unless @whatever_their_switch || @person.coming_dates_visible?
 

@@ -8,12 +8,14 @@ class PublicProfilesController < ApplicationController
 
   def show
     # Check if profile is enabled
-    if @person && !@person.public_profile_enabled
-      render "public_profiles/not_found", status: :not_found
-      return
-    elsif @production && !@production.public_profile_enabled
-      render "public_profiles/not_found", status: :not_found
-      return
+    if @person
+      # Turned off, or with nothing on it but a name (PublicProfile). Its
+      # owner is told which; everyone else that there is no profile here.
+      @own_page = Current.user.present? && Current.user.people.exists?(id: @person.id)
+      @public_profile = PublicProfile.new(@person)
+      return not_found(:profile) unless @public_profile.open?
+    elsif !@production.public_profile_enabled
+      return not_found
     end
 
     # Render appropriate template with HTTP caching
@@ -23,7 +25,6 @@ class PublicProfilesController < ApplicationController
       # today, which change without the person changing, and its owner sees
       # an edit link that nobody else should.
       @coming_dates = ProfileComingDates.for(@person)
-      @own_page = Current.user.present? && Current.user.people.exists?(id: @person.id)
       render "public_profiles/person"
     else
       # HTTP caching for production profile
@@ -60,13 +61,13 @@ class PublicProfilesController < ApplicationController
       moved = holder_of_old_address(Person, params[:public_key])
       return redirect_to(public_profile_resume_path(moved.public_key), status: :moved_permanently) if moved
 
-      return render("public_profiles/not_found", status: :not_found)
+      return not_found
     end
 
     own = Current.user.present? && Current.user.people.exists?(id: person.id)
     pdf = ProfileResumePdf.new(person, address: helpers.profile_address_words(person))
     unless pdf.anything? && (own || (person.public_profile_enabled && person.resumes_visible?))
-      return render("public_profiles/not_found", status: :not_found)
+      return not_found
     end
 
     send_data pdf.render, filename: ProfileResumePdf.filename(person), type: "application/pdf", disposition: "inline"
@@ -76,10 +77,7 @@ class PublicProfilesController < ApplicationController
     @show = @production.shows.find_by(id: params[:show_id])
 
     # Show not found or not publicly visible
-    unless @show && @show.public_profile_visible? && !@show.canceled
-      render "public_profiles/not_found", status: :not_found
-      return
-    end
+    return not_found unless @show && @show.public_profile_visible? && !@show.canceled
 
     # HTTP caching for show page
     fresh_when etag: @show.public_show_etag,
@@ -112,10 +110,7 @@ class PublicProfilesController < ApplicationController
     end
 
     # If none found, 404
-    unless @person || @production
-      render "public_profiles/not_found", status: :not_found
-      return
-    end
+    return not_found(:profile) unless @person || @production
 
     # Set @entity for the views (a person; a production's views use @production directly)
     @entity = @person
@@ -136,10 +131,14 @@ class PublicProfilesController < ApplicationController
     end
 
     # Production not found or not enabled
-    unless @production && @production.public_profile_enabled
-      render "public_profiles/not_found", status: :not_found
-      nil
-    end
+    not_found unless @production && @production.public_profile_enabled
+  end
+
+  # There is nothing to see at this address: no public profile (:profile),
+  # or no page of any other kind.
+  def not_found(kind = :page)
+    @missing = kind
+    render "public_profiles/not_found", status: :not_found
   end
 
   # The record of this kind that used to have this address, if any.

@@ -16,7 +16,7 @@ export default class extends Controller {
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-Token': document.querySelector('[name="csrf-token"]').content,
-                    'Accept': 'application/json'
+                    'Accept': 'text/vnd.turbo-stream.html, application/json'
                 },
                 body: JSON.stringify({
                     field: this.fieldValue,
@@ -27,6 +27,12 @@ export default class extends Controller {
             if (!response.ok) {
                 // Revert checkbox on error
                 checkbox.checked = !checkbox.checked
+                return
+            }
+
+            // What the page says about the public profile, which a switch can open or close.
+            if ((response.headers.get("Content-Type") || "").includes("turbo-stream")) {
+                window.Turbo.renderStreamMessage(await response.text())
             }
         } catch (error) {
             // Revert checkbox on error

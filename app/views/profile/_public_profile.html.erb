@@ -11,35 +11,52 @@
   ask. Either way the organizations a performer works with see the
   profile, so the rest of My profile is unchanged.
 
+  A profile with only a name on it is not open to anyone yet and opens by
+  itself when there is more (PublicProfile; Tim, 2026-12-15). The box says
+  so, and every save draws it again.
+
   Locals: person.
 %>
 <%
   enabled = person.public_profile_enabled
+  waiting = PublicProfile.new(person).waiting?
   address = person.public_key.present? ? public_profile_url(person.public_key) : nil
   shown_address = address.to_s.sub(%r{\Ahttps?://}, "")
 %>
+<div id="public-profile-box">
 <section id="public-profile" class="<%= profile_card_class("p-5") %> flex flex-col gap-4" data-enabled="<%= enabled %>">
   <div class="flex items-center gap-2">
     <h2 class="flex-1 min-w-0 text-[17px] font-semibold text-gray-900">Public profile</h2>
-    <% if enabled %>
+    <% if waiting %>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700" data-enabled-state>
+        <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>Not open yet
+      </span>
+    <% elsif enabled %>
       <%# The state, and the way to change it: pressing it offers to turn the public profile off. %>
       <button type="button" title="Turn off your public profile"
               class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-full bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 transition-colors cursor-pointer"
               data-controller="modal" data-action="click->modal#open" data-modal-id="turn-off-public-profile" data-enabled-state>
         <span class="w-2 h-2 rounded-full bg-green-600" aria-hidden="true"></span>Enabled
       </button>
-      <%= render "shared/action_menu", id: "public-profile-actions", title: "More", label: "More", items: [
-            { text: "Change address", data: { action: "click->profile-modals#openChangeUrl" } },
-            { text: "Turn off", data: { controller: "modal", action: "click->modal#open", modal_id: "turn-off-public-profile" } }
-          ] %>
     <% else %>
       <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700" data-enabled-state>
         <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>Turned off
       </span>
     <% end %>
+    <% if enabled %>
+      <%= render "shared/action_menu", id: "public-profile-actions", title: "More", label: "More", items: [
+            { text: "Change address", data: { action: "click->profile-modals#openChangeUrl" } },
+            { text: "Turn off", data: { controller: "modal", action: "click->modal#open", modal_id: "turn-off-public-profile" } }
+          ] %>
+    <% end %>
   </div>
 
-  <% if enabled && address %>
+  <% if waiting %>
+    <p class="text-[15px] text-gray-700">
+      <span class="font-semibold text-gray-900 break-words"><%= shown_address %></span> is your address.
+      It opens by itself when your profile has more on it than your name, such as a headshot or one line about what you do.
+    </p>
+  <% elsif enabled && address %>
     <%= link_to address, target: "_blank", rel: "noopener", title: "Open it in a new tab",
           class: "flex items-center gap-2 min-h-11 px-3 rounded-lg border border-gray-300 bg-gray-50 text-[15px] font-semibold text-gray-900 hover:bg-gray-100 transition-colors", data: { address: true } do %>
       <span class="flex-1 min-w-0 truncate"><%= shown_address %></span>
@@ -67,9 +84,10 @@
 <% if enabled %>
   <%= render "shared/confirm_modal", id: "turn-off-public-profile",
         title: "Turn off your public profile?",
-        message: "Nobody will be able to open #{shown_address.presence || 'it'}, and every link to it stops working until you turn it on again. The organizations you work with still see your profile.",
+        message: (waiting ? "It is not open yet, and it will stay closed whatever you add to your profile, until you turn it on again." : "Nobody will be able to open #{shown_address.presence || 'it'}, and every link to it stops working until you turn it on again.") + " The organizations you work with still see your profile.",
         confirm_text: "Turn it off",
         url: update_profile_path(person), method: :patch,
         params: { "person[public_profile_enabled]" => "0", "whole_page" => "1" },
         form_data: { turbo_action: "replace" } %>
 <% end %>
+</div>

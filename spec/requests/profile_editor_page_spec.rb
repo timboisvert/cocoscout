@@ -23,6 +23,8 @@ RSpec.describe "The profile editor, My profile", type: :request do
   # (changing the address, turning it off) are in its menu (Tim, 2026-12-14).
   describe "the Public profile box" do
     it "leads with the address, then Copy link and Share, with the rare things in its menu" do
+      person.update!(headline: "Comic and host")
+
       get profile_path
 
       box = page.at_css("#public-profile")
@@ -56,7 +58,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
     end
 
     it "says it is turned off, with one button to turn it on, and leaves every section open" do
-      person.update!(public_profile_enabled: false)
+      person.update!(public_profile_enabled: false, headline: "Comic and host")
 
       get profile_path
 
@@ -277,6 +279,8 @@ RSpec.describe "The profile editor, My profile", type: :request do
     end
 
     it "fill the screen under one bar: the way back, and the way out to the public profile" do
+      person.update!(headline: "Comic and host")
+
       get profile_section_path("credits")
 
       bar = page.at_css("header[data-profile-bar]")

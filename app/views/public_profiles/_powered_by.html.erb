@@ -1,0 +1,12 @@
+<%# CocoScout's one line on a performer's public profile, said plainly (Tim, 2026-12-14: "Don't say a free
+    page ... We want this to be confident ... powered by CocoScout"). It opens the page for performers; a
+    visitor who signs up from there is remembered as coming from this profile (SignupTracking). What the
+    press does is still being chosen. It stays at the bottom of the screen on a page shorter than one.
+    Locals: from (the profile's address; nil on the page that says there is no profile). %>
+<footer class="mt-auto border-t border-gray-200" data-powered-by>
+  <div class="max-w-6xl mx-auto px-5 sm:px-8 py-4 sm:py-6 flex justify-center text-sm text-gray-600">
+    <%= link_to performers_path(intent: "page", from: from), class: "inline-flex items-center gap-1 min-h-11 text-gray-600 hover:text-gray-900" do %>
+      <span>Powered by</span> <span class="coustard-regular text-base text-pink-600">CocoScout</span>
+    <% end %>
+  </div>
+</footer>

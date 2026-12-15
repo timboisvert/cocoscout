@@ -9,7 +9,6 @@
 %>
 <%
   person = @person
-  address = person && person.public_profile_enabled && person.public_key.present? ? public_profile_url(person.public_key) : nil
   back = @way_back || my_dashboard_path
 %>
 <header class="sticky top-0 z-30 flex items-center gap-1 h-14 px-2 sm:px-3 bg-white border-b border-gray-200" data-profile-bar>
@@ -17,10 +16,5 @@
   <%= render "shared/button", text: "Back", title: "Back", path: back, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %>
   <h1 class="text-base font-semibold text-gray-900 whitespace-nowrap">My profile</h1>
   <span class="flex-1"></span>
-  <% if address %>
-    <div class="flex items-center gap-2" data-profile-bar-links>
-      <span class="max-sm:hidden"><%= render "shared/button", text: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address %></span>
-      <span class="sm:hidden"><%= render "shared/button", text: "View", title: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address, classes: "min-h-11" %></span>
-    </div>
-  <% end %>
+  <%= render "profile/bar_link", person: person %>
 </header>

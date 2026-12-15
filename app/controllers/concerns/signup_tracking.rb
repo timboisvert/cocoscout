@@ -54,7 +54,7 @@ module SignupTracking
   # page that is public is remembered; anything else is "no page".
   def remember_whose_page_brought_them
     owner = Person.find_by(public_key: params[:from].to_s, public_profile_enabled: true) if params[:from].present?
-    session[:signup_from_page] = owner&.id
+    session[:signup_from_page] = (owner.id if owner&.open_public_page_key)
   end
 
   # The performer whose page brought this visitor, while their page is public.

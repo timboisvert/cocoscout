@@ -44,6 +44,7 @@ class ProfileController < ApplicationController
         render turbo_stream: [
           turbo_stream.replace("performance-history", partial: "shared/profiles/performance_credits", locals: { entity: @person }),
           turbo_stream.replace("profile-checklist", partial: "profile/checklist", locals: { person: @person }),
+          *public_profile_streams,
           turbo_stream.update("notice-container", partial: "shared/notice", locals: { notice: notice })
         ]
       end
@@ -73,12 +74,13 @@ class ProfileController < ApplicationController
     permitted = person_params
     show_contact_info_value = permitted.delete(:show_contact_info)
     @person.show_contact_info = show_contact_info_value if show_contact_info_value.present?
+    was_waiting = PublicProfile.new(Person.find(@person.id)).waiting?
 
     if @person.update(permitted)
       # Turning the public profile off or on, or saving a window's own form, changes the whole page
       # (the bar, the box, whose profile it says this is): draw it again.
       if params[:whole_page].present?
-        notice = permitted.key?(:public_profile_enabled) ? (@person.public_profile_enabled ? "Your public profile is enabled." : "Your public profile is turned off.") : "Profile saved"
+        notice = permitted.key?(:public_profile_enabled) ? public_profile_notice : "Profile saved"
         return redirect_to(helpers.profile_editor_path(@person), notice: notice, status: :see_other)
       end
 
@@ -162,12 +164,13 @@ class ProfileController < ApplicationController
 
           # What is left on the page changes with every save.
           streams << turbo_stream.replace("profile-checklist", partial: "profile/checklist", locals: { person: @person })
+          streams.concat(public_profile_streams)
 
           # Always show success message using standard notice
           streams << turbo_stream.update(
             "notice-container",
             partial: "shared/notice",
-            locals: { notice: "Profile saved" }
+            locals: { notice: was_waiting && PublicProfile.new(@person).open? ? "Profile saved. Your public profile is open now." : "Profile saved" }
           )
 
           render turbo_stream: streams
@@ -208,8 +211,13 @@ class ProfileController < ApplicationController
     end
 
     # Update the specific visibility field
+    # Switching off the one section that has something in it closes the
+    # public profile, and switching it on opens it: what says so is redrawn.
     if @person.update(field => value)
-      head :ok
+      respond_to do |format|
+        format.turbo_stream { render turbo_stream: public_profile_streams }
+        format.any { head :ok }
+      end
     else
       head :unprocessable_content
     end
@@ -280,6 +288,25 @@ class ProfileController < ApplicationController
   end
 
   private
+
+  # What My profile says about the public profile, wherever it says it: the
+  # box on the Overview, the way out to it in the bar, and the address under
+  # the performer's name. A save can open it or close it (PublicProfile).
+  def public_profile_streams
+    [
+      turbo_stream.replace("public-profile-box", partial: "profile/public_profile", locals: { person: @person }),
+      turbo_stream.replace("profile-bar-link", partial: "profile/bar_link", locals: { person: @person }),
+      turbo_stream.replace("profile-side-address", partial: "profile/side_address", locals: { person: @person })
+    ]
+  end
+
+  # After pressing Turn it on or Turn off.
+  def public_profile_notice
+    return "Your public profile is turned off." unless @person.public_profile_enabled
+    return "Your public profile is turned on. It opens when there is more on it than your name." if PublicProfile.new(@person).waiting?
+
+    "Your public profile is enabled."
+  end
 
   # What stopped a save, in the editor's own words for each field ("The year
   # must be less than or equal to 2031"), not the names the records go by.

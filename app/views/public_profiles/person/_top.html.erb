@@ -1,0 +1,110 @@
+<%#
+  The top of a performer's public profile: who they are, and the ways to
+  reach them. Which of three arrangements it takes follows from what is on
+  the profile, never from a setting (the screens Tim chose, 2026-12-15):
+
+  - a headshot, and sections under it: the headshot beside the words;
+  - a headshot and nothing under it (short): the same, larger, in the middle
+    of the screen;
+  - no headshot: the name very large, where the picture would be.
+
+  On a phone the headshot runs to the edges of the screen.
+
+  Locals: person, main_image, bio, email, phone, links, resumes, page_url,
+  share_title, short.
+%>
+<%
+  tags = [ person.pronouns, person.union_status, (person.representation.present? ? "Represented by #{person.representation.strip}" : nil) ].compact_blank
+  resume = resumes.first
+  resume_path = profile_resume_download_path(person, resume)
+%>
+
+<% chips = capture do %>
+  <% if tags.any? %>
+    <div class="flex flex-wrap gap-2 text-sm font-medium text-gray-700" data-tags>
+      <% tags.each do |tag| %><span class="px-3 py-1.5 rounded-full bg-gray-100"><%= tag %></span><% end %>
+    </div>
+  <% end %>
+<% end %>
+
+<% actions = capture do %>
+  <%# On a phone Contact is the width of the screen, with the résumé and Share side by side under it. %>
+  <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
+    <% if email %>
+      <%= render "shared/button", text: "Contact #{person.first_name}", variant: "primary", size: "large", classes: "min-h-11 max-sm:col-span-2", path: "mailto:#{email}" %>
+    <% end %>
+    <% if resume_path %>
+      <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11 max-sm:px-2!", path: resume_path, target: ("_blank" unless resume), data: { made_resume: resume.nil? } %>
+    <% end %>
+    <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11 #{"max-sm:col-span-2" unless resume_path}", type: :button, data: { action: "profile-share#share" } %>
+    <span class="text-sm text-gray-700 max-sm:col-span-2 empty:hidden" role="status" data-profile-share-target="status"></span>
+  </div>
+  <% if resumes.size > 1 %>
+    <%# Someone with a second résumé (a commercial one, say) keeps both on the page. %>
+    <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-gray-700" data-more-resumes>
+      <span>More résumés:</span>
+      <% resumes.drop(1).each do |file| %>
+        <%= link_to file.name, rails_blob_path(file.file, disposition: "attachment"), class: "inline-flex items-center min-h-11 underline decoration-gray-400 text-gray-900 hover:text-pink-600" %>
+      <% end %>
+    </p>
+  <% end %>
+  <% if links.any? || phone %>
+    <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+      <% links.each do |social| %>
+        <%= link_to social.url, target: "_blank", rel: "noopener", class: "inline-flex items-center gap-2 min-h-11 min-w-0 text-gray-700 hover:text-pink-600" do %>
+          <%= social.icon(16) %><span class="min-w-0 break-words"><%= social.display_name %></span>
+        <% end %>
+      <% end %>
+      <% if phone %>
+        <%= link_to person.formatted_phone || phone, "tel:#{phone}", class: "inline-flex items-center min-h-11 text-gray-700 hover:text-pink-600" %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
+
+<% if main_image %>
+  <section class="flex-1 w-full max-w-6xl mx-auto sm:px-8 pb-10 sm:py-14 flex flex-col md:flex-row md:items-center <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
+    <div class="w-full sm:max-w-sm md:flex-none <%= short ? "md:w-[340px] lg:w-[420px] xl:w-[500px] md:max-w-none" : "md:w-[380px]" %>">
+      <%= image_tag main_image.variant(resize_to_limit: (short ? [ 1200, 1500 ] : [ 900, 1200 ])), alt: person.name, class: "block w-full aspect-[4/5] sm:rounded-lg object-cover bg-gray-100" %>
+    </div>
+    <div class="min-w-0 max-sm:px-5 flex flex-col <%= short ? "max-md:flex-1 max-md:justify-center gap-5 lg:gap-7" : "flex-1 gap-5" %>">
+      <div class="flex flex-col gap-2 <%= "lg:gap-3" if short %>">
+        <h1 class="coustard-regular leading-tight text-gray-900 break-words <%= short ? "text-[44px] sm:text-6xl xl:text-[80px] xl:leading-[1.05]" : "text-4xl sm:text-6xl" %>"><%= person.name %></h1>
+        <% if person.headline_line %>
+          <p class="text-lg sm:text-xl text-gray-700 <%= "xl:text-2xl" if short %>" data-headline><%= person.headline_line %></p>
+        <% end %>
+      </div>
+      <%= chips %>
+      <% if bio %>
+        <div class="text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl space-y-3" data-bio><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+      <% end %>
+      <%= actions %>
+    </div>
+  </section>
+<% else %>
+  <% said = person.headline_line || tags.any? || bio %>
+  <section class="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-8 sm:py-16 flex flex-col md:justify-center" data-top="name">
+    <div class="@container flex flex-col <%= said ? "gap-5 md:gap-14" : "gap-6 md:gap-8" %>">
+      <h1 class="coustard-regular leading-[0.95] tracking-[-0.015em] text-gray-900 break-words text-[length:var(--name-phone)] md:text-[length:var(--name-wide)]" style="<%= profile_name_size(person.name) %>"><%= person.name %></h1>
+      <% if said %>
+        <div class="border-t-2 border-gray-900 pt-5 md:pt-7 grid gap-5 <%= bio ? "md:grid-cols-[minmax(0,3fr)_minmax(0,5fr)] md:grid-rows-[auto_1fr] md:gap-x-16" : "md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-16" %>">
+          <div class="min-w-0 flex flex-col gap-4">
+            <% if person.headline_line %>
+              <p class="text-lg md:text-[22px] md:leading-snug font-medium text-gray-900 break-words" data-headline><%
+                # Beside a bio the column is narrow: what they do, with the city on a line of its own.
+                parts = bio ? [ person.headline, person.city ].compact_blank : [ person.headline_line ]
+                parts.each_with_index do |part, index| %><% if index.positive? %><span class="md:hidden"> · </span><% end %><span class="<%= "md:block" if bio %>"><%= part %></span><% end %></p>
+            <% end %>
+            <%= chips %>
+          </div>
+          <% if bio %>
+            <div class="min-w-0 md:row-span-2 text-base md:text-[19px] leading-relaxed text-gray-700 space-y-4" data-bio><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+          <% end %>
+          <div class="min-w-0 flex flex-col gap-4"><%= actions %></div>
+        </div>
+      <% else %>
+        <%= actions %>
+      <% end %>
+    </div>
+  </section>
+<% end %>

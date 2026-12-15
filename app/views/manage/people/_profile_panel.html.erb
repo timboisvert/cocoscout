@@ -16,7 +16,7 @@
        public_profile_resume_path(person.public_page_key)
      end %>
 <%# Their page in Contacts, for someone the organization has there; for anyone else, their public profile while it is open. %>
-<% public_page = person.public_page_key && person.public_profile_enabled ? public_profile_path(person.public_page_key) : nil %>
+<% public_page = (page_key = person.open_public_page_key) ? public_profile_path(page_key) : nil %>
 <% full_path = card.in_contacts? ? manage_contacts_person_path(person) : public_page %>
 <% all_path = card.in_contacts? ? manage_contacts_person_path(person, anchor: "profile") : public_page %>
 <div class="bg-white border border-gray-200 rounded-lg p-5 sm:p-6 flex flex-col gap-5" data-profile-panel="<%= person.id %>">

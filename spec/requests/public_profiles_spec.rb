@@ -141,8 +141,8 @@ RSpec.describe "Public profiles", type: :request do
       expect(response.headers["Cache-Control"].to_s).not_to include("public")
     end
 
-    it "has no headline line, and no empty sections, for someone who filled in nothing" do
-      create(:person, name: "Sam Blank", public_key: "samblank")
+    it "has no headline line, and no empty sections, for someone who filled in almost nothing" do
+      create(:person, name: "Sam Blank", public_key: "samblank", pronouns: "they/them")
 
       get public_profile_path("samblank")
 
@@ -387,9 +387,10 @@ RSpec.describe "Public profiles", type: :request do
       post handle_signin_path, params: { email_address: user.email_address, password: password }
 
       get public_profile_path(person.public_key)
-      expect(Nokogiri::HTML(response.body).at_css("[data-own-page] a")["href"]).to eq(profile_path)
+      # The editor of this very profile, which need not be the account's main one.
+      expect(Nokogiri::HTML(response.body).at_css("[data-own-page] a")["href"]).to eq(edit_profile_path(person))
 
-      create(:person, name: "Someone Else", public_key: "someoneelse")
+      create(:person, name: "Someone Else", public_key: "someoneelse", headline: "Juggler")
       get public_profile_path("someoneelse")
       expect(response.body).not_to include("data-own-page")
     end

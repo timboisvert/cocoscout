@@ -1,6 +1,5 @@
 <%
   person = @entity
-  first_name = person.first_name
   page_url = canonical_address(public_profile_path(person.public_key))
 
   main_image = person.headshot if person.headshot&.attached?
@@ -11,11 +10,11 @@
   email = contact_shown ? person.email.presence : nil
   phone = contact_shown ? person.phone.presence : nil
   resumes = person.resumes_visible? ? person.profile_resumes.select { |file| file.file.attached? }.sort_by { |file| [ file.is_primary ? 0 : 1, file.position, file.id ] } : []
-  resume = resumes.first
 
   videos = person.videos_visible? ? person.profile_videos.to_a : []
   playable = videos.select(&:playable?)
   linked_only = (videos - playable).select(&:safe_url)
+  videos_shown = playable + linked_only
 
   # Credits and training are in the order their owner keeps them in the
   # editor. Credits with no section come last, under "Other credits" when
@@ -48,76 +47,25 @@
   <% end %>
 <% end %>
 
-<div class="bg-white text-gray-900" id="top">
+<%# At least as tall as the screen, so a profile with little on it fills it, with CocoScout's line at the
+    bottom (the layout's own space under a page is taken back). In the app the page sits inside the app's. %>
+<div class="bg-white text-gray-900 flex flex-col <%= "min-h-dvh -mb-8" unless turbo_native_app? %>" id="top">
 
   <%# Only the person whose page it is sees this. %>
   <% if @own_page %>
     <div class="bg-pink-50 border-b border-pink-200" data-own-page>
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-gray-800">This is your public profile, as everyone else sees it.</p>
-        <%= render "shared/button", text: "Edit my profile", variant: "secondary", size: "small", path: profile_path %>
+        <%= render "shared/button", text: "Edit my profile", variant: "secondary", size: "small", path: profile_editor_path(person) %>
       </div>
     </div>
   <% end %>
 
   <%# Nothing sits above the performer (Tim, 2026-12-14: "get rid of the bar at the very top ... it's just
       about the person. CocoScout can be linked at the very bottom"). %>
-  <section class="max-w-6xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-12 sm:pb-14 flex flex-col md:flex-row gap-8 md:gap-12 md:items-center">
-    <% if main_image %>
-      <div class="w-full max-w-sm md:w-[380px] md:flex-none">
-        <%= image_tag main_image.variant(resize_to_limit: [ 900, 1200 ]), alt: person.name, class: "w-full aspect-[4/5] rounded-lg object-cover bg-gray-100" %>
-      </div>
-    <% end %>
-    <div class="flex-1 min-w-0 flex flex-col gap-5">
-      <div class="flex flex-col gap-2">
-        <h1 class="coustard-regular text-4xl sm:text-6xl leading-tight text-gray-900 break-words"><%= person.name %></h1>
-        <% if person.headline_line %>
-          <p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p>
-        <% end %>
-      </div>
-      <% tags = [ person.pronouns, person.union_status, (person.representation.present? ? "Represented by #{person.representation.strip}" : nil) ].compact_blank %>
-      <% if tags.any? %>
-        <div class="flex flex-wrap gap-2 text-sm font-medium text-gray-700" data-tags>
-          <% tags.each do |tag| %><span class="px-3 py-1.5 rounded-full bg-gray-100"><%= tag %></span><% end %>
-        </div>
-      <% end %>
-      <% if bio %>
-        <div class="text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl space-y-3"><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
-      <% end %>
-      <div class="flex flex-wrap items-center gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
-        <% if email %>
-          <%= render "shared/button", text: "Contact #{first_name}", variant: "primary", size: "large", classes: "min-h-11", path: "mailto:#{email}" %>
-        <% end %>
-        <% resume_path = profile_resume_download_path(person, resume) %>
-        <% if resume_path %>
-          <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11", path: resume_path, target: ("_blank" unless resume), data: { made_resume: resume.nil? } %>
-        <% end %>
-        <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11", type: :button, data: { action: "profile-share#share" } %>
-        <span class="text-sm text-gray-700" role="status" data-profile-share-target="status"></span>
-      </div>
-      <% if resumes.size > 1 %>
-        <%# Someone with a second résumé (a commercial one, say) keeps both on the page. %>
-        <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-gray-700" data-more-resumes>
-          <span>More résumés:</span>
-          <% resumes.drop(1).each do |file| %>
-            <%= link_to file.name, rails_blob_path(file.file, disposition: "attachment"), class: "inline-flex items-center min-h-11 underline decoration-gray-400 text-gray-900 hover:text-pink-600" %>
-          <% end %>
-        </p>
-      <% end %>
-      <% if links.any? || phone %>
-        <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
-          <% links.each do |social| %>
-            <%= link_to social.url, target: "_blank", rel: "noopener", class: "inline-flex items-center gap-2 min-h-11 text-gray-700 hover:text-pink-600" do %>
-              <%= social.icon(16) %><span><%= social.display_name %></span>
-            <% end %>
-          <% end %>
-          <% if phone %>
-            <%= link_to person.formatted_phone || phone, "tel:#{phone}", class: "inline-flex items-center min-h-11 text-gray-700 hover:text-pink-600" %>
-          <% end %>
-        </div>
-      <% end %>
-    </div>
-  </section>
+  <%= render "public_profiles/person/top", person: person, main_image: main_image, bio: bio, email: email, phone: phone,
+             links: links, resumes: resumes, page_url: page_url, share_title: share_title,
+             short: [ coming, videos_shown, credit_lists, training, skills ].all?(&:empty?) && photos.size < 2 %>
 
   <%# The dates this person is cast in, read from the casting
       (ProfileComingDates has the rule for which ones). %>
@@ -134,8 +82,8 @@
     </section>
   <% end %>
 
-  <% if playable.any? || linked_only.any? %>
-    <section id="reel" class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6 scroll-mt-4">
+  <% if videos_shown.any? %>
+    <section id="reel" class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6 scroll-mt-4">
       <h2 class="coustard-regular text-3xl text-gray-900">Reel</h2>
       <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
     </section>
@@ -143,7 +91,7 @@
 
   <% if photos.size > 1 %>
     <%# Under the reel the photos follow it closely; with no reel they are a section of their own. %>
-    <section id="photos" class="max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless playable.any? || linked_only.any? %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
+    <section id="photos" class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless videos_shown.any? %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
       <h2 class="coustard-regular text-3xl text-gray-900">Photos</h2>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <% photos.each_with_index do |photo, index| %>
@@ -179,52 +127,7 @@
           <% end %>
         </div>
         <% credit_lists.each do |heading, credits| %>
-          <%# "With" is who the show was with. Credits written before it was asked for have none, and get no empty column. %>
-          <% with = credits.any? { |credit| credit.location.present? } %>
-          <div class="flex flex-col gap-2" data-credit-list>
-            <% if heading %><h3 class="text-base font-semibold text-gray-900"><%= heading %></h3><% end %>
-            <div class="overflow-x-auto bg-white border border-gray-200 rounded-lg">
-              <table class="w-full min-w-[640px] table-fixed text-left text-[15px]">
-                <thead>
-                  <tr class="text-xs uppercase tracking-wide text-gray-600">
-                    <th scope="col" class="px-5 py-3 font-semibold w-36">Year</th>
-                    <th scope="col" class="px-5 py-3 font-semibold <%= with ? "w-[30%]" : "w-[45%]" %>">Show</th>
-                    <th scope="col" class="px-5 py-3 font-semibold <%= "w-[32%]" if with %>">Role</th>
-                    <% if with %><th scope="col" class="px-5 py-3 font-semibold">With</th><% end %>
-                  </tr>
-                </thead>
-                <tbody>
-                  <% credits.each do |credit| %>
-                    <tr class="border-t border-gray-200">
-                      <td class="px-5 py-3 text-gray-600 whitespace-nowrap"><%= profile_years(credit) %></td>
-                      <td class="px-5 py-3 font-semibold text-gray-900">
-                        <% if credit.link_url.present? && credit.link_url.match?(%r{\Ahttps?://}i) %>
-                          <%= link_to credit.title, credit.link_url, target: "_blank", rel: "noopener", class: "underline decoration-gray-300 hover:text-pink-600" %>
-                        <% else %>
-                          <%= credit.title %>
-                        <% end %>
-                        <%# What the performer wrote about the credit, for a visitor. %>
-                        <% if credit.notes.present? %><p class="mt-1 text-sm font-normal text-gray-600 break-words" data-credit-note><%= credit.notes %></p><% end %>
-                      </td>
-                      <td class="px-5 py-3 text-gray-800"><%= credit.role %></td>
-                      <% if with %>
-                        <td class="px-5 py-3 text-gray-700">
-                          <% if credit.confirmed? %>
-                            <span class="inline-flex items-start gap-2">
-                              <span class="min-w-0"><%= credit.location %></span>
-                              <svg class="w-[18px] h-[18px] mt-0.5 flex-shrink-0 text-green-800" role="img" aria-label="Confirmed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" data-confirmed><path d="M20 6 9 17l-5-5"/></svg>
-                            </span>
-                          <% else %>
-                            <%= credit.location %>
-                          <% end %>
-                        </td>
-                      <% end %>
-                    </tr>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <%= render "public_profiles/person/credits", heading: heading, credits: credits %>
         <% end %>
         <% if confirmed_with.any? %>
           <p class="text-sm text-gray-600" data-worked-with>Worked with <%= confirmed_with.to_sentence %> on CocoScout.</p>
@@ -234,7 +137,7 @@
   <% end %>
 
   <% if training.any? || skills.any? %>
-    <section id="training" class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 grid gap-10 md:grid-cols-2 scroll-mt-4">
+    <section id="training" class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 grid gap-10 md:grid-cols-2 scroll-mt-4">
       <% if training.any? %>
         <div class="flex flex-col gap-4">
           <h2 class="coustard-regular text-2xl text-gray-900">Training</h2>
@@ -262,15 +165,5 @@
     </section>
   <% end %>
 
-  <%# CocoScout's one line on a performer's public profile, said plainly (Tim, 2026-12-14: "Don't say a free
-      page ... We want this to be confident ... powered by CocoScout"). It opens the page for performers; a
-      visitor who signs up from there is remembered as coming from this profile (SignupTracking). What the
-      press does is still being chosen. %>
-  <footer class="border-t border-gray-200" data-powered-by>
-    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-6 flex justify-center text-sm text-gray-600">
-      <%= link_to performers_path(intent: "page", from: person.public_key), class: "inline-flex items-center gap-1 min-h-11 text-gray-600 hover:text-gray-900" do %>
-        <span>Powered by</span> <span class="coustard-regular text-base text-pink-600">CocoScout</span>
-      <% end %>
-    </div>
-  </footer>
+  <%= render "public_profiles/powered_by", from: person.public_key %>
 </div>

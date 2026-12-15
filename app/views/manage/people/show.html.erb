@@ -71,8 +71,8 @@
          data-compose-message-recipient-name-value="<%= @person.name %>"
          data-compose-message-recipient-headshot-value="<%= @person.safe_headshot_variant(:thumb) ? url_for(@person.safe_headshot_variant(:thumb)) : '' %>">
       <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
-      <% if @person.public_page_key %>
-        <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(@person.public_key), variant: "outline", size: "small", target: "_blank" } %>
+      <% if (page_key = @person.open_public_page_key) %>
+        <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(page_key), variant: "outline", size: "small", target: "_blank" } %>
       <% end %>
     </div>
   </div>

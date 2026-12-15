@@ -7,7 +7,7 @@ require "rails_helper"
 RSpec.describe "The profile card", type: :request do
   let(:password) { "Password123!" }
   let(:owner) { create(:user, password: password) }
-  let!(:org) { create(:organization, owner: owner, name: "Stars & Garters") }
+  let!(:org) { create(:organization, :pro, owner: owner, name: "Stars & Garters") }
   let!(:owner_role) { create(:organization_role, :manager, user: owner, organization: org) }
   let(:production) { create(:production, organization: org, name: "Friday Showcase") }
   let(:person) { create(:person, name: "Dana Morris", headline: "Comic and host", city: "Chicago", pronouns: "she/her") }

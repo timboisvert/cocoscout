@@ -78,7 +78,7 @@
   <%# A site we have no player for: a button that opens the video there. %>
   <div class="flex flex-wrap gap-3 <%= "mt-5" if playable.any? %>">
     <% linked_only.each do |video| %>
-      <%= render "shared/button", text: "#{video.display_title} on #{video.site_name}", variant: "secondary", size: "medium", classes: "min-h-11", path: video.safe_url, target: "_blank", rel: "noopener" %>
+      <%= render "shared/button", text: "#{video.display_title} on #{video.site_name}", variant: "secondary", size: "medium", classes: "min-h-11 max-w-full whitespace-normal! text-center", path: video.safe_url, target: "_blank", rel: "noopener" %>
     <% end %>
   </div>
 <% end %>
