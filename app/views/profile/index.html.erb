@@ -72,7 +72,7 @@
       [ "about", "Bio", (bio_words.positive? ? "#{pluralize(bio_words, "word")}" : "None yet"), "bio_visible", @person.bio_visible? ],
       [ "headshots", "Headshots", (photo_count.positive? ? pluralize(photo_count, "photo") : "None yet"), "headshots_visible", @person.headshots_visible? ],
       [ "links", "Links", (@person.socials.any? ? pluralize(@person.socials.size, "link") : "None yet"), "social_media_visible", @person.social_media_visible? ],
-      [ "videos", "Videos", (@person.profile_videos.any? ? pluralize(@person.profile_videos.size, "video") : "None yet"), "videos_visible", @person.videos_visible? ],
+      [ "videos", "Reel and clips", (@person.profile_videos.any? ? pluralize(@person.profile_videos.size, "video") : "None yet"), "videos_visible", @person.videos_visible? ],
       [ "credits", "Credits", (@person.performance_credits.any? ? pluralize(@person.performance_credits.size, "credit") : "None yet"), "performance_credits_visible", @person.performance_credits_visible? ],
       [ "training", "Training", (@person.training_credits.any? ? pluralize(@person.training_credits.size, "entry") : "None yet"), "training_credits_visible", @person.training_credits_visible? ],
       [ "skills", "Skills", (@person.profile_skills.any? ? pluralize(@person.profile_skills.size, "skill") : "None yet"), "profile_skills_visible", @person.profile_skills_visible? ],

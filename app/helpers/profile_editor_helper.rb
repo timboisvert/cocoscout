@@ -7,7 +7,7 @@ module ProfileEditorHelper
   # In the order the public profile shows them.
   SECTIONS = [
     [ "overview", "Overview" ], [ "about", "About you" ], [ "headshots", "Headshots" ], [ "links", "Links" ],
-    [ "videos", "Videos" ], [ "credits", "Credits" ], [ "training", "Training" ], [ "skills", "Skills" ],
+    [ "videos", "Reel and clips" ], [ "credits", "Credits" ], [ "training", "Training" ], [ "skills", "Skills" ],
     [ "resumes", "Résumés" ], [ "post", "My shows this month" ]
   ].freeze
 

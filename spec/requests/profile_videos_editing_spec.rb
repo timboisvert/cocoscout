@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The Videos section of the profile editor. A video is a link: the editor asks
+# The Reel and clips section of the profile editor (the screen Tim approved names it so). A video is a link: the editor asks
 # its site what it is when the link is pasted, and lists the videos by their
 # pictures, never by loading every player.
 RSpec.describe "Editing a profile's videos", type: :request do
@@ -96,7 +96,14 @@ RSpec.describe "Editing a profile's videos", type: :request do
       # As the screen drew it: what the first video leads, what happens to a
       # link that can't play, and the reel as a visitor sees it, its other
       # clips under the player.
-      expect(section.text).to include("The first one is your reel: it leads your public profile and your profile card. Drag to change the order.")
+      expect(section.text.squish).to include("The first one is your reel: it leads your public profile, your profile card, and what a producer sees at an audition.")
+      # Dragging is said where there is a mouse, and the row's menu where there is none.
+      order = section.at_css("[data-order-by-menu]")
+      expect(order.text).to eq("To change the order, open a video’s menu.")
+      expect(order["class"]).to eq("sm:pointer-fine:hidden")
+      expect(order.previous_element.text).to eq("Drag to change the order.")
+      expect(order.previous_element["class"]).to eq("hidden sm:pointer-fine:inline")
+      expect(section.at_css("h1, h2").text.squish).to eq("Reel and clips")
       expect(section.at_css("[data-cant-play-here]").text).to include("When a link can’t play here", "On your public profile it is a button that opens the site.")
       preview = section.at_css("[data-reel-preview]")
       expect(preview.text).to include("On your public profile, as a visitor sees it", "Reel")

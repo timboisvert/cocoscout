@@ -68,7 +68,11 @@ export default class extends Controller {
     if (!this.foundUrl) return
 
     const key = Date.now()
-    const fields = { title: this.nameTarget.value.trim(), url: this.foundUrl, position: this.rowTargets.length }
+    // After the last one there is. Not the count of rows: once a video has
+    // been removed the places have a gap, and the count would tie the new
+    // video with the last one and could put it above it.
+    const places = this.rowTargets.map(row => Number(row.querySelector("[data-field='position']").value) || 0)
+    const fields = { title: this.nameTarget.value.trim(), url: this.foundUrl, position: Math.max(-1, ...places) + 1 }
     Object.entries(fields).forEach(([field, value]) => {
       const input = document.createElement("input")
       input.type = "hidden"

@@ -18,8 +18,8 @@
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "videos-form", data: { turbo: true }) do |entity_form| %>
   <%= render "shared/section_header",
     entity: entity,
-    title: "Videos",
-    description: "Your reel and clips, by link. Each plays in your profile, and the video stays where you posted it.",
+    title: "Reel and clips",
+    description: "Videos by link. Each plays in your profile, and the video stays where you posted it.",
     visibility_toggle: true,
     visibility_field: "videos_visible",
     visibility_checked: entity.videos_visible? %>
@@ -148,7 +148,8 @@
           <% row_number += 1 %>
         <% end %>
       </ul>
-      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your public profile and your profile card. Drag to change the order.</p>
+      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your public profile, your profile card, and what a producer sees at an audition.
+        <span class="hidden sm:pointer-fine:inline">Drag to change the order.</span><span class="sm:pointer-fine:hidden" data-order-by-menu>To change the order, open a video’s menu.</span></p>
       </div>
     <% end %>
 

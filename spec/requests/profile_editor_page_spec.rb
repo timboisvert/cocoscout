@@ -169,7 +169,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
       expect(rows["about"]).to eq([ "/profile/about", "Bio 5 words Edit" ])
       expect(rows["credits"]).to eq([ "/profile/credits", "Credits 2 credits Edit" ])
       expect(rows["skills"]).to eq([ "/profile/skills", "Skills 1 skill Edit" ])
-      expect(rows["videos"]).to eq([ "/profile/videos", "Videos None yet Add" ])
+      expect(rows["videos"]).to eq([ "/profile/videos", "Reel and clips None yet Add" ])
       switches = page.css("#profile-holds li").to_h do |row|
         toggle = row.at_css("[data-controller='visibility-toggle']")
         [ toggle["data-visibility-toggle-field-value"], [ toggle["data-visibility-toggle-url-value"], row.at_css("input[type='checkbox']")["checked"].present? ] ]
@@ -253,7 +253,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
     it "are listed down the left of the page, and in one row and sheet on a phone, in the public profile's order" do
       get profile_path
 
-      labels = [ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés", "My shows this month" ]
+      labels = [ "Overview", "About you", "Headshots", "Links", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ]
       paths = [ "/profile" ] + parts.keys.map { |section| "/profile/#{section}" } + [ "/profile/post" ]
       list = page.css("[data-section-list] a")
       expect(list.map { |a| [ a.text.squish, a["href"] ] }).to eq(labels.zip(paths))
@@ -380,7 +380,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
         expect(response.body).not_to include("My Groups", "New Group", "Group invitations", "join a group"), path
       end
       get profile_path
-      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq([ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés", "My shows this month" ])
+      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq([ "Overview", "About you", "Headshots", "Links", "Reel and clips", "Credits", "Training", "Skills", "Résumés", "My shows this month" ])
     end
 
     it "have no pages of their own" do
