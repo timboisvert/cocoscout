@@ -163,6 +163,62 @@ RSpec.describe "A person's profile at an audition", type: :request do
     expect(panel.at_css("[data-panel-all]").text).to eq("All 2 credits, training, and skills")
   end
 
+  # "Your vote" is a card among the others where the page has two columns
+  # (Tim, 2026-12-14: "Make it a card"); on a phone it stays on the bar
+  # pinned to the bottom. Both are on the page, and only one shows at a width.
+  describe "Your vote" do
+    before { cycle.update!(voting_enabled: true) }
+
+    def vote_card = page.at_css("[data-request-profile] ~ div [data-vote-card]")
+
+    it "is a card after their answers, with the question, the three answers, a comment, and how many reviewers have voted" do
+      create(:audition_request, audition_cycle: cycle, created_at: 1.day.ago, requestable: create(:person, name: "Late Lou"))
+
+      open_request
+
+      expect(vote_card.at_css("h3").text).to eq("Your vote")
+      expect(vote_card.text.squish).to include("Should this person be added to Spring Showcase's talent pool?", "No one has voted yet.", "2 left to vote on", "Next I haven't voted on")
+      answers = vote_card.css("button[data-vote-form-vote-param]")
+      expect(answers.map { |answer| [ answer.text.squish, answer["data-vote-form-vote-param"], answer["data-pressed"] ] }).to eq(
+        [ [ "Yes", "yes", "false" ], [ "Not sure", "maybe", "false" ], [ "No", "no", "false" ] ]
+      )
+      expect(answers.map { |answer| answer["data-vote-form-url-param"] }.uniq).to eq([ manage_cast_vote_signups_auditions_cycle_request_path(production, cycle, request_for_dana) ])
+      expect(vote_card.at_css("input#vote-card-comment")).to be_present
+      expect(vote_card["class"].split).to include("max-lg:hidden")
+      # After their answers, before everyone's votes and the rare actions.
+      order = page.css("[data-vote-card], #votes-list-container, [data-request-actions]").map { |node| node["id"] || node.attributes.keys.find { |key| key.start_with?("data-vote-card", "data-request-actions") } }
+      expect(order).to eq([ "data-vote-card", "votes-list-container", "data-request-actions" ])
+    end
+
+    it "shows the answer already given, and counts it" do
+      AuditionRequestVote.create!(audition_request: request_for_dana, user: owner, vote: :maybe, comment: "Strong read.")
+
+      open_request
+
+      expect(vote_card.css("button[data-pressed='true']").map { |answer| answer.text.squish }).to eq([ "Not sure" ])
+      expect(vote_card.at_css("#vote-card-comment")["value"]).to eq("Strong read.")
+      expect(vote_card.at_css("[data-vote-form-target='voted']").text).to eq("1 of 1 reviewer has voted.")
+      expect(vote_card.text.squish).to include("You've voted on every one")
+    end
+
+    it "keeps the bar pinned to the bottom for a phone, hidden where the card shows" do
+      open_request
+
+      bar = page.at_css("[data-audition-phone-vote-bar]")
+      expect(bar).to be_present
+      expect(bar.ancestors.any? { |node| node["class"].to_s.split.include?("lg:hidden") }).to be(true)
+    end
+
+    it "is not there when voting is not enabled" do
+      cycle.update!(voting_enabled: false)
+
+      open_request
+
+      expect(page.at_css("[data-vote-card]")).to be_nil
+      expect(page.at_css("[data-audition-phone-vote-bar]")).to be_nil
+    end
+  end
+
   describe "their page in Contacts" do
     it "has every credit by section, their training, and their skills" do
       fill!

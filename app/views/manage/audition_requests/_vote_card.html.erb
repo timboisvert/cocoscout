@@ -1,0 +1,58 @@
+<%#
+  "Your vote", as a card among the audition request's other cards (Tim,
+  2026-12-14: "Make it a card", the way the screen he approved drew it):
+  the three answers, a comment, and how many reviewers have voted. Shown
+  where the page has two columns; on a phone and a tablet the vote stays on
+  the bar pinned to the bottom (shared/_vote_bar), with its swipe. Both post
+  through the vote-form controller, which keeps the two in step.
+
+  Locals:
+    question          what the vote decides
+    vote_url          where a vote or comment posts
+    current_vote      this reviewer's vote, or nil
+    vote_counts       { yes:, no:, maybe: }
+    reviewers         how many people review this cycle
+    next_unvoted_path the next one I haven't voted on, or nil
+    unvoted_left      how many are left to vote on, this one included
+    others_unvoted    how many others I haven't voted on
+%>
+<%
+  current_vote = local_assigns[:current_vote]
+  vote_counts = local_assigns.fetch(:vote_counts)
+  vote_url = local_assigns.fetch(:vote_url)
+  voted = vote_counts.values.sum
+  reviewers = [ local_assigns[:reviewers].to_i, voted ].max
+  pressed = "data-[pressed=true]:border-2! data-[pressed=true]:border-pink-700! data-[pressed=true]:bg-pink-50! data-[pressed=true]:text-pink-800!"
+%>
+<section class="max-lg:hidden bg-white border border-gray-200 rounded-lg p-5 flex flex-col gap-3.5" aria-labelledby="your-vote-title"
+         data-vote-card data-controller="vote-form"
+         data-vote-form-others-unvoted-value="<%= local_assigns[:others_unvoted].to_i %>"
+         data-vote-form-voted-value="<%= current_vote.present? %>"
+         data-vote-form-reviewers-value="<%= reviewers %>"
+         data-vote-form-save-url-value="<%= vote_url %>">
+  <div>
+    <h3 id="your-vote-title" class="text-[17px] font-semibold text-gray-900">Your vote</h3>
+    <p class="mt-0.5 text-sm text-gray-600"><%= local_assigns[:question] %></p>
+  </div>
+  <div class="grid grid-cols-3 gap-2.5" role="group" aria-labelledby="your-vote-title">
+    <% [ [ "yes", "Yes" ], [ "maybe", "Not sure" ], [ "no", "No" ] ].each do |value, label| %>
+      <%= render "shared/button", text: label, variant: "secondary", type: :button, classes: "w-full justify-center min-h-12 text-[15px] font-semibold #{pressed}",
+            data: { action: "click->vote-form#submitVote", vote_form_vote_param: value, vote_form_url_param: vote_url, vote_look: "card", pressed: (current_vote&.vote == value).to_s } %>
+    <% end %>
+  </div>
+  <div class="flex items-center gap-2">
+    <label for="vote-card-comment" class="sr-only">A comment with your vote</label>
+    <input type="text" id="vote-card-comment" data-vote-form-target="comment" placeholder="Add a comment" value="<%= current_vote&.comment %>" autocomplete="off"
+           class="flex-1 min-w-0 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+    <%= render "shared/button", text: "Save", variant: "secondary", type: :button, data: { action: "click->vote-form#submitComment", vote_form_url_param: vote_url } %>
+  </div>
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-gray-600">
+    <p data-vote-form-target="voted" data-voted="<%= voted %>"><%= voted.zero? ? "No one has voted yet." : "#{voted} of #{reviewers} #{'reviewer'.pluralize(reviewers)} #{voted == 1 ? 'has' : 'have'} voted." %></p>
+    <p class="flex items-center gap-3">
+      <span data-vote-form-target="left"><%= local_assigns[:unvoted_left].to_i.zero? ? "You've voted on every one" : "#{local_assigns[:unvoted_left]} left to vote on" %></span>
+      <% if local_assigns[:next_unvoted_path] %>
+        <%= link_to "Next I haven't voted on", local_assigns[:next_unvoted_path], class: "font-semibold text-gray-900 underline", data: { action: "click->vote-form#navigateWithSave" } %>
+      <% end %>
+    </p>
+  </div>
+</section>
