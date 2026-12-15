@@ -89,8 +89,8 @@ class ProfileHeadshot < ApplicationRecord
 
   private
 
-  # A picture just chosen is placed while it is still on this machine, so the
-  # performer sees it as it will be shown. One sent straight to storage is
+  # A picture just chosen is placed (HeadshotFrame.place) while it is still on
+  # this machine, so the performer sees it as it will be shown. One sent straight to storage is
   # placed by the job. Another picture never keeps the last one's frame.
   def place_new_picture
     file = attachment_changes["image"].try(:attachable)

@@ -5,27 +5,14 @@ require "rails_helper"
 # Screens 54 to 56 of the profile proposal (Tim, 2026-12-15: "Way 1 of each").
 RSpec.describe HeadshotFrame, :headshot_pictures do
   describe ".place" do
-    it "keeps someone who stands to one side of a wide picture, where the middle would cut them off" do
-      left = described_class.place(picture_of_someone(size: [ 1800, 1000 ], at: [ 250, 450 ]))
-      expect([ left.width, left.height, left.top ]).to eq([ 800, 1000, 0 ])
-      expect(left.left..(left.left + left.width)).to cover(160..340)
-
-      right = described_class.place(picture_of_someone(size: [ 1800, 1000 ], at: [ 1550, 450 ]))
-      expect(right.left..(right.left + right.width)).to cover(1460..1640)
-      expect(right).not_to be_by_hand
+    it "shows a tall picture from its top, where the middle takes the top of the head off" do
+      placed = described_class.place(picture_of_someone(size: [ 900, 1900 ], at: [ 450, 300 ]))
+      expect([ placed.crop, placed.by_hand? ]).to eq([ [ 0, 0, 900, 1125 ], false ])
     end
 
-    it "stays near the top of a tall picture, whatever is bright further down" do
-      path = picture_of_someone(size: [ 900, 1900 ], at: [ 450, 300 ])
-      shirt = Vips::Image.new_from_file(path).draw_rect([ 240, 90, 10 ], 150, 900, 600, 900, fill: true)
-      shirt.jpegsave(bright = path.sub(".jpg", "-shirt.jpg"))
-      pictures_made << bright
-
-      placed = described_class.place(bright)
-      expect([ placed.width, placed.height ]).to eq([ 900, 1125 ])
-      # The middle, where it was cut before, starts at 387 and takes the top of the head off.
-      expect(placed.top).to be <= 194
-      expect(placed.top..(placed.top + placed.height)).to cover(210..390)
+    it "leaves a wide or a square picture to be shown from the middle" do
+      expect(described_class.place(picture_of_someone(size: [ 1800, 1000 ], at: [ 250, 450 ]))).to be_nil
+      expect(described_class.place(picture_of_someone(size: [ 1000, 1000 ], at: [ 500, 450 ]))).to be_nil
     end
 
     it "reads a picture as it is seen, however the camera was held" do

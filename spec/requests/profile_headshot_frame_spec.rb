@@ -2,8 +2,8 @@
 
 require "rails_helper"
 
-# "Move it in its frame" (screens 55 and 56): a headshot is placed by itself
-# when it is added, the performer can move it, and every page shows it so.
+# "Move it in its frame" (screens 55 and 56): a headshot a tall one is shown from its
+# top when it is added, the performer can move any, and every page shows it so.
 RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
   include ActiveJob::TestHelper
 
@@ -21,16 +21,18 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
 
   def wide(**options) = picture_of_someone(size: [ 1800, 1000 ], at: [ 250, 450 ], **options)
 
+  def tall = picture_of_someone(size: [ 1000, 1800 ], at: [ 500, 300 ])
+
   def size_of(variant) = variant.processed.download.then { |data| Vips::Image.new_from_buffer(data, "").size }
 
   it "is placed when it is added, and shown that way on every page" do
-    headshot = add!(wide)
+    headshot = add!(tall)
 
-    expect(headshot.placed.left).to be < 160
+    expect(headshot.placed.crop).to eq([ 0, 0, 1000, 1250 ])
     expect(size_of(person.safe_headshot_variant(:thumb))).to eq([ 80, 100 ])
     expect(size_of(headshot.picture(resize_to_limit: [ 400, 500 ]))).to eq([ 400, 500 ])
     # The picture itself is whole.
-    expect(size_of(headshot.image.variant(resize_to_limit: [ 180, 180 ]))).to eq([ 180, 100 ])
+    expect(size_of(headshot.image.variant(resize_to_limit: [ 180, 180 ]))).to eq([ 100, 180 ])
 
     get "/danamorris"
     expect(response).to have_http_status(:ok)
@@ -40,21 +42,21 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
 
   it "has its small pictures made ahead of the first page they are on" do
     headshot = nil
-    expect { headshot = add!(wide) }.to have_enqueued_job(ProfileHeadshotPicturesJob)
+    expect { headshot = add!(tall) }.to have_enqueued_job(ProfileHeadshotPicturesJob)
 
     ProfileHeadshotPicturesJob.perform_now(headshot)
     expect(headshot.image.blob.variant_records.count).to be >= ProfileHeadshot::SIZES.size
   end
 
   it "is placed by the job when the picture was not on this machine to look at" do
-    path = wide
+    path = tall
     headshot = person.profile_headshots.new
     headshot.image.attach(io: StringIO.new(File.binread(path)), filename: "headshot.jpg", content_type: "image/jpeg")
     headshot.save!
     expect(headshot.frame).to be_nil
 
     perform_enqueued_jobs { ProfileHeadshotPicturesJob.perform_later(headshot, place: true) }
-    expect(headshot.reload.placed.left).to be < 160
+    expect(headshot.reload.placed.crop).to eq([ 0, 0, 1000, 1250 ])
   end
 
   it "moves where the performer puts it, and says so in the window the next time it opens" do
@@ -71,10 +73,10 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
     expect([ item["data-frame-url"], item["data-frame-left"], item["data-frame-width"] ]).to eq([ frame_headshot_path(headshot), "0.5", "0.4" ])
   end
 
-  it "can be moved on a headshot from before this, which is cut from the middle until then" do
+  it "can be moved on a headshot with no frame, which is cut from the middle until then" do
     headshot = add!(wide)
-    headshot.update_column(:frame, nil)
-    expect(size_of(headshot.reload.picture(:thumb))).to eq([ 100, 56 ])
+    expect(headshot.frame).to be_nil
+    expect(size_of(headshot.picture(:thumb))).to eq([ 100, 56 ])
 
     patch frame_headshot_path(headshot), headers: turbo, params: { frame: { left: "0", top: "0", width: "0.4" } }
     expect(headshot.reload.placed.crop).to eq([ 0, 0, 720, 900 ])
@@ -107,7 +109,7 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
   end
 
   it "changes nothing for a frame that is not numbers" do
-    headshot = add!(wide)
+    headshot = add!(tall)
     before = headshot.frame
 
     patch frame_headshot_path(headshot), headers: turbo, params: { frame: { left: "abc", width: "0.4" } }
@@ -116,7 +118,8 @@ RSpec.describe "A headshot in its frame", :headshot_pictures, type: :request do
   end
 
   it "does not keep the last picture's frame when the picture is another one" do
-    headshot = add!(wide)
+    headshot = add!(tall)
+    expect(headshot.frame).to be_present
     headshot.image.attach(io: File.open(picture_of_someone(size: [ 800, 1000 ], at: [ 400, 400 ])), filename: "near.jpg", content_type: "image/jpeg")
     expect(headshot.reload.frame).to be_nil
   end

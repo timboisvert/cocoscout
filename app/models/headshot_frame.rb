@@ -4,20 +4,15 @@
 # picture, in the picture's own pixels. The whole picture stays saved, so a
 # frame can be moved again any time.
 #
-# CocoScout places one by itself when a headshot is added, and the performer
-# can move it in My profile ("Move it in its frame"). Without one a headshot
-# is cut from the middle wherever it is shown, which takes the person out of
-# a wide picture they stand to one side of, and the top of the head off a
-# tall one.
+# A tall headshot gets one when it is added, at its top (.place), and the
+# performer can move any headshot in My profile ("Move it in its frame").
+# Without one a headshot is cut from the middle wherever it is shown.
 class HeadshotFrame
   SHAPE = Rational(4, 5)
   # The closest a performer can zoom in: this much of the widest frame the picture holds.
   CLOSEST = 0.3
   # A picture this near to the frame's own shape is shown whole, with no frame.
   NEAR_ENOUGH = 0.98
-
-  # How far down a tall picture the frame CocoScout places may go: this much of what is cut off.
-  LOWEST = 0.25
 
   attr_reader :left, :top, :width, :height, :of_width, :of_height
 
@@ -72,30 +67,20 @@ class HeadshotFrame
       nil
     end
 
-    # The widest frame the picture holds, with the person in it. libvips
-    # finds the part of a picture the eye goes to (skin, strong color, and
-    # detail). In a tall picture that can be a bright shirt, so the frame
-    # stays near the top, where the face is: at most a quarter of the way
-    # down from it, half as far as the middle, where it was cut before.
+    # Where CocoScout shows a new headshot from: the top of a tall picture,
+    # since the middle takes the top of the head off. Nil for a wide or a
+    # square one, which is shown from the middle, and for one that is near
+    # the frame's shape already or can't be read.
     #
-    # Nil for a picture that is near the frame's shape already, or that
-    # can't be read. path: the picture on this machine.
+    # Nothing here looks for the person. libvips can guess where the eye goes
+    # (smartcrop), and on real headshots (2026-12-15) that was worse than the
+    # middle: of 30 wide ones it lost the face in 5, and the middle in none.
+    # path: the picture on this machine.
     def place(path)
-      small = Vips::Image.thumbnail(path.to_s, 480, height: 480, size: :down)
       of_width, of_height = size_of(path)
-      widest = widest(of_width, of_height)
-      return nil if widest / of_width >= NEAR_ENOUGH && widest / SHAPE / of_height >= NEAR_ENOUGH
+      return nil if of_width / SHAPE / of_height >= NEAR_ENOUGH
 
-      scale = of_width / small.width.to_f
-      small_width = (widest / scale).floor.clamp(1, small.width)
-      small_height = (widest / SHAPE / scale).floor.clamp(1, small.height)
-      small = small.flatten if small.has_alpha?
-      found = small.smartcrop(small_width, small_height, interesting: :attention)
-      # smartcrop leaves where it cut as the piece's own offset, below zero.
-      left = -found.xoffset * scale
-      top = [ -found.yoffset * scale, (of_height - (widest / SHAPE)) * LOWEST ].min
-
-      new(left: left, top: top, width: widest, of_width: of_width, of_height: of_height)
+      new(left: 0, top: 0, width: of_width, of_width: of_width, of_height: of_height)
     rescue Vips::Error, ArgumentError => error
       Rails.logger.info("HeadshotFrame: a headshot could not be placed (#{error.class})")
       nil
