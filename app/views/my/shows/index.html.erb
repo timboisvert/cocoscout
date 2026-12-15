@@ -39,7 +39,6 @@
           locals: {
             path_helper: method(:my_shows_path),
             people: @people,
-            groups: @groups,
             entity_filter: @entity_filter,
             label: "Include",
             filter: @filter,
@@ -67,7 +66,6 @@
                show_rows: @show_entity_rows,
                show_production: true,
                show_location: true,
-               has_groups: @groups.any?,
                show_cant_make_it: @when == 'upcoming',
                cant_make_it_person: @person,
                my_vacancies_by_show: @my_vacancies_by_show,

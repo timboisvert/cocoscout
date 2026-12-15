@@ -97,19 +97,12 @@ RSpec.describe TicketSalesAccess do
       expect(described_class.level_for(on_date, listing)).to be_nil
     end
 
-    it "reaches the cast through a shared talent pool, and through a group" do
+    it "reaches the cast through a shared talent pool" do
       other = create(:production, organization: org, name: "Late Night Riot")
       TalentPoolShare.create!(production: other, talent_pool: production.talent_pools.first)
       other_listing = create(:ticket_listing, organization: org, show: create(:show, production: other, date_and_time: 6.days.from_now))
       member = performer(in_pool: true)
       expect(described_class.level_for(member, other_listing)).to eq(:numbers)
-
-      grouped = create(:user)
-      grouped_person = create(:person, user: grouped)
-      group = create(:group)
-      create(:group_membership, group: group, person: grouped_person)
-      TalentPoolMembership.create!(talent_pool: production.effective_talent_pool, member: group)
-      expect(described_class.level_for(grouped, listing)).to eq(:numbers)
     end
 
     it "gives a share and a contractor everything, whatever the settings say" do

@@ -253,57 +253,6 @@ RSpec.describe MessageService do
     end
   end
 
-  describe ".send_to_group" do
-    let(:group) { create(:group) }
-    let(:member1) { create(:person, user: create(:user)) }
-    let(:member2) { create(:person, user: create(:user)) }
-
-    before do
-      create(:group_membership, group: group, person: member1)
-      create(:group_membership, group: group, person: member2)
-    end
-
-    it "creates a message to all group members" do
-      message = described_class.send_to_group(
-        sender: sender,
-        group: group,
-        production: production,
-        subject: "Group Message",
-        body: "Hello group"
-      )
-
-      expect(message).to be_persisted
-      expect(message.recipient?(member1)).to be true
-      expect(message.recipient?(member2)).to be true
-    end
-
-    it "uses production visibility when no show specified" do
-      message = described_class.send_to_group(
-        sender: sender,
-        group: group,
-        production: production,
-        subject: "Group Message",
-        body: "Content"
-      )
-
-      expect(message.visibility).to eq("production")
-    end
-
-    it "uses show visibility when show specified" do
-      message = described_class.send_to_group(
-        sender: sender,
-        group: group,
-        subject: "Group Message",
-        body: "Content",
-        show: show,
-        production: production
-      )
-
-      expect(message.visibility).to eq("show")
-      expect(message.show).to eq(show)
-    end
-  end
-
   describe ".send_to_people" do
     let(:person1) { create(:person, user: create(:user)) }
     let(:person2) { create(:person, user: create(:user)) }

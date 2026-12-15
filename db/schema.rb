@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_235000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1769,69 +1769,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_235000) do
     t.index ["organization_id"], name: "index_followers_on_organization_id"
     t.index ["person_id"], name: "index_followers_on_person_id"
     t.index ["unsubscribe_token"], name: "index_followers_on_unsubscribe_token", unique: true
-  end
-
-  create_table "group_invitations", force: :cascade do |t|
-    t.string "email", null: false
-    t.bigint "group_id", null: false
-    t.string "token", null: false
-    t.integer "permission_level", default: 2, null: false
-    t.datetime "accepted_at"
-    t.integer "invited_by_person_id"
-    t.string "name", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["email"], name: "index_group_invitations_on_email"
-    t.index ["group_id"], name: "index_group_invitations_on_group_id"
-    t.index ["token"], name: "index_group_invitations_on_token", unique: true
-  end
-
-  create_table "group_memberships", force: :cascade do |t|
-    t.bigint "group_id", null: false
-    t.bigint "person_id", null: false
-    t.integer "permission_level", default: 0, null: false
-    t.text "notification_preferences"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.boolean "show_on_profile", default: true, null: false
-    t.index ["group_id", "person_id"], name: "index_group_memberships_on_group_id_and_person_id", unique: true
-    t.index ["group_id"], name: "index_group_memberships_on_group_id"
-    t.index ["person_id"], name: "index_group_memberships_on_person_id"
-  end
-
-  create_table "groups", force: :cascade do |t|
-    t.string "name", null: false
-    t.text "bio"
-    t.string "email", null: false
-    t.string "phone"
-    t.string "website"
-    t.string "public_key", null: false
-    t.text "old_keys"
-    t.datetime "archived_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.text "profile_visibility_settings", default: "{}"
-    t.boolean "hide_contact_info", default: true, null: false
-    t.boolean "headshots_visible", default: true, null: false
-    t.boolean "resumes_visible", default: true, null: false
-    t.boolean "social_media_visible", default: true, null: false
-    t.datetime "public_key_changed_at"
-    t.boolean "bio_visible", default: true, null: false
-    t.boolean "videos_visible", default: true, null: false
-    t.boolean "performance_credits_visible", default: true, null: false
-    t.boolean "public_profile_enabled", default: true, null: false
-    t.index ["archived_at"], name: "index_groups_on_archived_at"
-    t.index ["created_at"], name: "index_groups_on_created_at"
-    t.index ["name"], name: "index_groups_on_name"
-    t.index ["public_key"], name: "index_groups_on_public_key", unique: true
-  end
-
-  create_table "groups_organizations", id: false, force: :cascade do |t|
-    t.integer "group_id", null: false
-    t.integer "organization_id", null: false
-    t.index ["group_id", "organization_id"], name: "index_groups_organizations_on_group_id_and_organization_id", unique: true
-    t.index ["group_id"], name: "index_groups_organizations_on_group_id"
-    t.index ["organization_id"], name: "index_groups_organizations_on_organization_id"
   end
 
   create_table "house_roles", force: :cascade do |t|
@@ -6633,9 +6570,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_235000) do
   add_foreign_key "follower_sources", "ticket_orders"
   add_foreign_key "followers", "organizations"
   add_foreign_key "followers", "people"
-  add_foreign_key "group_invitations", "groups"
-  add_foreign_key "group_memberships", "groups"
-  add_foreign_key "group_memberships", "people"
   add_foreign_key "house_roles", "locations"
   add_foreign_key "house_roles", "organizations"
   add_foreign_key "house_service_roles", "house_roles"

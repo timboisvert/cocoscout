@@ -2,22 +2,19 @@
   member = member_data[:member]
   is_unavailable = member_data[:availability] == 'unavailable'
   is_unset = member_data[:availability].nil? || member_data[:availability] == 'unset'
-  is_person = member.is_a?(Person)
   cast_roles = member_data[:cast_roles] || []
   is_signed_up = member_data[:is_signed_up]
   registration = member_data[:registration]
 %>
 <div class="<%= is_unavailable ? 'opacity-50' : (is_unset ? 'opacity-70' : '') %>">
-  <div class="flex items-stretch border border-gray-200 rounded-lg hover:bg-gray-50 transition overflow-visible relative <%= is_person ? 'cursor-pointer' : '' %>"
-       <% if is_person %>
+  <div class="flex items-stretch border border-gray-200 rounded-lg hover:bg-gray-50 transition overflow-visible relative cursor-pointer"
        data-action="click->availability-popup#openPopup"
        data-show-id="<%= show.id %>"
        data-member-id="<%= member.id %>"
        data-member-name="<%= member.name %>"
        data-cast-roles="<%= cast_roles.to_json %>"
        data-is-signed-up="<%= is_signed_up %>"
-       data-availability="<%= member_data[:availability] || 'unset' %>"
-       <% end %>>
+       data-availability="<%= member_data[:availability] || 'unset' %>">
     <%# Left panel (50%): Headshot and name %>
     <div class="w-1/2 flex items-center gap-3 p-3">
       <% headshot = member.safe_headshot_variant(:thumb) %>

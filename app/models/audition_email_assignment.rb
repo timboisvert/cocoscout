@@ -11,14 +11,11 @@ class AuditionEmailAssignment < ApplicationRecord
     assignable if assignable_type == "Person"
   end
 
-  # Get all recipients for this assignment (handles both Person and Group)
+  # Get all recipients for this assignment
   def recipients
     case assignable_type
     when "Person"
       [ assignable ]
-    when "Group"
-      # Get all group members who have notifications enabled
-      assignable.group_memberships.includes(:person).select(&:notifications_enabled?).map(&:person)
     else
       []
     end

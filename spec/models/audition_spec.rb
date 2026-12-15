@@ -33,8 +33,7 @@ RSpec.describe Audition, type: :model do
     end
 
     it 'returns nil when auditionable is not a Person' do
-      group = create(:group)
-      audition = Audition.new(auditionable: group)
+      audition = Audition.new(auditionable: create(:production))
       expect(audition.person).to be_nil
     end
   end

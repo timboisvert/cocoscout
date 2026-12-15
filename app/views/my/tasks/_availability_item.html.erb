@@ -13,7 +13,7 @@
 
   Required locals:
     - item: Hash with :show, :entity, :entity_type, :entity_key, :availability
-    - has_groups: Boolean — when the user answers for multiple profiles/groups,
+    - several_profiles: Boolean — when the user answers for several profiles,
       show a small headshot so rows for the same show are tellable apart
 %>
 <%
@@ -50,8 +50,8 @@
       </div>
     </div>
 
-    <%# Who this answer is for — only matters with multiple profiles/groups %>
-    <% if has_groups %>
+    <%# Who this answer is for — only matters with several profiles %>
+    <% if several_profiles %>
       <% headshot_variant = entity.safe_headshot_variant(:thumb) %>
       <% if headshot_variant %>
         <%= image_tag headshot_variant, alt: entity.name, class: "w-8 h-8 rounded-lg object-cover flex-shrink-0" %>

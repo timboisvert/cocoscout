@@ -12,9 +12,9 @@
 #   preview = PayoutCalculator.preview(rules: rules, financials: { ticket_count: 50, ... }, performer_count: 4)
 #   # => { success: true, total: 200.0, per_person: 50.0, breakdown: [...] }
 #
-# performer_overrides are keyed like ShowPayout.act_key: "Person_12" /
-# "Group_3" for cast, "guest_45" for a guest slot. A bare "12" (written by
-# older customizations) still finds Person 12 — and only a Person.
+# performer_overrides are keyed like ShowPayout.act_key: "Person_12" for
+# cast, "guest_45" for a guest slot. A bare "12" (written by older
+# customizations) still finds Person 12 — and only a Person.
 class PayoutCalculator
   class << self
     # Calculate payouts for a show and, unless persist: false, rebuild its
@@ -919,9 +919,8 @@ class PayoutCalculator
   end
 
   # A payee's entry in performer_overrides, keyed like ShowPayout.act_key
-  # ("Person_12", "Group_3", "guest_45"). Older customizations wrote a bare
-  # person id ("12"); that still finds a Person — never a Group, so Person 7
-  # and Group 7 can't be mixed up. {} when they have none.
+  # ("Person_12", "guest_45"). Older customizations wrote a bare person id
+  # ("12"); that still finds a Person. {} when they have none.
   def override_for(overrides, payee)
     return {} if payee.nil? || overrides.blank?
 

@@ -7,7 +7,8 @@ module Manage
   #                  list=pool
   #   scope          "people" (the organization's people, the default),
   #                  "users" (only those with an account, for team pages),
-  #                  "members" (people and groups), "staff" (who's qualified
+  #                  "members" (the same people, as casting pages ask for
+  #                  them), "staff" (who's qualified
   #                  for a shift's role, with shift_id; fit=all|can_work|free
   #                  keeps everyone, those who can work some of it, or those
   #                  free for all of it), "auditionees" (a cycle's sign-ups
@@ -15,7 +16,7 @@ module Manage
   #                  fit=available|all, hide_scheduled=1|0)
   #   list           "pool": with nothing typed, the production's talent pool,
   #                  available for the show first (casting pages); "org": the
-  #                  organization's people (and groups) before anything's typed
+  #                  organization's people before anything's typed
   #   outside        "1" adds people on CocoScout outside the organization
   #                  (PersonSearch: by name, profile key or their exact email;
   #                  their email never shows unless it's what was typed)
@@ -101,14 +102,14 @@ module Manage
       return search_auditionees(q) if scope == "auditionees"
 
       listing = q.length < 2 && ((params[:list] == "pool" && @production.present?) || params[:list] == "org")
-      locals = { query: q, people: [], groups: [], outside: [], already: {}, badges: Hash.new { |h, k| h[k] = [] }, ineligible: Set.new,
+      locals = { query: q, people: [], outside: [], already: {}, badges: Hash.new { |h, k| h[k] = [] }, ineligible: Set.new,
                  invite_email: nil, invite_name: params[:invite_name] == "1", guest: params[:guest] == "1", listing: listing, extras: {} }
 
       if q.length >= 2 || listing
         org = Current.organization
-        people, groups = if !listing then search_members(org, q, scope)
+        people = if !listing then search_members(org, q, scope)
         elsif params[:list] == "org" then org_members(org, scope)
-        else pool_members(scope)
+        else pool_members
         end
 
         already = {}
@@ -131,7 +132,7 @@ module Manage
 
         show = @production && params[:show_id].present? ? @production.shows.find_by(id: params[:show_id]) : nil
         if show
-          members = people + groups
+          members = people
           availability_badges(show, members).each { |key, badge| badges[key] << badge }
           in_show = ShowPersonRoleAssignment.where(show: show).pluck(:assignable_type, :assignable_id).map { |t, id| "#{t}_#{id}" }.to_set
           members.each do |m|
@@ -154,7 +155,6 @@ module Manage
             rank = ->(m) { badges["#{m.class.name}_#{m.id}"].find { |b| b.start_with?("Available", "Unavailable") }.to_s }
             order = { "Available" => 0, "" => 2, "Unavailable" => 3 }
             people.sort_by! { |m| [ order.fetch(rank.call(m).split(" ").first.to_s, 1), m.name.to_s.downcase ] }
-            groups.sort_by! { |m| [ order.fetch(rank.call(m).split(" ").first.to_s, 1), m.name.to_s.downcase ] }
           end
         end
 
@@ -167,7 +167,7 @@ module Manage
         if params[:invite] == "1" && q.include?("@") && (people + outside).none? { |p| p.email&.casecmp?(q) }
           locals[:invite_email] = q
         end
-        locals.merge!(people: people, groups: groups, outside: outside, already: already)
+        locals.merge!(people: people, outside: outside, already: already)
       end
 
       render partial: "shared/people_picker/results", locals: locals
@@ -217,7 +217,7 @@ def search_staff(q)
   candidates = ShiftCandidates.new(shift, query: q, fit: params[:fit], exclude_keys: params[:exclude],
                                           exclude_label: params[:exclude_label], invited_ids: params[:invited])
   render partial: "shared/people_picker/results",
-         locals: { query: q, groups: [], outside: [], ineligible: Set.new,
+         locals: { query: q, outside: [], ineligible: Set.new,
                    invite_email: nil, invite_name: false, guest: false, listing: true }.merge(candidates.picker_locals)
 end
 
@@ -267,7 +267,7 @@ end
       else "Everyone is already scheduled. Show the scheduled too to see them."
       end
       render partial: "shared/people_picker/results",
-             locals: { query: q, people: requests.map(&:requestable), groups: [], outside: [], already: already, badges: badges, ineligible: Set.new,
+             locals: { query: q, people: requests.map(&:requestable), outside: [], already: already, badges: badges, ineligible: Set.new,
                        invite_email: nil, invite_name: false, guest: false, listing: true, extras: extras,
                        heading: (fit == "available" ? "Available for this session" : "Auditionees"), empty: empty }
     end
@@ -290,26 +290,22 @@ end
       like = "%#{Person.sanitize_sql_like(q)}%"
       people = org.people.where("people.name ILIKE :like OR people.email ILIKE :like", like: like).includes(HEADSHOTS).order(:name).limit(20).to_a
       people.select! { |p| p.user_id.present? } if scope == "users"
-      groups = scope == "members" ? org.groups.where("groups.name ILIKE ?", like).order(:name).limit(10).to_a : []
-      [ people, groups ]
+      people
     end
 
-    # The organization's people (and groups), for a page's list before a search.
+    # The organization's people, for a page's list before a search.
     def org_members(org, scope)
       people = org.people.where(archived_at: nil).includes(HEADSHOTS).order(:name).limit(100).to_a
       people.select! { |p| p.user_id.present? } if scope == "users"
-      groups = scope == "members" ? org.groups.order(:name).limit(30).to_a : []
-      [ people, groups ]
+      people
     end
 
     # The production's talent pool, for a casting page's list before a search.
-    def pool_members(scope)
+    def pool_members
       pool = @production.effective_talent_pool
-      return [ [], [] ] unless pool
+      return [] unless pool
 
-      people = pool.people.includes(HEADSHOTS).order(:name).limit(60).to_a
-      groups = scope == "members" ? pool.groups.order(:name).limit(20).to_a : []
-      [ people, groups ]
+      pool.people.includes(HEADSHOTS).order(:name).limit(60).to_a
     end
 
     # "Available" or "Unavailable" for the show; on a linked event, how many

@@ -129,7 +129,7 @@ module ApplicationHelper
   def safe_headshot_url(entity, variant: :thumb)
     return nil unless entity
 
-    # Handle both Person and Group
+    # A Person, by their primary headshot
     if entity.respond_to?(:primary_headshot)
       headshot = entity.primary_headshot
       return nil unless headshot&.image&.attached?

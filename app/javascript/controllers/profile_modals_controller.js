@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 export default class extends Controller {
-    static targets = ["changeUrlModal", "changeGroupUrlModal", "changeEmailModal", "shareModal", "addSocialModal", "editSocialModal"]
+    static targets = ["changeUrlModal", "changeEmailModal", "shareModal", "addSocialModal", "editSocialModal"]
 
     connect() {
         this.keyHandler = this.handleKeydown.bind(this)
@@ -21,12 +21,6 @@ export default class extends Controller {
     openChangeUrl(event) {
         event.preventDefault()
         this.changeUrlModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
-    }
-
-    openChangeGroupUrl(event) {
-        event.preventDefault()
-        this.changeGroupUrlModalTarget.classList.remove('hidden')
         document.addEventListener('keydown', this.keyHandler)
     }
 
@@ -91,9 +85,6 @@ export default class extends Controller {
         }
         if (this.hasChangeUrlModalTarget) {
             this.changeUrlModalTarget.classList.add('hidden')
-        }
-        if (this.hasChangeGroupUrlModalTarget) {
-            this.changeGroupUrlModalTarget.classList.add('hidden')
         }
         if (this.hasChangeEmailModalTarget) {
             this.changeEmailModalTarget.classList.add('hidden')

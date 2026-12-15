@@ -128,7 +128,6 @@ class Organization < ApplicationRecord
   has_many :sales_tax_remittances, dependent: :delete_all
   has_many :sales_tax_schedules, dependent: :delete_all
   has_and_belongs_to_many :people
-  has_and_belongs_to_many :groups
 
   has_one_attached :logo
   # A wide picture across the top of every newsletter, in place of the logo
@@ -513,7 +512,7 @@ class Organization < ApplicationRecord
 
   # === Payout balances (derived from the ledger; never cached) ===
 
-  # What this organization currently owes +payee+ (a Person/Contractor/Group),
+  # What this organization currently owes +payee+ (a Person/Contractor),
   # in cents. Positive means we owe them; zero/negative means settled.
   def payout_balance_cents_for(payee, category: nil)
     payout_ledger_entries.for_payee(payee).for_category(category).sum(:amount_cents)
@@ -596,19 +595,15 @@ class Organization < ApplicationRecord
   # Get all members across all production talent pools (for merge preview)
   def all_talent_pool_members
     person_ids = Set.new
-    group_ids = Set.new
 
     productions.type_in_house.each do |prod|
       pool = prod.talent_pool
       person_ids.merge(pool.people.pluck(:id))
-      group_ids.merge(pool.groups.pluck(:id))
     end
 
     {
       people: Person.where(id: person_ids.to_a),
-      groups: Group.where(id: group_ids.to_a),
-      people_count: person_ids.size,
-      groups_count: group_ids.size
+      people_count: person_ids.size
     }
   end
 

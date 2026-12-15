@@ -119,7 +119,7 @@ class ReportCatalog
       key: :casting, name: "Casting", icon: "casting", module: "casting", uses: :cast,
       reports: [
         { key: :cast_participation, title: "Cast Participation", path: :manage_report_cast_participation_path,
-          description: "How many shows each performer and group is in." }
+          description: "How many shows each performer is in." }
       ]
     }
   ].freeze

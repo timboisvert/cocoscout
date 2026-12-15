@@ -10,16 +10,6 @@ module My
       people_ids = @people.map(&:id)
       people_by_id = @people.index_by(&:id)
 
-      # Get groups from all profiles
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .order(:name)
-                     .to_a
-      group_ids = @groups.map(&:id)
-      groups_by_id = @groups.index_by(&:id)
-
       # Two filters (Tim, 2026-10-18): what to list (My Assignments, or every
       # show of the productions they're in) and when (Upcoming, or Past: the
       # dates that have happened, newest first). My Assignments, Upcoming by
@@ -29,11 +19,10 @@ module My
       past = @when == "past"
       range = past ? Show.where("shows.date_and_time < ?", Time.current) : Show.where("shows.date_and_time >= ?", Time.current)
       @event_type_filter = params[:event_type].present? ? params[:event_type].split(",") : EventTypes.all
-      default_entities = @people.map { |p| "person_#{p.id}" } + @groups.map { |g| "group_#{g.id}" }
+      default_entities = @people.map { |p| "person_#{p.id}" }
       @entity_filter = params[:entity].present? ? params[:entity].split(",") : default_entities
 
       selected_person_ids = @people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id)
-      selected_group_ids = @groups.select { |g| @entity_filter.include?("group_#{g.id}") }.map(&:id)
 
       # Step 1: Get ALL shows from talent pool membership (base set for All Shows / By Production)
       # Must check both own pools AND shared pools via talent_pool_shares
@@ -55,24 +44,6 @@ module My
                                   .where.not(productions: { production_type: "course" })
                                   .pluck(:id)
         all_talent_pool_show_ids.merge(shared_person_shows)
-      end
-
-      if selected_group_ids.any?
-        # Shows where group is in production's own talent pool
-        tp_group_shows = Show.joins(production: { talent_pools: :groups })
-                             .where(groups: { id: selected_group_ids })
-                             .merge(range)
-                             .where.not(productions: { production_type: "course" })
-                             .pluck(:id)
-        all_talent_pool_show_ids.merge(tp_group_shows)
-
-        # Shows where group is in a shared talent pool (via talent_pool_shares)
-        shared_group_shows = Show.joins(production: { talent_pool_shares: { talent_pool: :groups } })
-                                 .where(groups: { id: selected_group_ids })
-                                 .merge(range)
-                                 .where.not(productions: { production_type: "course" })
-                                 .pluck(:id)
-        all_talent_pool_show_ids.merge(shared_group_shows)
       end
 
       # Step 1b: Get shows where user has sign-up registrations (exclude archived forms)
@@ -108,7 +79,7 @@ module My
       # Merge sign-up shows into the main set
       all_talent_pool_show_ids.merge(sign_up_show_ids)
 
-      # Step 1c: Shows where the person or group is directly cast (a role
+      # Step 1c: Shows where the person is directly cast (a role
       # assignment) even without talent-pool membership — a one-off casting still
       # belongs here, the same way the homepage calendar shows it.
       if selected_person_ids.any?
@@ -118,15 +89,6 @@ module My
                                        .where.not(productions: { production_type: "course" })
                                        .pluck(:id)
         all_talent_pool_show_ids.merge(person_assigned_show_ids)
-      end
-
-      if selected_group_ids.any?
-        group_assigned_show_ids = Show.joins(:show_person_role_assignments, :production)
-                                      .where(show_person_role_assignments: { assignable_type: "Group", assignable_id: selected_group_ids })
-                                      .merge(range)
-                                      .where.not(productions: { production_type: "course" })
-                                      .pluck(:id)
-        all_talent_pool_show_ids.merge(group_assigned_show_ids)
       end
 
       # Step 1d: the dates under a live contract one of the selected people is
@@ -163,17 +125,13 @@ module My
         @contract_show_ids.merge(followed.map(&:id))
       end
 
-      # Step 2: Get all assignments for these shows (for selected people and groups)
+      # Step 2: Get all assignments for these shows (for selected people)
       show_ids = all_shows.map(&:id)
       assignments = if show_ids.any?
         ShowPersonRoleAssignment
           .visible_to_performers
           .where(show_id: show_ids)
-          .where(
-            "(assignable_type = 'Person' AND assignable_id IN (?)) OR (assignable_type = 'Group' AND assignable_id IN (?))",
-            selected_person_ids.presence || [ 0 ],
-            selected_group_ids.presence || [ 0 ]
-          )
+          .where(assignable_type: "Person", assignable_id: selected_person_ids)
           .includes(:role)
           .to_a
       else
@@ -183,13 +141,8 @@ module My
       # Build assignments hash by show_id
       assignments_by_show = Hash.new { |h, k| h[k] = [] }
       assignments.each do |assignment|
-        if assignment.assignable_type == "Person"
-          person = people_by_id[assignment.assignable_id]
-          assignments_by_show[assignment.show_id] << { type: "person", entity: person, assignment: assignment } if person
-        elsif assignment.assignable_type == "Group"
-          group = groups_by_id[assignment.assignable_id]
-          assignments_by_show[assignment.show_id] << { type: "group", entity: group, assignment: assignment } if group
-        end
+        person = people_by_id[assignment.assignable_id]
+        assignments_by_show[assignment.show_id] << { type: "person", entity: person, assignment: assignment } if person
       end
 
       # Step 3: Build show_data based on filter
@@ -320,14 +273,6 @@ module My
       @people = Current.user.people.active.to_a
       people_ids = @people.map(&:id)
 
-      # Get groups from all profiles
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .to_a
-      group_ids = @groups.map(&:id)
-
       # First, find the show
       @show = Show.includes(event_linkage: :shows).find(params[:id])
       @production = @show.production
@@ -345,7 +290,7 @@ module My
       # 5. Open vacancy for this show
       # 6. Sign-up registration for this show
       # 7. A contract that includes this show
-      unless @my_contract || user_can_access_show?(@show, people_ids, group_ids)
+      unless @my_contract || user_can_access_show?(@show, people_ids)
         raise ActiveRecord::RecordNotFound
       end
 
@@ -361,15 +306,10 @@ module My
         records: @show_person_role_assignments.select { |a| a.assignable_type == "Person" },
         associations: { assignable: { profile_headshots: { image_attachment: :blob } } }
       ).call
-      ActiveRecord::Associations::Preloader.new(
-        records: @show_person_role_assignments.select { |a| a.assignable_type == "Group" },
-        associations: :assignable
-      ).call
 
-      # Get my assignments for this show (check all profiles and group assignments)
+      # Get my assignments for this show (check all profiles)
       @my_assignments = @show_person_role_assignments.select do |a|
-        (a.assignable_type == "Person" && people_ids.include?(a.assignable_id)) ||
-          (a.assignable_type == "Group" && group_ids.include?(a.assignable_id))
+        a.assignable_type == "Person" && people_ids.include?(a.assignable_id)
       end
 
       # Load vacancies for this show created by the user's profiles
@@ -385,22 +325,11 @@ module My
         .includes(:role)
         .to_a
 
-      # Also include vacancies where a Group vacated (if user is in that group)
-      @my_group_vacancies = RoleVacancy
-        .where(vacated_by_type: "Group", vacated_by_id: group_ids)
-        .where.not(status: :filled)
-        .where(
-          "show_id = :show_id OR EXISTS (SELECT 1 FROM role_vacancy_shows WHERE role_vacancy_shows.role_vacancy_id = role_vacancies.id AND role_vacancy_shows.show_id = :show_id)",
-          show_id: @show.id
-        )
-        .includes(:role)
-        .to_a
-
       # Build a lookup by [assignable_type, assignable_id] for quick access
       # Note: We don't include role_id because for linked events, each show has different role IDs
       # The vacancy affects ALL roles for that entity on the affected shows
       @vacancies_by_entity = {}
-      (@my_vacancies + @my_group_vacancies).each do |vacancy|
+      @my_vacancies.each do |vacancy|
         key = [ vacancy.vacated_by_type, vacancy.vacated_by_id ]
         @vacancies_by_entity[key] = vacancy
       end
@@ -423,16 +352,10 @@ module My
     def calendar
       @person = Current.user.person
 
-      # Get groups the person is a member of
-      @groups = @person.groups.active.order(:name).to_a
-      group_ids = @groups.map(&:id)
-      groups_by_id = @groups.index_by(&:id)
-
       @event_type_filter = params[:event_type] ? params[:event_type].split(",") : EventTypes.all
-      @entity_filter = params[:entity] ? params[:entity].split(",") : ([ "person_#{@person.id}" ] + @groups.map { |g| "group_#{g.id}" })
+      @entity_filter = params[:entity] ? params[:entity].split(",") : [ "person_#{@person.id}" ]
 
       include_person = @entity_filter.include?("person_#{@person.id}")
-      selected_group_ids = @groups.select { |g| @entity_filter.include?("group_#{g.id}") }.map(&:id)
 
       # Determine date range for loading shows
       # Load from 6 months ago to 12 months in the future to support navigation
@@ -476,42 +399,6 @@ module My
         end
       end
 
-      # Add group shows in batch if selected (both direct and shared talent pools)
-      if selected_group_ids.any?
-        # Group shows from direct talent pools
-        group_shows = Show.select("shows.*, groups.id as source_group_id")
-                          .joins(production: { talent_pools: :groups })
-                          .where(groups: { id: selected_group_ids })
-                          .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                          .where(canceled: false)
-                          .where.not(productions: { production_type: "course" })
-                          .includes(:production, :location)
-                          .distinct
-                          .to_a
-        group_shows.each do |show|
-          group_id = show.read_attribute(:source_group_id)
-          shows_with_entities[show.id] ||= { show: show, entities: [] }
-          shows_with_entities[show.id][:entities] << "group_#{group_id}"
-        end
-
-        # Group shows from shared talent pools
-        shared_group_shows = Show.select("shows.*, groups.id as source_group_id")
-                                 .joins(production: { talent_pool_shares: { talent_pool: :groups } })
-                                 .where(groups: { id: selected_group_ids })
-                                 .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                                 .where(canceled: false)
-                                 .where.not(productions: { production_type: "course" })
-                                 .includes(:production, :location)
-                                 .distinct
-                                 .to_a
-        shared_group_shows.each do |show|
-          group_id = show.read_attribute(:source_group_id)
-          shows_with_entities[show.id] ||= { show: show, entities: [] }
-          entity_key = "group_#{group_id}"
-          shows_with_entities[show.id][:entities] << entity_key unless shows_with_entities[show.id][:entities].include?(entity_key)
-        end
-      end
-
       # Add shows from sign-up registrations
       @sign_up_registrations_by_show = Hash.new { |h, k| h[k] = [] }
       if include_person
@@ -547,11 +434,9 @@ module My
       # Group shows by month - normalize to Time.zone to ensure consistent hash keys
       @shows_by_month = @shows.group_by { |show| show.date_and_time.in_time_zone.beginning_of_month }
 
-      # Get assignments for these shows - use group_ids instead of pluck
+      # Get assignments for these shows
       show_ids = @shows.map(&:id)
-      assignments = ShowPersonRoleAssignment.where(show_id: show_ids)
-                                            .where("(assignable_type = ? AND assignable_id = ?) OR (assignable_type = ? AND assignable_id IN (?))",
-                                                   "Person", @person.id, "Group", group_ids)
+      assignments = ShowPersonRoleAssignment.where(show_id: show_ids, assignable_type: "Person", assignable_id: @person.id)
                                             .to_a
       @assignments_by_show = assignments.index_by(&:show_id)
 
@@ -559,12 +444,7 @@ module My
       @show_assignments = {}
       assignments.each do |assignment|
         @show_assignments[assignment.show_id] ||= []
-        if assignment.assignable_type == "Person" && assignment.assignable_id == @person.id
-          @show_assignments[assignment.show_id] << { type: "person", entity: @person }
-        elsif assignment.assignable_type == "Group"
-          group = groups_by_id[assignment.assignable_id]
-          @show_assignments[assignment.show_id] << { type: "group", entity: group } if group
-        end
+        @show_assignments[assignment.show_id] << { type: "person", entity: @person }
       end
     end
 
@@ -574,13 +454,8 @@ module My
 
       # Verify the current user is the one who created the vacancy
       people_ids = Current.user.people.active.pluck(:id)
-      group_ids = Group.active
-                       .joins(:group_memberships)
-                       .where(group_memberships: { person_id: people_ids })
-                       .pluck(:id)
 
-      can_reclaim = (@vacancy.vacated_by_type == "Person" && people_ids.include?(@vacancy.vacated_by_id)) ||
-                    (@vacancy.vacated_by_type == "Group" && group_ids.include?(@vacancy.vacated_by_id))
+      can_reclaim = @vacancy.vacated_by_type == "Person" && people_ids.include?(@vacancy.vacated_by_id)
 
       # User can reclaim if they own the vacancy and it's not already filled or cancelled
       # This includes: open, finding_replacement, and not_filling statuses
@@ -604,10 +479,8 @@ module My
     def access_need
       @show = Show.find(params[:id])
       people_ids = Current.user.people.active.pluck(:id)
-      group_ids = GroupMembership.where(person_id: people_ids).pluck(:group_id)
       visible = @show.show_person_role_assignments.visible_to_performers
-      assigned = visible.where(assignable_type: "Person", assignable_id: people_ids)
-                        .or(visible.where(assignable_type: "Group", assignable_id: group_ids)).exists?
+      assigned = visible.where(assignable_type: "Person", assignable_id: people_ids).exists?
       raise ActiveRecord::RecordNotFound unless assigned && Current.user.person
 
       saved = AccessNeed.record!(person: Current.user.person, production: @show.production,
@@ -675,7 +548,7 @@ module My
         contracts.select { |contract| contract.production_id == show.production_id && contract.status_active? }.then { |mine| mine.one? ? mine.first : nil }
     end
 
-    def user_can_access_show?(show, people_ids, group_ids)
+    def user_can_access_show?(show, people_ids)
       production = show.production
 
       # 1. Organization manager/viewer role
@@ -686,16 +559,14 @@ module My
       prod_permission = Current.user.production_permissions.find_by(production_id: production.id)
       return true if prod_permission&.role.in?(%w[manager viewer])
 
-      # 3. Talent pool membership (person or group)
+      # 3. Talent pool membership
       effective_pool = production.effective_talent_pool
       if effective_pool
         return true if TalentPoolMembership.where(talent_pool: effective_pool, member_type: "Person", member_id: people_ids).exists?
-        return true if group_ids.present? && TalentPoolMembership.where(talent_pool: effective_pool, member_type: "Group", member_id: group_ids).exists?
       end
 
       # 4. Direct role assignment on this show
       return true if ShowPersonRoleAssignment.where(show: show, assignable_type: "Person", assignable_id: people_ids).exists?
-      return true if group_ids.present? && ShowPersonRoleAssignment.where(show: show, assignable_type: "Group", assignable_id: group_ids).exists?
 
       # 5. Open vacancy for this show
       return true if RoleVacancy.where(show: show, vacated_by_type: "Person", vacated_by_id: people_ids)

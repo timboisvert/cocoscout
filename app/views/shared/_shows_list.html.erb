@@ -8,7 +8,6 @@
   Optional params:
     - show_production: Show production name (default: false)
     - show_location: Show location (default: true)
-    - has_groups: Whether user has groups (default: false)
     - show_cant_make_it: Show "Can't make it" link (default: false)
     - cant_make_it_person: Person for vacancy token (default: nil)
     - my_vacancies_by_show: Hash of show_id => vacancies user created (default: {})
@@ -19,7 +18,6 @@
 <%
   show_production = local_assigns.fetch(:show_production, false)
   show_location = local_assigns.fetch(:show_location, true)
-  has_groups = local_assigns.fetch(:has_groups, false)
   show_cant_make_it = local_assigns.fetch(:show_cant_make_it, false)
   cant_make_it_person = local_assigns.fetch(:cant_make_it_person, nil)
   my_vacancies_by_show = local_assigns.fetch(:my_vacancies_by_show, {})
@@ -90,7 +88,6 @@
       show_event_type: true,
       entity_assignments: entity_assignments,
       sign_up_registrations: sign_up_registrations,
-      has_groups: has_groups,
       right_panel: right_panel_type,
       show_cant_make_it: row_show_cant_make_it,
       cant_make_it_person: row_cant_make_it_person,

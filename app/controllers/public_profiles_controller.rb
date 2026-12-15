@@ -6,9 +6,6 @@ class PublicProfilesController < ApplicationController
   before_action :find_entity, only: %i[show]
   before_action :find_production, only: %i[production_show]
 
-  # The kinds of record that have a page at /<address>.
-  PAGE_KINDS = [ Person, Production ].freeze
-
   def show
     # Check if profile is enabled
     if @person && !@person.public_profile_enabled
@@ -79,15 +76,13 @@ class PublicProfilesController < ApplicationController
     # People and productions share these addresses. Whoever holds the
     # address now comes first, of either kind; an address somebody used to
     # have is only looked at when nobody holds it now, so an old address
-    # never takes a page away from its current holder. A group has no page
-    # (groups were taken out with the Profile refresh), so an address a
-    # group holds is not found; it stays the group's, and nobody else can
-    # take it (PublicKeyService).
+    # never takes a page away from its current holder. Addresses are shared
+    # by people and productions (PublicKeyService).
     @person = Person.find_by(public_key: key)
     @production = Production.find_by(public_key: key) unless @person
 
     unless @person || @production
-      moved = PAGE_KINDS.lazy.filter_map { |kind| holder_of_old_address(kind, key) }.first
+      moved = PublicKeyService::KINDS.lazy.filter_map { |kind| holder_of_old_address(kind, key) }.first
       if moved
         redirect_to public_profile_path(moved.public_key), status: :moved_permanently
         return

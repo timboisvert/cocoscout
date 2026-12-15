@@ -99,7 +99,7 @@ class ShowPayout < ApplicationRecord
   #
   # The Customize modal prefills every payee's amount with what they'd get right
   # now, and checks customized amounts against what the calculation itself would
-  # give. All keyed like `act_key` ("Person_12", "Group_3", "guest_45").
+  # give. All keyed like `act_key` ("Person_12", "guest_45").
 
   # What each payee would be paid as things stand: the calculated line items
   # once the payout has been calculated, otherwise a dry run of the calculation
@@ -186,9 +186,9 @@ class ShowPayout < ApplicationRecord
     resolved_rules.dig("distribution", "method").to_s == "per_act"
   end
 
-  # Stable key for one payee's act count: a cast member ("Person_12" /
-  # "Group_3"), or a guest slot on the show ("guest_45", keyed by the
-  # assignment because a guest has no record of their own).
+  # Stable key for one payee's act count: a cast member ("Person_12"), or a
+  # guest slot on the show ("guest_45", keyed by the assignment because a
+  # guest has no record of their own).
   def self.act_key(payee)
     return "guest_#{payee.id}" if payee.is_a?(ShowPersonRoleAssignment)
 
@@ -523,8 +523,8 @@ class ShowPayout < ApplicationRecord
   end
 
   # Who a performer_overrides key names: "guest_45" is a guest slot on this
-  # show, "Person_12" / "Group_3" someone cast on it or one of the org's own
-  # people or groups. An older customization keyed a person by bare id ("12").
+  # show, "Person_12" someone cast on it or one of the org's own people. An
+  # older customization keyed a person by bare id ("12").
   # Never a bare Person.find_by — the lookup stays within the show's org.
   def override_payee_name(key, cast = act_payees.index_by { |p| self.class.act_key(p) })
     key = key.to_s
@@ -533,9 +533,6 @@ class ShowPayout < ApplicationRecord
     if key.start_with?("guest_")
       assignment = cast[key] || show.show_person_role_assignments.find_by(id: key.delete_prefix("guest_"))
       "#{assignment&.guest_name.presence || 'Guest'} (guest)"
-    elsif key.start_with?("Group_")
-      id = key.delete_prefix("Group_")
-      (cast[key] || organization.groups.find_by(id: id))&.name || "Group ##{id}"
     else
       id = key.delete_prefix("Person_")
       (cast["Person_#{id}"] || organization.people.find_by(id: id))&.name || "Person ##{id}"

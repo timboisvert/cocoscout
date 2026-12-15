@@ -345,7 +345,6 @@ class SuperadminController < ApplicationController
       # --- HABTM join tables ---
       organization.reload
       organization.people.clear
-      organization.groups.clear
 
       organization.destroy!
     end
@@ -1259,9 +1258,6 @@ class SuperadminController < ApplicationController
     # Talent pool participation
     @in_talent_pools = non_demo_active.joins(:talent_pool_memberships).distinct.count
     @talent_pool_percent = @active_profiles.positive? ? (@in_talent_pools.to_f / @active_profiles * 100).round(1) : 0
-
-    # Group membership
-    @in_groups = non_demo_active.joins(:group_memberships).distinct.count
 
     # Videos
     @with_videos = non_demo_active.joins(:profile_videos).distinct.count

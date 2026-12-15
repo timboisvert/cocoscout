@@ -132,7 +132,7 @@ export default class extends Controller {
         this.currentReplaceAssignmentId = null;
     }
 
-    // people-picker:pick from the picker: a person or group for the slot, or
+    // people-picker:pick from the picker: a person for the slot, or
     // a guest by name.
     picked(event) {
         const pick = event.detail;
@@ -319,7 +319,7 @@ export default class extends Controller {
             // Get from dragged element by querying the DOM directly
             // (elements use drag-cast-member controller, not drop-role)
             const draggedPerson = document.querySelector(
-                `[data-person-id="${assignableId}"], [data-group-id="${assignableId}"]`
+                `[data-person-id="${assignableId}"]`
             );
             personName = draggedPerson?.dataset.personName || "Unknown";
         }
@@ -412,8 +412,6 @@ export default class extends Controller {
             const requestBody = { role_id: roleId, force: true };
             if (assignableType === "Person") {
                 requestBody.person_id = assignableId;
-            } else if (assignableType === "Group") {
-                requestBody.group_id = assignableId;
             }
 
             const assignUrl = `/manage/casting/${productionId}/${showId}/assign_person_to_role`;
@@ -564,7 +562,7 @@ export default class extends Controller {
             }
 
             // Render results
-            this.renderSearchResults(data.people || [], data.groups || []);
+            this.renderSearchResults(data.people || []);
 
         } catch (error) {
             console.error('Error searching people:', error);
@@ -577,10 +575,10 @@ export default class extends Controller {
         }
     }
 
-    renderSearchResults(people, groups) {
+    renderSearchResults(people) {
         if (!this.hasPersonSearchResultsTarget) return;
 
-        if (people.length === 0 && groups.length === 0) {
+        if (people.length === 0) {
             this.personSearchResultsTarget.innerHTML = '<p class="text-sm text-gray-400 text-center py-4">No results found</p>';
             return;
         }
@@ -600,10 +598,6 @@ export default class extends Controller {
             if (poolPeople.length > 0) html += '<div class="border-t border-gray-200 my-2 pt-1"><p class="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1 px-1">Others</p></div>';
             otherPeople.forEach(person => { html += this.renderPersonResult(person); });
         }
-
-        groups.forEach(group => {
-            html += this.renderGroupResult(group);
-        });
 
         this.personSearchResultsTarget.innerHTML = html;
     }
@@ -643,35 +637,11 @@ export default class extends Controller {
         `;
     }
 
-    renderGroupResult(group) {
-        const headshot = group.headshot_url
-            ? `<img src="${group.headshot_url}" alt="${group.name}" class="w-10 h-10 rounded-lg object-cover flex-shrink-0">`
-            : `<div class="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700 font-bold text-xs flex-shrink-0">${group.initials || ''}</div>`;
-
-        return `
-            <button type="button"
-                class="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-pink-50 transition-all cursor-pointer text-left"
-                data-action="click->drop-role#selectPersonFromSearch"
-                data-group-id="${group.id}"
-                data-person-type="Group">
-                ${headshot}
-                <div class="flex-1 min-w-0">
-                    <div class="font-medium text-sm text-gray-900 truncate">${group.name}</div>
-                    <div class="text-xs text-purple-600">Group</div>
-                </div>
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5 text-gray-400">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-            </button>
-        `;
-    }
-
     // Select a person from search results
     selectPersonFromSearch(event) {
         event.preventDefault();
         const button = event.currentTarget;
         const personId = button.dataset.personId;
-        const groupId = button.dataset.groupId;
         const personType = button.dataset.personType;
 
         const roleId = this.hasAddPersonRoleIdTarget ? this.addPersonRoleIdTarget.value : null;
@@ -681,7 +651,7 @@ export default class extends Controller {
         // Find the role element to check eligibility
         const roleElement = document.querySelector(`[data-role-id="${roleId}"]`);
         const isRestricted = roleElement?.dataset.roleRestricted === "true";
-        const assignableId = personType === 'Person' ? personId : groupId;
+        const assignableId = personId;
 
         // Check eligibility for restricted roles
         if (isRestricted && roleElement) {
@@ -697,12 +667,12 @@ export default class extends Controller {
         // Close modal
         this.closeAddPersonModal();
 
-        // Assign the person/group
-        this.performAssignmentFromModal(roleId, personType, personId, groupId);
+        // Assign the person
+        this.performAssignmentFromModal(roleId, personType, personId);
     }
 
     // Perform assignment from modal (after eligibility check passed or user confirmed)
-    performAssignmentFromModal(roleId, personType, personId, groupId) {
+    performAssignmentFromModal(roleId, personType, personId) {
         const showId = this.showId;
         const productionId = this.productionId;
 
@@ -712,8 +682,6 @@ export default class extends Controller {
 
         if (personType === 'Person' && personId) {
             payload.person_id = personId;
-        } else if (personType === 'Group' && groupId) {
-            payload.group_id = groupId;
         }
 
         const assignUrl = `/manage/casting/${productionId}/${showId}/assign_person_to_role`;
@@ -1009,8 +977,6 @@ export default class extends Controller {
         const requestBody = { role_id: roleId };
         if (assignableType === "Person") {
             requestBody.person_id = assignableId;
-        } else if (assignableType === "Group") {
-            requestBody.group_id = assignableId;
         }
 
         // Close modal immediately
@@ -1094,9 +1060,6 @@ export default class extends Controller {
         // If role is not restricted, anyone can be assigned
         if (!isRestricted) return true;
 
-        // Groups are not supported for restricted roles (only people)
-        if (assignableType === "Group") return false;
-
         // Check if the person is in the eligible list
         const eligiblePersonIds = JSON.parse(roleElement.dataset.eligiblePersonIds || "[]");
         return eligiblePersonIds.includes(parseInt(assignableId));
@@ -1156,7 +1119,7 @@ export default class extends Controller {
         const isEligible = this.isEligibleForRole(roleElement, assignableType, assignableId);
         const currentAssignments = JSON.parse(roleElement.dataset.currentAssignments || "[]");
 
-        // Check if this person/group is already assigned to this role - if so, do nothing (no-op)
+        // Check if this person is already assigned to this role - if so, do nothing (no-op)
         const alreadyAssigned = currentAssignments.some(a =>
             a.type === assignableType && String(a.assignableId) === String(assignableId)
         );
@@ -1174,7 +1137,7 @@ export default class extends Controller {
             // Get person's info for the modal by querying the DOM directly
             // (elements use drag-cast-member controller, not drop-role)
             const draggedPerson = document.querySelector(
-                `[data-person-id="${assignableId}"], [data-group-id="${assignableId}"]`
+                `[data-person-id="${assignableId}"]`
             );
             const personName = draggedPerson?.dataset.personName || "Unknown";
             const personInitials = draggedPerson?.dataset.personInitials || this.getInitials(personName);
@@ -1227,8 +1190,6 @@ export default class extends Controller {
         const requestBody = { role_id: roleId, force: force };
         if (assignableType === "Person") {
             requestBody.person_id = assignableId;
-        } else if (assignableType === "Group") {
-            requestBody.group_id = assignableId;
         }
 
         const assignUrl = `/manage/casting/${productionId}/${showId}/assign_person_to_role`;
@@ -1259,8 +1220,7 @@ export default class extends Controller {
         // pool members full-strength (they can hold another act) — their card
         // gets an "In this show" line from the re-rendered list instead.
         if (this.unit !== "act") {
-            const targetType = assignableType === "Person" ? "person" : "group";
-            const entityElement = document.querySelector(`[data-drag-cast-member-target="${targetType}"][data-${targetType}-id="${assignableId}"]`);
+            const entityElement = document.querySelector(`[data-drag-cast-member-target="person"][data-person-id="${assignableId}"]`);
             if (entityElement) {
                 entityElement.classList.add('opacity-50');
             }
@@ -1405,8 +1365,6 @@ export default class extends Controller {
         };
         if (newAssignableType === "Person") {
             requestBody.new_person_id = newAssignableId;
-        } else if (newAssignableType === "Group") {
-            requestBody.new_group_id = newAssignableId;
         }
 
         // If we're moving from another role, include source info
@@ -1455,8 +1413,6 @@ export default class extends Controller {
         const requestBody = { role_id: roleId };
         if (assignableType === "Person") {
             requestBody.person_id = assignableId;
-        } else if (assignableType === "Group") {
-            requestBody.group_id = assignableId;
         }
 
         const assignUrl = `/manage/casting/${productionId}/${showId}/assign_person_to_role`;
@@ -1518,14 +1474,7 @@ export default class extends Controller {
                 // started — so never conflict-check it (the removal above
                 // would otherwise make them look newly double-booked).
                 const requestBody = { role_id: targetRoleId, allow_conflicts: 1 };
-                if (assignableType === "Person") {
-                    requestBody.person_id = assignableId;
-                } else if (assignableType === "Group") {
-                    requestBody.group_id = assignableId;
-                } else {
-                    // Fallback for backward compatibility
-                    requestBody.person_id = assignableId;
-                }
+                requestBody.person_id = assignableId;
 
                 return fetch(`/manage/casting/${productionId}/${showId}/assign_person_to_role`, {
                     method: "POST",

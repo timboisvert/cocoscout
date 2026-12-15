@@ -7,7 +7,7 @@
   Opened by a people-picker:open event on window (people_picker_trigger, or
   the page's own controller), closed by its sheet's X or after a pick.
   Each pick dispatches people-picker:pick on this element, bubbling, with
-  detail: { type: "Person" | "Group", id, name, email, initials, headshotUrl,
+  detail: { type: "Person", id, name, email, initials, headshotUrl,
   userId, outside, inPool } or { invite: true, email, name }, plus the
   context the opener passed.
 

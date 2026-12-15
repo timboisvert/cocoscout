@@ -1,10 +1,9 @@
 <%
   # Share Profile Modal
   # Parameters:
-  # - entity: Person or Group instance
-  is_group = entity.is_a?(Group)
-  title = is_group ? "Share Your Group Profile" : "Share Your Profile"
-  label = is_group ? "Your Group Profile URL" : "Your Profile URL"
+  # - entity: Person instance
+  title = "Share Your Profile"
+  label = "Your Profile URL"
   profile_url = public_profile_url(entity.public_key) if entity.public_key.present?
 %>
 

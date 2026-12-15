@@ -1,7 +1,7 @@
 <%#
   Unified Compose Message Modal
 
-  A reusable modal for composing messages to people, groups, or production teams.
+  A reusable modal for composing messages to people or production teams.
   Include this once per page and trigger it via Stimulus actions.
 
   Usage:
@@ -16,15 +16,6 @@
             data-compose-message-recipient-id-value="123"
             data-compose-message-recipient-name-value="John Smith">
       Contact
-    </button>
-
-    Contact a group:
-    <button data-controller="compose-message"
-            data-action="click->compose-message#open"
-            data-compose-message-recipient-type-value="group"
-            data-compose-message-recipient-id-value="456"
-            data-compose-message-recipient-name-value="Ensemble">
-      Contact Group
     </button>
 
     Contact production team (from performer side):

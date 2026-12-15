@@ -190,13 +190,12 @@
             }
           }
         },
-        (@people.count > 1 || @groups.any?) ? { separator: true } : nil,
-        (@people.count > 1 || @groups.any?) ? {
+        @people.count > 1 ? { separator: true } : nil,
+        @people.count > 1 ? {
           partial: "shared/filters/entity_filter",
           locals: {
             path_helper: method(:my_dashboard_path),
             people: @people,
-            groups: @groups,
             entity_filter: @entity_filter,
             label: "Include",
             event_type: @event_type_filter.join(","),

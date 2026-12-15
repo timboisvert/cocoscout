@@ -98,19 +98,13 @@ module Manage
         end
       end
 
-      # Preload assignables (people and groups) with their headshots
+      # Preload assignables (people) with their headshots
       all_assignments = @shows.flat_map(&:show_person_role_assignments)
 
       person_ids = all_assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-      group_ids = all_assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id).uniq
 
       @people_by_id = Person
                       .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      @groups_by_id = Group
-                      .where(id: group_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .index_by(&:id)
 
@@ -204,19 +198,13 @@ module Manage
         end
       end
 
-      # Preload assignables (people and groups) with their headshots
+      # Preload assignables (people) with their headshots
       all_assignments = @shows.flat_map(&:show_person_role_assignments)
 
       person_ids = all_assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-      group_ids = all_assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id).uniq
 
       @people_by_id = Person
                       .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      @groups_by_id = Group
-                      .where(id: group_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .index_by(&:id)
 
@@ -273,16 +261,10 @@ module Manage
 
       # Get assignable IDs for preloading
       person_ids = @assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-      group_ids = @assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id).uniq
 
       # Preload assignables with headshots
       @people_by_id = Person
                       .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      @groups_by_id = Group
-                      .where(id: group_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .index_by(&:id)
 
@@ -293,11 +275,7 @@ module Manage
                      .includes(profile_headshots: { image_attachment: :blob })
                      .to_a
 
-      @pool_groups = @talent_pool.groups
-                     .includes(profile_headshots: { image_attachment: :blob })
-                     .to_a
-
-      @pool_members = @pool_people + @pool_groups
+      @pool_members = @pool_people
 
       # Build set of assigned member keys for quick lookup
       @assigned_member_keys = Set.new(@assignments.map { |a| "#{a.assignable_type}_#{a.assignable_id}" })
@@ -334,12 +312,12 @@ module Manage
     end
 
     # Search people in the organization for manual/hybrid casting
-    # Returns JSON with matching people (and optionally groups)
+    # Returns JSON with matching people
     def search_people
       q = (params[:q] || params[:query]).to_s.strip
 
       if q.length < 2
-        render json: { people: [], groups: [] }
+        render json: { people: [] }
         return
       end
 
@@ -368,16 +346,6 @@ module Manage
       # Sort: talent pool members first, then alphabetical
       sorted_people = people.sort_by { |p| [ pool_member_ids.include?(p.id) ? 0 : 1, p.name.downcase ] }
 
-      # Also search groups if include_groups param is present
-      groups = []
-      if params[:include_groups] == "true"
-        groups = Current.organization.groups
-                        .where("LOWER(name) LIKE LOWER(:q)", q: "%#{q}%")
-                        .order(:name)
-                        .limit(10)
-                        .includes(profile_headshots: { image_attachment: :blob })
-      end
-
       render json: {
         people: sorted_people.map { |p|
           result = person_search_result(p)
@@ -387,19 +355,16 @@ module Manage
           note = availability_by_person[p.id]&.note
           result[:availability_note] = note.present? ? ERB::Util.html_escape(note) : nil
           result
-        },
-        groups: groups.map { |g| group_search_result(g) }
+        }
       }
     end
 
     def assign_person_to_role
-      # Get the assignable entity (person or group) and the role
+      # Get the assignable entity (a person) and the role
       if params[:person_id].present?
         assignable = Current.organization.people.find(params[:person_id])
-      elsif params[:group_id].present?
-        assignable = Current.organization.groups.find(params[:group_id])
       else
-        render json: { error: "Must provide person_id or group_id" }, status: :unprocessable_content
+        render json: { error: "Must provide person_id" }, status: :unprocessable_content
         return
       end
 
@@ -693,7 +658,7 @@ module Manage
       }
     end
 
-    # Replace an existing assignment with a new person/group
+    # Replace an existing assignment with a new person
     # This removes the old assignment and creates a new one in a single transaction
     def replace_assignment
       assignment = @show.show_person_role_assignments.find(params[:assignment_id])
@@ -703,10 +668,8 @@ module Manage
       # Get the new assignable
       if params[:new_person_id].present?
         new_assignable = Current.organization.people.find(params[:new_person_id])
-      elsif params[:new_group_id].present?
-        new_assignable = Current.organization.groups.find(params[:new_group_id])
       else
-        render json: { error: "Must provide new_person_id or new_group_id" }, status: :unprocessable_content
+        render json: { error: "Must provide new_person_id" }, status: :unprocessable_content
         return
       end
 
@@ -1374,16 +1337,6 @@ module Manage
       }
     end
 
-    def group_search_result(group)
-      {
-        id: group.id,
-        type: "Group",
-        name: group.name,
-        initials: group.initials,
-        headshot_url: group.safe_headshot_variant(:thumb)&.then { |v| url_for(v) }
-      }
-    end
-
     def check_not_third_party
       if @production.type_third_party?
         redirect_to manage_shows_path(@production), alert: "Casting is not available for third-party productions"
@@ -1529,13 +1482,9 @@ module Manage
 
       # Get pool members with headshots
       talent_pool = show.production.effective_talent_pool
-      pool_people = talent_pool.people
-                               .includes(profile_headshots: { image_attachment: :blob })
-                               .to_a
-      pool_groups = talent_pool.groups
-                               .includes(profile_headshots: { image_attachment: :blob })
-                               .to_a
-      pool_members = pool_people + pool_groups
+      pool_members = talent_pool.people
+                                .includes(profile_headshots: { image_attachment: :blob })
+                                .to_a
 
       # Double-bookings and declared unavailability, for the amber indicators
       # on pool cards (assigned non-pool members ride along for the cast rows).
@@ -1626,7 +1575,7 @@ module Manage
       true
     end
 
-    # Parse ["Person:48", "Group:3"] request params into a Set of [type, id] keys.
+    # Parse ["Person:48", "Person:51"] request params into a Set of [type, id] keys.
     def parse_assignable_keys(raw)
       Array(raw).filter_map do |key|
         type, id = key.to_s.split(":", 2)
@@ -1641,10 +1590,6 @@ module Manage
     # those [type, id] assignables are notified; nil means "everyone applicable".
     # Returns { cast_count:, removed_count: } (number of people emailed).
     def deliver_cast_notifications(shows, cast_subject:, cast_body:, removed_subject:, removed_body:, cast_keys: nil, removed_keys: nil)
-      recipients_for = lambda do |assignable|
-        assignable.is_a?(Group) ? assignable.group_memberships.select(&:notifications_enabled?).map(&:person) : [ assignable ]
-      end
-
       cast_notifications_by_person = {}
       removed_notifications_by_person = {}
 
@@ -1655,10 +1600,9 @@ module Manage
           next unless a.assignable
           next if cast_keys && !cast_keys.include?([ a.assignable_type, a.assignable_id ])
 
-          recipients_for.call(a.assignable).each do |person|
-            next unless person&.email.present?
-            (cast_notifications_by_person[person] ||= []) << { show: show, role: a.role, assignable: a.assignable }
-          end
+          person = a.assignable
+          next unless person&.email.present?
+          (cast_notifications_by_person[person] ||= []) << { show: show, role: a.role, assignable: a.assignable }
         end
 
         show.removed_cast_members.each do |assignable|
@@ -1671,10 +1615,8 @@ module Manage
           # still goes out; the labeler falls back to a generic spot.
           next unless prev_notification
 
-          recipients_for.call(assignable).each do |person|
-            next unless person&.email.present?
-            (removed_notifications_by_person[person] ||= []) << { show: show, role: prev_notification.role, assignable: assignable }
-          end
+          next unless assignable.email.present?
+          (removed_notifications_by_person[assignable] ||= []) << { show: show, role: prev_notification.role, assignable: assignable }
         end
       end
 

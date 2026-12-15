@@ -54,7 +54,7 @@ module My
     end
 
     # Productions with a shared folder that the user is in: one whose effective
-    # talent pool holds any of their profiles (or their groups), or whose team
+    # talent pool holds any of their profiles, or whose team
     # they're on. Same rule as reaching the production on My.
     def linked_folder_productions
       contexts = Current.user.people.active.map(&:document_audience_context)

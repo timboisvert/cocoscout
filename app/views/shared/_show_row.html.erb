@@ -17,13 +17,12 @@
     - role_assignments: Array of hashes with {role_name:, entity_type:, entity_id:, entity_name:} for detailed display.
       role_name is a display label: the role's name, or on a show cast by acts a grouped act
       label from CastingHelper#act_assignment_labels ("Magic (Act 3)", "2 acts as Magic (Acts 1 and 3)")
-    - entity: Single entity (Person/Group) for right panel display
+    - entity: Single entity (Person) for right panel display
     - availability: Availability object for buttons (default: nil)
     - entity_key: Entity key for Stimulus data attribute (default: nil)
     - show_cant_make_it: Whether to show "Can't make it" link (default: false)
     - cant_make_it_person: Person to generate vacancy token for (default: nil)
     - my_vacancies: Array of vacancies user created for this show (default: [])
-    - has_groups: Whether the user has any groups (used to determine if headshot should be shown)
     - right_panel: Type of right panel content (:cast_assignment, :availability, :cast_summary, :countdown, :ticket_sales, or nil for no panel)
     - ticket_listing: TicketListing for the ticket sales right panel (when right_panel: :ticket_sales)
     - entity_assignments: Array of {entity:, role_assignments:} for multiple stacked cast assignment panels
@@ -49,7 +48,6 @@
   show_cant_make_it = local_assigns.fetch(:show_cant_make_it, false)
   cant_make_it_person = local_assigns.fetch(:cant_make_it_person, nil)
   my_vacancies = local_assigns.fetch(:my_vacancies, [])
-  has_groups = local_assigns.fetch(:has_groups, false)
   role_assignments = local_assigns.fetch(:role_assignments, [])
   entity_assignments = local_assigns.fetch(:entity_assignments, [])
   right_panel = local_assigns.fetch(:right_panel, nil)
@@ -107,10 +105,6 @@
         data_attrs["availability-person-id-value"] = entity.id
         data_attrs["availability-entity-type-value"] = entity.class.name
         data_attrs["availability-update-url-value"] = update_availability_manage_person_path(entity)
-      elsif entity.is_a?(Group)
-        data_attrs["availability-group-id-value"] = entity.id
-        data_attrs["availability-entity-type-value"] = entity.class.name
-        data_attrs["availability-update-url-value"] = update_availability_manage_group_path(entity)
       end
     else
       # For user's own availability, still need entity type
@@ -429,7 +423,7 @@
               %>
               <div class="relative">
                 <%
-                  person_link = !is_guest && assignable.is_a?(Person) ? manage_person_path(assignable) : nil
+                  person_link = is_guest ? nil : manage_person_path(assignable)
                   click_handler = person_link ? "onclick=\"event.stopPropagation(); event.preventDefault(); window.location.href='#{person_link}'\"" : nil
                 %>
                 <% if headshot %>
@@ -633,9 +627,6 @@
           <div class="flex items-center gap-2 text-xs">
             <span class="text-gray-500"><%= casting_unit(show, capitalize: true) %>:</span>
             <strong class="text-pink-500"><%= ra[:role_name] %></strong>
-            <% if ra[:entity_type] == "Group" %>
-              <span class="text-gray-400">(as <%= ra[:entity_name] %>)</span>
-            <% end %>
           </div>
         <% end %>
       </div>

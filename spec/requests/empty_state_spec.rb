@@ -53,7 +53,7 @@ RSpec.describe "The empty-state component", type: :request do
     get manage_contractors_path
     expect(empty_states(response.body).first.text).to include("No contractors yet")
     get manage_contacts_path
-    expect(empty_states(response.body).first.text).to include("No people or groups yet")
+    expect(empty_states(response.body).first.text).to include("No people yet")
     get manage_shows_path
     expect(empty_states(response.body)).to be_present
   end

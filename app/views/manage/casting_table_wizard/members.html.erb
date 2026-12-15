@@ -20,7 +20,7 @@
     <!-- Step Content -->
     <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-6 sm:p-8">
       <h2 class="text-xl font-bold text-gray-900 mb-2 coustard-regular">Who's being cast?</h2>
-      <p class="text-gray-600 mb-6">Choose which people and groups to include in the casting table.</p>
+      <p class="text-gray-600 mb-6">Choose which people to include in the casting table.</p>
 
       <%= form_with url: manage_casting_tables_members_path, method: :post, local: true, data: { controller: "option-select", "option-select-selected-value": @member_source } do |form| %>
 
@@ -42,7 +42,7 @@
               </div>
               <div class="flex-1">
                 <p class="font-medium text-gray-900">Use Talent Pool</p>
-                <% pool_size = @talent_pool_people.size + @talent_pool_groups.size %>
+                <% pool_size = @talent_pool_people.size %>
                 <p class="text-sm <%= pool_size.zero? ? "text-amber-700" : "text-gray-500" %> mt-0.5">
                   <% if pool_size.zero? %>
                     Nobody's in the talent pool for <%= @productions.map(&:name).to_sentence %> yet.
@@ -71,7 +71,7 @@
               </div>
               <div class="flex-1">
                 <p class="font-medium text-gray-900">Manual Selection</p>
-                <p class="text-sm text-gray-500 mt-0.5">Choose specific people and groups to include</p>
+                <p class="text-sm text-gray-500 mt-0.5">Choose specific people to include</p>
               </div>
             </div>
           </div>
@@ -97,22 +97,6 @@
                       </div>
                     <% end %>
                     <span class="text-sm text-gray-900 truncate"><%= person.name %></span>
-                  </label>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-
-          <% if @talent_pool_groups.any? %>
-            <div>
-              <h4 class="text-sm font-medium text-gray-700 mb-2">Groups</h4>
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto">
-                <% @talent_pool_groups.each do |group| %>
-                  <label class="flex items-center gap-2 p-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer">
-                    <input type="checkbox" name="group_ids[]" value="<%= group.id %>"
-                           class="h-4 w-4 rounded border-gray-300 text-pink-600 focus:ring-pink-500 accent-pink-500"
-                           <%= "checked" if @selected_group_ids.include?(group.id) %>>
-                    <span class="text-sm text-gray-900 truncate"><%= group.name %></span>
                   </label>
                 <% end %>
               </div>

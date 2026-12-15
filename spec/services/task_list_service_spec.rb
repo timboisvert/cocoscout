@@ -77,30 +77,6 @@ RSpec.describe TaskListService do
 
       expect(service.open_availability_items.map { |i| i[:show] }).to contain_exactly(direct_show, shared_show)
     end
-
-    it "reaches shows via a group's direct and shared pools, and counts the same show once per entity" do
-      group = create(:group)
-      create(:group_membership, group: group, person: person)
-      join_pool(person)
-      join_pool(group)
-      show = create(:show, production: production, date_and_time: 1.week.from_now)
-
-      other_production = create(:production, organization: production.organization)
-      group_pool = create(:talent_pool, production: other_production)
-      join_pool(group, group_pool)
-      third_production = create(:production, organization: production.organization)
-      create(:talent_pool_share, talent_pool: group_pool, production: third_production)
-      group_shared_show = create(:show, production: third_production, date_and_time: 2.weeks.from_now)
-
-      items = service.open_availability_items
-      # The first show is reachable by BOTH the person and the group — two tasks.
-      expect(items.select { |i| i[:show] == show }.map { |i| i[:entity_key] })
-        .to contain_exactly("person_#{person.id}", "group_#{group.id}")
-      # The group-only shows appear once each, for the group.
-      group_pool_show_items = items.select { |i| i[:show] == group_shared_show }
-      expect(group_pool_show_items.map { |i| i[:entity_key] }).to eq([ "group_#{group.id}" ])
-      expect(service.counts[:availability]).to eq(items.size)
-    end
   end
 
   describe "sign-up items" do
@@ -164,15 +140,6 @@ RSpec.describe TaskListService do
       expect(service.open_signup_items).to be_empty
       expect(service.open_availability_items.map { |i| i[:show] }).to eq([ show ])
     end
-
-    it "never produces sign-up items for groups" do
-      group = create(:group)
-      create(:group_membership, group: group, person: person)
-      join_pool(group)
-
-      keys = (service.open_signup_items + service.answered_signup_items).map { |i| i[:entity_key] }
-      expect(keys).to eq([ "person_#{person.id}" ])
-    end
   end
 
   describe "questionnaires" do
@@ -227,7 +194,7 @@ RSpec.describe TaskListService do
       join_pool(second)
       create(:show, production: production, date_and_time: 1.week.from_now)
 
-      filtered = described_class.new(user, selected_person_ids: [ second.id ], selected_group_ids: [])
+      filtered = described_class.new(user, selected_person_ids: [ second.id ])
       expect(filtered.open_availability_items.map { |i| i[:entity_key] }).to eq([ "person_#{second.id}" ])
     end
   end

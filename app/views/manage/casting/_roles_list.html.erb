@@ -19,23 +19,20 @@
     assignments_by_role_id = all_assignments.group_by(&:role_id)
   end
 
-  # Build people/groups lookups if not provided
+  # Build people lookup if not provided
   people_by_id = local_assigns[:people_by_id] || @people_by_id
-  groups_by_id = local_assigns[:groups_by_id] || @groups_by_id
 
-  unless people_by_id && groups_by_id
+  unless people_by_id
     all_assignments_flat = assignments_by_role_id.values.flatten
     person_ids = all_assignments_flat.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-    group_ids = all_assignments_flat.select { |a| a.assignable_type == "Group" }.map(&:assignable_id).uniq
 
-    people_by_id ||= Person.where(id: person_ids).includes(profile_headshots: { image_attachment: :blob }).index_by(&:id)
-    groups_by_id ||= Group.where(id: group_ids).includes(profile_headshots: { image_attachment: :blob }).index_by(&:id)
+    people_by_id = Person.where(id: person_ids).includes(profile_headshots: { image_attachment: :blob }).index_by(&:id)
   end
 
   # Double-bookings and declared unavailability for the amber glyph on cast
-  # rows. people_by_id/groups_by_id already hold every assigned member.
+  # rows. people_by_id already holds every assigned member.
   conflicts_by_member = local_assigns[:conflicts_by_member] || @conflicts_by_member ||
-    CastingConflicts.busy_map(show: show, members: people_by_id.values + groups_by_id.values)
+    CastingConflicts.busy_map(show: show, members: people_by_id.values)
 
   role_count = roles.size
 
@@ -89,7 +86,7 @@
   # Per-person notification status ([type, id] keys) for "Notified" badges.
   notified_keys = local_assigns[:notified_keys] || show.notified_assignable_keys
 
-  # ShowAvailability records keyed "Person_#{id}" / "Group_#{id}" — set by every
+  # ShowAvailability records keyed "Person_#{id}" — set by every
   # action that renders this partial. Surfaces the performer's note on their card.
   availability = local_assigns[:availability] || @availability || {}
 %>
@@ -201,7 +198,7 @@
           if a.guest?
             { id: a.id, name: a.guest_name, type: 'Guest', assignableId: nil, initials: a.display_initials, headshotUrl: nil }
           else
-            assignable = a.assignable_type == 'Person' ? people_by_id[a.assignable_id] : groups_by_id[a.assignable_id]
+            assignable = people_by_id[a.assignable_id]
             assignable ||= a.assignable
             headshot_variant = assignable&.safe_headshot_variant(:thumb)
             headshot_url = headshot_variant ? url_for(headshot_variant) : nil
@@ -230,7 +227,7 @@
             data-role-quantity="<%= total_slots %>"
             data-role-filled="<%= filled_slots %>"
             data-current-assignments="<%= current_assignments_data.to_json %>"
-            data-eligible-person-ids="<%= eligible_members.select { |m| m.is_a?(Person) }.map(&:id).to_json %>"
+            data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
             data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
             data-action="drop->drop-role#assign dragover->drop-role#allowDrop dragleave->drop-role#dragLeave">
 
@@ -253,17 +250,13 @@
                 <% (1..total_slots).each do |slot_position| %>
                   <% assignment = assignments_by_slot[slot_position] %>
                   <% if assignment %>
-                    <%# Filled slot - show the assigned person/group/guest with drag-drop %>
+                    <%# Filled slot - show the assigned person/guest with drag-drop %>
                     <%
                       is_guest = assignment.guest?
                       assignable = nil
                       cant_make_it_vacancy = nil
                       unless is_guest
-                        assignable = if assignment.assignable_type == "Person"
-                          people_by_id[assignment.assignable_id] || assignment.assignable
-                        else
-                          groups_by_id[assignment.assignable_id] || assignment.assignable
-                        end
+                        assignable = people_by_id[assignment.assignable_id] || assignment.assignable
                         cant_make_it_vacancy = cancelled_vacancies_by_assignment[[role.id, assignable.class.name, assignable.id]] if assignable
                       end
                     %>
@@ -283,7 +276,7 @@
                       <% else %>
                         <%
                           headshot_variant = assignable&.safe_headshot_variant(:thumb)
-                          assignable_dir_path = assignable.is_a?(Person) ? manage_contacts_person_path(assignable) : manage_contacts_group_path(assignable)
+                          assignable_dir_path = manage_contacts_person_path(assignable)
                         %>
                         <% if headshot_variant %>
                           <%= link_to assignable_dir_path, class: "flex-shrink-0 block" do %>
@@ -408,7 +401,7 @@
                         data-role-id="<%= role.id %>"
                         data-role-restricted="true"
                         data-role-name="<%= role_label %>"
-                        data-eligible-person-ids="<%= eligible_members.select { |m| m.is_a?(Person) }.map(&:id).to_json %>"
+                        data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
                         data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
                         data-slot-position="<%= slot_position %>">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
@@ -423,7 +416,7 @@
                            data-role-id="<%= role.id %>"
                            data-role-restricted="true"
                            data-role-name="<%= role_label %>"
-                           data-eligible-person-ids="<%= eligible_members.select { |m| m.is_a?(Person) }.map(&:id).to_json %>"
+                           data-eligible-person-ids="<%= eligible_members.map(&:id).to_json %>"
                            data-eligible-member-names="<%= eligible_members.map(&:name).to_json %>"
                            data-slot-position="<%= slot_position %>"
                            data-action="drop->drop-role#assign dragover->drop-role#allowDrop dragleave->drop-role#dragLeave">
@@ -501,17 +494,13 @@
                 <% (1..total_slots).each do |slot_position| %>
                   <% assignment = assignments_by_slot[slot_position] %>
                   <% if assignment %>
-                    <%# Filled slot - show the assigned person/group/guest with drag-drop %>
+                    <%# Filled slot - show the assigned person/guest with drag-drop %>
                     <%
                       is_guest = assignment.guest?
                       assignable = nil
                       cant_make_it_vacancy = nil
                       unless is_guest
-                        assignable = if assignment.assignable_type == "Person"
-                          people_by_id[assignment.assignable_id] || assignment.assignable
-                        else
-                          groups_by_id[assignment.assignable_id] || assignment.assignable
-                        end
+                        assignable = people_by_id[assignment.assignable_id] || assignment.assignable
                         cant_make_it_vacancy = cancelled_vacancies_by_assignment[[role.id, assignable.class.name, assignable.id]] if assignable
                       end
                     %>
@@ -531,7 +520,7 @@
                       <% else %>
                         <%
                           headshot_variant = assignable&.safe_headshot_variant(:thumb)
-                          assignable_dir_path2 = assignable.is_a?(Person) ? manage_contacts_person_path(assignable) : manage_contacts_group_path(assignable)
+                          assignable_dir_path2 = manage_contacts_person_path(assignable)
                         %>
                         <% if headshot_variant %>
                           <%= link_to assignable_dir_path2, class: "flex-shrink-0 block" do %>
@@ -776,7 +765,7 @@
                     data-running-order-role-id="<%= role.id %>"
                     data-running-order-role-label="<%= role.standing? ? role.name : role_label %>"
                     data-running-order-kind="<%= row_kind %>"
-                    data-running-order-assignment-names="<%= assignments.map { |a| a.guest? ? a.guest_name : (people_by_id[a.assignable_id] || groups_by_id[a.assignable_id] || a.assignable)&.name }.compact.to_json %>">
+                    data-running-order-assignment-names="<%= assignments.map { |a| a.guest? ? a.guest_name : (people_by_id[a.assignable_id] || a.assignable)&.name }.compact.to_json %>">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>

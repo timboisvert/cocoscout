@@ -89,7 +89,6 @@
           <% available_shows = @shows.count { |show| status_of.call(member, show) == "available" } %>
           <button type="button" class="w-full flex items-center gap-3 px-4 min-h-[60px] py-2 text-left cursor-pointer"
                   data-action="click->availability-modal#openMemberModal"
-                  data-member-type="<%= member.class.name %>"
                   data-member-id="<%= member.id %>"
                   data-member-name="<%= member.name %>">
             <% headshot_variant = member.safe_headshot_variant(:thumb) %>
@@ -151,7 +150,6 @@
                 <button type="button"
                         class="block px-3 sm:px-4 py-2 sm:py-3 w-full h-full text-left cursor-pointer"
                         data-action="click->availability-modal#openMemberModal"
-                        data-member-type="<%= member.class.name %>"
                         data-member-id="<%= member.id %>"
                         data-member-name="<%= member.name %>">
                   <div class="flex items-center space-x-2 sm:space-x-3">
@@ -231,7 +229,7 @@
     </div>
   </div>
 
-  <%# Modal container for member availability (person/group) %>
+  <%# Modal container for member availability %>
   <div id="member-availability-modal-container"
        class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm overflow-y-auto z-50"
        data-availability-modal-target="memberModal"

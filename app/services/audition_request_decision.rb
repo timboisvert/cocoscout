@@ -18,7 +18,7 @@ class AuditionRequestDecision
   end
 
   # subject and body: the email as the manager left it in the modal. [Name]
-  # is filled in per person (a group's members each get their own).
+  # is filled in per person.
   def initialize(audition_request:, decision:, subject:, body:, sender:)
     @request = audition_request
     @decision = decision.to_s
@@ -38,7 +38,7 @@ class AuditionRequestDecision
       if @decision == "cast"
         TalentPoolMembership.find_or_create_by!(talent_pool_id: talent_pool.id,
                                                 member_type: assignable.class.name, member_id: assignable.id)
-      elsif assignable.is_a?(Person)
+      else
         assignable.update!(casting_notification_sent_at: Time.current, notified_for_audition_cycle_id: cycle.id)
       end
 
@@ -70,8 +70,6 @@ class AuditionRequestDecision
   end
 
   def recipients(assignable)
-    return [ assignable ] unless assignable.is_a?(Group)
-
-    assignable.group_memberships.select(&:notifications_enabled?).map(&:person)
+    [ assignable ]
   end
 end

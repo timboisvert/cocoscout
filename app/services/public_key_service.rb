@@ -15,7 +15,7 @@ class PublicKeyService
 
   # The kinds of record that share cocoscout.com/<address>, in the order a
   # public address is looked up.
-  KINDS = [ Person, Group, Production ].freeze
+  KINDS = [ Person, Production ].freeze
 
   # True when a record of another kind holds this record's address now.
   # Each model checks its own kind itself (SharedPublicAddress asks this).
@@ -112,14 +112,12 @@ class PublicKeyService
 
   def taken?(key, exclude_entity: nil)
     person_query = Person.where(public_key: key)
-    group_query = Group.where(public_key: key)
     production_query = Production.where(public_key: key)
 
     person_query = person_query.where.not(id: exclude_entity.id) if @entity_type == :person && exclude_entity
-    group_query = group_query.where.not(id: exclude_entity.id) if @entity_type == :group && exclude_entity
     production_query = production_query.where.not(id: exclude_entity.id) if @entity_type == :production && exclude_entity
 
-    person_query.exists? || group_query.exists? || production_query.exists?
+    person_query.exists? || production_query.exists?
   end
 
   def cooldown_days

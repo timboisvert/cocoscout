@@ -31,7 +31,7 @@
       <%= link_to manage_casting_table_edit_members_path(@casting_table),
           class: "border-b-2 border-pink-500 py-4 px-1 text-sm font-medium text-pink-600" do %>
         Talent Pool
-        <span class="ml-2 py-0.5 px-2 text-xs rounded-full bg-pink-100 text-pink-600"><%= @people.count + @groups.count %></span>
+        <span class="ml-2 py-0.5 px-2 text-xs rounded-full bg-pink-100 text-pink-600"><%= @people.count %></span>
       <% end %>
     </nav>
   </div>
@@ -52,10 +52,10 @@
     <!-- Current Members -->
     <div class="bg-white rounded-lg border border-gray-200 shadow-sm">
       <div class="px-5 py-4 border-b border-gray-200">
-        <h3 class="text-base font-semibold text-gray-900">Current Talent Pool (<%= @people.count + @groups.count %>)</h3>
+        <h3 class="text-base font-semibold text-gray-900">Current Talent Pool (<%= @people.count %>)</h3>
       </div>
       <div class="divide-y divide-gray-200 max-h-[500px] overflow-y-auto">
-        <% if @people.any? || @groups.any? %>
+        <% if @people.any? %>
           <!-- People -->
           <% @people.each do |person| %>
             <% draft_count = @draft_counts_by_member[["Person", person.id]] || 0 %>
@@ -94,45 +94,6 @@
               </div>
             </div>
           <% end %>
-
-          <!-- Groups -->
-          <% @groups.each do |group| %>
-            <% draft_count = @draft_counts_by_member[["Group", group.id]] || 0 %>
-            <div class="px-5 py-3 flex items-center justify-between hover:bg-gray-50">
-              <div class="flex items-center gap-3">
-                <% headshot = group.safe_headshot_variant(:thumb) %>
-                <% if headshot %>
-                  <%= image_tag headshot, alt: group.name, class: "w-10 h-10 rounded-lg object-cover" %>
-                <% else %>
-                  <div class="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
-                    <span class="text-sm font-medium text-purple-500"><%= group.name[0..1].upcase %></span>
-                  </div>
-                <% end %>
-                <div>
-                  <div class="font-medium text-gray-900 text-sm"><%= group.name %></div>
-                  <div class="text-xs text-gray-500">Group</div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <% if draft_count > 0 && @casting_table.draft? %>
-                  <span class="text-xs text-amber-600 font-medium"><%= draft_count %> draft<%= draft_count > 1 ? 's' : '' %></span>
-                <% end %>
-                <% remove_group_message = draft_count > 0 && @casting_table.draft? ?
-                     "Remove \"#{group.name}\" from this casting table? This will also delete #{draft_count} draft assignment(s)." :
-                     "Remove \"#{group.name}\" from this casting table?" %>
-                <%= render "shared/button", text: "Remove", variant: "primary", size: "small", icon: "trash", type: :button,
-                      data: { controller: "modal", action: "click->modal#open", modal_id: "confirm-remove-member-group-#{group.id}" } %>
-                <%= render "shared/confirm_modal",
-                      id: "confirm-remove-member-group-#{group.id}",
-                      title: "Remove member?",
-                      message: remove_group_message,
-                      confirm_text: "Remove",
-                      confirm_icon: "trash",
-                      url: manage_casting_table_remove_member_path(@casting_table, memberable_type: "Group", memberable_id: group.id),
-                      method: :delete %>
-              </div>
-            </div>
-          <% end %>
         <% else %>
           <div class="px-5 py-8 text-center text-gray-500">
             No members in this casting table
@@ -141,16 +102,16 @@
       </div>
     </div>
 
-    <!-- Add Members (only for draft): the shared People Picker lists the organization's people and groups -->
+    <!-- Add Members (only for draft): the shared People Picker lists the organization's people -->
     <% if @casting_table.draft? %>
       <div class="bg-white rounded-lg border border-gray-200 shadow-sm" data-controller="casting-table-members"
            data-action="people-picker:pick@window->casting-table-members#picked">
         <div class="px-5 py-4 border-b border-gray-200">
           <h3 class="text-base font-semibold text-gray-900">Add Members</h3>
-          <p class="text-sm text-gray-500 mt-1">People and groups from your organization</p>
+          <p class="text-sm text-gray-500 mt-1">People from your organization</p>
         </div>
         <div class="px-5 py-4">
-          <%= render "shared/button", text: "Add people or groups", variant: "primary", size: "small", icon: "plus", type: :button,
+          <%= render "shared/button", text: "Add people", variant: "primary", size: "small", icon: "plus", type: :button,
                 data: { controller: "people-picker-trigger", action: "click->people-picker-trigger#open",
                         people_picker_trigger_id_value: "table-picker", people_picker_trigger_title_value: "Add to #{@casting_table.name}" } %>
           <%= form_with url: manage_casting_table_add_member_path(@casting_table), method: :post, class: "hidden", data: { casting_table_members_target: "form" } do %>
@@ -160,8 +121,8 @@
         </div>
       </div>
       <%= render "shared/people_picker", id: "table-picker", title: "Add to #{@casting_table.name}", scope: "members", list: "org",
-            exclude: (@people.map { |p| "Person_#{p.id}" } + @groups.map { |g| "Group_#{g.id}" }), exclude_label: "In this table",
-            hint: "People and groups from your organization" %>
+            exclude: @people.map { |p| "Person_#{p.id}" }, exclude_label: "In this table",
+            hint: "People from your organization" %>
     <% else %>
       <div class="bg-gray-50 rounded-lg border border-gray-200 border-dashed p-8 flex items-center justify-center">
         <p class="text-gray-500 text-center">

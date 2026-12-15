@@ -93,7 +93,7 @@
         </div>
     </div>
 
-    <% if @groups&.any? && @audition_entities&.dig(audition.id).present? %>
+    <% if @people&.many? && @audition_entities&.dig(audition.id).present? %>
       <div class="flex gap-2 mt-4">
         <% @audition_entities[audition.id].each do |entity_info| %>
           <% headshot = entity_info[:entity].safe_headshot_variant(:thumb) %>

@@ -10,7 +10,6 @@ module My
       @person = Current.user.person
       service = build_service
       @people = service.people
-      @groups = service.groups
 
       @open_availability_items = service.open_availability_items
       @answered_availability_items = service.answered_availability_items
@@ -156,20 +155,13 @@ module My
 
     def build_service
       people = Current.user.people.active.order(:created_at).to_a
-      groups = Group.active
-                    .joins(:group_memberships)
-                    .where(group_memberships: { person_id: people.map(&:id) })
-                    .distinct
-                    .order(:name)
-                    .to_a
 
-      default_entities = people.map { |p| "person_#{p.id}" } + groups.map { |g| "group_#{g.id}" }
+      default_entities = people.map { |p| "person_#{p.id}" }
       @entity_filter = params[:entity] ? params[:entity].split(",") : default_entities
 
       TaskListService.new(
         Current.user,
-        selected_person_ids: people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id),
-        selected_group_ids: groups.select { |g| @entity_filter.include?("group_#{g.id}") }.map(&:id)
+        selected_person_ids: people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id)
       )
     end
   end

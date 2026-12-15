@@ -491,7 +491,6 @@ module Manage
 
     # Add a line item for a specific person (manual addition)
     def add_line_item
-      payee_type = params[:payee_type] || "Person"
       payee_id = params[:payee_id]
       amount = params[:amount].to_f
 
@@ -501,9 +500,9 @@ module Manage
         return
       end
 
-      # Scoped to the org: a payout line's payee must be one of our own people
-      # or groups, not an arbitrary platform id.
-      payee = payee_type == "Group" ? Current.organization.groups.find(payee_id) : Current.organization.people.find(payee_id)
+      # Scoped to the org: a payout line's payee must be one of our own people,
+      # not an arbitrary platform id.
+      payee = Current.organization.people.find(payee_id)
 
       # Check if already in payout
       if @show_payout.line_items.exists?(payee: payee)

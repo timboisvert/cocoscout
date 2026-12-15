@@ -16,9 +16,7 @@ export default class extends Controller {
     addGlobalPersonUrl: String,
     inviteToPoolUrl: String,
     revokeInvitationUrl: String,
-    addGroupUrl: String,
     removePersonUrl: String,
-    removeGroupUrl: String,
     membersUrl: String
   }
 
@@ -37,13 +35,12 @@ export default class extends Controller {
     document.getElementById("talent-pool-picker")?.classList.add("hidden")
   }
 
-  // people-picker:pick: a person or group here, someone on CocoScout outside
+  // people-picker:pick: a person here, someone on CocoScout outside
   // the organization, or an email to invite.
   async picked(event) {
     const pick = event.detail
     if (pick.picker !== "talent-pool-picker") return
     if (pick.invite) return this.post(this.inviteToPoolUrlValue, { name: pick.name, email: pick.email }, "Invitation sent")
-    if (pick.type === "Group") return this.post(this.addGroupUrlValue, { group_id: pick.id }, "Added to talent pool")
     if (pick.outside) return this.post(this.addGlobalPersonUrlValue, { person_id: pick.id }, `${pick.name} added to organization and talent pool`)
     return this.post(this.addPersonUrlValue, { person_id: pick.id }, "Added to talent pool")
   }
@@ -131,10 +128,9 @@ export default class extends Controller {
     event.preventDefault()
     const button = event.currentTarget
     const personId = button.dataset.personId
-    const memberType = button.dataset.memberType
     const memberName = button.dataset.memberName
 
-    this.pendingRemoval = { id: personId, type: memberType, name: memberName }
+    this.pendingRemoval = { id: personId, name: memberName }
     this.removePersonNameTarget.textContent = memberName
     this.removeWarningTarget.innerHTML = '<div class="flex justify-center"><div class="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-500"></div></div>'
 
@@ -143,7 +139,7 @@ export default class extends Controller {
     // Fetch assignment info
     try {
       const baseUrl = this.removePersonUrlValue.replace(/\/remove_person$/, '')
-      const response = await fetch(`${baseUrl}/upcoming_assignments/${personId}?member_type=${memberType}`, {
+      const response = await fetch(`${baseUrl}/upcoming_assignments/${personId}`, {
         headers: {
           "Accept": "application/json",
           "X-Requested-With": "XMLHttpRequest"
@@ -186,12 +182,10 @@ export default class extends Controller {
     button.disabled = true
     button.innerHTML = '<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white inline-block mr-2"></div>Removing...'
 
-    const url = this.pendingRemoval.type === "Group" ? this.removeGroupUrlValue : this.removePersonUrlValue
+    const url = this.removePersonUrlValue
 
     try {
-      const body = this.pendingRemoval.type === "Group"
-        ? { group_id: this.pendingRemoval.id }
-        : { person_id: this.pendingRemoval.id }
+      const body = { person_id: this.pendingRemoval.id }
 
       const response = await fetch(url, {
         method: "POST",

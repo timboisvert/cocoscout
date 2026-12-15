@@ -42,13 +42,10 @@ class Show < ApplicationRecord
   has_many :show_service_changes, dependent: :destroy
   has_many :show_person_role_assignments, dependent: :destroy
 
-  # Polymorphic associations for cast members (people or groups)
+  # Polymorphic associations for cast members (people)
   has_many :cast_people, lambda {
     where(show_person_role_assignments: { assignable_type: "Person" })
   }, through: :show_person_role_assignments, source: :assignable, source_type: "Person"
-  has_many :cast_groups, lambda {
-    where(show_person_role_assignments: { assignable_type: "Group" })
-  }, through: :show_person_role_assignments, source: :assignable, source_type: "Group"
 
   # Convenience methods for backward compatibility
   has_many :people, through: :show_person_role_assignments, source: :assignable, source_type: "Person"
@@ -625,7 +622,7 @@ class Show < ApplicationRecord
 
   # ---- Act-based lineup ---------------------------------------------------
 
-  # The cast, one entry per payee, for pay: people/groups once each, plus
+  # The cast, one entry per payee, for pay: people once each, plus
   # guest assignments. In an act-based production a guest holding two acts is
   # one payee (their first assignment stands in for them); in a role-based one
   # each guest slot is its own payee, as before.

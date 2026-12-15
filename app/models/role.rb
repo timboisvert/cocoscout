@@ -75,17 +75,15 @@ class Role < ApplicationRecord
   # Attribute to temporarily store eligible member IDs for validation
   attr_accessor :pending_eligible_member_ids
 
-  # Returns all eligible members (people and groups) for this role
+  # Returns all eligible members (people) for this role
   def eligible_members
     return [] unless restricted?
 
     person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-    group_ids = role_eligibilities.where(member_type: "Group").pluck(:member_id)
 
     people = Person.where(id: person_ids).includes(profile_headshots: { image_attachment: :blob })
-    groups = Group.where(id: group_ids).includes(profile_headshots: { image_attachment: :blob })
 
-    (people.to_a + groups.to_a).sort_by(&:name)
+    people.to_a.sort_by(&:name)
   end
 
   # Returns just the eligible people (for backward compatibility)
@@ -93,12 +91,7 @@ class Role < ApplicationRecord
     Person.where(id: role_eligibilities.where(member_type: "Person").select(:member_id))
   end
 
-  # Returns just the eligible groups
-  def eligible_groups
-    Group.where(id: role_eligibilities.where(member_type: "Group").select(:member_id))
-  end
-
-  # Check if a specific member (person or group) is eligible
+  # Check if a specific member (a person) is eligible
   def eligible?(member)
     return true unless restricted?
     role_eligibilities.exists?(member: member)
@@ -113,21 +106,14 @@ class Role < ApplicationRecord
                    .where(talent_pool_memberships: { talent_pool_id: talent_pool_ids })
                    .distinct
 
-    # Get all groups from talent pools
-    groups = Group.joins(:talent_pool_memberships)
-                  .where(talent_pool_memberships: { talent_pool_id: talent_pool_ids })
-                  .distinct
-
     if restricted?
       eligible_person_ids = role_eligibilities.where(member_type: "Person").pluck(:member_id)
-      eligible_group_ids = role_eligibilities.where(member_type: "Group").pluck(:member_id)
 
       filtered_people = people.where(id: eligible_person_ids)
-      filtered_groups = groups.where(id: eligible_group_ids)
 
-      (filtered_people.to_a + filtered_groups.to_a).sort_by(&:name)
+      filtered_people.to_a.sort_by(&:name)
     else
-      (people.to_a + groups.to_a).sort_by(&:name)
+      people.to_a.sort_by(&:name)
     end
   end
 
@@ -314,16 +300,16 @@ class Role < ApplicationRecord
     if instance_variable_defined?(:@pending_eligible_member_ids)
       non_blank_ids = Array(pending_eligible_member_ids).reject(&:blank?)
       if non_blank_ids.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person or group")
+        errors.add(:base, "Restricted roles must have at least one eligible person")
       end
     elsif persisted?
       # For existing roles without pending updates, check existing eligibilities
       if role_eligibilities.empty?
-        errors.add(:base, "Restricted roles must have at least one eligible person or group")
+        errors.add(:base, "Restricted roles must have at least one eligible person")
       end
     else
       # New restricted role without pending members
-      errors.add(:base, "Restricted roles must have at least one eligible person or group")
+      errors.add(:base, "Restricted roles must have at least one eligible person")
     end
   end
 end

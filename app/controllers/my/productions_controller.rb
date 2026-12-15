@@ -7,16 +7,7 @@ module My
       @people = Current.user.people.active.order(:created_at).to_a
       people_ids = @people.map(&:id)
 
-      # Get groups from all profiles
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .order(:name)
-                     .to_a
-      group_ids = @groups.map(&:id)
-
-      # Get all productions where user (via any profile or group) is in the talent pool
+      # Get all productions where user (via any profile) is in the talent pool
       # This includes both direct talent pools AND shared talent pools
       production_ids = Set.new
 
@@ -36,22 +27,6 @@ module My
         production_ids.merge(shared_person_production_ids)
       end
 
-      # Productions via group's direct talent pool memberships
-      if group_ids.any?
-        group_production_ids = TalentPoolMembership
-          .where(member_type: "Group", member_id: group_ids)
-          .joins(:talent_pool)
-          .pluck("talent_pools.production_id")
-        production_ids.merge(group_production_ids)
-
-        # Productions via shared talent pools (group is in a talent pool that's shared with other productions)
-        shared_group_production_ids = Production
-          .joins(talent_pool_shares: { talent_pool: :talent_pool_memberships })
-          .where(talent_pool_memberships: { member_type: "Group", member_id: group_ids })
-          .pluck(:id)
-        production_ids.merge(shared_group_production_ids)
-      end
-
       @productions = Production.where(id: production_ids)
                                .includes(:organization)
                                .order(:name)
@@ -69,12 +44,6 @@ module My
           end
         end
 
-        @groups.each do |group|
-          if TalentPoolMembership.exists?(talent_pool: talent_pool, member: group)
-            entities << { type: "group", entity: group }
-          end
-        end
-
         @production_entities[production.id] = entities
       end
     end
@@ -84,22 +53,13 @@ module My
       @people = Current.user.people.active.order(:created_at).to_a
       people_ids = @people.map(&:id)
 
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .order(:name)
-                     .to_a
-      group_ids = @groups.map(&:id)
-
       @production = Production.find(params[:id])
       @talent_pool = @production.effective_talent_pool
 
       # Check if user is in this production's effective talent pool
       @person_memberships = TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Person", member_id: people_ids).includes(:member)
-      @group_memberships = TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Group", member_id: group_ids).includes(:member)
 
-      unless @person_memberships.any? || @group_memberships.any?
+      unless @person_memberships.any?
         redirect_to my_productions_path, alert: "You're not in the talent pool for this production."
         return
       end
@@ -109,10 +69,7 @@ module My
         .joins(:show)
         .where(shows: { production_id: @production.id })
         .where("shows.date_and_time >= ?", Time.current)
-        .where(
-          "(assignable_type = 'Person' AND assignable_id IN (?)) OR (assignable_type = 'Group' AND assignable_id IN (?))",
-          people_ids, group_ids
-        )
+        .where(assignable_type: "Person", assignable_id: people_ids)
         .includes(:show, :role)
         .order("shows.date_and_time ASC")
         .to_a
@@ -132,10 +89,7 @@ module My
       # Build assignment lookup for highlighting user's assignments
       all_assignments = ShowPersonRoleAssignment
         .where(show_id: @calendar_shows.map(&:id))
-        .where(
-          "(assignable_type = 'Person' AND assignable_id IN (?)) OR (assignable_type = 'Group' AND assignable_id IN (?))",
-          people_ids, group_ids
-        )
+        .where(assignable_type: "Person", assignable_id: people_ids)
         .includes(:role)
         .to_a
 
@@ -171,24 +125,11 @@ module My
       @people = Current.user.people.active.to_a
       people_ids = @people.map(&:id)
 
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .to_a
-      group_ids = @groups.map(&:id)
-
-      # Find which groups were actually in the talent pool before removal
-      groups_in_pool = @groups.select do |group|
-        TalentPoolMembership.exists?(talent_pool: @talent_pool, member: group)
-      end
-
-      # Remove all memberships for this user's profiles and groups
+      # Remove all memberships for this user's profiles
       TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Person", member_id: people_ids).destroy_all
-      TalentPoolMembership.where(talent_pool: @talent_pool, member_type: "Group", member_id: group_ids).destroy_all
 
       # Notify producers with notifications enabled
-      notify_producers_of_departure(groups_in_pool)
+      notify_producers_of_departure
 
       redirect_to my_productions_path, notice: "You've been removed from #{@production.name}'s talent pool."
     end
@@ -262,7 +203,7 @@ module My
       short_link_url(code: ShortLink.canonical_for!(production).code)
     end
 
-    def notify_producers_of_departure(groups_removed)
+    def notify_producers_of_departure
       # Get all users with notifications enabled for this production
       notifiable_users = ProductionNotificationSetting.users_to_notify(@production)
 
@@ -270,7 +211,6 @@ module My
         next unless user.person.present?
 
         # Build the message
-        groups_text = groups_removed.any? ? groups_removed.join(", ") : "the production"
         talent_pool_url = Rails.application.routes.url_helpers.manage_casting_talent_pool_url(
           @production,
           **Rails.application.config.action_mailer.default_url_options
@@ -279,7 +219,7 @@ module My
           recipient_name: user.person&.first_name || "there",
           talent_name: Current.user.person&.name.presence || "A talent",
           production_name: @production.name,
-          groups_removed: groups_text,
+          groups_removed: "the production",
           talent_pool_url: talent_pool_url
         })
 

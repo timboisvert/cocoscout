@@ -141,7 +141,7 @@ module NativeAppHelper
 
   # Everything in My, as the menu's tiles: the web nav's items, each titled
   # "My …" like the page it opens (Tim, 2026-10-12), with SF Symbols, then
-  # profile, groups (only for someone in one) and settings. badge is a count.
+  # profile and settings. badge is a count.
   # The Door isn't a tile: it comes last, as the menu's full-width bar, only
   # while a show someone can work is on (DoorTonight; Tim, 2026-10-13).
   # Signed out: an empty menu (the app shows just the sign-in screen).
@@ -286,7 +286,7 @@ module NativeAppHelper
   # In production mode: a Manage page with its organization chosen, or a
   # page that belongs to both modes or neither, opened from production mode:
   # Messages and Notifications draw its frame (@show_manage_sidebar); Account
-  # settings, Profile and Groups keep it (ModeNeutralPage). Opening one is
+  # settings and Profile keep it (ModeNeutralPage). Opening one is
   # not leaving production mode (Tim, 2026-10-29).
   def native_production_mode?
     (controller_path.to_s.start_with?("manage") || @show_manage_sidebar || @keep_production_mode) && Current.organization.present?

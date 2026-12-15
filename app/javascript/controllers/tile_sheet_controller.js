@@ -22,7 +22,6 @@ export default class extends Controller {
         if (remove) {
             remove.classList.toggle("hidden", tile.dataset.tileRemove !== "true")
             remove.dataset.personId = tile.dataset.tilePersonId
-            remove.dataset.memberType = tile.dataset.tileMemberType
             remove.dataset.memberName = tile.dataset.tileName
         }
         sheet.classList.remove("hidden")

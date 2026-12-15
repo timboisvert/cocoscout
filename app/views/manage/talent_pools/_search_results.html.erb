@@ -4,13 +4,9 @@
       <% headshot_variant = member.safe_headshot_variant(:tile) %>
       <% if headshot_variant %>
         <%= image_tag headshot_variant, alt: member.name, class: "w-10 h-10 rounded-lg object-cover flex-shrink-0" %>
-      <% elsif member.is_a?(Person) %>
+      <% else %>
         <div class="w-10 h-10 rounded-lg bg-gray-300 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
           <%= member.initials %>
-        </div>
-      <% else %>
-        <div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600 flex-shrink-0">
-          <i class="fa-solid fa-users"></i>
         </div>
       <% end %>
       <span class="font-medium text-sm flex-grow"><%= member.name %></span>
@@ -18,7 +14,6 @@
         class="px-3 py-1 text-pink-500 bg-white rounded-md text-xs font-bold shadow hover:bg-pink-100 transition-all border border-pink-200 cursor-pointer flex-shrink-0"
         data-action="talent-pool-inline#addMember add-member-modal#addMember"
         data-member-id="<%= member.id %>"
-        data-member-type="<%= member.class.name %>"
         data-talent-pool-id="<%= talent_pool_id %>"
       >
         Add
@@ -26,5 +21,5 @@
     </div>
   <% end %>
 <% else %>
-  <div class="text-sm text-gray-500">No people or groups found.</div>
+  <div class="text-sm text-gray-500">No people found.</div>
 <% end %>

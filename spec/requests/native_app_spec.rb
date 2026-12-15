@@ -98,10 +98,9 @@ RSpec.describe "The iOS app's web side", type: :request do
       end
     end
 
-    # Groups were taken out with the Profile refresh (Tim, 2026-12-14).
-    it "never offers Groups, even to someone in one" do
+    # Groups were removed with the Profile refresh (Tim, 2026-12-14).
+    it "never offers Groups" do
       sign_in
-      GroupMembership.create!(group: create(:group), person: person)
 
       get my_account_path, headers: in_app
 

@@ -34,7 +34,6 @@
           locals: {
             path_helper: method(:my_availability_calendar_path),
             people: @people,
-            groups: @groups,
             entity_filter: @entity_filter,
             label: "Include",
             event_type: @event_type_filter.join(","),
@@ -49,7 +48,7 @@
       current_month_param = params[:month] ? Date.parse(params[:month]).beginning_of_month : nil
       display_month = current_month_param || Date.current.beginning_of_month
       month_pairs = @pairs_by_month[display_month] || []
-      multi_entity = @people.size > 1 || @groups.any?
+      multi_entity = @people.size > 1
 
       last_month = @pairs_by_month.keys.sort.last
       prev_month = display_month - 1.month
@@ -119,7 +118,7 @@
                   entity_key: item[:entity_key],
                   availability: item[:availability]
                 },
-                has_groups: multi_entity
+                several_profiles: multi_entity
               } %>
             <% end %>
           </div>

@@ -7,7 +7,7 @@
 # Funding (org -> platform) is assumed handled before #process! (the batch's
 # funding_status/PaymentIntent hooks are where an ACH/card debit would live).
 class PayoutBatchService
-  # Payee types that can hold a Stripe Connect account (groups/guests can't).
+  # Payee types that can hold a Stripe Connect account (guests can't).
   PAYABLE_TYPES = %w[Person Contractor].freeze
 
   # Batch statuses that still "hold" money: an open draft (fund it from its own

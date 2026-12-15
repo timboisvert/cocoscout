@@ -299,30 +299,25 @@ class TicketSalesAccess
 
   # The cast rule for one date: everyone on the production (production_cast:
   # in its talent pool, or cast in any of its dates), or only the people
-  # cast in that show (show_cast), for any of the user's people or groups.
+  # cast in that show (show_cast), for any of the user's people.
   # Someone cast in the date who isn't in the pool counts either way.
   def self.cast_level(user, listing, cache = {})
     level = listing.organization.ticketing_profile&.cast_level
     return nil unless level
 
     people_ids = cache[:people_ids] ||= user.people.pluck(:id)
-    group_ids = cache[:group_ids] ||= GroupMembership.where(person_id: people_ids).distinct.pluck(:group_id)
-    return nil if people_ids.empty? && group_ids.empty?
+    return nil if people_ids.empty?
 
     cast = ShowPersonRoleAssignment.visible_to_performers.where(show_id: listing.show_id)
-                                   .where("(assignable_type = 'Person' AND assignable_id IN (:p)) OR (assignable_type = 'Group' AND assignable_id IN (:g))",
-                                          p: people_ids.presence || [ 0 ], g: group_ids.presence || [ 0 ]).exists?
+                                   .where(assignable_type: "Person", assignable_id: people_ids).exists?
     return level if cast
     return nil if listing.organization.ticketing_profile.cast_sales == "show_cast"
 
     on_production = cache[[ :production, listing.production_id ]] ||= begin
       pool = listing.production.effective_talent_pool
-      in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id)
-                                                     .where("(member_type = 'Person' AND member_id IN (:p)) OR (member_type = 'Group' AND member_id IN (:g))",
-                                                            p: people_ids.presence || [ 0 ], g: group_ids.presence || [ 0 ]).exists?
+      in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id, member_type: "Person", member_id: people_ids).exists?
       in_pool || ShowPersonRoleAssignment.visible_to_performers.where(shows: { production_id: listing.production_id })
-                                         .where("(assignable_type = 'Person' AND assignable_id IN (:p)) OR (assignable_type = 'Group' AND assignable_id IN (:g))",
-                                                p: people_ids.presence || [ 0 ], g: group_ids.presence || [ 0 ]).exists?
+                                         .where(assignable_type: "Person", assignable_id: people_ids).exists?
     end
     level if on_production
   end

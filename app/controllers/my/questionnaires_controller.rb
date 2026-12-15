@@ -9,52 +9,13 @@ module My
     def form
       @person = Current.user.person
 
-      # Check if person is invited directly or through a group
-      directly_invited = @questionnaire.questionnaire_invitations.exists?(invitee: @person)
-      invited_groups = @questionnaire.questionnaire_invitations.where(invitee_type: "Group",
-                                                                      invitee_id: @person.groups.pluck(:id)).map(&:invitee)
-
-      unless directly_invited || invited_groups.any?
+      # Check if person is invited
+      unless @questionnaire.questionnaire_invitations.exists?(invitee: @person)
         redirect_to my_dashboard_path, alert: "You are not invited to this questionnaire"
         return
       end
 
-      # Determine the respondent based on params or default logic
-      if params[:respondent_type].present? && params[:respondent_id].present?
-        # Validate respondent_type against allowlist before constantize
-        allowed_respondent_types = %w[Person Group]
-        unless allowed_respondent_types.include?(params[:respondent_type])
-          redirect_to my_dashboard_path, alert: "Invalid respondent type"
-          return
-        end
-        # User explicitly selected a respondent
-        @respondent = params[:respondent_type].constantize.find(params[:respondent_id])
-
-        # Verify the selected respondent is valid
-        is_valid = (@respondent == @person && directly_invited) ||
-                   (@respondent.is_a?(Group) && invited_groups.include?(@respondent))
-
-        unless is_valid
-          redirect_to my_dashboard_path, alert: "Invalid respondent selection"
-          return
-        end
-      elsif directly_invited && invited_groups.empty?
-        # Only person is invited
-        @respondent = @person
-      elsif !directly_invited && invited_groups.one?
-        # Only one group is invited
-        @respondent = invited_groups.first
-      elsif directly_invited && invited_groups.any?
-        # Both person and group(s) are invited - default to person
-        @respondent = @person
-      else
-        # Multiple groups invited - default to first
-        @respondent = invited_groups.first
-      end
-
-      @responding_for_group = @respondent.is_a?(Group)
-      @directly_invited = directly_invited
-      @invited_groups = invited_groups
+      @respondent = @person
 
       # Check if questionnaire is still accepting responses
       unless @questionnaire.accepting_responses
@@ -82,54 +43,13 @@ module My
     def submitform
       @person = Current.user.person
 
-      # Preload person's group IDs to avoid N+1
-      person_group_ids = @person.group_ids
-
-      # Check if person is invited directly or through a group
-      directly_invited = @questionnaire.questionnaire_invitations.exists?(invitee: @person)
-      invited_groups = @questionnaire.questionnaire_invitations
-                                     .where(invitee_type: "Group", invitee_id: person_group_ids)
-                                     .includes(:invitee)
-                                     .map(&:invitee)
-
-      unless directly_invited || invited_groups.any?
+      # Check if person is invited
+      unless @questionnaire.questionnaire_invitations.exists?(invitee: @person)
         redirect_to my_dashboard_path, alert: "You are not invited to this questionnaire"
         return
       end
 
-      # Determine the respondent from form params
-      if params[:respondent_type].present? && params[:respondent_id].present?
-        # Validate respondent_type against allowlist before constantize
-        allowed_respondent_types = %w[Person Group]
-        unless allowed_respondent_types.include?(params[:respondent_type])
-          redirect_to my_dashboard_path, alert: "Invalid respondent type"
-          return
-        end
-        @respondent = params[:respondent_type].constantize.find(params[:respondent_id])
-
-        # Verify the selected respondent is valid
-        is_valid = (@respondent == @person && directly_invited) ||
-                   (@respondent.is_a?(Group) && invited_groups.include?(@respondent))
-
-        unless is_valid
-          redirect_to my_dashboard_path, alert: "Invalid respondent selection"
-          return
-        end
-      elsif directly_invited && invited_groups.empty?
-        # No explicit selection - use default logic
-        @respondent = @person
-      elsif !directly_invited && invited_groups.one?
-        @respondent = invited_groups.first
-      else
-        # Ambiguous - require explicit selection
-        redirect_to my_questionnaire_form_path(token: @questionnaire.token),
-                    alert: "Please select who you're responding as"
-        return
-      end
-
-      @responding_for_group = @respondent.is_a?(Group)
-      @directly_invited = directly_invited
-      @invited_groups = invited_groups
+      @respondent = @person
 
       # Check if questionnaire is still accepting responses
       unless @questionnaire.accepting_responses

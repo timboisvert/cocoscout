@@ -40,15 +40,4 @@ RSpec.describe "Manage::Casting search_people headshots", type: :request do
     expect(payload).to be_present
     expect(payload["headshot_url"]).to be_nil
   end
-
-  it "returns a usable headshot_url for a group with a headshot" do
-    group = create(:group, name: "Framed Fivesome")
-    org.groups << group
-    create(:profile_headshot, :primary, :with_image, profileable: group)
-
-    get manage_casting_search_people_path(production, q: "Framed", show_id: show.id, include_groups: "true")
-
-    payload = JSON.parse(response.body)["groups"].find { |g| g["name"] == "Framed Fivesome" }
-    expect(payload["headshot_url"]).to be_present
-  end
 end

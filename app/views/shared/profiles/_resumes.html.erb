@@ -1,8 +1,8 @@
 <!-- Resumes Section -->
 <%
   # Parameters:
-  # - entity: Person or Group instance
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
+  # - entity: Person instance
+  entity_name = 'person'
   form_url = update_profile_path(entity)
 %>
 <div id="resumes" class="mb-6" data-controller="profile-resumes profile-section">

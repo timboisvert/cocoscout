@@ -19,16 +19,6 @@ class VacancyNotificationService
 
       recipients = find_notifiable_users(production)
 
-      # For vacancy created by group, also notify group members
-      if vacancy.vacated_by.is_a?(Group)
-        group_member_users = vacancy.vacated_by.group_memberships
-                                    .includes(person: :user)
-                                    .select(&:notifications_enabled?)
-                                    .map { |gm| gm.person.user }
-                                    .compact
-        recipients.concat(group_member_users)
-      end
-
       recipients.uniq!
       return empty_result if recipients.empty?
 
@@ -57,9 +47,6 @@ class VacancyNotificationService
       return empty_result unless production
 
       recipients = find_notifiable_users(production)
-      vacancies.map(&:vacated_by).uniq.grep(Group).each do |group|
-        recipients.concat(group.group_memberships.includes(person: :user).select(&:notifications_enabled?).filter_map { |gm| gm.person.user })
-      end
       recipients.uniq!
       return empty_result if recipients.empty?
 

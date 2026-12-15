@@ -3,7 +3,7 @@
   calendar = @calendar
   on_google = calendar.on_google?
   stamp = ->(time) { time.strftime("%-l:%M %P, %b %-d") }
-  choose_whose = @choices.people.size > 1 || @choices.groups.any?
+  choose_whose = @choices.people.size > 1
   # One switch row: a dot (or none), the name, a line under it, the switch.
   # It saves the moment it is flipped.
   row = lambda do |name, label, detail, on, dot: nil|
@@ -121,10 +121,7 @@
             <%= render "shared/section_heading", padding: "px-5 py-3", title: "Whose dates" %>
             <div class="px-5 divide-y divide-gray-100">
               <% @choices.people.each do |person| %>
-                <%= row.call("entities[person_#{person.id}]", person.name, (@choices.people.size > 1 ? "A profile of mine" : nil), calendar.entity?("person_#{person.id}")) %>
-              <% end %>
-              <% @choices.groups.each do |group| %>
-                <%= row.call("entities[group_#{group.id}]", group.name, "A group I'm in", calendar.entity?("group_#{group.id}")) %>
+                <%= row.call("entities[person_#{person.id}]", person.name, "A profile of mine", calendar.entity?("person_#{person.id}")) %>
               <% end %>
             </div>
           </section>

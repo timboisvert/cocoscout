@@ -14,18 +14,13 @@ class DirectoryQueryService
 
   def call
     people = base_people_query
-    groups = base_groups_query
 
     # Apply filters
-    people, groups = apply_type_filter(people, groups)
-    people, groups = apply_scope_filter(people, groups)
-    people, groups = apply_search(people, groups)
+    people = apply_scope_filter(people)
+    people = apply_search(people)
 
     # Apply sorting
-    people = apply_sort(people)
-    groups = apply_sort(groups)
-
-    [ people, groups ]
+    apply_sort(people)
   end
 
   private
@@ -43,30 +38,7 @@ class DirectoryQueryService
     end
   end
 
-  def base_groups_query
-    scope = organization.groups.where(archived_at: nil)
-    if accessible_production_ids
-      owned_ids = TalentPool.where(production_id: accessible_production_ids).pluck(:id)
-      shared_ids = TalentPoolShare.where(production_id: accessible_production_ids).pluck(:talent_pool_id)
-      pool_ids = (owned_ids + shared_ids).uniq
-      scope.where(id: TalentPoolMembership.where(talent_pool_id: pool_ids, member_type: "Group").select(:member_id))
-    else
-      scope
-    end
-  end
-
-  def apply_type_filter(people, groups)
-    case params[:type]
-    when "people"
-      [ people, Group.none ]
-    when "groups"
-      [ Person.none, groups ]
-    else # "all"
-      [ people, groups ]
-    end
-  end
-
-  def apply_scope_filter(people, groups)
+  def apply_scope_filter(people)
     case params[:filter]
     when "talent_pools"
       if params[:talent_pool_id].present?
@@ -74,29 +46,22 @@ class DirectoryQueryService
         people = people.joins(:talent_pools)
                        .where(talent_pools: { id: params[:talent_pool_id] })
                        .distinct
-        groups = groups.joins(:talent_pools)
-                       .where(talent_pools: { id: params[:talent_pool_id] })
-                       .distinct
       else
-        # Show people/groups in any talent pool
+        # Show people in any talent pool
         people = people.joins(:talent_pools).distinct
-        groups = groups.joins(:talent_pools).distinct
       end
     when "everyone"
       # No additional filtering
     end
 
-    [ people, groups ]
+    people
   end
 
-  def apply_search(people, groups)
-    return [ people, groups ] if params[:q].blank?
+  def apply_search(people)
+    return people if params[:q].blank?
 
     query = "%#{params[:q].downcase}%"
-    people = people.where("LOWER(people.name) LIKE ? OR LOWER(people.email) LIKE ?", query, query)
-    groups = groups.where("LOWER(groups.name) LIKE ? OR LOWER(groups.email) LIKE ?", query, query)
-
-    [ people, groups ]
+    people.where("LOWER(people.name) LIKE ? OR LOWER(people.email) LIKE ?", query, query)
   end
 
   def apply_sort(relation)
