@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_040100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_050000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2940,6 +2940,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_040100) do
     t.string "union_status", limit: 60
     t.bigint "shows_left_off_credits", default: [], null: false, array: true
     t.string "representation", limit: 120
+    t.boolean "contact_button", default: true, null: false
     t.index ["archived_at"], name: "index_people_on_archived_at"
     t.index ["created_at"], name: "index_people_on_created_at"
     t.index ["email"], name: "index_people_on_email"

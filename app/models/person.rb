@@ -359,15 +359,6 @@ class Person < ApplicationRecord
     Production.where(id: (own_pool_ids + shared_pool_ids).uniq)
   end
 
-  # Virtual attribute for inverted contact info visibility logic
-  def show_contact_info
-    !hide_contact_info
-  end
-
-  def show_contact_info=(value)
-    self.hide_contact_info = !ActiveModel::Type::Boolean.new.cast(value)
-  end
-
   # True when this person belongs to at least one talent pool (direct membership).
   def in_any_talent_pool?
     talent_pools.exists?

@@ -10,7 +10,7 @@ RSpec.describe "Contacting a performer from their public profile", type: :reques
   include ActiveJob::TestHelper
 
   let(:user) { create(:user) }
-  let!(:person) { create(:person, user: user, name: "Dana Morris", phone: "3125550142", headline: "Comic", hide_contact_info: false) }
+  let!(:person) { create(:person, user: user, name: "Dana Morris", phone: "3125550142", headline: "Comic", contact_button: true) }
   let(:words) { { name: "Priya Nair", email: "Priya@Example.com", body: "Hello Dana,\n\nAre you free on Friday?" } }
 
   before { ActionMailer::Base.deliveries.clear }
@@ -32,14 +32,14 @@ RSpec.describe "Contacting a performer from their public profile", type: :reques
   end
 
   it "has no button when the performer switched it off, and takes nothing" do
-    person.update!(hide_contact_info: true)
+    person.update!(contact_button: false)
     get public_profile_path(person.public_key)
     expect(page.css("#contact-window")).to be_empty
 
     expect { send_it }.not_to change(ProfileInquiry, :count)
     expect(response).to have_http_status(:not_found)
 
-    person.update!(hide_contact_info: false, public_profile_enabled: false)
+    person.update!(contact_button: true, public_profile_enabled: false)
     send_it
     expect(response).to have_http_status(:not_found)
   end

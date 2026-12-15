@@ -70,10 +70,7 @@ class ProfileController < ApplicationController
   end
 
   def update
-    # Handle virtual attribute conversion
     permitted = person_params
-    show_contact_info_value = permitted.delete(:show_contact_info)
-    @person.show_contact_info = show_contact_info_value if show_contact_info_value.present?
     was_waiting = PublicProfile.new(Person.find(@person.id)).waiting?
 
     if @person.update(permitted)
@@ -404,7 +401,7 @@ class ProfileController < ApplicationController
 
   def person_params
     permitted_params = params.require(:person).permit(
-      :name, :email, :phone, :pronouns, :headline, :city, :union_status, :representation, :coming_dates_visible, :resume, :headshot, :hide_contact_info, :show_contact_info, :bio, :public_profile_enabled,
+      :name, :email, :phone, :pronouns, :headline, :city, :union_status, :representation, :coming_dates_visible, :resume, :headshot, :contact_button, :bio, :public_profile_enabled,
       profile_visibility_settings: {},
       socials_attributes: %i[id platform handle name _destroy],
       profile_headshots_attributes: %i[id category is_primary position image _destroy],

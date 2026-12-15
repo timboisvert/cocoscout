@@ -335,16 +335,16 @@ RSpec.describe "Public profiles", type: :request do
       end
     end
 
-    it "never shows the email address or phone, and has a Contact button only when the person wants one" do
+    it "never shows the email address or phone, and has a Contact button until the person switches it off" do
       person.update!(phone: "3125550142")
 
       get public_profile_path(person.public_key)
-      expect(response.body).not_to include(person.email, "3125550142", "Contact Dana")
-
-      person.update!(hide_contact_info: false)
-      get public_profile_path(person.public_key)
       expect(response.body).to include("Contact Dana")
       expect(response.body).not_to include(person.email, "3125550142", "mailto:", "tel:")
+
+      person.update!(contact_button: false)
+      get public_profile_path(person.public_key)
+      expect(response.body).not_to include("Contact Dana")
     end
 
     it "lists the dates they are cast in, with a ticket button for a date on sale" do

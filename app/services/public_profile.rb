@@ -24,22 +24,22 @@ class PublicProfile
 
   def switched_on? = person.public_profile_enabled?
 
-  # Anything a visitor would see besides the name, with each section's own
+  # Anything a visitor would see besides the name and the Contact button, with each section's own
   # switch respected. The cheapest questions are asked first.
   def more_than_a_name?
     return @more_than_a_name if defined?(@more_than_a_name)
 
-    @more_than_a_name = words? || contact_button? || files? || sections? || ProfileComingDates.new(person).any?
+    @more_than_a_name = words? || files? || sections? || ProfileComingDates.new(person).any?
   end
 
   # Whether the Contact button is on the page: it opens a short form, and the
   # person's email address and phone number are never shown (Tim, 2026-12-15).
-  # Their own switch, the one that used to show the two.
+  # On for everyone until they switch it off.
   def contact? = open? && contact_button?
 
   private
 
-  def contact_button? = !person.hide_contact_info && person.email.present?
+  def contact_button? = person.contact_button? && person.email.present?
 
   def servable? = person.public_page_key.present?
 

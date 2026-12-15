@@ -21,14 +21,14 @@ RSpec.describe "A public profile with little on it", type: :request do
   describe PublicProfile do
     def open? = described_class.new(person.reload).open?
 
-    it "is closed with only a name on it, and opens with any one thing a visitor would see" do
-      expect(described_class.new(person)).to have_attributes(open?: false, waiting?: true)
+    it "is closed with only a name and the Contact button on it, and opens with any one thing a visitor would see" do
+      expect(person).to be_contact_button
+      expect(described_class.new(person)).to have_attributes(open?: false, waiting?: true, contact?: false)
 
-      { headline: "Comic", city: "Chicago", pronouns: "they/them", union_status: "AEA", representation: "Stewart Talent", bio: "Hello.",
-        hide_contact_info: false }.each do |field, value|
+      { headline: "Comic", city: "Chicago", pronouns: "they/them", union_status: "AEA", representation: "Stewart Talent", bio: "Hello." }.each do |field, value|
         person.update!(field => value)
         expect(open?).to be(true), "#{field} should open it"
-        person.update!(field => field == :hide_contact_info ? true : nil)
+        person.update!(field => nil)
         expect(open?).to be(false), "#{field} gone should close it"
       end
     end
@@ -186,7 +186,7 @@ RSpec.describe "A public profile with little on it", type: :request do
       expect(top.at_css("h1")["style"]).to include("--name-phone", "--name-wide")
       expect(top.at_css("[data-headline]").text).to eq("Playwright and director · Minneapolis")
       expect(top.at_css("[data-bio]").text.strip).to eq("Elena writes plays.")
-      expect(top.css("button").map { |button| button.text.squish }).to eq([ "Share" ])
+      expect(top.css("button").map { |button| button.text.squish }).to eq([ "Contact Elena", "Share" ])
     end
 
     it "is a larger headshot in the middle when nothing is under it but skills, and the usual one when something is" do
