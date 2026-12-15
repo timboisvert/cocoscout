@@ -6,12 +6,12 @@ class PublicProfilesController < ApplicationController
   before_action :find_entity, only: %i[show]
   before_action :find_production, only: %i[production_show]
 
+  # The kinds of record that have a page at /<address>.
+  PAGE_KINDS = [ Person, Production ].freeze
+
   def show
     # Check if profile is enabled
     if @person && !@person.public_profile_enabled
-      render "public_profiles/not_found", status: :not_found
-      return
-    elsif @group && !@group.public_profile_enabled
       render "public_profiles/not_found", status: :not_found
       return
     elsif @production && !@production.public_profile_enabled
@@ -28,14 +28,6 @@ class PublicProfilesController < ApplicationController
       @coming_dates = ProfileComingDates.for(@person)
       @own_page = Current.user.present? && Current.user.people.exists?(id: @person.id)
       render "public_profiles/person"
-    elsif @group
-      # HTTP caching for group profile
-      fresh_when etag: @group.cache_key_for(:group_profile),
-                 last_modified: @group.updated_at,
-                 public: true
-      return if request.fresh?(response)
-
-      render "public_profiles/group"
     else
       # HTTP caching for production profile
       fresh_when etag: @production.public_profile_etag,
@@ -84,16 +76,18 @@ class PublicProfilesController < ApplicationController
   def find_entity
     key = params[:public_key]
 
-    # People, groups, and productions share these addresses. Whoever holds
-    # the address now comes first, of any kind; an address somebody used to
+    # People and productions share these addresses. Whoever holds the
+    # address now comes first, of either kind; an address somebody used to
     # have is only looked at when nobody holds it now, so an old address
-    # never takes a page away from its current holder.
+    # never takes a page away from its current holder. A group has no page
+    # (groups were taken out with the Profile refresh), so an address a
+    # group holds is not found; it stays the group's, and nobody else can
+    # take it (PublicKeyService).
     @person = Person.find_by(public_key: key)
-    @group = Group.find_by(public_key: key) unless @person
-    @production = Production.find_by(public_key: key) unless @person || @group
+    @production = Production.find_by(public_key: key) unless @person
 
-    unless @person || @group || @production
-      moved = PublicKeyService::KINDS.lazy.filter_map { |kind| holder_of_old_address(kind, key) }.first
+    unless @person || @production
+      moved = PAGE_KINDS.lazy.filter_map { |kind| holder_of_old_address(kind, key) }.first
       if moved
         redirect_to public_profile_path(moved.public_key), status: :moved_permanently
         return
@@ -101,13 +95,13 @@ class PublicProfilesController < ApplicationController
     end
 
     # If none found, 404
-    unless @person || @group || @production
+    unless @person || @production
       render "public_profiles/not_found", status: :not_found
       return
     end
 
-    # Set @entity for the views (for person/group, production uses @production directly)
-    @entity = @person || @group
+    # Set @entity for the views (a person; a production's views use @production directly)
+    @entity = @person
   end
 
   def find_production

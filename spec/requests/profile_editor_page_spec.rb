@@ -368,4 +368,30 @@ RSpec.describe "The profile editor, My profile", type: :request do
       expect(page.at_css("[data-tags]")).to be_nil
     end
   end
+
+  # Tim, 2026-12-14: "Is it actually being used by anyone? If it's not, we
+  # want to get rid of it." Two groups of one member each, never changed
+  # after the day they were made. Nothing a performer can reach names one.
+  describe "groups" do
+    before { create(:group_membership, group: create(:group, name: "The Late Bloomers", public_key: "latebloomers"), person: person, permission_level: :owner) }
+
+    it "are nowhere in My profile, the account's profiles, or the account page, even for someone in one" do
+      [ profile_path, profile_section_path("credits"), account_profiles_path, my_account_path ].each do |path|
+        get path
+        expect(response).to have_http_status(:ok), path
+        expect(response.body).not_to include("The Late Bloomers", "My Groups", "New Group", "Group invitations", "join a group"), path
+      end
+      get profile_path
+      expect(page.css("[data-section-list] a").map { |link| link.text.squish }).to eq(%w[Overview About\ you Headshots Links Videos Credits Training Skills Résumés].map { |name| name.delete("\\") })
+    end
+
+    it "have no pages of their own" do
+      [ "/groups", "/groups/new", "/latebloomers" ].each do |path|
+        get path
+        expect(response).to have_http_status(:not_found), path
+      end
+      expect(Rails.application.routes.url_helpers).not_to respond_to(:edit_group_path)
+      expect(Rails.application.routes.url_helpers).not_to respond_to(:accept_group_invitation_path)
+    end
+  end
 end

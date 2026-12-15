@@ -84,11 +84,8 @@
           # Get all user's active profiles
           user_profiles = Current.user.people.active.includes(:profile_headshots, :profile_resumes).order(:created_at)
 
-          eligible_groups = Current.user.person.group_memberships
-            .where(permission_level: [:write, :owner])
-            .joins(:group)
-            .where(groups: { archived_at: nil })
-            .includes(group: [:profile_headshots, :profile_resumes])
+          # Groups were taken out with the Profile refresh: nobody chooses one here.
+          eligible_groups = []
 
           # Show dropdown if user has multiple profiles OR groups
           show_entity_dropdown = user_profiles.count > 1 || eligible_groups.any?
@@ -96,7 +93,7 @@
           is_group = @requestable.is_a?(Group)
           entity = @requestable
           entity_headshot = entity.primary_headshot
-          entity_profile_path = is_group ? edit_group_path(entity) : edit_profile_path(entity)
+          entity_profile_path = is_group ? profile_path : edit_profile_path(entity)
 
           # Check if the selected entity (person or group) has incomplete profile
           entity_profile_incomplete = !entity.profile_headshots.exists? ||

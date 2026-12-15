@@ -13,7 +13,6 @@
   phone = contact_shown ? person.phone.presence : nil
   resumes = person.resumes_visible? ? person.profile_resumes.select { |file| file.file.attached? }.sort_by { |file| [ file.is_primary ? 0 : 1, file.position, file.id ] } : []
   resume = resumes.first
-  groups = person.groups.merge(GroupMembership.visible_on_profile).where(archived_at: nil).order(:name).to_a
 
   videos = person.videos_visible? ? person.profile_videos.to_a : []
   playable = videos.select(&:playable?)
@@ -282,27 +281,6 @@
           </ul>
         </div>
       <% end %>
-    </section>
-  <% end %>
-
-  <% if groups.any? %>
-    <section id="groups" class="max-w-6xl mx-auto px-5 sm:px-8 pb-12 sm:pb-14 flex flex-col gap-4">
-      <h2 class="coustard-regular text-2xl text-gray-900">Member of</h2>
-      <ul class="flex flex-wrap gap-3">
-        <% groups.each do |group| %>
-          <% group_image = group.safe_headshot_variant(:thumb) %>
-          <li>
-            <%= link_to public_profile_path(group.public_key), class: "flex items-center gap-3 min-h-14 pl-2 pr-4 py-2 rounded-lg border border-gray-200 text-gray-900 hover:border-pink-300" do %>
-              <% if group_image %>
-                <%= image_tag group_image, alt: "", class: "w-10 h-10 rounded-lg object-cover" %>
-              <% else %>
-                <span class="w-10 h-10 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm"><%= group.initials %></span>
-              <% end %>
-              <span class="text-[15px] font-semibold"><%= group.name %></span>
-            <% end %>
-          </li>
-        <% end %>
-      </ul>
     </section>
   <% end %>
 

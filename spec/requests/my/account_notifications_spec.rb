@@ -14,7 +14,9 @@ RSpec.describe "Email notification preferences", type: :request do
 
   it "shows only real toggles on /my/account, and saving there leaves the rest alone" do
     get my_account_path
-    expect(response.body).to include("Group invitations")
+    # The Invitations switch (its key is from when it was only for groups, which were taken out).
+    expect(response.body).to include("invited to join a production team, or to answer a questionnaire")
+    expect(response.body).not_to include("Group invitations", "join a group")
     expect(response.body).not_to include("notifications[cast_notifications]", "notifications[show_reminders]")
 
     patch account_notifications_path, params: { return_to: my_account_path,

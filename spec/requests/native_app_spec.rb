@@ -98,16 +98,15 @@ RSpec.describe "The iOS app's web side", type: :request do
       end
     end
 
-    it "offers Groups only to someone in one" do
+    # Groups were taken out with the Profile refresh (Tim, 2026-12-14).
+    it "never offers Groups, even to someone in one" do
       sign_in
-      get my_account_path, headers: in_app
-      expect(menu.map { |item| item["id"] }).not_to include("groups")
-      expect(response.body).not_to include(">My Groups<")
-
       GroupMembership.create!(group: create(:group), person: person)
+
       get my_account_path, headers: in_app
-      expect(menu.map { |item| item["id"] }).to include("groups")
-      expect(response.body).to include("My Groups")
+
+      expect(menu.map { |item| item["id"] }).not_to include("groups")
+      expect(response.body).not_to include("My Groups")
     end
 
     it "sends an empty menu and nobody to a signed-out app, and nothing to a browser" do

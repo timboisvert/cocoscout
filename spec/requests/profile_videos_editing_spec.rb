@@ -167,18 +167,4 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(person.profile_videos.reload.map(&:title)).to eq([ "My reel", "First" ])
     end
   end
-
-  it "draws the same section in a group's editor" do
-    sign_in!
-    group = create(:group, name: "The Late Bloomers")
-    create(:group_membership, group: group, person: person, permission_level: :owner)
-    group.profile_videos.create!(title: "Troupe reel", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-
-    get edit_group_path(group)
-
-    expect(response).to have_http_status(:ok)
-    section = Nokogiri::HTML(response.body).at_css("#videos")
-    expect(section.text).to include("Troupe reel", "Your reel")
-    expect(section["data-profile-videos-scope-value"]).to eq("group")
-  end
 end

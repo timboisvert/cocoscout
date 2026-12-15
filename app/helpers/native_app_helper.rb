@@ -151,7 +151,7 @@ module NativeAppHelper
 
     items = talent_nav_sections.flat_map { |section| section[:items] }.reject { |item| item[:web_only] }.map { |item| native_menu_item(item) }
     items.reject! { |item| item[:id] == "door" }
-    paths = [ profile_path, (groups_path if native_in_a_group?(user)), account_path ].compact
+    paths = [ profile_path, account_path ]
     # Only the My pages (Tim's rule): no Tap to Pay, ticketing or door tile.
     # The door is the Work the door bar under the menu.
     items + paths.map { |path| native_menu_item(path: path) } + [ native_door_item(user) ].compact
@@ -247,9 +247,8 @@ module NativeAppHelper
     items = talent_nav_sections.flat_map { |section| section[:items] }.reject { |item| item[:path] == my_dashboard_path || item[:web_only] }
     items + [
       { label: "My Profile", path: profile_path, icon: "profiles" },
-      ({ label: "My Groups", path: groups_path, icon: "people" } if native_in_a_group?(Current.user)),
       { label: "Account Settings", path: account_path, icon: "account" }
-    ].compact
+    ]
   end
 
   private
@@ -279,7 +278,6 @@ module NativeAppHelper
       my_payments_path => [ "payments", "My Payments", "dollarsign.circle" ],
       my_productions_path => [ "productions", "My Productions", "building.2" ],
       profile_path => %w[profile Profile person.crop.circle],
-      groups_path => %w[groups Groups person.3],
       account_path => %w[settings Settings gearshape]
     }.fetch(path) { [ path.parameterize, item[:label], "circle" ] }
     { id: id, title: title, path: path, icon: icon, badge: item[:badge].to_i }
@@ -347,12 +345,5 @@ module NativeAppHelper
   # menu (NavigationHelper#door_bar_item).
   def native_door_item(user)
     door_bar_item(user)
-  end
-
-  # Groups are a niche corner; the menu only offers them to someone in one.
-  def native_in_a_group?(user)
-    return @native_in_a_group if defined?(@native_in_a_group)
-
-    @native_in_a_group = GroupMembership.joins(:group).where(person_id: user.people.active.select(:id), groups: { archived_at: nil }).exists?
   end
 end

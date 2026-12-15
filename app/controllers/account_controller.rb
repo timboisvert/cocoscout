@@ -151,7 +151,6 @@ class AccountController < ApplicationController
   def profiles
     @profiles = Current.user.people.active.order(:created_at)
     @default_profile = Current.user.default_person
-    @groups = Current.user.person&.groups&.active&.includes(:group_memberships) || []
   end
 
   def create_profile

@@ -10,8 +10,7 @@
 <%
   # Profile switcher data
   all_profiles = Current.user.people.active.includes(:profile_headshots).order(:created_at)
-  group_memberships = Current.user.person&.groups&.active || []
-  has_multiple_profiles = all_profiles.count > 1 || group_memberships.any?
+  has_multiple_profiles = all_profiles.count > 1
   nav_sections = profile_editor_sections(@person).map { |section| section.merge(active: section[:key] == @section) }
   side_headshot = @person.safe_headshot_variant(:thumb)
   side_address = @person.public_profile_enabled && @person.public_key.present? ? public_profile_url(@person.public_key) : nil
@@ -49,14 +48,11 @@
           </div>
         </div>
         <% if has_multiple_profiles %>
-          <%# Their other profiles and groups, one press away. %>
+          <%# Their other profiles, one press away. %>
           <div class="mt-3 pt-3 border-t border-gray-100 flex flex-col gap-1" data-other-profiles>
             <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Also edit</p>
             <% all_profiles.reject { |profile| profile.id == @person.id }.each do |profile| %>
               <%= link_to profile.name, edit_profile_path(profile), class: "block py-1 text-sm font-medium text-gray-700 hover:text-gray-900 truncate" %>
-            <% end %>
-            <% group_memberships.each do |group| %>
-              <%= link_to group.name, edit_group_path(group), data: { turbo: false }, class: "block py-1 text-sm font-medium text-gray-700 hover:text-gray-900 truncate" %>
             <% end %>
           </div>
         <% end %>
@@ -228,8 +224,6 @@
     <%= render "shared/profiles/skills", entity: @person %>
   <% when "resumes" %>
     <%= render "shared/profiles/resumes", entity: @person %>
-  <% when "groups" %>
-    <%= render "shared/profiles/groups", entity: @person %>
   <% end %>
     </div>
   </div>

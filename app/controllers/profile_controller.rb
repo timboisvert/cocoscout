@@ -15,7 +15,6 @@ class ProfileController < ApplicationController
   before_action :set_way_back
   # A save that fails draws the editor again, so it needs a section too.
   before_action :set_section, only: %i[index show update]
-  before_action :groups_only_for_members, only: %i[index show]
 
   def index
     # If @person is nil, set_person already issued a redirect. The profile
@@ -280,35 +279,6 @@ class ProfileController < ApplicationController
     end
   end
 
-  def leave_group
-    membership = own_group_memberships.find(params[:id])
-
-    # Don't allow leaving if you're the only owner
-    if membership.owner?
-      owner_count = membership.group.group_memberships.where(permission_level: :owner).count
-      if owner_count <= 1
-        render json: { error: "You're the only owner. Transfer ownership before leaving." },
-               status: :unprocessable_content
-        return
-      end
-    end
-
-    membership.destroy!
-    render json: { success: true, message: "Successfully left group" }
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "Membership not found" }, status: :not_found
-  end
-
-  def toggle_group_visibility
-    membership = own_group_memberships.find(params[:membership_id])
-    membership.update!(show_on_profile: params[:show_on_profile])
-    render json: { success: true }
-  rescue ActiveRecord::RecordNotFound
-    render json: { error: "Membership not found" }, status: :not_found
-  rescue ActiveRecord::RecordInvalid => e
-    render json: { error: e.message }, status: :unprocessable_content
-  end
-
   private
 
   # What stopped a save, in the editor's own words for each field ("The year
@@ -349,13 +319,6 @@ class ProfileController < ApplicationController
     @section = ProfileEditorHelper::SECTION_KEYS.include?(params[:section]) ? params[:section] : "overview"
   end
 
-  # Groups is a section only for someone who is in one.
-  def groups_only_for_members
-    return unless @section == "groups" && @person && !helpers.profile_in_a_group?(@person)
-
-    redirect_to helpers.profile_editor_path(@person)
-  end
-
   # A credit the organization confirms says what the organization says now:
   # checked when its owner opens the editor.
   def keep_confirmed_credits_true
@@ -365,9 +328,9 @@ class ProfileController < ApplicationController
   end
 
   def set_person
-    # For these actions params[:id] identifies something other than a Person
-    # (a headshot, or a group membership), so fall through to the primary profile.
-    other_id_actions = %w[set_primary_headshot delete_headshot reorder_headshots leave_group]
+    # For these actions params[:id] identifies a headshot, not a Person,
+    # so fall through to the primary profile.
+    other_id_actions = %w[set_primary_headshot delete_headshot reorder_headshots]
     skip_id_lookup = other_id_actions.include?(action_name)
 
     if params[:id].present? && !skip_id_lookup
@@ -392,12 +355,6 @@ class ProfileController < ApplicationController
   def profile_holding(records, profile_column)
     record = records.where(profile_column => Current.user.people.select(:id)).find(params[:id])
     Current.user.people.includes(profile_headshots: { image_attachment: :blob }).find(record[profile_column])
-  end
-
-  # Group memberships of any of this account's profiles, not only the
-  # default one's.
-  def own_group_memberships
-    GroupMembership.where(person_id: Current.user.people.select(:id))
   end
 
   def person_params

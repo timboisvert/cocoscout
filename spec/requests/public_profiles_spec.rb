@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The pages at cocoscout.com/<address>: a person's, a group's, and a
+# The pages at cocoscout.com/<address>: a person's and a
 # production's, all in one run of addresses.
 RSpec.describe "Public profiles", type: :request do
   describe "a person's videos" do
@@ -91,15 +91,16 @@ RSpec.describe "Public profiles", type: :request do
       expect(response.body).not_to include('alert("old")', 'alert("new")')
     end
 
-    it "shows a group's video the same way" do
-      group = create(:group, public_key: "thetroupe")
-      group.profile_videos.create!(title: "Troupe reel", url: "https://vimeo.com/123456789")
+    # Groups were taken out with the Profile refresh (Tim, 2026-12-14): a
+    # group has no page, and its address stays its own.
+    it "has no page for a group, and nobody else can take a group's address" do
+      create(:group, name: "The Troupe", public_key: "thetroupe")
 
       get public_profile_path("thetroupe")
 
-      expect(response).to have_http_status(:ok)
-      expect(response.body.scan("<iframe").size).to eq(1)
-      expect(response.body).to include('src="https://player.vimeo.com/video/123456789"')
+      expect(response).to have_http_status(:not_found)
+      expect(response.body).not_to include("The Troupe")
+      expect(build(:person, public_key: "thetroupe")).not_to be_valid
     end
   end
 
@@ -177,19 +178,13 @@ RSpec.describe "Public profiles", type: :request do
         expect(Nokogiri::HTML(response.body).at_css("[data-more-resumes]")).to be_nil
       end
 
-      it "names the groups they are in, but not one they chose not to show or one that is archived" do
-        shown = create(:group, name: "The Late Bloomers")
-        hidden = create(:group, name: "Quiet Company")
-        archived = create(:group, name: "Old Troupe", archived_at: 1.day.ago)
-        create(:group_membership, group: shown, person: person)
-        create(:group_membership, group: hidden, person: person, show_on_profile: false)
-        create(:group_membership, group: archived, person: person)
+      it "never names a group they are in" do
+        create(:group_membership, group: create(:group, name: "The Late Bloomers"), person: person)
 
         get public_profile_path(person.public_key)
 
-        section = Nokogiri::HTML(response.body).at_css("section#groups")
-        expect(section.css("a span:last-child").map(&:text)).to eq([ "The Late Bloomers" ])
-        expect(section.at_css("a")["href"]).to eq(public_profile_path(shown.public_key))
+        expect(Nokogiri::HTML(response.body).at_css("section#groups")).to be_nil
+        expect(response.body).not_to include("The Late Bloomers")
       end
 
       it "lists credits written before \"With\" was asked for with no empty column" do
@@ -328,7 +323,7 @@ RSpec.describe "Public profiles", type: :request do
     end
   end
 
-  # People, groups, and productions share cocoscout.com/<address>.
+  # People and productions share cocoscout.com/<address> (a group's address is kept, with no page).
   describe "an address" do
     let(:password) { "Password123!" }
     let(:user) { create(:user, password: password) }

@@ -73,13 +73,4 @@ RSpec.describe "Editing a second profile", type: :request do
       expect(theirs.reload.is_primary).to be(false)
     end
   end
-
-  it "saves a group's switch for a second profile's group" do
-    membership = create(:group_membership, group: create(:group), person: stage_profile, show_on_profile: true)
-
-    patch toggle_group_visibility_profile_path, params: { membership_id: membership.id, show_on_profile: false }, as: :json
-
-    expect(response).to have_http_status(:ok)
-    expect(membership.reload.show_on_profile).to be(false)
-  end
 end

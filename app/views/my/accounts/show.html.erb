@@ -49,7 +49,8 @@
           <% [
             { key: :vacancy_invitations,  title: "Open vacancy invitations", subtitle: "Get notified when you're invited to fill an open vacancy" },
             { key: :audition_invitations, title: "Audition invitations",     subtitle: "Get notified when you're invited to audition" },
-            { key: :group_invitations,    title: "Group invitations",        subtitle: "Get notified when you're invited to join a group" },
+            # The key is from when it was only for groups; it is the Invitations switch (NotificationGroups).
+            { key: :group_invitations,    title: "Invitations",              subtitle: "Get notified when you're invited to join a production team, or to answer a questionnaire" },
             { key: :message_digest,       title: "Message digest",           subtitle: "Reminders about unread messages" }
           ].each do |pref| %>
             <div class="flex items-center justify-between py-3 border-b border-gray-100 last:border-b-0">

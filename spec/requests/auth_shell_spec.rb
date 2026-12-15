@@ -125,12 +125,6 @@ RSpec.describe "Auth shell", type: :request do
       expect(response.body).to include("Sign in with a code", "we&#39;ll bring you straight back here")
       expect(response.body).not_to include('autocomplete="current-password"')
     end
-
-    it "a group invitation names the group and the inviter" do
-      invitation = create(:group_invitation, email: "maya@example.com")
-      get accept_group_invitation_path(invitation.token)
-      expect(response.body).to include("Choose your password", invitation.group.name, "maya@example.com", "Join #{invitation.group.name}")
-    end
   end
 
   describe "embedded account forms" do

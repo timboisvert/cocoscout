@@ -447,7 +447,7 @@ module MarketingAudiences
       piece: { eyebrow: "The troupe", heading: "Find out who can do the show without the group chat.",
                body: "Request availability once and everyone answers from their phone. Every show lists who is in, whether it is your own night, a guest set at a theater, or a festival." },
       sections: [
-        { title: "Booked as one act", body: "The troupe has a profile of its own, with everyone in it.",
+        { title: "Booked as one act", body: "The troupe is one act on CocoScout, with everyone in it.",
           points: [ "A theater or festival on CocoScout can book the whole troupe", "Everyone gets the call time on their phone", "Free for every member" ] },
         { title: "Your own night", body: "A ticket page and short link for #{FEE} a paid ticket.",
           points: [ "Free shows cost nothing", "Scan tickets from a phone as people arrive", "A mailing list people join when they buy" ] },

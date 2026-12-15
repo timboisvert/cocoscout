@@ -18,7 +18,7 @@
   this_year = Time.current.year
 %>
 
-<%= form_with(model: entity, url: entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity), method: :patch, id: "training-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
+<%= form_with(model: entity, url: update_profile_path(entity), method: :patch, id: "training-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
 <div id="training" class="mb-6" data-controller="profile-rows profile-section reorderable" data-profile-rows-name-value="training" data-reorderable-handle-value=".training-drag-handle">
   <%= render "shared/section_header",
     entity: entity,

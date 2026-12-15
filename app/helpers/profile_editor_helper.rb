@@ -8,7 +8,7 @@ module ProfileEditorHelper
   SECTIONS = [
     [ "overview", "Overview" ], [ "about", "About you" ], [ "headshots", "Headshots" ], [ "links", "Links" ],
     [ "videos", "Videos" ], [ "credits", "Credits" ], [ "training", "Training" ], [ "skills", "Skills" ],
-    [ "resumes", "Résumés" ], [ "groups", "Groups" ]
+    [ "resumes", "Résumés" ]
   ].freeze
 
   SECTION_KEYS = SECTIONS.map(&:first).freeze
@@ -32,16 +32,6 @@ module ProfileEditorHelper
 
   # The list down the left (shared/section_list), and the phone's row and sheet (shared/section_picker).
   def profile_editor_sections(person)
-    SECTIONS.filter_map do |key, label|
-      next if key == "groups" && !profile_in_a_group?(person)
-
-      { key: key, label: label, path: profile_editor_path(person, key) }
-    end
-  end
-
-  # Groups is a section only for someone who is in one, the way the app's
-  # menu lists My Groups: nobody else has anything to do there.
-  def profile_in_a_group?(person)
-    person.groups.active.exists?
+    SECTIONS.map { |key, label| { key: key, label: label, path: profile_editor_path(person, key) } }
   end
 end
