@@ -36,8 +36,8 @@ RSpec.describe "My profile's headshots, résumés, and windows", type: :request 
       tiles = page.css("#headshots [data-headshot]")
       expect(tiles.map { |tile| tile["data-main"] }).to eq(%w[true false])
       expect(tiles.first.at_css("[data-main-badge]").text).to eq("Main")
-      expect(items("headshot-#{main.id}-actions")).to eq([ "Remove headshot" ])
-      expect(items("headshot-#{other.id}-actions")).to eq([ "Make this the main headshot", "Remove headshot" ])
+      expect(items("headshot-#{main.id}-actions")).to eq([ "Move it in its frame", "Remove headshot" ])
+      expect(items("headshot-#{other.id}-actions")).to eq([ "Move it in its frame", "Make this the main headshot", "Remove headshot" ])
       tiles.each do |tile|
         button = tile.at_css("[data-row-actions] button[aria-haspopup='menu']")
         expect(button["aria-label"]).to start_with("Actions for ")

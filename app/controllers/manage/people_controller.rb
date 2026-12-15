@@ -6,7 +6,7 @@ module Manage
     before_action :ensure_user_is_global_manager, except: %i[show availability_modal history card]
 
     def show
-      @profile_headshots = @person.profile_headshots.order(is_primary: :desc, position: :asc)
+      @profile_headshots = @person.profile_headshots.reorder(is_primary: :desc, position: :asc, id: :asc)
       @profile_resumes = @person.profile_resumes.order(is_primary: :desc, position: :asc)
       @profile_videos = @person.profile_videos.order(:position)
       @profile_skills = @person.profile_skills.order(:category, :skill_name)

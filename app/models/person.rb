@@ -77,7 +77,8 @@ class Person < ApplicationRecord
   has_many :agreement_signatures, dependent: :destroy
 
   # Profile system associations
-  has_many :profile_headshots, as: :profileable, dependent: :destroy
+  # In the order they were added. With no order, the database gives back the one last saved at the end.
+  has_many :profile_headshots, -> { order(:position, :id) }, as: :profileable, dependent: :destroy
   # A performer's union, in their own words; these are offered as they type.
   UNION_SUGGESTIONS = [ "Non-union", "SAG-AFTRA", "Actors' Equity (AEA)", "SAG-AFTRA and Actors' Equity", "AGVA", "AGMA", "Equity Membership Candidate (EMC)", "SAG-AFTRA eligible" ].freeze
   validates :union_status, length: { maximum: 60 }
@@ -225,13 +226,7 @@ class Person < ApplicationRecord
   end
 
   def safe_headshot_variant(variant_name)
-    hs = headshot
-    return nil unless hs&.attached?
-
-    hs.variant(variant_name)
-  rescue ActiveStorage::InvariableError, ActiveStorage::FileNotFoundError => e
-    Rails.logger.error("Failed to generate variant for #{name}'s headshot: #{e.message}")
-    nil
+    primary_headshot&.safe_image_variant(variant_name)
   end
 
   # Cached card data for display in lists (talent pools, directories, etc.)

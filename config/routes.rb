@@ -2903,6 +2903,9 @@ Rails.application.routes.draw do
   post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
 
+  # Which part of a headshot is shown (HeadshotFrame).
+  patch  "/profile/headshots/:id/frame", to: "profile#frame_headshot", as: "frame_headshot"
+
   # Profile routes with ID (for editing specific profiles)
   get    "/profile/:id", to: "profile#show", as: "edit_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/:section", to: "profile#show", as: "edit_profile_section",

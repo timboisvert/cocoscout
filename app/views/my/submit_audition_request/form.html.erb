@@ -113,7 +113,7 @@
                       data-action="click->audition-request-form#toggleDropdown"
                       class="w-full flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg hover:border-pink-400 transition-all duration-200 cursor-pointer">
                 <% if entity_headshot&.image&.attached? %>
-                  <%= image_tag entity_headshot.image.variant(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
+                  <%= image_tag entity_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
                 <% else %>
                   <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
                     <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
@@ -146,7 +146,7 @@
                           class="w-full flex items-center gap-3 px-4 py-3 hover:bg-pink-50 transition-colors duration-150 border-b border-gray-100 cursor-pointer">
                     <% person_headshot = person_profile.primary_headshot %>
                     <% if person_headshot&.image&.attached? %>
-                      <%= image_tag person_headshot.image.variant(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
+                      <%= image_tag person_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
                     <% else %>
                       <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
                         <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
@@ -172,7 +172,7 @@
             <div class="flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg">
               <% person_headshot = Current.user.person.primary_headshot %>
               <% if person_headshot&.image&.attached? %>
-                <%= image_tag person_headshot.image.variant(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
+                <%= image_tag person_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
               <% else %>
                 <div class="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
                   <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
@@ -485,7 +485,7 @@
                 <div data-audition-request-form-target="headshotContainer">
                   <% if @requestable.primary_headshot&.image&.attached? %>
                     <div class="relative inline-block" data-audition-request-form-target="headshotPreview">
-                      <%= image_tag @requestable.primary_headshot.image.variant(resize_to_fill: [300, 400]),
+                      <%= image_tag @requestable.primary_headshot.picture(resize_to_fill: [300, 400]),
                                     class: "w-full aspect-[3/4] rounded-lg object-cover border-2 border-gray-200" %>
                       <button type="button"
                               data-action="click->audition-request-form#removeHeadshot"

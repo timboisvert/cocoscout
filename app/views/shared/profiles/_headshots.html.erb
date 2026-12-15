@@ -30,17 +30,21 @@
         <% name = is_main ? "your main headshot" : "headshot #{index + 1}" %>
         <% main_form = "headshot-#{headshot.id}-main" %>
         <% remove_form = "headshot-#{headshot.id}-remove" %>
+        <% frame = headshot.placed&.share || {} %>
         <div class="relative" data-headshot="<%= headshot.id %>" data-main="<%= is_main %>">
           <button type="button" aria-label="See <%= name %> full size"
-                  class="block w-full aspect-[3/4] rounded-lg overflow-hidden border border-gray-200 bg-gray-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2"
+                  class="block w-full aspect-[4/5] rounded-lg overflow-hidden border border-gray-200 bg-gray-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2"
                   data-controller="modal" data-action="click->modal#open" data-modal-image-param="<%= url_for(headshot.image) %>">
-            <%= image_tag headshot.image.variant(resize_to_limit: [ 300, 400 ]), alt: "", class: "w-full h-full object-cover" %>
+            <%= image_tag headshot.picture(resize_to_limit: [ 400, 500 ]), alt: "", class: "w-full h-full object-cover" %>
           </button>
           <% if is_main %>
             <span class="absolute top-2 left-2 px-2 py-1 rounded bg-pink-500 text-xs font-semibold text-white pointer-events-none" data-main-badge>Main</span>
           <% end %>
           <div class="absolute top-2 right-2" data-row-actions>
             <%= render "shared/action_menu", id: "headshot-#{headshot.id}-actions", title: is_main ? "Your main headshot" : "Headshot #{index + 1}", label: "Actions for #{name}", fixed: true, items: [
+                  { text: "Move it in its frame", data: { action: "click->profile-modals#openFrame", frame_url: frame_headshot_path(headshot),
+                                                         picture: url_for(headshot.image.variant(resize_to_limit: [ 1400, 1400 ], format: :jpeg, saver: { quality: 85 })),
+                                                         frame_left: frame[:left], frame_top: frame[:top], frame_width: frame[:width] } },
                   (is_main ? nil : { text: "Make this the main headshot", data: { action: "click->profile-headshots#send", form_id: main_form } }),
                   { text: "Remove headshot", data: { action: "click->profile-headshots#remove", form_id: remove_form, main: is_main, others: headshots.size - 1 } }
                 ] %>
@@ -59,7 +63,7 @@
 
       <%# The last tile adds one. %>
       <button type="button" data-action="click->profile-headshots#choose" data-profile-headshots-target="add"
-              class="aspect-[3/4] rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center gap-2 px-2 text-center cursor-pointer hover:border-pink-400 hover:bg-pink-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70">
+              class="aspect-[4/5] rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center gap-2 px-2 text-center cursor-pointer hover:border-pink-400 hover:bg-pink-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70">
         <svg class="w-8 h-8 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
         <span class="text-sm font-semibold text-gray-700" data-profile-headshots-target="addWords">Add a headshot</span>
       </button>

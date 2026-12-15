@@ -136,7 +136,7 @@ module ApplicationHelper
 
       begin
         # Generate variant and return URL
-        variant_obj = headshot.image.variant(variant)
+        variant_obj = headshot.picture(variant)
         return rails_representation_url(variant_obj) if variant_obj
       rescue ActiveStorage::InvariableError, ActiveStorage::FileNotFoundError => e
         Rails.logger.error("Failed to generate variant for #{entity.name}'s headshot: #{e.message}")

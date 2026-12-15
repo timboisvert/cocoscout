@@ -1,0 +1,6 @@
+<%# The button that shows the rest of something, inside an element with data-controller="show-more"
+    (show_more_controller.js; what holds it is the "button" target, so its space goes with it).
+    The width of the screen on a phone. Locals: text ("Show all 12"); dark: true on a dark band. %>
+<%= render "shared/button", text: text, variant: "secondary", size: "medium", type: :button,
+           classes: "min-h-11 max-sm:w-full #{"bg-transparent! border-gray-500! text-white! hover:bg-gray-800!" if local_assigns[:dark]}",
+           data: { action: "show-more#open", show_more_button: true } %>

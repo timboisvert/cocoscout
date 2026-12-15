@@ -44,7 +44,7 @@
                       <% connections[:people].first(3).each do |person| %>
                         <% headshot = person.primary_headshot %>
                         <% if headshot&.image&.attached? %>
-                          <%= image_tag headshot.image.variant(resize_to_fill: [24, 24]), class: "w-6 h-6 rounded object-cover border border-white shadow-sm", title: person.name %>
+                          <%= image_tag headshot.picture(resize_to_fill: [24, 24]), class: "w-6 h-6 rounded object-cover border border-white shadow-sm", title: person.name %>
                         <% else %>
                           <div class="w-6 h-6 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center text-xs font-medium border border-white shadow-sm" title="<%= person.name %>">
                             <%= person.initials %>

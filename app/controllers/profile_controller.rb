@@ -111,12 +111,12 @@ class ProfileController < ApplicationController
           end
 
           if person_params[:profile_headshots_attributes].present?
-            headshot = @person.profile_headshots.order(created_at: :desc).first
+            headshot = @person.profile_headshots.reorder(created_at: :desc).first
             if headshot&.image&.attached?
               response_data[:headshot] = {
                 id: headshot.id,
                 filename: headshot.image.filename.to_s,
-                preview_url: rails_blob_path(headshot.image.variant(resize_to_fill: [ 300, 400 ]), only_path: true)
+                preview_url: rails_blob_path(headshot.picture(resize_to_fill: [ 300, 400 ]), only_path: true)
               }
             end
           end
@@ -246,6 +246,23 @@ class ProfileController < ApplicationController
     end
   end
 
+  # "Move it in its frame": which part of the headshot is shown, as the
+  # performer placed it. It can be any of this account's profiles'.
+  def frame_headshot
+    @person = profile_holding(ProfileHeadshot.where(profileable_type: "Person"), :profileable_id)
+    headshot = @person.profile_headshots.find(params[:id])
+    of_width, of_height = headshot.picture_size
+    placed = HeadshotFrame.by_hand(**params.require(:frame).permit(:left, :top, :width).to_h.symbolize_keys.reverse_merge(left: nil, top: nil, width: nil),
+                                   of_width: of_width, of_height: of_height)
+    return head :unprocessable_content unless placed && headshot.update(frame: placed.to_h)
+
+    @person.reload
+    render turbo_stream: [
+      turbo_stream.replace("headshots", partial: "shared/profiles/headshots", locals: { entity: @person }),
+      turbo_stream.update("notice-container", partial: "shared/notice", locals: { notice: "Headshot saved" })
+    ]
+  end
+
   def check_url_availability
     proposed_key = params[:public_key]
     result = PublicKeyService.validate(proposed_key, entity_type: :person, exclude_entity: @person)
@@ -358,7 +375,7 @@ class ProfileController < ApplicationController
   def set_person
     # For these actions params[:id] identifies a headshot, not a Person,
     # so fall through to the primary profile.
-    other_id_actions = %w[set_primary_headshot delete_headshot reorder_headshots]
+    other_id_actions = %w[set_primary_headshot frame_headshot]
     skip_id_lookup = other_id_actions.include?(action_name)
 
     if params[:id].present? && !skip_id_lookup

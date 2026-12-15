@@ -48,4 +48,67 @@ module PublicProfilesHelper
 
     public_profile_resume_path(person.public_key) if ProfileResumePdf.new(person, address: "").anything?
   end
+
+  # The start of a long list and the rest of it, for "Show all". A button is
+  # never there for one or two more: those are simply shown.
+  def profile_fold(items, first)
+    items.size - first < 3 ? [ items, [] ] : [ items.first(first), items.drop(first) ]
+  end
+
+  # How much of a bio is shown before "Read more", and how long one has to be
+  # to have it at all. Most are a sentence or two and are never cut.
+  BIO_START = 450
+  LONG_BIO = 700
+
+  # The start of a long bio: its first paragraphs, and when the first one is
+  # long by itself, as much of it as ends with a sentence. Nothing for a bio
+  # that is shown whole.
+  def profile_bio_start(bio)
+    words = bio.to_s.gsub(/\r\n?/, "\n").strip
+    return nil if words.length <= LONG_BIO
+
+    paragraphs = words.split(/\n{2,}/)
+    start = paragraphs.shift
+    start = [ start, paragraphs.shift ].join("\n\n") while paragraphs.any? && start.length + paragraphs.first.length <= BIO_START
+    return start if start.length <= LONG_BIO - 100
+
+    sentences = start.first(BIO_START)[/\A.*[.!?]["”’)]?(?=\s)/m]
+    return sentences if sentences && sentences.length >= BIO_START / 3
+
+    "#{start.truncate(BIO_START, separator: /\s/, omission: "")}…"
+  end
+
+  # The name of a credit, with the performer's own link on it when they gave one.
+  def profile_credit_title(credit)
+    return credit.title unless credit.link_url.present? && credit.link_url.match?(%r{\Ahttps?://}i)
+
+    link_to(credit.title, credit.link_url, target: "_blank", rel: "noopener", class: "underline decoration-gray-300 hover:text-pink-600")
+  end
+
+  # The tick on a credit the organization that cast them confirms. said: false
+  # beside words that already say it.
+  def profile_confirmed_tick(said: true)
+    tag.svg(tag.path(d: "M20 6 9 17l-5-5"), class: "w-[18px] h-[18px] #{"mt-0.5" if said} flex-shrink-0 text-green-800",
+            role: ("img" if said), aria: (said ? { label: "Confirmed" } : { hidden: true }), data: (said ? { confirmed: true } : {}),
+            viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round")
+  end
+
+  # A date's line under its name: the role, then where it is.
+  def profile_date_place(date)
+    show = date.show
+    place = [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?)
+    [ date.role_names.to_sentence.presence, place ].compact.join(" · ")
+  end
+
+  # Tickets for a date, as [what its button says, what plain words say]: a
+  # button while they can be purchased, words otherwise, and neither with none.
+  def profile_date_tickets(date)
+    link = date.ticket_link
+    return [ nil, nil ] if link.none?
+    return [ (link.site.present? ? "Tickets on #{link.site}" : "Tickets on their site"), nil ] if link.outside?
+    return [ nil, link.label ] unless link.state == :on_sale
+
+    from = date.listing && listing_from_price_cents(date.listing)
+    [ (from && from.positive? ? listing_from_price_text(date.listing, from, word: "Tickets from") : "Get tickets"), nil ]
+  end
 end

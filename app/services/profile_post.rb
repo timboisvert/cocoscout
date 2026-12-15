@@ -83,8 +83,8 @@ class ProfilePost
   def picture_for(photo, index)
     {
       key: "headshot-#{photo.id}", name: index.zero? ? "Your main headshot" : "Another photo from your profile",
-      url: rails_storage_proxy_path(photo.image.variant(PICTURE), only_path: true),
-      thumb: rails_storage_proxy_path(photo.image.variant(:thumb), only_path: true)
+      url: rails_storage_proxy_path(photo.picture(PICTURE), only_path: true),
+      thumb: rails_storage_proxy_path(photo.picture(:thumb), only_path: true)
     }
   end
 end

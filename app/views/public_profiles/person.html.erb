@@ -2,7 +2,7 @@
   person = @entity
   page_url = canonical_address(public_profile_path(person.public_key))
 
-  main_image = person.headshot if person.headshot&.attached?
+  main_image = person.primary_headshot if person.headshot&.attached?
   photos = person.headshots_visible? ? person.profile_headshots.select { |photo| photo.image.attached? } : []
   bio = person.bio_visible? ? person.bio.to_s.strip.presence : nil
   links = person.social_media_visible? ? person.socials.to_a : []
@@ -24,9 +24,16 @@
   skills = person.profile_skills_visible? ? person.profile_skills.to_a : []
   coming = @coming_dates
 
+  # One or two credits are lost in a table on a band of their own: they stand
+  # with training and skills instead, beside the reel when there is one video.
+  credit_count = credit_lists.sum { |_, credits| credits.size }
+  few_credits = credit_count.between?(1, 2)
+  parts = { credit_lists: (few_credits ? credit_lists : []), training: training, skills: skills }
+  parts_beside_reel = playable.one? && credit_count <= 2 && parts.values.any?(&:any?)
+
   share_title = [ person.name, person.headline_line ].compact.join(" · ")
   share_description = (bio || person.headline_line || "#{person.name} on CocoScout").squish
-  share_image_url = main_image && url_for(main_image.variant(resize_to_limit: [ 1200, 1200 ]))
+  share_image_url = main_image && url_for(main_image.image.variant(resize_to_limit: [ 1200, 1200 ]))
   structured = { "@context" => "https://schema.org", "@type" => "Person", "name" => person.name, "url" => page_url,
                  "jobTitle" => person.headline.presence, "image" => share_image_url,
                  "homeLocation" => (person.city.present? ? { "@type" => "Place", "name" => person.city } : nil),
@@ -71,22 +78,40 @@
       (ProfileComingDates has the rule for which ones). %>
   <% if coming.any? %>
     <section id="shows" class="bg-gray-900 text-white scroll-mt-4">
-      <div class="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-12 flex flex-col gap-6">
-        <h2 class="coustard-regular text-3xl">Upcoming shows</h2>
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <% coming.each do |date| %>
-            <%= render "public_profiles/person/coming_date", date: date %>
+      <% if coming.one? %>
+        <div class="max-w-6xl mx-auto px-5 sm:px-8 py-7 sm:py-8 flex flex-col md:flex-row md:items-center gap-4 md:gap-10">
+          <h2 class="flex-none coustard-regular text-3xl">Upcoming shows</h2>
+          <%= render "public_profiles/person/coming_date_line", date: coming.first %>
+        </div>
+      <% else %>
+        <% first, rest = profile_fold(coming, 3) %>
+        <div class="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-12 flex flex-col gap-6" data-controller="show-more">
+          <h2 class="coustard-regular text-3xl">Upcoming shows</h2>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <% first.each do |date| %><%= render "public_profiles/person/coming_date", date: date %><% end %>
+          </div>
+          <% if rest.any? %>
+            <div data-show-more-target="button"><%= render "shared/show_more", text: "Show all dates", dark: true %></div>
+            <%# The gap above is the cards' own, not a section's. %>
+            <div class="-mt-2 focus:outline-none" data-show-more-target="rest" hidden>
+              <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <% rest.each do |date| %><%= render "public_profiles/person/coming_date", date: date %><% end %>
+              </div>
+            </div>
           <% end %>
         </div>
-      </div>
+      <% end %>
     </section>
   <% end %>
 
   <% if videos_shown.any? %>
-    <section id="reel" class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6 scroll-mt-4">
-      <h2 class="coustard-regular text-3xl text-gray-900">Reel</h2>
-      <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
-    </section>
+    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 <%= "grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-16" if parts_beside_reel %>">
+      <section id="reel" class="min-w-0 flex flex-col gap-6 scroll-mt-4">
+        <h2 class="coustard-regular text-3xl text-gray-900">Reel</h2>
+        <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
+      </section>
+      <%= render "public_profiles/person/parts", **parts, beside: true if parts_beside_reel %>
+    </div>
   <% end %>
 
   <% if photos.size > 1 %>
@@ -97,7 +122,7 @@
         <% photos.each_with_index do |photo, index| %>
           <button type="button" class="block rounded-lg overflow-hidden bg-gray-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-500"
                   data-action="profile-gallery#open" data-large="<%= url_for(photo.image.variant(resize_to_limit: [ 1600, 1600 ])) %>" data-alt="<%= "#{person.name}, photo #{index + 1}" %>">
-            <%= image_tag photo.image.variant(resize_to_limit: [ 480, 600 ]), alt: "#{person.name}, photo #{index + 1}", loading: "lazy", class: "w-full aspect-[4/5] object-cover" %>
+            <%= image_tag photo.picture(resize_to_limit: [ 480, 600 ]), alt: "#{person.name}, photo #{index + 1}", loading: "lazy", class: "w-full aspect-[4/5] object-cover" %>
           </button>
         <% end %>
       </div>
@@ -112,7 +137,7 @@
     </section>
   <% end %>
 
-  <% if credit_lists.any? %>
+  <% if credit_lists.any? && !few_credits %>
     <section id="credits" class="bg-gray-50 scroll-mt-4">
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6">
         <%# A credit for a show the performer was cast in on CocoScout is confirmed by the organization that cast them. %>
@@ -120,10 +145,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           <h2 class="coustard-regular text-3xl text-gray-900">Credits</h2>
           <% if confirmed_with.any? %>
-            <p class="flex items-center gap-2 text-sm text-gray-700" data-confirmed-legend>
-              <svg class="w-[18px] h-[18px] flex-shrink-0 text-green-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-              Confirmed by the organization that produced it
-            </p>
+            <%= render "public_profiles/person/confirmed_legend" %>
           <% end %>
         </div>
         <% credit_lists.each do |heading, credits| %>
@@ -136,33 +158,10 @@
     </section>
   <% end %>
 
-  <% if training.any? || skills.any? %>
-    <section id="training" class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 grid gap-10 md:grid-cols-2 scroll-mt-4">
-      <% if training.any? %>
-        <div class="flex flex-col gap-4">
-          <h2 class="coustard-regular text-2xl text-gray-900">Training</h2>
-          <div class="flex flex-col gap-3 text-[15px]">
-            <% training.each do |credit| %>
-              <p>
-                <strong class="font-semibold text-gray-900"><%= credit.program.presence || credit.institution %></strong><br>
-                <span class="text-gray-600"><%= [ (credit.institution if credit.program.present?), credit.location.presence, profile_years(credit) ].compact.join(" · ") %></span>
-                <% if credit.notes.present? %><br><span class="text-sm text-gray-600 break-words" data-training-note><%= credit.notes %></span><% end %>
-              </p>
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-      <% if skills.any? %>
-        <div class="flex flex-col gap-4">
-          <h2 class="coustard-regular text-2xl text-gray-900">Skills</h2>
-          <ul class="flex flex-wrap gap-2 text-sm text-gray-800">
-            <% skills.each do |skill| %>
-              <li class="px-3.5 py-2 rounded-full border border-gray-300"><%= skill.skill_name %></li>
-            <% end %>
-          </ul>
-        </div>
-      <% end %>
-    </section>
+  <% if !parts_beside_reel && parts.values.any?(&:any?) %>
+    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14">
+      <%= render "public_profiles/person/parts", **parts %>
+    </div>
   <% end %>
 
   <%= render "public_profiles/powered_by", from: person.public_key %>

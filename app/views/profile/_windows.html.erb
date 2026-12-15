@@ -1,6 +1,6 @@
 <%#
   The windows My profile opens: changing the public profile's address, changing the
-  email address, sharing the profile, and adding or editing a link. Each is the shared
+  email address, sharing the profile, adding or editing a link, and moving a headshot in its frame. Each is the shared
   sheet (a pink header, a sheet on a phone), opened by profile-modals by its id.
   Locals: person.
 %>
@@ -108,4 +108,46 @@
       <% end %>
     <% end %>
   <% end %>
+<% end %>
+
+<%# Move a headshot in its frame: the whole photo, with the part that is shown clear and the rest dimmed.
+    The window is filled from the photo's own menu (profile-modals#openFrame). %>
+<% frame_footer = capture do %>
+  <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-modals#closeModal" } %>
+  <%= render "shared/button", text: "Save", variant: "primary", type: :submit, form_id: "headshot-frame-form" %>
+<% end %>
+<%= render layout: "shared/sheet", locals: { id: "profile-headshot-frame", title: "Move your headshot in its frame", footer: frame_footer, size: "xl" } do %>
+  <div data-controller="headshot-frame" data-headshot-frame-closest-value="<%= HeadshotFrame::CLOSEST %>" data-action="headshot-frame:show->headshot-frame#show resize@window->headshot-frame#draw">
+    <%= form_with(url: profile_path, method: :patch, id: "headshot-frame-form", data: { headshot_frame_target: "form", action: "turbo:submit-end->headshot-frame#answered turbo:submit-end->profile-modals#frameSaved" }) do %>
+      <% %w[left top width].each do |part| %><input type="hidden" name="frame[<%= part %>]" data-headshot-frame-target="<%= part %>"><% end %>
+    <% end %>
+    <div class="flex flex-col sm:flex-row gap-5 sm:gap-7">
+      <div class="flex-1 min-w-0 flex flex-col gap-4">
+        <div class="max-sm:-mx-4 max-sm:-mt-5 sm:rounded-lg overflow-hidden bg-gray-900 flex justify-center">
+          <div class="relative overflow-hidden select-none touch-none cursor-move" data-headshot-frame-target="stage"
+               data-action="pointerdown->headshot-frame#grab pointermove->headshot-frame#drag pointerup->headshot-frame#drop pointercancel->headshot-frame#drop">
+            <img alt="" draggable="false" class="block max-w-full max-h-[32dvh] sm:max-h-[46dvh] pointer-events-none" data-headshot-frame-target="picture" data-action="load->headshot-frame#loaded error->headshot-frame#missing">
+            <div tabindex="0" role="group" aria-label="The part of your headshot that is shown. Move it with the arrow keys." data-window-first data-headshot-frame-target="frame" data-action="keydown->headshot-frame#nudge"
+                 class="absolute border-2 border-white rounded shadow-[0_0_0_200vmax_rgba(16,24,40,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
+              <% [ "left-1/3 inset-y-0 w-px", "left-2/3 inset-y-0 w-px", "top-1/3 inset-x-0 h-px", "top-2/3 inset-x-0 h-px" ].each do |line| %><span class="absolute <%= line %> bg-white/45" aria-hidden="true"></span><% end %>
+            </div>
+          </div>
+        </div>
+        <label class="flex items-center gap-3.5 text-[15px] font-semibold text-gray-900">Zoom
+          <input type="range" min="0" max="100" value="0" class="flex-1 min-h-11 accent-pink-500 cursor-pointer" data-headshot-frame-target="zoom" data-action="input->headshot-frame#zoomed">
+        </label>
+        <p class="text-sm text-gray-700">Drag the frame to choose what is shown. The whole picture stays saved, so you can move it again any time.</p>
+        <p class="text-sm text-red-600" role="alert" hidden data-headshot-frame-target="error"></p>
+      </div>
+      <div class="flex-none flex sm:flex-col items-end sm:items-start gap-4.5">
+        <p class="hidden sm:block text-sm font-semibold text-gray-900">How it looks</p>
+        <% [ [ "Public profile", "w-[88px] sm:w-[168px] aspect-[4/5]", 0.8 ], [ "Cast lists", "w-14 sm:w-[72px] aspect-square", 1 ] ].each do |where, size, shape| %>
+          <figure class="flex flex-col gap-2">
+            <div class="relative overflow-hidden rounded-lg bg-gray-100 <%= size %>" data-headshot-frame-target="preview" data-shape="<%= shape %>"><img alt="" class="absolute max-w-none" data-headshot-frame-target="previewPicture"></div>
+            <figcaption class="text-[13px] text-gray-600"><%= where %></figcaption>
+          </figure>
+        <% end %>
+      </div>
+    </div>
+  </div>
 <% end %>

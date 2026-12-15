@@ -15,7 +15,7 @@
             <div class="flex items-center gap-4">
               <% headshot = profile.primary_headshot %>
               <% if headshot&.image&.attached? %>
-                <%= image_tag headshot.image.variant(resize_to_fill: [64, 64]), class: "w-16 h-16 rounded-lg object-cover" %>
+                <%= image_tag headshot.picture(resize_to_fill: [64, 64]), class: "w-16 h-16 rounded-lg object-cover" %>
               <% else %>
                 <div class="w-16 h-16 rounded-lg bg-gradient-to-br from-pink-400 to-purple-500 flex items-center justify-center text-white font-bold text-lg">
                   <%= profile.initials %>

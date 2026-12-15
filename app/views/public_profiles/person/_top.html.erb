@@ -63,9 +63,9 @@
 <% end %>
 
 <% if main_image %>
-  <section class="flex-1 w-full max-w-6xl mx-auto sm:px-8 pb-10 sm:py-14 flex flex-col md:flex-row md:items-center <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
+  <section class="flex-1 w-full max-w-6xl mx-auto sm:px-8 pb-10 sm:py-14 flex flex-col md:flex-row <%= bio && profile_bio_start(bio) ? "md:items-start" : "md:items-center" %> <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
     <div class="w-full sm:max-w-sm md:flex-none <%= short ? "md:w-[340px] lg:w-[420px] xl:w-[500px] md:max-w-none" : "md:w-[380px]" %>">
-      <%= image_tag main_image.variant(resize_to_limit: (short ? [ 1200, 1500 ] : [ 900, 1200 ])), alt: person.name, class: "block w-full aspect-[4/5] sm:rounded-lg object-cover bg-gray-100" %>
+      <%= image_tag main_image.picture(resize_to_limit: (short ? [ 1200, 1500 ] : [ 900, 1200 ])), alt: person.name, class: "block w-full aspect-[4/5] sm:rounded-lg object-cover bg-gray-100" %>
     </div>
     <div class="min-w-0 max-sm:px-5 flex flex-col <%= short ? "max-md:flex-1 max-md:justify-center gap-5 lg:gap-7" : "flex-1 gap-5" %>">
       <div class="flex flex-col gap-2 <%= "lg:gap-3" if short %>">
@@ -76,7 +76,7 @@
       </div>
       <%= chips %>
       <% if bio %>
-        <div class="text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl space-y-3" data-bio><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+        <%= render "public_profiles/person/bio", bio: bio, classes: "text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl" %>
       <% end %>
       <%= actions %>
     </div>
@@ -98,7 +98,7 @@
             <%= chips %>
           </div>
           <% if bio %>
-            <div class="min-w-0 md:row-span-2 text-base md:text-[19px] leading-relaxed text-gray-700 space-y-4" data-bio><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+            <div class="min-w-0 md:row-span-2"><%= render "public_profiles/person/bio", bio: bio, classes: "text-base md:text-[19px] leading-relaxed text-gray-700", spacing: "space-y-4" %></div>
           <% end %>
           <div class="min-w-0 flex flex-col gap-4"><%= actions %></div>
         </div>

@@ -1,0 +1,35 @@
+<%# Credits where there is room for columns. Locals: credits; with (whether any credit in the section says who the show was with). %>
+<div class="bg-white border border-gray-200 rounded-lg">
+  <table class="w-full table-fixed text-left text-[15px]">
+    <thead>
+      <tr class="text-xs uppercase tracking-wide text-gray-600">
+        <th scope="col" class="px-5 py-3 font-semibold w-36">Year</th>
+        <th scope="col" class="px-5 py-3 font-semibold <%= with ? "w-[30%]" : "w-[45%]" %>">Show</th>
+        <th scope="col" class="px-5 py-3 font-semibold <%= "w-[32%]" if with %>">Role</th>
+        <% if with %><th scope="col" class="px-5 py-3 font-semibold">With</th><% end %>
+      </tr>
+    </thead>
+    <tbody>
+      <% credits.each do |credit| %>
+        <tr class="border-t border-gray-200">
+          <td class="px-5 py-3 text-gray-600 whitespace-nowrap"><%= profile_years(credit) %></td>
+          <td class="px-5 py-3 font-semibold text-gray-900 break-words">
+            <%= profile_credit_title(credit) %>
+            <%# What the performer wrote about the credit, for a visitor. %>
+            <% if credit.notes.present? %><p class="mt-1 text-sm font-normal text-gray-600 break-words" data-credit-note><%= credit.notes %></p><% end %>
+          </td>
+          <td class="px-5 py-3 text-gray-800 break-words"><%= credit.role %></td>
+          <% if with %>
+            <td class="px-5 py-3 text-gray-700 break-words">
+              <% if credit.confirmed? %>
+                <span class="inline-flex items-start gap-2"><span class="min-w-0"><%= credit.location %></span><%= profile_confirmed_tick %></span>
+              <% else %>
+                <%= credit.location %>
+              <% end %>
+            </td>
+          <% end %>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

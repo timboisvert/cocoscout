@@ -2,14 +2,15 @@ import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
 // The windows My profile opens (profile/_windows): changing the public
-// profile's address, changing the email address, sharing, and adding or
-// editing a link. Each is a shared sheet, opened here by its id.
+// profile's address, changing the email address, sharing, adding or editing a
+// link, and moving a headshot in its frame. Each is a shared sheet, opened here by its id.
 const WINDOWS = {
     address: "profile-change-address",
     email: "profile-change-email",
     share: "profile-share",
     addLink: "profile-add-link",
-    editLink: "profile-edit-link"
+    editLink: "profile-edit-link",
+    frame: "profile-headshot-frame"
 }
 
 export default class extends Controller {
@@ -55,6 +56,21 @@ export default class extends Controller {
         sheet.querySelector("[data-social-form-target='name']").value = socialName || ""
         this.redraw(sheet)
         this.open(event, WINDOWS.editLink)
+    }
+
+    // A headshot's menu, Move it in its frame: the window opens holding that photo (headshot_frame_controller).
+    openFrame(event) {
+        const sheet = document.getElementById(WINDOWS.frame)
+        const { frameUrl, picture, frameLeft, frameTop, frameWidth } = event.currentTarget.dataset
+        this.open(event, WINDOWS.frame)
+        sheet?.querySelector("[data-controller~='headshot-frame']")?.dispatchEvent(new CustomEvent("headshot-frame:show", {
+            detail: { url: frameUrl, picture, left: frameLeft, top: frameTop, width: frameWidth }
+        }))
+    }
+
+    // It was saved: the window closes. One that was not stays open and says so.
+    frameSaved(event) {
+        if (event.detail?.success) this.closeModal()
     }
 
     // A link's menu, Remove link: asks first, then sends the row's own form.

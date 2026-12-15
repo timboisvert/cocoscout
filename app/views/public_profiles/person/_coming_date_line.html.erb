@@ -1,0 +1,25 @@
+<%# The one date a performer is cast in, as a single line across the dark band: a card alone in the first of
+    three places looked unfinished. On a phone its time is under the place, and its button under that.
+    date: a ProfileComingDates::Entry. %>
+<% starts = date.starts_at %>
+<% ticket_button, ticket_words = profile_date_tickets(date) %>
+<article class="flex-1 min-w-0 flex flex-wrap items-center gap-x-5 gap-y-4" data-coming-date="<%= date.show.id %>" data-coming-line>
+  <div class="flex-none w-14 text-center">
+    <div class="text-xs font-bold tracking-widest uppercase text-pink-300"><%= starts.strftime("%b") %></div>
+    <div class="coustard-regular text-3xl leading-tight"><%= starts.day %></div>
+  </div>
+  <div class="min-w-0 flex-1 flex flex-col gap-1">
+    <h3 class="text-lg font-semibold leading-snug break-words"><%= date.name %></h3>
+    <% if date.subtitle %><p class="text-sm text-gray-200 break-words"><%= date.subtitle %></p><% end %>
+    <p class="text-sm md:text-[15px] text-gray-300 break-words"><%= profile_date_place(date) %></p>
+    <p class="md:hidden text-sm text-gray-300"><%= starts.strftime("%A · %-l:%M %p") %></p>
+  </div>
+  <p class="hidden md:block flex-none text-base font-medium whitespace-nowrap"><%= starts.strftime("%A · %-l:%M %p") %></p>
+  <% if ticket_button %>
+    <div class="max-md:w-full max-md:pl-[76px]">
+      <%= render "shared/button", text: ticket_button, variant: "primary", size: "small", classes: "min-h-11 max-w-full whitespace-normal! text-left", path: date.ticket_link.url, target: "_blank", rel: "noopener" %>
+    </div>
+  <% elsif ticket_words %>
+    <p class="max-md:w-full max-md:pl-[76px] text-sm font-semibold text-gray-300"><%= ticket_words %></p>
+  <% end %>
+</article>

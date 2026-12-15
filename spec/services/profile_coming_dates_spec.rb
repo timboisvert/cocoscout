@@ -38,7 +38,7 @@ RSpec.describe ProfileComingDates do
     expect(described_class.for(other)).to be_empty
   end
 
-  it "lists one date once for someone cast in two roles, soonest first, twelve at most" do
+  it "lists one date once for someone cast in two roles, soonest first, and leaves none off" do
     cast!
     cast!(role: create(:role, production: production, name: "Closer"))
     show.finalize_casting!
@@ -49,10 +49,11 @@ RSpec.describe ProfileComingDates do
       end
     end
 
-    expect(dates.size).to eq(12)
+    # "Show all dates" is under the first three, so it has to be all of them.
+    expect(dates.size).to eq(13)
     expect(dates.first.show).to eq(show)
     expect(dates.first.role_names).to eq(%w[Host Closer])
-    expect(dates.map(&:show)).not_to include(later.last)
+    expect(dates.map(&:show)).to include(later.last)
   end
 
   it "leaves out a date that has passed or was canceled" do

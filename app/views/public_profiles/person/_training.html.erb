@@ -1,0 +1,6 @@
+<%# One course of training on a public profile. credit: a TrainingCredit. %>
+<p>
+  <strong class="font-semibold text-gray-900"><%= credit.program.presence || credit.institution %></strong><br>
+  <span class="text-gray-600"><%= [ (credit.institution if credit.program.present?), credit.location.presence, profile_years(credit) ].compact.join(" · ") %></span>
+  <% if credit.notes.present? %><br><span class="text-sm text-gray-600 break-words" data-training-note><%= credit.notes %></span><% end %>
+</p>

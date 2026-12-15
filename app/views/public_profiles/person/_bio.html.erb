@@ -1,0 +1,15 @@
+<%# A performer's bio. A long one shows its start, with "Read more" for the rest
+    (profile_bio_start has the rule), so the buttons and the dates under it are not pushed off the screen.
+    Locals: bio, classes (the words' own size and spacing). %>
+<% start = profile_bio_start(bio) %>
+<% if start %>
+  <div class="<%= classes %>" data-bio data-controller="show-more">
+    <div class="<%= local_assigns.fetch(:spacing, "space-y-3") %>" data-show-more-target="start" data-bio-start><%= simple_format(start, {}, wrapper_tag: "p") %></div>
+    <div class="<%= local_assigns.fetch(:spacing, "space-y-3") %> focus:outline-none" data-show-more-target="rest" data-bio-whole hidden><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+    <div data-show-more-target="button">
+      <button type="button" data-action="show-more#open" class="inline-flex items-center min-h-11 text-base font-semibold text-gray-900 underline underline-offset-4 decoration-gray-400 hover:decoration-gray-900 cursor-pointer">Read more</button>
+    </div>
+  </div>
+<% else %>
+  <div class="<%= classes %> <%= local_assigns.fetch(:spacing, "space-y-3") %>" data-bio><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+<% end %>

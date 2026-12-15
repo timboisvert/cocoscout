@@ -130,10 +130,10 @@ class ProfileResumePdf
   # The main headshot as a JPEG, or nothing when there is none or it can't
   # be read: a résumé with no picture is still a résumé.
   def headshot
-    image = @person.headshot
-    return nil unless image&.attached?
+    photo = @person.primary_headshot
+    return nil unless photo&.image&.attached?
 
-    image.variant(resize_to_fill: [ 416, 520 ], format: :jpg).processed.download
+    photo.picture(resize_to_fill: [ 416, 520 ], format: :jpg).processed.download
   rescue StandardError => error
     Rails.logger.warn("ProfileResumePdf: no headshot for person #{@person.id} (#{error.class})")
     nil

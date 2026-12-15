@@ -15,7 +15,7 @@
 # Each date carries where its tickets are (TicketLink, the one answer every
 # page gives).
 class ProfileComingDates
-  LIMIT = 12
+  LIMIT = 100
 
   Entry = Struct.new(:show, :role_names, :ticket_link, keyword_init: true) do
     def production = show.production

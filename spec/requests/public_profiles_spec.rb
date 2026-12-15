@@ -253,6 +253,7 @@ RSpec.describe "Public profiles", type: :request do
       it "lists credits written before \"With\" was asked for with no empty column" do
         section = person.performance_sections.create!(name: "Stand-up", position: 0)
         section.performance_credits.create!(profileable: person, title: "Late Night Laughs", role: "Host", year_start: 2024)
+        2.times { |n| section.performance_credits.create!(profileable: person, title: "Early Laughs #{n + 1}", role: "Host", year_start: 2023) }
 
         get public_profile_path(person.public_key)
         headings = Nokogiri::HTML(response.body).css("section#credits th").map(&:text)

@@ -215,13 +215,14 @@ RSpec.describe "A public profile with little on it", type: :request do
   it "stacks each credit on a phone: the year, then the show, the role, and who it was with" do
     person.performance_credits.create!(title: "Harold Night", role: "Team member", location: "iO Theater", year_start: 2023, year_end: 2025)
     person.performance_credits.create!(title: "A Showcase", year_start: 2022)
+    person.performance_credits.create!(title: "Open mic", year_start: 2021)
 
     get public_profile_path("jreed1002")
 
     rows = page.css("#credits [data-credits-stacked] li").map { |row| row.css("span, p").map { |part| part.text.squish } }
-    expect(rows).to contain_exactly([ "2023 to 2025", "Harold Night", "Team member", "iO Theater" ], [ "2022", "A Showcase" ])
+    expect(rows).to contain_exactly([ "2023 to 2025", "Harold Night", "Team member", "iO Theater" ], [ "2022", "A Showcase" ], [ "2021", "Open mic" ])
     # The table is the same credits where there is room for its columns.
-    expect(page.css("#credits [data-credits-table] tbody tr").size).to eq(2)
+    expect(page.css("#credits [data-credits-table] tbody tr").size).to eq(3)
     expect(page.at_css("#credits [data-credits-table]")["class"].split).to include("hidden", "md:block")
   end
 end

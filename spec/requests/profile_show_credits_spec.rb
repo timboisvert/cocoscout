@@ -241,6 +241,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
     it "marks a confirmed credit, and says who they worked with" do
       shows.add!([ showcase.id ])
       person.performance_credits.create!(title: "Festival set", role: "Selected performer", year_start: 2023, location: "A festival")
+      person.performance_credits.create!(title: "Open mic", role: "Comic", year_start: 2022)
 
       get "/danamorris"
 

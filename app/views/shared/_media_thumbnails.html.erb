@@ -30,7 +30,7 @@
       gallery_images << { preview_url: preview_url, full_url: full_url, name: item.name.presence || "Resume" }
     else
       next unless item.image&.attached?
-      preview_url = url_for(item.image.variant(resize_to_limit: [200, 266]))
+      preview_url = url_for(item.respond_to?(:picture) ? item.picture(resize_to_limit: [200, 266]) : item.image.variant(resize_to_limit: [200, 266]))
       full_url    = url_for(item.image)
       gallery_images << { preview_url: preview_url, full_url: full_url, name: (item.respond_to?(:category) ? item.category : nil) || "Headshot" }
     end
