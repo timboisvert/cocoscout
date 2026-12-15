@@ -218,16 +218,18 @@ RSpec.describe "The iOS app's web side", type: :request do
     expect(response.body).to include("Producing your own shows?")
   end
 
-  it "drops the profile pages' web menu inside the app" do
+  it "drops the profile's own bar inside the app, and keeps its sections in the page" do
     sign_in
-    # The menu's own link to a section. The list of what is left on the page
-    # links to sections too, in the app as on the web, so the menu is found by
-    # a link no list has: Groups.
+    # On the web the profile is full screen under a bar of its own.
     get profile_path
-    expect(response.body).to include("href=\"#groups\"")
+    expect(Nokogiri::HTML(response.body).at_css("header[data-profile-bar]")).to be_present
 
+    # In the app the app's own bar is the way back; the profile's sections
+    # are part of the page, so they stay.
     get profile_path, headers: in_app
-    expect(response.body).not_to include("href=\"#groups\"")
+    app = Nokogiri::HTML(response.body)
+    expect(app.at_css("header[data-profile-bar]")).to be_nil
+    expect(app.css("[data-settings-sections] a").map { |a| a["href"] }).to include("/profile/groups")
     expect(response.body).to include("profile-checklist")
     expect(response.body).to include("bridge--menu")
   end

@@ -6,7 +6,7 @@
   are a bottom sheet. A credit is changed where it sits: the pencil opens
   its fields under its row. Sections are optional: a credit with none is
   in a plain list, and a section is chosen, or named, as the credit is
-  typed. The page lists everything in the order it is in here.
+  typed. The profile lists everything in the order it is in here.
 
   Locals: entity (a Person or a Group).
 %>
@@ -31,33 +31,31 @@
   shows_left_off = shows ? shows.left_off : []
 %>
 
-<div id="performance-history" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6"
+<div id="performance-history" class="mb-6"
      data-controller="profile-rows profile-section reorderable" data-profile-rows-name-value="credits" data-reorderable-handle-value=".section-drag-handle">
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "performance-history-form", data: { turbo: true, controller: "profile-auto-save" }) do |entity_form| %>
     <%= render "shared/section_header",
       entity: entity,
       title: "Credits",
-      collapsible: true,
+      description: "The shows and productions you have been in. Your profile lists them in the order they are in here.",
       visibility_toggle: true,
       visibility_field: "performance_credits_visible",
       visibility_checked: entity.performance_credits_visible? %>
 
-    <div class="p-4 sm:p-6 space-y-5" data-profile-section-target="content">
-      <p class="text-sm text-gray-600">
-        The shows and productions you have been in. Your page lists them in the order they are in here.
-      </p>
-
+    <%# The cards, and beside them on a wide screen the shows to add and how the order works. %>
+    <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start" data-profile-section-target="content">
       <%# Shows they were in on CocoScout: asked about once. One they untick is left off and listed at the foot instead. %>
       <% if shows_offered.any? %>
-        <div class="rounded-lg border border-pink-300 p-4 sm:p-5" data-shows-you-were-in>
-          <h3 class="text-base font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h3>
+        <div class="xl:col-start-2 xl:row-start-1 rounded-lg border border-pink-300 bg-white p-5" data-shows-you-were-in>
+          <h3 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h3>
           <p class="mt-1 mb-2 text-sm text-gray-600">
             <%= shows_offered.one? ? "It arrives confirmed, because the organization cast you. Untick it if you would rather leave it off." : "These arrive confirmed, because the organization cast you. Untick any you would rather leave off." %>
           </p>
-          <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "shows-offered-form", ticked: true, sections: sections %>
+          <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "shows-offered-form", ticked: true, sections: sections, narrow: true %>
         </div>
       <% end %>
 
+      <div class="xl:col-start-1 xl:row-start-1 xl:row-span-3 min-w-0 space-y-5">
       <%# A new credit. Its fields have no name until Add is pressed, so a save of anything else never adds a half-typed credit. %>
       <div class="sm:hidden">
         <%= render "shared/button", text: "Add a credit", variant: "primary", icon: "plus", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#openAdd" } %>
@@ -68,22 +66,22 @@
         <span class="sm:hidden"><%= render "shared/button", text: "Save", variant: "primary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add" } %></span>
       <% end %>
       <%= render layout: "shared/profiles/row_panel", locals: { title: "Add a credit", footer: add_footer, add: true, hint: "Press Enter to add it and start the next one. Everything else about a credit can be added later." } do %>
-        <h3 class="hidden sm:block text-base font-semibold text-gray-900 mb-3">Add a credit</h3>
-        <div class="grid gap-3 sm:grid-cols-2" data-add-fields>
-          <div>
+        <h3 class="hidden sm:block text-[17px] font-semibold text-gray-900 mb-3">Add a credit</h3>
+        <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3" data-add-fields>
+          <div class="sm:flex-[2_1_13rem]">
             <label for="new-credit-title" class="<%= label_class %>">Show or production</label>
             <input type="text" id="new-credit-title" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="The Friday Showcase"
                    data-name="<%= new_credit %>[title]" data-required="Enter the show or production." data-first-field>
           </div>
-          <div>
+          <div class="sm:flex-[1_1_9rem]">
             <label for="new-credit-role" class="<%= label_class %>">Role</label>
             <input type="text" id="new-credit-role" class="<%= input_class %>" maxlength="100" autocomplete="off" placeholder="Host" data-name="<%= new_credit %>[role]">
           </div>
-          <div>
+          <div class="sm:flex-[2_1_12rem]">
             <label for="new-credit-location" class="<%= label_class %>">Company or venue</label>
             <input type="text" id="new-credit-location" class="<%= input_class %>" maxlength="100" autocomplete="off" placeholder="Blue Room Theater" data-name="<%= new_credit %>[location]">
           </div>
-          <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3">
+          <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 sm:flex-[1_1_16rem]">
             <div>
               <label for="new-credit-year" class="<%= label_class %>">Year</label>
               <input type="number" id="new-credit-year" class="<%= input_class %>" min="1900" max="<%= Time.current.year + 5 %>" inputmode="numeric" value="<%= Time.current.year %>"
@@ -96,7 +94,7 @@
               </select>
             </div>
           </div>
-          <div class="sm:col-span-2" hidden data-new-section>
+          <div class="sm:basis-full" hidden data-new-section>
             <label for="new-credit-section-name" class="<%= label_class %>">Name the new section</label>
             <input type="text" id="new-credit-section-name" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Improv"
                    data-name="<%= new_credit %>[new_section_name]" data-required="Enter a name for the new section.">
@@ -104,14 +102,18 @@
         </div>
       <% end %>
 
-      <%# Credits with no section. %>
+      <%# The list: one card. Credits with no section first, then each section under its own band. %>
+      <div class="<%= profile_card_class("overflow-hidden") %>" data-credits-card>
       <% if loose.any? %>
         <div data-loose-credits>
           <% if sections.any? %>
-            <h4 class="text-lg font-semibold text-gray-900 coustard-regular mb-3">Other credits</h4>
+            <div class="flex items-center gap-3 min-h-[60px] px-4 bg-gray-50 border-b border-gray-200">
+              <h4 class="coustard-regular text-xl text-gray-900">Other credits</h4>
+              <span class="text-sm text-gray-600"><%= loose.size %></span>
+            </div>
           <% end %>
           <div class="credits-list" data-controller="reorderable" data-reorderable-handle-value=".credit-drag-handle">
-            <div class="space-y-2" data-reorderable-target="list">
+            <div class="divide-y divide-gray-100" data-reorderable-target="list">
               <%= entity_form.fields_for :performance_credits, loose do |credit_form| %>
                 <%= render "shared/profiles/credit_row", row_locals.merge(credit_form: credit_form, count: loose.size) %>
               <% end %>
@@ -120,24 +122,25 @@
         </div>
       <% end %>
 
-      <div id="performance-sections-container" class="space-y-4" data-reorderable-target="list">
+      <div id="performance-sections-container" data-reorderable-target="list">
       <%= entity_form.fields_for :performance_sections, sections do |section_form| %>
         <% section = section_form.object %>
         <% credits = section.performance_credits.select(&:persisted?).sort_by { |credit| [ credit.position, credit.id ] } %>
         <% rename_data = { action: "click->profile-rows#edit" } %>
-        <% remove_message = credits.empty? ? "#{section.name} comes off your page." : "#{section.name} and its #{pluralize(credits.size, "credit")} come off your page." %>
-        <div class="border border-gray-200 rounded-lg p-4 sm:p-5 bg-white shadow-sm" data-row data-section-id="<%= section.id %>" data-row-key="credit-section-<%= section.id %>" data-position="<%= section_form.index %>">
+        <% remove_message = credits.empty? ? "#{section.name} comes off your profile." : "#{section.name} and its #{pluralize(credits.size, "credit")} come off your profile." %>
+        <div class="bg-white border-t border-gray-200 <%= "first:border-t-0" if loose.empty? %>" data-row data-section-id="<%= section.id %>" data-row-key="credit-section-<%= section.id %>" data-position="<%= section_form.index %>">
           <%= section_form.hidden_field :id %>
           <%= section_form.hidden_field :position %>
           <%= section_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
 
-          <%# A section's heading is a row like the credits under it. %>
-          <div class="flex items-center gap-2 sm:gap-3 pb-3 border-b border-gray-200" data-row-line data-section-heading>
+          <%# A section's heading is a row like the credits under it, on a band of its own. %>
+          <div class="flex items-center gap-2 sm:gap-3 min-h-[60px] py-1.5 pl-4 pr-3 sm:pointer-fine:pl-3 bg-gray-50" data-row-line data-section-heading>
             <%= render "shared/row_grip", handle: "section-drag-handle", name: "the #{section.name} section" %>
-            <h4 class="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 text-lg font-semibold text-gray-900 coustard-regular">
+            <h4 class="min-w-0 flex flex-wrap items-center gap-x-2 text-xl text-gray-900 coustard-regular">
               <span class="min-w-0 break-words" data-row-title><%= section.name %></span>
               <%= render "shared/row_pencil", text: "Rename section", data: rename_data %>
             </h4>
+            <span class="flex-1 text-sm text-gray-600" data-section-count><%= credits.size %></span>
             <%= render "shared/row_actions", id: "credit-section-#{section.id}-actions", title: section.name,
                   moves: { first: section_form.index.zero?, last: section_form.index == sections.size - 1 },
                   edit: { text: "Rename section", data: rename_data },
@@ -147,19 +150,19 @@
             <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
             <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
           <% end %>
-          <%= render layout: "shared/profiles/row_panel", locals: { title: "Rename section", footer: rename_footer, classes: "sm:mt-3" } do %>
+          <%= render layout: "shared/profiles/row_panel", locals: { title: "Rename section", footer: rename_footer } do %>
             <%= section_form.label :name, "Section name", class: label_class %>
-            <%= section_form.text_field :name, class: input_class, maxlength: 50, autocomplete: "off", data: { required: "Enter a name for the section." } %>
+            <%= section_form.text_field :name, class: "#{input_class} sm:max-w-sm", maxlength: 50, autocomplete: "off", data: { required: "Enter a name for the section." } %>
           <% end %>
 
-          <div class="credits-list mt-3" data-controller="reorderable" data-reorderable-handle-value=".credit-drag-handle">
-            <div class="space-y-2" data-reorderable-target="list">
+          <div class="credits-list border-t border-gray-200" data-controller="reorderable" data-reorderable-handle-value=".credit-drag-handle">
+            <div class="divide-y divide-gray-100" data-reorderable-target="list">
               <%= section_form.fields_for :performance_credits, credits do |credit_form| %>
                 <%= render "shared/profiles/credit_row", row_locals.merge(credit_form: credit_form, count: credits.size) %>
               <% end %>
             </div>
           </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 <%= "border-t border-gray-100" if credits.any? %>">
             <%= render "shared/button", text: "Add a credit to #{section.name}", variant: "secondary", size: "small", icon: "plus", type: :button, classes: "min-h-11 sm:min-h-9 max-w-full",
                   data: { action: "click->profile-rows#addTo", section: section.id } %>
             <% if credits.empty? %><p class="text-sm text-gray-600">No credits in this section yet.</p><% end %>
@@ -167,10 +170,14 @@
         </div>
       <% end %>
       </div>
+      <% if loose.empty? && sections.empty? %>
+        <p class="px-5 py-6 text-[15px] text-gray-600" data-no-credits>Your credits are listed here once you add one.</p>
+      <% end %>
+      </div>
 
       <%# A new section. Like a new credit, its field has no name until it is added. %>
-      <div class="border-t border-gray-200 pt-5" data-add-fields data-action="keydown->profile-rows#key">
-        <h3 class="text-base font-semibold text-gray-900">Add a section</h3>
+      <div class="<%= profile_card_class("p-5") %>" data-add-fields data-action="keydown->profile-rows#key">
+        <h3 class="text-[17px] font-semibold text-gray-900">Add a section</h3>
         <p class="mt-1 text-sm text-gray-600">Sections are optional. With none, every credit is in one list called Credits.</p>
         <% if suggestions.any? %>
           <div class="mt-3 flex flex-wrap gap-2" data-section-suggestions>
@@ -191,7 +198,7 @@
 
       <%# The shows they chose to leave off, if they change their mind. %>
       <% if shows_left_off.any? %>
-        <details class="border-t border-gray-200 pt-5" data-shows-left-off>
+        <details class="<%= profile_card_class("p-5") %>" data-shows-left-off>
           <summary class="text-base font-semibold text-gray-900 cursor-pointer min-h-11 sm:min-h-0 flex items-center gap-2">
             <svg class="w-4 h-4 text-gray-500 flex-shrink-0 transition-transform [details[open]_&]:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Shows you left off (<%= shows_left_off.size %>)
@@ -200,6 +207,13 @@
           <%= render "shared/profiles/shows_you_were_in", entries: shows_left_off, form_id: "shows-left-off-form", ticked: false, sections: sections %>
         </details>
       <% end %>
+      </div>
+
+      <%# How the order works, for someone with a mouse and room for it. %>
+      <div class="hidden xl:pointer-fine:block xl:col-start-2 <%= profile_card_class("p-5") %>" data-order-help>
+        <h3 class="text-[17px] font-semibold text-gray-900">Order</h3>
+        <p class="mt-2 text-sm text-gray-600">Drag a credit, or a whole section, by its handle. Your public profile lists them in the same order.</p>
+      </div>
     </div>
 <% end %>
 <%# The tick-boxes above belong to these: a form is never drawn inside another. %>

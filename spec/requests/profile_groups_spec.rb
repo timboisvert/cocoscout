@@ -32,7 +32,7 @@ RSpec.describe "Groups from the profile editor", type: :request do
   it "still lists the groups a person is in, with the switch for each" do
     create(:group_membership, group: group, person: person)
 
-    get profile_path
+    get profile_section_path("groups")
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("The Midnight Troupe", "profile-groups#toggleVisibility")

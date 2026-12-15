@@ -112,7 +112,7 @@ export default class extends Controller {
   async remove(event) {
     event.preventDefault()
     const row = this.rowOf(event)
-    if (!(await confirmDialog({ title: "Remove this video?", message: "It comes off your page. The video itself stays where you posted it.", confirmText: "Remove" }))) return
+    if (!(await confirmDialog({ title: "Remove this video?", message: "It comes off your profile. The video itself stays where you posted it.", confirmText: "Remove" }))) return
 
     row.querySelector(".destroy-field").value = "1"
     row.classList.add("hidden")

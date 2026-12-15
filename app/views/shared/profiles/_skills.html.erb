@@ -24,19 +24,19 @@
 
 <div id="skills">
 <%= form_with(model: entity, url: entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity), method: :patch, id: "skills-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
-<div class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-skills profile-section" data-profile-skills-scope-value="<%= scope %>">
+<div class="mb-6" data-controller="profile-skills profile-section" data-profile-skills-scope-value="<%= scope %>">
   <%= render "shared/section_header",
     entity: entity,
     title: "Skills",
-    collapsible: true,
+    description: "What you can do, found by typing or by category. Yours are kept in the order you put them in.",
     visibility_toggle: true,
     visibility_field: "profile_skills_visible",
     visibility_checked: entity.profile_skills_visible? %>
 
-  <div class="p-4 sm:p-6 space-y-6" data-profile-section-target="content">
+  <div class="space-y-5" data-profile-section-target="content">
     <%# Their own, in their own order. %>
-    <div data-your-skills>
-      <h3 class="text-base font-semibold text-gray-900">Your skills (<%= mine.size %>)</h3>
+    <div class="<%= profile_card_class("p-5") %>" data-your-skills>
+      <h3 class="text-[17px] font-semibold text-gray-900">Your skills (<%= mine.size %>)</h3>
       <% if mine.any? %>
         <p class="mt-1 text-sm text-gray-600">
           The first <%= %w[zero one two three four five six seven eight nine ten][ProfileCard::SKILLS_SHOWN] || ProfileCard::SKILLS_SHOWN %> are on your profile card, where a producer sees you at a glance, so put your strongest first.
@@ -69,15 +69,17 @@
     </div>
 
     <%# The list, found by typing or by category. %>
-    <div class="border-t border-gray-200 pt-5">
-      <div class="sm:max-w-sm">
-        <label for="skill-search" class="<%= label_class %>">Find a skill</label>
+    <div class="<%= profile_card_class("overflow-hidden") %>">
+      <div class="p-5 bg-gray-50 border-b border-gray-200">
+      <div class="sm:max-w-md">
+        <label for="skill-search" class="block text-[17px] font-semibold text-gray-900 mb-2">Find a skill</label>
         <input type="search" id="skill-search" class="<%= input_class %>" autocomplete="off" placeholder="Juggling, Spanish, tap"
                data-profile-skills-target="search" data-action="input->profile-skills#find keydown.enter->profile-skills#stay">
       </div>
       <p class="mt-2 text-sm text-gray-600">Tap a skill to add it, and tap it again to take it off. Changes save as you make them.</p>
+      </div>
 
-      <div class="mt-4 flex flex-col md:flex-row gap-4 md:gap-6">
+      <div class="p-5 flex flex-col md:flex-row gap-4 md:gap-6">
         <div class="w-full md:w-56 flex-shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0" data-profile-skills-target="categories">
           <% categories.each_with_index do |category, index| %>
             <button type="button"
@@ -114,9 +116,9 @@
     </div>
 
     <%# One that is not on the list. Its field has no name: the script sends it. %>
-    <div class="border-t border-gray-200 pt-5 flex flex-col sm:flex-row sm:items-end gap-2">
+    <div class="<%= profile_card_class("p-5") %> flex flex-col sm:flex-row sm:items-end gap-2">
       <div class="flex-1 min-w-0 sm:max-w-sm">
-        <label for="skill-own" class="<%= label_class %>">Can’t find it? Add your own</label>
+        <label for="skill-own" class="block text-[17px] font-semibold text-gray-900 mb-2">Can’t find it? Add your own</label>
         <input type="text" id="skill-own" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Puppetry, auctioneering, a regional accent"
                data-profile-skills-target="own" data-action="keydown.enter->profile-skills#addOwn:prevent">
       </div>

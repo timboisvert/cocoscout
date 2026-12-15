@@ -81,7 +81,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
       clip.update_columns(found_title: "Hosting", duration_seconds: 75, plays_here: true)
       person.profile_videos.create!(title: "On the news", url: "https://www.facebook.com/watch/?v=1")
 
-      get profile_path
+      get profile_section_path("videos")
 
       section = Nokogiri::HTML(response.body).at_css("#videos")
       rows = section.css("[data-profile-videos-target='row']")
@@ -91,7 +91,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(rows[0].at_css("img")["src"]).to eq("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
       expect(rows[1].text).to include("Hosting", "Vimeo · 1:15")
       expect(rows[1].text).not_to include("Your reel")
-      expect(rows[2].text).to include("can’t play in the page", "opens it on facebook.com")
+      expect(rows[2].text).to include("can’t play in your profile", "opens it on facebook.com")
       expect(section["data-profile-videos-details-url-value"]).to eq(profile_video_details_path)
     end
 
@@ -101,7 +101,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
     it "gives each row a grip, a pencil, and an X, and one menu for a phone, with no line of text buttons" do
       3.times { |n| person.profile_videos.create!(title: "Clip #{n + 1}", url: "https://vimeo.com/10000000#{n}") }
 
-      get profile_path
+      get profile_section_path("videos")
 
       section = Nokogiri::HTML(response.body).at_css("#videos")
       list = section.at_css("[data-profile-videos-target='list']")

@@ -11,7 +11,7 @@ RSpec.describe "The profile editor's résumé chooser", type: :request do
   it "offers PDF, JPG, and PNG files, says so, and never a Word file" do
     post handle_signin_path, params: { email_address: user.email_address, password: "Password123!" }
 
-    get profile_path
+    get profile_section_path("resumes")
 
     chooser = Nokogiri::HTML(response.body).at_css("#resume-file-input")
     expect(chooser["accept"]).to eq(".pdf,.jpg,.jpeg,.png")

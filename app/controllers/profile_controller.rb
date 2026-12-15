@@ -6,11 +6,20 @@ class ProfileController < ApplicationController
   # Each call asks a video site about one link.
   rate_limit to: 30, within: 1.minute, only: :video_details, name: "profile_video_details",
              with: -> { head :too_many_requests }
-  layout "profile", except: %i[preview]
+  # The profile is edited full screen (Tim, 2026-12-14): one bar across the
+  # top with the way back, and its sections listed down the left like a
+  # settings page's, each at its own address. Not the app's menu with a
+  # second list beside it, and not a menu of its own made to look like the
+  # app's.
+  layout "profile"
+  before_action :set_way_back
+  # A save that fails draws the editor again, so it needs a section too.
+  before_action :set_section, only: %i[index show update]
 
   def index
-    # If @person is nil, set_person already issued a redirect. The first-visit
-    # education is the profile_intro guide on the page itself (shared/_intro_guide).
+    # If @person is nil, set_person already issued a redirect. The profile
+    # opens on the performer and the list of what is left; it has no
+    # welcome box (Tim, 2026-12-14: "That's not the right way to do it").
     ask_about_videos_never_asked_about
     keep_confirmed_credits_true
   end
@@ -35,7 +44,7 @@ class ProfileController < ApplicationController
           turbo_stream.update("notice-container", partial: "shared/notice", locals: { notice: notice })
         ]
       end
-      format.html { redirect_to edit_profile_path(@person, anchor: "performance-history"), notice: notice }
+      format.html { redirect_to helpers.profile_editor_path(@person, "credits"), notice: notice }
     end
   end
 
@@ -316,6 +325,17 @@ class ProfileController < ApplicationController
 
     @person.profile_videos.select { |video| video.details_checked_at.nil? && VideoLinkDetails.asks?(video) }
            .each { |video| ProfileVideoDetailsJob.perform_later(video) }
+  end
+
+  # Back goes to the home of the mode they were in: the organization's in
+  # production mode (going to My's would leave it), My's otherwise. It only
+  # reads the mode: a profile page never chooses an organization.
+  def set_way_back
+    @way_back = in_production_mode? ? manage_path : my_dashboard_path
+  end
+
+  def set_section
+    @section = ProfileEditorHelper::SECTION_KEYS.include?(params[:section]) ? params[:section] : "overview"
   end
 
   # A credit the organization confirms says what the organization says now:

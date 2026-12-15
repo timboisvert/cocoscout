@@ -37,7 +37,7 @@ RSpec.describe "Editing skills on a profile", type: :request do
   it "draws their skills as chips in their order, and the list with theirs pressed" do
     person.profile_skills.create!(category: "languages", skill_name: "Spanish", position: 1)
     juggling = person.profile_skills.create!(category: "your_own", skill_name: "Auctioneering", position: 0)
-    get profile_path
+    get profile_section_path("skills")
 
     section = page.at_css("#skills")
     expect(section.at_css("[data-your-skills] h3").text).to eq("Your skills (2)")

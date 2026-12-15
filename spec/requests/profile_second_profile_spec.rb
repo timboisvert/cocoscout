@@ -18,7 +18,7 @@ RSpec.describe "Editing a second profile", type: :request do
   end
 
   it "points each section's switch at the profile on the page" do
-    get edit_profile_path(stage_profile)
+    get edit_profile_section_path(stage_profile, "about")
 
     expect(response).to have_http_status(:ok)
     urls = Nokogiri::HTML(response.body).css('[data-controller~="visibility-toggle"]').map { |node| node["data-visibility-toggle-url-value"] }

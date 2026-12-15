@@ -8,18 +8,17 @@
   form_id = entity.is_a?(Person) ? 'headshots-form' : 'group-headshots-form'
 %>
 
-<div id="headshots" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-section">
+<div id="headshots" class="mb-6" data-controller="profile-section">
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: form_id, data: { turbo: true }) do |entity_form| %>
   <%= render "shared/section_header",
       entity: entity,
       title: "Headshots",
-      collapsible: true,
+    description: "Your photos, for different looks and styles. The main one is the picture of you everywhere on CocoScout.",
       visibility_toggle: true,
       visibility_field: "headshots_visible",
       visibility_checked: entity.headshots_visible? %>
 
-    <div class="p-4 sm:p-6" data-profile-section-target="content">
-      <p class="text-sm text-gray-600 mb-4">Upload multiple headshots for different looks and styles.</p>
+    <div class="<%= profile_card_class("p-5") %>" data-profile-section-target="content">
 
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="headshots-container" data-controller="profile-files">
       <%= entity_form.fields_for :profile_headshots do |headshot_form| %>

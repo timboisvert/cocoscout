@@ -24,7 +24,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
   describe "the fields that add a credit" do
     it "have no name until Add is pressed, so nothing else in the form adds a half-typed credit" do
       improv = person.performance_sections.create!(name: "Improv")
-      get profile_path
+      get profile_section_path("credits")
 
       fields = page.css("#performance-history [data-add-panel] [data-add-fields] [data-name]")
       expect(fields.map { |field| field["data-name"][/\[(\w+)\]\z/, 1] }).to eq(%w[title role location year_start section_choice new_section_name])
@@ -36,7 +36,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
     end
 
     it "are a sheet a button opens on a phone, and a box in the page on a computer" do
-      get profile_path
+      get profile_section_path("credits")
 
       panel = page.at_css("#performance-history [data-add-panel]")
       expect(panel["class"]).to include("max-sm:hidden", "max-sm:fixed")
@@ -116,7 +116,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
     let!(:credit) { improv.performance_credits.create!(profileable: person, title: "Harold Night", role: "Team member", year_start: 2022, year_end: 2024, notes: "Weekly, for two years.", position: 0) }
 
     it "draws the credit's own fields under its row, closed, with what it holds" do
-      get profile_path
+      get profile_section_path("credits")
 
       row = page.at_css("#performance-history .credit-item")
       panel = row.at_css("[data-row-panel]")
@@ -163,7 +163,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
     end
 
     it "offers the sections not yet used, and a name of the performer's own" do
-      get profile_path
+      get profile_section_path("credits")
 
       offered = page.css("#performance-history [data-section-suggestions] button").map { |button| button["data-fill"] }
       expect(offered).to include("Theatre", "Stand-Up Comedy")
@@ -207,7 +207,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
 
     it "draws each entry's own fields under its row, and the fields that add one with no name" do
       training = person.training_credits.create!(institution: "The Second City", program: "Conservatory", year_start: 2022, year_end: 2024, position: 0)
-      get profile_path
+      get profile_section_path("training")
 
       panel = page.at_css("#training [data-row][data-training-id='#{training.id}'] [data-row-panel]")
       expect(panel["hidden"]).not_to be_nil

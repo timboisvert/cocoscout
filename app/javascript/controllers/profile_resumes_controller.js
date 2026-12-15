@@ -55,7 +55,7 @@ export default class extends Controller {
             // Update modal title if not already set by edit()
             const modalTitle = this.modalTarget.querySelector('h3')
             if (modalTitle && !this.formTarget.dataset.resumeId) {
-                modalTitle.textContent = 'Add Resume'
+                modalTitle.textContent = 'Add a résumé'
             }
 
             // Show file field for new resumes

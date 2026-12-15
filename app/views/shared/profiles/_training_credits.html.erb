@@ -1,7 +1,7 @@
 <%#
   Training in the profile editor. Like credits: new training is typed into
   the fields at the top (a bottom sheet on a phone), and an entry is changed
-  where it sits, in the fields its pencil opens. The page lists training in
+  where it sits, in the fields its pencil opens. The profile lists training in
   the order it is in here.
 
   Locals: entity (a Person; defaults to @person).
@@ -19,19 +19,16 @@
 %>
 
 <%= form_with(model: entity, url: entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity), method: :patch, id: "training-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
-<div id="training" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-rows profile-section reorderable" data-profile-rows-name-value="training" data-reorderable-handle-value=".training-drag-handle">
+<div id="training" class="mb-6" data-controller="profile-rows profile-section reorderable" data-profile-rows-name-value="training" data-reorderable-handle-value=".training-drag-handle">
   <%= render "shared/section_header",
     entity: entity,
     title: "Training",
-    collapsible: true,
+    description: "Where you studied, and with whom. Your profile lists it in the order it is in here.",
     visibility_toggle: true,
     visibility_field: "training_credits_visible",
     visibility_checked: entity.training_credits_visible? %>
 
-  <div class="p-4 sm:p-6 space-y-5" data-profile-section-target="content">
-    <p class="text-sm text-gray-600">
-      Where you studied, and with whom. Your page lists it in the order it is in here.
-    </p>
+  <div class="space-y-5" data-profile-section-target="content">
 
     <%# New training. Its fields have no name until Add is pressed, so a save of anything else never adds a half-typed entry. %>
     <div class="sm:hidden">
@@ -43,18 +40,18 @@
       <span class="sm:hidden"><%= render "shared/button", text: "Save", variant: "primary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add" } %></span>
     <% end %>
     <%= render layout: "shared/profiles/row_panel", locals: { title: "Add training", footer: add_footer, add: true, hint: "Press Enter to add it and start the next one." } do %>
-      <h3 class="hidden sm:block text-base font-semibold text-gray-900 mb-3">Add training</h3>
-      <div class="grid gap-3 sm:grid-cols-2" data-add-fields>
-        <div>
+      <h3 class="hidden sm:block text-[17px] font-semibold text-gray-900 mb-3">Add training</h3>
+      <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3" data-add-fields>
+        <div class="sm:flex-[2_1_14rem]">
           <label for="new-training-institution" class="<%= label_class %>">School, studio, or teacher</label>
           <input type="text" id="new-training-institution" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="Lakeshore Improv School"
                  data-name="<%= new_training %>[institution]" data-required="Enter the school, studio, or teacher." data-first-field>
         </div>
-        <div>
+        <div class="sm:flex-[2_1_14rem]">
           <label for="new-training-program" class="<%= label_class %>">Program or class</label>
           <input type="text" id="new-training-program" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="Conservatory" data-name="<%= new_training %>[program]">
         </div>
-        <div class="grid grid-cols-2 gap-3 sm:col-span-2 sm:max-w-md">
+        <div class="grid grid-cols-2 gap-3 sm:flex-[1_1_14rem]">
           <div>
             <label for="new-training-from" class="<%= label_class %>">From</label>
             <input type="number" id="new-training-from" class="<%= input_class %>" min="1900" max="<%= this_year + 5 %>" inputmode="numeric" value="<%= this_year %>"
@@ -73,22 +70,22 @@
       </div>
     <% end %>
 
-    <div id="training-credits-container">
-      <div class="space-y-2" data-reorderable-target="list">
+    <div id="training-credits-container" class="<%= profile_card_class("overflow-hidden") %>">
+      <div class="divide-y divide-gray-100" data-reorderable-target="list">
       <%= person_form.fields_for :training_credits, entries do |training_form| %>
         <% training = training_form.object %>
         <% title = training.program.presence || training.institution.presence || "Training" %>
         <% meta = [ (training.institution if training.program.present?), (training.display_year_range_with_present if training.year_start) ].compact.reject(&:blank?).join(" · ") %>
         <% open_data = { action: "click->profile-rows#edit" } %>
-        <div class="bg-gray-50 rounded-lg" data-row data-training-id="<%= training.id %>" data-row-key="training-<%= training.id %>" data-position="<%= training_form.index %>">
+        <div class="bg-white" data-row data-training-id="<%= training.id %>" data-row-key="training-<%= training.id %>" data-position="<%= training_form.index %>">
           <%= training_form.hidden_field :id %>
           <%= training_form.hidden_field :position %>
           <%= training_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
 
-          <div class="flex items-center gap-2 sm:gap-3 py-2 pl-3 pr-2 sm:pointer-fine:pl-2 hover:bg-gray-100 rounded-lg transition-colors" data-row-line>
+          <div class="flex items-center gap-2 sm:gap-3 min-h-[68px] py-2 pl-4 pr-3 sm:pointer-fine:pl-3 hover:bg-gray-50 transition-colors" data-row-line>
             <%= render "shared/row_grip", handle: "training-drag-handle", name: title %>
             <div class="flex-1 min-w-0">
-              <p class="flex flex-wrap items-center gap-x-2 text-sm font-medium text-gray-900">
+              <p class="flex flex-wrap items-center gap-x-2 text-base font-semibold text-gray-900">
                 <span class="min-w-0 break-words" data-row-title><%= title %></span>
                 <%= render "shared/row_pencil", text: "Edit training", data: open_data %>
               </p>
@@ -97,14 +94,14 @@
             <%= render "shared/row_actions", id: "training-#{training.id}-actions", title: title,
                   moves: { first: training_form.index.zero?, last: training_form.index == entries.size - 1 },
                   edit: { text: "Edit training", data: open_data },
-                  remove: { text: "Remove training", data: { action: "click->profile-rows#remove", remove_title: "Remove this training?", remove_message: "#{title} comes off your page." } } %>
+                  remove: { text: "Remove training", data: { action: "click->profile-rows#remove", remove_title: "Remove this training?", remove_message: "#{title} comes off your profile." } } %>
           </div>
 
           <% footer = capture do %>
             <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
             <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
           <% end %>
-          <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit training", footer: footer, classes: "sm:px-2 sm:pb-2" } do %>
+          <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit training", footer: footer } do %>
             <div class="grid gap-3 sm:grid-cols-2">
               <div>
                 <%= training_form.label :institution, "School, studio, or teacher", class: label_class %>
@@ -137,6 +134,9 @@
         </div>
       <% end %>
       </div>
+      <% if entries.empty? %>
+        <p class="px-5 py-6 text-[15px] text-gray-600" data-no-training>Your training is listed here once you add some.</p>
+      <% end %>
     </div>
   </div>
 </div>

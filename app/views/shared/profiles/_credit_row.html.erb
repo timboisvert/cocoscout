@@ -14,17 +14,17 @@
   meta = [ credit.role.presence, credit.location.presence, (credit.display_year_range_with_present if credit.year_start) ].compact.join(" · ")
   open_data = { action: "click->profile-rows#edit" }
   # A confirmed credit that is removed can be brought back: its show is listed under "Shows you left off".
-  remove_message = credit.confirmed? ? "#{title} comes off your page. You can add it again from “Shows you left off”, at the foot of Credits." : "#{title} comes off your page."
+  remove_message = credit.confirmed? ? "#{title} comes off your profile. You can add it again from “Shows you left off”, at the foot of Credits." : "#{title} comes off your profile."
 %>
-<div class="credit-item bg-gray-50 rounded-lg" data-row data-credit-id="<%= key %>" data-row-key="credit-<%= key %>" data-position="<%= credit_form.index %>">
+<div class="credit-item bg-white" data-row data-credit-id="<%= key %>" data-row-key="credit-<%= key %>" data-position="<%= credit_form.index %>">
   <%= credit_form.hidden_field :id %>
   <%= credit_form.hidden_field :position %>
   <%= credit_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
 
-  <div class="flex items-center gap-2 sm:gap-3 py-2 pl-3 pr-2 sm:pointer-fine:pl-2 hover:bg-gray-100 rounded-lg transition-colors" data-row-line>
+  <div class="flex items-center gap-2 sm:gap-3 min-h-[68px] py-2 pl-4 pr-3 sm:pointer-fine:pl-3 hover:bg-gray-50 transition-colors" data-row-line>
     <%= render "shared/row_grip", handle: "credit-drag-handle", name: title %>
     <div class="flex-1 min-w-0">
-      <p class="flex flex-wrap items-center gap-x-2 text-sm font-medium text-gray-900">
+      <p class="flex flex-wrap items-center gap-x-2 text-base font-semibold text-gray-900">
         <span class="min-w-0 break-words" data-row-title><%= title %></span>
         <%= render "shared/row_pencil", text: "Edit credit", data: open_data %>
       </p>
@@ -46,7 +46,7 @@
     <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
     <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
   <% end %>
-  <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: footer, classes: "sm:px-2 sm:pb-2" } do %>
+  <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: footer } do %>
     <% if credit.confirmed? %>
       <%# The show's name, the organization, and the years are the organization's: said, not offered as fields. %>
       <p class="mb-3 text-sm text-gray-700" data-confirmed-note>

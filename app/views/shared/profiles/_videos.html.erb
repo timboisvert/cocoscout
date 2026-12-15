@@ -9,22 +9,27 @@
   field_class = "w-full min-h-11 rounded-lg border border-gray-300 px-3 py-2 focus:border-pink-500 focus:ring-pink-500"
   row_number = 0
   last_row = entity.profile_videos.count(&:persisted?) - 1
+  # Beside the list on a wide screen: the reel as the public profile plays it (a person's only).
+  preview_playable = entity.is_a?(Person) ? entity.profile_videos.select { |video| video.persisted? && video.playable? } : []
 %>
 
-<div id="videos" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-videos profile-section"
+<div id="videos" class="mb-6" data-controller="profile-videos profile-section"
      data-profile-videos-details-url-value="<%= profile_video_details_path %>" data-profile-videos-scope-value="<%= entity_name %>">
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "videos-form", data: { turbo: true }) do |entity_form| %>
   <%= render "shared/section_header",
     entity: entity,
-    title: "Videos & Reels",
-    collapsible: true,
+    title: "Videos",
+    description: "Your reel and clips, by link. Each plays in your profile, and the video stays where you posted it.",
     visibility_toggle: true,
     visibility_field: "videos_visible",
     visibility_checked: entity.videos_visible? %>
 
-  <div class="p-4 sm:p-6 flex flex-col gap-5" data-profile-section-target="content">
-    <div class="flex flex-col gap-3 p-4 rounded-lg bg-gray-50 border border-gray-200">
-      <label for="new-video-link" class="text-sm font-medium text-gray-700">Paste a link to a video</label>
+  <%# The cards, and beside them on a wide screen the reel as a visitor sees it. %>
+  <div class="grid gap-5 <%= "xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:items-start" if preview_playable.any? %>" data-profile-section-target="content">
+    <div class="min-w-0 flex flex-col gap-5">
+    <div class="<%= profile_card_class("p-5") %> flex flex-col gap-3">
+      <h3 class="text-[17px] font-semibold text-gray-900">Add a video</h3>
+      <label for="new-video-link" class="text-sm font-medium text-gray-700">Paste a link</label>
       <div class="flex flex-wrap gap-2">
         <input id="new-video-link" type="url" inputmode="url" autocomplete="off" placeholder="https://"
                class="<%= field_class %> flex-1 min-w-[14rem] bg-white" data-profile-videos-target="link"
@@ -34,7 +39,7 @@
       <p class="hidden text-sm text-red-700" role="alert" data-profile-videos-target="problem"></p>
 
       <div class="hidden" data-profile-videos-target="found">
-        <div class="flex flex-wrap items-start gap-4 pt-1">
+        <div class="flex flex-wrap items-start gap-4 p-4 rounded-lg bg-pink-50 border border-pink-100">
           <span class="relative block w-44 flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
             <img alt="" class="hidden absolute inset-0 w-full h-full object-cover" data-profile-videos-target="foundPicture">
           </span>
@@ -43,7 +48,7 @@
             <p class="font-semibold text-gray-900" data-profile-videos-target="foundTitle"></p>
             <p class="text-sm text-gray-600" data-profile-videos-target="foundSite"></p>
             <p class="hidden text-sm text-gray-700" data-profile-videos-target="foundNote"></p>
-            <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your page
+            <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your profile
               <input type="text" maxlength="100" class="<%= field_class %> bg-white font-normal" data-profile-videos-target="name"
                      data-action="keydown.enter->profile-videos#add:prevent">
             </label>
@@ -62,12 +67,14 @@
       <%# A row is its picture and its name. With a mouse: a grip to drag it by
           (or the arrow keys), a pencil by the name, and an X. On a phone or
           a tablet: one button that opens everything (Tim, 2026-12-14). %>
-      <ul class="flex flex-col divide-y divide-gray-200 border border-gray-200 rounded-lg"
+      <div class="<%= profile_card_class("overflow-hidden") %>">
+      <h3 class="px-5 pt-5 pb-3 text-[17px] font-semibold text-gray-900">Your videos</h3>
+      <ul class="flex flex-col divide-y divide-gray-100 border-t border-gray-100"
           data-profile-videos-target="list" data-controller="reorderable" data-reorderable-target="list" data-reorderable-handle-value=".video-drag-handle">
         <%= entity_form.fields_for :profile_videos do |video_form| %>
           <% video = video_form.object %>
           <% next unless video.persisted? %>
-          <li class="flex items-center gap-x-3 sm:gap-x-4 p-3 bg-white first:rounded-t-lg last:rounded-b-lg" data-profile-videos-target="row" data-video-id="<%= video.id %>" data-position="<%= row_number %>">
+          <li class="flex items-center gap-x-3 sm:gap-x-4 py-3 pl-4 pr-3 sm:pointer-fine:pl-3 bg-white" data-profile-videos-target="row" data-video-id="<%= video.id %>" data-position="<%= row_number %>">
             <%= video_form.hidden_field :id %>
             <%= video_form.hidden_field :title, data: { field: "title" } %>
             <%= video_form.hidden_field :url %>
@@ -105,11 +112,11 @@
                   <% end %>
                 </p>
                 <% unless video.playable? %>
-                  <p class="text-sm text-gray-700">This one can’t play in the page. On your page it is a button that opens it on <%= video.site_name %>.</p>
+                  <p class="text-sm text-gray-700">This one can’t play in your profile. There it is a button that opens it on <%= video.site_name %>.</p>
                 <% end %>
               </div>
               <div class="hidden" data-name-edit>
-                <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your page
+                <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your profile
                   <input type="text" maxlength="100" value="<%= video.title %>" class="<%= field_class %> font-normal"
                          data-action="keydown.enter->profile-videos#saveName:prevent keydown.esc->profile-videos#cancelName">
                 </label>
@@ -138,7 +145,20 @@
           <% row_number += 1 %>
         <% end %>
       </ul>
-      <p class="text-sm text-gray-600">The first one is your reel: it leads your page. Each plays where it sits, with your visitor still on your page.</p>
+      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your profile. Each plays where it sits, with your visitor still on your profile.</p>
+      </div>
+    <% end %>
+    </div>
+
+    <%# The reel as it is on the public profile, playing here the same way. It is as it was saved: a change shows after the page is next opened. %>
+    <% if preview_playable.any? %>
+      <div class="min-w-0 max-xl:hidden" data-reel-preview>
+        <p class="mb-2 text-sm font-semibold text-gray-600">On your public profile, as a visitor sees it</p>
+        <div class="<%= profile_card_class("p-5") %> flex flex-col gap-4 [&_[data-controller='profile-reel']]:grid-cols-1!">
+          <h3 class="coustard-regular text-2xl text-gray-900">Reel</h3>
+          <%= render "public_profiles/person/reel", playable: preview_playable, linked_only: [] %>
+        </div>
+      </div>
     <% end %>
   </div>
 <% end %>

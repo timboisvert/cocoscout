@@ -70,8 +70,8 @@
   <% if @own_page %>
     <div class="bg-pink-50 border-b border-pink-200" data-own-page>
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-gray-800">This is your page, as everyone else sees it.</p>
-        <%= render "shared/button", text: "Edit your page", variant: "secondary", size: "small", path: profile_path %>
+        <p class="text-sm text-gray-800">This is your public profile, as everyone else sees it.</p>
+        <%= render "shared/button", text: "Edit my profile", variant: "secondary", size: "small", path: profile_path %>
       </div>
     </div>
   <% end %>

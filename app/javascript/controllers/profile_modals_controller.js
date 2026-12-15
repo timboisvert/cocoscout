@@ -54,7 +54,7 @@ export default class extends Controller {
         const { formId, linkName } = event.currentTarget.dataset
         const form = document.getElementById(formId)
         if (!form) return
-        if (!(await confirmDialog({ title: "Remove this link?", message: `${linkName || "This link"} comes off your page.`, confirmText: "Remove" }))) return
+        if (!(await confirmDialog({ title: "Remove this link?", message: `${linkName || "This link"} comes off your profile.`, confirmText: "Remove" }))) return
         form.requestSubmit()
     }
 

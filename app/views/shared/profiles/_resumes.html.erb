@@ -5,21 +5,17 @@
   entity_name = entity.is_a?(Person) ? 'person' : 'group'
   form_url = entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity)
 %>
-<div id="resumes" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-resumes profile-section">
+<div id="resumes" class="mb-6" data-controller="profile-resumes profile-section">
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "resumes-form", data: { turbo: true }) do |entity_form| %>
   <%= render "shared/section_header",
     entity: entity,
-    title: "Resumes",
-    collapsible: true,
+    title: "Résumés",
+    description: "The résumés you already have, as files. Press one to look at it.",
     visibility_toggle: true,
     visibility_field: "resumes_visible",
     visibility_checked: entity.resumes_visible? %>
 
-  <div class="p-4 sm:p-6 space-y-4" data-profile-section-target="content">
-    <p class="text-sm text-gray-600 mb-4">
-      Upload your performance resumes. Click a resume to preview it.
-    </p>
-
+  <div class="<%= profile_card_class("p-5 space-y-4") %>" data-profile-section-target="content">
     <div class="space-y-4">
       <!-- Existing resumes list -->
       <div data-profile-resumes-target="list" class="space-y-3">
@@ -77,14 +73,15 @@
             </div>
           <% end %>
         <% else %>
-          <p class="text-left text-xs text-gray-500">No resumes uploaded yet</p>
+          <p class="text-left text-[15px] text-gray-600">Your résumés are listed here once you add one.</p>
         <% end %>
       </div>
 
       <!-- Add Resume Button -->
       <%= render "shared/button",
-          text: "Add Resume",
-          variant: "outline-pink",
+          text: "Add a résumé",
+          variant: "primary",
+          classes: "min-h-11",
           icon: "plus",
           data: { action: "click->profile-resumes#openModal" },
           type: :button %>
@@ -97,7 +94,7 @@
        class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-lg shadow-xl max-w-md w-full" data-action="click->profile-resumes#stopPropagation">
       <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900 coustard-regular">Add Resume</h3>
+        <h3 class="text-lg font-semibold text-gray-900 coustard-regular">Add a résumé</h3>
       </div>
 
       <div data-profile-resumes-target="form" data-action="keydown->profile-resumes#handleKeydown" class="p-6">

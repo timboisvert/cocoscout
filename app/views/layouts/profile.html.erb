@@ -27,26 +27,28 @@
 
   <% show_impersonation_bar = impersonating? && !turbo_native_app? %>
 
-  <body class="inter-regular text-slate-700 bg-[#f9f9f7] <%= "impersonating" if show_impersonation_bar %>" data-controller="profile-visibility profile-nav">
+  <%# A group's editor still has its own side menu, and its scripts on the
+      page. A person's profile is full screen: one bar across the top
+      (shared/navigation/profile_bar) and the page under it. %>
+  <% group_editor = @show_group_sidebar || controller_name == "groups" %>
+  <body class="inter-regular text-slate-700 bg-[#f9f9f7] <%= "impersonating" if show_impersonation_bar %>" <%= 'data-controller="profile-visibility profile-nav"'.html_safe if group_editor %>>
   <%= render "shared/dev_indicator" %>
 
     <%= render "shared/impersonation_bar" if show_impersonation_bar %>
     <%= render "shared/native/production_strip" if turbo_native_app? %>
 
+    <% hide_nav = @hide_sidebar || turbo_native_app? %>
+    <%# In the app, the app's own bar is the way back. %>
+    <%= render "shared/navigation/profile_bar" unless hide_nav || group_editor %>
+
     <div class="flex min-h-screen">
 
-        <% hide_nav = @hide_sidebar || turbo_native_app? %>
-        <% unless hide_nav %>
-          <% if @show_group_sidebar %>
-            <%= render "shared/navigation/profile_group_mobile" %>
-            <%= render "shared/navigation/profile_group_header" %>
-            <%= render "shared/navigation/profile_group" %>
-          <% else %>
-            <%= render "shared/navigation/profile_person_mobile" %>
-            <%= render "shared/navigation/profile_person" %>
-          <% end %>
+        <% if group_editor && !hide_nav %>
+          <%= render "shared/navigation/profile_group_mobile" %>
+          <%= render "shared/navigation/profile_group_header" %>
+          <%= render "shared/navigation/profile_group" %>
         <% end %>
-        <main class="flex-1 <%= if turbo_native_app? then "px-4 pt-3 #{page_bottom}" elsif @hide_sidebar then "" else "px-5 pt-14 lg:ml-[272px] #{@show_group_sidebar ? 'lg:pt-20' : 'lg:pt-6'}" end %> min-w-0 overflow-x-clip">
+        <main class="flex-1 <%= if turbo_native_app? then "px-4 pt-3 #{page_bottom}" elsif @hide_sidebar then "" elsif group_editor then "px-5 pt-14 lg:ml-[272px] lg:pt-20" else "px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-10" end %> min-w-0 overflow-x-clip">
             <%= yield %>
         </main>
         <%= render "shared/native/bridge" %>

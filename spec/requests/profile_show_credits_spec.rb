@@ -78,7 +78,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
     before { sign_in }
 
     it "asks about the shows that are not in their credits, ticked" do
-      get profile_path
+      get profile_section_path("credits")
 
       box = page.at_css("#performance-history [data-shows-you-were-in]")
       expect(box.at_css("h3").text).to eq("1 show you were in is not in your credits")
@@ -178,7 +178,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       let!(:credit) { shows.add!([ showcase.id ]).sole }
 
       it "offers only the role, the section, the link, and the note to change" do
-        get profile_path
+        get profile_section_path("credits")
 
         row = page.at_css("[data-credit-id='#{credit.id}']")
         names = row.css("[data-row-panel] input:not([type='hidden']), [data-row-panel] select, [data-row-panel] textarea").map { |field| field["name"][/\[(\w+)\]\z/, 1] }
@@ -215,7 +215,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
         cast(showcase, Time.utc(2027, 1, 8, 20), role: host)
         sign_in
 
-        get profile_path
+        get profile_section_path("credits")
 
         expect(credit.reload).to have_attributes(title: "The Friday Night Showcase", location: "The Blue Room", year_start: 2024, year_end: 2027, role: "Host and Performer")
       end
@@ -223,7 +223,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
       it "goes back to being their own when the organization takes them off its dates" do
         ShowPersonRoleAssignment.where(assignable: person).destroy_all
 
-        get profile_path
+        get profile_section_path("credits")
 
         expect(credit.reload).to have_attributes(production_id: nil, title: "The Friday Showcase", location: "Blue Room Theater", year_start: 2024)
         expect(page.at_css("[data-credit-id='#{credit.id}'] [data-confirmed]")).to be_nil

@@ -1,0 +1,30 @@
+<%#
+  The bar across the top of a performer's own profile, which is edited full
+  screen (layouts/profile): the way back to where they were, what this is,
+  and the way out to the public profile. The profile's sections are in the
+  page, down its left side.
+
+  Reads @person (the profile being edited) and @way_back (the home of the
+  mode they were in).
+%>
+<%
+  person = @person
+  address = person && person.public_profile_enabled && person.public_key.present? ? public_profile_url(person.public_key) : nil
+  back = @way_back || my_dashboard_path
+%>
+<header class="sticky top-0 z-30 flex items-center gap-2 sm:gap-3 h-14 px-2 sm:px-4 bg-white border-b border-gray-200" data-profile-bar>
+  <span class="max-sm:hidden"><%= render "shared/button", text: "Home", path: back, variant: "ghost", size: "small", icon: "chevron-left" %></span>
+  <span class="sm:hidden"><%= render "shared/button", text: "Home", path: back, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %></span>
+  <span class="h-6 border-l border-gray-200 max-sm:hidden" aria-hidden="true"></span>
+  <h1 class="coustard-regular text-xl text-gray-900 whitespace-nowrap">My profile</h1>
+  <span class="flex-1"></span>
+  <% if address %>
+    <div class="flex items-center gap-2" data-controller="copy-url" data-profile-bar-links>
+      <div class="max-md:hidden" data-copy-url-target="button" data-url="<%= address %>">
+        <%= render "shared/button", text: "Copy link", variant: "secondary", size: "small", icon: "clipboard", type: :button, data: { action: "click->copy-url#copy" } %>
+      </div>
+      <span class="max-sm:hidden"><%= render "shared/button", text: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address %></span>
+      <span class="sm:hidden"><%= render "shared/button", text: "View", title: "View public profile", variant: "primary", size: "small", icon: "eye", target: "_blank", path: address, classes: "min-h-11" %></span>
+    </div>
+  <% end %>
+</header>

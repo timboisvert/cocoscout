@@ -18,7 +18,6 @@ class GuidesController < ApplicationController
     signups_intro
     ticketing_intro
     talent_welcome
-    profile_intro
     get_the_app
   ].freeze
 

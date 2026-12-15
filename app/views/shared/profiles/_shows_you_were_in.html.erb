@@ -7,7 +7,8 @@
   so they belong to a small form of their own drawn after it (form_id).
 
   Locals: entries, form_id, ticked (whether they start ticked),
-  sections (the performer's, for "Add them to").
+  sections (the performer's, for "Add them to"), narrow (true where it
+  sits in the side column on a wide screen, so its button goes under).
 %>
 <% entries.each do |entry| %>
   <label class="flex items-start gap-3 min-h-11 py-1 cursor-pointer" data-show-you-were-in="<%= entry.id %>">
@@ -20,9 +21,10 @@
     </span>
   </label>
 <% end %>
-<div class="mt-3 flex flex-col sm:flex-row sm:items-end gap-3">
+<% narrow = local_assigns[:narrow] %>
+<div class="mt-3 flex flex-col sm:flex-row sm:items-end gap-3 <%= "xl:flex-col xl:items-stretch" if narrow %>">
   <% if sections.any? %>
-    <div class="sm:w-56">
+    <div class="sm:w-56 <%= "xl:w-full" if narrow %>">
       <label for="<%= form_id %>-section" class="block text-sm font-medium text-gray-700 mb-1">Add them to</label>
       <select id="<%= form_id %>-section" name="section_choice" form="<%= form_id %>"
               class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">

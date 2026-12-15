@@ -47,7 +47,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     end
 
     it "gives each credit a grip, a pencil, and an X, and a menu that names what the row can do" do
-      get profile_path
+      get profile_section_path("credits")
 
       rows = page.css("#performance-history .credit-item")
       expect(rows.map { |row| row["data-row-key"] }).to eq(credits.map { |credit| "credit-#{credit.id}" })
@@ -59,7 +59,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       pencil = row.at_css("button[aria-label='Edit credit']")
       expect(pencil["data-action"]).to eq("click->profile-rows#edit")
       x = row.at_css("[data-row-actions] button[aria-label='Remove credit']")
-      expect([ x["data-action"], x["data-remove-title"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Remove this credit?", "Friday Showcase comes off your page." ])
+      expect([ x["data-action"], x["data-remove-title"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Remove this credit?", "Friday Showcase comes off your profile." ])
 
       expect(menu(rows[0], "credit-#{credits[0].id}-actions")).to eq([ "Move down", "Edit credit", "Remove credit" ])
       expect(menu(rows[1], "credit-#{credits[1].id}-actions")).to eq([ "Move up", "Move down", "Edit credit", "Remove credit" ])
@@ -70,7 +70,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     end
 
     it "gives each section's heading the same, and its menu moves the section" do
-      get profile_path
+      get profile_section_path("credits")
 
       headings = page.css("#performance-history [data-section-heading]")
       expect(headings.map { |heading| heading.at_css("h4").text.squish }).to eq(%w[Improv Sketch])
@@ -80,8 +80,8 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       rename = headings[0].at_css("button[aria-label='Rename section']")
       expect(rename["data-action"]).to eq("click->profile-rows#edit")
       remove = headings[0].at_css("[data-row-actions] button[aria-label='Remove section']")
-      expect([ remove["data-action"], remove["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Improv and its 3 credits come off your page." ])
-      expect(headings[1].at_css("[data-row-actions] button[aria-label='Remove section']")["data-remove-message"]).to eq("Sketch comes off your page.")
+      expect([ remove["data-action"], remove["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Improv and its 3 credits come off your profile." ])
+      expect(headings[1].at_css("[data-row-actions] button[aria-label='Remove section']")["data-remove-message"]).to eq("Sketch comes off your profile.")
       expect(menu(headings[0], "credit-section-#{improv.id}-actions")).to eq([ "Move down", "Rename section", "Remove section" ])
       expect(menu(headings[1], "credit-section-#{sketch.id}-actions")).to eq([ "Move up", "Rename section", "Remove section" ])
     end
@@ -105,7 +105,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     end
 
     it "gives each row a grip, a pencil, and an X, and a menu" do
-      get profile_path
+      get profile_section_path("training")
 
       rows = page.css("#training [data-row-key]")
       expect(rows.map { |row| row["data-row-key"] }).to eq(trainings.map { |training| "training-#{training.id}" })
@@ -114,7 +114,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
       pencil = rows[0].at_css("button[aria-label='Edit training']")
       expect(pencil["data-action"]).to eq("click->profile-rows#edit")
       x = rows[0].at_css("[data-row-actions] button[aria-label='Remove training']")
-      expect([ x["data-action"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Conservatory comes off your page." ])
+      expect([ x["data-action"], x["data-remove-message"] ]).to eq([ "click->profile-rows#remove", "Conservatory comes off your profile." ])
       expect(menu(rows[0], "training-#{trainings[0].id}-actions")).to eq([ "Move down", "Edit training", "Remove training" ])
       expect(menu(rows[1], "training-#{trainings[1].id}-actions")).to eq([ "Move up", "Edit training", "Remove training" ])
     end
@@ -125,7 +125,7 @@ RSpec.describe "The rows of the profile editor's lists", type: :request do
     let!(:site) { person.socials.create!(platform: "website", handle: "danamorris.com", name: "My site") }
 
     it "gives each link a pencil and an X with no grip, a menu, and no text links" do
-      get profile_path
+      get profile_section_path("links")
 
       rows = page.css("#social-media [data-social-row]")
       expect(rows.size).to eq(2)
