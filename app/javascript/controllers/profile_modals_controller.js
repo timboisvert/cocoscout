@@ -86,6 +86,12 @@ export default class extends Controller {
         missing[0].focus()
     }
 
+    // Another kind of link was chosen: what was said about the last kind no longer holds.
+    linkKindChanged(event) {
+        const error = event.currentTarget.form?.querySelector("[data-link-error]")
+        if (error) error.hidden = true
+    }
+
     // The link was saved: its window closes. One that was not stays open with its fields.
     linkSaved(event) {
         if (event.detail?.success) this.closeModal()

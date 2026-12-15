@@ -90,7 +90,7 @@
         <div class="space-y-4">
           <div>
             <%= sf.label :platform, "Where it goes", for: "#{id}-platform", class: label_class %>
-            <%= sf.select :platform, platforms, {}, id: "#{id}-platform", class: input_class, data: { action: "change->social-form#updateLabel", social_form_target: "platform", window_first: true } %>
+            <%= sf.select :platform, platforms, {}, id: "#{id}-platform", class: input_class, data: { action: "change->social-form#updateLabel change->profile-modals#linkKindChanged", social_form_target: "platform", window_first: true } %>
           </div>
           <div data-social-form-target="nameField" class="hidden">
             <%= sf.label :name, "What the link says", for: "#{id}-name", class: label_class %>
