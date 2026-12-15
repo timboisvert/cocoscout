@@ -16,7 +16,7 @@
     visibility_checked: entity.resumes_visible? %>
 
   <%# The résumé the profile makes (ProfileResumePdf), beside the files they upload. %>
-  <% makes_one = entity.public_key.present? && ProfileResumePdf.new(entity, address: "").anything? %>
+  <% makes_one = entity.public_page_key.present? && ProfileResumePdf.new(entity, address: "").anything? %>
   <div class="<%= profile_card_class("p-5") %> mb-5 flex flex-col gap-3" data-made-resume>
     <h3 class="text-[17px] font-semibold text-gray-900">The résumé your profile makes</h3>
     <% if makes_one %>

@@ -36,86 +36,40 @@
       ["Requests", manage_signups_auditions_cycle_requests_path(@production, @audition_cycle)]
     ],
     text: @requestable&.name&.truncate(40, omission: "...") || "Deleted",
-    links: []
+    # The one before and the one after, in the order they signed up.
+    links: [
+      (@audition_request.previous && { text: "Previous", path: manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.previous), any_manage_access: true, color: "white" }),
+      (@audition_request.next && { text: "Next", path: manage_signups_auditions_cycle_request_path(@production, @audition_cycle, @audition_request.next), any_manage_access: true, color: "white" })
+    ].compact
   } %>
 
-  <%# Hero Section with Headshot, Name, Email, Profile Link %>
-  <% if @requestable.present? %>
-    <div class="flex flex-col md:flex-row md:items-center gap-3 md:gap-4 mb-4">
-      <%# Top row: Headshot + Name/Email %>
-      <div class="flex items-center gap-4 flex-1 min-w-0">
-        <% if @requestable.respond_to?(:safe_headshot_variant) %>
-          <% headshot_variant = @requestable.safe_headshot_variant(:thumb) %>
-          <% if headshot_variant %>
-            <%= image_tag headshot_variant, class: "w-12 h-12 rounded-lg object-cover flex-shrink-0" %>
-          <% else %>
-            <div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-black font-bold flex-shrink-0">
-              <%= @requestable.respond_to?(:initials) ? @requestable.initials : @requestable.name[0..1].upcase %>
-            </div>
-          <% end %>
-        <% end %>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-baseline gap-2 min-w-0">
-            <div class="font-bold text-xl text-gray-900 truncate flex-shrink"><%= @requestable.name %></div>
-            <% if @requestable.respond_to?(:pronouns) && @requestable.pronouns.present? %>
-              <div class="text-sm text-gray-500 flex-shrink-0">(<%= @requestable.pronouns %>)</div>
-            <% end %>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
-            <% if @requestable.respond_to?(:email) && @requestable.email.present? %>
-              <%= link_to @requestable.email, "mailto:#{@requestable.email}", class: "text-pink-500 hover:underline" %>
-            <% end %>
-          </div>
-        </div>
-      </div>
-      <%# Buttons: Own row on mobile, inline on desktop %>
-      <% if @requestable.respond_to?(:public_key) && @requestable.public_key.present? %>
-        <div class="flex items-center gap-2 flex-shrink-0"
-             data-controller="compose-message"
-             data-compose-message-recipient-type-value="person"
-             data-compose-message-recipient-id-value="<%= @requestable.id %>"
-             data-compose-message-recipient-name-value="<%= @requestable.name %>"
-             data-compose-message-recipient-headshot-value="<%= @requestable.safe_headshot_variant(:thumb) ? url_for(@requestable.safe_headshot_variant(:thumb)) : '' %>">
-          <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
-          <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(@requestable.public_key), variant: "outline", size: "small", target: "_blank" } %>
-        </div>
-      <% end %>
+  <%# Their profile on the left, as the screen Tim approved drew it; what the
+      organization knows of them, their answers, and the vote on the right
+      (Profile refresh, piece 8). On a phone the profile comes first. %>
+  <% card = @requestable.present? ? ProfileCard.new(@requestable, organization: Current.organization) : nil %>
+  <%# Where this request is among the cycle's open ones, in the order Previous and Next walk them. %>
+  <% unless @audition_request.archived_at %>
+    <% open_requests = @audition_cycle.audition_requests.active %>
+    <p class="mb-3 text-sm text-gray-600 lg:text-right" data-request-position>Request <%= number_with_delimiter(open_requests.where("created_at <= ?", @audition_request.created_at).count) %> of <%= number_with_delimiter(open_requests.count) %></p>
+  <% end %>
+  <div class="<%= "grid gap-5 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] lg:items-start" if card %>">
+  <% if card %>
+    <div class="min-w-0" data-request-profile>
+      <%= render "manage/people/profile_panel", card: card, message: true %>
     </div>
   <% end %>
 
-  <div class="space-y-4">
+  <div class="space-y-4 min-w-0">
 
-    <%# Headshots, Resume, Socials, History %>
-    <% if @requestable.present? %>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="border border-gray-200 rounded-lg p-3">
-          <%= render "shared/media_thumbnails", items: @profile_headshots, type: "headshot", label: "Headshots" %>
-        </div>
-        <div class="border border-gray-200 rounded-lg p-3">
-          <%= render "shared/media_thumbnails", items: @profile_resumes, type: "resume", label: "Resume" %>
-        </div>
-        <div class="border border-gray-200 rounded-lg p-3">
-          <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Socials</div>
-          <% if @socials.any? %>
-            <div class="space-y-1.5">
-              <% @socials.each do |social| %>
-                <div class="flex items-center gap-2">
-                  <span class="text-gray-400 flex-shrink-0"><%= social.icon(18) %></span>
-                  <% if social.url.present? %>
-                    <%= link_to social.display_name, social.url, target: "_blank", rel: "noopener", class: "text-sm text-pink-500 hover:underline truncate" %>
-                  <% else %>
-                    <span class="text-sm text-gray-700 truncate"><%= social.display_name %></span>
-                  <% end %>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <p class="text-sm text-gray-400 italic">No socials</p>
-          <% end %>
-        </div>
+    <% if card %>
+      <%# How many of the dates asked about they said they can do. %>
+      <% can_do = @shows && @shows.any? ? "Available for #{@shows.count { |show| @availability[show.id.to_s] == "available" }} of the #{pluralize(@shows.size, "#{@production.name} date")} asked about." : nil %>
+      <%= render "manage/people/with_organization", card: card, also: can_do %>
+      <%# Their history opens from their page in Contacts, so it is offered for someone who has one. %>
+      <% if card.in_contacts? %>
         <%= render partial: "manage/people/history_box",
-                  locals: { person: @requestable, entry: PersonHistoryFeed.new(@requestable, organization: Current.organization).most_recent } %>
-      </div>
+                  locals: { person: @requestable, roomy: true, entry: PersonHistoryFeed.new(@requestable, organization: Current.organization).most_recent } %>
+      <% end %>
     <% end %>
 
     <%# Their private access need for this audition (accessibility plan §3):
@@ -123,8 +77,8 @@
     <% access_need = @requestable.present? && Current.user.manager_for_production?(@production) &&
                      AccessNeed.find_by(person: @requestable, audition_cycle: @audition_cycle) %>
     <% if access_need %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Access need</div>
+      <div class="bg-white border border-gray-200 rounded-lg p-5">
+        <div class="text-[17px] font-semibold text-gray-900 mb-2">Access need</div>
         <p class="text-sm text-gray-900 whitespace-pre-line"><%= access_need.note %></p>
         <p class="mt-2 text-xs text-gray-500">Only production team managers see this. It's deleted when the auditions end.</p>
       </div>
@@ -132,8 +86,8 @@
 
     <%# Video %>
     <% if @audition_cycle.accepts_video_submissions? && @audition_request.video_url.present? %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Video</div>
+      <div class="bg-white border border-gray-200 rounded-lg p-5">
+        <div class="text-[17px] font-semibold text-gray-900 mb-2">Video</div>
         <%= render "manage/audition_requests/video", audition_request: @audition_request %>
         <% if @audition_cycle.active && current_user_can_manage?(@production) %>
           <div class="mt-2">
@@ -147,8 +101,8 @@
 
     <%# Actions - full width %>
     <% if current_user_can_manage? && @audition_request.present? %>
-      <div class="border border-gray-200 rounded-lg p-3">
-        <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Actions</div>
+      <div class="bg-white border border-gray-200 rounded-lg p-5">
+        <div class="text-[17px] font-semibold text-gray-900 mb-2">Actions</div>
         <% if @audition_request.archived? %>
           <div class="p-2 bg-amber-50 border border-amber-200 rounded-lg mb-2">
             <p class="text-sm text-amber-800">
@@ -230,9 +184,9 @@
     <%# Questions & Availability side by side %>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <%# Audition Questions %>
-      <div class="border border-gray-200 rounded-lg p-3"<%= ' data-controller=edit-modal'.html_safe if current_user_can_manage?(@production) && @audition_cycle.active %>>
+      <div class="bg-white border border-gray-200 rounded-lg p-5"<%= ' data-controller=edit-modal'.html_safe if current_user_can_manage?(@production) && @audition_cycle.active %>>
         <div class="flex items-center justify-between mb-2">
-          <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Audition Questions</div>
+          <div class="text-[17px] font-semibold text-gray-900">Answers</div>
           <% if current_user_can_manage?(@production) && @audition_cycle.active %>
             <a href="#" data-action="click->edit-modal#open" class="text-xs text-pink-500 hover:underline">Edit Answers</a>
           <% end %>
@@ -264,9 +218,9 @@
 
       <%# Availability %>
       <% can_manage_active = current_user_can_manage?(@production) && @audition_cycle.active %>
-      <div class="border border-gray-200 rounded-lg p-3"<%= ' data-controller=availability-edit'.html_safe if can_manage_active %>>
+      <div class="bg-white border border-gray-200 rounded-lg p-5"<%= ' data-controller=availability-edit'.html_safe if can_manage_active %>>
         <div class="flex items-center justify-between mb-2">
-          <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Availability</div>
+          <div class="text-[17px] font-semibold text-gray-900">Availability</div>
           <% if can_manage_active %>
             <a href="#" data-action="click->availability-edit#toggle" data-availability-edit-target="link" class="text-xs text-pink-500 hover:underline">Edit Availability</a>
           <% end %>
@@ -361,13 +315,14 @@
     </div>
 
     <%# Votes box - shows how everyone has voted %>
-    <div id="votes-list-container" class="<%= 'hidden' unless @votes.any? %> border border-gray-200 rounded-lg p-3">
-      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Votes</div>
+    <div id="votes-list-container" class="<%= 'hidden' unless @votes.any? %> bg-white border border-gray-200 rounded-lg p-5">
+      <div class="text-[17px] font-semibold text-gray-900 mb-2">Votes</div>
       <div id="votes-list">
         <%= render partial: "manage/audition_requests/votes_list", locals: { votes: @votes } %>
       </div>
     </div>
 
+  </div>
   </div>
 </div>
 

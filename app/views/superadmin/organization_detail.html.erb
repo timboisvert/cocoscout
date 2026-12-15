@@ -20,7 +20,7 @@
         <div class="space-y-2 text-sm text-gray-600">
           <div>
             <span class="font-medium">Owner:</span>
-            <% if @organization.owner.person&.public_key %>
+            <% if @organization.owner.person&.public_page_key %>
               <%= link_to(@organization.owner.person.name, public_profile_path(@organization.owner.person.public_key), class: "text-pink-600 hover:text-pink-700") %>
             <% else %>
               <%= @organization.owner.email_address %>
@@ -258,7 +258,7 @@
             <div class="flex items-start justify-between">
               <div>
                 <div class="font-medium text-gray-900">
-                  <% if user.person&.public_key %>
+                  <% if user.person&.public_page_key %>
                     <%= link_to user.person.name, public_profile_path(user.person.public_key), class: "text-pink-600 hover:text-pink-700" %>
                   <% else %>
                     <%= user.email_address %>

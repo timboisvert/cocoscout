@@ -538,7 +538,9 @@
                   <% tile_label = act_assignment_labels(entity_assignments, show: @show, numbers: cast_numbers).join(", ") %>
                   <% if assignment.assignable_type == "Person" %>
                     <% is_my_person = people_ids.include?(assignment.assignable_id) %>
-                    <%= link_to public_profile_path(assignment.assignable.public_key), class: "flex flex-col items-center w-[100px] hover:opacity-80 transition-opacity" do %>
+                    <%# A link to their public profile when their address can be served (Person#public_page_key); the same tile without one otherwise. %>
+                    <% page_key = assignment.assignable.public_page_key %>
+                    <%= content_tag (page_key ? :a : :div), href: (public_profile_path(page_key) if page_key), class: "flex flex-col items-center w-[100px] #{'hover:opacity-80 transition-opacity' if page_key}" do %>
                       <% headshot_variant = assignment.assignable.safe_headshot_variant(:thumb) %>
                       <% if headshot_variant %>
                         <%= image_tag headshot_variant, alt: assignment.assignable.name, class: "w-20 h-20 rounded-lg object-cover border border-gray-200 #{'ring-2 ring-pink-500' if is_my_person}", draggable: false %>

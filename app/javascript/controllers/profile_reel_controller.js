@@ -9,7 +9,7 @@ const YOUTUBE = "https://www.youtube.com"
 const VIMEO = "https://player.vimeo.com"
 
 export default class extends Controller {
-  static targets = ["stage", "title", "site", "clip", "next"]
+  static targets = ["stage", "title", "site", "clip", "next", "clips", "more"]
   static values = { src: String, name: String, allow: String, tall: Boolean }
 
   connect() {
@@ -40,6 +40,14 @@ export default class extends Controller {
 
   choose(event) {
     this.show(this.clipTargets.indexOf(event.currentTarget))
+  }
+
+  // Where the other clips are put away behind "2 more clips": show them, or put them away again.
+  toggleClips() {
+    if (!this.hasClipsTarget) return
+
+    const hidden = this.clipsTarget.classList.toggle("hidden")
+    if (this.hasMoreTarget) this.moreTarget.setAttribute("aria-expanded", hidden ? "false" : "true")
   }
 
   playNext() {

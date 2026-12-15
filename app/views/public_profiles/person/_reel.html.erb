@@ -3,11 +3,14 @@
     clips: where the other clips go. "beside" (the public profile): in a column beside the player on a wide
       screen while there are three or fewer, and under it otherwise. "under" (the editor's picture of it,
       and anywhere narrow): always under it, three across. As the screens drew them: each clip is its
-      picture with its name under it and its length on the picture, and the one in the player is not in the list. %>
+      picture with its name under it and its length on the picture, and the one in the player is not in the list.
+      "line" (a panel with little room, as at an audition): put away, behind "2 more clips" on the line under the player. %>
 <% if playable.any? %>
   <% first = playable.first %>
-  <% beside = local_assigns.fetch(:clips, "beside") == "beside" && playable.size.between?(2, 4) %>
-  <div class="grid gap-5 <%= "lg:grid-cols-[minmax(0,1fr)_16.25rem]" if beside %>" data-controller="profile-reel" data-clips="<%= beside ? "beside" : "under" %>"
+  <% placing = local_assigns.fetch(:clips, "beside") %>
+  <% beside = placing == "beside" && playable.size.between?(2, 4) %>
+  <% put_away = placing == "line" %>
+  <div class="grid <%= put_away ? "gap-3" : "gap-5" %> <%= "lg:grid-cols-[minmax(0,1fr)_16.25rem]" if beside %>" data-controller="profile-reel" data-clips="<%= beside ? "beside" : (put_away ? "line" : "under") %>"
        data-profile-reel-src-value="<%= first.embed_src(autoplay: true) %>"
        data-profile-reel-name-value="<%= first.display_title %>"
        data-profile-reel-tall-value="<%= first.tall? %>"
@@ -27,6 +30,11 @@
     <p class="text-base font-semibold text-gray-900">
       <span data-profile-reel-target="title"><%= first.display_title %></span>
       <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
+      <% if put_away && playable.size > 1 %>
+        <span class="font-normal text-gray-600">·</span>
+        <button type="button" class="font-normal text-gray-700 underline decoration-gray-400 hover:text-gray-900 cursor-pointer" aria-expanded="false"
+                data-profile-reel-target="more" data-action="profile-reel#toggleClips"><%= pluralize(playable.size - 1, "more clip") %></button>
+      <% end %>
     </p>
     </div>
     <% if playable.size > 1 %>
@@ -43,6 +51,7 @@
       </template>
     <% end %>
     <% if playable.size > 1 %>
+      <div class="<%= "hidden" if put_away %>" data-profile-reel-target="clips">
       <div class="grid grid-cols-2 sm:grid-cols-3 <%= "lg:grid-cols-1 lg:gap-4" if beside %> gap-3 content-start" data-reel-clips>
         <% playable.each_with_index do |video, index| %>
           <%# No display class on the button itself, so "hidden" always wins on it. %>
@@ -60,6 +69,7 @@
             </span>
           </button>
         <% end %>
+      </div>
       </div>
     <% end %>
   </div>

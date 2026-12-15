@@ -35,7 +35,7 @@
         <p class="text-[15px] text-gray-800">Next cast <%= card.next_date.strftime("%A, %B %-d, %Y") %>.</p>
       <% end %>
       <% if card.pools_sentence %>
-        <p class="text-[15px] text-gray-800"><%= card.pools_sentence %>.</p>
+        <p class="text-[15px] text-gray-800"><%= ProfileCard.stopped(card.pools_sentence) %></p>
       <% end %>
     </section>
   <% end %>

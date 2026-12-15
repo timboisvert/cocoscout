@@ -143,6 +143,15 @@ class Person < ApplicationRecord
   # Extract first name from full name
   # What a person does and where, under their name on their page:
   # "Comic and host · Chicago". Nil until either is filled in.
+  # Their address when the public profile's route can serve it, and nothing
+  # otherwise: one person from before addresses had to be three characters
+  # long has "em", and a link built from it raises. Every link to a public
+  # profile asks this, never public_key itself.
+  PUBLIC_PAGE_KEY = /\A[a-z0-9][a-z0-9-]{2,29}\z/
+  def public_page_key
+    public_key if public_key.to_s.match?(PUBLIC_PAGE_KEY)
+  end
+
   def headline_line
     [ headline, city ].filter_map { |part| part.to_s.strip.presence }.join(" · ").presence
   end

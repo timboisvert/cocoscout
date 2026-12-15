@@ -5,12 +5,13 @@
   Parameters:
     items: Collection of ProfileHeadshot or ProfileResume records
     type:  "headshot" or "resume"
-    label: Optional display label (defaults to type name)
+    label: Optional display label (defaults to type name); false for none
 %>
 
 <%
   type  ||= "headshot"
-  label ||= type == "resume" ? "Resume" : "Headshots"
+  # label: false leaves the heading out, where the row sits under something that already says what it is.
+  label = local_assigns.key?(:label) && label == false ? nil : (label || (type == "resume" ? "Resume" : "Headshots"))
 
   gallery_id = "mt_#{type}_#{SecureRandom.hex(4)}"
   gallery_images = []
@@ -36,7 +37,7 @@
   end
 %>
 
-<div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2"><%= label %></div>
+<% if label %><div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2"><%= label %></div><% end %>
 
 <% if gallery_images.any? %>
   <div data-controller="image-gallery"
