@@ -278,21 +278,19 @@ RSpec.describe "Public profiles", type: :request do
     end
 
     describe "a visitor making a page of their own from it" do
-      # Tim, 2026-12-14: nothing above the performer, and CocoScout said once, at the very bottom, plainly.
-      it "has no bar above the performer, and says \"Powered by CocoScout\" once, at the bottom" do
+      # Tim, 2026-12-14: nothing above the performer. 2026-12-15: the line at the bottom says it is free.
+      it "has no bar above the performer, and one line at the bottom: free pages for performers, and Create yours" do
         get public_profile_path(person.public_key)
 
         page = Nokogiri::HTML(response.body)
         expect(page.at_css("header")).to be_nil
         expect(page.at_css("nav")).to be_nil
-        expect(response.body).not_to include("A free page", "Make yours")
-        mentions = page.css("a").select { |a| a.text.include?("CocoScout") }
-        expect(mentions.map { |a| a.text.squish }).to eq([ "Powered by CocoScout" ])
-        expect(mentions.first.ancestors("footer")).to be_present
-        expect(mentions.first["href"]).to eq(performers_path(intent: "page", from: "danamorris"))
+        expect(page.css("footer").map { |line| line.text.squish }).to eq([ "Free CocoScout pages for performers Create yours" ])
+        link = page.at_css("footer a")
+        expect(link["href"]).to eq(performers_path(intent: "page", from: "danamorris"))
 
         # Opening it remembers whose profile brought the visitor.
-        get mentions.first["href"]
+        get link["href"]
         expect(response).to have_http_status(:ok)
         expect(session[:signup_intent]).to eq("page")
         expect(session[:signup_from_page]).to eq(person.id)

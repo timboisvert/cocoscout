@@ -77,7 +77,7 @@ RSpec.describe "A public profile with little on it", type: :request do
       expect(response).to have_http_status(:not_found)
       expect(page.at_css("h1").text).to eq("No public profile here")
       expect(page.at_css("main section p").text.squish).to eq("Nobody has a public profile at www.example.com/jreed1002 right now.")
-      expect(page.at_css("footer").text.squish).to eq("Powered by CocoScout")
+      expect(page.at_css("footer").text.squish).to eq("Free CocoScout pages for performers Create yours")
       expect(page.at_css("footer a")["href"]).to eq(performers_path(intent: "page"))
 
       get public_profile_path("nobody-at-all")

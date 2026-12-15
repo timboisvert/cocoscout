@@ -1,0 +1,11 @@
+<%# CocoScout's one line on a performer's public profile (Tim, 2026-12-15, screens 28 and 29: clearly free,
+    CocoScout in pink in the line, no address, and a small link right beside the words). It opens the page for
+    performers; a visitor who signs up from there is remembered as coming from this profile (SignupTracking).
+    It stays at the bottom of the screen on a page shorter than one.
+    Locals: from (the profile's address; nil on the page that says there is no profile). %>
+<footer class="mt-auto border-t border-gray-200" data-create-yours>
+  <div class="max-w-6xl mx-auto px-5 sm:px-8 py-4 sm:py-6 flex flex-wrap items-center gap-x-2 sm:gap-x-4 text-[13px] sm:text-[15px] text-gray-600">
+    <p>Free <span class="coustard-regular text-sm sm:text-[17px] text-pink-500">CocoScout</span> pages for performers</p>
+    <%= link_to "Create yours", performers_path(intent: "page", from: from), class: "inline-flex items-center min-h-11 font-semibold text-gray-900 underline underline-offset-4 hover:text-pink-600" %>
+  </div>
+</footer>
