@@ -72,7 +72,7 @@
   <% if coming.any? %>
     <section id="shows" class="bg-gray-900 text-white scroll-mt-4">
       <div class="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-12 flex flex-col gap-6">
-        <h2 class="coustard-regular text-3xl">On stage next</h2>
+        <h2 class="coustard-regular text-3xl">Upcoming shows</h2>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <% coming.each do |date| %>
             <%= render "public_profiles/person/coming_date", date: date %>

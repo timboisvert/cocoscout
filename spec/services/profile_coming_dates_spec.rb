@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The dates on a performer's own page ("On stage next"), read from the
+# The dates on a performer's own page ("Upcoming shows"), read from the
 # casting: which ones are listed, and where each one's tickets are.
 RSpec.describe ProfileComingDates do
   let(:org) { create(:organization, :pro, name: "Blue Room Theater") }

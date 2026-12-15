@@ -365,7 +365,7 @@ RSpec.describe "Public profiles", type: :request do
 
       person.update!(coming_dates_visible: false)
       get public_profile_path(person.public_key)
-      expect(response.body).not_to include("data-coming-date", "On stage next")
+      expect(response.body).not_to include("data-coming-date", "Upcoming shows")
     end
 
     it "lists credits by section, training, and skills, each only while it is shown" do

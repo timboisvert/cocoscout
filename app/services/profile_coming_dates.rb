@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# The dates a performer is cast in, for their own public page ("On stage
-# next"). Nothing is typed in: it reads the casting.
+# The dates a performer is cast in, for their own public page ("Upcoming
+# shows"). Nothing is typed in: it reads the casting.
 #
 # A date is listed when all of these hold:
 # - it is in the future and not canceled;
