@@ -52,7 +52,7 @@ class PublicKeyService
     unless format_valid?(@key)
       return {
         available: false,
-        message: "URL must be 3-30 characters: lowercase letters, numbers, and hyphens only"
+        message: "An address is 3 to 30 characters: lowercase letters, numbers, and hyphens."
       }
     end
 
@@ -61,7 +61,7 @@ class PublicKeyService
       if @exclude_entity.public_key_changed_at && @exclude_entity.public_key_changed_at > cooldown_days.ago
         return {
           available: false,
-          message: "You changed your public URL too recently."
+          message: "This address was changed too recently to change it again."
         }
       end
 
@@ -69,7 +69,7 @@ class PublicKeyService
       if @key == @exclude_entity.public_key
         return {
           available: false,
-          message: "This is already your current URL"
+          message: "This is the address now."
         }
       end
     end
@@ -78,7 +78,7 @@ class PublicKeyService
     if reserved?(@key)
       return {
         available: false,
-        message: "This URL is reserved for CocoScout system pages"
+        message: "This address is kept for CocoScout's own pages."
       }
     end
 
@@ -86,12 +86,12 @@ class PublicKeyService
     if taken?(@key, exclude_entity: @exclude_entity)
       return {
         available: false,
-        message: "This URL is already taken"
+        message: "This address is already taken."
       }
     end
 
     # Available!
-    { available: true, message: "This URL is available!" }
+    { available: true, message: "This address is available." }
   end
 
   private

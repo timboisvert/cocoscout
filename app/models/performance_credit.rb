@@ -98,12 +98,14 @@ class PerformanceCredit < ApplicationRecord
     "#{year_start}-#{year_end}"
   end
 
+  # In words, as the public profile and the résumé write them: "2024",
+  # "2022 to 2024", "2025 to now".
   def display_year_range_with_present
-    return "#{year_start}-Present" if ongoing?
+    return "#{year_start} to now" if ongoing?
     return year_start.to_s if year_end.blank?
     return year_start.to_s if year_start == year_end
 
-    "#{year_start}-#{year_end}"
+    "#{year_start} to #{year_end}"
   end
 
   private

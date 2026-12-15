@@ -254,14 +254,14 @@ class ProfileController < ApplicationController
     cooldown_days = settings["url_change_cooldown_days"]
 
     if @person.public_key_changed_at && @person.public_key_changed_at > cooldown_days.days.ago
-      redirect_to edit_profile_path(@person), notice: "You changed your public URL too recently."
+      redirect_to helpers.profile_editor_path(@person), notice: "Your address was changed too recently to change it again."
       return
     end
 
     if @person.update(public_key: new_key)
-      redirect_to edit_profile_path(@person), notice: "Your profile URL has been updated successfully."
+      redirect_to helpers.profile_editor_path(@person), notice: "Your public profile's address is changed."
     else
-      redirect_to edit_profile_path(@person), notice: @person.errors.full_messages.join(", ")
+      redirect_to helpers.profile_editor_path(@person), notice: @person.errors.full_messages.join(", ")
     end
   end
 
@@ -273,9 +273,9 @@ class ProfileController < ApplicationController
     new_email = params[:person][:email]&.strip&.downcase
 
     if @person.update(email: new_email)
-      redirect_to edit_profile_path(@person), notice: "Your email has been updated successfully."
+      redirect_to helpers.profile_editor_path(@person, "about"), notice: "Your email address is changed."
     else
-      redirect_to edit_profile_path(@person), notice: @person.errors.full_messages.join(", ")
+      redirect_to helpers.profile_editor_path(@person, "about"), notice: @person.errors.full_messages.join(", ")
     end
   end
 
@@ -291,7 +291,8 @@ class ProfileController < ApplicationController
   }.freeze
 
   def save_errors_in_words(person)
-    person.errors.map do |error|
+    # One sentence per field: an empty name is "can't be blank", not that and "too short" as well.
+    person.errors.uniq(&:attribute).map do |error|
       field = error.attribute.to_s.split(".").last
       next error.message if field == "base"
 
@@ -363,7 +364,7 @@ class ProfileController < ApplicationController
       profile_visibility_settings: {},
       socials_attributes: %i[id platform handle name _destroy],
       profile_headshots_attributes: %i[id category is_primary position image _destroy],
-      profile_resumes_attributes: %i[id name position file _destroy],
+      profile_resumes_attributes: %i[id name position is_primary file _destroy],
       profile_videos_attributes: %i[id title url position _destroy],
       performance_sections_attributes: [
         :id, :name, :position, :_destroy,

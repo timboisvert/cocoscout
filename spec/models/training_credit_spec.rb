@@ -87,7 +87,7 @@ RSpec.describe TrainingCredit, type: :model do
 
     it 'shows Present for ongoing credits' do
       credit = TrainingCredit.new(person: person, institution: 'University', program: 'Acting', year_start: 2020, ongoing: true)
-      expect(credit.display_year_range_with_present).to eq('2020-Present')
+      expect(credit.display_year_range_with_present).to eq('2020 to now')
     end
 
     it 'returns just the start year when no end year and not ongoing' do

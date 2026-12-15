@@ -21,6 +21,12 @@ module ProfileEditorHelper
 
   # A section of this profile's editor. The account's main profile is at
   # /profile; another of its profiles is at /profile/:id.
+  # How often a public profile's address can be changed, in words ("once a year").
+  def profile_address_change_limit
+    days = YAML.load_file(Rails.root.join("config", "profile_settings.yml"))["url_change_cooldown_days"].to_i
+    days == 365 ? "once a year" : "once every #{pluralize(days, 'day')}"
+  end
+
   def profile_editor_path(person, section = nil)
     section = nil if section.blank? || section.to_s == "overview"
     if person.id == Current.user&.primary_person&.id

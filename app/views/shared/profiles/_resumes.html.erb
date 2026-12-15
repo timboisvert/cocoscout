@@ -1,12 +1,21 @@
-<!-- Resumes Section -->
-<%
-  # Parameters:
-  # - entity: Person instance
-  entity_name = 'person'
-  form_url = update_profile_path(entity)
+<%#
+  Résumés, in My profile: the résumé the profile makes, and the files they upload.
+  A file is a row with one dot menu (move it to the top, rename it, remove it); one
+  is added, and renamed, in a window.
+
+  Every form here is drawn by the server: the menu's items and the windows send
+  them, and a save redraws the section (profile#update).
+
+  Locals: entity (the person).
 %>
-<div id="resumes" class="mb-6" data-controller="profile-resumes profile-section">
-<%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "resumes-form", data: { turbo: true }) do |entity_form| %>
+<%
+  form_url = update_profile_path(entity)
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1"
+  # The order the public profile reads them in: its Download résumé button gives the first.
+  resumes = entity.profile_resumes.select { |resume| resume.persisted? && resume.file.attached? }.sort_by { |resume| [ resume.is_primary ? 0 : 1, resume.position, resume.id ] }
+%>
+<div id="resumes" class="mb-6" data-controller="profile-section profile-resumes">
   <%= render "shared/section_header",
     entity: entity,
     title: "Résumés",
@@ -30,138 +39,105 @@
     <% end %>
   </div>
 
-  <div class="<%= profile_card_class("p-5 space-y-4") %>" data-profile-section-target="content">
-    <div class="space-y-4">
-      <h3 class="text-[17px] font-semibold text-gray-900">Your files</h3>
-      <!-- Existing resumes list -->
-      <div data-profile-resumes-target="list" class="space-y-3">
-        <% if entity.profile_resumes.any? %>
-          <% entity.profile_resumes.each do |resume| %>
-            <div class="resume-item flex items-start gap-4 border border-gray-200 rounded-lg p-4" data-resume-id="<%= resume.id %>">
-              <% if resume.file.attached? %>
-                <div class="flex-shrink-0 w-24 aspect-[8.5/11] rounded border border-gray-200 bg-gray-50 overflow-hidden cursor-pointer hover:opacity-75 transition-opacity"
-                     data-controller="modal"
-                     data-action="click->modal#open"
-                     data-modal-image-param="<%= resume.file.content_type == 'application/pdf' ? url_for(resume.file.representation(resize_to_limit: [1224, 1584])) : url_for(resume.file) %>">
-                  <% if resume.file.content_type == "application/pdf" %>
-                    <% if resume.file.representable? %>
-                      <%= image_tag resume.file.representation(resize_to_limit: [200, 259]), class: "w-full h-full object-cover" %>
-                    <% else %>
-                      <div class="w-full h-full flex flex-col items-center justify-center p-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 text-red-500">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                        </svg>
-                        <p class="text-xs text-center text-gray-600 mt-1">PDF</p>
-                      </div>
-                    <% end %>
-                  <% else %>
-                    <%= image_tag resume.file.variant(resize_to_limit: [200, 259]), class: "w-full h-full object-cover" %>
-                  <% end %>
-                </div>
-              <% end %>
-              <div class="flex-1">
-                <h4 class="font-medium text-gray-900 mb-1"><%= resume.name %></h4>
-                <% if resume.file.attached? %>
-                  <p class="text-sm text-gray-600"><%= resume.file.filename %></p>
-                <% end %>
-                <div class="flex items-center gap-3 mt-2">
-                  <button type="button"
-                          class="text-xs text-pink-500 hover:text-pink-600 cursor-pointer"
-                          data-action="click->profile-resumes#edit"
-                          data-resume-id="<%= resume.id %>"
-                          data-resume-name="<%= resume.name %>">
-                    Edit
-                  </button>
-                  <button type="button"
-                          class="text-xs text-pink-500 hover:text-pink-600 cursor-pointer"
-                          data-action="click->profile-resumes#remove"
-                          data-resume-id="<%= resume.id %>">
-                    Remove
-                  </button>
-                </div>
-              </div>
+  <div class="<%= profile_card_class("overflow-hidden") %>" data-profile-section-target="content">
+    <h3 class="px-5 pt-5 pb-3 text-[17px] font-semibold text-gray-900">Your files</h3>
 
-              <!-- Hidden fields for form submission -->
-              <%= hidden_field_tag "person[profile_resumes_attributes][#{resume.position}][id]", resume.id %>
-              <%= hidden_field_tag "person[profile_resumes_attributes][#{resume.position}][name]", resume.name %>
-              <%= hidden_field_tag "person[profile_resumes_attributes][#{resume.position}][position]", resume.position %>
-              <%= hidden_field_tag "person[profile_resumes_attributes][#{resume.position}][_destroy]", "0" %>
+    <% if resumes.any? %>
+      <div class="divide-y divide-gray-100 border-y border-gray-100" data-resume-rows>
+        <% resumes.each_with_index do |resume, index| %>
+          <% remove_form = "resume-#{resume.id}-remove" %>
+          <% top_form = "resume-#{resume.id}-top" %>
+          <% picture = resume.file.content_type == "application/pdf" ? (resume.file.representable? ? resume.file.representation(resize_to_limit: [ 200, 259 ]) : nil) : resume.file.variant(resize_to_limit: [ 200, 259 ]) %>
+          <div class="flex items-center gap-3 min-h-[60px] py-2 pl-5 pr-3 bg-white hover:bg-gray-50 transition-colors" data-resume-row="<%= resume.id %>">
+            <%= link_to rails_blob_path(resume.file, disposition: "inline"), target: "_blank", rel: "noopener", title: "Open this file in a new tab", aria: { label: "Open #{resume.name} in a new tab" },
+                  class: "flex-none w-9 aspect-[8.5/11] rounded border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500" do %>
+              <% if picture %>
+                <%= image_tag picture, alt: "", class: "w-full h-full object-cover" %>
+              <% else %>
+                <span class="text-[10px] font-semibold text-gray-600">PDF</span>
+              <% end %>
+            <% end %>
+            <div class="flex-1 min-w-0">
+              <p class="text-[15px] font-semibold text-gray-900 break-words" data-row-title><%= resume.name %></p>
+              <p class="text-sm text-gray-600 break-all">
+                <%= resume.file.filename %><% if index.zero? && resumes.size > 1 %> · The one Download résumé gives<% end %>
+              </p>
             </div>
-          <% end %>
-        <% else %>
-          <p class="text-left text-[15px] text-gray-600">Your résumés are listed here once you add one.</p>
+            <div class="flex-none flex items-center" data-row-actions>
+              <%= render "shared/action_menu", id: "resume-#{resume.id}-actions", title: resume.name, label: "Actions for #{resume.name}", fixed: true, items: [
+                    (index.zero? ? nil : { text: "Move to the top", data: { action: "click->profile-resumes#send", form_id: top_form } }),
+                    { text: "Rename", data: { action: "click->profile-resumes#openRename", resume_id: resume.id, resume_name: resume.name } },
+                    { text: "Remove résumé", data: { action: "click->profile-resumes#remove", form_id: remove_form, resume_name: resume.name } }
+                  ] %>
+            </div>
+            <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, id: remove_form, class: "hidden") do |form| %>
+              <%= form.fields_for :profile_resumes, resume do |fields| %>
+                <%= fields.hidden_field :id %>
+                <%= fields.hidden_field :_destroy, value: "1" %>
+              <% end %>
+            <% end %>
+            <% unless index.zero? %>
+              <%# This one first, then the others in the order they are in. %>
+              <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, id: top_form, class: "hidden") do %>
+                <% ([ resume ] + (resumes - [ resume ])).each_with_index do |each, place| %>
+                  <input type="hidden" name="person[profile_resumes_attributes][<%= place %>][id]" value="<%= each.id %>">
+                  <input type="hidden" name="person[profile_resumes_attributes][<%= place %>][position]" value="<%= place %>">
+                  <input type="hidden" name="person[profile_resumes_attributes][<%= place %>][is_primary]" value="0">
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
         <% end %>
       </div>
+    <% end %>
 
-      <!-- Add Resume Button -->
-      <%= render "shared/button",
-          text: "Add a résumé",
-          variant: "primary",
-          classes: "min-h-11",
-          icon: "plus",
-          data: { action: "click->profile-resumes#openModal" },
-          type: :button %>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 p-5">
+      <%= render "shared/button", text: "Add a résumé", variant: "primary", classes: "min-h-11 max-sm:w-full", icon: "plus", type: :button,
+            data: { action: "click->profile-resumes#openAdd" } %>
+      <% if resumes.empty? %><p class="text-[15px] text-gray-600">Your résumés are listed here once you add one.</p><% end %>
     </div>
   </div>
 
-  <!-- Add/Edit Resume Modal (inside controller scope) -->
-  <div data-profile-resumes-target="modal"
-       data-action="click->profile-resumes#closeModal"
-       class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-md w-full" data-action="click->profile-resumes#stopPropagation">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900 coustard-regular">Add a résumé</h3>
-      </div>
-
-      <div data-profile-resumes-target="form" data-action="keydown->profile-resumes#handleKeydown" class="p-6">
-        <div class="space-y-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">Resume Name *</label>
-            <input type="text"
-                   data-profile-resumes-target="nameField"
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
-                   placeholder="e.g., Performance Resume, Film & TV Resume">
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">File *</label>
-            <div class="relative">
-              <input type="file"
-                     data-profile-resumes-target="fileField"
-                     data-action="change->profile-resumes#selectFile"
-                     accept="<%= ProfileResume::FILE_EXTENSIONS.join(",") %>"
-                     class="hidden"
-                     id="resume-file-input">
-              <button type="button"
-                      onclick="document.getElementById('resume-file-input').click()"
-                      class="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg hover:border-pink-400 hover:bg-pink-50 transition-all cursor-pointer text-center">
-                <div class="flex items-center justify-center gap-2 text-gray-600">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                  </svg>
-                  <span class="text-sm font-medium">Choose File</span>
-                </div>
-              </button>
-              <p class="text-xs text-gray-500 mt-2 text-center">PDF, JPG, or PNG</p>
-              <p class="file-name text-sm text-gray-600 mt-2 text-center"></p>
-            </div>
-          </div>
+  <%# The window that adds a file. %>
+  <% add_footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-resumes#close" } %>
+    <%= render "shared/button", text: "Add résumé", variant: "primary", type: :submit, form_id: "resume-add-form" %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "resume-add", title: "Add a résumé", footer: add_footer } do %>
+    <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, multipart: true, id: "resume-add-form",
+          data: { action: "submit->profile-resumes#checkAdd turbo:submit-end->profile-resumes#sent" }) do %>
+      <div class="space-y-4">
+        <div>
+          <label for="resume-file-input" class="<%= label_class %>">File</label>
+          <input type="file" id="resume-file-input" name="person[profile_resumes_attributes][0][file]" accept="<%= ProfileResume::FILE_EXTENSIONS.join(",") %>"
+                 class="block w-full text-[15px] text-gray-700 file:mr-3 file:min-h-11 file:px-4 file:rounded-lg file:border file:border-solid file:border-gray-300 file:bg-white file:text-sm file:font-semibold file:text-gray-900 file:cursor-pointer hover:file:bg-gray-50"
+                 data-profile-resumes-target="file" data-action="change->profile-resumes#fileChosen">
+          <p class="mt-1 text-sm text-gray-600">A PDF, JPG, or PNG file.</p>
         </div>
-
-        <div class="flex justify-end gap-2 mt-6">
-          <%= render "shared/button",
-              text: "Cancel",
-              variant: "ghost",
-              data: { action: "click->profile-resumes#closeModal" },
-              type: :button %>
-          <%= render "shared/button",
-              text: "Save Resume",
-              variant: "primary",
-              data: { action: "click->profile-resumes#save" },
-              type: :button %>
+        <div>
+          <label for="resume-add-name" class="<%= label_class %>">Name</label>
+          <input type="text" id="resume-add-name" name="person[profile_resumes_attributes][0][name]" maxlength="100" autocomplete="off" placeholder="Performance résumé"
+                 class="<%= input_class %>" data-profile-resumes-target="name">
+          <p class="mt-1 text-sm text-gray-600">What your public profile calls this file.</p>
         </div>
+        <p class="text-sm text-red-600" hidden role="alert" data-profile-resumes-target="addError"></p>
       </div>
-    </div>
-  </div>
-<% end %>
+    <% end %>
+  <% end %>
+
+  <%# The window that renames one. Its fields are filled from the row whose menu opened it. %>
+  <% rename_footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-resumes#close" } %>
+    <%= render "shared/button", text: "Save", variant: "primary", type: :submit, form_id: "resume-rename-form" %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "resume-rename", title: "Rename résumé", footer: rename_footer } do %>
+    <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, id: "resume-rename-form",
+          data: { action: "submit->profile-resumes#checkRename turbo:submit-end->profile-resumes#sent" }) do %>
+      <input type="hidden" name="person[profile_resumes_attributes][0][id]" data-profile-resumes-target="renameId">
+      <label for="resume-rename-name" class="<%= label_class %>">Name</label>
+      <input type="text" id="resume-rename-name" name="person[profile_resumes_attributes][0][name]" maxlength="100" autocomplete="off"
+             class="<%= input_class %>" data-profile-resumes-target="renameName">
+      <p class="mt-1 text-sm text-red-600" hidden role="alert" data-profile-resumes-target="renameError">Enter a name.</p>
+    <% end %>
+  <% end %>
 </div>

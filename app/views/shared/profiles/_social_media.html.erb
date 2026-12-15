@@ -36,7 +36,6 @@
               <% else %>
                 <span class="min-w-0 text-sm text-gray-700 break-words"><%= social.display_name %></span>
               <% end %>
-              <%= render "shared/row_pencil", text: "Edit link", data: social_data.merge(action: "click->profile-modals#openEditSocial") %>
             </div>
             <%= render "shared/row_actions", id: "social-#{social.id}-actions", title: social.display_name,
                   edit: { text: "Edit link", data: social_data.merge(action: "click->profile-modals#openEditSocial") },

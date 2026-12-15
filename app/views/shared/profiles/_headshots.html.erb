@@ -1,116 +1,81 @@
-<%
-  # Profile headshots form section
-  # Parameters:
-  # - entity: the person object
+<%#
+  Headshots, in My profile. Each photo is a tile: pressed, it opens full size, and
+  its dot menu holds what can be done with it (make it the main headshot, remove it).
+  A new photo is chosen from the last tile and saved at once.
 
-  entity_name = 'person'
+  Every form here is the photo's own, drawn by the server: the menu's items send
+  them, and a save redraws the section (profile#update, profile#set_primary_headshot).
+
+  Locals: entity (the person).
+%>
+<%
   form_url = update_profile_path(entity)
-  form_id = 'headshots-form'
+  headshots = entity.profile_headshots.select { |headshot| headshot.persisted? && headshot.image.attached? }
+  main = headshots.find(&:is_primary) || headshots.first
 %>
 
-<div id="headshots" class="mb-6" data-controller="profile-section">
-<%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: form_id, data: { turbo: true }) do |entity_form| %>
+<div id="headshots" class="mb-6" data-controller="profile-section profile-headshots">
   <%= render "shared/section_header",
       entity: entity,
       title: "Headshots",
-    description: "Your photos, for different looks and styles. The main one is the picture of you everywhere on CocoScout.",
+      description: "Your photos, for different looks and styles. The main one is the picture of you everywhere on CocoScout.",
       visibility_toggle: true,
       visibility_field: "headshots_visible",
       visibility_checked: entity.headshots_visible? %>
 
-    <div class="<%= profile_card_class("p-5") %>" data-profile-section-target="content">
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="headshots-container" data-controller="profile-files">
-      <%= entity_form.fields_for :profile_headshots do |headshot_form| %>
-        <div class="headshot-item">
-          <%= headshot_form.hidden_field :id %>
-          <%= headshot_form.hidden_field :position %>
-          <%= headshot_form.hidden_field :category, value: 'theatrical' %>
-          <%= headshot_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
-          <%= headshot_form.hidden_field :is_primary, class: "is-primary-field" %>
-
-          <div class="relative group">
-            <div class="aspect-[3/4] rounded-lg overflow-hidden border-2 border-gray-200 bg-gray-50 relative"
-                 data-controller="modal">
-              <% if headshot_form.object.image.attached? %>
-                <%= image_tag headshot_form.object.image.variant(resize_to_limit: [300, 400]),
-                    class: "w-full h-full object-cover cursor-pointer transition-opacity group-hover:opacity-75",
-                    data: { action: "click->modal#open", modal_image_param: url_for(headshot_form.object.image) } %>
-                <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity pointer-events-none"></div>
-                <% if headshot_form.object.is_primary %>
-                  <span class="primary-badge absolute top-2 right-2 bg-pink-500 text-white text-xs font-medium px-2 py-1 rounded">Primary</span>
-                <% end %>
-              <% end %>
-
-              <!-- Floating controls at bottom -->
-              <div class="absolute bottom-0 left-0 right-0 p-2 flex items-center justify-between gap-2 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
-                <% unless headshot_form.object.is_primary %>
-                  <button type="button"
-                          class="text-xs bg-pink-500 text-white hover:bg-pink-600 px-2 py-1 rounded cursor-pointer set-primary-btn"
-                          data-action="click->profile-files#setPrimaryHeadshot"
-                          data-headshot-id="<%= headshot_form.object.id || 'new' %>">
-                    Set as Primary
-                  </button>
-                <% else %>
-                  <span></span>
-                <% end %>
-                <button type="button"
-                        class="text-xs bg-pink-500 text-white hover:bg-pink-600 px-2 py-1 rounded font-medium cursor-pointer"
-                        data-action="click->profile-files#removeHeadshot">
-                  Remove
-                </button>
-              </div>
-            </div>
+  <div class="<%= profile_card_class("p-5") %>" data-profile-section-target="content">
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" data-headshots>
+      <% headshots.each_with_index do |headshot, index| %>
+        <% is_main = headshot == main %>
+        <% name = is_main ? "your main headshot" : "headshot #{index + 1}" %>
+        <% main_form = "headshot-#{headshot.id}-main" %>
+        <% remove_form = "headshot-#{headshot.id}-remove" %>
+        <div class="relative" data-headshot="<%= headshot.id %>" data-main="<%= is_main %>">
+          <button type="button" aria-label="See <%= name %> full size"
+                  class="block w-full aspect-[3/4] rounded-lg overflow-hidden border border-gray-200 bg-gray-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2"
+                  data-controller="modal" data-action="click->modal#open" data-modal-image-param="<%= url_for(headshot.image) %>">
+            <%= image_tag headshot.image.variant(resize_to_limit: [ 300, 400 ]), alt: "", class: "w-full h-full object-cover" %>
+          </button>
+          <% if is_main %>
+            <span class="absolute top-2 left-2 px-2 py-1 rounded bg-pink-500 text-xs font-semibold text-white pointer-events-none" data-main-badge>Main</span>
+          <% end %>
+          <div class="absolute top-2 right-2" data-row-actions>
+            <%= render "shared/action_menu", id: "headshot-#{headshot.id}-actions", title: is_main ? "Your main headshot" : "Headshot #{index + 1}", label: "Actions for #{name}", fixed: true, items: [
+                  (is_main ? nil : { text: "Make this the main headshot", data: { action: "click->profile-headshots#send", form_id: main_form } }),
+                  { text: "Remove headshot", data: { action: "click->profile-headshots#remove", form_id: remove_form, main: is_main, others: headshots.size - 1 } }
+                ] %>
           </div>
+          <% unless is_main %>
+            <%= form_with(url: set_primary_headshot_path(headshot), method: :patch, id: main_form, class: "hidden") { } %>
+          <% end %>
+          <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, id: remove_form, class: "hidden") do |form| %>
+            <%= form.fields_for :profile_headshots, headshot do |fields| %>
+              <%= fields.hidden_field :id %>
+              <%= fields.hidden_field :_destroy, value: "1" %>
+            <% end %>
+          <% end %>
         </div>
       <% end %>
 
-      <!-- Add new headshot button -->
-      <div class="aspect-[3/4] rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center cursor-pointer hover:border-pink-400 hover:bg-pink-50 transition-all" onclick="document.getElementById('headshot-file-input').click()">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-10 h-10 text-gray-400 mb-2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-        </svg>
-        <p class="text-xs font-medium text-gray-600">Add Headshot</p>
-      </div>
-
-      <input type="file"
-             id="headshot-file-input"
-             class="hidden"
-             accept="image/*"
-             data-action="change->profile-files#addHeadshot">
-      </div>
+      <%# The last tile adds one. %>
+      <button type="button" data-action="click->profile-headshots#choose" data-profile-headshots-target="add"
+              class="aspect-[3/4] rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center gap-2 px-2 text-center cursor-pointer hover:border-pink-400 hover:bg-pink-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70">
+        <svg class="w-8 h-8 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+        <span class="text-sm font-semibold text-gray-700" data-profile-headshots-target="addWords">Add a headshot</span>
+      </button>
     </div>
 
-    <template id="headshot-template">
-      <div class="headshot-item">
-        <input type="hidden" name="<%= entity_name %>[profile_headshots_attributes][NEW_RECORD][position]" value="">
-        <input type="hidden" name="<%= entity_name %>[profile_headshots_attributes][NEW_RECORD][category]" value="theatrical">
-        <input type="hidden" name="<%= entity_name %>[profile_headshots_attributes][NEW_RECORD][_destroy]" value="0" class="destroy-field">
-        <input type="hidden" name="<%= entity_name %>[profile_headshots_attributes][NEW_RECORD][is_primary]" value="0" class="is-primary-field">
-        <input type="file" name="<%= entity_name %>[profile_headshots_attributes][NEW_RECORD][image]" style="display: none;" class="headshot-file-input">
+    <p class="mt-4 text-sm text-gray-600">
+      A JPG or PNG photo.<% if headshots.size > 1 %> To change which one is the main headshot, open a photo’s menu.<% end %>
+    </p>
+    <p class="mt-2 text-sm text-red-600" hidden role="alert" data-profile-headshots-target="error"></p>
 
-        <div class="relative group">
-          <div class="aspect-[3/4] rounded-lg overflow-hidden border-2 border-gray-200 bg-gray-50 relative">
-            <img src="" class="w-full h-full object-cover">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity pointer-events-none"></div>
-
-            <!-- Floating controls at bottom -->
-            <div class="absolute bottom-0 left-0 right-0 p-2 flex items-center justify-between gap-2 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 transition-opacity">
-              <button type="button"
-                      class="text-xs bg-pink-500 text-white hover:bg-pink-600 px-2 py-1 rounded cursor-pointer set-primary-btn"
-                      data-action="click->profile-files#setPrimaryHeadshot"
-                      data-headshot-id="new">
-                Set as Primary
-              </button>
-              <button type="button"
-                      class="text-xs bg-pink-500 text-white hover:bg-pink-600 px-2 py-1 rounded font-medium cursor-pointer"
-                      data-action="click->profile-files#removeHeadshot">
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
-<% end %>
+    <%# The chosen photo is sent by this form the moment it is chosen. %>
+    <%= form_with(model: entity, scope: "person", url: form_url, method: :patch, multipart: true, id: "headshot-upload-form", class: "hidden",
+          data: { profile_headshots_target: "form", action: "turbo:submit-end->profile-headshots#sent" }) do %>
+      <input type="hidden" name="person[profile_headshots_attributes][0][category]" value="theatrical">
+      <input type="file" id="headshot-file-input" name="person[profile_headshots_attributes][0][image]" accept=".jpg,.jpeg,.png"
+             data-profile-headshots-target="file" data-action="change->profile-headshots#chosen">
+    <% end %>
+  </div>
 </div>

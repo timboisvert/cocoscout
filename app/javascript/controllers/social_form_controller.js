@@ -15,9 +15,9 @@ export default class extends Controller {
         const label = this.labelTarget
 
         if (platform === 'website' || platform === 'other') {
-            label.textContent = 'URL'
+            label.textContent = 'Address'
         } else {
-            label.textContent = 'Username/Handle'
+            label.textContent = 'Username'
         }
 
         this.updatePlaceholder()
@@ -31,7 +31,7 @@ export default class extends Controller {
         if (platform === 'website' || platform === 'other') {
             handleInput.placeholder = 'example.com'
         } else {
-            handleInput.placeholder = 'your-username'
+            handleInput.placeholder = 'yourname'
         }
     }
 

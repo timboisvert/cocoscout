@@ -79,7 +79,15 @@ export default class extends Controller {
         if (this.hasCategoriesTarget) this.categoriesTarget.hidden = !!wanted
         if (this.hasNoneTarget) this.noneTarget.hidden = !wanted || matches > 0
         // Nothing on the list: what was typed is ready to be added as their own.
-        if (wanted && matches === 0 && this.hasOwnTarget) this.ownTarget.value = this.searchTarget.value.trim()
+        // Once the search is cleared or finds something, those words leave the window again, unless they were changed there.
+        if (!this.hasOwnTarget) return
+        if (wanted && matches === 0) {
+            this.offered = this.searchTarget.value.trim()
+            this.ownTarget.value = this.offered
+        } else if (this.offered !== undefined) {
+            if (this.ownTarget.value === this.offered) this.ownTarget.value = ""
+            this.offered = undefined
+        }
     }
 
     // Enter in Find a skill does nothing: there is nothing to send.

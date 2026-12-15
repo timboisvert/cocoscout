@@ -168,10 +168,10 @@ export default class extends Controller {
         this.reset(panel)
         panel.hidden = true
         if (panel.hasAttribute("data-add-panel")) return
-        // The keyboard goes back to the pencil that opened the window, where there is one to see.
+        // The keyboard goes back to the row's menu, which opened the window.
         const row = panel.closest("[data-row]")
-        const pencil = row && Array.from(row.querySelectorAll("[data-row-pencil] button")).find(button => button.closest("[data-row]") === row)
-        if (pencil && pencil.offsetParent) pencil.focus({ preventScroll: true })
+        const menu = row && Array.from(row.querySelectorAll("[data-row-actions] button[aria-haspopup]")).find(button => button.closest("[data-row]") === row)
+        if (menu && menu.offsetParent) menu.focus({ preventScroll: true })
     }
 
     closeOpenRows() {

@@ -1,14 +1,15 @@
 <%#
-  The end of a list row (Tim, 2026-12-14: never a row of text buttons). With
-  a mouse: an X. On a phone or a tablet: one button that opens everything
-  the row can do, by name (shared/action_menu: a sheet on a phone).
+  The end of a list row: one dot menu that holds everything the row can do,
+  by name, on a computer and a phone alike (Tim, 2026-12-14: never a row of
+  text buttons, then "consistent little dot things, dot menus", and "Dot
+  menu everywhere" when asked whether a computer keeps its pencil and X).
+  shared/action_menu: a dropdown, and a sheet on a phone.
 
   Locals:
     id      unique on the page
     title   the row's name: the sheet's header, and the menu button's label
-    remove  { text:, data: } what the X does, and the menu's last item
-    edit    { text:, data: } optional: the menu's item for what the pencil
-            (shared/row_pencil) does
+    remove  { text:, data: } the menu's last item
+    edit    { text:, data: } optional: the menu's item before it
     moves   optional { first:, last: }: Move up and Move down in the menu,
             for a row in a reorderable list
 %>
@@ -24,10 +25,5 @@
   items << { text: remove[:text], data: remove[:data] }
 %>
 <div class="flex-none flex items-center" data-row-actions>
-  <span class="hidden sm:pointer-fine:inline-flex">
-    <%= render "shared/button", text: remove[:text], icon: "x-mark", icon_only: true, variant: "ghost", size: "small", type: :button, data: remove[:data] %>
-  </span>
-  <div class="sm:pointer-fine:hidden">
-    <%= render "shared/action_menu", id: id, title: title, label: "Actions for #{title}", fixed: true, items: items %>
-  </div>
+  <%= render "shared/action_menu", id: id, title: title, label: "Actions for #{title}", fixed: true, items: items %>
 </div>

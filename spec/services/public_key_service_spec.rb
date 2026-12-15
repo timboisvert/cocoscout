@@ -36,7 +36,7 @@ RSpec.describe PublicKeyService do
     it "returns available false for too short key" do
       result = described_class.validate("ab")
       expect(result[:available]).to be false
-      expect(result[:message]).to include("3-30 characters")
+      expect(result[:message]).to include("3 to 30 characters")
     end
 
     it "returns available false for invalid characters" do
@@ -61,7 +61,7 @@ RSpec.describe PublicKeyService do
         person = create(:person)
         result = described_class.validate(person.public_key, exclude_entity: person)
         expect(result[:available]).to be false
-        expect(result[:message]).to include("already your current")
+        expect(result[:message]).to include("This is the address now.")
       end
     end
   end

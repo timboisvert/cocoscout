@@ -214,7 +214,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
       expect(person.training_credits.reload.order(:position).pluck(:institution, :program, :ongoing)).to eq([ [ "Marlena Ruiz", "", true ], [ "iO", "Improv 1 to 5", false ] ])
       rows = redrawn("training").css("[data-row]")
       expect(rows.map { |row| row.at_css("[data-row-title]").text }).to eq([ "Marlena Ruiz", "Improv 1 to 5" ])
-      expect(rows[0].at_css("[data-row-line]").text.squish).to include("2024-Present")
+      expect(rows[0].at_css("[data-row-line]").text.squish).to include("2024 to now")
     end
 
     it "draws each entry's own fields in its window, and a window that adds one, its fields with no name" do

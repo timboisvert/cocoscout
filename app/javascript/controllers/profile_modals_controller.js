@@ -1,48 +1,63 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
-export default class extends Controller {
-    static targets = ["changeUrlModal", "changeEmailModal", "shareModal", "addSocialModal", "editSocialModal"]
+// The windows My profile opens (profile/_windows): changing the public
+// profile's address, changing the email address, sharing, and adding or
+// editing a link. Each is a shared sheet, opened here by its id.
+const WINDOWS = {
+    address: "profile-change-address",
+    email: "profile-change-email",
+    share: "profile-share",
+    addLink: "profile-add-link",
+    editLink: "profile-edit-link"
+}
 
+export default class extends Controller {
     connect() {
         this.keyHandler = this.handleKeydown.bind(this)
     }
 
     disconnect() {
-        document.removeEventListener('keydown', this.keyHandler)
+        document.removeEventListener("keydown", this.keyHandler)
     }
 
     handleKeydown(event) {
-        if (event.key === 'Escape') {
-            this.closeModal()
-        }
+        if (event.key === "Escape") this.closeModal()
     }
 
     openChangeUrl(event) {
-        event.preventDefault()
-        this.changeUrlModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
+        this.open(event, WINDOWS.address)
     }
 
     openChangeEmail(event) {
-        event.preventDefault()
-        this.changeEmailModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
+        this.open(event, WINDOWS.email)
     }
 
     openShare(event) {
-        event.preventDefault()
-        this.shareModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
+        this.open(event, WINDOWS.share)
     }
 
     openAddSocial(event) {
-        event.preventDefault()
-        this.addSocialModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
+        const sheet = document.getElementById(WINDOWS.addLink)
+        sheet?.querySelector("form")?.reset()
+        this.redraw(sheet)
+        this.open(event, WINDOWS.addLink)
     }
 
-    // A link's X, or Remove in its menu: asks first, then sends the row's own form.
+    // A link's menu, Edit link: the window opens holding that link.
+    openEditSocial(event) {
+        const { socialId, socialPlatform, socialHandle, socialName } = event.currentTarget.dataset
+        const sheet = document.getElementById(WINDOWS.editLink)
+        if (!sheet) return
+        sheet.querySelector("#edit-social-id").value = socialId
+        sheet.querySelector("select").value = socialPlatform
+        sheet.querySelector("[data-social-form-target='handle']").value = socialHandle
+        sheet.querySelector("[data-social-form-target='name']").value = socialName || ""
+        this.redraw(sheet)
+        this.open(event, WINDOWS.editLink)
+    }
+
+    // A link's menu, Remove link: asks first, then sends the row's own form.
     async removeSocial(event) {
         event.preventDefault()
         const { formId, linkName } = event.currentTarget.dataset
@@ -52,56 +67,63 @@ export default class extends Controller {
         form.requestSubmit()
     }
 
-    openEditSocial(event) {
+    // Add link, or Save: a link with nothing in it is not sent, and the window says what is missing.
+    checkLink(event) {
+        const form = event.currentTarget
+        const error = form.querySelector("[data-link-error]")
+        const handle = form.querySelector("[data-social-form-target='handle']")
+        const name = form.querySelector("[data-social-form-target='name']")
+        const named = !form.querySelector("[data-social-form-target='nameField']").classList.contains("hidden")
+        let missing = null
+        if (named && !name.value.trim()) missing = [ name, "Enter what the link says." ]
+        else if (!handle.value.trim()) missing = [ handle, named ? "Enter the address." : "Enter the username." ]
+        if (error) {
+            error.hidden = !missing
+            error.textContent = missing ? missing[1] : ""
+        }
+        if (!missing) return
         event.preventDefault()
-        const socialId = event.currentTarget.dataset.socialId
-        const platform = event.currentTarget.dataset.socialPlatform
-        const handle = event.currentTarget.dataset.socialHandle
-        const name = event.currentTarget.dataset.socialName || ''
+        missing[0].focus()
+    }
 
-        // Populate the edit form
-        document.getElementById('edit-social-id').value = socialId
-        document.getElementById('edit-social-platform').value = platform
-        document.getElementById('edit-social-handle').value = handle
-        document.getElementById('edit-social-name').value = name
-
-        this.editSocialModalTarget.classList.remove('hidden')
-        document.addEventListener('keydown', this.keyHandler)
-
-        // Trigger the social-form controller to update label and placeholder
-        setTimeout(() => {
-            const modal = this.editSocialModalTarget
-            const platformSelect = modal.querySelector('[data-social-form-target="platform"]')
-
-            if (platformSelect) {
-                platformSelect.dispatchEvent(new Event('change', { bubbles: true }))
-            }
-        }, 0)
+    // The link was saved: its window closes. One that was not stays open with its fields.
+    linkSaved(event) {
+        if (event.detail?.success) this.closeModal()
     }
 
     closeModal(event) {
-        if (event) {
-            event.preventDefault()
-        }
-        if (this.hasChangeUrlModalTarget) {
-            this.changeUrlModalTarget.classList.add('hidden')
-        }
-        if (this.hasChangeEmailModalTarget) {
-            this.changeEmailModalTarget.classList.add('hidden')
-        }
-        if (this.hasShareModalTarget) {
-            this.shareModalTarget.classList.add('hidden')
-        }
-        if (this.hasAddSocialModalTarget) {
-            this.addSocialModalTarget.classList.add('hidden')
-        }
-        if (this.hasEditSocialModalTarget) {
-            this.editSocialModalTarget.classList.add('hidden')
-        }
-        document.removeEventListener('keydown', this.keyHandler)
+        if (event) event.preventDefault()
+        Object.values(WINDOWS).forEach(id => document.getElementById(id)?.classList.add("hidden"))
+        document.removeEventListener("keydown", this.keyHandler)
+        const opener = this.opener
+        this.opener = null
+        if (opener?.isConnected) opener.focus({ preventScroll: true })
     }
 
-    stopPropagation(event) {
-        event.stopPropagation()
+    // ---- how the above is done
+
+    open(event, id) {
+        event.preventDefault()
+        const sheet = document.getElementById(id)
+        if (!sheet) return
+        // Pressed in a row's menu: the keyboard goes back to that menu's button when the window closes.
+        const pressed = event.currentTarget
+        this.opener = pressed.closest("[data-row-actions]")?.querySelector("button[aria-haspopup]") || (pressed.offsetParent ? pressed : null)
+        // A menu's own sheet, on a phone, has done its job.
+        pressed.closest("[data-sheet]")?.classList.add("hidden")
+        const error = sheet.querySelector("[data-link-error]")
+        if (error) error.hidden = true
+        sheet.classList.remove("hidden")
+        document.addEventListener("keydown", this.keyHandler)
+        setTimeout(() => {
+            const first = sheet.querySelector("[data-window-first]")
+            first?.focus()
+            if (first?.readOnly) first.select()
+        }, 50)
+    }
+
+    // The link windows' label, placeholder, and name field go with the chosen platform.
+    redraw(sheet) {
+        sheet?.querySelector("select")?.dispatchEvent(new Event("change", { bubbles: true }))
     }
 }

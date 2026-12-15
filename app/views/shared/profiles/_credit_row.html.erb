@@ -26,7 +26,6 @@
     <div class="flex-1 min-w-0">
       <p class="flex flex-wrap items-center gap-x-2 text-base font-semibold text-gray-900">
         <span class="min-w-0 break-words" data-row-title><%= title %></span>
-        <%= render "shared/row_pencil", text: "Edit credit", data: open_data %>
       </p>
       <% if meta.present? %><p class="text-sm text-gray-600 break-words"><%= meta %></p><% end %>
       <% if credit.confirmed? %>

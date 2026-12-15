@@ -112,10 +112,10 @@ RSpec.describe "Editing a profile's videos", type: :request do
         .to eq([ [ "My reel", true ], [ "Hosting", false ] ])
     end
 
-    # Tim, 2026-12-14: no line of text buttons on a row. With a mouse a row is
-    # dragged by its grip, renamed by a pencil, and removed by an X; on a
-    # phone or a tablet one button opens the same things.
-    it "gives each row a grip, a pencil, and an X, and one menu for a phone, with no line of text buttons" do
+    # Tim, 2026-12-14: no line of text buttons on a row, then "Dot menu
+    # everywhere". A row ends in one dot menu that names what it can do, on a
+    # computer and a phone alike; with a mouse it is also dragged by its grip.
+    it "gives each row a grip and one dot menu at every size, with no pencil, no X, and no line of text buttons" do
       3.times { |n| person.profile_videos.create!(title: "Clip #{n + 1}", url: "https://vimeo.com/10000000#{n}") }
 
       get profile_section_path("videos")
@@ -132,8 +132,9 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(grip["class"]).to include("hidden", "sm:pointer-fine:flex")
       expect(grip["aria-label"]).to include("Clip 2", "arrow keys")
       expect(grip["data-action"]).to include("keydown.up->profile-videos#moveUp", "keydown.down->profile-videos#moveDown")
-      expect(row.at_css("button[aria-label='Rename']")["data-action"]).to eq("profile-videos#editName")
-      expect(row.at_css("button[aria-label='Remove']")["data-action"]).to eq("profile-videos#remove")
+      expect(row.css("button[aria-label='Rename'], button[aria-label='Remove']")).to be_empty
+      expect(row.css("[data-row-actions] [data-dropdown-target='menu'] [role='menuitem']").map { |item| [ item.text.squish, item["data-action"] ] }.last(2))
+        .to eq([ [ "Rename", "click->menu-item#close profile-videos#editName" ], [ "Remove", "click->menu-item#close profile-videos#remove" ] ])
       expect(row.at_css("[data-row-actions]").css("button").map { |button| button.text.squish }.reject(&:empty?) - [ "Make this your reel", "Move up", "Move down", "Rename", "Remove" ]).to be_empty
 
       menu = ->(at) { rows[at].at_css("#video-#{person.profile_videos.order(:position, :id)[at].id}-actions-sheet").css("[role='menuitem']").map { |item| item.text.squish } }
@@ -142,7 +143,7 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(menu.call(2)).to eq([ "Make this your reel", "Move up", "Rename", "Remove" ])
       expect(row.css("[role='menuitem']").map(&:name).uniq).to eq([ "button" ])
       expect(row.css("form")).to be_empty
-      expect(row.at_css("[data-row-actions] > div")["class"]).to include("sm:pointer-fine:hidden")
+      expect(row.at_css("[data-row-actions] > div")["class"].to_s).not_to include("hidden")
     end
 
     it "asks the sites of videos never asked about, when their owner opens the editor" do

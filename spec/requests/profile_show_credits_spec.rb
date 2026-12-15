@@ -184,7 +184,7 @@ RSpec.describe "Credits for the shows a performer was in", type: :request do
         names = row.css("[data-row-panel] input:not([type='hidden']), [data-row-panel] select, [data-row-panel] textarea").map { |field| field["name"][/\[(\w+)\]\z/, 1] }
         expect(names).to eq(%w[role section_choice new_section_name link_url notes])
         expect(row.at_css("[data-confirmed-note]").text.squish).to eq(
-          "The Friday Showcase, 2024-2026. Blue Room Theater confirmed this credit, so the show’s name, the organization, and the dates come from them. " \
+          "The Friday Showcase, 2024 to 2026. Blue Room Theater confirmed this credit, so the show’s name, the organization, and the dates come from them. " \
           "The role wording, the section, the link, and the note are yours."
         )
         expect(row.at_css("[data-remove-message]")["data-remove-message"]).to include("You can add it again from “Shows you left off”")
