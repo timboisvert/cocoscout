@@ -1,91 +1,124 @@
-# Profile Skills Configuration
-# Used by ProfileSkillsService to provide skill options for performer profiles
+# The skills a performer can choose for their profile (ProfileSkillsService).
+#
+# The categories are in the order the editor lists them: by how our
+# performers use them, comedy first, not by the alphabet. Each key has its
+# words in ProfileSkillsService::CATEGORY_NAMES. Some keys are older than
+# their names (voice_types is "Vocal range", technical_skills is "Physical
+# theater and puppetry", special_skills is "Practical skills"): a key is
+# what every performer's saved skill is filed under, so it stays when a
+# category is renamed.
+#
+# A skill is shown by its name alone, on the public profile and on the
+# profile card, so a name has to read on its own and is on the list once.
+# The one exception is older than the review: a language and the accent of
+# the same name (French, German, Italian, Polish, Russian).
+# Taking a skill off the list, renaming it, or moving it needs a migration
+# for the performers who already chose it (see
+# db/migrate/20261214235500_profile_skills_take_the_reviewed_list.rb): a
+# skill with no new place becomes the performer's own, in the same words.
+#
+# The list was reviewed on 2026-12-14 (Tim ran it past another tool and
+# brought back its review).
 
-languages:
-  - English
-  - Spanish
-  - French
-  - Mandarin
-  - German
-  - Italian
-  - Japanese
-  - ASL (American Sign Language)
-  - BSL (British Sign Language)
-  - Russian
-  - Portuguese
-  - Arabic
-  - Korean
-  - Hindi
+comedy_styles:
+  - Stand-Up Comedy
+  - Clean Stand-Up
+  - Corporate Comedy
+  - Improv (Short-form)
+  - Improv (Long-form)
+  - Musical Improv
+  - Sketch Comedy
+  - Character Work
+  - Impressions
+  - Physical Comedy
+  - Musical Comedy
+  - Parody Song
+  - One-Person Show
+  - Storytelling
+  - Spoken Word / Poetry
+  - Hosting / Emceeing
+  - Crowd Work
+  - Roast Comedy
+  - Drag
+  - Burlesque
+  - Cabaret
+  - Satire
+  - Dark Comedy
+  - Observational
+
+acting_on_camera:
+  - Shakespeare / Classical Text
+  - On-Camera
+  - Commercial
+  - Teleprompter
+  - Ear Prompter
+  - Green Screen
+  - Motion Capture
+  - Creature / Suit Performance
+  - Immersive / Interactive
+  - Children's Theater
+  - Murder Mystery
+  - Standardized Patient
+  - Period Movement
 
 accents_dialects:
-  - British RP
-  - Cockney
-  - Irish
-  - Scottish
-  - Southern American
+  - General American
   - New York
   - Boston
   - Chicago
-  - Texas
-  - California Valley
+  - Upper Midwest
+  - Southern US
+  - Texan
+  - Cajun
+  - Appalachian
+  - California / Valley
+  - Transatlantic
+  - Canadian
+  - British RP
+  - Cockney
+  - Northern English
+  - Scottish
+  - Irish
+  - Welsh
   - Australian
   - New Zealand
   - South African
-  - Russian
   - French
   - German
   - Italian
-  - Spanish (Spain)
-  - Spanish (Latin America)
-  - Indian
+  - Castilian Spanish
+  - Mexican
+  - Puerto Rican
+  - Cuban
+  - Russian
+  - Eastern European
+  - Polish
+  - Indian English
+  - Yiddish
 
-dance_styles:
-  - Ballet
-  - Tap
-  - Jazz
-  - Hip-Hop
-  - Contemporary
-  - Modern
-  - Ballroom
-  - Latin
-  - Swing
-  - Salsa
-  - Tango
-  - Waltz
-  - Aerial Silks
-  - Pole Dancing
-  - Belly Dance
-  - Irish Step Dance
-  - Flamenco
-  - Breakdancing
-  - Pointe
-  - Lyrical
+singing:
+  - Belt
+  - Mix
+  - Legit
+  - Musical Theater
+  - Pop / Rock
+  # Not "Jazz": that is the dance, and a name is on the list once.
+  - Jazz (Singing)
+  - Classical / Opera
+  - Country
+  - Folk
+  - Blues
+  - R&B / Soul
+  - Gospel
+  - Choral
+  - A Cappella
+  - Rap
+  - Beatboxing
+  - Harmonizing
+  - Sight-Singing
+  - Self-Accompaniment
 
-musical_instruments:
-  - Piano
-  - Guitar (Acoustic)
-  - Guitar (Electric)
-  - Bass Guitar
-  - Drums
-  - Violin
-  - Viola
-  - Cello
-  - Double Bass
-  - Trumpet
-  - Trombone
-  - Saxophone
-  - Clarinet
-  - Flute
-  - Oboe
-  - French Horn
-  - Tuba
-  - Harmonica
-  - Accordion
-  - Banjo
-  - Ukulele
-  - Harp
-  - Keyboard/Synth
-
+# Vocal range. Kept as a short list until a range is a field of its own.
 voice_types:
   - Soprano
   - Mezzo-Soprano
@@ -94,124 +127,264 @@ voice_types:
   - Baritone
   - Bass
   - Countertenor
-  - Beatbox
-  - Voice Acting
-  - Voice-Over
-  - Narration
+
+voice_work:
+  - Commercial Voice-Over
+  - Animation
+  - Video Games
+  - Audiobook Narration
+  - Documentary Narration
+  - Promo / Imaging
+  - ADR / Looping
+  - Dubbing
   - Character Voices
-  - Singing (Pop)
-  - Singing (Rock)
-  - Singing (Jazz)
-  - Singing (Classical)
-  - Singing (Musical Theatre)
-  - Rapping/MC
+  - Creature Voices
+  - Podcast Hosting
+  - Audio Description
 
-comedy_styles:
-  - Stand-Up Comedy
-  - Improv (Short-form)
-  - Improv (Long-form)
-  - Sketch Comedy
-  - Musical Comedy
-  - Character Work
-  - Physical Comedy
-  - One-Person Show
-  - Clowning
-  - Satire
-  - Dark Comedy
-  - Observational
-  - Storytelling
+dance_styles:
+  - Ballet
+  - Pointe
+  - Tap
+  - Jazz
+  - Theater Dance
+  - Hip-Hop
+  - Breaking
+  - Contemporary
+  - Modern
+  - Lyrical
+  - Partnering / Lifts
+  - Ballroom (Standard)
+  - Latin Ballroom
+  - Salsa
+  - Bachata
+  - Argentine Tango
+  - Swing / Lindy Hop
+  - Country Line Dance
+  - Pole Dance
+  - Belly Dance
+  - Irish Step Dance
+  - Flamenco
+  - Folk Dance
+  - Vogue
 
-magic_illusion:
-  - Close-Up Magic
-  - Stage Magic
-  - Mentalism
-  - Sleight of Hand
-  - Card Magic
-  - Coin Magic
-  - Escapology
-  - Grand Illusions
-  - Street Magic
-  - Pickpocketing
+musical_instruments:
+  - Piano
+  - Keyboard / Synth
+  - Organ
+  - Guitar (Acoustic)
+  - Guitar (Electric)
+  - Electric Bass
+  - Upright Bass
+  - Drum Kit
+  - Percussion
+  - Cajón
+  - Violin
+  - Fiddle
+  - Viola
+  - Cello
+  - Trumpet
+  - Trombone
+  - French Horn
+  - Tuba
+  - Saxophone
+  - Clarinet
+  - Flute
+  - Piccolo
+  - Oboe
+  - Bassoon
+  - Harmonica
+  - Accordion
+  - Banjo
+  - Mandolin
+  - Ukulele
+  - Harp
+  - Melodica
+  - DJing
+  - Live Looping
+  - Sight-Reading Music
+  - Playing by Ear
+  - Transposing
 
-circus_physical:
-  - Juggling
-  - Acrobatics
-  - Aerial Silks
-  - Aerial Hoop/Lyra
-  - Trapeze (Static)
-  - Trapeze (Flying)
-  - Tightrope Walking
-  - Stilt Walking
-  - Fire Performance
-  - Fire Eating
-  - Fire Breathing
-  - Sword Swallowing
-  - Contortion
-  - Hand Balancing
-  - Partner Acrobatics
-  - Tumbling
-  - Unicycling
-
-combat_movement:
-  - Stage Combat (Unarmed)
-  - Stage Combat (Rapier & Dagger)
-  - Stage Combat (Broadsword)
-  - Stage Combat (Quarterstaff)
-  - Stage Combat (Knife)
-  - Stage Combat (Smallsword)
-  - Stunt Work
-  - Parkour
-  - Martial Arts (General)
-  - Martial Arts (Karate)
-  - Martial Arts (Kung Fu)
-  - Martial Arts (Taekwondo)
-  - Martial Arts (Judo)
-  - Martial Arts (Brazilian Jiu-Jitsu)
-  - Boxing
-  - Fencing
-  - Historical Combat
-  - Wrestling
-
+# Physical theater and puppetry.
 technical_skills:
-  - Puppetry
   - Hand Puppets
   - Rod Puppets
   - Shadow Puppets
   - Marionettes
   - Bunraku
+  - Tabletop Puppetry
+  - Full-Body / Suit Puppetry
+  - Monitor Puppetry
+  - Object Theater
   - Mime
   - Clowning
+  - Bouffon
   - Mask Work
-  - Commedia dell'arte
-  - Physical Theatre
-  - Devised Theatre
-  - Ventriloquism
-  - Storytelling
-  - Object Manipulation
+  - Commedia dell'Arte
+  - Physical Theater
+  - Devised Theater
 
-special_skills:
-  - Driving (Manual)
-  - Driving (Automatic)
+circus_physical:
+  - Aerial Silks
+  - Aerial Hoop / Lyra
+  - Aerial Rope
+  - Aerial Sling / Hammock
+  - Aerial Straps
+  - Trapeze (Static)
+  - Trapeze (Flying)
+  - Juggling
+  - Contact Juggling
+  - Diabolo
+  - Acrobatics
+  - Tumbling
+  - Trampoline
+  - Hand Balancing
+  - Partner Acrobatics / Hand-to-Hand
+  - Contortion
+  - Tightrope Walking
+  - Stilt Walking
+  - Unicycling
+  - Cyr Wheel
+  - Fire Spinning
+  - Fire Eating
+  - Fire Breathing
+  - Sword Swallowing
+
+combat_movement:
+  - Stage Combat (Unarmed)
+  - Stage Combat (Knife)
+  - Stage Combat (Staff / Quarterstaff)
+  - Stage Combat (Single Sword)
+  - Stage Combat (Two-Handed Sword / Broadsword)
+  - Stage Combat (Smallsword)
+  - Stage Combat (Rapier & Dagger)
+  - Stage Combat (Sword & Shield)
+  - Theatrical Firearms
+  - Fight Captain
+  - Stunt Work
+  - Falls
+  - Wire Work
+  - Parkour
+  - Fencing
+  - Boxing
+  - Kickboxing
+  - Muay Thai
+  - Karate
+  - Kung Fu
+  - Taekwondo
+  - Judo
+  - Brazilian Jiu-Jitsu
+  - Aikido
+  - Pro Wrestling
+  - Amateur Wrestling
+  - Archery
+  - Firearms Handling
+
+languages:
+  - Spanish
+  - French
+  - Mandarin
+  - Cantonese
+  - Tagalog
+  - Vietnamese
+  - Arabic
+  - Korean
+  - Russian
+  - Ukrainian
+  - Polish
+  - Hindi
+  - Urdu
+  - Bengali
+  - Portuguese
+  - Italian
+  - German
+  - Japanese
+  - Persian / Farsi
+  - Hebrew
+  - Greek
+  - ASL (American Sign Language)
+
+magic_illusion:
+  - Close-Up Magic
+  - Card Magic
+  - Coin Magic
+  - Stage Magic
+  - Grand Illusions
+  - Comedy Magic
+  - Children's Magic
+  - Mentalism
+  - Escapology
+  - Cardistry
+  - Theatrical Pickpocketing
+  - Stage Hypnosis
+  - Ventriloquism
+  - Balloon Twisting
+  - Face Painting
+
+writing_creation:
+  - Sketch Writing
+  - Comedy Writing / Punch-Up
+  - Playwriting
+  - Screenwriting
+  - Songwriting
+  - Parody Lyrics
+  - Composing
+  - Arranging
+  - Music Direction
+  - Conducting
+  - Choreography
+  - Directing
+  - Producing
+
+sports_outdoors:
+  - Driver's License
+  - Manual Transmission
   - Motorcycle
-  - Bicycle Tricks
-  - Horseback Riding
+  - Precision Driving
+  - Horseback Riding (English)
+  - Horseback Riding (Western)
   - Swimming
+  - Diving
   - Scuba Diving
-  - Roller Skating
+  - Surfing
+  - Gymnastics
+  - Cheerleading
   - Ice Skating
+  - Figure Skating
+  - Ice Hockey
+  - Roller Skating
+  - Rollerblading
+  - Skateboarding
   - Skiing
   - Snowboarding
   - Rock Climbing
-  - Archery
-  - Shooting (Firearms)
+  - Cycling
+  - Running
+  - Golf
+  - Tennis
+  - Basketball
+  - Soccer
+  - Baseball / Softball
+  - Football
   - Yoga
-  - Pilates
-  - Sign Language Interpretation
-  - Whistling
-  - Sewing/Costume Making
-  - Makeup Artistry
-  - Hair Styling
-  - Barbering
+
+# Practical skills.
+special_skills:
   - Bartending
+  - Barista
   - Cooking
   - Baking
+  - Knife Skills
+  - Sewing / Costume Making
+  - Knitting / Crochet
+  - Stage Makeup
+  - SFX Makeup
+  - Hair Styling
+  - Wig Styling
+  - Barbering
+  - Carpentry
+  - Painting / Drawing
+  - Photography
+  - Video Editing
+  - Whistling

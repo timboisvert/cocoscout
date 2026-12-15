@@ -57,7 +57,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
       expect(panel["hidden"]).not_to be_nil
       expect(panel.at_css("[role='dialog']")["aria-label"]).to eq("Add a section")
       expect(panel.at_css("[data-add-fields] input[data-name='person[performance_sections_attributes][1000000][name]']")["name"]).to be_nil
-      expect(panel.css("[data-section-suggestions] button").map { |button| button["data-fill"] }).to include("Theatre", "Film")
+      expect(panel.css("[data-section-suggestions] button").map { |button| button["data-fill"] }).to include("Theater", "Film")
     end
   end
 
@@ -178,7 +178,7 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
       get profile_section_path("credits")
 
       offered = page.css("#performance-history [data-section-suggestions] button").map { |button| button["data-fill"] }
-      expect(offered).to include("Theatre", "Stand-Up Comedy")
+      expect(offered).to include("Theater", "Stand-Up Comedy")
       expect(offered).not_to include("Improv")
       own = page.at_css("#new-section-name")
       expect([ own["data-name"], own["name"] ]).to eq([ "person[performance_sections_attributes][1000000][name]", nil ])

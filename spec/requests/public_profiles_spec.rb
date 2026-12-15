@@ -135,7 +135,6 @@ RSpec.describe "Public profiles", type: :request do
       expect(page.at_css("h1").text).to eq("Sam Blank")
       expect(page.at_css("[data-headline]")).to be_nil
       expect(page.css("section[id]").map { |section| section["id"] }).to be_empty
-      expect(page.at_css("nav[aria-label='On this page']")).to be_nil
     end
 
     describe "what a profile already held before the page was made new" do
@@ -183,15 +182,30 @@ RSpec.describe "Public profiles", type: :request do
     end
 
     describe "a visitor making a page of their own from it" do
-      it "offers it to a visitor, and not to someone signed in" do
+      # Tim, 2026-12-14: nothing above the performer, and CocoScout said once, at the very bottom, plainly.
+      it "has no bar above the performer, and says \"Powered by CocoScout\" once, at the bottom" do
         get public_profile_path(person.public_key)
-        link = Nokogiri::HTML(response.body).css("a").find { |a| a.text.strip == "Make yours" }
-        expect(link["href"]).to eq(signup_path(intent: "page", from: "danamorris"))
 
-        post handle_signin_path, params: { step: "start", email_address: user.email_address, signup_token: SignupFormToken.generate(30.seconds.ago) }
-        post handle_signin_path, params: { step: "password", password: password }
-        get public_profile_path(person.public_key)
-        expect(response.body).not_to include("Make yours")
+        page = Nokogiri::HTML(response.body)
+        expect(page.at_css("header")).to be_nil
+        expect(page.at_css("nav")).to be_nil
+        expect(response.body).not_to include("A free page", "Make yours")
+        mentions = page.css("a").select { |a| a.text.include?("CocoScout") }
+        expect(mentions.map { |a| a.text.squish }).to eq([ "Powered by CocoScout" ])
+        expect(mentions.first.ancestors("footer")).to be_present
+        expect(mentions.first["href"]).to eq(performers_path(intent: "page", from: "danamorris"))
+
+        # Opening it remembers whose profile brought the visitor.
+        get mentions.first["href"]
+        expect(response).to have_http_status(:ok)
+        expect(session[:signup_intent]).to eq("page")
+        expect(session[:signup_from_page]).to eq(person.id)
+      end
+
+      it "draws one layout outside development, whatever the address asks for" do
+        get public_profile_path(person.public_key, look: "playbill")
+
+        expect(Nokogiri::HTML(response.body).at_css("[data-look]")["data-look"]).to eq("marquee")
       end
 
       it "says whose page brought them, makes the account, and lands them on their own page" do
@@ -258,7 +272,7 @@ RSpec.describe "Public profiles", type: :request do
       expect(cards.map { |card| card["data-coming-date"] }).to eq([ show.id.to_s ])
       expect(cards.first.text).to include("The Friday Showcase", "Host")
       expect(cards.first.at_css("a").text).to include("Tickets from $")
-      expect(page.at_css("nav[aria-label='On this page'] a[href='#shows']")).to be_present
+      expect(page.at_css("section#shows")).to be_present
     end
 
     it "says a date is sold somewhere else, and lists none once the person turns dates off" do

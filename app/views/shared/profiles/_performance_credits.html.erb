@@ -18,8 +18,7 @@
   sections = entity.performance_sections.select(&:persisted?)
   loose = entity.performance_credits.select { |credit| credit.persisted? && credit.performance_section_id.nil? }.sort_by { |credit| [ credit.position, credit.id ] }
   section_options = [ [ "No section", "" ] ] + sections.map { |section| [ section.name, section.id.to_s ] } + [ [ "New section", "new" ] ]
-  used = sections.map { |section| section.name.to_s.squish.downcase }
-  suggestions = ProfileSkillsService.suggested_sections.reject { |name| used.include?(name.downcase) }.first(8)
+  suggestions = ProfileSkillsService.sections_to_suggest(sections.map(&:name)).first(8)
   # A new row's place in the form's list: a number (the form's lists are
   # read by number) that no row already drawn has.
   new_key = 1_000_000

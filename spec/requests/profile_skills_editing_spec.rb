@@ -96,6 +96,21 @@ RSpec.describe "Editing skills on a profile", type: :request do
     expect(ProfileCard.new(person, organization: create(:organization)).skills).to eq(%w[Auctioneering Spanish])
   end
 
+  it "lists the categories in their own order, comedy first, with a line under the accents" do
+    get profile_section_path("skills")
+
+    section = page.at_css("#skills")
+    buttons = section.css("[data-profile-skills-target='categoryButton']")
+    expect(buttons.map { |button| button.text.squish }.first(4)).to eq([ "Comedy, improv, and hosting", "Acting and on-camera", "Accents and dialects", "Singing" ])
+    expect(buttons.size).to eq(16)
+    expect(buttons.last.text.squish).to eq("Practical skills")
+    panels = section.css("[data-profile-skills-target='categoryPanel']")
+    expect(panels.map { |panel| panel["data-category"] }).to eq(ProfileSkillsService.all_categories)
+    hints = panels.to_h { |panel| [ panel["data-category"], panel.at_css("[data-category-hint]")&.text&.squish ] }.compact
+    expect(hints).to eq("accents_dialects" => "Choose only the accents you can keep up through a whole scene.")
+    expect(section.at_css("[data-listed-skill][data-name='Teleprompter']")["data-category"]).to eq("acting_on_camera")
+  end
+
   it "starts every skill in the place it already had" do
     ProfileSkill.insert_all([
       { profileable_type: "Person", profileable_id: person.id, category: "languages", skill_name: "Spanish", position: 0, created_at: Time.current, updated_at: Time.current },
