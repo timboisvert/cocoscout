@@ -11,8 +11,7 @@ class ProfileController < ApplicationController
   # settings page's, each at its own address. Not the app's menu with a
   # second list beside it, and not a menu of its own made to look like the
   # app's.
-  layout "profile"
-  before_action :set_way_back
+  layout "full_screen"
   # A save that fails draws the editor again, so it needs a section too.
   before_action :set_section, only: %i[index show update]
 
@@ -346,13 +345,6 @@ class ProfileController < ApplicationController
 
     @person.profile_videos.select { |video| video.details_checked_at.nil? && VideoLinkDetails.asks?(video) }
            .each { |video| ProfileVideoDetailsJob.perform_later(video) }
-  end
-
-  # Back goes to the home of the mode they were in: the organization's in
-  # production mode (going to My's would leave it), My's otherwise. It only
-  # reads the mode: a profile page never chooses an organization.
-  def set_way_back
-    @way_back = in_production_mode? ? manage_path : my_dashboard_path
   end
 
   def set_section

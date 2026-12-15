@@ -1,7 +1,9 @@
 <% content_for :title, "My Profile" %>
+<% @bar_title = "My Profile" %>
+<% content_for(:bar_end) { render "profile/bar_link", person: @person } %>
 
 <%#
-  A performer's own profile, as they edit it: full screen (layouts/profile),
+  A performer's own profile, as they edit it: full screen (layouts/full_screen),
   with its sections down the left of the page like a settings page's
   (shared/section_list), each at its own address and drawing only its own
   part (@section). On a phone the sections are one row that opens them in a
@@ -24,12 +26,7 @@
   </div>
 
   <div class="md:flex md:items-start md:gap-8 lg:gap-10">
-    <%# The sections, and the person box at the bottom left. The column
-        is the height of the screen and stays put while the section scrolls. %>
-    <div class="hidden md:flex flex-col flex-shrink-0 w-52 lg:w-56 sticky top-[4.5rem] self-start z-30 h-[calc(100dvh-5.5rem)] [&_[data-section-list]]:static! [&_[data-section-list]]:mb-0!" data-profile-side>
-      <div class="flex-1 min-h-0 overflow-y-auto">
-        <%= render "shared/section_list", sections: nav_sections %>
-      </div>
+    <%= render layout: "shared/navigation/side_column", locals: { sections: nav_sections } do %>
       <% if has_multiple_profiles %>
         <%# Their other profiles, one press away. %>
         <div class="flex-none mt-4 px-2.5 flex flex-col gap-1" data-other-profiles>
@@ -39,9 +36,7 @@
           <% end %>
         </div>
       <% end %>
-      <%# The person box and its menu, the same as on every other page. %>
-      <div class="flex-none mt-2"><%= render "shared/navigation/panel_account_menu", production_mode: @keep_production_mode.present?, on_page: true %></div>
-    </div>
+    <% end %>
 
     <div class="flex-1 min-w-0 space-y-6">
   <% case @section %>

@@ -306,7 +306,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
 
       get profile_section_path("credits")
 
-      bar = page.at_css("header[data-profile-bar]")
+      bar = page.at_css("header[data-full-screen-bar]")
       # An arrow back, then "My Profile" at the size of the words around it (Tim, 2026-12-14).
       expect(bar.at_css("h1").text.squish).to eq("My Profile")
       expect(bar.at_css("h1")["class"]).not_to include("coustard")
@@ -320,7 +320,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       expect(response.body).not_to include("profile-nav")
       expect(page.css("a").map { |a| a["href"] }).not_to include(my_shows_path)
       # The sections down the left, and the person box at the bottom left.
-      side = page.at_css("[data-profile-side]")
+      side = page.at_css("[data-side-column]")
       expect(side.at_css("[data-section-list]")).to be_present
       box = side.at_css("[data-account-menu]")
       expect(side.to_html.index("data-section-list")).to be < side.to_html.index("data-account-menu")
@@ -338,14 +338,14 @@ RSpec.describe "The profile editor, My Profile", type: :request do
 
       get profile_section_path("credits")
 
-      expect(page.at_css("header[data-profile-bar] a")["href"]).to eq(manage_path)
+      expect(page.at_css("header[data-full-screen-bar] a")["href"]).to eq(manage_path)
     end
 
     it "draws the Overview again, with what was wrong, when a save without scripts fails" do
       patch update_profile_path(person), params: { person: { name: "" } }
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(page.at_css("header[data-profile-bar]")).to be_present
+      expect(page.at_css("header[data-full-screen-bar]")).to be_present
       expect(page.at_css("[data-section-list] a[aria-current='page']").text.squish).to eq("Overview")
       expect(page.at_css("#basic-info").text).to include("can't be blank")
     end
@@ -355,7 +355,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
 
       get profile_section_path("credits")
 
-      bar = page.at_css("header[data-profile-bar]")
+      bar = page.at_css("header[data-full-screen-bar]")
       expect(bar.css("a").map { |a| a["href"] }.uniq).to eq([ my_dashboard_path ])
       expect(bar.at_css("[data-profile-bar-links]")).to be_nil
     end

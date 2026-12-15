@@ -61,10 +61,39 @@ RSpec.describe "The desktop panel", type: :request do
       expect(panel.css("a").map(&:text).map(&:squish)).not_to include("Messages")
     end
 
-    it "keeps the panel on Account settings, without a band" do
+    # Tim, 2026-12-15: "switch to the same layout used by the my profile".
+    it "gives Account settings My Profile's frame: one bar, its pages down the left, and the same person box" do
       get account_notifications_path
-      expect(panel).to be_present
-      expect(panel.text).not_to include("Production mode")
+      page = Nokogiri::HTML(response.body)
+      expect(panel).to be_nil
+      expect(page.at_css("header[data-full-screen-bar] h1").text).to eq("Account settings")
+      expect(page.at_css("header[data-full-screen-bar] a")["href"]).to eq(my_dashboard_path)
+      side = page.at_css("[data-side-column]")
+      expect(side.css("[data-section-list] a").map { |a| a.text.squish }).to eq(%w[Account Profiles Organizations Notifications])
+      expect(side.at_css("a[aria-current='page']").text.squish).to eq("Notifications")
+      expect(side.at_css("[data-account-menu]").text).to include("Tim Boisvert", "Enter production mode")
+      get manage_path
+      get account_path
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css("header[data-full-screen-bar] a")["href"]).to eq(manage_path)
+      expect(page.at_css("[data-side-column] [data-account-menu]").text).not_to include("Enter production mode")
+    end
+
+    # Tim, 2026-12-15: "it sends me over to the manage side. Like, what the hell?"
+    it "opens the universal pages on the side the page on the screen was drawn for, whatever the browser remembers" do
+      get my_dashboard_path
+      expect(Nokogiri::HTML(response.body).at_css("body")["data-mode"]).to eq("my")
+      get manage_path
+      expect(Nokogiri::HTML(response.body).at_css("body")["data-mode"]).to eq("production")
+
+      [ whats_new_path, messages_path, notifications_path ].each do |path|
+        get path, headers: { "X-CocoScout-Mode" => "my" }
+        expect(panel.text).not_to include("Production mode"), path
+        get path
+        expect(panel.text).to include("Production mode"), path
+      end
+      get account_path, headers: { "X-CocoScout-Mode" => "my" }
+      expect(Nokogiri::HTML(response.body).at_css("header[data-full-screen-bar] a")["href"]).to eq(my_dashboard_path)
     end
   end
 end
@@ -86,7 +115,7 @@ RSpec.describe "The phone's navigation on the website", type: :request do
 
   it "has the icons in the top bar, no switcher, and Enter production mode at the bottom of the menu" do
     get my_dashboard_path
-    expect(phone_nav.css("[data-universal-icon]").map { |a| a["data-universal-icon"] }).to eq(%w[messages notifications])
+    expect(phone_nav.css("[data-universal-icon]").map { |a| a["data-universal-icon"] }).to eq(%w[whats_new messages notifications])
     expect(phone_nav.text).not_to include("Talent Dashboard", "Switch dashboard")
     expect(phone_nav.at_css('[data-mode-switch="enter"]')["class"]).to include("bg-pink-500")
     expect(phone_nav.css("a").map { |a| a.text.squish }).not_to include("My Messages")

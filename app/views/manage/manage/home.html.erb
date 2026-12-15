@@ -4,7 +4,7 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%# Home at the very top, then what needs attention, then the week (Tim, 2026-10-21). %>
-  <%= render "shared/module_header", title: "Home", beside: (render("shared/whats_new/button", whats_new: @whats_new) if @whats_new.any?) %>
+  <%= render "shared/module_header", title: "Home", beside: (render("shared/whats_new/button") if turbo_native_app?) %>
 
   <% if @whats_new_card %>
     <div class="mb-4 sm:mb-6"><%= render "shared/whats_new/card", item: @whats_new_card %></div>

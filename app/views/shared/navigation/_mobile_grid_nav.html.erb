@@ -3,7 +3,7 @@
   shared by every context. The top bar: the menu button, then the CocoScout
   wordmark, or in production mode the organization with "Production mode"
   under it on soft pink (tapping it opens the organization sheet), then the
-  universal Messages and Notifications icons. The menu sheet opens on you: a
+  universal What's new, Messages, and Notifications icons. The menu sheet opens on you: a
   plain outlined card with Profile, Settings and Sign out; in production
   mode the organization row under it; the nav's tiles; then Work the door
   (black) and the mode switch (CocoScout pink) at the bottom (Tim,
@@ -14,7 +14,7 @@
 <% icons = panel_universal_icons(production_mode: production_mode) %>
 <% switch = %i[talent production].include?(context.to_sym) || panel_last_mode_production? ? panel_mode_switch(production_mode: production_mode || (context.to_sym != :talent && panel_last_mode_production?)) : nil %>
 <div data-controller="mobile-nav" class="app-top-chrome fixed inset-x-0 top-0 z-30 border-b lg:hidden <%= production_mode ? 'bg-pink-50 border-pink-200' : 'bg-white border-pink-100' %>">
-  <div class="grid grid-cols-[52px_minmax(0,1fr)_96px] items-center h-[52px] px-1">
+  <div class="grid grid-cols-[44px_minmax(0,1fr)_136px] items-center h-[52px] px-1">
     <button type="button" data-action="mobile-nav#toggle" class="w-11 h-11 flex items-center justify-center text-pink-500" aria-label="Menu">
       <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -31,6 +31,7 @@
       <%= link_to "CocoScout", my_dashboard_path, class: "text-center coustard-regular text-lg text-pink-600" %>
     <% end %>
     <div class="flex justify-end">
+      <%= render "shared/navigation/universal_icon", kind: :whats_new, size: :bar, **icons[:whats_new] %>
       <%= render "shared/navigation/universal_icon", kind: :messages, size: :bar, **icons[:messages] %>
       <%= render "shared/navigation/universal_icon", kind: :notifications, size: :bar, **icons[:notifications] %>
     </div>

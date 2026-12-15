@@ -1,7 +1,0 @@
-<%# Account settings' panel: the V1.1 frame (shared/navigation/panel_frame) around its
-    own links. No dashboard switcher any more: the wordmark goes back to the
-    mode last used, and the account menu holds the mode switch. %>
-<%= render layout: "shared/navigation/panel_frame", locals: { production_mode: panel_last_mode_production?, band: false } do %>
-      <%= render "shared/navigation/sidebar_nav", context: :account %>
-    
-<% end %>

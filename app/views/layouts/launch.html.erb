@@ -19,7 +19,7 @@
     <%= Sentry.get_trace_propagation_meta.html_safe %>
   </head>
   <% show_impersonation_bar = impersonating? && !turbo_native_app? %>
-  <body class="inter-regular text-slate-700 bg-white <%= "impersonating" if show_impersonation_bar %>"<%= ' data-turbo-native="true"'.html_safe if turbo_native_app? %>>
+  <body data-mode="<%= page_mode %>" class="inter-regular text-slate-700 bg-white <%= "impersonating" if show_impersonation_bar %>"<%= ' data-turbo-native="true"'.html_safe if turbo_native_app? %>>
     <%= render "shared/dev_indicator" %>
     <%= render "shared/impersonation_bar" if show_impersonation_bar %>
     <%= render "shared/native/production_strip" if turbo_native_app? %>

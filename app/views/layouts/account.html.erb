@@ -1,0 +1,13 @@
+<%# Account settings on the website: the same full-screen frame as My Profile
+    (Tim, 2026-12-15: "switch to the same layout used by the my profile"), with
+    Account's own pages as its sections. The apps keep their own (layouts/native). %>
+<% @bar_title = "Account settings" %>
+<% sections = account_nav_sections.flat_map { |section| section[:items] } %>
+<% content_for :screen do %>
+  <%= render "shared/section_picker", id: "account-sections-sheet", list_from: "md", sections: sections %>
+  <div class="md:flex md:items-start md:gap-8 lg:gap-10">
+    <%= render layout: "shared/navigation/side_column", locals: { sections: sections } do %><% end %>
+    <div class="flex-1 min-w-0"><%= yield %></div>
+  </div>
+<% end %>
+<%= render template: "layouts/full_screen" %>

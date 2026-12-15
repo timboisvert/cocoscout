@@ -1,29 +1,42 @@
 # frozen_string_literal: true
 
-# What's new, as one person sees it on one side of CocoScout (performers on
-# My, production teams in production mode): the list, whether anything in it
-# is new to them, and the one card on Home.
+# What's new, as one person sees it. The list and the count on the megaphone
+# are the same on both sides of CocoScout, like Messages and Notifications
+# (Tim, 2026-12-15: "universal ... you see it or not based on whether you're a
+# producer"): everyone has what is for performers, and whoever is on a
+# production team has what is for teams too. The one card on Home is its own
+# side's (give an audience).
 #
 # Someone who joined after an item showed sees it in the list and nothing
 # more: it was never new to them, so no dot, and no card.
 class WhatsNew
   # Who looking marks it for: never the person a superadmin is impersonating.
-  def initialize(user, audience: "performers", marking: true)
+  def initialize(user, audience: nil, marking: true)
     @user = user
-    @audience = audience
+    @audiences = audience ? [ audience ] : self.class.audiences_for(user)
     @marking = marking
   end
 
-  attr_reader :user, :audience
+  # After this, an item is not new to anyone: someone back after months has a
+  # list to read, not a count to clear.
+  NEW_FOR = 30.days
 
-  def items = @items ||= WhatsNewItem.for_audience(audience).showing.newest_first.with_rich_text_body.to_a
+  attr_reader :user
+
+  def self.audiences_for(user) = [ "performers", ("production_teams" if user.accessible_organizations.exists?) ].compact
+
+  # The number on the megaphone, asked for on every page.
+  def self.unseen_count(user)
+    seen = WhatsNewView.where(user: user).where.not(read_at: nil).select(:whats_new_item_id)
+    WhatsNewItem.for_audience(audiences_for(user)).showing.where(shows_at: [ user.created_at, NEW_FOR.ago ].max..).where.not(id: seen).count
+  end
+
+  def items = @items ||= WhatsNewItem.for_audience(@audiences).showing.newest_first.with_rich_text_body.to_a
 
   def any? = items.any?
 
   # In the list since they joined, and they haven't looked at the list since.
-  def new?(item) = item.shows_at >= user.created_at && !done?(item, :read_at)
-
-  def anything_new? = items.any? { |item| new?(item) }
+  def new?(item) = item.shows_at >= [ user.created_at, NEW_FOR.ago ].max && !done?(item, :read_at)
 
   def unopened?(item) = new?(item) && item.opens_anything? && !done?(item, :opened_at)
 

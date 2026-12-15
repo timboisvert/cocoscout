@@ -1,0 +1,16 @@
+<%#
+  The left of a full-screen page (layouts/full_screen): its sections as small
+  links (shared/section_list), and at the bottom the person box and its menu,
+  the same as on every other page. The column is the height of the screen and
+  stays put while the page scrolls. From md up; a phone has the row and sheet
+  (shared/section_picker). A block goes above the person box.
+
+  Locals: sections (as shared/section_list takes them).
+%>
+<div class="hidden md:flex flex-col flex-shrink-0 w-52 lg:w-56 sticky top-[4.5rem] self-start z-30 h-[calc(100dvh-5.5rem)] [&_[data-section-list]]:static! [&_[data-section-list]]:mb-0!" data-side-column>
+  <div class="flex-1 min-h-0 overflow-y-auto">
+    <%= render "shared/section_list", sections: sections %>
+  </div>
+  <%= yield %>
+  <div class="flex-none mt-2"><%= render "shared/navigation/panel_account_menu", production_mode: panel_last_mode_production?, on_page: true %></div>
+</div>

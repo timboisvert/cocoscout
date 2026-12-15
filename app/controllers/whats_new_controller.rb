@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # What's new (Tim, 2026-12-15): the list, kept for good, and the launch
-# pages its items open. Like Notifications it belongs to neither mode: it
-# lists what is for performers, or in production mode what is for teams.
+# pages its items open. Like Messages and Notifications it belongs to neither
+# mode: the same list on both sides, in the frame of the one they are on.
 class WhatsNewController < ApplicationController
   include OrganizationContext
 
@@ -26,7 +26,7 @@ class WhatsNewController < ApplicationController
   # The X on the card on Home.
   def dismiss
     whats_new.dismiss!(@item)
-    redirect_back fallback_location: my_dashboard_path, status: :see_other
+    redirect_back fallback_location: helpers.mode_home_path, status: :see_other
   end
 
   # A launch page. Until an item that opens it is showing, only a superadmin
@@ -42,7 +42,7 @@ class WhatsNewController < ApplicationController
 
   private
 
-  def whats_new = WhatsNew.new(Current.user, audience: in_production_mode? ? "production_teams" : "performers", marking: !impersonating?)
+  def whats_new = WhatsNew.new(Current.user, marking: !impersonating?)
 
   # One that was deleted or taken down since (an old notification's, say) goes to the list.
   def set_item

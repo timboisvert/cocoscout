@@ -220,13 +220,13 @@ RSpec.describe "The iOS app's web side", type: :request do
     sign_in
     # On the web the profile is full screen under a bar of its own.
     get profile_path
-    expect(Nokogiri::HTML(response.body).at_css("header[data-profile-bar]")).to be_present
+    expect(Nokogiri::HTML(response.body).at_css("header[data-full-screen-bar]")).to be_present
 
     # In the app the app's own bar is the way back; the profile's sections
     # are part of the page, so they stay.
     get profile_path, headers: in_app
     app = Nokogiri::HTML(response.body)
-    expect(app.at_css("header[data-profile-bar]")).to be_nil
+    expect(app.at_css("header[data-full-screen-bar]")).to be_nil
     expect(app.css("[data-settings-sections] a").map { |a| a["href"] }).to include("/profile/credits")
     expect(response.body).to include("profile-checklist")
     expect(response.body).to include("bridge--menu")

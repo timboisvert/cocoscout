@@ -3,7 +3,7 @@
 class AccountController < ApplicationController
   include ModeNeutralPage
   skip_before_action :show_my_sidebar
-  before_action :set_account_sidebar
+  layout -> { turbo_native_app? ? "native" : "account" }
   before_action :set_profile, only: [ :set_default_profile, :archive_profile ]
 
   # Sign-in methods can't be changed by a superadmin acting as someone else.
@@ -396,10 +396,6 @@ class AccountController < ApplicationController
   end
 
   private
-
-  def set_account_sidebar
-    @show_account_sidebar = true
-  end
 
   def not_while_impersonating
     return unless impersonating?

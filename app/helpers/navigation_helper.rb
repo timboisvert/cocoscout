@@ -52,18 +52,37 @@ module NavigationHelper
   def panel_last_mode_production?
     return false unless Current.user
 
+    here = PageMode.from(request)
+    return here == "manage" && production_mode_available? if here
+
     prefs = cookies.encrypted[:last_dashboard]
     remembered = prefs.is_a?(Hash) ? prefs[Current.user.id.to_s] : nil
     (remembered || Current.user.last_mode) == "manage" && production_mode_available?
   end
 
-  # The two universal icons at the top of every panel, in both modes: where
-  # each goes and how many are unread. Messages is the one inbox (V1.1 plan
+  # The side the page is drawn for, on the website: the layouts put it on the
+  # body (data-mode) and page_mode.js sends it with what is pressed there.
+  # Nothing in the apps.
+  def page_mode
+    return if turbo_native_app? || !Current.user
+    return "production" if @show_manage_sidebar || @show_manage_header_only
+    return "my" if @show_my_sidebar
+
+    panel_last_mode_production? ? "production" : "my"
+  end
+
+  # Home on the side they are on.
+  def mode_home_path = panel_last_mode_production? ? manage_path : my_dashboard_path
+
+  # The universal icons at the top of every panel, the same in both modes:
+  # What's new, Messages, and Notifications: where each goes and how many are
+  # unread. What's new holds what is for the person, on either side (WhatsNew). Messages is the one inbox (V1.1 plan
   # §0a; MessagesInbox): the same threads and count in either mode, drawn in
   # the mode's own frame.
   def panel_universal_icons(production_mode:)
     messages = { path: messages_path, count: Current.user.unread_message_count.to_i }
     {
+      whats_new: { path: whats_new_path, count: WhatsNew.unseen_count(Current.user), active: controller_path == "whats_new" },
       messages: messages.merge(active: controller_name == "messages"),
       notifications: { path: notifications_path, count: Current.user.unread_notification_count, active: controller_name == "notifications" }
     }

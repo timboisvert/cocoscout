@@ -2,8 +2,8 @@
 
 require "rails_helper"
 
-# What's new, as a performer sees it (Tim, 2026-12-15): the button and the
-# card on Home, the list, and the launch pages.
+# What's new (Tim, 2026-12-15): the megaphone beside Messages, the card on
+# Home, the list, and the launch pages.
 RSpec.describe "What's new", type: :request do
   let(:password) { "Password123!" }
   let(:user) { create(:user, password: password, created_at: 1.year.ago, last_seen_at: 1.day.ago) }
@@ -15,29 +15,32 @@ RSpec.describe "What's new", type: :request do
 
   def page = Nokogiri::HTML(response.body)
   def home = (get my_dashboard_path; page)
+  def megaphone = page.at_css("nav[data-v11-panel] [data-universal-icon='whats_new']")["aria-label"]
   def sign_in(who = user) = post(handle_signin_path, params: { email_address: who.email_address, password: password })
 
   before { sign_in }
 
-  it "is nowhere on Home until there is something in it" do
+  it "has an empty list, and no count on the megaphone, until something shows" do
     item(shows_at: nil)
     item(shows_at: 1.day.from_now)
-    expect(home.at_css("[data-whats-new-button]")).to be_nil
-    expect(page.at_css("[data-whats-new-card]")).to be_nil
+    expect(home.at_css("[data-whats-new-card]")).to be_nil
+    expect(megaphone).to eq("What's new")
+    expect(page.at_css("[data-whats-new-button]")).to be_nil
     get whats_new_path
     expect(page.css("[data-whats-new-item]")).to be_empty
   end
 
-  it "shows the card and the dot on the very first visit, and the dot goes once the list is opened" do
+  it "shows the card and the count on the very first visit, and the count goes once the list is opened" do
     thing = item
-    expect(home.at_css("[data-whats-new-dot]")).to be_present
+    expect(home.at_css("nav[data-v11-panel] [data-universal-icon='whats_new']")["href"]).to eq(whats_new_path)
+    expect(megaphone).to eq("What's new, 1 you haven't seen")
     expect(page.at_css("[data-whats-new-card]").text).to include("One address", person.public_key)
     expect(WhatsNewView.find_by(user: user, whats_new_item: thing).seen_at).to be_present
 
     get whats_new_path
     expect(page.at_css("[data-whats-new-item]").text).to include("You haven't opened this")
-    expect(home.at_css("[data-whats-new-dot]")).to be_nil
-    expect(page.at_css("[data-whats-new-card]")).to be_present
+    expect(home.at_css("[data-whats-new-card]")).to be_present
+    expect(megaphone).to eq("What's new")
     get whats_new_path
     expect(response.body).not_to include("You haven't opened this")
   end
@@ -59,12 +62,11 @@ RSpec.describe "What's new", type: :request do
     expect(home.at_css("[data-whats-new-card]")).to be_nil
   end
 
-  it "shows someone who joined later the list, with no dot and no card" do
+  it "shows someone who joined later the list, with no count and no card" do
     item(shows_at: 2.days.ago)
     user.update_columns(created_at: 1.day.ago)
-    expect(home.at_css("[data-whats-new-button]")).to be_present
-    expect(page.at_css("[data-whats-new-dot]")).to be_nil
-    expect(page.at_css("[data-whats-new-card]")).to be_nil
+    expect(home.at_css("[data-whats-new-card]")).to be_nil
+    expect(megaphone).to eq("What's new")
     get whats_new_path
     expect(response.body).not_to include("You haven't opened this")
   end
@@ -84,12 +86,13 @@ RSpec.describe "What's new", type: :request do
 
   it "keeps production teams' items out of a performer's list" do
     item(title: "For teams", audience: "production_teams")
-    expect(home.at_css("[data-whats-new-button]")).to be_nil
+    home
+    expect(megaphone).to eq("What's new")
     get whats_new_path
     expect(response.body).not_to include("For teams")
   end
 
-  it "shows production teams theirs on their own Home and list, and none of the performers'" do
+  it "is one list on both sides for someone on a production team, with each side's own card on its Home" do
     organization = create(:organization, :pro, owner: user)
     OrganizationRole.create!(user: user, organization: organization, company_role: "manager")
     create(:production, organization: organization)
@@ -98,9 +101,26 @@ RSpec.describe "What's new", type: :request do
     get manage_path
     follow_redirect! while response.redirect?
     expect(page.at_css("[data-whats-new-card]").text).to include("For teams")
-    expect(page.at_css("[data-whats-new-dot]")).to be_present
-    get whats_new_path
-    expect(page.css("[data-whats-new-item]").map(&:text).join).to include("For teams").and(satisfy { |text| text.exclude?("One address") })
+    expect(megaphone).to eq("What's new, 2 you haven't seen")
+    expect(home.at_css("[data-whats-new-card]").text).to include("One address")
+    expect(megaphone).to eq("What's new, 2 you haven't seen")
+
+    %w[my production].each do |mode|
+      get whats_new_path, headers: { "X-CocoScout-Mode" => mode }
+      expect(page.css("[data-whats-new-item]").map(&:text).join).to include("For teams", "One address")
+    end
+  end
+
+  it "counts nothing that has been out for a month" do
+    item(shows_at: 31.days.ago)
+    home
+    expect(megaphone).to eq("What's new")
+  end
+
+  it "keeps the button beside Home in the apps, whose own bar has no megaphone yet" do
+    item
+    get my_dashboard_path, headers: { "User-Agent" => "CocoScout/1.5 Turbo Native iOS" }
+    expect(page.at_css("[data-whats-new-button]").text.squish).to eq("What's new 1")
   end
 
   it "takes nothing but plain formatting from the words" do

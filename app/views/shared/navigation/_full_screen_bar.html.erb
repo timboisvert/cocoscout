@@ -1,0 +1,16 @@
+<%#
+  The bar across the top of a full-screen page of the person's own
+  (layouts/full_screen: My Profile and Account settings): an arrow back to
+  the home of the mode they were in, the page's name beside it, and at the
+  right whatever the page puts there (content_for :bar_end; My Profile's way
+  out to the public profile). The page's sections are down its left side.
+
+  Reads @bar_title.
+%>
+<header class="sticky top-0 z-30 flex items-center gap-1 h-14 px-2 sm:px-3 bg-white border-b border-gray-200" data-full-screen-bar>
+  <%# The arrow is the way back; the words say where they are. %>
+  <%= render "shared/button", text: "Back", title: "Back", path: mode_home_path, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %>
+  <h1 class="text-base font-semibold text-gray-900 whitespace-nowrap"><%= @bar_title %></h1>
+  <span class="flex-1"></span>
+  <%= yield :bar_end %>
+</header>
