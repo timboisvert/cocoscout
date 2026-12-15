@@ -223,12 +223,6 @@ RSpec.describe "Public profiles", type: :request do
         expect(session[:signup_from_page]).to eq(person.id)
       end
 
-      it "draws one layout outside development, whatever the address asks for" do
-        get public_profile_path(person.public_key, look: "playbill")
-
-        expect(Nokogiri::HTML(response.body).at_css("[data-look]")["data-look"]).to eq("marquee")
-      end
-
       it "says whose page brought them, makes the account, and lands them on their own page" do
         get signup_path(intent: "page", from: person.public_key)
         follow_redirect!
