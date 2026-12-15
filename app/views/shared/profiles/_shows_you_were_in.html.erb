@@ -8,7 +8,9 @@
 
   Locals: entries, form_id, ticked (whether they start ticked),
   sections (the performer's, for "Add them to"), narrow (true where it
-  sits in the side column on a wide screen, so its button goes under).
+  sits in the side column on a wide screen, so its button goes under),
+  split (true where the caller draws the button itself: only the
+  tick-boxes, and "Add them to" when there are sections, are drawn here).
 %>
 <% entries.each do |entry| %>
   <label class="flex items-start gap-3 min-h-11 py-1 cursor-pointer" data-show-you-were-in="<%= entry.id %>">
@@ -22,7 +24,9 @@
   </label>
 <% end %>
 <% narrow = local_assigns[:narrow] %>
-<div class="mt-3 flex flex-col sm:flex-row sm:items-end gap-3 <%= "xl:flex-col xl:items-stretch" if narrow %>">
+<% split = local_assigns[:split] %>
+<% if !split || sections.any? %>
+<div class="<%= split ? "py-3" : "mt-3" %> flex flex-col sm:flex-row sm:items-end gap-3 <%= "xl:flex-col xl:items-stretch" if narrow %>">
   <% if sections.any? %>
     <div class="sm:w-56 <%= "xl:w-full" if narrow %>">
       <label for="<%= form_id %>-section" class="block text-sm font-medium text-gray-700 mb-1">Add them to</label>
@@ -32,5 +36,6 @@
       </select>
     </div>
   <% end %>
-  <%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: form_id, classes: "min-h-11" %>
+  <% unless split %><%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: form_id, classes: "min-h-11" %><% end %>
 </div>
+<% end %>

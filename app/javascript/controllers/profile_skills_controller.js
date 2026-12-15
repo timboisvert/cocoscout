@@ -15,7 +15,7 @@ const FOUND = "skillSearch"
 const MOVED = "skillMoved"
 
 export default class extends Controller {
-    static targets = ["categoryButton", "categoryPanel", "categories", "search", "none", "own", "mine"]
+    static targets = ["categoryButton", "categoryPanel", "categories", "search", "none", "own", "ownError", "mine"]
     static values = { scope: { type: String, default: "person" } }
 
     connect() {
@@ -97,10 +97,23 @@ export default class extends Controller {
         this.send(skill.dataset.category, skill.dataset.name)
     }
 
+    // "Add your own skill" opened its window: the keyboard goes to the
+    // field, which already holds what was looked for and not found.
+    ownOpened() {
+        if (this.hasOwnErrorTarget) this.ownErrorTarget.hidden = true
+        setTimeout(() => {
+            this.ownTarget.focus()
+            this.ownTarget.select()
+        }, 50)
+    }
+
     addOwn(event) {
         event.preventDefault()
         const name = this.ownTarget.value.trim()
-        if (!name) return this.ownTarget.focus()
+        if (!name) {
+            if (this.hasOwnErrorTarget) this.ownErrorTarget.hidden = false
+            return this.ownTarget.focus()
+        }
         this.keep(FOUND, "")
         this.send("your_own", name)
     }

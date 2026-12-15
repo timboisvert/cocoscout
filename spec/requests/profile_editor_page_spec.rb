@@ -18,66 +18,145 @@ RSpec.describe "The profile editor, My profile", type: :request do
 
   def steps = page.css("#profile-checklist [data-step]").to_h { |step| [ step["data-step"], step["data-done"] == "true" ] }
 
-  describe "the header" do
-    it "says whose page it is and where it lives, with the ways out to it" do
+  # What the box is for: where the public profile is, the two ways to hand
+  # that address to someone, and whether it is enabled. The rare things
+  # (changing the address, turning it off) are in its menu (Tim, 2026-12-14).
+  describe "the Public profile box" do
+    it "leads with the address, then Copy link and Share, with the rare things in its menu" do
       get profile_path
 
-      header = page.at_css("#public-profile")
+      box = page.at_css("#public-profile")
       expect(page.at_css("title").text).to eq("My profile")
-      expect(header.at_css("h2").text).to eq("Public profile")
-      live = header.css("[data-profile-visibility-target='content']").first
-      expect(live.text.squish).to include("Live at", "/danamorris", "Changes save as you make them.")
-      expect(live["class"]).not_to include("hidden")
-      expect(header.at_css("[data-profile-visibility-target='off']")["class"]).to include("hidden")
-      expect(header.at_css("[data-copy-url-target='button']")["data-url"]).to eq(public_profile_url("danamorris"))
-      expect(header.css("button").map { |button| button.text.squish }).to include("Copy link", "Share", "Change address")
-      expect(header.at_css("input[type='checkbox'][name='person[public_profile_enabled]']")).to be_present
+      expect(box.at_css("h2").text).to eq("Public profile")
+      address = box.at_css("a[data-address]")
+      expect([ address.text.squish, address["href"], address["target"] ]).to eq([ "www.example.com/danamorris", public_profile_url("danamorris"), "_blank" ])
+      expect(box.at_css("[data-copy-url-target='button']")["data-url"]).to eq(public_profile_url("danamorris"))
+      expect(box.css("[data-controller='copy-url'] button").map { |button| button.text.squish }).to eq([ "Copy link", "Share" ])
+      # "Public" is said once, in the box's name: the state is "Enabled", and pressing it offers to turn it off.
+      state = box.at_css("button[data-enabled-state]")
+      expect([ state.text.squish, state["data-modal-id"] ]).to eq([ "Enabled", "turn-off-public-profile" ])
+      expect(box.text.scan("ublic").size).to eq(1)
+      menu = box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }
+      expect(menu).to eq([ "Change address", "Turn off" ])
+      # No switch: turning it off asks first.
+      expect(box.css("input[type='checkbox']")).to be_empty
+      asks = page.at_css("#turn-off-public-profile")
+      expect(asks.text.squish).to include("Turn off your public profile?", "Nobody will be able to open www.example.com/danamorris", "The organizations you work with still see your profile.")
+      expect(asks.at_css("form")["action"]).to eq(update_profile_path(person))
+      expect(asks.at_css("input[name='person[public_profile_enabled]']")["value"]).to eq("0")
     end
 
-    it "says the page is off and hides the ways to share it, and leaves every section open, while it is off" do
+    it "turns it off, and says so on the page drawn again" do
+      patch update_profile_path(person), params: { person: { public_profile_enabled: "0" }, whole_page: "1" }
+
+      expect(response).to redirect_to(profile_path)
+      expect(person.reload.public_profile_enabled).to be(false)
+      follow_redirect!
+      expect(response.body).to include("Your public profile is turned off.")
+    end
+
+    it "says it is turned off, with one button to turn it on, and leaves every section open" do
       person.update!(public_profile_enabled: false)
 
       get profile_path
 
-      header = page.at_css("#public-profile")
-      off = header.at_css("[data-profile-visibility-target='off']")
-      expect(off.text.squish).to include("Your public profile is turned off, so nobody can open it. The organizations you work with still see your profile.")
-      expect(off["class"]).not_to include("hidden")
-      header.css("[data-profile-visibility-target='content']").each { |piece| expect(piece["class"]).to include("hidden") }
+      box = page.at_css("#public-profile")
+      expect(box.at_css("[data-enabled-state]").text.squish).to eq("Turned off")
+      expect(box.text.squish).to include("Nobody can open www.example.com/danamorris while it is turned off. The organizations you work with still see your profile.")
+      expect(box.css("button").map { |button| button.text.squish }).to eq([ "Turn it on" ])
+      expect(box.at_css("form input[name='person[public_profile_enabled]']")["value"]).to eq("1")
+      expect(page.at_css("#turn-off-public-profile")).to be_nil
       # Organizations see the profile either way, so it can still be changed.
-      expect(page.css("[data-profile-visibility-target='sections'], [data-profile-visibility-target='menuItems']")).to be_empty
       expect(page.at_css("#profile-checklist").ancestors.map { |node| node["class"].to_s.split }.flatten).not_to include("hidden")
       { "about" => "bio", "headshots" => "headshots", "resumes" => "resumes" }.each do |section, id|
         get profile_section_path(section)
         expect(page.at_css("##{id}").ancestors.map { |node| node["class"].to_s.split }.flatten).not_to include("hidden")
       end
+
+      patch update_profile_path(person), params: { person: { public_profile_enabled: "1" }, whole_page: "1" }
+      follow_redirect!
+      expect(person.reload.public_profile_enabled).to be(true)
+      expect(response.body).to include("Your public profile is enabled.")
     end
   end
 
   describe "the Overview" do
-    it "opens on the performer: their picture, and the fields for what is under their name" do
+    it "opens on the performer as their public profile shows them, each word a field of its own" do
       person.update!(headline: "Comic and host", city: "Chicago")
 
       get profile_path
 
       card = page.at_css("#basic-info")
       expect(page.css("main section[id]").map { |node| node["id"] }.first).to eq("basic-info")
-      expect(%w[name headline city pronouns union_status].map { |name| card.at_css("input[name='person[#{name}]']")&.[]("value") }).to eq([ "Dana Morris", "Comic and host", "Chicago", nil, nil ])
-      expect(card.css("a").map { |a| [ a.text.squish, a["href"] ] }).to eq([ [ "Add a headshot", "/profile/headshots" ] ])
+      expect(%w[name pronouns headline city].map { |name| card.at_css("input[name='person[#{name}]']")&.[]("value") }).to eq([ "Dana Morris", nil, "Comic and host", "Chicago" ])
+      # The pronouns are beside the name; the union is not among these fields.
+      expect(card.css("input[type='text']").map { |input| input["aria-label"] }).to eq([ "Name on your profile", "Pronouns", "One line: what you do", "City" ])
       expect(card.ancestors("form").first["action"]).to eq(update_profile_path(person))
     end
 
-    it "counts their photos on the way to them, and shows the main one" do
+    # Tim, 2026-12-14: few performers have a union or representation, so they are asked for in a window.
+    it "asks for the union and who represents them in a window, and says them in one line once they are saved" do
+      get profile_path
+
+      line = page.at_css("#basic-info [data-union-and-representation]")
+      # Small links, not buttons: most performers have neither.
+      expect(line.css("button").map { |link| [ link.text.squish, link["data-modal-id"] ] }).to eq([ [ "Add union status", "union-sheet" ], [ "Add representation", "union-sheet" ] ])
+      expect(line.css("button").map { |link| link["class"] }).to all(include("text-xs"))
+      sheet = page.at_css("#union-sheet")
+      expect(sheet.css("label").map { |label| label.text.squish }).to eq([ "Union status", "Represented by" ])
+      expect(page.at_css("#union-form")["action"]).to eq(update_profile_path(person))
+      expect(sheet.ancestors("form")).to be_empty
+
+      patch update_profile_path(person), params: { person: { union_status: "SAG-AFTRA", representation: "Stewart Talent" }, whole_page: "1" }
+      follow_redirect!
+
+      line = page.at_css("#basic-info [data-union-and-representation]")
+      expect(line.at_css("p").text.squish).to eq("SAG-AFTRA · Represented by Stewart Talent")
+      expect(line.css("button").map { |link| link.text.squish }).to eq([ "Change" ])
+      expect(page.at_css("#union-form input[name='person[representation]']")["value"]).to eq("Stewart Talent")
+
+      get public_profile_path("danamorris")
+      expect(Nokogiri::HTML(response.body).css("[data-tags] span").map { |tag| tag.text.squish }).to eq([ "SAG-AFTRA", "Represented by Stewart Talent" ])
+    end
+
+    it "adds the headshot on the picture itself, with no button beside it" do
+      get profile_path
+
+      photo = page.at_css("#basic-info [data-main-headshot]")
+      expect(photo["data-controller"]).to eq("profile-photo")
+      expect(photo["data-profile-photo-url-value"]).to eq(update_profile_path(person))
+      frame = photo.at_css("button[data-profile-photo-target='frame']")
+      expect(frame["aria-label"]).to eq("Add your headshot")
+      expect(frame.text.squish).to include("Add your headshot")
+      expect(frame["data-action"]).to include("click->profile-photo#choose", "drop->profile-photo#drop")
+      expect(photo.at_css("input[type='file']")["accept"]).to eq("image/jpeg,image/png")
+      expect(page.css("#basic-info a")).to be_empty
+    end
+
+    it "shows the main headshot, which is pressed to change it" do
       create(:profile_headshot, :primary, :with_image, profileable: person)
 
       get profile_path
 
-      card = page.at_css("#basic-info")
-      expect(card.at_css("img")["alt"]).to eq("Your main headshot")
-      expect(card.css("a").map { |a| a.text.squish }).to eq([ "Photos (1)" ])
+      frame = page.at_css("#basic-info button[data-profile-photo-target='frame']")
+      expect(frame.at_css("img")).to be_present
+      expect(frame["aria-label"]).to eq("Change your main headshot")
+      expect(frame.text.squish).to include("Change photo")
     end
 
-    it "lists what each section holds, each a way into its section, and says which are switched off" do
+    it "saves a photo sent from the picture as the main headshot" do
+      old = create(:profile_headshot, :primary, :with_image, profileable: person)
+      photo = Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/test_image.png"), "image/png")
+
+      patch update_profile_path(person), params: { person: { profile_headshots_attributes: { "0" => { image: photo, category: "theatrical", is_primary: "1" } } } },
+                                         headers: { "Accept" => "application/json" }
+
+      expect(response.parsed_body["success"]).to be(true)
+      expect(person.reload.profile_headshots.count).to eq(2)
+      expect(person.profile_headshots.where(is_primary: true).pluck(:id)).to eq([ person.profile_headshots.where.not(id: old.id).first.id ])
+    end
+
+    it "lists what each section holds, each a way into its section, with its switch" do
       person.update!(bio: "Dana hosts the Friday showcase.", profile_skills_visible: false)
       person.performance_credits.create!(title: "Summer Roast Battle", year_start: 2026, position: 0)
       person.performance_credits.create!(title: "Late Show", year_start: 2025, position: 1)
@@ -87,10 +166,17 @@ RSpec.describe "The profile editor, My profile", type: :request do
 
       rows = page.css("#profile-holds li a").to_h { |a| [ a["data-held"], [ a["href"], a.text.squish ] ] }
       expect(rows.keys).to eq(%w[about headshots links videos credits training skills resumes])
-      expect(rows["about"]).to eq([ "/profile/about", "About you A bio of 5 words" ])
-      expect(rows["credits"]).to eq([ "/profile/credits", "Credits 2 credits" ])
-      expect(rows["skills"]).to eq([ "/profile/skills", "Skills 1 skill Switched off" ])
-      expect(rows["videos"]).to eq([ "/profile/videos", "Videos None yet" ])
+      expect(rows["about"]).to eq([ "/profile/about", "Bio 5 words Edit" ])
+      expect(rows["credits"]).to eq([ "/profile/credits", "Credits 2 credits Edit" ])
+      expect(rows["skills"]).to eq([ "/profile/skills", "Skills 1 skill Edit" ])
+      expect(rows["videos"]).to eq([ "/profile/videos", "Videos None yet Add" ])
+      switches = page.css("#profile-holds li").to_h do |row|
+        toggle = row.at_css("[data-controller='visibility-toggle']")
+        [ toggle["data-visibility-toggle-field-value"], [ toggle["data-visibility-toggle-url-value"], row.at_css("input[type='checkbox']")["checked"].present? ] ]
+      end
+      expect(switches.keys).to eq(%w[bio_visible headshots_visible social_media_visible videos_visible performance_credits_visible training_credits_visible profile_skills_visible resumes_visible])
+      expect(switches["profile_skills_visible"]).to eq([ update_profile_visibility_path(id: person.id), false ])
+      expect(switches["bio_visible"]).to eq([ update_profile_visibility_path(id: person.id), true ])
     end
   end
 
@@ -150,24 +236,24 @@ RSpec.describe "The profile editor, My profile", type: :request do
     end
   end
 
-  it "says what the public profile shows, in words that are true whatever is switched on" do
+  it "says what stays private, in words that are true whatever is switched on" do
     get profile_path
 
-    words = page.at_css("#profile-shows").text.squish
-    expect(words).to include("Your email and phone are on your public profile only while Show Contact Information is turned on.")
+    words = page.at_css("#profile-private").text.squish
+    expect(words).to include("What stays private", "Your email address and phone number are on your public profile only while Show Contact Information is switched on in About you.")
     expect(words).to include("Your pay, tax forms, and availability are never on your public profile.")
   end
 
   describe "the sections" do
     let(:parts) do
       { "about" => %w[bio contact], "headshots" => %w[headshots], "links" => %w[social-media], "videos" => %w[videos], "credits" => %w[performance-history],
-        "training" => %w[training], "skills" => %w[skills], "resumes" => %w[resumes], "groups" => %w[groups] }
+        "training" => %w[training], "skills" => %w[skills], "resumes" => %w[resumes] }
     end
 
     it "are listed down the left of the page, and in one row and sheet on a phone, in the public profile's order" do
       get profile_path
 
-      labels = [ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés", "Groups" ]
+      labels = [ "Overview", "About you", "Headshots", "Links", "Videos", "Credits", "Training", "Skills", "Résumés" ]
       paths = [ "/profile" ] + parts.keys.map { |section| "/profile/#{section}" }
       list = page.css("[data-section-list] a")
       expect(list.map { |a| [ a.text.squish, a["href"] ] }).to eq(labels.zip(paths))
@@ -179,7 +265,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
     it "each draw only their own part, at their own address" do
       every = parts.values.flatten + %w[basic-info public-profile profile-holds profile-checklist]
       get profile_path
-      expect(page.css("main [id]").map { |node| node["id"] } & every).to eq(%w[basic-info public-profile profile-holds profile-checklist])
+      expect(page.css("main [id]").map { |node| node["id"] } & every).to eq(%w[basic-info profile-holds public-profile profile-checklist])
 
       parts.each do |section, ids|
         get profile_section_path(section)
@@ -194,12 +280,15 @@ RSpec.describe "The profile editor, My profile", type: :request do
       get profile_section_path("credits")
 
       bar = page.at_css("header[data-profile-bar]")
+      # An arrow back, then "My profile" at the size of the words around it (Tim, 2026-12-14).
       expect(bar.at_css("h1").text.squish).to eq("My profile")
-      # Each is drawn twice, in words on a computer and shorter on a phone.
+      expect(bar.at_css("h1")["class"]).not_to include("coustard")
+      back = bar.css("a").first
+      expect([ back["href"], back["aria-label"] || back["title"], back.text.squish ]).to eq([ my_dashboard_path, "Back", "" ])
+      # The way out is drawn twice, in words on a computer and shorter on a phone.
       expect(bar.css("a").map { |a| a["href"] }.uniq).to eq([ my_dashboard_path, public_profile_url("danamorris") ])
-      expect(bar.css("a").map { |a| a.text.squish }.uniq - [ "" ]).to eq([ "Home", "View public profile", "View" ])
+      expect(bar.css("a").map { |a| a.text.squish }.uniq - [ "" ]).to eq([ "View public profile", "View" ])
       expect(bar.css("a[href='#{public_profile_url("danamorris")}']").map { |a| a["target"] }).to all(eq("_blank"))
-      expect(bar.at_css("[data-copy-url-target='button']")["data-url"]).to eq(public_profile_url("danamorris"))
       # Neither the app's menu nor a menu of the editor's own: the sections are the only list.
       expect(response.body).not_to include("profile-nav")
       expect(page.css("a").map { |a| a["href"] }).not_to include(my_shows_path)

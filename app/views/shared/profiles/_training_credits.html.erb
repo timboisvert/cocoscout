@@ -1,7 +1,7 @@
 <%#
-  Training in the profile editor. Like credits: new training is typed into
-  the fields at the top (a bottom sheet on a phone), and an entry is changed
-  where it sits, in the fields its pencil opens. The profile lists training in
+  Training in the profile editor. Like credits: new training is added in a
+  window (a bottom sheet on a phone), and an entry's pencil opens the same
+  window with that entry's fields. The profile lists training in
   the order it is in here.
 
   Locals: entity (a Person; defaults to @person).
@@ -30,28 +30,28 @@
 
   <div class="space-y-5" data-profile-section-target="content">
 
-    <%# New training. Its fields have no name until Add is pressed, so a save of anything else never adds a half-typed entry. %>
-    <div class="sm:hidden">
-      <%= render "shared/button", text: "Add training", variant: "primary", icon: "plus", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#openAdd" } %>
+    <div data-add-buttons>
+      <%= render "shared/button", text: "Add training", variant: "primary", icon: "plus", type: :button, classes: "min-h-11 max-sm:w-full", data: { action: "click->profile-rows#openAdd", panel: "training" } %>
     </div>
+
+    <%# New training. Its fields have no name until it is added, so a save of anything else never adds a half-typed entry. %>
     <% add_footer = capture do %>
-      <span class="max-sm:hidden"><%= render "shared/button", text: "Add", variant: "primary", type: :button, data: { action: "click->profile-rows#add", again: "true" } %></span>
-      <span class="sm:hidden"><%= render "shared/button", text: "Save and add another", variant: "secondary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add", again: "true" } %></span>
-      <span class="sm:hidden"><%= render "shared/button", text: "Save", variant: "primary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add" } %></span>
+      <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
+      <%= render "shared/button", text: "Add and start another", variant: "secondary", type: :button, data: { action: "click->profile-rows#add", again: "true" } %>
+      <%= render "shared/button", text: "Add training", variant: "primary", type: :button, data: { action: "click->profile-rows#add" } %>
     <% end %>
-    <%= render layout: "shared/profiles/row_panel", locals: { title: "Add training", footer: add_footer, add: true, hint: "Press Enter to add it and start the next one." } do %>
-      <h3 class="hidden sm:block text-[17px] font-semibold text-gray-900 mb-3">Add training</h3>
-      <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3" data-add-fields>
-        <div class="sm:flex-[2_1_14rem]">
+    <%= render layout: "shared/profiles/row_panel", locals: { title: "Add training", footer: add_footer, add: "training", wide: true } do %>
+      <div class="grid gap-4 sm:grid-cols-2" data-add-fields>
+        <div>
           <label for="new-training-institution" class="<%= label_class %>">School, studio, or teacher</label>
           <input type="text" id="new-training-institution" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="Lakeshore Improv School"
                  data-name="<%= new_training %>[institution]" data-required="Enter the school, studio, or teacher." data-first-field>
         </div>
-        <div class="sm:flex-[2_1_14rem]">
+        <div>
           <label for="new-training-program" class="<%= label_class %>">Program or class</label>
           <input type="text" id="new-training-program" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="Conservatory" data-name="<%= new_training %>[program]">
         </div>
-        <div class="grid grid-cols-2 gap-3 sm:flex-[1_1_14rem]">
+        <div class="grid grid-cols-2 gap-3 sm:col-span-2 sm:max-w-md">
           <div>
             <label for="new-training-from" class="<%= label_class %>">From</label>
             <input type="number" id="new-training-from" class="<%= input_class %>" min="1900" max="<%= this_year + 5 %>" inputmode="numeric" value="<%= this_year %>"
@@ -66,6 +66,10 @@
             <input type="checkbox" value="1" class="<%= check_class %>" data-name="<%= new_training %>[ongoing]" data-ongoing data-action="change->profile-rows#toggleOngoing">
             Still studying
           </label>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="new-training-notes" class="<%= label_class %>">Note (optional)</label>
+          <textarea id="new-training-notes" class="<%= input_class %>" rows="2" maxlength="1000" data-name="<%= new_training %>[notes]"></textarea>
         </div>
       </div>
     <% end %>
@@ -101,8 +105,8 @@
             <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
             <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
           <% end %>
-          <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit training", footer: footer } do %>
-            <div class="grid gap-3 sm:grid-cols-2">
+          <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit training", footer: footer, wide: true } do %>
+            <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <%= training_form.label :institution, "School, studio, or teacher", class: label_class %>
                 <%= training_form.text_field :institution, class: input_class, maxlength: 200, autocomplete: "off", data: { required: "Enter the school, studio, or teacher." } %>

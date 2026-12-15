@@ -84,6 +84,13 @@ class Person < ApplicationRecord
   # A performer's union, in their own words; these are offered as they type.
   UNION_SUGGESTIONS = [ "Non-union", "SAG-AFTRA", "Actors' Equity (AEA)", "SAG-AFTRA and Actors' Equity", "AGVA", "AGMA", "Equity Membership Candidate (EMC)", "SAG-AFTRA eligible" ].freeze
   validates :union_status, length: { maximum: 60 }
+  # Who represents them (an agency, an agent, a manager), in their own words.
+  validates :representation, length: { maximum: 120 }
+
+  # Their union and who represents them, as one line: "SAG-AFTRA · Represented by Stewart Talent".
+  def union_and_representation_line
+    [ union_status.to_s.strip.presence, (representation.to_s.strip.presence && "Represented by #{representation.to_s.strip}") ].compact.join(" · ").presence
+  end
 
   has_many :profile_resumes, as: :profileable, dependent: :destroy
   has_many :profile_videos, as: :profileable, dependent: :destroy

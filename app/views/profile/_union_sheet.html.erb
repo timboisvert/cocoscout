@@ -1,0 +1,31 @@
+<%#
+  The window for a performer's union status and who represents them
+  (Tim, 2026-12-14: few performers have these, so they are not among the
+  fields at the top; they are asked for in a window). Its own form: Save
+  draws the Overview again with the line it makes.
+
+  Locals: person.
+%>
+<% input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<% label_class = "block text-sm font-medium text-gray-700 mb-1" %>
+<% union_footer = capture do %>
+  <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+  <%= render "shared/button", text: "Save", variant: "primary", type: :submit, form_id: "union-form" %>
+<% end %>
+<%= render layout: "shared/sheet", locals: { id: "union-sheet", title: "Union and representation", footer: union_footer } do %>
+  <%= form_with model: person, url: update_profile_path(person), method: :patch, id: "union-form", class: "space-y-4", data: { turbo_action: "replace" } do |form| %>
+    <%= hidden_field_tag :whole_page, "1", id: nil %>
+    <div>
+      <%= form.label :union_status, "Union status", class: label_class %>
+      <%= form.text_field :union_status, maxlength: 60, placeholder: "Non-union", list: "union-suggestions", autocomplete: "off", class: input_class %>
+      <datalist id="union-suggestions">
+        <% Person::UNION_SUGGESTIONS.each do |union| %><option value="<%= union %>"></option><% end %>
+      </datalist>
+    </div>
+    <div>
+      <%= form.label :representation, "Represented by", class: label_class %>
+      <%= form.text_field :representation, maxlength: 120, placeholder: "An agency, an agent, or a manager", autocomplete: "off", class: input_class %>
+    </div>
+    <p class="text-sm text-gray-600">Both are optional. What you enter is on your public profile under your name, and on what a producer sees of you.</p>
+  <% end %>
+<% end %>

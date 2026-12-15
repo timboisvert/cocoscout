@@ -15,6 +15,7 @@ class ProfileController < ApplicationController
   before_action :set_way_back
   # A save that fails draws the editor again, so it needs a section too.
   before_action :set_section, only: %i[index show update]
+  before_action :groups_only_for_members, only: %i[index show]
 
   def index
     # If @person is nil, set_person already issued a redirect. The profile
@@ -36,6 +37,9 @@ class ProfileController < ApplicationController
     @person.reload
 
     notice = added.any? ? "#{added.size} #{'credit'.pluralize(added.size)} added" : "Left off your credits"
+    # From the Overview there is no credits list on the page to redraw: go to it.
+    return redirect_to(helpers.profile_editor_path(@person, "credits"), notice: notice, status: :see_other) if params[:from] == "overview"
+
     respond_to do |format|
       format.turbo_stream do
         render turbo_stream: [
@@ -72,6 +76,13 @@ class ProfileController < ApplicationController
     @person.show_contact_info = show_contact_info_value if show_contact_info_value.present?
 
     if @person.update(permitted)
+      # Turning the public profile off or on, or saving a window's own form, changes the whole page
+      # (the bar, the box, whose profile it says this is): draw it again.
+      if params[:whole_page].present?
+        notice = permitted.key?(:public_profile_enabled) ? (@person.public_profile_enabled ? "Your public profile is enabled." : "Your public profile is turned off.") : "Profile saved"
+        return redirect_to(helpers.profile_editor_path(@person), notice: notice, status: :see_other)
+      end
+
       respond_to do |format|
         format.json do
           # For JSON requests (from modal), return the uploaded file info
@@ -162,7 +173,7 @@ class ProfileController < ApplicationController
 
           render turbo_stream: streams
         end
-        format.html { redirect_to profile_path, notice: "Profile was successfully updated" }
+        format.html { redirect_to helpers.profile_editor_path(@person), notice: "Profile saved" }
       end
     else
       respond_to do |format|
@@ -338,6 +349,13 @@ class ProfileController < ApplicationController
     @section = ProfileEditorHelper::SECTION_KEYS.include?(params[:section]) ? params[:section] : "overview"
   end
 
+  # Groups is a section only for someone who is in one.
+  def groups_only_for_members
+    return unless @section == "groups" && @person && !helpers.profile_in_a_group?(@person)
+
+    redirect_to helpers.profile_editor_path(@person)
+  end
+
   # A credit the organization confirms says what the organization says now:
   # checked when its owner opens the editor.
   def keep_confirmed_credits_true
@@ -384,7 +402,7 @@ class ProfileController < ApplicationController
 
   def person_params
     permitted_params = params.require(:person).permit(
-      :name, :email, :phone, :pronouns, :headline, :city, :union_status, :coming_dates_visible, :resume, :headshot, :hide_contact_info, :show_contact_info, :bio, :public_profile_enabled,
+      :name, :email, :phone, :pronouns, :headline, :city, :union_status, :representation, :coming_dates_visible, :resume, :headshot, :hide_contact_info, :show_contact_info, :bio, :public_profile_enabled,
       profile_visibility_settings: {},
       socials_attributes: %i[id platform handle name _destroy],
       profile_headshots_attributes: %i[id category is_primary position image _destroy],

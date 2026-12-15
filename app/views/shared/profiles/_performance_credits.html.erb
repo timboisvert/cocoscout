@@ -1,10 +1,10 @@
 <%#
   Credits in the profile editor (a person's, and a group's).
 
-  A new credit is typed into the fields at the top and added with Enter, so
-  a résumé's worth goes in one after another; on a phone the same fields
-  are a bottom sheet. A credit is changed where it sits: the pencil opens
-  its fields under its row. Sections are optional: a credit with none is
+  A new credit is added in a window ("Add a credit": a centered card, a
+  bottom sheet on a phone), and "Add and start another" keeps it open for
+  a résumé's worth. A credit's pencil opens the same window with that
+  credit's fields. Sections are optional: a credit with none is
   in a plain list, and a section is chosen, or named, as the credit is
   typed. The profile lists everything in the order it is in here.
 
@@ -56,49 +56,89 @@
       <% end %>
 
       <div class="xl:col-start-1 xl:row-start-1 xl:row-span-3 min-w-0 space-y-5">
-      <%# A new credit. Its fields have no name until Add is pressed, so a save of anything else never adds a half-typed credit. %>
-      <div class="sm:hidden">
-        <%= render "shared/button", text: "Add a credit", variant: "primary", icon: "plus", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#openAdd" } %>
+      <%# The two things to add, each in a window of its own. %>
+      <div class="flex flex-wrap gap-2" data-add-buttons>
+        <%= render "shared/button", text: "Add a credit", variant: "primary", icon: "plus", type: :button, classes: "min-h-11 max-sm:flex-1", data: { action: "click->profile-rows#openAdd", panel: "credit" } %>
+        <%= render "shared/button", text: "Add a section", variant: "secondary", icon: "plus", type: :button, classes: "min-h-11 max-sm:flex-1", data: { action: "click->profile-rows#openAdd", panel: "section" } %>
       </div>
+
+      <%# A new credit. Its fields have no name until it is added, so a save of anything else never adds a half-typed credit. %>
       <% add_footer = capture do %>
-        <span class="max-sm:hidden"><%= render "shared/button", text: "Add", variant: "primary", type: :button, data: { action: "click->profile-rows#add", again: "true" } %></span>
-        <span class="sm:hidden"><%= render "shared/button", text: "Save and add another", variant: "secondary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add", again: "true" } %></span>
-        <span class="sm:hidden"><%= render "shared/button", text: "Save", variant: "primary", type: :button, classes: "w-full min-h-11", data: { action: "click->profile-rows#add" } %></span>
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
+        <%= render "shared/button", text: "Add and start another", variant: "secondary", type: :button, data: { action: "click->profile-rows#add", again: "true" } %>
+        <%= render "shared/button", text: "Add credit", variant: "primary", type: :button, data: { action: "click->profile-rows#add" } %>
       <% end %>
-      <%= render layout: "shared/profiles/row_panel", locals: { title: "Add a credit", footer: add_footer, add: true, hint: "Press Enter to add it and start the next one. Everything else about a credit can be added later." } do %>
-        <h3 class="hidden sm:block text-[17px] font-semibold text-gray-900 mb-3">Add a credit</h3>
-        <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3" data-add-fields>
-          <div class="sm:flex-[2_1_13rem]">
+      <%= render layout: "shared/profiles/row_panel", locals: { title: "Add a credit", footer: add_footer, add: "credit", wide: true } do %>
+        <div class="grid gap-4 sm:grid-cols-2" data-add-fields>
+          <div class="sm:col-span-2">
             <label for="new-credit-title" class="<%= label_class %>">Show or production</label>
             <input type="text" id="new-credit-title" class="<%= input_class %>" maxlength="200" autocomplete="off" placeholder="The Friday Showcase"
                    data-name="<%= new_credit %>[title]" data-required="Enter the show or production." data-first-field>
           </div>
-          <div class="sm:flex-[1_1_9rem]">
+          <div>
             <label for="new-credit-role" class="<%= label_class %>">Role</label>
             <input type="text" id="new-credit-role" class="<%= input_class %>" maxlength="100" autocomplete="off" placeholder="Host" data-name="<%= new_credit %>[role]">
           </div>
-          <div class="sm:flex-[2_1_12rem]">
+          <div>
             <label for="new-credit-location" class="<%= label_class %>">Company or venue</label>
             <input type="text" id="new-credit-location" class="<%= input_class %>" maxlength="100" autocomplete="off" placeholder="Blue Room Theater" data-name="<%= new_credit %>[location]">
           </div>
-          <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 sm:flex-[1_1_16rem]">
+          <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="new-credit-year" class="<%= label_class %>">Year</label>
+              <label for="new-credit-year" class="<%= label_class %>">From</label>
               <input type="number" id="new-credit-year" class="<%= input_class %>" min="1900" max="<%= Time.current.year + 5 %>" inputmode="numeric" value="<%= Time.current.year %>"
                      data-name="<%= new_credit %>[year_start]" data-required="Enter the year, like <%= Time.current.year %>." data-keep="year">
             </div>
             <div>
-              <label for="new-credit-section" class="<%= label_class %>">Section</label>
-              <select id="new-credit-section" class="<%= input_class %>" data-name="<%= new_credit %>[section_choice]" data-keep="section" data-section-select data-action="change->profile-rows#sectionChosen">
-                <%= options_for_select(section_options, "") %>
-              </select>
+              <label for="new-credit-year-end" class="<%= label_class %>">To</label>
+              <input type="number" id="new-credit-year-end" class="<%= input_class %> disabled:bg-gray-100 disabled:text-gray-400" min="1900" max="<%= Time.current.year + 5 %>" inputmode="numeric"
+                     data-name="<%= new_credit %>[year_end]" data-year-end data-invalid="Enter the year it ended, like <%= Time.current.year %>, or leave it empty.">
+            </div>
+            <label class="col-span-2 flex items-center gap-2 min-h-11 sm:min-h-0 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" value="1" class="h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500" data-name="<%= new_credit %>[ongoing]" data-ongoing data-action="change->profile-rows#toggleOngoing">
+              Still running
+            </label>
+          </div>
+          <div>
+            <label for="new-credit-section" class="<%= label_class %>">Section</label>
+            <select id="new-credit-section" class="<%= input_class %>" data-name="<%= new_credit %>[section_choice]" data-keep="section" data-section-select data-action="change->profile-rows#sectionChosen">
+              <%= options_for_select(section_options, "") %>
+            </select>
+            <div class="mt-2" hidden data-new-section>
+              <label for="new-credit-section-name" class="<%= label_class %>">Name the new section</label>
+              <input type="text" id="new-credit-section-name" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Improv"
+                     data-name="<%= new_credit %>[new_section_name]" data-required="Enter a name for the new section.">
             </div>
           </div>
-          <div class="sm:basis-full" hidden data-new-section>
-            <label for="new-credit-section-name" class="<%= label_class %>">Name the new section</label>
-            <input type="text" id="new-credit-section-name" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Improv"
-                   data-name="<%= new_credit %>[new_section_name]" data-required="Enter a name for the new section.">
+          <div class="sm:col-span-2">
+            <label for="new-credit-link" class="<%= label_class %>">Link (optional)</label>
+            <input type="text" id="new-credit-link" class="<%= input_class %>" autocomplete="off" inputmode="url" placeholder="A review, a clip, or the show’s page" data-name="<%= new_credit %>[link_url]">
           </div>
+          <div class="sm:col-span-2">
+            <label for="new-credit-notes" class="<%= label_class %>">Note (optional)</label>
+            <textarea id="new-credit-notes" class="<%= input_class %>" rows="2" maxlength="1000" data-name="<%= new_credit %>[notes]"></textarea>
+          </div>
+        </div>
+      <% end %>
+
+      <%# A new section. Like a new credit, its field has no name until it is added. %>
+      <% section_footer = capture do %>
+        <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
+        <%= render "shared/button", text: "Add section", variant: "primary", type: :button, data: { action: "click->profile-rows#add" } %>
+      <% end %>
+      <%= render layout: "shared/profiles/row_panel", locals: { title: "Add a section", footer: section_footer, add: "section" } do %>
+        <p class="mb-4 text-sm text-gray-600">Sections are optional. With none, every credit is in one list called Credits.</p>
+        <div data-add-fields>
+          <% if suggestions.any? %>
+            <div class="mb-4 flex flex-wrap gap-2" data-section-suggestions>
+              <% suggestions.each do |name| %>
+                <%= render "shared/button", text: name, variant: "secondary", size: "small", icon: "plus", type: :button, classes: "min-h-11 sm:min-h-9", data: { action: "click->profile-rows#add", fill: name } %>
+              <% end %>
+            </div>
+          <% end %>
+          <label for="new-section-name" class="<%= label_class %>"><%= suggestions.any? ? "Or name your own" : "Section name" %></label>
+          <input type="text" id="new-section-name" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Burlesque and draglesque"
+                 data-name="<%= entity_name %>[performance_sections_attributes][<%= new_key %>][name]" data-required="Enter a name for the section." data-first-field>
         </div>
       <% end %>
 
@@ -152,7 +192,7 @@
           <% end %>
           <%= render layout: "shared/profiles/row_panel", locals: { title: "Rename section", footer: rename_footer } do %>
             <%= section_form.label :name, "Section name", class: label_class %>
-            <%= section_form.text_field :name, class: "#{input_class} sm:max-w-sm", maxlength: 50, autocomplete: "off", data: { required: "Enter a name for the section." } %>
+            <%= section_form.text_field :name, class: input_class, maxlength: 50, autocomplete: "off", data: { required: "Enter a name for the section." } %>
           <% end %>
 
           <div class="credits-list border-t border-gray-200" data-controller="reorderable" data-reorderable-handle-value=".credit-drag-handle">
@@ -173,27 +213,6 @@
       <% if loose.empty? && sections.empty? %>
         <p class="px-5 py-6 text-[15px] text-gray-600" data-no-credits>Your credits are listed here once you add one.</p>
       <% end %>
-      </div>
-
-      <%# A new section. Like a new credit, its field has no name until it is added. %>
-      <div class="<%= profile_card_class("p-5") %>" data-add-fields data-action="keydown->profile-rows#key">
-        <h3 class="text-[17px] font-semibold text-gray-900">Add a section</h3>
-        <p class="mt-1 text-sm text-gray-600">Sections are optional. With none, every credit is in one list called Credits.</p>
-        <% if suggestions.any? %>
-          <div class="mt-3 flex flex-wrap gap-2" data-section-suggestions>
-            <% suggestions.each do |name| %>
-              <%= render "shared/button", text: name, variant: "secondary", size: "small", icon: "plus", type: :button, classes: "min-h-11 sm:min-h-9", data: { action: "click->profile-rows#add", fill: name } %>
-            <% end %>
-          </div>
-        <% end %>
-        <div class="mt-3 flex flex-col sm:flex-row sm:items-end gap-2">
-          <div class="flex-1 min-w-0 sm:max-w-sm">
-            <label for="new-section-name" class="<%= label_class %>"><%= suggestions.any? ? "Or name your own" : "Section name" %></label>
-            <input type="text" id="new-section-name" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Burlesque and draglesque"
-                   data-name="<%= entity_name %>[performance_sections_attributes][<%= new_key %>][name]" data-required="Enter a name for the section." data-first-field>
-          </div>
-          <%= render "shared/button", text: "Add section", variant: "secondary", type: :button, classes: "min-h-11", data: { action: "click->profile-rows#add" } %>
-        </div>
       </div>
 
       <%# The shows they chose to leave off, if they change their mind. %>

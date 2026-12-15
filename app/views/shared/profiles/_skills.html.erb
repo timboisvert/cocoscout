@@ -110,21 +110,34 @@
               </div>
             </div>
           <% end %>
-          <p class="text-sm text-gray-600" hidden data-profile-skills-target="none">Nothing on our list matches. Add it below as your own.</p>
+          <p class="text-sm text-gray-600" hidden data-profile-skills-target="none">Nothing on our list matches. Add it as a skill of your own, below.</p>
         </div>
       </div>
     </div>
 
-    <%# One that is not on the list. Its field has no name: the script sends it. %>
-    <div class="<%= profile_card_class("p-5") %> flex flex-col sm:flex-row sm:items-end gap-2">
-      <div class="flex-1 min-w-0 sm:max-w-sm">
-        <label for="skill-own" class="block text-[17px] font-semibold text-gray-900 mb-2">Can’t find it? Add your own</label>
-        <input type="text" id="skill-own" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Puppetry, auctioneering, a regional accent"
-               data-profile-skills-target="own" data-action="keydown.enter->profile-skills#addOwn:prevent">
+    <%# One that is not on the list: asked for in a window of its own. %>
+    <div class="<%= profile_card_class("p-5") %> flex flex-col sm:flex-row sm:items-center gap-3" data-own-skill>
+      <div class="flex-1 min-w-0">
+        <h3 class="text-[17px] font-semibold text-gray-900">Can’t find it?</h3>
+        <p class="mt-1 text-sm text-gray-600">Add a skill of your own, in your own words.</p>
       </div>
-      <%= render "shared/button", text: "Add skill", variant: "secondary", type: :button, classes: "min-h-11", data: { action: "click->profile-skills#addOwn" } %>
+      <%= render "shared/button", text: "Add your own skill", variant: "secondary", icon: "plus", type: :button, classes: "min-h-11",
+            data: { controller: "modal", action: "click->modal#open click->profile-skills#ownOpened", modal_id: "skill-own-sheet" } %>
     </div>
   </div>
+
+  <%# The window for a skill of their own. Its field has no name: the script sends it. %>
+  <% own_footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+    <%= render "shared/button", text: "Add skill", variant: "primary", type: :button, data: { action: "click->profile-skills#addOwn" } %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "skill-own-sheet", title: "Add your own skill", footer: own_footer } do %>
+    <label for="skill-own" class="block text-sm font-medium text-gray-700 mb-1">Skill</label>
+    <input type="text" id="skill-own" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Puppetry, auctioneering, a regional accent"
+           data-profile-skills-target="own" data-action="keydown.enter->profile-skills#addOwn:prevent">
+    <p class="mt-1 text-sm text-red-600" hidden data-profile-skills-target="ownError">Enter the skill.</p>
+    <p class="mt-3 text-sm text-gray-600">It is added to your skills, where you can put it in any place you like.</p>
+  <% end %>
 
   <%# What a tap on one of your skills opens, on a phone or a tablet. One for the whole list. %>
   <%= render layout: "shared/sheet", locals: { id: "skill-actions", title: "Skill" } do %>

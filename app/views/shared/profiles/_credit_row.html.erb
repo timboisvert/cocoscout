@@ -46,7 +46,7 @@
     <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
     <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
   <% end %>
-  <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: footer } do %>
+  <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: footer, wide: true } do %>
     <% if credit.confirmed? %>
       <%# The show's name, the organization, and the years are the organization's: said, not offered as fields. %>
       <p class="mb-3 text-sm text-gray-700" data-confirmed-note>
@@ -54,7 +54,7 @@
         <%= credit.location %> confirmed this credit, so the show’s name, the organization, and the dates come from them. The role wording, the section, the link, and the note are yours.
       </p>
     <% end %>
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div class="grid gap-4 sm:grid-cols-2">
       <% unless credit.confirmed? %>
       <div class="sm:col-span-2">
         <%= credit_form.label :title, "Show or production", class: label_class %>

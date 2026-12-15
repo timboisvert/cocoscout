@@ -1,12 +1,13 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
-// A list in the profile editor whose rows are changed where they sit:
-// credits (and their sections), and training.
+// A list in the profile editor: credits (and their sections), and training.
+// A row is added in a window, and its pencil opens the same kind of window
+// with that row's fields (shared/profiles/row_panel).
 //
-// Every field is the form's own, drawn by the server (shared/profiles/
-// row_panel): the pencil opens a row's fields, Save sends the form, and
-// Cancel puts the fields back as they were drawn. Nothing is built here.
+// Every field is the form's own, drawn by the server: a window's Add or
+// Save sends the form, and Cancel puts the fields back as they were drawn.
+// Nothing is built here.
 //
 // The fields that add a new row carry data-name, not name, until Add is
 // pressed: a save of anything else in the form (a drag, a rename) never
@@ -30,9 +31,7 @@ export default class extends Controller {
         const panel = this.panelOf(row)
         if (!panel) return
         this.closeOpenRows()
-        panel.hidden = false
-        this.sync(panel)
-        this.focusFirst(panel)
+        this.show(panel)
     }
 
     save(event) {
@@ -43,10 +42,9 @@ export default class extends Controller {
         this.close(event.currentTarget.closest("[data-row-panel]"))
     }
 
-    // A press on the dimmed page behind a phone's sheet. From sm up the panel is a box in the page with nothing behind it.
+    // A press on the dimmed page behind the window.
     backdrop(event) {
         if (event.target !== event.currentTarget) return
-        if (!window.matchMedia("(max-width: 639px)").matches) return
         this.close(event.currentTarget)
     }
 
@@ -62,31 +60,31 @@ export default class extends Controller {
         if (event.target.tagName === "TEXTAREA" || event.target.tagName === "BUTTON") return
         event.preventDefault()
         event.stopPropagation()
-        if (scope.hasAttribute("data-add-panel") || scope.hasAttribute("data-add-fields")) {
-            this.addFrom(scope.hasAttribute("data-add-fields") ? scope : scope.querySelector("[data-add-fields]"), true)
+        // Enter accepts the window: it adds the row, and closes.
+        if (scope.hasAttribute("data-add-panel")) {
+            this.addFrom(scope.querySelector("[data-add-fields]"), false)
         } else {
             this.saveFrom(scope)
         }
     }
 
-    // A phone's "Add a credit": the same fields, as a sheet.
-    openAdd() {
-        const panel = this.addPanel
+    // "Add a credit", "Add a section", "Add training": the window named by
+    // the button (data-panel), or the list's first.
+    openAdd(event) {
+        const panel = this.addPanelNamed(event?.currentTarget?.dataset?.panel)
         if (!panel) return
         this.closeOpenRows()
-        panel.classList.remove("max-sm:hidden")
-        this.focusFirst(panel)
+        this.show(panel)
     }
 
-    // "Add a credit to Improv": the fields at the top, with that section chosen.
+    // "Add a credit to Improv": the window, with that section chosen.
     addTo(event) {
         const panel = this.addPanel
         if (!panel) return
+        this.closeOpenRows()
         const select = panel.querySelector("[data-section-select]")
         if (select) select.value = event.currentTarget.dataset.section
-        this.sync(panel)
-        this.openAdd()
-        panel.scrollIntoView({ block: "center", behavior: "smooth" })
+        this.show(panel)
     }
 
     add(event) {
@@ -144,6 +142,16 @@ export default class extends Controller {
         return this.element.querySelector("[data-add-panel]")
     }
 
+    addPanelNamed(name) {
+        return (name && this.element.querySelector(`[data-add-panel="${name}"]`)) || this.addPanel
+    }
+
+    show(panel) {
+        panel.hidden = false
+        this.sync(panel)
+        this.focusFirst(panel)
+    }
+
     // A section's row holds its credits' rows: a row's panel is the one that belongs to it, not to a row inside it.
     panelOf(row) {
         if (!row) return null
@@ -158,19 +166,16 @@ export default class extends Controller {
     close(panel) {
         if (!panel) return
         this.reset(panel)
-        if (panel.hasAttribute("data-add-panel")) {
-            panel.classList.add("max-sm:hidden")
-        } else {
-            panel.hidden = true
-            // The keyboard goes back to the pencil that opened the fields, where there is one to see.
-            const row = panel.closest("[data-row]")
-            const pencil = row && Array.from(row.querySelectorAll("[data-row-pencil] button")).find(button => button.closest("[data-row]") === row)
-            if (pencil && pencil.offsetParent) pencil.focus({ preventScroll: true })
-        }
+        panel.hidden = true
+        if (panel.hasAttribute("data-add-panel")) return
+        // The keyboard goes back to the pencil that opened the window, where there is one to see.
+        const row = panel.closest("[data-row]")
+        const pencil = row && Array.from(row.querySelectorAll("[data-row-pencil] button")).find(button => button.closest("[data-row]") === row)
+        if (pencil && pencil.offsetParent) pencil.focus({ preventScroll: true })
     }
 
     closeOpenRows() {
-        this.element.querySelectorAll("[data-row-panel]:not([hidden]):not([data-add-panel])").forEach(panel => {
+        this.element.querySelectorAll("[data-row-panel]:not([hidden])").forEach(panel => {
             this.reset(panel)
             panel.hidden = true
         })
@@ -251,9 +256,9 @@ export default class extends Controller {
         if (first.select && first.type !== "number") first.select()
     }
 
-    // A row was added and the list was drawn again: the keyboard goes back
-    // to the first field for the next one, with the year and the section it
-    // was just given.
+    // "Add and start another": the row was added and the list was drawn
+    // again, so the window opens again for the next one, with the year and
+    // the section the last one was given.
     remember(panel, again) {
         const select = panel.querySelector("[data-keep='section']")
         let section = ""
@@ -284,8 +289,6 @@ export default class extends Controller {
             const match = Array.from(select.options).find(option => option.value !== "new" && option.text.trim().toLowerCase() === added.section.toLowerCase())
             if (match) select.value = match.value
         }
-        this.sync(panel)
-        panel.classList.remove("max-sm:hidden")
-        this.focusFirst(panel)
+        this.show(panel)
     }
 }

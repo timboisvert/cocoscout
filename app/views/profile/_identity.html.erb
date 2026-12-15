@@ -1,0 +1,95 @@
+<%#
+  The top of My profile's Overview: the performer as the top of their
+  public profile shows them, changed where it sits. The picture is the
+  control for the main headshot (press it, or drop a photo on it:
+  profile_photo_controller), and the name, the pronouns beside it, the one
+  line, and the city are the words themselves, each a field that saves
+  when it is left (profile-auto-save, on the form around this). The union
+  and who represents them are a line of their own under those, changed in
+  a window (profile/_union_sheet, drawn after the form).
+
+  Locals: person, person_form (the form builder of the form around it).
+%>
+<%
+  big_headshot = person.safe_headshot_variant(:tile)
+  # A field that reads as the words it holds: no box until it is pointed at or typed in.
+  plain = "block w-full bg-transparent border-0 border-b border-dashed border-gray-300 rounded-none px-0 text-gray-900 placeholder-gray-500 hover:border-gray-500 focus:outline-none focus:ring-0 focus:border-solid focus:border-pink-500 transition-colors"
+  pill = "field-sizing-content min-w-28 max-w-full min-h-11 sm:min-h-9 px-3.5 rounded-full border border-transparent bg-gray-100 text-sm font-medium text-gray-900 placeholder-gray-600 hover:border-gray-400 focus:outline-none focus:ring-0 focus:bg-white focus:border-pink-500 transition-colors"
+%>
+<section id="basic-info" class="<%= profile_card_class("p-5 sm:p-7") %> flex flex-col sm:flex-row gap-5 sm:gap-7">
+  <div class="flex-none" data-controller="profile-photo" data-profile-photo-url-value="<%= update_profile_path(person) %>" data-main-headshot>
+    <button type="button"
+            class="group relative block w-28 h-[8.75rem] sm:w-44 sm:h-[13.75rem] rounded-lg overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300 transition-shadow <%= big_headshot ? "bg-gray-100" : "border-2 border-dashed border-gray-300 bg-gray-50 hover:border-pink-400 hover:bg-pink-50" %>"
+            aria-label="<%= big_headshot ? "Change your main headshot" : "Add your headshot" %>"
+            data-profile-photo-target="frame"
+            data-action="click->profile-photo#choose dragover->profile-photo#over dragleave->profile-photo#leave drop->profile-photo#drop">
+      <% if big_headshot %>
+        <%= image_tag big_headshot, alt: "", class: "w-full h-full object-cover" %>
+        <span class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 py-2 bg-black/60 text-white text-xs sm:text-sm font-semibold pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
+          <svg class="w-4 h-4 flex-none" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2 8 4.5h8l1.2 1.7H20a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 19.2H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 6.2h2.8Z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+          Change photo
+        </span>
+      <% else %>
+        <span class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-2 text-center">
+          <svg class="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 group-hover:text-pink-600 transition-colors" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2 8 4.5h8l1.2 1.7H20a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 19.2H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 6.2h2.8Z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+          <span class="text-sm font-semibold text-gray-900">Add your headshot</span>
+          <span class="hidden sm:pointer-fine:block text-xs text-gray-600">Press, or drop a photo here</span>
+        </span>
+      <% end %>
+      <span class="absolute inset-0 flex items-center justify-center bg-white/85 text-sm font-semibold text-gray-900" hidden data-profile-photo-target="busy">Saving…</span>
+    </button>
+    <input type="file" class="hidden" accept="image/jpeg,image/png" aria-hidden="true" tabindex="-1" data-profile-photo-target="input" data-action="change->profile-photo#chosen">
+    <p class="mt-2 w-28 sm:w-44 text-sm text-red-600" hidden role="alert" data-profile-photo-target="error"></p>
+  </div>
+
+  <div class="flex-1 min-w-0 flex flex-col gap-3 sm:pt-1">
+    <%# The name, with the pronouns beside it. %>
+    <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+      <div class="flex-1 min-w-0">
+        <%= person_form.text_field :name, placeholder: "Your name", autocomplete: "off",
+              aria: { label: "Name on your profile" },
+              class: "#{plain} py-1 coustard-regular text-3xl sm:text-[40px] leading-tight #{'border-solid border-pink-500' if person.errors[:name].any?}",
+              data: { action: "blur->profile-auto-save#save" } %>
+        <% if person.errors[:name].any? %>
+          <p class="mt-1 text-sm text-pink-600">Name <%= person.errors[:name].first %></p>
+        <% end %>
+      </div>
+      <div class="flex-none sm:pb-2">
+        <%= person_form.text_field :pronouns, placeholder: "Add pronouns", size: 12, autocomplete: "off",
+              aria: { label: "Pronouns" }, class: pill, data: { action: "blur->profile-auto-save#save" } %>
+      </div>
+    </div>
+    <div class="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-2">
+      <div class="sm:flex-[3_1_0%] min-w-0">
+        <%= person_form.text_field :headline, maxlength: 80, placeholder: "One line: what you do", autocomplete: "off",
+              aria: { label: "One line: what you do" },
+              class: "#{plain} py-1.5 text-lg sm:text-xl text-gray-800", data: { action: "blur->profile-auto-save#save" } %>
+      </div>
+      <span class="hidden sm:block pb-2 text-xl text-gray-400" aria-hidden="true">·</span>
+      <div class="sm:flex-[2_1_0%] min-w-0">
+        <%= person_form.text_field :city, maxlength: 80, placeholder: "City", autocomplete: "off",
+              aria: { label: "City" },
+              class: "#{plain} py-1.5 text-lg sm:text-xl text-gray-800", data: { action: "blur->profile-auto-save#save" } %>
+      </div>
+    </div>
+    <p class="text-sm text-gray-600">This is the top of your public profile, and what a producer sees beside your name. Press any of it to change it; it saves when you leave the field.</p>
+
+    <%# Few performers have these, so they are small and out of the way
+        (Tim, 2026-12-14: "very small links ... there should not be large
+        buttons"): each opens the window drawn after this form. %>
+    <% small_link = "text-xs text-gray-600 underline decoration-gray-300 underline-offset-2 hover:text-gray-900 hover:decoration-gray-600 cursor-pointer max-sm:py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded" %>
+    <% opens = { controller: "modal", action: "click->modal#open", modal_id: "union-sheet" } %>
+    <div class="mt-auto pt-1 flex flex-wrap items-center gap-x-4 gap-y-1" data-union-and-representation>
+      <% if person.union_and_representation_line %>
+        <p class="min-w-0 text-sm text-gray-700 break-words"><%= person.union_and_representation_line %></p>
+        <%= button_tag "Change", type: "button", class: small_link, aria: { label: "Change your union status and representation" }, data: opens %>
+      <% end %>
+      <% if person.union_status.blank? %>
+        <%= button_tag "Add union status", type: "button", class: small_link, data: opens %>
+      <% end %>
+      <% if person.representation.blank? %>
+        <%= button_tag "Add representation", type: "button", class: small_link, data: opens %>
+      <% end %>
+    </div>
+  </div>
+</section>

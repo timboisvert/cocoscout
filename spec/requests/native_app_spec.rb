@@ -229,7 +229,7 @@ RSpec.describe "The iOS app's web side", type: :request do
     get profile_path, headers: in_app
     app = Nokogiri::HTML(response.body)
     expect(app.at_css("header[data-profile-bar]")).to be_nil
-    expect(app.css("[data-settings-sections] a").map { |a| a["href"] }).to include("/profile/groups")
+    expect(app.css("[data-settings-sections] a").map { |a| a["href"] }).to include("/profile/credits")
     expect(response.body).to include("profile-checklist")
     expect(response.body).to include("bridge--menu")
   end

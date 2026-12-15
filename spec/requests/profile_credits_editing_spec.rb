@@ -21,31 +21,43 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
 
   def notice = Nokogiri::HTML.fragment(response.body).at_css("turbo-stream[target='notice-container'] template").text.squish
 
-  describe "the fields that add a credit" do
-    it "have no name until Add is pressed, so nothing else in the form adds a half-typed credit" do
+  describe "the window that adds a credit" do
+    it "holds fields with no name until Add is pressed, so nothing else in the form adds a half-typed credit" do
       improv = person.performance_sections.create!(name: "Improv")
       get profile_section_path("credits")
 
-      fields = page.css("#performance-history [data-add-panel] [data-add-fields] [data-name]")
-      expect(fields.map { |field| field["data-name"][/\[(\w+)\]\z/, 1] }).to eq(%w[title role location year_start section_choice new_section_name])
+      fields = page.css("#performance-history [data-add-panel='credit'] [data-add-fields] [data-name]")
+      expect(fields.map { |field| field["data-name"][/\[(\w+)\]\z/, 1] }).to eq(%w[title role location year_start year_end ongoing section_choice new_section_name link_url notes])
       expect(fields.map { |field| field["name"] }.compact).to be_empty
       expect(fields[3]["value"]).to eq(Time.current.year.to_s)
-      expect(fields[4].css("option").map { |option| [ option.text, option["value"] ] }).to eq([ [ "No section", "" ], [ "Improv", improv.id.to_s ], [ "New section", "new" ] ])
+      expect(fields[6].css("option").map { |option| [ option.text, option["value"] ] }).to eq([ [ "No section", "" ], [ "Improv", improv.id.to_s ], [ "New section", "new" ] ])
       # The name of a new section is asked for only once "New section" is chosen.
-      expect(page.at_css("#performance-history [data-add-panel] [data-new-section]")["hidden"]).not_to be_nil
+      expect(page.at_css("#performance-history [data-add-panel='credit'] [data-new-section]")["hidden"]).not_to be_nil
     end
 
-    it "are a sheet a button opens on a phone, and a box in the page on a computer" do
+    # Tim, 2026-12-14: adding a credit belongs in a modal, with the whole set of fields.
+    it "is closed until its button opens it, at every size, and adds one credit or one after another" do
       get profile_section_path("credits")
 
-      panel = page.at_css("#performance-history [data-add-panel]")
-      expect(panel["class"]).to include("max-sm:hidden", "max-sm:fixed")
-      expect(panel["hidden"]).to be_nil
-      opener = page.at_css("#performance-history button[data-action='click->profile-rows#openAdd']")
-      expect(opener.text.squish).to eq("Add a credit")
-      expect(opener.parent["class"]).to include("sm:hidden")
-      expect(panel.css("button[data-action='click->profile-rows#add']").map { |button| [ button.text.squish, button["data-again"] ] })
-        .to eq([ [ "Add", "true" ], [ "Save and add another", "true" ], [ "Save", nil ] ])
+      panel = page.at_css("#performance-history [data-add-panel='credit']")
+      expect(panel["hidden"]).not_to be_nil
+      expect(panel["class"]).to include("fixed", "inset-0")
+      expect(panel["class"]).not_to include("max-sm:")
+      expect(panel.at_css("[role='dialog']")["aria-label"]).to eq("Add a credit")
+      openers = page.css("#performance-history [data-add-buttons] button").map { |button| [ button.text.squish, button["data-action"], button["data-panel"] ] }
+      expect(openers).to eq([ [ "Add a credit", "click->profile-rows#openAdd", "credit" ], [ "Add a section", "click->profile-rows#openAdd", "section" ] ])
+      expect(panel.css("[data-panel-box] > div:last-child button").map { |button| [ button.text.squish, button["data-action"], button["data-again"] ] })
+        .to eq([ [ "Cancel", "click->profile-rows#cancel", nil ], [ "Add and start another", "click->profile-rows#add", "true" ], [ "Add credit", "click->profile-rows#add", nil ] ])
+    end
+
+    it "adds a section in a window of its own" do
+      get profile_section_path("credits")
+
+      panel = page.at_css("#performance-history [data-add-panel='section']")
+      expect(panel["hidden"]).not_to be_nil
+      expect(panel.at_css("[role='dialog']")["aria-label"]).to eq("Add a section")
+      expect(panel.at_css("[data-add-fields] input[data-name='person[performance_sections_attributes][1000000][name]']")["name"]).to be_nil
+      expect(panel.css("[data-section-suggestions] button").map { |button| button["data-fill"] }).to include("Theatre", "Film")
     end
   end
 
@@ -205,16 +217,18 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
       expect(rows[0].at_css("[data-row-line]").text.squish).to include("2024-Present")
     end
 
-    it "draws each entry's own fields under its row, and the fields that add one with no name" do
+    it "draws each entry's own fields in its window, and a window that adds one, its fields with no name" do
       training = person.training_credits.create!(institution: "The Second City", program: "Conservatory", year_start: 2022, year_end: 2024, position: 0)
       get profile_section_path("training")
 
       panel = page.at_css("#training [data-row][data-training-id='#{training.id}'] [data-row-panel]")
       expect(panel["hidden"]).not_to be_nil
       expect(panel.at_css("input[name='person[training_credits_attributes][0][institution]']")["value"]).to eq("The Second City")
-      add = page.css("#training [data-add-panel] [data-name]")
-      expect(add.map { |field| field["data-name"][/\[(\w+)\]\z/, 1] }).to eq(%w[institution program year_start year_end ongoing])
+      add = page.css("#training [data-add-panel='training'] [data-name]")
+      expect(add.map { |field| field["data-name"][/\[(\w+)\]\z/, 1] }).to eq(%w[institution program year_start year_end ongoing notes])
       expect(add.map { |field| field["name"] }.compact).to be_empty
+      expect(page.at_css("#training [data-add-panel='training']")["hidden"]).not_to be_nil
+      expect(page.at_css("#training [data-add-buttons] button").text.squish).to eq("Add training")
     end
   end
 
