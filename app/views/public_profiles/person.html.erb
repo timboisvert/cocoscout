@@ -2,7 +2,6 @@
   person = @entity
   first_name = person.first_name
   page_url = canonical_address(public_profile_path(person.public_key))
-  page_address = page_url.sub(%r{\Ahttps?://}, "")
 
   main_image = person.headshot if person.headshot&.attached?
   photos = person.headshots_visible? ? person.profile_headshots.select { |photo| photo.image.attached? } : []
@@ -32,13 +31,6 @@
   training = person.training_credits_visible? ? person.training_credits.order(:position, :id).to_a : []
   skills = person.profile_skills_visible? ? person.profile_skills.to_a : []
   coming = @coming_dates
-
-  nav = []
-  nav << [ "Shows", "shows" ] if coming.any?
-  nav << [ "Reel", "reel" ] if playable.any? || linked_only.any?
-  nav << [ "Photos", "photos" ] if photos.size > 1
-  nav << [ "Credits", "credits" ] if credit_lists.any?
-  nav << [ "Training and skills", "training" ] if training.any? || skills.any?
 
   share_title = [ person.name, person.headline_line ].compact.join(" · ")
   share_description = (bio || person.headline_line || "#{person.name} on CocoScout").squish
@@ -75,40 +67,33 @@
     </div>
   <% end %>
 
-  <header class="max-w-6xl mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-    <%= link_to "CocoScout", root_path, class: "coustard-regular text-xl text-pink-600 hover:text-pink-700 inline-flex items-center min-h-11" %>
-    <% if nav.any? %>
-      <nav aria-label="On this page" class="flex flex-wrap gap-x-5 text-sm font-medium">
-        <% nav.each do |label, anchor| %>
-          <a href="#<%= anchor %>" class="inline-flex items-center min-h-11 text-gray-700 hover:text-pink-600"><%= label %></a>
-        <% end %>
-      </nav>
-    <% end %>
-  </header>
-
-  <section class="max-w-6xl mx-auto px-5 sm:px-8 pt-4 pb-12 sm:pb-14 flex flex-col md:flex-row gap-8 md:gap-12 md:items-center">
-    <% if main_image %>
-      <div class="w-full max-w-sm md:w-[380px] md:flex-none">
-        <%= image_tag main_image.variant(resize_to_limit: [ 900, 1200 ]), alt: person.name, class: "w-full aspect-[4/5] rounded-lg object-cover bg-gray-100" %>
-      </div>
-    <% end %>
-    <div class="flex-1 min-w-0 flex flex-col gap-5">
-      <div class="flex flex-col gap-2">
-        <h1 class="coustard-regular text-4xl sm:text-6xl leading-tight text-gray-900 break-words"><%= person.name %></h1>
-        <% if person.headline_line %>
-          <p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p>
-        <% end %>
-      </div>
+  <%# Nothing sits above the performer (Tim, 2026-12-14: "get rid of the bar at the very top ... it's just
+      about the person. CocoScout can be linked at the very bottom"). %>
+  <%#
+    EXPLORING LAYOUTS (a preview, not shipped: Tim, 2026-12-14, "start exploring the idea of giving people
+    multiple layouts they can choose from for their public profile"). A layout is what leads the top of the
+    public profile; everything under the top is the same in all of them. ?look= chooses one, in development only.
+      marquee:   the headshot beside the name (the public profile as it is today)
+      spotlight: a wide photo across the top, the name centered under it
+      playbill:  the name in big type, like a poster; a small headshot, or none
+      reel:      the reel plays at the top, with the name over it
+  %>
+  <%
+    look = (params[:look].presence_in(%w[marquee spotlight playbill reel]) if Rails.env.development?) || "marquee"
+    look = "marquee" if look == "reel" && playable.empty?
+    wide_photo = (photos.map(&:image).find { |image| main_image.nil? || image.blob_id != main_image.blob_id } || main_image)
+    centered = look == "spotlight"
+  %>
+  <% tags_html = capture do %>
       <% tags = [ person.pronouns, person.union_status, (person.representation.present? ? "Represented by #{person.representation.strip}" : nil) ].compact_blank %>
       <% if tags.any? %>
-        <div class="flex flex-wrap gap-2 text-sm font-medium text-gray-700" data-tags>
+        <div class="flex flex-wrap gap-2 <%= "justify-center" if centered %> text-sm font-medium text-gray-700" data-tags>
           <% tags.each do |tag| %><span class="px-3 py-1.5 rounded-full bg-gray-100"><%= tag %></span><% end %>
         </div>
       <% end %>
-      <% if bio %>
-        <div class="text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl space-y-3"><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
-      <% end %>
-      <div class="flex flex-wrap items-center gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
+  <% end %>
+  <% actions_html = capture do %>
+      <div class="flex flex-wrap items-center <%= "justify-center" if centered %> gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
         <% if email %>
           <%= render "shared/button", text: "Contact #{first_name}", variant: "primary", size: "large", classes: "min-h-11", path: "mailto:#{email}" %>
         <% end %>
@@ -120,7 +105,7 @@
       </div>
       <% if resumes.size > 1 %>
         <%# Someone with a second résumé (a commercial one, say) keeps both on the page. %>
-        <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-gray-700" data-more-resumes>
+        <p class="flex flex-wrap items-center <%= "justify-center" if centered %> gap-x-4 gap-y-1 text-[15px] text-gray-700" data-more-resumes>
           <span>More résumés:</span>
           <% resumes.drop(1).each do |file| %>
             <%= link_to file.name, rails_blob_path(file.file, disposition: "attachment"), class: "inline-flex items-center min-h-11 underline decoration-gray-400 text-gray-900 hover:text-pink-600" %>
@@ -128,7 +113,7 @@
         </p>
       <% end %>
       <% if links.any? || phone %>
-        <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+        <div class="flex flex-wrap <%= "justify-center" if centered %> gap-x-5 gap-y-1 text-sm font-medium">
           <% links.each do |social| %>
             <%= link_to social.url, target: "_blank", rel: "noopener", class: "inline-flex items-center gap-2 min-h-11 text-gray-700 hover:text-pink-600" do %>
               <%= social.icon(16) %><span><%= social.display_name %></span>
@@ -139,8 +124,94 @@
           <% end %>
         </div>
       <% end %>
-    </div>
-  </section>
+  <% end %>
+  <% bio_html = capture do %>
+    <% if bio %>
+      <div class="text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl space-y-3 <%= "mx-auto" if centered %>"><%= simple_format(bio, {}, wrapper_tag: "p") %></div>
+    <% end %>
+  <% end %>
+
+  <% case look %>
+  <% when "spotlight" %>
+    <section data-look="spotlight" class="pb-12 sm:pb-14">
+      <% if wide_photo %>
+        <div class="w-full aspect-[4/3] sm:aspect-[16/7] max-h-[600px] overflow-hidden bg-gray-100">
+          <%= image_tag wide_photo.variant(resize_to_limit: [ 2000, 1400 ]), alt: person.name, class: "w-full h-full object-cover object-[center_22%]" %>
+        </div>
+      <% end %>
+      <div class="max-w-3xl mx-auto px-5 sm:px-8 pt-8 sm:pt-10 flex flex-col items-center text-center gap-5">
+        <div class="flex flex-col gap-2">
+          <h1 class="coustard-regular text-5xl sm:text-7xl leading-tight text-gray-900 break-words"><%= person.name %></h1>
+          <% if person.headline_line %><p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p><% end %>
+        </div>
+        <%= tags_html %>
+        <%= bio_html %>
+        <div class="flex flex-col items-center gap-3"><%= actions_html %></div>
+      </div>
+    </section>
+  <% when "playbill" %>
+    <section data-look="playbill" class="max-w-6xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-12 sm:pb-14 flex flex-col gap-8">
+      <div class="flex flex-col gap-3 pb-6 sm:pb-8 border-b-4 border-gray-900">
+        <% if person.headline_line %><p class="text-sm sm:text-base font-bold uppercase tracking-[0.2em] text-gray-700" data-headline><%= person.headline_line %></p><% end %>
+        <h1 class="coustard-black text-6xl sm:text-8xl lg:text-9xl leading-[0.95] text-gray-900 break-words"><%= person.name %></h1>
+      </div>
+      <div class="flex flex-col-reverse md:flex-row gap-8 md:gap-12">
+        <div class="flex-1 min-w-0 flex flex-col gap-5">
+          <%= tags_html %>
+          <%= bio_html %>
+          <%= actions_html %>
+        </div>
+        <% if main_image %>
+          <div class="w-40 md:w-60 flex-none">
+            <%= image_tag main_image.variant(resize_to_limit: [ 900, 1200 ]), alt: person.name, class: "w-full aspect-[4/5] rounded-lg object-cover bg-gray-100" %>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% when "reel" %>
+    <section data-look="reel" id="reel" class="scroll-mt-4">
+      <div class="bg-gray-900">
+        <div class="max-w-6xl mx-auto px-5 sm:px-8 py-6 sm:py-8 flex flex-col gap-6">
+          <div class="flex items-center gap-4 sm:gap-5 text-white">
+            <% if main_image %>
+              <%= image_tag main_image.variant(resize_to_fill: [ 240, 240 ]), alt: "", class: "w-16 h-16 sm:w-24 sm:h-24 flex-none rounded-lg object-cover bg-gray-800" %>
+            <% end %>
+            <div class="min-w-0 flex flex-col gap-1">
+              <h1 class="coustard-regular text-3xl sm:text-5xl leading-tight break-words"><%= person.name %></h1>
+              <% if person.headline_line %><p class="text-base sm:text-xl text-gray-300" data-headline><%= person.headline_line %></p><% end %>
+            </div>
+          </div>
+          <div class="[&_p]:!text-white [&_p_span]:!text-gray-300 [&_button_span.text-sm]:!text-gray-100">
+            <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
+          </div>
+        </div>
+      </div>
+      <div class="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-12 flex flex-col gap-5">
+        <%= tags_html %>
+        <%= bio_html %>
+        <%= actions_html %>
+      </div>
+    </section>
+  <% else %>
+    <section data-look="marquee" class="max-w-6xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-12 sm:pb-14 flex flex-col md:flex-row gap-8 md:gap-12 md:items-center">
+      <% if main_image %>
+        <div class="w-full max-w-sm md:w-[380px] md:flex-none">
+          <%= image_tag main_image.variant(resize_to_limit: [ 900, 1200 ]), alt: person.name, class: "w-full aspect-[4/5] rounded-lg object-cover bg-gray-100" %>
+        </div>
+      <% end %>
+      <div class="flex-1 min-w-0 flex flex-col gap-5">
+        <div class="flex flex-col gap-2">
+          <h1 class="coustard-regular text-4xl sm:text-6xl leading-tight text-gray-900 break-words"><%= person.name %></h1>
+          <% if person.headline_line %>
+            <p class="text-lg sm:text-xl text-gray-700" data-headline><%= person.headline_line %></p>
+          <% end %>
+        </div>
+        <%= tags_html %>
+        <%= bio_html %>
+        <%= actions_html %>
+      </div>
+    </section>
+  <% end %>
 
   <%# The dates this person is cast in, read from the casting
       (ProfileComingDates has the rule for which ones). %>
@@ -157,7 +228,7 @@
     </section>
   <% end %>
 
-  <% if playable.any? || linked_only.any? %>
+  <% if (playable.any? || linked_only.any?) && look != "reel" %>
     <section id="reel" class="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col gap-6 scroll-mt-4">
       <h2 class="coustard-regular text-3xl text-gray-900">Reel</h2>
       <%= render "public_profiles/person/reel", playable: playable, linked_only: linked_only %>
@@ -284,15 +355,15 @@
     </section>
   <% end %>
 
-  <footer class="border-t border-gray-200">
-    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-gray-600">
-      <span><%= page_address %></span>
-      <span class="inline-flex flex-wrap items-center gap-3">A free page from CocoScout.
-        <% unless Current.user %>
-          <%# Sign-up remembers whose page this was, and lands them on a page of their own (SignupTracking). %>
-          <%= render "shared/button", text: "Make yours", variant: "secondary", size: "small", classes: "min-h-11", path: signup_path(intent: "page", from: person.public_key) %>
-        <% end %>
-      </span>
+  <%# CocoScout's one line on a performer's public profile, said plainly (Tim, 2026-12-14: "Don't say a free
+      page ... We want this to be confident ... powered by CocoScout"). It opens the page for performers; a
+      visitor who signs up from there is remembered as coming from this profile (SignupTracking). What the
+      press does is still being chosen. %>
+  <footer class="border-t border-gray-200" data-powered-by>
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-6 flex justify-center text-sm text-gray-600">
+      <%= link_to performers_path(intent: "page", from: person.public_key), class: "inline-flex items-center gap-1 min-h-11 text-gray-600 hover:text-gray-900" do %>
+        <span>Powered by</span> <span class="coustard-regular text-base text-pink-600">CocoScout</span>
+      <% end %>
     </div>
   </footer>
 </div>
