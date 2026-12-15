@@ -91,6 +91,7 @@ class Person < ApplicationRecord
   end
 
   has_many :profile_resumes, as: :profileable, dependent: :destroy
+  has_many :profile_inquiries, dependent: :destroy
   has_many :profile_videos, as: :profileable, dependent: :destroy
   has_many :performance_sections, as: :profileable, dependent: :destroy
   has_many :performance_credits, as: :profileable, dependent: :destroy

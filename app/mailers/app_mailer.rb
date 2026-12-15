@@ -43,7 +43,12 @@ class AppMailer < ApplicationMailer
       attachments[filename] = { mime_type: "application/pdf", content: content }
     end
 
-    mail(to: @to, subject: @subject) do |format|
+    # An email someone else's words came in: a reply goes to them. A subject
+    # with a name in it is given as plain text, since the body's is escaped.
+    @subject = params[:subject] if params[:subject].present?
+    headers_for_this = { to: @to, subject: @subject, reply_to: params[:reply_to].presence }.compact
+
+    mail(headers_for_this) do |format|
       format.html { render html: @body.html_safe, layout: "mailer" }
     end
   end

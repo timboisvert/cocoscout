@@ -250,6 +250,7 @@ def seed_content_templates
   TicketingTemplates.ensure!(overwrite: true)
   CourseTemplates.ensure!(overwrite: true)
   PlatformTemplates.ensure!(overwrite: true)
+  ProfileTemplates.ensure!(overwrite: true)
   StipendTemplates.ensure!(overwrite: true)
   ContractPeopleTemplates.ensure!(overwrite: true)
   TapToPayTemplates.ensure!(overwrite: true)

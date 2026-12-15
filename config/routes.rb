@@ -2922,6 +2922,9 @@ Rails.application.routes.draw do
   # The résumé a performer's profile makes, as a PDF.
   get "/:public_key/resume", to: "public_profiles#resume", as: "public_profile_resume",
                              constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/ }
+  # What the Contact button on a performer's public profile sends.
+  post "/:public_key/contact", to: "profile_inquiries#create", as: "profile_inquiries",
+                               constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/ }
   get "/:public_key/:show_id", to: "public_profiles#production_show", as: "public_profile_show",
                                constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/, show_id: /\d+/ }
   get "/:public_key", to: "public_profiles#show", as: "public_profile",

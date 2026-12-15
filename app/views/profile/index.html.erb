@@ -141,7 +141,7 @@
       <div class="max-xl:order-4"><%= render "profile/checklist", person: @person %></div>
       <section id="profile-private" class="max-xl:order-6 <%= profile_card_class("p-5") %> flex flex-col gap-2 text-sm text-gray-700">
         <h2 class="text-[17px] font-semibold text-gray-900">What stays private</h2>
-        <p>Your email address and phone number are on your public profile only while Show Contact Information is switched on in About you.</p>
+        <p>Your email address and phone number are never on your public profile. <%= @person.hide_contact_info ? "A Contact button can open a short form instead. Switch it on in About you." : "The Contact button opens a short form, and the message comes to you #{"here and " if @person.user}by email." %></p>
         <p>Your pay, tax forms, and availability are never on your public profile. Only the organizations you work with see them.</p>
       </section>
     </div>
@@ -154,7 +154,7 @@
     <div id="contact" class="mb-6">
       <div class="mb-5">
         <h2 class="coustard-regular text-[26px] sm:text-[28px] leading-tight text-gray-900">Contact</h2>
-        <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">How the organizations you work with reach you, and what your public profile shows of it.</p>
+        <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">How the organizations you work with reach you, and how everyone else can.</p>
       </div>
       <div class="<%= profile_card_class("p-5 sm:p-6") %> space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -180,9 +180,9 @@
         <div class="pt-4 border-t border-gray-200">
           <div class="flex items-center justify-between">
             <div class="flex-1">
-              <p class="text-sm font-medium text-gray-900">Show Contact Information</p>
+              <p class="text-sm font-medium text-gray-900">Contact button</p>
               <p class="text-sm text-gray-600 mt-1">
-                Your email and phone are on your public profile while this is switched on.
+                A button on your public profile opens a short form, and what people write comes to you <%= "as a notification and " if @person.user %>by email. Your email address and phone number are never shown.
               </p>
             </div>
             <label class="relative inline-flex items-center cursor-pointer ml-4">

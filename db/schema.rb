@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_030100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -3361,6 +3361,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_020000) do
     t.jsonb "frame"
     t.index ["profileable_type", "profileable_id", "position"], name: "idx_on_profileable_type_profileable_id_position_66776b16f6"
     t.index ["profileable_type", "profileable_id"], name: "index_profile_headshots_on_profileable"
+  end
+
+  create_table "profile_inquiries", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.string "name", null: false
+    t.string "email", null: false
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email", "created_at"], name: "index_profile_inquiries_on_email_and_created_at"
+    t.index ["person_id", "created_at"], name: "index_profile_inquiries_on_person_id_and_created_at"
   end
 
   create_table "profile_resumes", force: :cascade do |t|
@@ -6716,6 +6727,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_020000) do
   add_foreign_key "production_ticketings", "ticket_sets", on_delete: :nullify
   add_foreign_key "productions", "agreement_templates"
   add_foreign_key "productions", "organizations"
+  add_foreign_key "profile_inquiries", "people"
   add_foreign_key "question_options", "questions"
   add_foreign_key "questionnaire_answers", "questionnaire_responses"
   add_foreign_key "questionnaire_answers", "questions"

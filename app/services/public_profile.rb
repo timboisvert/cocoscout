@@ -29,10 +29,17 @@ class PublicProfile
   def more_than_a_name?
     return @more_than_a_name if defined?(@more_than_a_name)
 
-    @more_than_a_name = words? || contact? || files? || sections? || ProfileComingDates.new(person).any?
+    @more_than_a_name = words? || contact_button? || files? || sections? || ProfileComingDates.new(person).any?
   end
 
+  # Whether the Contact button is on the page: it opens a short form, and the
+  # person's email address and phone number are never shown (Tim, 2026-12-15).
+  # Their own switch, the one that used to show the two.
+  def contact? = open? && contact_button?
+
   private
+
+  def contact_button? = !person.hide_contact_info && person.email.present?
 
   def servable? = person.public_page_key.present?
 
@@ -40,8 +47,6 @@ class PublicProfile
     person.headline_line.present? || [ person.pronouns, person.union_status, person.representation ].any?(&:present?) ||
       (person.bio_visible? && person.bio.to_s.strip.present?)
   end
-
-  def contact? = !person.hide_contact_info && (person.email.present? || person.phone.present?)
 
   def files?
     (person.headshot&.attached? || false) ||

@@ -6,9 +6,8 @@
   photos = person.headshots_visible? ? person.profile_headshots.select { |photo| photo.image.attached? } : []
   bio = person.bio_visible? ? person.bio.to_s.strip.presence : nil
   links = person.social_media_visible? ? person.socials.to_a : []
-  contact_shown = !person.hide_contact_info
-  email = contact_shown ? person.email.presence : nil
-  phone = contact_shown ? person.phone.presence : nil
+  # Their email address and phone number are never on the page: the Contact button opens a form.
+  contact = PublicProfile.new(person).contact?
   resumes = person.resumes_visible? ? person.profile_resumes.select { |file| file.file.attached? }.sort_by { |file| [ file.is_primary ? 0 : 1, file.position, file.id ] } : []
 
   videos = person.videos_visible? ? person.profile_videos.to_a : []
@@ -85,7 +84,7 @@
 
   <%# Nothing sits above the performer (Tim, 2026-12-14: "get rid of the bar at the very top ... it's just
       about the person. CocoScout can be linked at the very bottom"). %>
-  <%= render "public_profiles/person/top", person: person, main_image: main_image, bio: bio, email: email, phone: phone,
+  <%= render "public_profiles/person/top", person: person, main_image: main_image, bio: bio, contact: contact,
              links: links, resumes: resumes, page_url: page_url, share_title: share_title,
              others: others, small_photos: small_photos, skills: (skills_at_top ? skills : []), short: short, after_top: after_top %>
 
@@ -175,3 +174,9 @@
 
   <%= render "public_profiles/powered_by", from: person.public_key %>
 </div>
+
+<% if contact %>
+  <%= render layout: "shared/sheet", locals: { id: "contact-window", title: "Contact #{person.first_name}" } do %>
+    <%= render "public_profiles/person/contact_form", person: person %>
+  <% end %>
+<% end %>

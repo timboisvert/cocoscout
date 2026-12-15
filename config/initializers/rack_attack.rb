@@ -125,6 +125,13 @@ class Rack::Attack
     req.ip if req.post? && req.path.start_with?("/f/")
   end
 
+  # The Contact button on a performer's public profile
+  # (ProfileInquiriesController): each one is an email to a performer, and a
+  # script could write to every performer in turn.
+  throttle("profile_inquiries/ip/day", limit: 40, period: 1.day) do |req|
+    req.ip if req.post? && req.path.match?(%r{\A/[a-z0-9-]+/contact/?\z})
+  end
+
   # Gift certificate codes: a few tries is a typo, more is a guesser (Tim,
   # 2026-10-30). These cap every try per address; the controller also counts
   # the misses themselves and makes a guesser wait an hour after a handful.

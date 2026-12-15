@@ -242,8 +242,12 @@ RSpec.describe "The profile editor, My profile", type: :request do
     get profile_path
 
     words = page.at_css("#profile-private").text.squish
-    expect(words).to include("What stays private", "Your email address and phone number are on your public profile only while Show Contact Information is switched on in About you.")
+    expect(words).to include("What stays private", "Your email address and phone number are never on your public profile.", "Switch it on in About you.")
     expect(words).to include("Your pay, tax forms, and availability are never on your public profile.")
+
+    person.update!(hide_contact_info: false)
+    get profile_path
+    expect(page.at_css("#profile-private").text.squish).to include("The Contact button opens a short form, and the message comes to you here and by email.")
   end
 
   describe "the sections" do

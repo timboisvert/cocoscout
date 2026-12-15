@@ -31,6 +31,9 @@ module NotificationGroups
     # someone on a contract, or arriving from outside for a manager. Push and
     # the list; the request itself is an email of its own.
     Group.new("visual_assets", "Images and details", "A production's images and details requested from you, or arriving for a production you manage.", :yours, true, nil, false, true, [], nil),
+    # The Contact button on a public profile (ProfileInquiryDelivery; Tim,
+    # 2026-12-15). It may be work, so it emails as well.
+    Group.new("profile", "Your public profile", "Someone writes to you with the Contact button.", :yours, true, :person, true, true, [], nil),
     Group.new("books", "Books and bank", "An invoice paid on its page, a bank statement matched to the books, a download that's ready, or one of those that didn't finish.", :yours, true, :person, true, true, [], "Books"),
     Group.new("ticketing_sales", "Sales as they happen", "Each online sale, door sale, comp, and pass.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_reports", "Reports", "Daily summary, show day, after the show.", :ticketing, false, :plan, false, true, [], "Ticketing"),
@@ -96,6 +99,7 @@ module NotificationGroups
     "stipend_report_returned" => "pay",
     "stipend_payments_on_run" => "pay",
     # Pay and Contracts, from senders that still go through messages
+    "profile_inquiry" => "profile",
     "staff_1099_ready" => "pay", "contract_person_added" => "contracts", "date_change_contract_moved" => "contracts",
     # A receipt for a contract payment (InvoiceDelivery#send_receipt!): its
     # email goes as before; in the app it is a notification, never a message
@@ -147,7 +151,8 @@ module NotificationGroups
                   shift_back_on shift_new_place date_change_shift_opened
                   vacancy_invitation vacancy_invitation_several vacancy_invitation_together shift_vacancy_invitation
                   shift_canceled shift_moved staff_shift_changed staff_shift_removed
-                  staff_shift_added staff_schedule_notification staff_schedule_changes shift_claim_confirmed].freeze
+                  staff_shift_added staff_schedule_notification staff_schedule_changes shift_claim_confirmed
+                  profile_inquiry].freeze
   # EMAIL_AS_BEFORE: the email is the point, whatever the switch says. A tax
   # form's availability has to be told by mail or email; an onboarding
   # invitation and an invoice carry a link to someone who may have no
@@ -163,7 +168,7 @@ module NotificationGroups
   # in the message but then none in the notification"). A tap opens the
   # notice's own page, where the words and the link both are, instead of
   # following the link. A shift notice isn't one: its link is the shift.
-  OPENS_ITS_WORDS = %w[staff_hours_approved books_check_mismatch contract_dates_changed].freeze
+  OPENS_ITS_WORDS = %w[staff_hours_approved books_check_mismatch contract_dates_changed profile_inquiry].freeze
 
   # TicketingNotifications::KINDS' groups, to these.
   TICKETING = {

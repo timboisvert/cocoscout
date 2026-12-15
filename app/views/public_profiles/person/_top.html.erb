@@ -12,7 +12,7 @@
   screen only when nothing is under it, or the dark band of dates; otherwise
   the next section follows, and any room left is at the foot of the page.
 
-  Locals: person, main_image, bio, email, phone, links, resumes, page_url,
+  Locals: person, main_image, bio, contact, links, resumes, page_url,
   share_title, others and small_photos (see _headshot), skills (only the ones
   that stand here), short, after_top (what comes straight after this).
 %>
@@ -35,8 +35,9 @@
 <% actions = capture do %>
   <%# On a phone Contact is the width of the screen, with the résumé and Share side by side under it. %>
   <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-3" data-controller="profile-share" data-profile-share-url-value="<%= page_url %>" data-profile-share-title-value="<%= share_title %>">
-    <% if email %>
-      <%= render "shared/button", text: "Contact #{person.first_name}", variant: "primary", size: "large", classes: "min-h-11 max-sm:col-span-2", path: "mailto:#{email}" %>
+    <% if contact %>
+      <%= render "shared/button", text: "Contact #{person.first_name}", variant: "primary", size: "large", classes: "min-h-11 max-sm:col-span-2", type: :button,
+                 data: { controller: "modal", action: "click->modal#open", modal_id: "contact-window" } %>
     <% end %>
     <% if resume_path %>
       <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11 max-sm:px-2!", path: resume_path, target: ("_blank" unless resume), data: { made_resume: resume.nil? } %>
@@ -53,15 +54,12 @@
       <% end %>
     </p>
   <% end %>
-  <% if links.any? || phone %>
+  <% if links.any? %>
     <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
       <% links.each do |social| %>
         <%= link_to social.url, target: "_blank", rel: "noopener", class: "inline-flex items-center gap-2 min-h-11 min-w-0 text-gray-700 hover:text-pink-600" do %>
           <%= social.icon(16) %><span class="min-w-0 break-words"><%= social.display_name %></span>
         <% end %>
-      <% end %>
-      <% if phone %>
-        <%= link_to person.formatted_phone || phone, "tel:#{phone}", class: "inline-flex items-center min-h-11 text-gray-700 hover:text-pink-600" %>
       <% end %>
     </div>
   <% end %>
