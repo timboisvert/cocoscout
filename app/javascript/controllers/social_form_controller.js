@@ -14,7 +14,7 @@ export default class extends Controller {
         const platform = this.platformTarget.value
         const label = this.labelTarget
 
-        if (platform === 'website' || platform === 'other') {
+        if (platform === 'website' || platform === 'other' || platform === 'imdb') {
             label.textContent = 'Address'
         } else {
             label.textContent = 'Username'
@@ -30,6 +30,8 @@ export default class extends Controller {
 
         if (platform === 'website' || platform === 'other') {
             handleInput.placeholder = 'example.com'
+        } else if (platform === 'imdb') {
+            handleInput.placeholder = 'imdb.com/name/nm0000000'
         } else {
             handleInput.placeholder = 'yourname'
         }

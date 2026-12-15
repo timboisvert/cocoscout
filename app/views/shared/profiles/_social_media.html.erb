@@ -20,7 +20,7 @@
     <% if socials.any? %>
       <div class="divide-y divide-gray-100 border-b border-gray-100">
         <% socials.each do |social| %>
-          <% social_data = { social_id: social.id, social_platform: social.platform, social_handle: social.handle, social_name: social.name } %>
+          <% social_data = { social_id: social.id, social_platform: social.platform, social_handle: (social.imdb? ? social.address : social.handle), social_name: social.name } %>
           <% remove_form = "remove-social-#{social.id}" %>
           <div class="flex items-center gap-2 sm:gap-3 min-h-[60px] py-2 pl-5 pr-3 bg-white hover:bg-gray-50 transition-colors" data-social-row="<%= social.id %>">
             <div class="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -34,7 +34,7 @@
                   <span class="text-xs text-gray-600 break-all">https://<%= social.handle %></span>
                 </div>
               <% else %>
-                <span class="min-w-0 text-sm text-gray-700 break-words"><%= social.display_name %></span>
+                <span class="min-w-0 text-sm text-gray-700 break-words"><%= social.imdb? ? social.address : social.display_name %></span>
               <% end %>
             </div>
             <%= render "shared/row_actions", id: "social-#{social.id}-actions", title: social.display_name,

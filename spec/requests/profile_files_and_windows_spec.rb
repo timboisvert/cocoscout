@@ -26,6 +26,27 @@ RSpec.describe "My profile's headshots, résumés, and windows", type: :request 
     end
   end
 
+  describe "an IMDb link" do
+    it "is a kind of its own, saved from the address they paste, and shown by name on the public profile" do
+      patch update_profile_path(person), headers: { "Accept" => "text/vnd.turbo-stream.html" },
+            params: { person: { socials_attributes: { "0" => { platform: "imdb", handle: "https://www.imdb.com/name/nm0000151/?ref_=nv_sr_1" } } } }
+      link = person.reload.socials.sole
+      expect([ link.platform, link.handle ]).to eq(%w[imdb nm0000151])
+
+      get profile_section_path("links")
+      expect(page.css("#profile-add-link select option").map(&:text)).to eq(%w[Instagram TikTok X Facebook YouTube LinkedIn IMDb Website Other])
+      row = page.at_css("[data-social-row]")
+      expect(row.text.squish).to include("IMDb imdb.com/name/nm0000151")
+      # Edit opens holding the address, as they would paste it.
+      expect(row.at_css("[data-social-handle]")["data-social-handle"]).to eq("imdb.com/name/nm0000151")
+
+      get "/danamorris"
+      shown = page.css("a").find { |a| a["href"] == "https://imdb.com/name/nm0000151" }
+      expect(shown.text.squish).to eq("IMDb")
+      expect(JSON.parse(page.at_css("script[type='application/ld+json']").text)["sameAs"]).to eq([ "https://imdb.com/name/nm0000151" ])
+    end
+  end
+
   describe "headshots" do
     let!(:main) { create(:profile_headshot, :primary, :with_image, profileable: person, position: 0) }
     let!(:other) { create(:profile_headshot, :with_image, profileable: person, position: 1) }

@@ -105,6 +105,8 @@ module ApplicationHelper
       "TikTok"
     when "linkedin"
       "LinkedIn"
+    when "imdb"
+      "IMDb"
     else
       platform.titleize
     end

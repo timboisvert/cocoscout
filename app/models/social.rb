@@ -6,6 +6,7 @@ class Social < ApplicationRecord
   validates :platform, presence: true
   validates :handle, presence: true
   validates :name, presence: true, if: -> { platform.in?(%w[website other]) }
+  validates :handle, format: { with: /\A(nm\d{5,10}|imdb\.me\/[\w.-]+)\z/, message: "is not an IMDb page" }, if: -> { imdb? && handle.present? }
 
   enum :platform, {
     instagram: "Instagram",
@@ -14,9 +15,17 @@ class Social < ApplicationRecord
     facebook: "Facebook",
     youtube: "YouTube",
     linkedin: "LinkedIn",
+    imdb: "IMDb",
     website: "Website",
     other: "Other"
   }
+
+  # A person's page on IMDb, however it was copied (the app, IMDbPro, another
+  # language, with what IMDb adds after it), or its number alone. Kept as the
+  # number. imdb.me is the short address IMDb gives its paying members.
+  IMDB_PAGE = %r{\A(?:(?:https?://)?(?:[\w-]+\.)*imdb\.com/(?:[a-z]{2}(?:-[a-z]+)?/)?name/)?(nm\d{5,10})(?:[/?#].*)?\z}i
+  IMDB_SHORT = %r{\A(?:https?://)?(?:www\.)?imdb\.me/([\w.-]+)(?:[/?#].*)?\z}i
+  before_validation :keep_imdb_number, if: -> { imdb? && handle.present? }
 
   # Clean up handle before saving - remove https:// prefix if present
   before_save :normalize_handle
@@ -24,12 +33,28 @@ class Social < ApplicationRecord
   def display_name
     if platform.in?(%w[website other])
       name.presence || handle
+    elsif imdb?
+      # The number means nothing to anyone.
+      "IMDb"
     else
       handle
     end
   end
 
+  # Where it goes, as it is read: imdb.com/name/nm0000151.
+  def address = url.to_s.delete_prefix("https://").presence
+
   private
+
+  def keep_imdb_number
+    given = handle.strip
+    number = given[IMDB_PAGE, 1]
+    short = given[IMDB_SHORT, 1]
+    self.handle = if number then number.downcase
+    elsif short then "imdb.me/#{short}"
+    else given
+    end
+  end
 
   def normalize_handle
     return unless platform.in?(%w[website other]) && handle.present?
@@ -69,6 +94,8 @@ class Social < ApplicationRecord
       "https://youtube.com/#{handle.sub(/^@/, '')}"
     when "linkedin"
       "https://linkedin.com/in/#{handle.sub(/^@/, '')}"
+    when "imdb"
+      handle.start_with?("imdb.me/") ? "https://#{handle}" : "https://imdb.com/name/#{handle}"
     when "website"
       "https://#{handle}"
     when "other"
@@ -91,6 +118,8 @@ class Social < ApplicationRecord
       %(<svg width="#{size}" height="#{size}" class="fill-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.0.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.--><path d="M581.7 188.1C575.5 164.4 556.9 145.8 533.4 139.5C490.9 128 320.1 128 320.1 128C320.1 128 149.3 128 106.7 139.5C83.2 145.8 64.7 164.4 58.4 188.1C47 231 47 320.4 47 320.4C47 320.4 47 409.8 58.4 452.7C64.7 476.3 83.2 494.2 106.7 500.5C149.3 512 320.1 512 320.1 512C320.1 512 490.9 512 533.5 500.5C557 494.2 575.5 476.3 581.8 452.7C593.2 409.8 593.2 320.4 593.2 320.4C593.2 320.4 593.2 231 581.8 188.1zM264.2 401.6L264.2 239.2L406.9 320.4L264.2 401.6z"/></svg>)
     when "linkedin"
       %(<svg width="#{size}" height="#{size}" class="fill-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.0.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.--><path d="M512 96L127.9 96C110.3 96 96 110.5 96 128.3L96 511.7C96 529.5 110.3 544 127.9 544L512 544C529.6 544 544 529.5 544 511.7L544 128.3C544 110.5 529.6 96 512 96zM231.4 480L165 480L165 266.2L231.5 266.2L231.5 480L231.4 480zM198.2 160C219.5 160 236.7 177.2 236.7 198.5C236.7 219.8 219.5 237 198.2 237C176.9 237 159.7 219.8 159.7 198.5C159.7 177.2 176.9 160 198.2 160zM480.3 480L413.9 480L413.9 376C413.9 351.2 413.4 319.3 379.4 319.3C344.8 319.3 339.5 346.3 339.5 374.2L339.5 480L273.1 480L273.1 266.2L336.8 266.2L336.8 295.4L337.7 295.4C346.6 278.6 368.3 260.9 400.6 260.9C467.8 260.9 480.3 305.2 480.3 362.8L480.3 480z"/></svg>)
+    when "imdb"
+      %(<svg width="#{size}" height="#{size}" class="fill-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright Fonticons, Inc.--><path d="M400 32H48C21.5 32 0 53.5 0 80v352c0 26.5 21.5 48 48 48h352c26.5 0 48-21.5 48-48V80c0-26.5-21.5-48-48-48zM21.3 229.2H21c.1-.1.2-.3.3-.4zM97 319.8H64V192h33zm113.2 0h-28.7v-86.4l-11.6 86.4h-20.6l-12.2-84.5v84.5h-29V192h42.8c3.3 19.8 6 39.9 8.7 59.9l7.6-59.9h43zm11.4 0V192h24.6c17.6 0 44.7-1.6 49 20.9 1.7 7.6 1.4 16.3 1.4 24.4 0 88.5 11.1 82.6-75 82.5zm160.9-29.2c0 15.7-2.4 30.9-22.2 30.9-9 0-15.2-3-20.9-9.8l-1.9 8.1h-29.8V192h31.7v41.7c6-6.5 12-9.2 20.9-9.2 21.4 0 22.2 12.8 22.2 30.1zM265 229.9c0-9.7 1.6-16-10.3-16v83.7c12.2.3 10.3-8.7 10.3-18.4zm85.5 26.1c0-5.4 1.1-12.7-6.2-12.7-6 0-4.9 8.9-4.9 12.7 0 .6-1.1 39.6 1.1 44.7.8 1.6 2.2 2.4 3.8 2.4 7.8 0 6.2-9 6.2-14.4z"/></svg>)
     when "website"
       %(<svg width="#{size}" height="#{size}" class="text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>)
     when "other"

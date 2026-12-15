@@ -4,6 +4,9 @@ import { confirmDialog } from "controllers/lib/confirm_dialog"
 // The windows My profile opens (profile/_windows): changing the public
 // profile's address, changing the email address, sharing, adding or editing a
 // link, and moving a headshot in its frame. Each is a shared sheet, opened here by its id.
+// A person's page on IMDb, or its number alone. Social (the model) is what decides; this says so before it is sent.
+const IMDB_PAGE = /^((https?:\/\/)?([\w-]+\.)*imdb\.com\/([a-z]{2}(-[a-z]+)?\/)?name\/)?nm\d{5,10}([/?#].*)?$|^(https?:\/\/)?(www\.)?imdb\.me\/[\w.-]+([/?#].*)?$/i
+
 const WINDOWS = {
     address: "profile-change-address",
     email: "profile-change-email",
@@ -92,6 +95,7 @@ export default class extends Controller {
         const named = !form.querySelector("[data-social-form-target='nameField']").classList.contains("hidden")
         let missing = null
         if (named && !name.value.trim()) missing = [ name, "Enter what the link says." ]
+        else if (form.querySelector("select").value === "imdb" && !IMDB_PAGE.test(handle.value.trim())) missing = [ handle, "Enter the address of your own page on IMDb, like imdb.com/name/nm0000000." ]
         else if (!handle.value.trim()) missing = [ handle, named ? "Enter the address." : "Enter the username." ]
         if (error) {
             error.hidden = !missing
