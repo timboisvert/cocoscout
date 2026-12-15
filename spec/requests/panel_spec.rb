@@ -28,6 +28,9 @@ RSpec.describe "The desktop panel", type: :request do
       bell = panel.at_css('[data-universal-icon="notifications"]')
       expect(bell["href"]).to eq(notifications_path)
       expect(bell["aria-label"]).to eq("Notifications, 1 unread")
+      coco = panel.at_css("a[data-panel-coco]")
+      expect(coco["href"]).to eq(my_dashboard_path)
+      expect(coco["aria-label"]).to eq("CocoScout, Home")
       expect(panel.css("a").map(&:text).map(&:squish)).not_to include("My Messages")
       expect(response.body).not_to include("Talent Dashboard", "Production Dashboard")
       expect(panel.text).to include("Start producing")
@@ -56,6 +59,7 @@ RSpec.describe "The desktop panel", type: :request do
     it "shows the organization band and Exit production mode in Manage" do
       get manage_path
       expect(panel.text).to include("Stars & Garters", "Production mode")
+      expect(panel.at_css("a[data-panel-coco]")["href"]).to eq(manage_path)
       expect(panel.at_css('[data-mode-switch="exit"]')["href"]).to eq(my_dashboard_path)
       expect(panel.at_css('[data-universal-icon="messages"]')["href"]).to eq(messages_path)
       expect(panel.css("a").map(&:text).map(&:squish)).not_to include("Messages")

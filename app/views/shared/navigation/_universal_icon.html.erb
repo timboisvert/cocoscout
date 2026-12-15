@@ -4,7 +4,7 @@
 <% bar = local_assigns[:size] == :bar %>
 <% label = { whats_new: "What's new", messages: "Messages", notifications: "Notifications" }.fetch(kind) %>
 <% counted = kind == :whats_new ? "you haven't seen" : "unread" %>
-<%= link_to path, class: "relative flex items-center justify-center flex-shrink-0 transition-colors #{bar ? 'w-11 h-11 text-gray-700' : "w-[34px] h-[34px] rounded-[10px] border #{active ? 'border-pink-300 bg-pink-50 text-pink-600' : 'border-gray-200 bg-white text-gray-700 hover:border-pink-300 hover:text-pink-600'}"}",
+<%= link_to path, class: "relative flex items-center justify-center flex-shrink-0 transition-colors #{bar ? 'w-11 h-11 text-gray-700' : "w-[38px] h-[38px] rounded-[10px] border #{active ? 'border-pink-300 bg-pink-50 text-pink-600' : 'border-gray-200 bg-white text-gray-700 hover:border-pink-300 hover:text-pink-600'}"}",
       title: label, aria: { label: count.to_i.positive? ? "#{label}, #{count} #{counted}" : label, current: (active ? "page" : nil) }, data: { universal_icon: kind, page_frame_refresh: "icon-#{kind}" } do %>
   <% if kind == :whats_new %>
     <%= whats_new_icon("megaphone", classes: (bar ? "w-[22px] h-[22px]" : "w-[18px] h-[18px]")) %>
