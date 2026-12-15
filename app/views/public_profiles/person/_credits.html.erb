@@ -7,18 +7,18 @@
 
   Locals: heading (nil for credits in no section), credits.
 %>
-<%# "With" is who the show was with. Credits written before it was asked for have none, and get no empty column. %>
-<% with = credits.any? { |credit| credit.location.present? } %>
+<%# A list where no credit says the role, or who the show was with ("With"), has no empty column for it. %>
+<% columns = { role: credits.any? { |credit| credit.role.present? }, with: credits.any? { |credit| credit.location.present? } } %>
 <div class="flex flex-col gap-2" data-credit-list>
   <% if heading %><h3 class="text-base font-semibold text-gray-900"><%= heading %></h3><% end %>
 
   <% [ [ "stacked", 4, "md:hidden" ], [ "table", 5, "hidden md:block" ] ].each do |look, few, where| %>
     <% first, rest = profile_fold(credits, few) %>
     <div class="<%= where %>" data-credits-<%= look %> data-controller="show-more">
-      <div data-show-more-target="start"><%= render "public_profiles/person/credits_#{look}", credits: first, with: with %></div>
+      <div data-show-more-target="start"><%= render "public_profiles/person/credits_#{look}", credits: first, **columns %></div>
       <% if rest.any? %>
         <div class="pt-3" data-show-more-target="button"><%= render "shared/show_more", text: "Show all #{credits.size}" %></div>
-        <div class="focus:outline-none" data-show-more-target="rest" data-all-credits hidden><%= render "public_profiles/person/credits_#{look}", credits: credits, with: with %></div>
+        <div class="focus:outline-none" data-show-more-target="rest" data-all-credits hidden><%= render "public_profiles/person/credits_#{look}", credits: credits, **columns %></div>
       <% end %>
     </div>
   <% end %>

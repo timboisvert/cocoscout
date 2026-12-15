@@ -73,6 +73,62 @@ RSpec.describe "A public profile with very little or a great deal on it", type: 
     end
   end
 
+  # Screens 67 to 69 (Tim, 2026-12-15).
+  describe "photos" do
+    def photo!(number) = person.profile_headshots.new(position: number, is_primary: number.zero?).tap do |photo|
+      photo.image.attach(io: StringIO.new(Vips::Image.black(8, 10, bands: 3).pngsave_buffer), filename: "photo-#{number}.png", content_type: "image/png")
+      photo.save!
+    end
+
+    it "never shows the headshot again: one or two others are small under it, and three or more are a section" do
+      photo!(0)
+      open!
+      expect(page.at_css("[data-headshot]")).to be_nil
+      expect(page.at_css("#photos")).to be_nil
+
+      2.times { |n| photo!(n + 1) }
+      open!
+      expect(page.css("[data-headshot] > button img").map { |img| img["alt"] }).to eq([ "Dana Morris" ])
+      expect(page.css("[data-small-photos] img").map { |img| img["alt"] }).to eq([ "Dana Morris, photo 2", "Dana Morris, photo 3" ])
+      expect(page.at_css("#photos")).to be_nil
+
+      photo!(3)
+      open!
+      expect(page.at_css("[data-small-photos]")).to be_nil
+      expect(page.css("#photos button img").map { |img| img["alt"] }).to eq([ "Dana Morris, photo 2", "Dana Morris, photo 3", "Dana Morris, photo 4" ])
+      # The headshot still opens large, which Photos used to be the way to.
+      expect(page.at_css("[data-headshot] > button")["data-action"]).to eq("profile-gallery#open")
+    end
+
+    it "shows only the headshot when headshots are kept off the public profile" do
+      3.times { |n| photo!(n) }
+      person.update!(headshots_visible: false)
+      open!
+      expect(page.at_css("[data-top] img")["alt"]).to eq("Dana Morris")
+      expect(page.at_css("[data-headshot]")).to be_nil
+    end
+  end
+
+  # Screen 81.
+  describe "the columns of a list of credits" do
+    def columns = page.css("[data-credits-table] thead")&.first&.css("th")&.map(&:text)
+
+    it "are only the ones some credit in the list has" do
+      3.times { |n| credit!("Show #{n}", role: nil) }
+      open!
+      expect(columns).to eq(%w[Year Show])
+      expect(page.css("[data-credits-table] tbody tr").first.css("td").size).to eq(2)
+
+      credit!("The Wolves", role: nil, location: "Blue Room Theater")
+      open!
+      expect(columns).to eq(%w[Year Show With])
+
+      credit!("Rent", role: "Mark")
+      open!
+      expect(columns).to eq(%w[Year Show Role With])
+    end
+  end
+
   describe "a great many" do
     # What a visitor sees before pressing anything.
     def shown(selector) = page.css(selector).reject { |element| element.ancestors.any? { |above| above.key?("hidden") } || element.key?("hidden") }

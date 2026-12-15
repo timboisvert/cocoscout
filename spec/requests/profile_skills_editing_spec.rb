@@ -92,7 +92,7 @@ RSpec.describe "Editing skills on a profile", type: :request do
 
     get "/danamorris"
 
-    expect(page.css("section#training li").map { |skill| skill.text.squish }).to eq(%w[Auctioneering Spanish])
+    expect(page.css("section#skills li").map { |skill| skill.text.squish }).to eq(%w[Auctioneering Spanish])
     expect(ProfileCard.new(person, organization: create(:organization)).skills).to eq(%w[Auctioneering Spanish])
   end
 

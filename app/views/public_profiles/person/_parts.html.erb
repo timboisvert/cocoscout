@@ -46,18 +46,6 @@
   <% end %>
 
   <% if skills.any? %>
-    <% first, rest = profile_fold(skills, 12) %>
-    <section id="skills" class="min-w-0 flex flex-col gap-3.5 scroll-mt-4" data-controller="show-more">
-      <h2 class="coustard-regular text-2xl text-gray-900">Skills</h2>
-      <ul class="flex flex-wrap gap-2 text-sm text-gray-800" <% if rest.any? %>data-show-more-target="start"<% end %>>
-        <% first.each do |skill| %><li class="px-3.5 py-2 rounded-full border border-gray-300"><%= skill.skill_name %></li><% end %>
-      </ul>
-      <% if rest.any? %>
-        <div data-show-more-target="button"><%= render "shared/show_more", text: "Show all #{skills.size}" %></div>
-        <ul class="flex flex-wrap gap-2 text-sm text-gray-800 focus:outline-none" data-show-more-target="rest" hidden>
-          <% skills.each do |skill| %><li class="px-3.5 py-2 rounded-full border border-gray-300"><%= skill.skill_name %></li><% end %>
-        </ul>
-      <% end %>
-    </section>
+    <%= render "public_profiles/person/skills", skills: skills %>
   <% end %>
 </div>

@@ -8,11 +8,11 @@
 <% person = card.person %>
 <% headshot = person.safe_headshot_variant(:tile) %>
 <% under = [ person.pronouns.presence, person.union_and_representation_line ].compact.join(" · ") %>
-<%# The first file they uploaded; with none, the résumé their profile makes, while anyone may open it. %>
+<%# The first file they uploaded; with none, the résumé their profile makes, once it has enough on it and while anyone may open it. %>
 <% resume_path =
      if card.resume
        rails_blob_path(card.resume.file, disposition: "inline")
-     elsif person.public_page_key && person.public_profile_enabled && person.resumes_visible? && ProfileResumePdf.new(person, address: "").anything?
+     elsif person.public_page_key && person.public_profile_enabled && person.resumes_visible? && ProfileResumePdf.new(person, address: "").enough?
        public_profile_resume_path(person.public_page_key)
      end %>
 <%# Their page in Contacts, for someone the organization has there; for anyone else, their public profile while it is open. %>

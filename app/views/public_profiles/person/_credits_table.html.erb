@@ -1,11 +1,11 @@
-<%# Credits where there is room for columns. Locals: credits; with (whether any credit in the section says who the show was with). %>
+<%# Credits where there is room for columns. Locals: credits; role and with (whether any credit in the section says the role, and who the show was with). %>
 <div class="bg-white border border-gray-200 rounded-lg">
   <table class="w-full table-fixed text-left text-[15px]">
     <thead>
       <tr class="text-xs uppercase tracking-wide text-gray-600">
         <th scope="col" class="px-5 py-3 font-semibold w-36">Year</th>
-        <th scope="col" class="px-5 py-3 font-semibold <%= with ? "w-[30%]" : "w-[45%]" %>">Show</th>
-        <th scope="col" class="px-5 py-3 font-semibold <%= "w-[32%]" if with %>">Role</th>
+        <th scope="col" class="px-5 py-3 font-semibold <%= { [ true, true ] => "w-[30%]", [ true, false ] => "w-[45%]", [ false, true ] => "w-[45%]" }[[ role, with ]] %>">Show</th>
+        <% if role %><th scope="col" class="px-5 py-3 font-semibold <%= "w-[32%]" if with %>">Role</th><% end %>
         <% if with %><th scope="col" class="px-5 py-3 font-semibold">With</th><% end %>
       </tr>
     </thead>
@@ -18,7 +18,7 @@
             <%# What the performer wrote about the credit, for a visitor. %>
             <% if credit.notes.present? %><p class="mt-1 text-sm font-normal text-gray-600 break-words" data-credit-note><%= credit.notes %></p><% end %>
           </td>
-          <td class="px-5 py-3 text-gray-800 break-words"><%= credit.role %></td>
+          <% if role %><td class="px-5 py-3 text-gray-800 break-words"><%= credit.role %></td><% end %>
           <% if with %>
             <td class="px-5 py-3 text-gray-700 break-words">
               <% if credit.confirmed? %>

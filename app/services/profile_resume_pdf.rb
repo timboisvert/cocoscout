@@ -47,6 +47,14 @@ class ProfileResumePdf
     credit_lists.any? || training.any? || skills.any?
   end
 
+  # Whether it is worth a button for a visitor: a page with three skills on it
+  # is not a résumé (Tim, 2026-12-15). Its owner can open it from the first
+  # line, and its address works whenever there is anything on it.
+  ENOUGH = 3
+  def enough?
+    credit_lists.sum { |_, credits| credits.size } + training.size >= ENOUGH
+  end
+
   def render
     Prawn::Fonts::AFM.hide_m17n_warning = true
     pdf = Prawn::Document.new(page_size: "LETTER", margin: [ TOP, SIDE, TOP + FOOT, SIDE ],

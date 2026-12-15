@@ -4,19 +4,24 @@
   the profile, never from a setting (the screens Tim chose, 2026-12-15):
 
   - a headshot, and sections under it: the headshot beside the words;
-  - a headshot and nothing under it (short): the same, larger, in the middle
-    of the screen;
+  - a headshot and nothing under it but skills (short): the same, larger, in
+    the middle of the screen, with the skills under the words;
   - no headshot: the name very large, where the picture would be.
 
-  On a phone the headshot runs to the edges of the screen.
+  On a phone the headshot runs to the edges of the screen. It grows to fill a
+  screen only when nothing is under it, or the dark band of dates; otherwise
+  the next section follows, and any room left is at the foot of the page.
 
   Locals: person, main_image, bio, email, phone, links, resumes, page_url,
-  share_title, short.
+  share_title, others and small_photos (see _headshot), skills (only the ones
+  that stand here), short, after_top (what comes straight after this).
 %>
 <%
   tags = [ person.pronouns, person.union_status, (person.representation.present? ? "Represented by #{person.representation.strip}" : nil) ].compact_blank
   resume = resumes.first
   resume_path = profile_resume_download_path(person, resume)
+  grow = short || after_top == :shows
+  close = after_top == :parts
 %>
 
 <% chips = capture do %>
@@ -63,13 +68,13 @@
 <% end %>
 
 <% if main_image %>
-  <section class="flex-1 w-full max-w-6xl mx-auto sm:px-8 pb-10 sm:py-14 flex flex-col md:flex-row <%= bio && profile_bio_start(bio) ? "md:items-start" : "md:items-center" %> <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
-    <div class="w-full sm:max-w-sm md:flex-none <%= short ? "md:w-[340px] lg:w-[420px] xl:w-[500px] md:max-w-none" : "md:w-[380px]" %>">
-      <%= image_tag main_image.picture(resize_to_limit: (short ? [ 1200, 1500 ] : [ 900, 1200 ])), alt: person.name, class: "block w-full aspect-[4/5] sm:rounded-lg object-cover bg-gray-100" %>
+  <section class="<%= "flex-1" if grow %> w-full max-w-6xl mx-auto sm:px-8 <%= close ? "pb-7 sm:pt-14 sm:pb-10" : "pb-10 sm:py-14" %> flex flex-col md:flex-row <%= bio && profile_bio_start(bio) ? "md:items-start" : "md:items-center" %> <%= short ? "md:justify-center gap-7 md:gap-12 lg:gap-16" : "gap-7 md:gap-12" %>" data-top="<%= short ? "short" : "headshot" %>">
+    <div class="w-full sm:max-w-sm md:flex-none <%= short ? "md:w-[340px] #{small_photos.any? ? "lg:w-[400px] xl:w-[420px]" : "lg:w-[420px] xl:w-[500px]"} md:max-w-none" : "md:w-[380px]" %>">
+      <%= render "public_profiles/person/headshot", person: person, main_image: main_image, short: short, others: others, small: small_photos %>
     </div>
     <div class="min-w-0 max-sm:px-5 flex flex-col <%= short ? "max-md:flex-1 max-md:justify-center gap-5 lg:gap-7" : "flex-1 gap-5" %>">
       <div class="flex flex-col gap-2 <%= "lg:gap-3" if short %>">
-        <h1 class="coustard-regular leading-tight text-gray-900 break-words <%= short ? "text-[44px] sm:text-6xl xl:text-[80px] xl:leading-[1.05]" : "text-4xl sm:text-6xl" %>"><%= person.name %></h1>
+        <h1 class="coustard-regular leading-tight text-gray-900 break-words <%= short ? "text-[44px] sm:text-6xl #{skills.any? ? "xl:text-[72px]" : "xl:text-[80px]"} xl:leading-[1.05]" : "text-4xl sm:text-6xl" %>"><%= person.name %></h1>
         <% if person.headline_line %>
           <p class="text-lg sm:text-xl text-gray-700 <%= "xl:text-2xl" if short %>" data-headline><%= person.headline_line %></p>
         <% end %>
@@ -79,11 +84,14 @@
         <%= render "public_profiles/person/bio", bio: bio, classes: "text-base sm:text-[17px] leading-relaxed text-gray-700 max-w-2xl" %>
       <% end %>
       <%= actions %>
+      <% if skills.any? %>
+        <%= render "public_profiles/person/skills", skills: skills, classes: "max-md:border-t max-md:border-gray-200 max-md:pt-6 md:mt-1" %>
+      <% end %>
     </div>
   </section>
 <% else %>
   <% said = person.headline_line || tags.any? || bio %>
-  <section class="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-8 sm:py-16 flex flex-col md:justify-center" data-top="name">
+  <section class="<%= "flex-1" if grow %> w-full max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-8 <%= close ? "sm:pt-16 sm:pb-10" : "sm:py-16" %> flex flex-col md:justify-center" data-top="name">
     <div class="@container flex flex-col <%= said ? "gap-5 md:gap-14" : "gap-6 md:gap-8" %>">
       <h1 class="coustard-regular leading-[0.95] tracking-[-0.015em] text-gray-900 break-words text-[length:var(--name-phone)] md:text-[length:var(--name-wide)]" style="<%= profile_name_size(person.name) %>"><%= person.name %></h1>
       <% if said %>

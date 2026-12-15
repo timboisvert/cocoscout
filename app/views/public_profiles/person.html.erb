@@ -31,6 +31,21 @@
   parts = { credit_lists: (few_credits ? credit_lists : []), training: training, skills: skills }
   parts_beside_reel = playable.one? && credit_count <= 2 && parts.values.any?(&:any?)
 
+  # The headshot is at the top and not again under Photos. One or two others
+  # are small under it there; three or more are the section.
+  others = photos - [ main_image ]
+  small_photos = main_image && others.size < 3 ? others : []
+  photo_section = others - small_photos
+
+  # Skills, when they are all there would be under the top, stand with the
+  # words beside a headshot, so the whole profile is one screen.
+  sections = [ coming, videos_shown, photo_section, credit_lists, training ]
+  skills_at_top = main_image && skills.any? && sections.all?(&:empty?)
+  parts[:skills] = [] if skills_at_top
+  short = sections.all?(&:empty?) && (skills.empty? || skills_at_top)
+  # What comes straight after the top, on the same white, follows it closely.
+  after_top = [ [ :shows, coming ], [ :reel, videos_shown ], [ :photos, photo_section ], [ :credits, few_credits ? [] : credit_lists ], [ :parts, parts.values.flatten(1) ] ].find { |_, shown| shown.any? }&.first
+
   share_title = [ person.name, person.headline_line ].compact.join(" · ")
   share_description = (bio || person.headline_line || "#{person.name} on CocoScout").squish
   share_image_url = main_image && url_for(main_image.image.variant(resize_to_limit: [ 1200, 1200 ]))
@@ -72,7 +87,7 @@
       about the person. CocoScout can be linked at the very bottom"). %>
   <%= render "public_profiles/person/top", person: person, main_image: main_image, bio: bio, email: email, phone: phone,
              links: links, resumes: resumes, page_url: page_url, share_title: share_title,
-             short: [ coming, videos_shown, credit_lists, training, skills ].all?(&:empty?) && photos.size < 2 %>
+             others: others, small_photos: small_photos, skills: (skills_at_top ? skills : []), short: short, after_top: after_top %>
 
   <%# The dates this person is cast in, read from the casting
       (ProfileComingDates has the rule for which ones). %>
@@ -114,26 +129,20 @@
     </div>
   <% end %>
 
-  <% if photos.size > 1 %>
-    <%# Under the reel the photos follow it closely; with no reel they are a section of their own. %>
-    <section id="photos" class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless videos_shown.any? %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
+  <% if photo_section.any? %>
+    <%# Under the reel, or straight under the top, the photos follow closely; under the dates they are a section of their own. %>
+    <section id="photos" class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless videos_shown.any? || after_top == :photos %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
       <h2 class="coustard-regular text-3xl text-gray-900">Photos</h2>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <% photos.each_with_index do |photo, index| %>
-          <button type="button" class="block rounded-lg overflow-hidden bg-gray-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-500"
-                  data-action="profile-gallery#open" data-large="<%= url_for(photo.image.variant(resize_to_limit: [ 1600, 1600 ])) %>" data-alt="<%= "#{person.name}, photo #{index + 1}" %>">
-            <%= image_tag photo.picture(resize_to_limit: [ 480, 600 ]), alt: "#{person.name}, photo #{index + 1}", loading: "lazy", class: "w-full aspect-[4/5] object-cover" %>
+      <div class="grid grid-cols-6 gap-3 <%= profile_photo_columns(photo_section.size) %>">
+        <% photo_section.each_with_index do |photo, index| %>
+          <% words = "#{person.name}, photo #{index + (main_image ? 2 : 1)}" %>
+          <button type="button" class="<%= photo_section.size.odd? && index >= photo_section.size - 3 ? "col-span-2" : "col-span-3" %> sm:col-span-1 block rounded-lg overflow-hidden bg-gray-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-500"
+                  data-action="profile-gallery#open" data-large="<%= url_for(photo.image.variant(resize_to_limit: [ 1600, 1600 ])) %>" data-alt="<%= words %>">
+            <%= image_tag photo.picture(resize_to_limit: [ 480, 600 ]), alt: words, loading: "lazy", class: "w-full aspect-[4/5] object-cover" %>
           </button>
         <% end %>
       </div>
-      <dialog data-profile-gallery-target="dialog" data-action="click->profile-gallery#outside" aria-label="Photo" class="m-auto max-w-[94vw] max-h-[94vh] bg-transparent p-0 backdrop:bg-black/80">
-        <div class="relative">
-          <img data-profile-gallery-target="image" src="" alt="" class="block max-w-[94vw] max-h-[94vh] rounded-lg">
-          <button type="button" data-action="profile-gallery#close" aria-label="Close" class="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" class="w-4 h-4" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
-          </button>
-        </div>
-      </dialog>
+      <%= render "public_profiles/person/photo_window" %>
     </section>
   <% end %>
 
@@ -159,7 +168,7 @@
   <% end %>
 
   <% if !parts_beside_reel && parts.values.any?(&:any?) %>
-    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14">
+    <div class="w-full max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless after_top == :parts %> pb-12 sm:pb-14">
       <%= render "public_profiles/person/parts", **parts %>
     </div>
   <% end %>

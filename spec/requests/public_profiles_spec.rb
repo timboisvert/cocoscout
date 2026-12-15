@@ -170,9 +170,19 @@ RSpec.describe "Public profiles", type: :request do
           Nokogiri::HTML(response.body).css("a").find { |link| link.text.strip == "Download résumé" }
         end
 
-        it "is what Download résumé gives with no file, and opens as a PDF" do
+        # Tim, 2026-12-15 (screens 72 to 74): no button for a page with three skills on it.
+        it "is what Download résumé gives with no file, once it has three credits or training entries on it" do
+          person.profile_skills.create!(category: "comedy_styles", skill_name: "Improv")
           person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+          person.performance_credits.create!(title: "Early Lineup", role: "Host", year_start: 2024)
+          get public_profile_path("danamorris")
+          expect(button).to be_nil
 
+          # Its address still opens it, for the performer and for anyone who kept it.
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:ok)
+
+          person.training_credits.create!(institution: "Conservatory", year_start: 2022)
           get public_profile_path("danamorris")
           expect(button["href"]).to eq(public_profile_resume_path("danamorris"))
 
@@ -198,7 +208,7 @@ RSpec.describe "Public profiles", type: :request do
           get public_profile_resume_path("danamorris")
           expect(response).to have_http_status(:not_found)
 
-          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+          3.times { |n| person.performance_credits.create!(title: "Lineup #{n}", role: "Featured comic", year_start: 2025) }
           person.update!(resumes_visible: false)
           get public_profile_path("danamorris")
           expect(button).to be_nil

@@ -189,13 +189,23 @@ RSpec.describe "A public profile with little on it", type: :request do
       expect(top.css("button").map { |button| button.text.squish }).to eq([ "Share" ])
     end
 
-    it "is a larger headshot in the middle when nothing is under it, and the usual one when something is" do
+    it "is a larger headshot in the middle when nothing is under it but skills, and the usual one when something is" do
       headshot!
       get public_profile_path("jreed1002")
       expect(top["data-top"]).to eq("short")
 
+      # Screens 79 and 80: skills alone stand with the words, and nowhere else.
       person.profile_skills.create!(category: "comedy_styles", skill_name: "Improv")
       get public_profile_path("jreed1002")
+      expect(top["data-top"]).to eq("short")
+      expect(top.at_css("#skills li").text).to eq("Improv")
+      expect(page.css("#skills").size).to eq(1)
+      expect(page.at_css("[data-parts]")).to be_nil
+
+      person.training_credits.create!(institution: "Conservatory", year_start: 2022)
+      get public_profile_path("jreed1002")
+      expect(top.at_css("#skills")).to be_nil
+      expect(page.css("[data-parts] h2").map(&:text)).to eq(%w[Training Skills])
       expect(top["data-top"]).to eq("headshot")
     end
   end

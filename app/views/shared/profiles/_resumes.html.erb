@@ -25,7 +25,8 @@
     visibility_checked: entity.resumes_visible? %>
 
   <%# The résumé the profile makes (ProfileResumePdf), beside the files they upload. %>
-  <% makes_one = entity.public_page_key.present? && ProfileResumePdf.new(entity, address: "").anything? %>
+  <% made = ProfileResumePdf.new(entity, address: "") %>
+  <% makes_one = entity.public_page_key.present? && made.anything? %>
   <div class="<%= profile_card_class("p-5") %> mb-5 flex flex-col gap-3" data-made-resume>
     <h3 class="text-[17px] font-semibold text-gray-900">The résumé your profile makes</h3>
     <% if makes_one %>
@@ -33,7 +34,15 @@
       <div>
         <%= render "shared/button", text: "Open it", variant: "secondary", classes: "min-h-11", path: public_profile_resume_path(entity.public_key), target: "_blank", rel: "noopener" %>
       </div>
-      <p class="text-sm text-gray-600">On your public profile, Download résumé gives the first file below. With no file, it gives this one.</p>
+      <p class="text-sm text-gray-600" data-made-resume-where>
+        <% if made.enough? %>
+          On your public profile, Download résumé gives the first file below. With no file, it gives this one.
+        <% elsif resumes.any? %>
+          On your public profile, Download résumé gives the first file below.
+        <% else %>
+          Download résumé appears on your public profile when the profile shows three or more credits and training entries in all, or when you add a file below.
+        <% end %>
+      </p>
     <% else %>
       <p class="text-[15px] text-gray-700">Your profile makes a résumé from your credits, training, and skills. It is here once you have added one of them.</p>
     <% end %>

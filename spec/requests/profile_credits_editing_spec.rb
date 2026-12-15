@@ -73,10 +73,10 @@ RSpec.describe "Editing credits and training on a profile", type: :request do
       expect(redrawn("performance-history").at_css("[data-loose-credits] h4")).to be_nil
 
       get "/danamorris"
-      list = page.at_css("section#credits [data-credit-list]")
+      # One credit by itself is a line, not a table.
+      list = page.at_css("section#credits")
       expect(list.at_css("h3")).to be_nil
-      expect(list.css("th").map(&:text)).to eq(%w[Year Show Role With])
-      expect(list.css("tbody td").map { |cell| cell.text.squish }).to eq([ "2026", "The Friday Showcase", "Host", "Blue Room Theater" ])
+      expect(list.css("p").map { |line| line.text.squish }).to eq([ "The Friday Showcase", "Host · Blue Room Theater · 2026" ])
     end
 
     it "goes into the section chosen, above the first credit that is older" do

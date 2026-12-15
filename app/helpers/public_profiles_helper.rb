@@ -40,19 +40,25 @@ module PublicProfilesHelper
   end
 
   # Where a visitor's "Download résumé" goes: the first file the performer
-  # uploaded, and with none, the résumé their profile makes. Nothing when
-  # they keep résumés off their public profile or there is neither.
+  # uploaded, and with none, the résumé their profile makes once it has enough
+  # on it. Nothing when they keep résumés off their public profile or there is neither.
   def profile_resume_download_path(person, uploaded)
     return rails_blob_path(uploaded.file, disposition: "attachment") if uploaded
     return nil unless person.resumes_visible?
 
-    public_profile_resume_path(person.public_key) if ProfileResumePdf.new(person, address: "").anything?
+    public_profile_resume_path(person.public_key) if ProfileResumePdf.new(person, address: "").enough?
   end
 
   # The start of a long list and the rest of it, for "Show all". A button is
   # never there for one or two more: those are simply shown.
   def profile_fold(items, first)
     items.size - first < 3 ? [ items, [] ] : [ items.first(first), items.drop(first) ]
+  end
+
+  # How many of the photos under "Photos" are across, where there is room:
+  # one full row while that keeps them a good size, then two.
+  def profile_photo_columns(count)
+    { 3 => "sm:grid-cols-3 max-w-4xl", 4 => "sm:grid-cols-4", 6 => "sm:grid-cols-6", 7 => "sm:grid-cols-4", 8 => "sm:grid-cols-4" }.fetch(count, "sm:grid-cols-5")
   end
 
   # How much of a bio is shown before "Read more", and how long one has to be

@@ -86,6 +86,18 @@ RSpec.describe ProfileResumePdf do
     expect(described_class.new(person.reload, address: "").anything?).to be(false)
   end
 
+  it "is enough for a button at three credits and training entries in all, counting only what is on the public profile" do
+    person.profile_skills.create!(category: "comedy_styles", skill_name: "Improv")
+    2.times { |n| person.performance_credits.create!(title: "Show #{n}", year_start: 2024) }
+    expect(described_class.new(person.reload, address: "").enough?).to be(false)
+
+    person.training_credits.create!(institution: "Conservatory", year_start: 2022)
+    expect(described_class.new(person.reload, address: "").enough?).to be(true)
+
+    person.update!(performance_credits_visible: false)
+    expect(described_class.new(person.reload, address: "").enough?).to be(false)
+  end
+
   it "names its file for the performer" do
     expect(described_class.filename(person)).to eq("dana-morris-resume.pdf")
   end

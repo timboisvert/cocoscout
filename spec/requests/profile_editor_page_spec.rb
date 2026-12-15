@@ -409,10 +409,16 @@ RSpec.describe "The profile editor, My profile", type: :request do
       person.profile_skills.create!(category: "comedy_styles", skill_name: "Crowd Work")
       get profile_section_path("resumes")
       card = page.at_css("#resumes [data-made-resume]")
-      expect(card.text.squish).to include("never your email address or phone number", "With no file, it gives this one.")
+      expect(card.text.squish).to include("never your email address or phone number", "Open it")
+      # Not on the public profile yet, and it says when it is.
+      expect(card.at_css("[data-made-resume-where]").text.squish).to eq("Download résumé appears on your public profile when the profile shows three or more credits and training entries in all, or when you add a file below.")
       expect(card.at_css("a")["href"]).to eq(public_profile_resume_path("danamorris"))
       expect(card.at_css("a").text.squish).to eq("Open it")
       expect(page.at_css("#resumes").text).to include("Your files")
+
+      3.times { |n| person.performance_credits.create!(title: "Show #{n}", year_start: 2024) }
+      get profile_section_path("resumes")
+      expect(page.at_css("[data-made-resume-where]").text.squish).to eq("On your public profile, Download résumé gives the first file below. With no file, it gives this one.")
     end
   end
 
