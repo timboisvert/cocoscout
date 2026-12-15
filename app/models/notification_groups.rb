@@ -34,6 +34,9 @@ module NotificationGroups
     # The Contact button on a public profile (ProfileInquiryDelivery; Tim,
     # 2026-12-15). It may be work, so it emails as well.
     Group.new("profile", "Your public profile", "Someone writes to you with the Contact button.", :yours, true, :person, true, true, [], nil),
+    # What's new (WhatsNewNotifyJob; Tim, 2026-12-15): an item its writer
+    # chose to notify people about. Push and the list, never an email.
+    Group.new("whats_new", "What's new in CocoScout", "Now and then, something new you can use.", :yours, true, nil, false, true, [], nil),
     Group.new("books", "Books and bank", "An invoice paid on its page, a bank statement matched to the books, a download that's ready, or one of those that didn't finish.", :yours, true, :person, true, true, [], "Books"),
     Group.new("ticketing_sales", "Sales as they happen", "Each online sale, door sale, comp, and pass.", :ticketing, true, :plan, false, true, [], "Ticketing"),
     Group.new("ticketing_reports", "Reports", "Daily summary, show day, after the show.", :ticketing, false, :plan, false, true, [], "Ticketing"),

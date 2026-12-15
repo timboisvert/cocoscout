@@ -217,6 +217,9 @@ RSpec.describe "Ticketing embed", type: :request do
     it "gives each coming date the words and art it goes by, and says which are its own" do
       travel_to(Time.zone.local(2026, 12, 1, 12)) do
         org.update!(time_zone: "Central Time (US & Canada)")
+        # Five days from the real today, until now: a week before Christmas
+        # that was after the special one, or on its very day.
+        show.update!(date_and_time: 5.days.from_now)
         production.update!(tagline: "Kids who turn into animals", description: "Five teens.")
         special = create(:show, production: production, date_and_time: Time.find_zone("Central Time (US & Canada)").local(2026, 12, 20, 14), secondary_name: "White Christmas")
         special.poster.attach(fixture_file_upload("test_image.png", "image/png"))

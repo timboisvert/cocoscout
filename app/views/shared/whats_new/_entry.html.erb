@@ -1,0 +1,41 @@
+<%# One item in the What's new list. item; large: the newest one that has a
+    launch page, with its picture; unopened: it is new to them and they
+    haven't opened it; sample: superadmin's preview. %>
+<% date = item.shows_at ? whats_new_date(item.shows_at) : "Today" %>
+<% unopened = local_assigns[:unopened] %>
+<div class="@container min-w-0">
+  <% if local_assigns[:large] && item.page %>
+    <article class="bg-white border <%= unopened ? "border-pink-300" : "border-gray-200" %> rounded-xl p-[18px] @2xl:p-7 flex flex-col @2xl:flex-row @2xl:items-center gap-[13px] @2xl:gap-9" data-whats-new-item="<%= item.id %>">
+      <div class="contents @2xl:flex @2xl:flex-1 @2xl:min-w-0 @2xl:flex-col @2xl:items-start @2xl:gap-3">
+        <div class="flex items-center justify-between gap-3 <%= "@2xl:hidden" unless unopened %>">
+          <span class="text-[13px] text-gray-600 <%= "lg:hidden" unless local_assigns[:sample] %>"><%= date %></span>
+          <% if unopened %><span class="inline-flex items-center gap-[7px] text-[13px] font-semibold text-pink-700"><span class="w-2 h-2 rounded-full bg-pink-500" aria-hidden="true"></span>You haven't opened this</span><% end %>
+        </div>
+        <h2 class="coustard-regular text-2xl @2xl:text-[30px] leading-[1.2] text-gray-900"><%= item.title %></h2>
+        <div class="@2xl:hidden"><%= render item.page.partial("card") %></div>
+        <%= render "shared/whats_new/words", item: item, sample: local_assigns[:sample], classes: "text-[15px] @2xl:text-base" %>
+        <%= render "shared/whats_new/actions", item: item %>
+      </div>
+      <div class="hidden @2xl:block flex-none w-[min(400px,48%)]"><%= render item.page.partial("picture") %></div>
+    </article>
+  <% else %>
+    <article class="bg-white border <%= unopened ? "border-pink-300" : "border-gray-200" %> rounded-xl p-[18px] @2xl:px-6 @2xl:py-[22px] flex flex-col @2xl:flex-row @2xl:items-center gap-3 @2xl:gap-[22px]" data-whats-new-item="<%= item.id %>">
+      <div class="contents @2xl:flex @2xl:flex-1 @2xl:min-w-0 @2xl:items-center @2xl:gap-[22px]">
+        <div class="flex items-center gap-3.5 @2xl:contents">
+          <%= render "shared/whats_new/tile", item: item %>
+          <div class="min-w-0 flex flex-col gap-[3px] @2xl:hidden">
+            <span class="text-[13px] text-gray-600 <%= "lg:hidden" unless local_assigns[:sample] %>"><%= date %></span>
+            <h2 class="text-[17px] font-semibold leading-[1.3] text-gray-900"><%= item.title.presence || "The title" %></h2>
+            <% if unopened %><span class="inline-flex items-center gap-[7px] text-[13px] font-semibold text-pink-700"><span class="w-2 h-2 rounded-full bg-pink-500" aria-hidden="true"></span>You haven't opened this</span><% end %>
+          </div>
+        </div>
+        <div class="min-w-0 flex flex-col gap-[5px] @2xl:flex-1">
+          <% if unopened %><span class="hidden @2xl:inline-flex items-center gap-[7px] text-[13px] font-semibold text-pink-700"><span class="w-2 h-2 rounded-full bg-pink-500" aria-hidden="true"></span>You haven't opened this</span><% end %>
+          <h2 class="hidden @2xl:block text-lg font-semibold text-gray-900"><%= item.title %></h2>
+          <%= render "shared/whats_new/words", item: item, sample: local_assigns[:sample], classes: "text-[15px]" %>
+        </div>
+      </div>
+      <%= render "shared/whats_new/actions", item: item, main: "secondary" %>
+    </article>
+  <% end %>
+</div>

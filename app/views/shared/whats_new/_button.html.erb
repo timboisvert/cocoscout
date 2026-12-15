@@ -1,0 +1,9 @@
+<%# What's new beside Home's title, in both modes: pink dot while something
+    in it is new to them. Nothing at all until there is something in it.
+    whats_new: WhatsNew %>
+<% if whats_new.any? %>
+  <%= link_to whats_new_path, class: "inline-flex items-center gap-2 min-h-11 sm:min-h-10 px-5 rounded bg-white border border-gray-300 hover:bg-gray-50 text-sm font-medium text-gray-700 whitespace-nowrap transition-colors", data: { whats_new_button: true } do %>
+    <%= whats_new_icon("megaphone", classes: "w-[17px] h-[17px]") %>What's new
+    <% if whats_new.anything_new? %><span class="w-[9px] h-[9px] rounded-full bg-pink-500" data-whats-new-dot><span class="sr-only">Something you haven't seen</span></span><% end %>
+  <% end %>
+<% end %>

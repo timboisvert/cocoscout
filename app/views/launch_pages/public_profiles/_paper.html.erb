@@ -1,0 +1,12 @@
+<%# Drawn: the résumé a profile makes. %>
+<div class="bg-pink-50 rounded-[14px] px-5 pt-6 sm:px-[34px] sm:pt-[34px] overflow-hidden" aria-hidden="true">
+  <div class="bg-white rounded-t-md shadow-[0_14px_34px_rgba(16,24,40,.14)] px-5 sm:px-[30px] pt-[30px] pb-[26px] flex flex-col gap-1">
+    <span class="coustard-regular text-[26px] text-gray-900">Dana Morris</span>
+    <span class="text-[13px] text-gray-600">Comic and host · Chicago</span>
+    <span class="mt-4 mb-1 text-sm font-bold text-gray-900">Stand-up and stage</span>
+    <% [ [ "The Friday Showcase", "Host", "Blue Room Theater" ], [ "City Fringe Festival", "Solo show", "Stage Two" ],
+         [ "Late Lineup", "Feature", "The Laugh Cellar" ], [ "Sketch Night", "Cast", "Second Story Theater" ] ].each do |show, role, place| %>
+      <div class="grid grid-cols-[1.5fr_1fr_1.4fr] gap-3 py-[9px] border-t border-gray-200 text-[13px] text-gray-700"><span class="font-semibold text-gray-900"><%= show %></span><span><%= role %></span><span><%= place %></span></div>
+    <% end %>
+  </div>
+</div>

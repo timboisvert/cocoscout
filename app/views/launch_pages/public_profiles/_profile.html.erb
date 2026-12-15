@@ -1,0 +1,17 @@
+<%# Drawn: a public profile in a browser. size: 1 is the hero's; smaller for a card. %>
+<% size = local_assigns[:size] || 1.0 %>
+<% at = ->(px) { "#{(px * size).round}px" } %>
+<div class="rounded-xl overflow-hidden border border-gray-200 bg-white shadow-[0_18px_44px_rgba(16,24,40,.14)]" aria-hidden="true">
+  <div class="flex items-center gap-1.5 px-3.5 py-2.5 bg-gray-100 border-b border-gray-200">
+    <% 3.times do %><span class="w-[9px] h-[9px] rounded-full bg-gray-300"></span><% end %>
+    <span class="ml-2.5 text-xs text-gray-600">cocoscout.com/danamorris</span>
+  </div>
+  <div class="flex items-center" style="gap: <%= at.(26) %>; padding: <%= at.(26) %>">
+    <div class="flex-none" style="width: <%= at.(168) %>"><%= render "launch_pages/face" %></div>
+    <div class="flex flex-col items-start" style="gap: <%= at.(10) %>">
+      <span class="coustard-regular text-gray-900" style="font-size: <%= at.(36) %>; line-height: 1.1">Dana Morris</span>
+      <span class="text-gray-600" style="font-size: <%= at.(15) %>">Comic and host · Chicago</span>
+      <span class="flex gap-2 mt-1"><%= render "launch_pages/drawn_button", text: "Contact Dana", main: true, size: (13 * size).round %><%= render "launch_pages/drawn_button", text: "Résumé", size: (13 * size).round %></span>
+    </div>
+  </div>
+</div>

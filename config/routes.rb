@@ -547,6 +547,15 @@ Rails.application.routes.draw do
     get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
     post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
     post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
+    # What's new, written: the items and the launch pages they can open.
+    get    "/whats-new",                to: "superadmin/whats_new#index",     as: "superadmin_whats_new"
+    post   "/whats-new",                to: "superadmin/whats_new#create",    as: "create_superadmin_whats_new_item"
+    get    "/whats-new/new",            to: "superadmin/whats_new#new",       as: "new_superadmin_whats_new_item"
+    post   "/whats-new/preview",        to: "superadmin/whats_new#preview",   as: "superadmin_whats_new_preview"
+    get    "/whats-new/:id/edit",       to: "superadmin/whats_new#edit",      as: "edit_superadmin_whats_new_item",      constraints: { id: /\d+/ }
+    patch  "/whats-new/:id",            to: "superadmin/whats_new#update",    as: "superadmin_whats_new_item",           constraints: { id: /\d+/ }
+    delete "/whats-new/:id",            to: "superadmin/whats_new#destroy",   constraints: { id: /\d+/ }
+    post   "/whats-new/:id/take-down",  to: "superadmin/whats_new#take_down", as: "take_down_superadmin_whats_new_item", constraints: { id: /\d+/ }
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -1029,6 +1038,12 @@ Rails.application.routes.draw do
   # falls through to manage/google_calendar#callback as before.
   get "/manage/integrations/google_calendar/callback", to: "my/calendar_sync#callback",
       constraints: ->(request) { My::CalendarSyncController.started?(request) }
+
+  # What's new: the list, kept for good, and the launch pages (LaunchPage).
+  get  "/whats-new",             to: "whats_new#index",   as: "whats_new"
+  get  "/whats-new/:id/open",    to: "whats_new#open",    as: "open_whats_new",    constraints: { id: /\d+/ }
+  post "/whats-new/:id/dismiss", to: "whats_new#dismiss", as: "dismiss_whats_new", constraints: { id: /\d+/ }
+  get  "/whats-new/:page",       to: "whats_new#page",    as: "launch_page",       constraints: { page: /[a-z-]+/ }
 
   # Management interface
   # Dismissible intro guides (shared/_intro_guide) — root-level because they

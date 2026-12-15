@@ -1,0 +1,16 @@
+<%# Drawn: the Contact form, and the notice it makes. %>
+<div class="relative pb-[62px]" aria-hidden="true">
+  <div class="mr-[12%] bg-white border border-gray-200 rounded-[14px] shadow-[0_14px_34px_rgba(16,24,40,.10)] overflow-hidden">
+    <div class="bg-pink-500 text-white px-5 py-3.5 text-base font-semibold">Contact Dana</div>
+    <div class="p-5 flex flex-col gap-[13px]">
+      <% [ [ "Your name", "Renee Park" ], [ "Your email address", "renee@example.com" ], [ "Message", "We have a host spot on January 23. Are you available?" ] ].each do |label, value| %>
+        <span class="flex flex-col gap-[5px]"><span class="text-xs font-semibold text-gray-700"><%= label %></span><span class="border border-gray-300 rounded-md px-[11px] py-[9px] text-[13px] leading-normal text-gray-900"><%= value %></span></span>
+      <% end %>
+      <span><%= render "launch_pages/drawn_button", text: "Send", main: true %></span>
+    </div>
+  </div>
+  <div class="absolute right-0 bottom-0 w-[78%] sm:w-[66%] bg-gray-900 text-white rounded-[14px] px-[17px] py-[15px] flex gap-3 shadow-[0_18px_40px_rgba(16,24,40,.28)]">
+    <span class="flex-none w-[34px] h-[34px] rounded-lg bg-pink-500 flex items-center justify-center"><%= whats_new_icon("envelope") %></span>
+    <span class="flex flex-col gap-0.5 text-[13px] leading-snug"><span class="font-semibold">Renee Park wrote to you</span><span class="text-gray-300">We have a host spot on January 23. Are you available?</span></span>
+  </div>
+</div>

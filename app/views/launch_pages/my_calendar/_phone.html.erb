@@ -1,0 +1,17 @@
+<%# Drawn: a phone's own calendar with CocoScout's dates on it. %>
+<%
+  dates = { 4 => [ "Open mic", "bg-pink-200 text-pink-900" ], 11 => [ "Rehearsal", "bg-blue-100 text-blue-900" ], 18 => [ "Showcase", "bg-pink-500 text-white" ],
+            19 => [ "Rehearsal", "bg-blue-100 text-blue-900" ], 26 => [ "Lineup", "bg-pink-500 text-white" ] }
+%>
+<div class="w-full rounded-[38px] bg-gray-900 p-[11px] shadow-[0_24px_60px_rgba(16,24,40,.28)]" aria-hidden="true">
+  <div class="bg-white rounded-[28px] overflow-hidden px-3.5 pt-[22px] pb-[18px]">
+    <span class="block coustard-regular text-[22px] text-gray-900 text-center">December</span>
+    <div class="grid grid-cols-7 mt-2.5 text-center text-[11px] text-gray-600">
+      <% %w[S M T W T F S].each do |day| %><span class="py-[5px]"><%= day %></span><% end %>
+      <span></span><span></span>
+      <% (1..31).each do |day| %>
+        <span class="min-h-[59px] px-0.5 py-1 border-t border-gray-200 flex flex-col items-center gap-1 text-xs text-gray-700"><%= day %><% if dates[day] %><span class="w-full rounded-[3px] px-0.5 py-0.5 text-[8px] font-semibold whitespace-nowrap overflow-hidden <%= dates[day].last %>"><%= dates[day].first %></span><% end %></span>
+      <% end %>
+    </div>
+  </div>
+</div>

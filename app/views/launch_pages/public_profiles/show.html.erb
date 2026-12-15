@@ -1,0 +1,56 @@
+<%# Launch page: public profiles (LaunchPage). Every picture is drawn. The
+    reader's own address is on it, and what it says about their profile is
+    read from the profile: open, waiting for something on it, or turned off.
+    From WhatsNewController#page: @person (nil for an account with no profile). %>
+<%
+  profile = PublicProfile.new(@person) if @person
+  address = canonical_address(public_profile_path(@person.public_key)) if profile&.open?
+  shown_address = profile_address_words(@person) if @person&.public_page_key.present?
+  ending, about = if profile&.open?
+    [ "Yours is already started", "Everything you've added to CocoScout is there now, in the sections you have switched on." ]
+  elsif profile&.waiting?
+    [ "This address is yours", "It opens by itself when your profile has more on it than your name, such as a headshot or one line about what you do." ]
+  else
+    [ "Yours is here when you want it", "Your public profile is turned off, so nobody can open it. You can turn it on in My profile." ]
+  end
+  parts = [
+    [ "reel", "Your reel plays right on the page", "Paste a link from YouTube or Vimeo. Nobody has to leave your profile to watch you work." ],
+    [ "shows", "Your upcoming shows fill themselves in", "When you're cast and the organization lists its cast, the date appears with a button to purchase tickets. You can turn your dates off whenever you like." ],
+    [ "paper", "A résumé that is never out of date", "Enter your credits, training, and skills once. CocoScout lays them out as a résumé that anyone can download." ],
+    [ "contact", "People can write to you, and your email address stays yours", "Switch on the Contact button and visitors get a short form. The message reaches you as a notification and an email, and you choose whether to reply." ],
+    [ "post", "A post for your month, already made", "My shows this month makes a picture for Instagram from the dates you're booked for, in five styles." ]
+  ]
+%>
+<section class="bg-gray-900">
+  <%= render "launch_pages/header", dark: true %>
+  <div class="max-w-[1232px] mx-auto px-5 pt-[22px] pb-10 lg:px-14 lg:pt-[52px] lg:pb-[88px] flex flex-col lg:flex-row lg:items-center gap-[34px] lg:gap-16">
+    <div class="lg:flex-1 min-w-0 flex flex-col items-start gap-[18px] lg:gap-6">
+      <h1 class="coustard-regular text-[42px] lg:text-[66px] leading-[1.06] text-white text-balance">Your whole career, at one address</h1>
+      <p class="text-[17px] lg:text-xl leading-relaxed text-gray-200">It's the page people look for when they look you up: your headshots, reel, credits, résumé, and upcoming shows. It comes with your CocoScout account.</p>
+      <%= render "launch_pages/public_profiles/buttons", address: address, dark: true %>
+    </div>
+    <div class="hidden sm:block lg:flex-none lg:w-[min(540px,44vw)]"><%= render "launch_pages/public_profiles/profile", size: 1.08 %></div>
+    <div class="sm:hidden"><%= render "launch_pages/public_profiles/profile", size: 0.72 %></div>
+  </div>
+</section>
+
+<div class="py-[52px] lg:py-[104px] flex flex-col gap-[60px] lg:gap-28">
+  <% parts.each_with_index do |(picture, heading, words), index| %>
+    <section class="max-w-[1168px] mx-auto w-full px-5 lg:px-8 flex flex-col <%= index.even? ? "lg:flex-row" : "lg:flex-row-reverse" %> lg:items-center gap-[22px] lg:gap-[72px]" data-part="<%= picture %>">
+      <div class="w-full max-w-[560px] lg:flex-[0_1_560px] min-w-0"><%= render "launch_pages/public_profiles/#{picture}" %></div>
+      <div class="lg:flex-1 min-w-0 flex flex-col gap-3.5">
+        <h2 class="coustard-regular text-[28px] lg:text-[38px] leading-[1.18] text-gray-900 text-balance"><%= heading %></h2>
+        <p class="text-base lg:text-lg leading-[1.65] text-gray-700"><%= words %></p>
+      </div>
+    </section>
+  <% end %>
+</div>
+
+<section class="bg-pink-50 px-5 py-12 lg:px-14 lg:py-20 flex flex-col items-center text-center gap-5" data-yours>
+  <h2 class="coustard-regular text-3xl lg:text-[44px] leading-[1.15] text-gray-900"><%= ending %></h2>
+  <p class="max-w-2xl text-base lg:text-[19px] leading-relaxed text-gray-700"><%= about %></p>
+  <% if shown_address && profile.switched_on? %>
+    <p class="max-w-full break-words text-lg lg:text-2xl font-semibold text-gray-900 bg-white border border-pink-300 rounded-lg px-6 py-3.5"><%= shown_address %></p>
+  <% end %>
+  <%= render "launch_pages/public_profiles/buttons", address: address %>
+</section>

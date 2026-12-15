@@ -1,0 +1,14 @@
+<%# An item's buttons. Each press is counted on its way (WhatsNewController#open).
+    item; main: the first one's variant (primary, or secondary in a quiet row). %>
+<%
+  link = lambda do |words, destination, variant, **more|
+    render "shared/button", text: words, variant: variant, size: "medium", classes: "w-full @2xl:w-auto min-h-11 @2xl:min-h-10",
+           path: item.persisted? ? open_whats_new_path(item, **more) : "#", data: { turbo_prefetch: false, turbo: destination.to_s.start_with?("/") }
+  end
+%>
+<% if item.opens_anything? || item.second_button? %>
+  <div class="flex flex-col @2xl:flex-row @2xl:flex-wrap gap-2.5 <%= local_assigns[:classes] %>">
+    <%= link.call(item.button_words, item.destination, local_assigns[:main] || "primary") if item.opens_anything? %>
+    <%= link.call(item.second_button_text, item.second_destination, "secondary", second: 1) if item.second_button? %>
+  </div>
+<% end %>

@@ -1,0 +1,2 @@
+<%# An item's words, with the reader's own address in them. item, sample (superadmin's preview), classes. %>
+<div class="<%= local_assigns[:classes] %> leading-[1.6] text-gray-700 break-words [&_a]:underline [&_a]:text-gray-900 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"><%= item.words(address: whats_new_address(sample: local_assigns[:sample])) %></div>

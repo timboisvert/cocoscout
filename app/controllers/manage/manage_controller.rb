@@ -5,6 +5,7 @@ module Manage
   # Manage gets activity tracking and the app's layout (resolve_layout), now
   # that production mode opens inside the app for generation-2 builds.
   class ManageController < ApplicationController
+    include ShowsWhatsNew
     include Manage::PaidFeatureGate
     include HomeHelper
     include Manage::WeekLoaders
@@ -131,6 +132,7 @@ module Manage
       end
       @home_status = home_status_items(pro_manager)
 
+      set_whats_new("production_teams")
       render "home"
     end
 

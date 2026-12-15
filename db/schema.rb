@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_030100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_040100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -6366,6 +6366,43 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_030100) do
     t.index ["short_code"], name: "index_website_forms_on_short_code", unique: true
   end
 
+  create_table "whats_new_items", force: :cascade do |t|
+    t.string "title", default: "", null: false
+    t.string "audience", default: "performers", null: false
+    t.string "opens", default: "nothing", null: false
+    t.string "launch_page"
+    t.string "place"
+    t.string "web_address"
+    t.string "button_text"
+    t.string "second_button_text"
+    t.string "second_place"
+    t.string "second_web_address"
+    t.string "icon", default: "megaphone", null: false
+    t.boolean "on_home", default: true, null: false
+    t.integer "home_days", default: 7, null: false
+    t.boolean "notify", default: false, null: false
+    t.datetime "notified_at"
+    t.datetime "shows_at"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audience", "shows_at"], name: "index_whats_new_items_on_audience_and_shows_at"
+    t.index ["created_by_id"], name: "index_whats_new_items_on_created_by_id"
+  end
+
+  create_table "whats_new_views", force: :cascade do |t|
+    t.bigint "whats_new_item_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "seen_at"
+    t.datetime "read_at"
+    t.datetime "opened_at"
+    t.datetime "dismissed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_whats_new_views_on_user_id"
+    t.index ["whats_new_item_id", "user_id"], name: "index_whats_new_views_on_whats_new_item_id_and_user_id", unique: true
+  end
+
   add_foreign_key "access_answers", "users", column: "updated_by_id"
   add_foreign_key "access_needs", "audition_cycles"
   add_foreign_key "access_needs", "people"
@@ -7084,4 +7121,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_030100) do
   add_foreign_key "website_form_submissions", "website_forms"
   add_foreign_key "website_forms", "organizations"
   add_foreign_key "website_forms", "users", column: "created_by_user_id"
+  add_foreign_key "whats_new_items", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "whats_new_views", "users"
+  add_foreign_key "whats_new_views", "whats_new_items"
 end

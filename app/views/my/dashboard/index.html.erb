@@ -7,7 +7,11 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%# Home at the very top, then everything that needs you, then the calendar (Tim, 2026-10-21). %>
-  <%= render "shared/module_header", title: home_title %>
+  <%= render "shared/module_header", title: home_title, beside: (render("shared/whats_new/button", whats_new: @whats_new) if @whats_new.any?) %>
+
+  <% if @whats_new_card %>
+    <div class="mb-4 sm:mb-6"><%= render "shared/whats_new/card", item: @whats_new_card %></div>
+  <% end %>
 
   <% primary = @people.first %>
 

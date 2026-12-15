@@ -1,0 +1,9 @@
+<%# What a reader sees of the item as it stands in the form. Nothing in it can
+    be pressed. The counts are for the question Show it now asks. %>
+<% people = WhatsNew.people(item.audience).count %>
+<div class="flex flex-col gap-5" data-people="<%= people %>">
+  <% if item.on_home? %>
+    <div class="flex flex-col gap-1.5"><span class="text-[13px] text-gray-600">The card on Home, on a phone</span><div inert><%= render "shared/whats_new/card", item: item, sample: true %></div></div>
+  <% end %>
+  <div class="flex flex-col gap-1.5"><span class="text-[13px] text-gray-600">In the What's new list, on a phone</span><div inert><%= render "shared/whats_new/entry", item: item, large: item.page.present?, sample: true %></div></div>
+</div>
