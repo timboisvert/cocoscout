@@ -13,15 +13,15 @@ RSpec.describe RuboCop::Cop::CocoScout::UnscopedFind, :config do
 
   it "flags Model.find with a params id" do
     expect_offense(<<~RUBY)
-      @group = Group.find(params[:id])
-               ^^^^^^^^^^^^^^^^^^^^^^^ Unscoped find on Group with caller-supplied id — scope through Current.organization (or an already-scoped parent), or add an inline disable with a comment justifying why this lookup is platform-wide.
+      @show = Show.find(params[:id])
+              ^^^^^^^^^^^^^^^^^^^^^^ Unscoped find on Show with caller-supplied id — scope through Current.organization (or an already-scoped parent), or add an inline disable with a comment justifying why this lookup is platform-wide.
     RUBY
   end
 
   it "flags find_by(id: params[...])" do
     expect_offense(<<~RUBY)
-      @g = Group.find_by(id: params[:group_id])
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Unscoped find_by on Group with caller-supplied id — scope through Current.organization (or an already-scoped parent), or add an inline disable with a comment justifying why this lookup is platform-wide.
+      @s = Show.find_by(id: params[:show_id])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Unscoped find_by on Show with caller-supplied id — scope through Current.organization (or an already-scoped parent), or add an inline disable with a comment justifying why this lookup is platform-wide.
     RUBY
   end
 
@@ -33,7 +33,7 @@ RSpec.describe RuboCop::Cop::CocoScout::UnscopedFind, :config do
   end
 
   it "does not flag a lookup scoped through a receiver chain" do
-    expect_no_offenses("@group = Current.organization.groups.find(params[:id])")
+    expect_no_offenses("@person = Current.organization.people.find(params[:id])")
     expect_no_offenses("@slot = @sign_up_form.sign_up_slots.find(params[:slot_id])")
   end
 
@@ -46,8 +46,8 @@ RSpec.describe RuboCop::Cop::CocoScout::UnscopedFind, :config do
   end
 
   it "does not flag a find whose argument is not params-derived" do
-    expect_no_offenses("Group.find(some_local_id)")
-    expect_no_offenses("Group.find(1)")
+    expect_no_offenses("Show.find(some_local_id)")
+    expect_no_offenses("Show.find(1)")
   end
 
   it "does not flag an allowlisted (non-AR) receiver" do

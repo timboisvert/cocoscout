@@ -115,13 +115,12 @@ module ShowChanges
     )
   end
 
-  # Everyone cast on the show: people, and the members of cast groups.
+  # Everyone cast on the show.
   def cast_entries(show)
     roles = Hash.new { |h, k| h[k] = [] }
     show.show_person_role_assignments.includes(:role).each do |assignment|
       ids = case assignment.assignable_type
       when "Person" then [ assignment.assignable_id ]
-      when "Group" then GroupMembership.where(group_id: assignment.assignable_id).pluck(:person_id)
       else []
       end
       ids.each { |id| roles[id] << assignment.role&.name }

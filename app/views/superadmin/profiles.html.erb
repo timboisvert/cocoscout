@@ -299,7 +299,7 @@
         </div>
 
         <!-- Row 2: Original Engagement Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Talent Pool Participation -->
           <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
             <%= render "shared/section_heading", padding: "px-4 py-3", title: "Talent Pool Participation", intro: "Profiles in talent pools" %>
@@ -309,23 +309,6 @@
               <div class="mt-4">
                 <div class="w-full bg-gray-200 rounded-full h-2">
                   <div class="bg-pink-500 h-2 rounded-full" style="width: <%= @talent_pool_percent %>%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Group Membership -->
-          <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
-            <%= render "shared/section_heading", padding: "px-4 py-3", title: "Group Membership", intro: "Profiles in groups" %>
-            <div class="p-4">
-              <div class="text-4xl font-bold text-blue-600"><%= number_with_delimiter(@in_groups) %></div>
-              <div class="text-sm text-gray-500 mt-1">
-                <% group_percent = @active_profiles.positive? ? (@in_groups.to_f / @active_profiles * 100).round(1) : 0 %>
-                <%= group_percent %>% of active profiles
-              </div>
-              <div class="mt-4">
-                <div class="w-full bg-gray-200 rounded-full h-2">
-                  <div class="bg-blue-500 h-2 rounded-full" style="width: <%= group_percent %>%"></div>
                 </div>
               </div>
             </div>

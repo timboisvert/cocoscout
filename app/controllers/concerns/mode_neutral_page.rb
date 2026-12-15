@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Pages that belong to neither mode (Account settings, Profile, Groups): opened
+# Pages that belong to neither mode (Account settings, Profile): opened
 # from production mode in the app, they keep production mode's menu and strip
 # rather than switching to My's (Tim, 2026-10-29), so they need its
 # organization (NativeAppHelper#native_production_mode?). The web draws these

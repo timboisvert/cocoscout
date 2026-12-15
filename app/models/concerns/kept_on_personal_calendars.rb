@@ -6,7 +6,7 @@
 # moment later.
 #
 # The model says whose it is in personal_calendar_whose, from what it
-# already holds in memory: { person_ids: }, { group_ids: }, or one of the
+# already holds in memory: { person_ids: }, or one of the
 # wider answers PersonalCalendarFanOutJob knows how to look up. While nobody
 # has connected a Google calendar this costs one small query and nothing
 # more. (The calendar sync deleted in August ran four queries on every show
@@ -32,10 +32,9 @@ module KeptOnPersonalCalendars
   # changes count.
   def personal_calendar_change? = true
 
-  # A Person's or a Group's, now and before this change.
+  # A Person's, now and before this change.
   def personal_calendar_owner(type, id, type_was = type, id_was = id)
     people = [ (id if type == "Person"), (id_was if type_was == "Person") ].compact.uniq
-    groups = [ (id if type == "Group"), (id_was if type_was == "Group") ].compact.uniq
-    { person_ids: people, group_ids: groups }
+    { person_ids: people }
   end
 end

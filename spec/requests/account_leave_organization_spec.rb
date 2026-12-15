@@ -90,18 +90,14 @@ RSpec.describe "Leaving an organization", type: :request do
   end
 
   # A show that has happened keeps who was in it, and their attendance.
-  it "keeps the person's and their group's assignments and attendance for shows that have happened" do
-    group = create(:group)
-    create(:group_membership, group: group, person: person)
+  it "keeps the person's assignments and attendance for shows that have happened" do
     past_show = create(:show, production: production, date_and_time: 2.weeks.ago)
     earlier_tonight = create(:show, production: production, date_and_time: 1.hour.ago)
-    kept = [ past_show, earlier_tonight ].flat_map do |a_show|
-      [ create(:show_person_role_assignment, show: a_show, role: role, assignable: person),
-        create(:show_person_role_assignment, show: a_show, role: role, assignable: group) ]
+    kept = [ past_show, earlier_tonight ].map do |a_show|
+      create(:show_person_role_assignment, show: a_show, role: role, assignable: person)
     end
     attendance = ShowAttendanceRecord.create!(show: past_show, show_person_role_assignment: kept.first, status: "present")
-    upcoming = [ create(:show_person_role_assignment, show: show, role: role, assignable: person),
-                 create(:show_person_role_assignment, show: show, role: role, assignable: group) ]
+    upcoming = [ create(:show_person_role_assignment, show: show, role: role, assignable: person) ]
 
     leave
 
@@ -109,24 +105,5 @@ RSpec.describe "Leaving an organization", type: :request do
     expect(kept.reject { |record| record.class.exists?(record.id) }).to be_empty
     expect(ShowAttendanceRecord.exists?(attendance.id)).to be(true)
     expect(upcoming.select { |record| record.class.exists?(record.id) }).to be_empty
-  end
-
-  it "takes the person's groups out too" do
-    group = create(:group)
-    create(:group_membership, group: group, person: person)
-    create(:talent_pool_membership, talent_pool: production.talent_pool, member: group)
-    cycle = create(:audition_cycle, production: production)
-    gone = [
-      create(:show_person_role_assignment, show: show, role: role, assignable: group),
-      create(:audition_request, audition_cycle: cycle, requestable: group),
-      create(:role_eligibility, role: role, member: group),
-      create(:show_availability, show: show, available_entity: group)
-    ]
-
-    leave
-
-    expect(response).to redirect_to(account_organizations_path)
-    expect(gone.select { |record| record.class.exists?(record.id) }).to be_empty
-    expect(TalentPoolMembership.where(member: group)).to be_empty
   end
 end

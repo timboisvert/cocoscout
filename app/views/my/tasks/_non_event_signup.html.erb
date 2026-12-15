@@ -4,7 +4,7 @@
 
   Required params:
     - item: Hash with :form, :production, :registrations, :people
-    - has_groups: Boolean (whether the user has any groups — controls headshots)
+    - several_profiles: Boolean (whether the user has several profiles — controls headshots)
 %>
 
 <%
@@ -30,8 +30,8 @@
       <% end %>
     </div>
 
-    <%# Who signed up — only matters with multiple profiles/groups %>
-    <% if local_assigns.fetch(:has_groups, false) && people.any? %>
+    <%# Who signed up — only matters with several profiles %>
+    <% if local_assigns.fetch(:several_profiles, false) && people.any? %>
       <div class="flex gap-1 flex-shrink-0">
         <% people.each do |person| %>
           <% headshot = person.safe_headshot_variant(:thumb) %>

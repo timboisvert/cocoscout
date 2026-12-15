@@ -76,7 +76,7 @@
 
         <%# Register/Pre-register All button - show if form exists, show is in future, and there are unregistered available people %>
         <%
-          unregistered_available = available_members.select { |m| !m[:is_signed_up] && m[:member].is_a?(Person) }
+          unregistered_available = available_members.select { |m| !m[:is_signed_up] }
           # Show button if form is open, OR if pre-registration is allowed and we're within the pre-reg window
           can_pre_register = !@sign_up_form_open && @sign_up_form&.allows_producer_pre_registration? && @sign_up_form&.pre_registration_open_for?(@show)
           # Don't show at all if form is closed and pre-registration is disabled

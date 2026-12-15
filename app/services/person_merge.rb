@@ -110,7 +110,7 @@ class PersonMerge
     ActiveRecord::Base.connection
   end
 
-  # Talent pools, organizations, groups, and role eligibility: the kept
+  # Talent pools, organizations, and role eligibility: the kept
   # person joins whatever they aren't in already, and the merged-away
   # person's own memberships are then removed.
   def move_memberships
@@ -120,16 +120,12 @@ class PersonMerge
     @source.organizations.each do |organization|
       @target.organizations << organization unless @target.organizations.include?(organization)
     end
-    @source.group_memberships.each do |membership|
-      membership.update!(person_id: @target.id) unless @target.group_memberships.exists?(group_id: membership.group_id)
-    end
     @source.role_eligibilities.each do |eligibility|
       eligibility.update!(member: @target) unless @target.role_eligibilities.exists?(role_id: eligibility.role_id)
     end
 
     @source.reload
     @source.talent_pool_memberships.destroy_all
-    @source.group_memberships.destroy_all
     @source.role_eligibilities.destroy_all
     @source.organizations.clear
   end

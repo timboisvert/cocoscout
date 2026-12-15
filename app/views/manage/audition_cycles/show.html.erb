@@ -79,9 +79,6 @@
                 <% end %>
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-1">
-                    <% if request.requestable_type == "Group" %>
-                      <span class="text-sm">🎭</span>
-                    <% end %>
                     <p class="text-sm font-medium text-gray-900 truncate"><%= request.requestable.name %></p>
                   </div>
                   <p class="text-xs text-gray-500">

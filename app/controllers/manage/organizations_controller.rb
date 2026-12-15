@@ -146,7 +146,6 @@ module Manage
         productions: @organization.productions.count,
         shows: @organization.productions.joins(:shows).count,
         people: @organization.people.count,
-        groups: @organization.groups.count,
         locations: @organization.locations.count,
         team_members: @organization.users.count
       }

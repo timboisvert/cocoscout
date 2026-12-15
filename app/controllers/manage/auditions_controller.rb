@@ -417,7 +417,7 @@ module Manage
       audition = org_scoped_auditions.find(params[:audition_id])
       new_audition_session = org_scoped_audition_sessions.find(params[:audition_session_id])
 
-      # Check if auditionable (person/group) is already in the new session
+      # Check if auditionable (person) is already in the new session
       existing = Audition.where(
         audition_session: new_audition_session,
         auditionable_type: audition.auditionable_type,
@@ -554,11 +554,7 @@ module Manage
       total_recipients = pending_stages.sum do |stage|
         assignable = stage.assignable
         next 0 unless assignable
-        if assignable.is_a?(Group)
-          assignable.group_memberships.select(&:notifications_enabled?).count { |m| m.person.email.present? }
-        else
-          assignable.email.present? ? 1 : 0
-        end
+        assignable.email.present? ? 1 : 0
       end
 
       # Create email batch if sending to multiple recipients
@@ -616,8 +612,8 @@ module Manage
           auditionees_added_to_casts += 1
         end
 
-        # Get recipients - for Person it's just them, for Group it's all members with notifications enabled
-        recipients = assignable.is_a?(Group) ? assignable.group_memberships.select(&:notifications_enabled?).map(&:person) : [ assignable ]
+        # Get recipients - for Person it's just them
+        recipients = [ assignable ]
 
         recipients.each do |person|
           next unless email_body.present? && person.email.present?
@@ -644,8 +640,8 @@ module Manage
         email_subject = not_cast_draft[:subject].presence || email_result[:subject]
         email_body = not_cast_draft[:body].presence || email_result[:body]
 
-        # Get recipients - for Person it's just them, for Group it's all members with notifications enabled
-        recipients = assignable.is_a?(Group) ? assignable.group_memberships.select(&:notifications_enabled?).map(&:person) : [ assignable ]
+        # Get recipients - for Person it's just them
+        recipients = [ assignable ]
 
         recipients.each do |person|
           next unless email_body.present? && person.email.present?
@@ -660,12 +656,10 @@ module Manage
         end
 
         # Track notification for person
-        if assignable.is_a?(Person)
-          assignable.update(
-            casting_notification_sent_at: Time.current,
-            notified_for_audition_cycle_id: audition_cycle.id
-          )
-        end
+        assignable.update(
+          casting_notification_sent_at: Time.current,
+          notified_for_audition_cycle_id: audition_cycle.id
+        )
 
         stage.update(notification_email: email_body, status: :finalized)
       end
@@ -744,11 +738,7 @@ module Manage
       total_recipients = requests_to_process.sum do |req|
         requestable = req.requestable
         next 0 unless requestable
-        if requestable.is_a?(Group)
-          requestable.group_memberships.includes(:person).select(&:notifications_enabled?).count { |m| m.person.email.present? && (m.person.user.nil? || m.person.user.notification_enabled?(:audition_invitations)) }
-        else
-          (requestable.email.present? && (requestable.user.nil? || requestable.user.notification_enabled?(:audition_invitations))) ? 1 : 0
-        end
+        (requestable.email.present? && (requestable.user.nil? || requestable.user.notification_enabled?(:audition_invitations))) ? 1 : 0
       end
 
       # Create email batch if sending to multiple recipients
@@ -786,15 +776,8 @@ module Manage
           email_body = not_invited_body_custom.presence || generate_default_not_invited_email(requestable, @production)
         end
 
-        # Get recipients (single person for Person, multiple members for Group)
-        recipients = if requestable.is_a?(Person)
-                       [ requestable ]
-        elsif requestable.is_a?(Group)
-                       # Get all group members who have notifications enabled
-                       requestable.group_memberships.includes(:person).select(&:notifications_enabled?).map(&:person)
-        else
-                       []
-        end
+        # Get recipients (the person)
+        recipients = [ requestable ]
 
         # Collect notifications for each recipient
         recipients.each do |recipient|

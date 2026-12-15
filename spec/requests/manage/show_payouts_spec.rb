@@ -562,26 +562,6 @@ RSpec.describe "Manage::ShowPayouts", type: :request do
           expect(payout.reload.line_items.find_by(payee: jane).amount.to_f).to eq(60.0)
         end
 
-        it "pays a group and a person their own amounts (never mixing up who is #N)" do
-          band = create(:group, name: "The Band")
-          create(:show_person_role_assignment, show: show, role: cast_role, assignable: band)
-
-          get manage_money_show_payout_path(show)
-          expect(response.body).to include(%(name="customize[amounts][Group_#{band.id}]"))
-
-          patch manage_save_override_money_show_payout_path(show),
-                params: { customize: { mode: "different", amounts: { "Person_#{jane.id}" => "50", "Person_#{jack.id}" => "50", "guest_#{gigi_cast.id}" => "100", "Group_#{band.id}" => "400" } } }
-          expect(flash[:alert]).to be_nil
-          expect(payout.reload.override_rules["performer_overrides"]).to include("Group_#{band.id}" => { "flat_amount" => 400.0 })
-
-          post manage_calculate_money_show_payout_path(show)
-          expect(payout.line_items.find_by(payee: band).amount.to_f).to eq(400.0)
-          expect(payout.line_items.find_by(payee: jane).amount.to_f).to eq(50.0)
-
-          get manage_money_show_payout_path(show)
-          expect(response.body).to include("The Band $400")
-        end
-
         it "tells two guests with the same name apart" do
           gigi_two = create(:show_person_role_assignment, show: show, role: cast_role, guest_name: "Gigi Guest", assignable: nil)
 

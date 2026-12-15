@@ -68,9 +68,6 @@ class Person < ApplicationRecord
   # Course registrations
   has_many :course_registrations, dependent: :destroy
 
-  has_many :group_memberships, dependent: :destroy
-  has_many :groups, through: :group_memberships
-
   # Advances
   has_many :person_advances, dependent: :destroy
   has_many :show_advance_waivers, dependent: :destroy
@@ -473,11 +470,7 @@ class Person < ApplicationRecord
   # Precomputed audience membership used to resolve document visibility in one
   # query (see ProductionDocument.visible_to_person).
   def document_audience_context
-    group_ids = groups.pluck(:id)
-    pool_ids = TalentPoolMembership.where(
-      "(member_type = 'Person' AND member_id = :pid) OR (member_type = 'Group' AND member_id IN (:gids))",
-      pid: id, gids: group_ids.presence || [ 0 ]
-    ).distinct.pluck(:talent_pool_id)
+    pool_ids = TalentPoolMembership.where(member_type: "Person", member_id: id).distinct.pluck(:talent_pool_id)
 
     { pool_ids: pool_ids, team_production_ids: team_production_ids_for_user }
   end

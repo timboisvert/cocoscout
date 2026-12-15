@@ -5,41 +5,16 @@ module My
     def index
       @person = Current.user.person
       @people = Current.user.people.active.order(:created_at).to_a
-      people_ids = @people.map(&:id)
       people_by_id = @people.index_by(&:id)
-
-      # Get groups from all profiles
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .order(:name)
-                     .to_a
 
       # Store the auditions filter (upcoming/past) - always default to upcoming
       @auditions_filter = params[:auditions_filter].presence || "upcoming"
 
       # Handle entity filter - now uses person_ID format
-      default_entities = @people.map { |p| "person_#{p.id}" } + @groups.map { |g| "group_#{g.id}" }
+      default_entities = @people.map { |p| "person_#{p.id}" }
       @entity_filter = params[:entity] ? params[:entity].split(",") : default_entities
 
       selected_person_ids = @people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id)
-      selected_group_ids = @groups.select { |g| @entity_filter.include?("group_#{g.id}") }.map(&:id)
-      groups_by_id = @groups.index_by(&:id)
-
-      # Build conditions for batch query
-      auditionable_conditions = []
-      auditionable_params = []
-
-      if selected_person_ids.any?
-        auditionable_conditions << "(auditionable_type = 'Person' AND auditionable_id IN (?))"
-        auditionable_params << selected_person_ids
-      end
-
-      if selected_group_ids.any?
-        auditionable_conditions << "(auditionable_type = 'Group' AND auditionable_id IN (?))"
-        auditionable_params << selected_group_ids
-      end
 
       # ========================================
       # SCHEDULED AUDITIONS (have audition session)
@@ -47,12 +22,12 @@ module My
       # Join via the session's cycle (every scheduled audition has a session; not
       # all have a request). Curated auditions show once invitations are finalized;
       # open sign-up bookings show immediately — the booking IS the audition.
-      @auditions = if auditionable_conditions.any?
+      @auditions = if selected_person_ids.any?
                      Audition
                        .includes(:audition_session, :audition_request)
                        .joins(audition_session: :audition_cycle)
                        .where("audition_cycles.finalize_audition_invitations = ? OR audition_cycles.signup_mode = ?", true, "open")
-                       .where(auditionable_conditions.join(" OR "), *auditionable_params)
+                       .where(auditionable_type: "Person", auditionable_id: selected_person_ids)
                        .to_a
       else
                      []
@@ -84,36 +59,17 @@ module My
           entities << { type: "person", entity: person } if person
         end
 
-        # Check groups using preloaded data
-        if audition.auditionable_type == "Group" && selected_group_ids.include?(audition.auditionable_id)
-          group = groups_by_id[audition.auditionable_id]
-          entities << { type: "group", entity: group } if group
-        end
-
         @audition_entities[audition.id] = entities if entities.any?
       end
 
       # ========================================
       # AUDITION REQUESTS (pending, not yet scheduled)
       # ========================================
-      requestable_conditions = []
-      requestable_params = []
-
-      if selected_person_ids.any?
-        requestable_conditions << "(requestable_type = 'Person' AND requestable_id IN (?))"
-        requestable_params << selected_person_ids
-      end
-
-      if selected_group_ids.any?
-        requestable_conditions << "(requestable_type = 'Group' AND requestable_id IN (?))"
-        requestable_params << selected_group_ids
-      end
-
-      @audition_requests = if requestable_conditions.any?
+      @audition_requests = if selected_person_ids.any?
                              AuditionRequest
                                .active
                                .eager_load(audition_cycle: :production)
-                               .where(requestable_conditions.join(" OR "), *requestable_params)
+                               .where(requestable_type: "Person", requestable_id: selected_person_ids)
                                .to_a
       else
                              []
@@ -151,11 +107,6 @@ module My
         if audition_request.requestable_type == "Person" && selected_person_ids.include?(audition_request.requestable_id)
           person = people_by_id[audition_request.requestable_id]
           entities << { type: "person", entity: person } if person
-        end
-
-        if audition_request.requestable_type == "Group" && selected_group_ids.include?(audition_request.requestable_id)
-          group = groups_by_id[audition_request.requestable_id]
-          entities << { type: "group", entity: group } if group
         end
 
         @audition_request_entities[audition_request.id] = entities if entities.any?
@@ -236,12 +187,6 @@ module My
       # Check if auditionable is a Person owned by current user
       if audition.auditionable_type == "Person"
         return audition if Current.user.people.where(id: audition.auditionable_id).exists?
-      end
-
-      # Check if auditionable is a Group the user is a member of
-      if audition.auditionable_type == "Group"
-        person_ids = Current.user.people.active.pluck(:id)
-        return audition if GroupMembership.where(group_id: audition.auditionable_id, person_id: person_ids).exists?
       end
 
       nil

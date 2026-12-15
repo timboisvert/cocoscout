@@ -21,7 +21,6 @@ module My
       @all_profiles = @people # alias for backward compatibility with view
       @person = Current.user.person # primary person for vacancy links
       people_ids = @people.map(&:id)
-      @groups = calendar.groups
       @productions = calendar.productions
       @entity_filter = calendar.entities
 

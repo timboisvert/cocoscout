@@ -13,7 +13,6 @@ class PersonalCalendarFanOutJob < ApplicationJob
     return if @connected.empty?
 
     person_ids = Array(whose[:person_ids])
-    person_ids += GroupMembership.where(group_id: whose[:group_ids]).pluck(:person_id) if whose[:group_ids].present?
     person_ids += production_people(whose[:production_id]) if whose[:production_id]
     person_ids += audition_people(AuditionSession.where(id: whose[:audition_session_id])) if whose[:audition_session_id]
     person_ids += audition_people(AuditionSession.where(audition_cycle_id: whose[:audition_cycle_id])) if whose[:audition_cycle_id]
@@ -25,25 +24,22 @@ class PersonalCalendarFanOutJob < ApplicationJob
 
   private
 
-  # The connected people's profiles, and the groups each is in.
+  # The connected people's profiles.
   def profiles = @profiles ||= Person.where(user_id: @connected).pluck(:id)
-  def memberships = @memberships ||= GroupMembership.where(person_id: profiles).pluck(:group_id, :person_id)
 
   # Everyone connected who has anything to do with a production: in its
-  # talent pool (their own or a shared one), cast in it themselves or with a
-  # group, signed up for one of its dates, or taking or teaching its course.
+  # talent pool (their own or a shared one), cast in it, signed up for one of
+  # its dates, or taking or teaching its course.
   def production_people(production_id)
     return [] if profiles.empty?
 
     production = Production.where(id: production_id)
     shows = Show.where(production_id: production_id)
     cast = ShowPersonRoleAssignment.where(show_id: shows.select(:id))
-    group_ids = cast.where(assignable_type: "Group", assignable_id: memberships.map(&:first)).distinct.pluck(:assignable_id)
 
     production.joins(talent_pools: :people).where(people: { id: profiles }).pluck("people.id") +
       production.joins(talent_pool_shares: { talent_pool: :people }).where(people: { id: profiles }).pluck("people.id") +
       cast.where(assignable_type: "Person", assignable_id: profiles).distinct.pluck(:assignable_id) +
-      memberships.select { |group_id, _| group_ids.include?(group_id) }.map(&:last) +
       shows.joins(sign_up_form_instances: { sign_up_slots: :sign_up_registrations })
            .where(sign_up_registrations: { person_id: profiles }).distinct.pluck("sign_up_registrations.person_id") +
       CourseRegistration.joins(:course_offering).where(course_offerings: { production_id: production_id }, person_id: profiles).pluck(:person_id) +
@@ -52,8 +48,7 @@ class PersonalCalendarFanOutJob < ApplicationJob
 
   def audition_people(sessions)
     auditions = Audition.where(audition_session_id: sessions.select(:id))
-    auditions.where(auditionable_type: "Person").pluck(:auditionable_id) +
-      GroupMembership.where(group_id: auditions.where(auditionable_type: "Group").select(:auditionable_id)).pluck(:person_id)
+    auditions.where(auditionable_type: "Person").pluck(:auditionable_id)
   end
 
   # Everyone on an organization's schedule the week it was made final, or

@@ -17,7 +17,7 @@
 #                         (per_act may also carry "role_amounts" => [{name:, amount:}] and
 #                          "role_stacking" => both|role_only|higher|flat|table, plus role_with_acts_amount /
 #                          role_with_acts_tiers for the last two — see PayoutScheme) },
-#     "performer_overrides" => { "Person_<id>" | "Group_<id>" | "guest_<assignment_id>" => { flat_amount:, … } },
+#     "performer_overrides" => { "Person_<id>" | "guest_<assignment_id>" => { flat_amount:, … } },
 #     "revenue_source" => "tickets" | "tickets_and_products" }
 #   (revenue_source: what a pool method splits. Tickets only unless it says
 #   "tickets_and_products"; see PayoutScheme#revenue_source.)

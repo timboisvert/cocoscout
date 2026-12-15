@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
  * Unified Compose Message Controller
  *
  * Handles opening/closing a message compose modal and submitting messages
- * to various recipient types (person, group, production_team).
+ * to various recipient types (person, production_team).
  *
  * Usage:
  * - Include the modal partial once per page: render "shared/compose_message_modal"
@@ -42,7 +42,7 @@ export default class extends Controller {
         "productionCrewRow", "productionCrew", "productionAudienceHeadshots", "productionAudienceTotal"
     ]
     static values = {
-        recipientType: String,  // "person", "group", "production_team", "show_cast", "batch", "talent_pool"
+        recipientType: String,  // "person", "production_team", "show_cast", "batch", "talent_pool"
         recipientId: Number,
         recipientName: String,
         recipientHeadshot: String,  // URL to headshot image
@@ -989,7 +989,7 @@ export default class extends Controller {
             }
         }
 
-        // Show sender identity section for all message types (person, group, show_cast, talent_pool, batch)
+        // Show sender identity section for all message types (person, show_cast, talent_pool, batch)
         // This allows users to choose whether to send as "Production Team" or "Just Me"
         const senderIdentitySection = modal.querySelector('[data-compose-message-target="senderIdentitySection"]')
         if (senderIdentitySection) {
@@ -1081,7 +1081,7 @@ export default class extends Controller {
             return
         }
 
-        // For single recipients (person, group, etc.), show single recipient display
+        // For single recipients (person, etc.), show single recipient display
         if (singleRecipient) singleRecipient.classList.remove('hidden')
         if (batchRecipients) batchRecipients.classList.add('hidden')
 

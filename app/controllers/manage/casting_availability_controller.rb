@@ -29,22 +29,14 @@ module Manage
                 .order(:name)
                 .to_a
 
-      @groups = Group
-                .joins(:talent_pool_memberships)
-                .where(talent_pool_memberships: { talent_pool_id: talent_pool_id })
-                .includes(profile_headshots: { image_attachment: :blob })
-                .distinct
-                .order(:name)
-                .to_a
-
-      @cast_members = (@people + @groups).sort_by(&:name)
+      @cast_members = @people.sort_by(&:name)
 
       # Fetch all availabilities for these shows in one query
       # Use .map(&:id) on already-loaded array instead of .pluck which triggers another query
       show_ids = @shows.map(&:id)
       all_availabilities = ShowAvailability.where(show_id: show_ids).to_a
 
-      # Build a hash of availabilities: { "Person_1" => { show_id => show_availability }, "Group_2" => ... }
+      # Build a hash of availabilities: { "Person_1" => { show_id => show_availability }, "Person_2" => ... }
       @availabilities = {}
       @cast_members.each do |member|
         key = "#{member.class.name}_#{member.id}"
@@ -81,15 +73,7 @@ module Manage
                 .order(:name)
                 .to_a
 
-      @groups = Group
-                .joins(:talent_pool_memberships)
-                .where(talent_pool_memberships: { talent_pool_id: talent_pool_id })
-                .includes(profile_headshots: { image_attachment: :blob })
-                .distinct
-                .order(:name)
-                .to_a
-
-      @cast_members = (@people + @groups).sort_by(&:name)
+      @cast_members = @people.sort_by(&:name)
 
       # Fetch all availabilities for this show in one query
       show_availabilities = ShowAvailability.where(show: @show).to_a
@@ -160,7 +144,7 @@ module Manage
     end
 
     def org_person_modal
-      @member = find_member(params[:id], params[:type])
+      @member = find_member(params[:id])
       @filter_by = params[:filter_by] || "date"
 
       # Get time range
@@ -461,7 +445,6 @@ module Manage
 
     def collect_all_members
       person_ids = Set.new
-      group_ids = Set.new
 
       # Use @productions which is already filtered by production selection
       @productions.each do |production|
@@ -469,22 +452,15 @@ module Manage
         next unless pool
 
         pool.talent_pool_memberships.each do |membership|
-          if membership.member_type == "Person"
-            person_ids << membership.member_id
-          else
-            group_ids << membership.member_id
-          end
+          person_ids << membership.member_id if membership.member_type == "Person"
         end
       end
 
       people = Person.where(id: person_ids.to_a)
                      .includes(profile_headshots: { image_attachment: :blob })
                      .order(:name)
-      groups = Group.where(id: group_ids.to_a)
-                    .includes(profile_headshots: { image_attachment: :blob })
-                    .order(:name)
 
-      (people.to_a + groups.to_a).sort_by { |m| m.name.downcase }
+      people.to_a.sort_by { |m| m.name.downcase }
     end
 
     def build_availability_lookup(show_ids)
@@ -534,12 +510,8 @@ module Manage
       result
     end
 
-    def find_member(id, type)
-      if type == "Group"
-        Current.organization.groups.includes(profile_headshots: { image_attachment: :blob }).find(id)
-      else
-        Current.organization.people.includes(profile_headshots: { image_attachment: :blob }).find(id)
-      end
+    def find_member(id)
+      Current.organization.people.includes(profile_headshots: { image_attachment: :blob }).find(id)
     end
 
     def build_person_shows_data(member, end_date)
@@ -582,20 +554,18 @@ module Manage
         assignable_id: member_id
       ).includes(:role).group_by(&:show_id)
 
-      # Get sign-up registrations (only for Person)
+      # Get sign-up registrations
       sign_up_registrations = {}
-      if member_type == "Person"
-        registrations = SignUpRegistration
-                        .joins(sign_up_slot: { sign_up_form_instance: :show })
-                        .where(shows: { id: show_ids })
-                        .where(person_id: member_id)
-                        .where.not(status: "cancelled")
-                        .includes(sign_up_slot: { sign_up_form_instance: :show })
+      registrations = SignUpRegistration
+                      .joins(sign_up_slot: { sign_up_form_instance: :show })
+                      .where(shows: { id: show_ids })
+                      .where(person_id: member_id)
+                      .where.not(status: "cancelled")
+                      .includes(sign_up_slot: { sign_up_form_instance: :show })
 
-        registrations.each do |r|
-          show_id = r.sign_up_slot.sign_up_form_instance.show_id
-          sign_up_registrations[show_id] = r
-        end
+      registrations.each do |r|
+        show_id = r.sign_up_slot.sign_up_form_instance.show_id
+        sign_up_registrations[show_id] = r
       end
 
       # Build data array

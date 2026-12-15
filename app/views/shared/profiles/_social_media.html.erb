@@ -1,8 +1,8 @@
 <%
   # Social Media & Links section
   # Parameters:
-  # - entity: Person or Group instance
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
+  # - entity: Person instance
+  entity_name = 'person'
   form_url = update_profile_path(entity)
   socials = entity.socials.reject(&:marked_for_destruction?)
 %>

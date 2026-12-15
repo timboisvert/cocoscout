@@ -24,7 +24,7 @@
         <h2 class="text-lg font-bold text-gray-900 leading-snug break-words"><%= @production.name %></h2>
         <p class="text-sm text-gray-500"><%= @production.organization.name %></p>
 
-        <% if @person_memberships.any? || @group_memberships.any? %>
+        <% if @person_memberships.any? %>
           <div class="mt-3">
             <div class="text-xs font-medium text-gray-500">In the talent pool as</div>
             <div class="mt-1 flex flex-wrap gap-1.5">
@@ -38,17 +38,6 @@
                     <span class="w-5 h-5 rounded bg-gray-200 text-gray-600 flex items-center justify-center text-[10px] font-medium flex-shrink-0"><%= person.initials %></span>
                   <% end %>
                   <span class="text-xs font-medium text-gray-700 truncate"><%= person.name %></span>
-                </span>
-              <% end %>
-              <% @group_memberships.each do |membership| %>
-                <% group = membership.member %>
-                <span class="inline-flex items-center gap-1.5 max-w-full pl-1 pr-2 py-1 bg-gray-50 border border-gray-200 rounded-lg">
-                  <% if group.headshot&.attached? %>
-                    <%= image_tag group.headshot.variant(resize_to_fill: [ 40, 40 ]), alt: "", class: "w-5 h-5 rounded object-cover flex-shrink-0" %>
-                  <% else %>
-                    <span class="w-5 h-5 rounded bg-gray-200 text-gray-600 flex items-center justify-center text-[10px] font-medium flex-shrink-0"><%= group.name[0..1].upcase %></span>
-                  <% end %>
-                  <span class="text-xs font-medium text-gray-700 truncate"><%= group.name %></span>
                 </span>
               <% end %>
             </div>

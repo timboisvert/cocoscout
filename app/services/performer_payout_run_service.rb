@@ -7,7 +7,7 @@
 #
 # Idempotent per show-payout line (unique source), so re-adding the same show
 # doesn't double-count. Only individual payees who can be paid through Stripe are
-# added; guests and groups are skipped (paid offline for now).
+# added; guests are skipped (paid offline for now).
 class PerformerPayoutRunService
   Result = Struct.new(:batch, :added, :skipped, keyword_init: true)
 
@@ -62,7 +62,7 @@ class PerformerPayoutRunService
     # Anyone who CAN eventually be paid through Stripe goes on the run — same
     # model as staffing: no-bank people ride along, the funded run holds their
     # money, and "Pay remaining" sends it once they connect. Guests (no payee —
-    # they'd have to become a Person first) and groups stay offline.
+    # they'd have to become a Person first) stay offline.
     def payable?(line)
       line.payee.present? && PayoutBatchService::PAYABLE_TYPES.include?(line.payee_type)
     end

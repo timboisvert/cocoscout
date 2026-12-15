@@ -5,10 +5,9 @@
   cast_roles = member_data[:cast_roles] || []
   registration = member_data[:registration]
   disabled = local_assigns[:disabled] || false
-  is_person = member.is_a?(Person)
-  can_cast = is_person && !disabled && open_roles.any?
-  can_sign_up = is_person && !disabled && sign_up_form.present? && !is_signed_up
-  is_clickable = is_person && !disabled
+  can_cast = !disabled && open_roles.any?
+  can_sign_up = !disabled && sign_up_form.present? && !is_signed_up
+  is_clickable = !disabled
 %>
 
 <div class="flex items-stretch border border-gray-200 rounded-lg hover:bg-gray-50 transition overflow-visible relative <%= is_clickable ? 'cursor-pointer' : '' %>"

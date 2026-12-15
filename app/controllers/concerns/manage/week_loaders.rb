@@ -102,7 +102,7 @@ module Manage
         .to_a
     end
 
-    # { show_id => [Person, ...] } — direct cast plus members of any cast groups.
+    # { show_id => [Person, ...] } — the cast.
     # Queries the join table directly: the Show#cast_people scope references the
     # join table by name, which breaks under eager preloading.
     def build_show_cast(shows)
@@ -110,7 +110,7 @@ module Manage
 
       show_ids = shows.map(&:id)
 
-      # Two passes of ids first, then one load of the people. A polymorphic
+      # The ids first, then one load of the people. A polymorphic
       # belongs_to can't carry nested includes, so preloading headshots through
       # :assignable isn't available — and the same person often appears on
       # several shows, so loading them once is the cheaper shape anyway.
@@ -118,26 +118,11 @@ module Manage
         .where(show_id: show_ids, assignable_type: "Person")
         .pluck(:show_id, :assignable_id)
 
-      group_ids_by_show = ShowPersonRoleAssignment
-        .where(show_id: show_ids, assignable_type: "Group")
-        .pluck(:show_id, :assignable_id)
-      members_by_group = if group_ids_by_show.any?
-        GroupMembership.where(group_id: group_ids_by_show.map(&:last))
-                       .pluck(:group_id, :person_id)
-                       .group_by(&:first)
-                       .transform_values { |rows| rows.map(&:last) }
-      else
-        {}
-      end
-
-      person_ids = direct.map(&:last) + members_by_group.values.flatten
+      person_ids = direct.map(&:last)
       people = Person.where(id: person_ids.uniq).includes(HEADSHOT_PRELOAD).index_by(&:id)
 
       result = Hash.new { |h, k| h[k] = [] }
       direct.each { |show_id, person_id| (person = people[person_id]) && result[show_id] << person }
-      group_ids_by_show.each do |show_id, group_id|
-        members_by_group.fetch(group_id, []).each { |pid| (person = people[pid]) && result[show_id] << person }
-      end
 
       result.transform_values(&:uniq)
     end

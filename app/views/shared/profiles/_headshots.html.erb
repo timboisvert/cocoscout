@@ -1,11 +1,11 @@
 <%
   # Profile headshots form section
   # Parameters:
-  # - entity: the person or group object
+  # - entity: the person object
 
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
+  entity_name = 'person'
   form_url = update_profile_path(entity)
-  form_id = entity.is_a?(Person) ? 'headshots-form' : 'group-headshots-form'
+  form_id = 'headshots-form'
 %>
 
 <div id="headshots" class="mb-6" data-controller="profile-section">

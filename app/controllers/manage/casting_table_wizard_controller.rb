@@ -115,12 +115,11 @@ module Manage
       if member_source == "talent_pool"
         ids = talent_pool_member_ids
         person_ids = ids[:person_ids]
-        group_ids = ids[:group_ids]
 
         # An empty pool used to sail through to the review step, which bounced
         # straight back here for having nobody to review — so Next looked like it
         # did nothing at all. Say what's wrong instead.
-        if person_ids.empty? && group_ids.empty?
+        if person_ids.empty?
           flash.now[:alert] = "There's nobody in the talent pool for #{selected_productions.map(&:name).to_sentence}. " \
                               "Add people to the pool, or choose them by hand below."
           load_members_data
@@ -129,22 +128,19 @@ module Manage
 
         @wizard_state[:member_source] = "talent_pool"
         @wizard_state[:person_ids] = person_ids
-        @wizard_state[:group_ids] = group_ids
       else
-        # Manual selection — only this org's people and groups (raw ids would
+        # Manual selection — only this org's people (raw ids would
         # put anyone on CocoScout on the table, and cast and notify them).
         person_ids = Current.organization.people.where(id: Array(params[:person_ids]).map(&:to_i).reject(&:zero?)).pluck(:id)
-        group_ids = Current.organization.groups.where(id: Array(params[:group_ids]).map(&:to_i).reject(&:zero?)).pluck(:id)
 
-        if person_ids.empty? && group_ids.empty?
-          flash.now[:alert] = "Please select at least one person or group"
+        if person_ids.empty?
+          flash.now[:alert] = "Please select at least one person"
           load_members_data
           render :members, status: :unprocessable_content and return
         end
 
         @wizard_state[:member_source] = "manual"
         @wizard_state[:person_ids] = person_ids
-        @wizard_state[:group_ids] = group_ids
       end
 
       save_wizard_state
@@ -153,7 +149,7 @@ module Manage
 
     # Step 4: Review and Create
     def review
-      if @wizard_state[:person_ids].blank? && @wizard_state[:group_ids].blank?
+      if @wizard_state[:person_ids].blank?
         return redirect_to(manage_casting_tables_members_path)
       end
 
@@ -186,9 +182,6 @@ module Manage
         # Add members
         @wizard_state[:person_ids]&.each do |person_id|
           casting_table.casting_table_members.create!(memberable_type: "Person", memberable_id: person_id)
-        end
-        @wizard_state[:group_ids]&.each do |group_id|
-          casting_table.casting_table_members.create!(memberable_type: "Group", memberable_id: group_id)
         end
       end
 
@@ -228,13 +221,9 @@ module Manage
       @productions = selected_productions
       @member_source = @wizard_state[:member_source] || "talent_pool"
       @selected_person_ids = Array(@wizard_state[:person_ids]).map(&:to_i)
-      @selected_group_ids = Array(@wizard_state[:group_ids]).map(&:to_i)
 
       ids = talent_pool_member_ids
       @talent_pool_people = Person.where(id: ids[:person_ids])
-                                  .includes(profile_headshots: { image_attachment: :blob })
-                                  .order(:name)
-      @talent_pool_groups = Group.where(id: ids[:group_ids])
                                   .includes(profile_headshots: { image_attachment: :blob })
                                   .order(:name)
     end
@@ -244,7 +233,6 @@ module Manage
       @productions = selected_productions
       @shows = Show.where(id: @wizard_state[:show_ids]).order(:date_and_time)
       @people = Person.where(id: @wizard_state[:person_ids]).order(:name)
-      @groups = Group.where(id: @wizard_state[:group_ids]).order(:name)
       @default_name = generate_default_name
     end
 
@@ -264,12 +252,11 @@ module Manage
     # the wizard dead-ended.
     def talent_pool_member_ids
       pool_ids = selected_productions.filter_map { |p| p.effective_talent_pool&.id }.uniq
-      return { person_ids: [], group_ids: [] } if pool_ids.empty?
+      return { person_ids: [] } if pool_ids.empty?
 
       memberships = TalentPoolMembership.where(talent_pool_id: pool_ids)
       {
-        person_ids: memberships.where(member_type: "Person").distinct.pluck(:member_id),
-        group_ids: memberships.where(member_type: "Group").distinct.pluck(:member_id)
+        person_ids: memberships.where(member_type: "Person").distinct.pluck(:member_id)
       }
     end
 

@@ -57,7 +57,7 @@
   <%# Right Section: Status & Actions (2/3 width with left border like show_row) %>
   <div class="w-full md:w-2/3 md:border-l border-gray-200 md:pl-4 flex items-center gap-3 border-t md:border-t-0 mt-2 md:mt-0 pt-2 md:pt-0">
     <%# Entity headshots if multiple profiles %>
-    <% if @groups&.any? && @audition_request_entities&.dig(audition_request.id).present? %>
+    <% if @people&.many? && @audition_request_entities&.dig(audition_request.id).present? %>
       <% @audition_request_entities[audition_request.id].each do |entity_info| %>
         <% headshot = entity_info[:entity].safe_headshot_variant(:thumb) %>
         <% if headshot %>
@@ -86,7 +86,7 @@
       %>
       <% if can_edit %>
         <%
-          edit_url = if @groups&.any?
+          edit_url = if @people&.many?
             my_submit_audition_request_form_path(
               cycle.token,
               requestable_type: audition_request.requestable_type,

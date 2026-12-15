@@ -54,14 +54,12 @@ class ProfileHeadshot < ApplicationRecord
 
   private
 
-  # Invalidate the parent person/group cache when headshot changes
+  # Invalidate the parent person cache when headshot changes
   def invalidate_profileable_cache
     return unless profileable.respond_to?(:invalidate_cache)
 
     profileable.invalidate_cache(:person_card) if profileable.is_a?(Person)
     profileable.invalidate_cache(:person_profile) if profileable.is_a?(Person)
-    profileable.invalidate_cache(:group_card) if profileable.is_a?(Group)
-    profileable.invalidate_cache(:group_profile) if profileable.is_a?(Group)
   end
 
   def set_default_position

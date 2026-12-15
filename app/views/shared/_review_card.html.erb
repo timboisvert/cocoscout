@@ -1,5 +1,5 @@
 <%#
-  The review card (V1.1 plan §5 #18): one person or group being reviewed,
+  The review card (V1.1 plan §5 #18): one person being reviewed,
   drawn the same way in every audition list: the audition requests list, a
   session's run-sheet, and casting select's auditionees (its list and its
   phone sheet). Headshot with the decision badge, the name, a line under it,
@@ -7,7 +7,7 @@
   its own row (a link, a draggable, a sheet row) and adds the buttons.
 
   Locals:
-    member       Person or Group (nil draws "[Deleted]")
+    member       Person (nil draws "[Deleted]")
     vote_counts  { yes:, no:, maybe: }, or nil for none
     decision     :cast, :rejected or nil (the badge on the headshot and, with
                  no subline, the words under the name)
@@ -24,7 +24,6 @@
   decision = local_assigns[:decision]
   votes = local_assigns.fetch(:votes, :both)
   px = { sm: "w-8 h-8", md: "w-10 h-10", lg: "w-12 h-12" }.fetch(local_assigns.fetch(:size, :md))
-  icon = { sm: "w-4 h-4", md: "w-5 h-5", lg: "w-6 h-6" }.fetch(local_assigns.fetch(:size, :md))
   headshot = member.respond_to?(:safe_headshot_variant) ? member.safe_headshot_variant(:thumb) : nil
   subline = local_assigns[:subline]
   subline ||= case decision
@@ -38,12 +37,8 @@
       <div class="<%= px %> rounded-lg bg-gray-300 flex items-center justify-center text-gray-600 text-xs font-bold">?</div>
     <% elsif headshot %>
       <%= image_tag headshot, alt: member.name, class: "#{px} rounded-lg object-cover", draggable: false %>
-    <% elsif member.is_a?(Person) %>
-      <div class="<%= px %> rounded-lg bg-gray-100 flex items-center justify-center text-gray-900 font-bold text-sm"><%= member.initials %></div>
     <% else %>
-      <div class="<%= px %> rounded-lg bg-purple-100 flex items-center justify-center text-purple-600">
-        <svg class="<%= icon %>" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-      </div>
+      <div class="<%= px %> rounded-lg bg-gray-100 flex items-center justify-center text-gray-900 font-bold text-sm"><%= member.initials %></div>
     <% end %>
     <% if decision == :cast %>
       <span class="absolute -bottom-1 -right-1 w-5 h-5 bg-pink-500 rounded-full flex items-center justify-center shadow" data-decision="cast" aria-label="Added to cast">

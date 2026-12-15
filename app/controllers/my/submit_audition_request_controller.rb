@@ -36,7 +36,7 @@ module My
 
       @person = Current.user.person
 
-      # Determine requestable entity (person or group)
+      # Determine requestable entity (one of the account's profiles)
       @requestable = get_requestable_entity
 
       # Load shows for availability section if enabled
@@ -101,9 +101,7 @@ module My
 
       # Associate the requestable with the organization if not already
       organization = @audition_cycle.production.organization
-      if @requestable.is_a?(Person) && !@requestable.organizations.include?(organization)
-        @requestable.organizations << organization
-      elsif @requestable.is_a?(Group) && !@requestable.organizations.include?(organization)
+      unless @requestable.organizations.include?(organization)
         @requestable.organizations << organization
       end
 
@@ -224,7 +222,7 @@ module My
 
         # A person's private access need for this audition (accessibility
         # plan §3): kept only for the production team managers.
-        if @requestable.is_a?(Person) && params[:access_need].present?
+        if params[:access_need].present?
           AccessNeed.record!(person: @requestable, production: @audition_cycle.production, audition_cycle: @audition_cycle,
                              needed: params.dig(:access_need, :needed) == "1", note: params.dig(:access_need, :note))
         end
@@ -398,43 +396,17 @@ module My
       session[:requestable_type] = requestable_type
       session[:requestable_id] = requestable_id
 
-      # Return the appropriate entity
-      if requestable_type == "Group"
-        group = Group.find_by(id: requestable_id)
+      # Verify user owns this person profile
+      person = Person.find_by(id: requestable_id) if requestable_type == "Person"
 
-        # Verify group exists and user has permission
-        if group.nil?
-          # Group doesn't exist, fall back to default person
-          session[:requestable_type] = "Person"
-          session[:requestable_id] = Current.user.person.id
-          return Current.user.person
-        end
-
-        membership = group.group_memberships.find_by(person: Current.user.person)
-
-        if membership && (membership.write? || membership.owner?)
-          # User has permission
-          group
-        else
-          # User doesn't have permission - this is unauthorized access attempt
-          # Redirect with error
-          redirect_to my_submit_audition_request_form_path(token: @audition_cycle.token, requestable_type: "Person", requestable_id: Current.user.person.id),
-                      alert: "You don't have permission to submit on behalf of that group." and return
-          Current.user.person
-        end
-      else
-        # Person type - verify user owns this person profile
-        person = Person.find_by(id: requestable_id)
-
-        if person.nil? || person.user_id != Current.user.id || person.archived?
-          # Person doesn't exist, doesn't belong to user, or is archived - fall back to default
-          session[:requestable_type] = "Person"
-          session[:requestable_id] = Current.user.person.id
-          return Current.user.person
-        end
-
-        person
+      if person.nil? || person.user_id != Current.user.id || person.archived?
+        # Person doesn't exist, doesn't belong to user, or is archived - fall back to default
+        session[:requestable_type] = "Person"
+        session[:requestable_id] = Current.user.person.id
+        return Current.user.person
       end
+
+      person
     end
 
     def audition_request_params

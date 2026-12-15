@@ -107,15 +107,15 @@ class PersonalCalendar < ApplicationRecord
 
   def title_part?(key) = settings.fetch("title", {}).fetch(key.to_s, true) != false
 
-  # A profile or a group ("person_12", "group_3"): on until switched off, so
-  # a group joined later is on the calendar without anyone coming back here.
+  # A profile ("person_12"): on until switched off, so a profile added later
+  # is on the calendar without anyone coming back here.
   def entity?(key) = settings.fetch("entities", {}).fetch(key.to_s, true) != false
 
   # --- The dates ------------------------------------------------------------
 
   # What belongs on this person's calendar between two times, as
-  # PersonalCalendarEntry: MyCalendar's list, less the kinds, profiles, and
-  # groups switched off. A canceled date is never on it.
+  # PersonalCalendarEntry: MyCalendar's list, less the kinds and profiles
+  # switched off. A canceled date is never on it.
   def entries(from:, to:)
     mine = list(scope: "my_assignments", from: from, to: to)
     events = mine.events
@@ -128,7 +128,7 @@ class PersonalCalendar < ApplicationRecord
           .map { |event| PersonalCalendarEntry.new(self, event) }
   end
 
-  # The profiles and groups there are to choose between.
+  # The profiles there are to choose between.
   def choices = @choices ||= MyCalendar.new(user)
 
   # --- The private link -----------------------------------------------------

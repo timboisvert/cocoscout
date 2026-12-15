@@ -289,19 +289,13 @@ module Manage
       # Use available_roles which respects show.use_custom_roles
       @roles = @show.available_roles.to_a
 
-      # Preload assignables (people and groups) with their headshots
+      # Preload assignables (people) with their headshots
       assignments = @show.show_person_role_assignments.to_a
 
       person_ids = assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id).uniq
-      group_ids = assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id).uniq
 
       @people_by_id = Person
                       .where(id: person_ids)
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .index_by(&:id)
-
-      @groups_by_id = Group
-                      .where(id: group_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .index_by(&:id)
 
@@ -854,8 +848,6 @@ module Manage
     def notifiable_cast_count(show)
       assignments = show.show_person_role_assignments.includes(:role)
       person_ids = assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id)
-      group_ids = assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id)
-      person_ids += GroupMembership.where(group_id: group_ids).pluck(:person_id)
       Person.where(id: person_ids.uniq).joins(:user).distinct.count
     end
 

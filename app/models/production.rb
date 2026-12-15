@@ -329,24 +329,12 @@ class Production < ApplicationRecord
   end
 
   # Returns all unique people assigned to any show in this production
-  # Includes both direct Person assignments and Group member expansions
   def cast_people
     # Get person IDs directly assigned to shows
     person_ids = show_person_role_assignments
       .where(assignable_type: "Person")
       .pluck(:assignable_id)
       .uniq
-
-    # Get group IDs assigned to shows, then expand to their members
-    group_ids = show_person_role_assignments
-      .where(assignable_type: "Group")
-      .pluck(:assignable_id)
-      .uniq
-
-    if group_ids.any?
-      group_member_ids = GroupMembership.where(group_id: group_ids).pluck(:person_id)
-      person_ids = (person_ids + group_member_ids).uniq
-    end
 
     Person.where(id: person_ids)
   end
@@ -596,8 +584,8 @@ class Production < ApplicationRecord
     true
   end
 
-  # Get unique cast members (people and groups) from the talent pool
-  # Returns an array of mixed Person and Group objects
+  # Get unique cast members (people) from the talent pool
+  # Returns an array of Person objects
   #
   # A course has no cast to show. Its talent pool is its students (and its
   # instructors), so the listing printed everyone registered for the course,
@@ -613,15 +601,13 @@ class Production < ApplicationRecord
     # Get unique member_type/member_id pairs
     member_refs = memberships.pluck(:member_type, :member_id).uniq
 
-    # Group by type and fetch
+    # Fetch the people
     person_ids = member_refs.select { |type, _| type == "Person" }.map(&:last)
-    group_ids = member_refs.select { |type, _| type == "Group" }.map(&:last)
 
     people = Person.where(id: person_ids)
-    groups = Group.where(id: group_ids)
 
-    # Combine and sort by name
-    (people.to_a + groups.to_a).sort_by(&:name)
+    # Sort by name
+    people.to_a.sort_by(&:name)
   end
 
   # Get parsed upcoming event types array

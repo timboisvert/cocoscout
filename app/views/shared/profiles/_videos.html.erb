@@ -3,14 +3,14 @@
   # video's own site is asked for its name, picture, and length before it is
   # added (VideoLinkDetails). The first video is the reel.
   # Parameters:
-  # - entity: Person or Group instance
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
+  # - entity: Person instance
+  entity_name = 'person'
   form_url = update_profile_path(entity)
   field_class = "w-full min-h-11 rounded-lg border border-gray-300 px-3 py-2 focus:border-pink-500 focus:ring-pink-500"
   row_number = 0
   last_row = entity.profile_videos.count(&:persisted?) - 1
-  # Beside the list on a wide screen: the reel as the public profile plays it (a person's only).
-  preview_playable = entity.is_a?(Person) ? entity.profile_videos.select { |video| video.persisted? && video.playable? } : []
+  # Beside the list on a wide screen: the reel as the public profile plays it.
+  preview_playable = entity.profile_videos.select { |video| video.persisted? && video.playable? }
 %>
 
 <div id="videos" class="mb-6" data-controller="profile-videos profile-section"

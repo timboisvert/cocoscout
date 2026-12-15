@@ -11,14 +11,12 @@ module Manage
       # plan §4); the choice is remembered like any other.
       @show = params[:show] || session[:directory_show] || (request.user_agent.to_s.match?(/iPhone|Android|Mobile/) ? "list" : "tiles")
       @filter = params[:filter] || session[:directory_filter] || "talent_pools"
-      @type = params[:type] || session[:directory_type] || "all"
       @search = params[:q] || ""
       @talent_pool_id = params[:talent_pool_id]
 
       # Validate values
       @show = "tiles" unless %w[tiles list].include?(@show)
       @filter = "talent_pools" unless %w[talent_pools everyone].include?(@filter)
-      @type = "all" unless %w[people groups all].include?(@type)
       @sort = "name_asc" unless %w[name_asc name_desc date_asc date_desc].include?(@sort)
 
       # Load talent pools for the filter dropdown, scoped to user's accessible productions
@@ -46,7 +44,6 @@ module Manage
       session[:directory_sort] = @sort
       session[:directory_show] = @show
       session[:directory_filter] = @filter
-      session[:directory_type] = @type
 
       # Use service to build queries
       # For users without manager/viewer default role, scope to their accessible productions
@@ -58,7 +55,6 @@ module Manage
         {
           sort: @sort,
           filter: @filter,
-          type: @type,
           q: @search,
           talent_pool_id: @talent_pool_id
         },
@@ -67,16 +63,14 @@ module Manage
         accessible_production_ids: accessible_prod_ids
       )
 
-      people, groups = query_service.call
+      people = query_service.call
 
-      # ID-based pagination for heterogeneous collections
+      # ID-based pagination
       # Step 1: Get IDs and sort fields only (lightweight query)
       people_data = people.pluck(:id, :name, :created_at)
-                          .map { |id, name, created_at| { id: id, type: "Person", name: name, created_at: created_at } }
-      groups_data = groups.pluck(:id, :name, :created_at)
-                          .map { |id, name, created_at| { id: id, type: "Group", name: name, created_at: created_at } }
+                          .map { |id, name, created_at| { id: id, name: name, created_at: created_at } }
 
-      all_entries_data = (people_data + groups_data)
+      all_entries_data = people_data
 
       # Step 2: Sort in memory
       all_entries_data.sort_by! do |entry|
@@ -104,26 +98,15 @@ module Manage
       paginated_data = all_entries_data[offset, limit_per_page] || []
 
       # Step 4: Load full records with eager loading for just the paginated IDs
-      person_ids = paginated_data.select { |e| e[:type] == "Person" }.map { |e| e[:id] }
-      group_ids = paginated_data.select { |e| e[:type] == "Group" }.map { |e| e[:id] }
+      person_ids = paginated_data.map { |e| e[:id] }
 
       loaded_people = Person
                       .includes(profile_headshots: { image_attachment: :blob })
                       .where(id: person_ids)
                       .index_by(&:id)
-      loaded_groups = Group
-                      .includes(profile_headshots: { image_attachment: :blob }, members: {})
-                      .where(id: group_ids)
-                      .index_by(&:id)
 
       # Step 5: Reconstruct entries in sorted order
-      @entries = paginated_data.map do |entry_data|
-        if entry_data[:type] == "Person"
-          loaded_people[entry_data[:id]]
-        else
-          loaded_groups[entry_data[:id]]
-        end
-      end.compact
+      @entries = paginated_data.map { |entry_data| loaded_people[entry_data[:id]] }.compact
 
       # Create pagy-like object for pagination UI
       @pagy = OpenStruct.new(
@@ -135,7 +118,6 @@ module Manage
 
       # Calculate proper entity counts
       @people_count = people_data.count
-      @groups_count = groups_data.count
 
       # Handle pagination with Turbo Streams for infinite scroll
       respond_to do |format|

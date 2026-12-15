@@ -17,7 +17,7 @@ class ShowPersonRoleAssignment < ApplicationRecord
   validates :role, presence: true
   # Prevent duplicate assignments: same person can't be assigned to same role on same show
   validates :assignable_id, uniqueness: { scope: [ :show_id, :role_id, :assignable_type ], message: "is already assigned to this role" }, if: -> { assignable_id.present? }
-  # Must have either an assignable (Person/Group) OR guest_name (for guest assignments)
+  # Must have either an assignable (Person) OR guest_name (for guest assignments)
   validate :has_assignable_or_guest
   # An intermission is a marker in a running order, not something anybody is cast
   # in. Enforced on the model because three places write casting (the show board,
@@ -55,7 +55,7 @@ class ShowPersonRoleAssignment < ApplicationRecord
   # Auto-assign position on create
   before_create :assign_position
 
-  # Check if this is a guest assignment (not linked to a Person/Group in the system)
+  # Check if this is a guest assignment (not linked to a Person in the system)
   def guest?
     assignable_id.blank? && guest_name.present?
   end
@@ -100,7 +100,7 @@ class ShowPersonRoleAssignment < ApplicationRecord
 
   def has_assignable_or_guest
     if assignable_id.blank? && guest_name.blank?
-      errors.add(:base, "Must have either an assignable (person/group) or a guest name")
+      errors.add(:base, "Must have either an assignable (person) or a guest name")
     end
   end
 

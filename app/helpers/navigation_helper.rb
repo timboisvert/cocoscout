@@ -132,7 +132,7 @@ module NavigationHelper
       { label: "Documents", path: manage_org_documents_path, icon: "documents", module: "documents",
         active: %w[org_documents documents].include?(controller_name) },
       { label: "Contacts", path: manage_contacts_path, icon: "contacts", module: "contacts",
-        active: %w[directory people groups questionnaires].include?(controller_name) }
+        active: %w[directory people questionnaires].include?(controller_name) }
     ]
     free_items.select! { |item| item[:module].nil? || can_see.call(item[:module]) }
     # A person on a contract that lives in this organization reads it here

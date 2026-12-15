@@ -292,7 +292,7 @@ RSpec.describe Show, type: :model do
     let!(:intermission) { create(:role, production: production, name: 'Intermission', category: 'break', position: 3) }
     let!(:magic2) { create(:role, production: production, name: 'Magic', position: 4) }
     let(:dancer) { create(:person) }
-    let(:duo) { create(:group) }
+    let(:duo) { create(:person) }
 
     it 'delegates the casting mode to the production' do
       expect(show).to be_act_based

@@ -8,13 +8,11 @@ export default class extends Controller {
     remove(event) {
         event.preventDefault();
 
-        const memberType = event.currentTarget.dataset.memberType;
         const personId = event.currentTarget.dataset.personId;
         const productionId = this.productionIdValue;
 
         // Navigate to confirmation page
         // Routes are now collection routes (no talent pool id in URL)
-        const endpoint = memberType === "Person" ? "confirm-remove-person" : "confirm-remove-group";
-        window.location.href = `/manage/casting/${productionId}/talent-pools/${endpoint}/${personId}`;
+        window.location.href = `/manage/casting/${productionId}/talent-pools/confirm-remove-person/${personId}`;
     }
 }

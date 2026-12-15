@@ -54,9 +54,6 @@ module Manage
             prod.talent_pool.people.each do |person|
               org_pool.people << person unless org_pool.people.exists?(person.id)
             end
-            prod.talent_pool.groups.each do |group|
-              org_pool.groups << group unless org_pool.groups.exists?(group.id)
-            end
           end
 
         when "from_production"
@@ -64,9 +61,6 @@ module Manage
           source_prod = @organization.productions.find(source_production_id)
           source_prod.talent_pool.people.each do |person|
             org_pool.people << person unless org_pool.people.exists?(person.id)
-          end
-          source_prod.talent_pool.groups.each do |group|
-            org_pool.groups << group unless org_pool.groups.exists?(group.id)
           end
 
         when "fresh"
@@ -103,8 +97,7 @@ module Manage
         pool = prod.talent_pool
         {
           production: prod,
-          people_count: pool.people.count,
-          groups_count: pool.groups.count
+          people_count: pool.people.count
         }
       end
 
@@ -133,9 +126,6 @@ module Manage
               org_pool.people.each do |person|
                 pool.people << person unless pool.people.exists?(person.id)
               end
-              org_pool.groups.each do |group|
-                pool.groups << group unless pool.groups.exists?(group.id)
-              end
             end
           end
 
@@ -146,9 +136,6 @@ module Manage
             pool = target_prod.talent_pool
             org_pool.people.each do |person|
               pool.people << person unless pool.people.exists?(person.id)
-            end
-            org_pool.groups.each do |group|
-              pool.groups << group unless pool.groups.exists?(group.id)
             end
           end
         end
@@ -302,39 +289,6 @@ module Manage
       end
     end
 
-    def add_group
-      group = Current.organization.groups.find(params[:group_id])
-      @talent_pool.groups << group unless @talent_pool.groups.exists?(group.id)
-      render partial: "manage/talent_pools/talent_pool_members_list", locals: { talent_pool: @talent_pool }
-    end
-
-    def remove_group
-      # Resolve globally for the same reason as remove_person; the removal itself
-      # is scoped to @talent_pool below.
-      group = Group.find_by(id: params[:group_id]) # rubocop:disable CocoScout/UnscopedFind -- removal is scoped to @talent_pool below; global find only for display
-      unless group
-        return render json: { success: false, error: "Group not found" }, status: :not_found if request.xhr?
-
-        redirect_to(manage_casting_talent_pool_path(@production), alert: "Group not found") and return
-      end
-
-      # Delete upcoming show assignments for this group in this production
-      ShowPersonRoleAssignment.joins(:show)
-                              .where(shows: { production_id: @production.id })
-                              .where(assignable_type: "Group", assignable_id: group.id)
-                              .where("shows.date_and_time >= ?", Time.current)
-                              .destroy_all
-
-      @talent_pool.groups.delete(group)
-
-      if request.xhr?
-        render json: { success: true, message: "#{group.name} removed from talent pool" }
-      else
-        redirect_to manage_casting_talent_pool_path(@production),
-                    notice: "#{group.name} removed from talent pool"
-      end
-    end
-
     def search_people
       q = (params[:q] || params[:query]).to_s.strip
 
@@ -350,18 +304,16 @@ module Manage
         return
       end
 
-      # Search within organization (people and groups)
+      # Search within organization
       org_people = Current.organization.people.where(
         "LOWER(name) LIKE LOWER(:q) OR LOWER(email) LIKE LOWER(:q) OR LOWER(public_key) LIKE LOWER(:q)",
         q: "%#{q}%"
       )
-      org_groups = Current.organization.groups.where("LOWER(name) LIKE LOWER(:q)", q: "%#{q}%")
 
-      # Exclude people and groups already in the talent pool
+      # Exclude people already in the talent pool
       org_people = org_people.where.not(id: @talent_pool.people.pluck(:id))
-      org_groups = org_groups.where.not(id: @talent_pool.groups.pluck(:id))
 
-      org_members = (org_people.to_a + org_groups.to_a).sort_by { |m| m.name.downcase }
+      org_members = org_people.to_a.sort_by { |m| m.name.downcase }
 
       # Search globally in CocoScout (people not in this org): by name, profile
       # key or exact email, never part of an email (PersonSearch).
@@ -385,12 +337,11 @@ module Manage
 
     def upcoming_assignments
       member_id = params[:id]
-      member_type = params[:member_type] || "Person"
 
       assignments = ShowPersonRoleAssignment.joins(:show)
                                              .includes(:show, :role)
                                              .where(shows: { production_id: @production.id })
-                                             .where(assignable_type: member_type, assignable_id: member_id)
+                                             .where(assignable_type: "Person", assignable_id: member_id)
                                              .where("shows.date_and_time >= ?", Time.current)
                                              .order("shows.date_and_time ASC")
 
@@ -434,8 +385,7 @@ module Manage
         if member_count > 0
           members_to_merge << {
             production: prod,
-            people: prod_pool.people.to_a,
-            groups: prod_pool.groups.to_a
+            people: prod_pool.people.to_a
           }
         end
       end
@@ -467,7 +417,6 @@ module Manage
       ActiveRecord::Base.transaction do
         if params[:bring_members] == "1"
           own_pool.people.each { |person| pool.people << person unless pool.people.exists?(person.id) }
-          own_pool.groups.each { |group| pool.groups << group unless pool.groups.exists?(group.id) }
         end
         TalentPoolShare.create!(talent_pool: pool, production: @production)
       end
@@ -539,9 +488,6 @@ module Manage
           if merge_all || merge_production_ids.include?(prod_id)
             prod.talent_pool.people.each do |person|
               @production.talent_pool.people << person unless @production.talent_pool.people.exists?(person.id)
-            end
-            prod.talent_pool.groups.each do |group|
-              @production.talent_pool.groups << group unless @production.talent_pool.groups.exists?(group.id)
             end
           end
 

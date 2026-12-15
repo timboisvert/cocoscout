@@ -16,16 +16,6 @@ export default class extends Controller {
     }
 
     getEntityScope() {
-        const form = this.element.querySelector('form') || document.getElementById('resumes-form')
-        if (!form) return 'person'
-
-        const actionUrl = form.action
-        if (actionUrl.includes('/groups/')) {
-            return 'group'
-        } else if (actionUrl.includes('/profile')) {
-            return 'person'
-        }
-
         return 'person'
     }
 

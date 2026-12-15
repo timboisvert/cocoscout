@@ -193,7 +193,7 @@ module Manage
     end
 
     # POST /manage/messages
-    # Unified endpoint for sending messages to people, groups, or shows
+    # Unified endpoint for sending messages to people or shows
     def create
       subject = params[:subject]
       body = params[:body]
@@ -219,20 +219,6 @@ module Manage
         message&.images&.attach(images) if images.present?
         attach_poll!(message) if poll_params_present?
         redirect_to manage_messages_path, notice: "Message sent to #{person.name}"
-
-      when "group"
-        group = Current.organization.groups.find(recipient_id)
-        production = group.production || Current.production
-        message = MessageService.send_to_group(
-          sender: Current.user,
-          group: group,
-          subject: subject,
-          body: body,
-          production: production
-        )
-        message&.images&.attach(images) if images.present?
-        attach_poll!(message) if poll_params_present?
-        redirect_to manage_messages_path, notice: "Message sent to #{group.name}"
 
       when "show_cast"
         show = Show.joins(:production).where(productions: { organization_id: Current.organization.id }).find(recipient_id)
@@ -341,26 +327,18 @@ module Manage
         visibility = params[:sender_identity] == "personal" ? :personal : :production
 
         if person_ids.empty?
-          redirect_back fallback_location: manage_contacts_path, alert: "Please select at least one person or group."
+          redirect_back fallback_location: manage_contacts_path, alert: "Please select at least one person."
           return
         end
 
-        # Load people and groups from the IDs (scoped to current organization)
+        # Load people from the IDs (scoped to current organization)
         people = Current.organization.people.where(id: person_ids)
-        groups = Current.organization.groups.where(id: person_ids)
         # A production's whole audience (Send a message → A production) is
         # sent as that production, so its team shares the thread.
         batch_production = Current.user.accessible_productions.where(organization: Current.organization).find_by(id: params[:production_id]) if params[:production_id].present?
 
-        # Collect all people to message (direct people + group members with notifications enabled)
+        # Collect all people to message
         people_to_message = people.to_a
-
-        groups.each do |group|
-          members_with_notifications = group.group_memberships.select(&:notifications_enabled?).map(&:person)
-          people_to_message.concat(members_with_notifications)
-        end
-
-        people_to_message.uniq!
 
         if send_separately
           # Send individual messages to each person
@@ -600,15 +578,13 @@ module Manage
     # one for their assignments — because the compose modal asks for a
     # production's worth of shows in a single request.
     # Everyone on one production, for Send a message → A production (Tim,
-    # 2026-10-29): who's cast in its upcoming shows (groups by their
-    # members), its talent pool, and the crew on its upcoming shows, as id
+    # 2026-10-29): who's cast in its upcoming shows, its talent pool,
+    # and the crew on its upcoming shows, as id
     # lists the window combines, plus a few faces for the preview.
     def production_audience(production, talent_pool)
       upcoming = production.shows.where(canceled: false).where(date_and_time: Time.current..).to_a
       assignments = ShowPersonRoleAssignment.where(show_id: upcoming.map(&:id))
       cast_ids = assignments.where(assignable_type: "Person").distinct.pluck(:assignable_id)
-      group_ids = assignments.where(assignable_type: "Group").distinct.pluck(:assignable_id)
-      cast_ids |= GroupMembership.where(group_id: group_ids).pluck(:person_id) if group_ids.any?
       pool_ids = talent_pool ? talent_pool.people.distinct.pluck(:id) : []
       crew_ids = crew_for_shows(upcoming).values.flatten.flat_map { |entry| entry[:people].map { |p| p[:id] } }.uniq
 

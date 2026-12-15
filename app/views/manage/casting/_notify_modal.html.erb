@@ -22,7 +22,7 @@
   notifiable = show.show_person_role_assignments.includes(:assignable, :role).reject(&:guest?).select(&:assignable)
   # Role-aware: a notified performer who gained another act needs notifying again.
   unnotified_assignments = notifiable.reject { |a| notified_keys.include?([ a.assignable_type, a.assignable_id, a.role_id ]) }
-  # Counts are of people/groups, not assignments: someone holding two acts is one recipient.
+  # Counts are of people, not assignments: someone holding two acts is one recipient.
   notifiable_count = notifiable.map { |a| [ a.assignable_type, a.assignable_id ] }.uniq.size
   unnotified_count = unnotified_assignments.map { |a| [ a.assignable_type, a.assignable_id ] }.uniq.size
   notified_people_count = notifiable_count - unnotified_count
@@ -92,7 +92,7 @@
                     <p class="text-xs font-medium text-gray-700 mb-2">Who to notify (uncheck anyone you're not ready to tell):</p>
                     <div class="space-y-1.5">
                       <%
-                        # One line per person or group, whatever they hold: on a show
+                        # One line per person, whatever they hold: on a show
                         # cast by acts, "2 acts as Magic (Acts 1 and 3)" rather than a
                         # line per act.
                         notify_numbers = lineup_numbers(show.available_roles.to_a, show: show)

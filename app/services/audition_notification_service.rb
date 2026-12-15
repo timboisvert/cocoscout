@@ -211,14 +211,6 @@ class AuditionNotificationService
                          .includes(audition_session: :location)
                          .first
 
-      # Also check if person is in a group that has an audition
-      audition ||= Audition.joins(:audition_request)
-                           .where(audition_requests: { audition_cycle_id: audition_cycle.id })
-                           .where(auditionable_type: "Group")
-                           .where(auditionable_id: GroupMembership.where(person_id: person.id).select(:group_id))
-                           .includes(audition_session: :location)
-                           .first
-
       # Build template variables
       session = audition&.audition_session
       location = session&.location

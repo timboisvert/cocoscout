@@ -74,9 +74,7 @@
              data-compose-message-recipient-id-value="<%= @auditionable.id %>"
              data-compose-message-recipient-name-value="<%= @auditionable.name %>"
              data-compose-message-recipient-headshot-value="<%= @auditionable.safe_headshot_variant(:thumb) ? url_for(@auditionable.safe_headshot_variant(:thumb)) : '' %>">
-          <% if @auditionable.is_a?(Person) %>
-            <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
-          <% end %>
+          <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
           <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(@auditionable.public_key), variant: "outline", size: "small", target: "_blank" } %>
         </div>
       <% end %>
@@ -113,15 +111,8 @@
             <p class="text-sm text-gray-400 italic">No socials</p>
           <% end %>
         </div>
-        <% if @auditionable.is_a?(Person) %>
-          <%= render partial: "manage/people/history_box",
-                    locals: { person: @auditionable, entry: PersonHistoryFeed.new(@auditionable, organization: Current.organization).most_recent } %>
-        <% else %>
-          <div class="border border-gray-200 rounded-lg p-3">
-            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">History</div>
-            <p class="text-sm text-gray-400">Group history not available yet</p>
-          </div>
-        <% end %>
+        <%= render partial: "manage/people/history_box",
+                  locals: { person: @auditionable, entry: PersonHistoryFeed.new(@auditionable, organization: Current.organization).most_recent } %>
       </div>
     <% end %>
 
@@ -211,7 +202,7 @@
 <% if can_vote %>
   <%# The shared vote bar (shared/_vote_bar): the same one as a request's page. %>
   <%= render "shared/vote_bar",
-        title: "Should this #{@auditionable.is_a?(Person) ? "person" : "group"} be added to #{@production.name}'s talent pool?",
+        title: "Should this person be added to #{@production.name}'s talent pool?",
         vote_url: manage_cast_vote_signups_auditions_cycle_session_audition_path(@production, @audition_cycle, audition_session, @audition),
         current_vote: @audition.vote_for(Current.user), vote_counts: @audition.vote_counts,
         previous_path: (@prev_audition && manage_signups_auditions_cycle_session_audition_path(@production, @audition_cycle, audition_session, @prev_audition)),

@@ -42,8 +42,6 @@ class My::ProductionMessagesController < ApplicationController
     people_ids = Current.user.people.active.pluck(:id)
     return Production.none if people_ids.empty?
 
-    group_ids = GroupMembership.where(person_id: people_ids).pluck(:group_id)
-
     production_ids = Set.new
 
     # Productions under a contract the person is on (docs/contract_people_plan.md):
@@ -66,22 +64,7 @@ class My::ProductionMessagesController < ApplicationController
       production_ids.merge(shared_person_production_ids)
     end
 
-    # Productions via group's talent pool memberships
-    if group_ids.any?
-      group_production_ids = TalentPoolMembership
-        .where(member_type: "Group", member_id: group_ids)
-        .joins(:talent_pool)
-        .pluck("talent_pools.production_id")
-      production_ids.merge(group_production_ids)
-
-      shared_group_production_ids = Production
-        .joins(talent_pool_shares: { talent_pool: :talent_pool_memberships })
-        .where(talent_pool_memberships: { member_type: "Group", member_id: group_ids })
-        .pluck(:id)
-      production_ids.merge(shared_group_production_ids)
-    end
-
-    # Productions where user is cast in shows (person or group assignments)
+    # Productions where user is cast in shows
     if people_ids.any?
       cast_production_ids = Production
         .joins(shows: :show_person_role_assignments)
@@ -89,15 +72,6 @@ class My::ProductionMessagesController < ApplicationController
         .distinct
         .pluck(:id)
       production_ids.merge(cast_production_ids)
-    end
-
-    if group_ids.any?
-      group_cast_production_ids = Production
-        .joins(shows: :show_person_role_assignments)
-        .where(show_person_role_assignments: { assignable_type: "Group", assignable_id: group_ids })
-        .distinct
-        .pluck(:id)
-      production_ids.merge(group_cast_production_ids)
     end
 
     Production.where(id: production_ids)

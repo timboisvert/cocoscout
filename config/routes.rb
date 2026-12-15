@@ -1487,8 +1487,6 @@ Rails.application.routes.draw do
     post "/casting/:production_id/talent-pools/invite_to_pool", to: "talent_pools#invite_to_pool", as: "casting_talent_pool_invite_to_pool"
     post "/casting/:production_id/talent-pools/revoke_invitation", to: "talent_pools#revoke_invitation", as: "casting_talent_pool_revoke_invitation"
     post "/casting/:production_id/talent-pools/remove_person", to: "talent_pools#remove_person", as: "casting_talent_pool_remove_person"
-    post "/casting/:production_id/talent-pools/add_group", to: "talent_pools#add_group", as: "casting_talent_pool_add_group"
-    post "/casting/:production_id/talent-pools/remove_group", to: "talent_pools#remove_group", as: "casting_talent_pool_remove_group"
     get  "/casting/:production_id/talent-pools/upcoming_assignments/:id", to: "talent_pools#upcoming_assignments", as: "casting_talent_pool_upcoming_assignments"
     patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
     get  "/casting/:production_id/talent-pools/leave_shared_pool_confirm", to: "talent_pools#leave_shared_pool_confirm", as: "casting_talent_pool_leave_shared_pool_confirm"
@@ -1526,16 +1524,12 @@ Rails.application.routes.draw do
 
     # Audition Email Assignments
 
-    # Contacts - unified people and groups listing
+    # Contacts - the people listing
     get "/contacts",          to: "directory#index", as: "contacts"
 
     # Contacts - people (new URL pattern: /manage/contacts/people/:id)
     get "/contacts/people/:id", to: "people#show", as: "contacts_person"
     patch "/contacts/people/:id", to: "people#update", as: "update_contacts_person"
-
-    # Contacts - groups (new URL pattern: /manage/contacts/groups/:id)
-    get "/contacts/groups/:id", to: "groups#show", as: "contacts_group"
-    delete "/contacts/groups/:id", to: "groups#destroy", as: "destroy_contacts_group"
 
     resources :organizations, except: %i[edit] do
       collection do
@@ -1678,15 +1672,7 @@ Rails.application.routes.draw do
       end
     end
 
-    resources :groups, only: %i[show destroy] do
-      member do
-        post :remove_from_organization
-        patch :update_availability
-        get :availability_modal
-      end
-    end
-
-    # Email logs are accessed through contacts (people/groups)
+    # Email logs are accessed through contacts (people)
     scope "/contacts" do
     end
 

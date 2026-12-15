@@ -461,11 +461,7 @@
                         is_guest = assignment.guest?
                         assignable = nil
                         unless is_guest
-                          assignable = if assignment.assignable_type == "Person"
-                            @people_by_id[assignment.assignable_id] || assignment.assignable
-                          else
-                            @groups_by_id[assignment.assignable_id] || assignment.assignable
-                          end
+                          assignable = @people_by_id[assignment.assignable_id] || assignment.assignable
                           next unless assignable # Skip if assignable was deleted
                         end
                         cant_make_it = !is_guest && cancelled_vacancies[[role.id, assignable.class.name, assignable.id]].present?
@@ -475,7 +471,7 @@
                       <%
                         headshot_variant = assignable&.safe_headshot_variant(:thumb)
                         assignable_path = unless is_guest
-                          assignment.assignable_type == "Person" ? manage_contacts_person_path(assignable) : manage_contacts_group_path(assignable)
+                          manage_contacts_person_path(assignable)
                         end
                       %>
                       <div class="relative">
@@ -548,11 +544,7 @@
                   @roles.each do |role|
                     @show.show_person_role_assignments.select { |a| a.role_id == role.id }.each do |assignment|
                       next if assignment.guest?
-                      assignable = if assignment.assignable_type == "Person"
-                        @people_by_id[assignment.assignable_id] || assignment.assignable
-                      else
-                        @groups_by_id[assignment.assignable_id] || assignment.assignable
-                      end
+                      assignable = @people_by_id[assignment.assignable_id] || assignment.assignable
                       next unless assignable
                       vacancy = cancelled_vacancies[[role.id, assignable.class.name, assignable.id]]
                       if vacancy

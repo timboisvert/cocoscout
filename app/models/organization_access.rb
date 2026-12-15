@@ -207,7 +207,7 @@ class OrganizationAccess
     "manage/course_setups" => "courses", "manage/course_instructors" => "courses", "manage/course_approvals" => "courses", "manage/session_instructors" => "courses", "manage/course_sessions" => "courses", "manage/course_waitlists" => "courses", "manage/course_price_periods" => "courses",
     "manage/course_money" => "courses", "manage/course_offering_payouts" => "courses", "manage/course_payout_runs" => "courses",
     "manage/org_documents" => "documents", "manage/documents" => "documents",
-    "manage/directory" => "contacts", "manage/people" => "contacts", "manage/groups" => "contacts", "manage/questionnaires" => "contacts",
+    "manage/directory" => "contacts", "manage/people" => "contacts", "manage/questionnaires" => "contacts",
     "manage/ticketing" => "ticketing", "manage/ticketing_settings" => "ticketing", "manage/ticket_listings" => "ticketing",
     "manage/production_ticketings" => "ticketing", "manage/ticket_orders" => "ticketing", "manage/ticket_comps" => "ticketing", "manage/ticket_taxes" => "ticketing",
     "manage/ticket_passes" => "ticketing", "manage/ticket_seasons" => "ticketing", "manage/ticket_programs" => "ticketing", "manage/ticket_group_sales" => "ticketing", "manage/ticket_products" => "ticketing",

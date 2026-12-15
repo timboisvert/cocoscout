@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# People, groups, and productions share one run of public addresses
+# People and productions share one run of public addresses
 # (cocoscout.com/<address>). Each model's own uniqueness check only looks at
 # its own kind, and the page's "is it available?" check
 # (PublicKeyService.validate) is asked before a save, never during one. So

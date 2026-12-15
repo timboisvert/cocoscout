@@ -1,20 +1,13 @@
 <%
   # Bio section
   # Parameters:
-  # - entity: Person or Group instance
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
+  # - entity: Person instance
+  entity_name = 'person'
   form_url = update_profile_path(entity)
 
-  # Customize label and placeholder based on entity type
-  if entity.is_a?(Person)
-    label_text = "Who are you as a performer?"
-    placeholder_text = "Share your background, training, specialties, what makes you unique as a performer..."
-    help_text = "Short and memorable works best."
-  else
-    label_text = "About Your Group"
-    placeholder_text = "Tell casting directors about your group, what makes you unique, your performance style..."
-    help_text = "This will appear at the top of your group's public profile. Be concise but memorable!"
-  end
+  label_text = "Who are you as a performer?"
+  placeholder_text = "Share your background, training, specialties, what makes you unique as a performer..."
+  help_text = "Short and memorable works best."
 %>
 
 <div id="bio" class="mb-6" data-controller="profile-section">
@@ -22,7 +15,7 @@
   <%= render "shared/section_header",
     entity: entity,
     title: "Bio",
-    description: (entity.is_a?(Person) ? "A few words about you as a performer. It leads your public profile, under your name." : nil),
+    description: "A few words about you as a performer. It leads your public profile, under your name.",
     visibility_toggle: true,
     visibility_field: "bio_visible",
     visibility_checked: entity.bio_visible? %>

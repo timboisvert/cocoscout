@@ -15,7 +15,7 @@
 
   <% if @show.casting_finalized? || !current_user_can_manage?(@production) %>
     <%# ===== FINALIZED STATE (and a viewer's read-only look) ===== %>
-    <%= render "manage/casting/finalized_cast", show: @show, production: @production, roles: @roles, assignments_by_role_id: @assignments_by_role_id, people_by_id: @people_by_id, groups_by_id: @groups_by_id %>
+    <%= render "manage/casting/finalized_cast", show: @show, production: @production, roles: @roles, assignments_by_role_id: @assignments_by_role_id, people_by_id: @people_by_id %>
   <% else %>
     <%# ===== EDITING STATE ===== %>
     <%
@@ -158,7 +158,6 @@
           roles: @roles,
           assignments_by_role_id: @assignments_by_role_id,
           people_by_id: @people_by_id,
-          groups_by_id: @groups_by_id,
           sync_info: @linkage_sync_info,
           click_to_add: show_click_to_add,
           is_manual_mode: is_manual_mode

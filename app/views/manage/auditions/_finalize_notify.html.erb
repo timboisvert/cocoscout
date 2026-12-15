@@ -4,8 +4,8 @@
 <% rejected_pending_stages = pending_stages_local.where(decision_type: :rejected) %>
 <% # Get assignable [type, id] tuples to exclude: only finalized stages and people already notified for rejections %>
 <% notified_assignable_ids = notified_stages.map { |s| [s.assignable_type, s.assignable_id] }.uniq %>
-<% # Also exclude people who were notified of rejection for this cycle (only applies to Person, not Group) %>
-<% rejection_notified_person_ids = @auditioned_people.select { |p| p.is_a?(Person) && p.casting_notification_sent_at.present? && p.notified_for_audition_cycle_id == @audition_cycle.id }.map { |p| ['Person', p.id] } %>
+<% # Also exclude people who were notified of rejection for this cycle %>
+<% rejection_notified_person_ids = @auditioned_people.select { |p| p.casting_notification_sent_at.present? && p.notified_for_audition_cycle_id == @audition_cycle.id }.map { |p| ['Person', p.id] } %>
 <% # People explicitly marked for rejection (not auto-rejected) %>
 <% rejected_people = rejected_pending_stages.map(&:assignable).uniq %>
 

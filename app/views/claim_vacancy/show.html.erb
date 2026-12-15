@@ -174,14 +174,8 @@
                   <% if headshot_variant %>
                     <%= image_tag headshot_variant, class: "w-8 h-8 rounded-full object-cover flex-shrink-0" %>
                   <% else %>
-                    <div class="w-8 h-8 rounded-full <%= assignable.is_a?(Person) ? 'bg-gray-200 text-gray-700' : 'bg-blue-100 text-blue-600' %> flex items-center justify-center font-bold text-xs flex-shrink-0">
-                      <% if assignable.is_a?(Person) %>
-                        <%= assignable.initials %>
-                      <% else %>
-                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-7 8c0-2.66 5.33-4 8-4s8 1.34 8 4v2H5v-2z"/>
-                        </svg>
-                      <% end %>
+                    <div class="w-8 h-8 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                      <%= assignable.initials %>
                     </div>
                   <% end %>
                   <div class="text-sm">

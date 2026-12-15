@@ -90,18 +90,6 @@ RSpec.describe "Public profiles", type: :request do
       expect(response.body).not_to include("Old reel", "<iframe", "profile-reel-src-value")
       expect(response.body).not_to include('alert("old")', 'alert("new")')
     end
-
-    # Groups were taken out with the Profile refresh (Tim, 2026-12-14): a
-    # group has no page, and its address stays its own.
-    it "has no page for a group, and nobody else can take a group's address" do
-      create(:group, name: "The Troupe", public_key: "thetroupe")
-
-      get public_profile_path("thetroupe")
-
-      expect(response).to have_http_status(:not_found)
-      expect(response.body).not_to include("The Troupe")
-      expect(build(:person, public_key: "thetroupe")).not_to be_valid
-    end
   end
 
   # The page itself (the Profile refresh, 1.5.1).
@@ -175,15 +163,6 @@ RSpec.describe "Public profiles", type: :request do
 
         expect(response.body).to include("Download résumé")
         expect(Nokogiri::HTML(response.body).at_css("[data-more-resumes]")).to be_nil
-      end
-
-      it "never names a group they are in" do
-        create(:group_membership, group: create(:group, name: "The Late Bloomers"), person: person)
-
-        get public_profile_path(person.public_key)
-
-        expect(Nokogiri::HTML(response.body).at_css("section#groups")).to be_nil
-        expect(response.body).not_to include("The Late Bloomers")
       end
 
       it "lists credits written before \"With\" was asked for with no empty column" do

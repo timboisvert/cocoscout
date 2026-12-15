@@ -251,15 +251,6 @@ class AccountController < ApplicationController
     @people = Current.user.people.active.order(:created_at).to_a
     people_ids = @people.map(&:id)
 
-    # Get groups from all profiles
-    @groups = Group.active
-                   .joins(:group_memberships)
-                   .where(group_memberships: { person_id: people_ids })
-                   .distinct
-                   .order(:name)
-                   .to_a
-    group_ids = @groups.map(&:id)
-
     # Find all organizations the user is connected to via talent pools
     production_ids = Set.new
 
@@ -269,15 +260,6 @@ class AccountController < ApplicationController
       .joins(:talent_pool)
       .pluck("talent_pools.production_id")
     production_ids.merge(person_production_ids)
-
-    # Productions via group memberships
-    if group_ids.any?
-      group_production_ids = TalentPoolMembership
-        .where(member_type: "Group", member_id: group_ids)
-        .joins(:talent_pool)
-        .pluck("talent_pools.production_id")
-      production_ids.merge(group_production_ids)
-    end
 
     # Get all organizations from these productions
     org_ids = Production.where(id: production_ids).pluck(:organization_id).uniq
@@ -301,8 +283,7 @@ class AccountController < ApplicationController
         as_talent: false,
         as_team: false,
         production_count: 0,
-        people: [],
-        groups: []
+        people: []
       }
 
       # Check team membership
@@ -318,13 +299,6 @@ class AccountController < ApplicationController
         if TalentPoolMembership.exists?(talent_pool: talent_pools, member: person)
           connections[:as_talent] = true
           connections[:people] << person
-        end
-      end
-
-      @groups.each do |group|
-        if TalentPoolMembership.exists?(talent_pool: talent_pools, member: group)
-          connections[:as_talent] = true
-          connections[:groups] << group
         end
       end
 
@@ -378,12 +352,6 @@ class AccountController < ApplicationController
     @people = Current.user.people.active.to_a
     people_ids = @people.map(&:id)
 
-    # Get groups from all profiles
-    group_ids = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .pluck(:id)
-
     # Get all production IDs for this organization
     production_ids = organization.productions.pluck(:id)
     talent_pool_ids = TalentPool.where(production_id: production_ids).pluck(:id)
@@ -392,20 +360,12 @@ class AccountController < ApplicationController
       # Remove talent pool memberships for all profiles
       TalentPoolMembership.where(talent_pool_id: talent_pool_ids, member_type: "Person", member_id: people_ids).destroy_all
 
-      # Remove talent pool memberships for groups
-      if group_ids.any?
-        TalentPoolMembership.where(talent_pool_id: talent_pool_ids, member_type: "Group", member_id: group_ids).destroy_all
-      end
-
       # Remove show assignments for this org's productions, for shows that
       # haven't happened yet. A show that has happened keeps who was in it,
       # and their attendance with it (Tim, 2026-12-13: "keep past shows").
       show_ids = Show.where(production_id: production_ids).pluck(:id)
       upcoming_show_ids = Show.where(id: show_ids).where("date_and_time IS NULL OR date_and_time >= ?", Time.current).pluck(:id)
       ShowPersonRoleAssignment.where(show_id: upcoming_show_ids, assignable_type: "Person", assignable_id: people_ids).destroy_all
-      if group_ids.any?
-        ShowPersonRoleAssignment.where(show_id: upcoming_show_ids, assignable_type: "Group", assignable_id: group_ids).destroy_all
-      end
 
       # Remove audition requests
       AuditionRequest.where(requestable_type: "Person", requestable_id: people_ids)
@@ -413,31 +373,14 @@ class AccountController < ApplicationController
                      .where(audition_cycles: { production_id: production_ids })
                      .destroy_all
 
-      if group_ids.any?
-        AuditionRequest.where(requestable_type: "Group", requestable_id: group_ids)
-                       .joins(:audition_cycle)
-                       .where(audition_cycles: { production_id: production_ids })
-                       .destroy_all
-      end
-
       # Remove cast assignment stages
       CastAssignmentStage.where(assignable_type: "Person", assignable_id: people_ids, talent_pool_id: talent_pool_ids).destroy_all
-      if group_ids.any?
-        CastAssignmentStage.where(assignable_type: "Group", assignable_id: group_ids, talent_pool_id: talent_pool_ids).destroy_all
-      end
 
       # Remove role eligibilities
       RoleEligibility.where(member_type: "Person", member_id: people_ids)
                      .joins(:role)
                      .where(roles: { production_id: production_ids })
                      .destroy_all
-
-      if group_ids.any?
-        RoleEligibility.where(member_type: "Group", member_id: group_ids)
-                       .joins(:role)
-                       .where(roles: { production_id: production_ids })
-                       .destroy_all
-      end
 
       # Remove vacancy invitations: for a vacancy in one of these shows, or
       # one that covers one of them (role_vacancy_shows, for linked dates).
@@ -447,9 +390,6 @@ class AccountController < ApplicationController
 
       # Remove show availabilities
       ShowAvailability.where(available_entity_type: "Person", available_entity_id: people_ids, show_id: show_ids).destroy_all
-      if group_ids.any?
-        ShowAvailability.where(available_entity_type: "Group", available_entity_id: group_ids, show_id: show_ids).destroy_all
-      end
     end
 
     redirect_to account_organizations_path, notice: "You have been removed from #{organization.name}."

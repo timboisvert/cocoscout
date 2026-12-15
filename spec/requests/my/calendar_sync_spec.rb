@@ -44,7 +44,7 @@ RSpec.describe "My::CalendarSync", type: :request, landing: false do
       expect(response.body).to include(CGI.escapeHTML("Shows and events I'm in"), "Other dates from my productions", "Auditions", "My role in the title")
       expect(response.body).to include("Rising Stars · Magician")
       expect(response.body).to include("webcal://", calendar.feed_token)
-      # One profile and no groups: nothing to choose between.
+      # One profile: nothing to choose between.
       expect(response.body).not_to include("Whose dates")
     end
 

@@ -32,18 +32,14 @@
             <% headshot_variant = member.safe_headshot_variant(:tile) %>
             <% if headshot_variant %>
               <%= image_tag headshot_variant, alt: member.name, class: "w-10 h-10 rounded-lg object-cover flex-shrink-0" %>
-            <% elsif member.is_a?(Person) %>
+            <% else %>
               <div class="w-10 h-10 rounded-lg bg-gray-300 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
                 <%= member.initials %>
-              </div>
-            <% else %>
-              <div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600 flex-shrink-0">
-                <%= icon("user-group", class: "w-5 h-5") %>
               </div>
             <% end %>
             <div class="flex-grow min-w-0">
               <span class="font-medium text-sm block truncate"><%= member.name %></span>
-              <% if member.is_a?(Person) && member.email.present? %>
+              <% if member.email.present? %>
                 <span class="text-xs text-gray-500 block truncate"><%= member.email %></span>
               <% end %>
             </div>
@@ -51,7 +47,6 @@
               class="px-3 py-1.5 text-pink-500 bg-white rounded-md text-xs font-bold shadow hover:bg-pink-100 transition-all border border-pink-200 cursor-pointer flex-shrink-0"
               data-action="talent-pool-inline#addMember"
               data-member-id="<%= member.id %>"
-              data-member-type="<%= member.class.name %>"
               data-talent-pool-id="<%= talent_pool_id %>"
             >
               Add

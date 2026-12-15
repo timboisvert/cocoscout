@@ -61,7 +61,7 @@
                   <% @memberships.each do |membership| %>
                     <% member = membership.member %>
                     <% next unless member %>
-                    <% member_link = member.is_a?(Person) ? manage_person_path(member) : manage_group_path(member) %>
+                    <% member_link = manage_person_path(member) %>
                     <% headshot = member.safe_headshot_variant(:thumb) if member.respond_to?(:safe_headshot_variant) %>
                     <span class="cursor-pointer" onclick="event.preventDefault(); event.stopPropagation(); window.location.href='<%= member_link %>';">
                     <% if headshot %>
@@ -122,7 +122,7 @@
                     <% memberships.each do |membership| %>
                       <% member = membership.member %>
                       <% next unless member %>
-                      <% member_link = member.is_a?(Person) ? manage_person_path(member) : manage_group_path(member) %>
+                      <% member_link = manage_person_path(member) %>
                       <% headshot = member.safe_headshot_variant(:thumb) if member.respond_to?(:safe_headshot_variant) %>
                       <%= link_to member_link do %>
                       <% if headshot %>

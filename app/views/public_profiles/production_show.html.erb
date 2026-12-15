@@ -197,9 +197,6 @@
                     <% end %>
                   </div>
                   <p class="text-xs font-medium text-gray-900 group-hover:text-pink-600 transition-colors truncate"><%= member.name %></p>
-                  <% if member.is_a?(Group) %>
-                    <p class="text-xs text-gray-500 truncate">Group</p>
-                  <% end %>
                 <% end %>
               <% else %>
                 <div class="text-center">
@@ -220,9 +217,6 @@
                     <% end %>
                   </div>
                   <p class="text-xs font-medium text-gray-700 truncate"><%= member.name %></p>
-                  <% if member.is_a?(Group) %>
-                    <p class="text-xs text-gray-500 truncate">Group</p>
-                  <% end %>
                 </div>
               <% end %>
             <% end %>

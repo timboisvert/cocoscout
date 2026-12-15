@@ -5,22 +5,13 @@ module My
     def calendar
       @person = Current.user.person
       @people = Current.user.people.active.order(:created_at).to_a
-      people_ids = @people.map(&:id)
       people_by_id = @people.index_by(&:id)
-
-      # Get groups from all profiles
-      @groups = Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: people_ids })
-                     .distinct
-                     .order(:name)
-                     .to_a
 
       # Handle event type filter - checkboxes
       @event_type_filter = params[:event_type] ? params[:event_type].split(",") : EventTypes.all
 
-      # Handle entity filter (person_ID, group_ID)
-      default_entities = @people.map { |p| "person_#{p.id}" } + @groups.map { |g| "group_#{g.id}" }
+      # Handle entity filter (person_ID)
+      default_entities = @people.map { |p| "person_#{p.id}" }
       @entity_filter = params[:entity] ? params[:entity].split(",") : default_entities
 
       # Date range for calendar navigation (wider range to support month navigation)
@@ -32,8 +23,6 @@ module My
       @show_entity_pairs = []
 
       selected_person_ids = @people.select { |p| @entity_filter.include?("person_#{p.id}") }.map(&:id)
-      selected_group_ids = @groups.select { |g| @entity_filter.include?("group_#{g.id}") }.map(&:id)
-      groups_by_id = @groups.index_by(&:id)
 
       # Add person shows if selected
       if selected_person_ids.any?
@@ -89,60 +78,6 @@ module My
         end
       end
 
-      # Add group shows in batch if selected
-      if selected_group_ids.any?
-        # Group shows from direct talent pools
-        group_shows = Show
-                      .select("shows.*, groups.id as source_group_id")
-                      .joins(production: { talent_pools: :groups })
-                      .where(groups: { id: selected_group_ids })
-                      .where.not(canceled: true)
-                      .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                      .where.not(productions: { production_type: "course" })
-                      .includes(:production, :location)
-                      .order(:date_and_time)
-                      .distinct
-                      .to_a
-
-        group_shows.each do |show|
-          next unless @event_type_filter.include?(show.event_type)
-
-          group_id = show.read_attribute(:source_group_id)
-          @show_entity_pairs << {
-            show: show,
-            entity_key: "group_#{group_id}",
-            entity: groups_by_id[group_id]
-          }
-        end
-
-        # Group shows from shared talent pools
-        shared_group_shows = Show
-                             .select("shows.*, groups.id as source_group_id")
-                             .joins(production: { talent_pool_shares: { talent_pool: :groups } })
-                             .where(groups: { id: selected_group_ids })
-                             .where.not(canceled: true)
-                             .where("date_and_time >= ? AND date_and_time <= ?", start_date, end_date)
-                             .where.not(productions: { production_type: "course" })
-                             .includes(:production, :location)
-                             .order(:date_and_time)
-                             .distinct
-                             .to_a
-
-        shared_group_shows.each do |show|
-          next unless @event_type_filter.include?(show.event_type)
-
-          group_id = show.read_attribute(:source_group_id)
-          # Only add if not already present
-          unless @show_entity_pairs.any? { |item| item[:show].id == show.id && item[:entity_key] == "group_#{group_id}" }
-            @show_entity_pairs << {
-              show: show,
-              entity_key: "group_#{group_id}",
-              entity: groups_by_id[group_id]
-            }
-          end
-        end
-      end
-
       # Filter out shows that have active sign-up forms (those go to Sign-Ups section, not availability)
       # This matches the logic in TaskListService
       all_collected_show_ids = @show_entity_pairs.map { |p| p[:show].id }.uniq
@@ -164,23 +99,9 @@ module My
       # Get availabilities for all entities in batch - indexed by [show_id, entity_key]
       all_show_ids = @show_entity_pairs.map { |p| p[:show].id }.uniq
 
-      availability_conditions = []
-      availability_params = []
-
-      selected_person_ids.each do |pid|
-        availability_conditions << "(available_entity_type = 'Person' AND available_entity_id = ?)"
-        availability_params << pid
-      end
-
-      selected_group_ids.each do |gid|
-        availability_conditions << "(available_entity_type = 'Group' AND available_entity_id = ?)"
-        availability_params << gid
-      end
-
-      all_availabilities = if availability_conditions.any? && all_show_ids.any?
+      all_availabilities = if selected_person_ids.any? && all_show_ids.any?
                              ShowAvailability
-                               .where(show_id: all_show_ids)
-                               .where(availability_conditions.join(" OR "), *availability_params)
+                               .where(show_id: all_show_ids, available_entity_type: "Person", available_entity_id: selected_person_ids)
                                .to_a
       else
                              []
@@ -188,17 +109,13 @@ module My
 
       @availabilities = {}
       all_availabilities.each do |availability|
-        entity_key = if availability.available_entity_type == "Person"
-                       "person_#{availability.available_entity_id}"
-        else
-                       "group_#{availability.available_entity_id}"
-        end
+        entity_key = "person_#{availability.available_entity_id}"
         @availabilities[[ availability.show_id, entity_key ]] = availability
       end
     end
 
     def update
-      # Determine the entity based on entity_key parameter (now person_ID or group_ID format)
+      # Determine the entity based on entity_key parameter (person_ID format)
       entity_key = params[:entity_key]
       entity = resolve_entity_from_key(entity_key)
 
@@ -240,7 +157,7 @@ module My
     end
 
     def update_audition_session
-      # Determine the entity based on entity_key parameter (now person_ID or group_ID format)
+      # Determine the entity based on entity_key parameter (person_ID format)
       entity_key = params[:entity_key]
       entity = resolve_entity_from_key(entity_key)
 
@@ -282,14 +199,6 @@ module My
         # Extract person ID from "person_123" format
         person_id = entity_key.sub(/^person_/, "").to_i
         Current.user.people.find_by(id: person_id)
-      elsif entity_key.start_with?("group_")
-        # Extract group ID from "group_123" format
-        group_id = entity_key.sub(/^group_/, "").to_i
-        # Find group that any of the user's profiles is a member of
-        people_ids = Current.user.people.pluck(:id)
-        Group.joins(:group_memberships)
-             .where(group_memberships: { person_id: people_ids })
-             .find_by(id: group_id)
       elsif entity_key == "person"
         # Legacy support for old format
         Current.user.person
