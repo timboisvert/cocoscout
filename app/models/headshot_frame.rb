@@ -5,7 +5,7 @@
 # frame can be moved again any time.
 #
 # A tall headshot gets one when it is added, at its top (.place), and the
-# performer can move any headshot in My profile ("Move it in its frame").
+# performer can move any headshot in My Profile ("Move it in its frame").
 # Without one a headshot is cut from the middle wherever it is shown.
 class HeadshotFrame
   SHAPE = Rational(4, 5)

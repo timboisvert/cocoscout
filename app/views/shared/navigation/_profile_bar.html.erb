@@ -1,6 +1,6 @@
 <%#
   The bar across the top of a performer's own profile, which is edited full
-  screen (layouts/profile): an arrow back to where they were, "My profile"
+  screen (layouts/profile): an arrow back to where they were, "My Profile"
   beside it, and the way out to the public profile. The profile's sections are in the
   page, down its left side.
 
@@ -14,7 +14,7 @@
 <header class="sticky top-0 z-30 flex items-center gap-1 h-14 px-2 sm:px-3 bg-white border-b border-gray-200" data-profile-bar>
   <%# The arrow is the way back; the words say where they are. %>
   <%= render "shared/button", text: "Back", title: "Back", path: back, variant: "ghost", size: "small", icon: "chevron-left", icon_only: true, classes: "min-h-11 min-w-11" %>
-  <h1 class="text-base font-semibold text-gray-900 whitespace-nowrap">My profile</h1>
+  <h1 class="text-base font-semibold text-gray-900 whitespace-nowrap">My Profile</h1>
   <span class="flex-1"></span>
   <%= render "profile/bar_link", person: person %>
 </header>

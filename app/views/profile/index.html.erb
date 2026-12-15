@@ -1,4 +1,4 @@
-<% content_for :title, "My profile" %>
+<% content_for :title, "My Profile" %>
 
 <%#
   A performer's own profile, as they edit it: full screen (layouts/profile),
@@ -12,7 +12,6 @@
   all_profiles = Current.user.people.active.includes(:profile_headshots).order(:created_at)
   has_multiple_profiles = all_profiles.count > 1
   nav_sections = profile_editor_sections(@person).map { |section| section.merge(active: section[:key] == @section) }
-  side_headshot = @person.safe_headshot_variant(:thumb)
   page_key = @person.open_public_page_key
 %>
 
@@ -25,34 +24,23 @@
   </div>
 
   <div class="md:flex md:items-start md:gap-8 lg:gap-10">
-    <%# The sections, and at the bottom left whose profile this is. The column
+    <%# The sections, and the person box at the bottom left. The column
         is the height of the screen and stays put while the section scrolls. %>
-    <div class="hidden md:flex flex-col flex-shrink-0 w-52 lg:w-56 sticky top-[4.5rem] self-start h-[calc(100dvh-5.5rem)] [&_[data-section-list]]:static! [&_[data-section-list]]:mb-0!" data-profile-side>
+    <div class="hidden md:flex flex-col flex-shrink-0 w-52 lg:w-56 sticky top-[4.5rem] self-start z-30 h-[calc(100dvh-5.5rem)] [&_[data-section-list]]:static! [&_[data-section-list]]:mb-0!" data-profile-side>
       <div class="flex-1 min-h-0 overflow-y-auto">
         <%= render "shared/section_list", sections: nav_sections %>
       </div>
-      <div class="flex-none mt-4 <%= profile_card_class("p-3") %>" data-profile-person>
-        <div class="flex items-center gap-3">
-          <% if side_headshot %>
-            <%= image_tag side_headshot, alt: "", class: "w-10 h-10 flex-none rounded-lg object-cover" %>
-          <% else %>
-            <div class="w-10 h-10 flex-none rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-sm" aria-hidden="true"><%= @person.initials %></div>
+      <% if has_multiple_profiles %>
+        <%# Their other profiles, one press away. %>
+        <div class="flex-none mt-4 px-2.5 flex flex-col gap-1" data-other-profiles>
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Also edit</p>
+          <% all_profiles.reject { |profile| profile.id == @person.id }.each do |profile| %>
+            <%= link_to profile.name, edit_profile_path(profile), class: "block py-1 text-sm font-medium text-gray-700 hover:text-gray-900 truncate" %>
           <% end %>
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-gray-900 truncate"><%= @person.name %></p>
-            <%= render "profile/side_address", person: @person %>
-          </div>
         </div>
-        <% if has_multiple_profiles %>
-          <%# Their other profiles, one press away. %>
-          <div class="mt-3 pt-3 border-t border-gray-100 flex flex-col gap-1" data-other-profiles>
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Also edit</p>
-            <% all_profiles.reject { |profile| profile.id == @person.id }.each do |profile| %>
-              <%= link_to profile.name, edit_profile_path(profile), class: "block py-1 text-sm font-medium text-gray-700 hover:text-gray-900 truncate" %>
-            <% end %>
-          </div>
-        <% end %>
-      </div>
+      <% end %>
+      <%# The person box and its menu, the same as on every other page. %>
+      <div class="flex-none mt-2"><%= render "shared/navigation/panel_account_menu", production_mode: @keep_production_mode.present?, on_page: true %></div>
     </div>
 
     <div class="flex-1 min-w-0 space-y-6">

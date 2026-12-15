@@ -62,7 +62,7 @@ class PublicProfile
       (person.performance_credits_visible? && kept(person.performance_credits).any?)
   end
 
-  # What is saved: My profile's own forms hold an empty one of each, ready to
+  # What is saved: My Profile's own forms hold an empty one of each, ready to
   # be filled in, and those are nothing yet.
   def kept(list) = list.select(&:persisted?)
 end

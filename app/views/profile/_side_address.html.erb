@@ -1,8 +1,0 @@
-<%# Under the performer's name at the bottom left of My profile: their public profile's address while it is
-    open, and what it is otherwise. A save draws it again. Locals: person. %>
-<% page_key = person.open_public_page_key %>
-<p id="profile-side-address" class="text-xs text-gray-600 truncate"><%=
-  if page_key then public_profile_url(page_key).sub(%r{\Ahttps?://}, "")
-  elsif PublicProfile.new(person).waiting? then "Profile not open yet"
-  else "Public profile off"
-  end %></p>

@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The main headshot at the top of My profile. The picture is the control:
+// The main headshot at the top of My Profile. The picture is the control:
 // press it, or drop a photo on it, and that photo is saved as the main
 // headshot. The page is then drawn again, so the picture, the box at the
 // bottom left, and the list of what is left all show it.

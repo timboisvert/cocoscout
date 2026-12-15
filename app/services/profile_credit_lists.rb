@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # A performer's credits as their public profile lists them: each section in
-# the order its owner keeps it in My profile, then the credits with no
+# the order its owner keeps it in My Profile, then the credits with no
 # section, under "Other credits" when there are sections above them and with
 # no heading when there are none. Nothing when the performer keeps credits
 # off their public profile. The public profile and the résumé it makes both

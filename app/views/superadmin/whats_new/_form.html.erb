@@ -59,7 +59,7 @@
 
       <section class="<%= box %>">
         <div><h2 class="text-lg font-semibold text-gray-900">What it opens</h2><p class="text-sm text-gray-600 mt-1">The main button on the item.</p></div>
-        <% { "launch_page" => [ "A launch page", "A page built for this." ], "place" => [ "Somewhere in CocoScout, or a web address", "Such as My profile or the app page." ], "nothing" => [ "Nothing", "The words are all there is." ] }.each do |kind, (heading, words)| %>
+        <% { "launch_page" => [ "A launch page", "A page built for this." ], "place" => [ "Somewhere in CocoScout, or a web address", "Such as My Profile or the app page." ], "nothing" => [ "Nothing", "The words are all there is." ] }.each do |kind, (heading, words)| %>
           <div class="rounded-[10px] border border-gray-300 p-4 flex flex-col gap-3.5 has-[input[data-kind]:checked]:border-pink-500 has-[input[data-kind]:checked]:ring-1 has-[input[data-kind]:checked]:ring-pink-500" data-opens="<%= kind %>">
             <label class="flex gap-3 cursor-pointer">
               <%= f.radio_button :opens, kind, class: "mt-1 h-[18px] w-[18px] flex-none accent-pink-500", data: { kind: kind } %>

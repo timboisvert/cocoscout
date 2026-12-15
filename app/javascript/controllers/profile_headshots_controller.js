@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
-// Headshots, in My profile (shared/profiles/_headshots). Every form is the
+// Headshots, in My Profile (shared/profiles/_headshots). Every form is the
 // photo's own, drawn by the server; this only chooses a file, sends the
 // forms, and asks before a photo is removed. A save redraws the section.
 const KINDS = ["image/jpeg", "image/jpg", "image/png"]

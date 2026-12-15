@@ -303,14 +303,12 @@ class ProfileController < ApplicationController
 
   private
 
-  # What My profile says about the public profile, wherever it says it: the
-  # box on the Overview, the way out to it in the bar, and the address under
-  # the performer's name. A save can open it or close it (PublicProfile).
+  # What My Profile says about the public profile, wherever it says it: the
+  # box on the Overview, and the way out to it in the bar. A save can open it or close it (PublicProfile).
   def public_profile_streams
     [
       turbo_stream.replace("public-profile-box", partial: "profile/public_profile", locals: { person: @person }),
-      turbo_stream.replace("profile-bar-link", partial: "profile/bar_link", locals: { person: @person }),
-      turbo_stream.replace("profile-side-address", partial: "profile/side_address", locals: { person: @person })
+      turbo_stream.replace("profile-bar-link", partial: "profile/bar_link", locals: { person: @person })
     ]
   end
 

@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
-// Résumés, in My profile (shared/profiles/_resumes). Every form is drawn by
+// Résumés, in My Profile (shared/profiles/_resumes). Every form is drawn by
 // the server; this opens the two windows, says what is missing before a
 // form is sent, and asks before a file is removed. A save redraws the
 // section, which closes whichever window sent it.

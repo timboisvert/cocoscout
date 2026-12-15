@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { confirmDialog } from "controllers/lib/confirm_dialog"
 
-// The windows My profile opens (profile/_windows): changing the public
+// The windows My Profile opens (profile/_windows): changing the public
 // profile's address, changing the email address, sharing, adding or editing a
 // link, and moving a headshot in its frame. Each is a shared sheet, opened here by its id.
 // A person's page on IMDb, or its number alone. Social (the model) is what decides; this says so before it is sent.

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A performer's own profile, as they edit it ("My profile"): full screen,
+# A performer's own profile, as they edit it ("My Profile"): full screen,
 # with its sections at real addresses listed down the left of the page like
 # a settings page's, and each section a name on the page with cards under it.
 module ProfileEditorHelper

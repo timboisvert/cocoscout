@@ -11,13 +11,13 @@
   elsif profile&.waiting?
     [ "This address is yours", "It opens by itself when your profile has more on it than your name, such as a headshot or one line about what you do." ]
   else
-    [ "Yours is here when you want it", "Your public profile is turned off, so nobody can open it. You can turn it on in My profile." ]
+    [ "Yours is here when you want it", "Your public profile is turned off, so nobody can open it. You can turn it on in My Profile." ]
   end
   parts = [
     [ "reel", "Your reel plays right on the page", "Paste a link from YouTube or Vimeo. Nobody has to leave your profile to watch you work." ],
     [ "shows", "Your upcoming shows fill themselves in", "When you're cast and the organization lists its cast, the date appears with a button to purchase tickets. You can turn your dates off whenever you like." ],
     [ "paper", "A résumé that is never out of date", "Enter your credits, training, and skills once. CocoScout lays them out as a résumé that anyone can download." ],
-    [ "contact", "People can write to you, and your email address stays yours", "The Contact button opens a short form. The message reaches you as a notification and an email, and you choose whether to reply. You can switch the button off in My profile." ],
+    [ "contact", "People can contact you without seeing your email address", "The Contact button opens a short form. The message reaches you as a notification and an email, and you choose whether to reply. You can switch the button off in My Profile." ],
     [ "post", "A post for your month, already made", "My shows this month makes a picture for Instagram from the dates you're booked for, in five styles." ]
   ]
 %>
@@ -25,8 +25,8 @@
   <%= render "launch_pages/header", dark: true %>
   <div class="max-w-[1232px] mx-auto px-5 pt-[22px] pb-10 lg:px-14 lg:pt-[52px] lg:pb-[88px] flex flex-col lg:flex-row lg:items-center gap-[34px] lg:gap-16">
     <div class="lg:flex-1 min-w-0 flex flex-col items-start gap-[18px] lg:gap-6">
-      <h1 class="coustard-regular text-[42px] lg:text-[66px] leading-[1.06] text-white text-balance">Your whole career, at one address</h1>
-      <p class="text-[17px] lg:text-xl leading-relaxed text-gray-200">It's the page people look for when they look you up: your headshots, reel, credits, résumé, and upcoming shows. It comes with your CocoScout account.</p>
+      <h1 class="coustard-regular text-[42px] lg:text-[60px] leading-[1.06] text-white text-balance">Performers on CocoScout get a free profile page</h1>
+      <p class="text-[17px] lg:text-xl leading-relaxed text-gray-200">Your headshots, reel, credits, résumé, and upcoming shows, all on one page with an address of your own. It comes with your CocoScout account.</p>
       <%= render "launch_pages/public_profiles/buttons", address: address, dark: true %>
     </div>
     <div class="hidden sm:block lg:flex-none lg:w-[min(540px,44vw)]"><%= render "launch_pages/public_profiles/profile", size: 1.08 %></div>

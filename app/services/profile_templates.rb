@@ -14,7 +14,7 @@ class ProfileTemplates
             %(<blockquote class="border-l-4 border-pink-500 pl-4 my-4" style="margin:16px 0;padding:4px 0 4px 16px;border-left:3px solid #f6339a;">{{message}}</blockquote>) +
             %({{#by_email}}<p>Reply to this email to answer {{sender_name}} at {{sender_email}}. Your own email address goes with your reply, and {{sender_name}} can't see it before then.</p>{{/by_email}}) +
             %({{#in_app}}<p>To answer, write to <a href="mailto:{{sender_email}}">{{sender_email}}</a>. {{sender_name}} can't see your email address until you do.</p>{{/in_app}}) +
-            %(<p>You can switch off the Contact button in My profile, under About you.</p>),
+            %(<p>You can switch off the Contact button in My Profile, under About you.</p>),
       variables: [ { "name" => "sender_name", "description" => "The name the visitor entered" },
                    { "name" => "sender_email", "description" => "The email address the visitor entered" },
                    { "name" => "message", "description" => "What they wrote, with its line breaks" },

@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
-// "Move it in its frame", a headshot's window in My profile. The whole photo
+// "Move it in its frame", a headshot's window in My Profile. The whole photo
 // is shown, with the part other people see clear and the rest dimmed. The
 // part is a frame 4 wide by 5 tall (HeadshotFrame), kept here as parts of the
 // photo (0 to 1), so it means the same whatever size the photo is drawn at.

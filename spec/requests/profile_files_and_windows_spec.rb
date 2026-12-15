@@ -2,14 +2,14 @@
 
 require "rails_helper"
 
-# Headshots, résumés, and the windows My profile opens, rebuilt on 2026-12-14
+# Headshots, résumés, and the windows My Profile opens, rebuilt on 2026-12-14
 # after each was tried in a real browser (Tim: "check them as well", and
 # "consistent little dot things, dot menus"). They were the last of the old
 # kind: "Edit" and "Remove" as words, buttons that showed only under a
 # mouse, and windows with no pink header. What the browser run found is
 # here too: Training's save left the section, and an empty name gave two
 # sentences.
-RSpec.describe "My profile's headshots, résumés, and windows", type: :request do
+RSpec.describe "My Profile's headshots, résumés, and windows", type: :request do
   let(:user) { create(:user, password: "Password123!") }
   let!(:person) { create(:person, user: user, email: user.email_address, name: "Dana Morris", public_key: "danamorris") }
 

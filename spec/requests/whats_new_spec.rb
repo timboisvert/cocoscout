@@ -70,7 +70,7 @@ RSpec.describe "What's new", type: :request do
   end
 
   it "counts a press on its way to where the button goes" do
-    thing = item(second_button_text: "Open my profile", second_place: "my_profile")
+    thing = item(second_button_text: "Open My Profile", second_place: "my_profile")
     get open_whats_new_path(thing)
     expect(response).to redirect_to("/whats-new/public-profiles")
     expect(WhatsNewView.sole.opened_at).to be_present
@@ -117,7 +117,7 @@ RSpec.describe "What's new", type: :request do
       draft.update!(shows_at: 1.minute.ago)
       get launch_page_path(draft.page)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Your whole career, at one address", "noindex")
+      expect(response.body).to include("Performers on CocoScout get a free profile page", "noindex")
 
       get "/whats-new/nothing-here"
       expect(response).to have_http_status(:not_found)

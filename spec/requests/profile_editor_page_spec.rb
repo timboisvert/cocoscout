@@ -2,13 +2,13 @@
 
 require "rails_helper"
 
-# The profile editor, "My profile": full screen, with one bar across the
+# The profile editor, "My Profile": full screen, with one bar across the
 # top (the way back, and the way out to the public profile) and its sections
 # down the left of the page like a settings page's, each at its own address
 # (Tim, 2026-12-14). Its Overview opens on the performer (their picture and
 # what is under their name), says where the public profile lives, lists what
 # is left and what each section holds, and says what the public profile shows.
-RSpec.describe "The profile editor, My profile", type: :request do
+RSpec.describe "The profile editor, My Profile", type: :request do
   let(:user) { create(:user, password: "Password123!") }
   let!(:person) { create(:person, user: user, email: user.email_address, name: "Dana Morris", public_key: "danamorris") }
 
@@ -28,7 +28,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
       get profile_path
 
       box = page.at_css("#public-profile")
-      expect(page.at_css("title").text).to eq("My profile")
+      expect(page.at_css("title").text).to eq("My Profile")
       expect(box.at_css("h2").text).to eq("Public profile")
       address = box.at_css("a[data-address]")
       expect([ address.text.squish, address["href"], address["target"] ]).to eq([ "www.example.com/danamorris", public_profile_url("danamorris"), "_blank" ])
@@ -288,8 +288,8 @@ RSpec.describe "The profile editor, My profile", type: :request do
       get profile_section_path("credits")
 
       bar = page.at_css("header[data-profile-bar]")
-      # An arrow back, then "My profile" at the size of the words around it (Tim, 2026-12-14).
-      expect(bar.at_css("h1").text.squish).to eq("My profile")
+      # An arrow back, then "My Profile" at the size of the words around it (Tim, 2026-12-14).
+      expect(bar.at_css("h1").text.squish).to eq("My Profile")
       expect(bar.at_css("h1")["class"]).not_to include("coustard")
       back = bar.css("a").first
       expect([ back["href"], back["aria-label"] || back["title"], back.text.squish ]).to eq([ my_dashboard_path, "Back", "" ])
@@ -300,11 +300,16 @@ RSpec.describe "The profile editor, My profile", type: :request do
       # Neither the app's menu nor a menu of the editor's own: the sections are the only list.
       expect(response.body).not_to include("profile-nav")
       expect(page.css("a").map { |a| a["href"] }).not_to include(my_shows_path)
-      # The sections down the left, and at the bottom left whose profile this is.
+      # The sections down the left, and the person box at the bottom left.
       side = page.at_css("[data-profile-side]")
       expect(side.at_css("[data-section-list]")).to be_present
-      expect(side.at_css("[data-profile-person]").text.squish).to eq("DM Dana Morris www.example.com/danamorris")
-      expect(side.to_html.index("data-section-list")).to be < side.to_html.index("data-profile-person")
+      box = side.at_css("[data-account-menu]")
+      expect(side.to_html.index("data-section-list")).to be < side.to_html.index("data-account-menu")
+      # The same person box and menu as every other page (Tim, 2026-12-15), filled in and as wide as the list.
+      words = box.text.squish
+      get my_shows_path
+      expect(page.at_css("nav [data-account-menu]").text.squish).to eq(words)
+      expect(words).to include("Dana Morris", user.email_address, "Account settings", "Sign out")
     end
 
     it "goes back to production mode's home for someone who came from it" do
@@ -381,7 +386,7 @@ RSpec.describe "The profile editor, My profile", type: :request do
   # want to get rid of it." Two groups of one member each, never changed
   # after the day they were made. They are removed.
   describe "groups" do
-    it "are nowhere in My profile, the account's profiles, or the account page" do
+    it "are nowhere in My Profile, the account's profiles, or the account page" do
       [ profile_path, profile_section_path("credits"), account_profiles_path, my_account_path ].each do |path|
         get path
         expect(response).to have_http_status(:ok), path

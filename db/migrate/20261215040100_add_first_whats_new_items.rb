@@ -19,8 +19,8 @@ class AddFirstWhatsNewItems < ActiveRecord::Migration[8.1]
         opens: "nothing", icon: "key", on_home: false, shows_at: at.call(11, 22) },
       { title: "Your shows on your own calendar", body: "Every show, rehearsal, and shift in CocoScout can show up in the calendar on your phone, and stay right when something moves.",
         opens: "launch_page", launch_page: "my_calendar", button_text: "See how it works", icon: "calendar", on_home: false, shows_at: at.call(12, 10) },
-      { title: "Your whole career has one address now", body: "Headshots, reel, credits, résumé, and upcoming shows, at {{their address}}. It comes with your account.",
-        opens: "launch_page", launch_page: "public_profiles", button_text: "See how it works", second_button_text: "Open my profile", second_place: "my_profile", icon: "person" }
+      { title: "Performers on CocoScout get a free profile page", body: "Headshots, reel, credits, résumé, and upcoming shows, at {{their address}}. It comes with your account.",
+        opens: "launch_page", launch_page: "public_profiles", button_text: "See how it works", second_button_text: "Open My Profile", second_place: "my_profile", icon: "person" }
     ].each { |item| WhatsNewItem.create!(item) }
   end
 

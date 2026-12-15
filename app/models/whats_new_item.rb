@@ -17,7 +17,7 @@ class WhatsNewItem < ApplicationRecord
 
   # Places in CocoScout a button can open, by name. Anywhere else is a web address.
   PLACES = {
-    "my_profile" => [ "My profile", :profile_path ],
+    "my_profile" => [ "My Profile", :profile_path ],
     "calendar_sync" => [ "Sync my calendar", :my_calendar_sync_path ],
     "home" => [ "Home", :my_dashboard_path ],
     "account" => [ "Account settings", :account_path ],

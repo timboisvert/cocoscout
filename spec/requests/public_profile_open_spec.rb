@@ -90,7 +90,7 @@ RSpec.describe "A public profile with little on it", type: :request do
       get public_profile_path("jreed1002")
       expect(response).to have_http_status(:not_found)
       expect(page.at_css("h1").text).to eq("Your public profile is not open yet")
-      expect(page.css("main section a").map { |a| [ a.text.squish, a["href"] ] }).to eq([ [ "Edit my profile", profile_path ] ])
+      expect(page.css("main section a").map { |a| [ a.text.squish, a["href"] ] }).to eq([ [ "Edit My Profile", profile_path ] ])
 
       person.update!(public_profile_enabled: false)
       get public_profile_path("jreed1002")
@@ -117,7 +117,7 @@ RSpec.describe "A public profile with little on it", type: :request do
     expect(response.body).not_to include("Ready to join CocoScout", "Nobody has a public profile")
   end
 
-  describe "My profile while it has only a name" do
+  describe "My Profile while it has only a name" do
     before { sign_in }
 
     it "says it is not open yet, whose address it is, and what opens it, with no link to it" do
@@ -129,7 +129,6 @@ RSpec.describe "A public profile with little on it", type: :request do
       expect(box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "Change address", "Turn off" ])
       # The Share window stays on the page, closed, for when a save opens the profile.
       expect((box.css("a") + page.css("header a")).map { |a| a["href"] }).not_to include(public_profile_url("jreed1002"))
-      expect(page.at_css("#profile-side-address").text).to eq("Profile not open yet")
       # Turning it off now breaks no links, so the question does not say that it does.
       expect(page.at_css("#turn-off-public-profile").text).to include("It is not open yet, and it will stay closed")
       expect(page.at_css("#turn-off-public-profile").text).not_to include("stops working")
@@ -148,7 +147,7 @@ RSpec.describe "A public profile with little on it", type: :request do
 
       expect(response.body).to include("Profile saved. Your public profile is open now.")
       targets = Nokogiri::HTML(response.body).css("turbo-stream").map { |stream| stream["target"] }
-      expect(targets).to include("public-profile-box", "profile-bar-link", "profile-side-address")
+      expect(targets).to include("public-profile-box", "profile-bar-link")
       expect(response.body).to include("View public profile", public_profile_url("jreed1002"))
 
       patch update_profile_path(person), params: { person: { city: "Chicago" } }, as: :turbo_stream
