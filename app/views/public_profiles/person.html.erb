@@ -20,14 +20,7 @@
   # Credits and training are in the order their owner keeps them in the
   # editor. Credits with no section come last, under "Other credits" when
   # there are sections above them and with no heading when there are none.
-  credit_lists = []
-  if person.performance_credits_visible?
-    credit_lists = person.performance_sections.includes(:performance_credits).order(:position).filter_map do |section|
-      [ section.name, section.performance_credits.sort_by { |credit| [ credit.position, credit.id ] } ] if section.performance_credits.any?
-    end
-    loose = person.performance_credits.where(performance_section_id: nil).order(:position, :id).to_a
-    credit_lists << [ (credit_lists.any? ? "Other credits" : nil), loose ] if loose.any?
-  end
+  credit_lists = ProfileCreditLists.for(person)
   training = person.training_credits_visible? ? person.training_credits.order(:position, :id).to_a : []
   skills = person.profile_skills_visible? ? person.profile_skills.to_a : []
   coming = @coming_dates
@@ -95,8 +88,9 @@
         <% if email %>
           <%= render "shared/button", text: "Contact #{first_name}", variant: "primary", size: "large", classes: "min-h-11", path: "mailto:#{email}" %>
         <% end %>
-        <% if resume %>
-          <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11", path: rails_blob_path(resume.file, disposition: "attachment") %>
+        <% resume_path = profile_resume_download_path(person, resume) %>
+        <% if resume_path %>
+          <%= render "shared/button", text: "Download résumé", variant: "secondary", size: "large", classes: "min-h-11", path: resume_path, target: ("_blank" unless resume), data: { made_resume: resume.nil? } %>
         <% end %>
         <%= render "shared/button", text: "Share", variant: "secondary", size: "large", classes: "min-h-11", type: :button, data: { action: "profile-share#share" } %>
         <span class="text-sm text-gray-700" role="status" data-profile-share-target="status"></span>
@@ -148,7 +142,8 @@
   <% end %>
 
   <% if photos.size > 1 %>
-    <section id="photos" class="max-w-6xl mx-auto px-5 sm:px-8 pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
+    <%# Under the reel the photos follow it closely; with no reel they are a section of their own. %>
+    <section id="photos" class="max-w-6xl mx-auto px-5 sm:px-8 <%= "pt-12 sm:pt-14" unless playable.any? || linked_only.any? %> pb-12 sm:pb-14 flex flex-col gap-6 scroll-mt-4" data-controller="profile-gallery">
       <h2 class="coustard-regular text-3xl text-gray-900">Photos</h2>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <% photos.each_with_index do |photo, index| %>

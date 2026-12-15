@@ -392,4 +392,23 @@ RSpec.describe "The profile editor, My profile", type: :request do
       expect(Rails.application.routes.url_helpers).not_to respond_to(:accept_group_invitation_path)
     end
   end
+
+  # Résumés has two things: the résumé the profile makes (piece 7), and the
+  # files the performer uploads, which stay theirs.
+  describe "the Résumés section" do
+    it "offers the résumé the profile makes once there is something to put on it, above the performer's own files" do
+      get profile_section_path("resumes")
+      card = page.at_css("#resumes [data-made-resume]")
+      expect(card.text.squish).to include("The résumé your profile makes", "It is here once you have added one of them.")
+      expect(card.css("a")).to be_empty
+
+      person.profile_skills.create!(category: "comedy_styles", skill_name: "Crowd Work")
+      get profile_section_path("resumes")
+      card = page.at_css("#resumes [data-made-resume]")
+      expect(card.text.squish).to include("never your email address or phone number", "With no file, it gives this one.")
+      expect(card.at_css("a")["href"]).to eq(public_profile_resume_path("danamorris"))
+      expect(card.at_css("a").text.squish).to eq("Open it")
+      expect(page.at_css("#resumes").text).to include("Your files")
+    end
+  end
 end

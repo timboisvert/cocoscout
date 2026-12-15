@@ -50,6 +50,28 @@ class PublicProfilesController < ApplicationController
     end
   end
 
+  # The résumé a performer's profile makes (ProfileResumePdf): open to anyone
+  # while their public profile is, and to the performer themself either way.
+  # There is none when the performer keeps résumés off their public profile,
+  # or has no credit, training, or skill to put on one.
+  def resume
+    person = Person.find_by(public_key: params[:public_key])
+    unless person
+      moved = holder_of_old_address(Person, params[:public_key])
+      return redirect_to(public_profile_resume_path(moved.public_key), status: :moved_permanently) if moved
+
+      return render("public_profiles/not_found", status: :not_found)
+    end
+
+    own = Current.user.present? && Current.user.people.exists?(id: person.id)
+    pdf = ProfileResumePdf.new(person, address: helpers.profile_address_words(person))
+    unless pdf.anything? && (own || (person.public_profile_enabled && person.resumes_visible?))
+      return render("public_profiles/not_found", status: :not_found)
+    end
+
+    send_data pdf.render, filename: ProfileResumePdf.filename(person), type: "application/pdf", disposition: "inline"
+  end
+
   def production_show
     @show = @production.shows.find_by(id: params[:show_id])
 

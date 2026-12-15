@@ -23,14 +23,14 @@
     <div class="text-xs font-bold tracking-widest uppercase text-pink-300"><%= starts.strftime("%b") %></div>
     <div class="coustard-regular text-3xl leading-tight"><%= starts.day %></div>
   </div>
-  <div class="min-w-0 flex flex-col gap-1">
+  <div class="min-w-0 flex-1 flex flex-col gap-1">
     <h3 class="text-[17px] font-semibold leading-snug"><%= date.name %></h3>
     <% if date.subtitle %><p class="text-sm text-gray-200"><%= date.subtitle %></p><% end %>
     <p class="text-sm text-gray-300"><%= [ date.role_names.to_sentence.presence, place ].compact.join(" · ") %></p>
     <p class="text-sm text-gray-300"><%= starts.strftime("%A · %-l:%M %p") %></p>
     <% if ticket_button %>
       <div class="pt-2">
-        <%= render "shared/button", text: ticket_button, variant: "primary", size: "small", classes: "min-h-11", path: link.url, target: "_blank", rel: "noopener" %>
+        <%= render "shared/button", text: ticket_button, variant: "primary", size: "small", classes: "min-h-11 max-w-full whitespace-normal! text-left", path: link.url, target: "_blank", rel: "noopener" %>
       </div>
     <% elsif ticket_words %>
       <p class="pt-2 text-sm font-semibold text-gray-300"><%= ticket_words %></p>

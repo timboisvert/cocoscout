@@ -161,6 +161,75 @@ RSpec.describe "Public profiles", type: :request do
         end
       end
 
+      # The résumé the profile makes (ProfileResumePdf) stands in for a file
+      # the performer never uploaded; a file they did upload stays theirs.
+      describe "the résumé the profile makes" do
+        let(:password) { "Password123!" }
+
+        def button
+          Nokogiri::HTML(response.body).css("a").find { |link| link.text.strip == "Download résumé" }
+        end
+
+        it "is what Download résumé gives with no file, and opens as a PDF" do
+          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+
+          get public_profile_path("danamorris")
+          expect(button["href"]).to eq(public_profile_resume_path("danamorris"))
+
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:ok)
+          expect(response.media_type).to eq("application/pdf")
+          expect(response.headers["Content-Disposition"]).to include("inline", "dana-morris-resume.pdf")
+          expect(response.body).to start_with("%PDF")
+        end
+
+        it "leaves the button to the performer's own file when they have one" do
+          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+          resume!("Theatrical", primary: true)
+
+          get public_profile_path("danamorris")
+
+          expect(button["href"]).to include("/rails/active_storage/")
+        end
+
+        it "is not offered with nothing to put on it, or when résumés are kept off the public profile" do
+          get public_profile_path("danamorris")
+          expect(button).to be_nil
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:not_found)
+
+          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+          person.update!(resumes_visible: false)
+          get public_profile_path("danamorris")
+          expect(button).to be_nil
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:not_found)
+        end
+
+        it "is closed with the public profile, except to the performer" do
+          user = create(:user, password: password)
+          person.update!(user: user, public_profile_enabled: false)
+          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:not_found)
+
+          post handle_signin_path, params: { email_address: user.email_address, password: password }
+          get public_profile_resume_path("danamorris")
+          expect(response).to have_http_status(:ok)
+          expect(response.media_type).to eq("application/pdf")
+        end
+
+        it "follows a performer to their new address" do
+          person.performance_credits.create!(title: "Late Lineup", role: "Featured comic", year_start: 2025)
+          person.update!(old_keys: [ "danam" ].to_json)
+
+          get public_profile_resume_path("danam")
+
+          expect(response).to redirect_to(public_profile_resume_path("danamorris"))
+        end
+      end
+
       it "keeps every résumé: the main one on the button, and the others by name" do
         resume!("Commercial")
         resume!("Theatrical", primary: true)

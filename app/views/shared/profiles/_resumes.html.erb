@@ -10,13 +10,29 @@
   <%= render "shared/section_header",
     entity: entity,
     title: "Résumés",
-    description: "The résumés you already have, as files. Press one to look at it.",
+    description: "The résumé your profile makes, and the résumés you already have as files.",
     visibility_toggle: true,
     visibility_field: "resumes_visible",
     visibility_checked: entity.resumes_visible? %>
 
+  <%# The résumé the profile makes (ProfileResumePdf), beside the files they upload. %>
+  <% makes_one = entity.public_key.present? && ProfileResumePdf.new(entity, address: "").anything? %>
+  <div class="<%= profile_card_class("p-5") %> mb-5 flex flex-col gap-3" data-made-resume>
+    <h3 class="text-[17px] font-semibold text-gray-900">The résumé your profile makes</h3>
+    <% if makes_one %>
+      <p class="text-[15px] text-gray-700">It is made from your credits, training, and skills each time someone opens it, so it is always up to date. It has only what your public profile shows, and never your email address or phone number.</p>
+      <div>
+        <%= render "shared/button", text: "Open it", variant: "secondary", classes: "min-h-11", path: public_profile_resume_path(entity.public_key), target: "_blank", rel: "noopener" %>
+      </div>
+      <p class="text-sm text-gray-600">On your public profile, Download résumé gives the first file below. With no file, it gives this one.</p>
+    <% else %>
+      <p class="text-[15px] text-gray-700">Your profile makes a résumé from your credits, training, and skills. It is here once you have added one of them.</p>
+    <% end %>
+  </div>
+
   <div class="<%= profile_card_class("p-5 space-y-4") %>" data-profile-section-target="content">
     <div class="space-y-4">
+      <h3 class="text-[17px] font-semibold text-gray-900">Your files</h3>
       <!-- Existing resumes list -->
       <div data-profile-resumes-target="list" class="space-y-3">
         <% if entity.profile_resumes.any? %>
