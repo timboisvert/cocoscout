@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // The reel on a performer's page. Until someone presses play the page shows
 // only the video's picture, so it loads no player it doesn't need. Pressing
 // play puts the player where the picture was; pressing a clip plays that one
-// in the same place. When a video ends, the next clip is offered where the
+// in the same place, and the clip that was there takes its place in the list. When a video ends, the next clip is offered where the
 // player was. The visitor never leaves the page.
 const YOUTUBE = "https://www.youtube.com"
 const VIMEO = "https://player.vimeo.com"
@@ -56,12 +56,10 @@ export default class extends Controller {
     this.tallValue = clip.dataset.tall === "true"
     if (this.hasTitleTarget) this.titleTarget.textContent = clip.dataset.name
     if (this.hasSiteTarget) this.siteTarget.textContent = clip.dataset.site
-    this.clipTargets.forEach((other) => {
-      const current = other === clip
-      other.setAttribute("aria-pressed", current ? "true" : "false")
-      other.classList.toggle("ring-2", current)
-      other.classList.toggle("ring-pink-500", current)
-    })
+    // The clip in the player is not in the list of clips; the one it replaced is again.
+    const hadFocus = clip.contains(document.activeElement)
+    this.clipTargets.forEach((other) => other.classList.toggle("hidden", other === clip))
+    if (hadFocus) this.stageTarget.focus?.()
     this.play()
     this.stageTarget.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }

@@ -25,7 +25,7 @@
     visibility_checked: entity.videos_visible? %>
 
   <%# The cards, and beside them on a wide screen the reel as a visitor sees it. %>
-  <div class="grid gap-5 <%= "xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:items-start" if preview_playable.any? %>" data-profile-section-target="content">
+  <div class="grid gap-5 <%= "xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:items-start" if preview_playable.any? %>" data-profile-section-target="content">
     <div class="min-w-0 flex flex-col gap-5">
     <div class="<%= profile_card_class("p-5") %> flex flex-col gap-3">
       <h3 class="text-[17px] font-semibold text-gray-900">Add a video</h3>
@@ -38,26 +38,29 @@
       </div>
       <p class="hidden text-sm text-red-700" role="alert" data-profile-videos-target="problem"></p>
 
+      <%# As the screen drew it: what we found in a tinted box, then the name it gets and Add on one line. %>
       <div class="hidden" data-profile-videos-target="found">
-        <div class="flex flex-wrap items-start gap-4 p-4 rounded-lg bg-pink-50 border border-pink-100">
-          <span class="relative block w-44 flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center gap-3.5 p-3 rounded-lg bg-pink-50 border border-pink-300">
+          <span class="relative block w-32 flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
             <img alt="" class="hidden absolute inset-0 w-full h-full object-cover" data-profile-videos-target="foundPicture">
           </span>
-          <div class="flex-1 min-w-[14rem] flex flex-col gap-2">
-            <p class="text-xs font-semibold uppercase tracking-wide text-gray-600" data-profile-videos-target="foundHeading">We found it</p>
-            <p class="font-semibold text-gray-900" data-profile-videos-target="foundTitle"></p>
-            <p class="text-sm text-gray-600" data-profile-videos-target="foundSite"></p>
-            <p class="hidden text-sm text-gray-700" data-profile-videos-target="foundNote"></p>
-            <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your profile
-              <input type="text" maxlength="100" class="<%= field_class %> bg-white font-normal" data-profile-videos-target="name"
-                     data-action="keydown.enter->profile-videos#add:prevent">
-            </label>
-            <div class="flex flex-wrap gap-2">
-              <%= render "shared/button", text: "Add", variant: "primary", classes: "min-h-11", type: :button, data: { action: "profile-videos#add" } %>
-              <%= render "shared/button", text: "Cancel", variant: "secondary", classes: "min-h-11", type: :button, data: { action: "profile-videos#cancel" } %>
-            </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <p class="text-[13px] font-semibold text-pink-800" data-profile-videos-target="foundHeading">We found it</p>
+            <p class="text-[15px] font-semibold text-gray-900 break-words" data-profile-videos-target="foundTitle"></p>
+            <p class="text-[13px] text-gray-600" data-profile-videos-target="foundSite"></p>
+            <p class="hidden mt-1 text-sm text-gray-700" data-profile-videos-target="foundNote"></p>
           </div>
         </div>
+        <div class="flex flex-wrap items-end gap-2.5">
+          <label class="flex-1 min-w-[14rem] flex flex-col gap-1.5 text-sm font-medium text-gray-700">Name on your profile
+            <input type="text" maxlength="100" class="<%= field_class %> bg-white font-normal" data-profile-videos-target="name"
+                   data-action="keydown.enter->profile-videos#add:prevent">
+          </label>
+          <%= render "shared/button", text: "Add", variant: "primary", classes: "min-h-11", type: :button, data: { action: "profile-videos#add" } %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", classes: "min-h-11", type: :button, data: { action: "profile-videos#cancel" } %>
+        </div>
+      </div>
       </div>
 
       <p class="text-sm text-gray-600">Works with YouTube, Vimeo, Instagram, TikTok, and Google Drive. The video stays where you posted it, so there is nothing to upload. Add as many as you like.</p>
@@ -145,18 +148,23 @@
           <% row_number += 1 %>
         <% end %>
       </ul>
-      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your profile. Each plays where it sits, with your visitor still on your profile.</p>
+      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your public profile and your profile card. Drag to change the order.</p>
       </div>
     <% end %>
+
+    <div class="<%= profile_card_class("p-5") %> flex flex-col gap-2" data-cant-play-here>
+      <h3 class="text-[17px] font-semibold text-gray-900">When a link can’t play here</h3>
+      <p class="text-sm text-gray-700">If a video is private, or its site doesn’t allow playing elsewhere, we say so here when you paste it. On your public profile it is a button that opens the site.</p>
+    </div>
     </div>
 
     <%# The reel as it is on the public profile, playing here the same way. It is as it was saved: a change shows after the page is next opened. %>
     <% if preview_playable.any? %>
       <div class="min-w-0 max-xl:hidden" data-reel-preview>
-        <p class="mb-2 text-sm font-semibold text-gray-600">On your public profile, as a visitor sees it</p>
-        <div class="<%= profile_card_class("p-5") %> flex flex-col gap-4 [&_[data-controller='profile-reel']]:grid-cols-1!">
-          <h3 class="coustard-regular text-2xl text-gray-900">Reel</h3>
-          <%= render "public_profiles/person/reel", playable: preview_playable, linked_only: [] %>
+        <p class="mb-3 text-[13px] font-semibold uppercase tracking-wide text-gray-600">On your public profile, as a visitor sees it</p>
+        <div class="<%= profile_card_class("p-6") %> flex flex-col gap-4">
+          <h3 class="coustard-regular text-[28px] leading-tight text-gray-900">Reel</h3>
+          <%= render "public_profiles/person/reel", playable: preview_playable, linked_only: [], clips: "under" %>
         </div>
       </div>
     <% end %>

@@ -1,9 +1,13 @@
 <%# A performer's videos, played in the page. The first one is the reel.
-    playable: videos we have a player for; linked_only: the rest, as links. %>
+    playable: videos we have a player for; linked_only: the rest, as links.
+    clips: where the other clips go. "beside" (the public profile): in a column beside the player on a wide
+      screen while there are three or fewer, and under it otherwise. "under" (the editor's picture of it,
+      and anywhere narrow): always under it, three across. As the screens drew them: each clip is its
+      picture with its name under it and its length on the picture, and the one in the player is not in the list. %>
 <% if playable.any? %>
   <% first = playable.first %>
-  <%# Beside the player on a wide screen, the clips; under it on a narrow one. %>
-  <div class="grid gap-5 <%= "lg:grid-cols-[minmax(0,1fr)_19rem]" if playable.size > 1 %>" data-controller="profile-reel"
+  <% beside = local_assigns.fetch(:clips, "beside") == "beside" && playable.size.between?(2, 4) %>
+  <div class="grid gap-5 <%= "lg:grid-cols-[minmax(0,1fr)_16.25rem]" if beside %>" data-controller="profile-reel" data-clips="<%= beside ? "beside" : "under" %>"
        data-profile-reel-src-value="<%= first.embed_src(autoplay: true) %>"
        data-profile-reel-name-value="<%= first.display_title %>"
        data-profile-reel-tall-value="<%= first.tall? %>"
@@ -39,18 +43,21 @@
       </template>
     <% end %>
     <% if playable.size > 1 %>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-3 content-start">
+      <div class="grid grid-cols-2 sm:grid-cols-3 <%= "lg:grid-cols-1 lg:gap-4" if beside %> gap-3 content-start" data-reel-clips>
         <% playable.each_with_index do |video, index| %>
-          <button type="button" class="flex flex-col lg:flex-row lg:items-center gap-1.5 lg:gap-3 p-1 rounded-lg text-left cursor-pointer <%= "ring-2 ring-pink-500" if index.zero? %>"
-                  aria-pressed="<%= index.zero? %>" data-profile-reel-target="clip" data-action="profile-reel#choose"
+          <%# No display class on the button itself, so "hidden" always wins on it. %>
+          <button type="button" class="text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 <%= "hidden" if index.zero? %>"
+                  aria-label="Play <%= video.display_title %>" data-profile-reel-target="clip" data-action="profile-reel#choose"
                   data-src="<%= video.embed_src(autoplay: true) %>" data-name="<%= video.display_title %>" data-site="<%= video.site_and_length %>" data-tall="<%= video.tall? %>">
-            <span class="relative block w-full lg:w-32 lg:flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
-              <% if video.poster_url %>
-                <%= image_tag video.poster_url, alt: "", loading: "lazy", class: "absolute inset-0 w-full h-full object-cover" %>
-              <% end %>
-              <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[11px] font-semibold"><%= video.length_text || video.site_name %></span>
+            <span class="flex flex-col gap-1.5">
+              <span class="relative block w-full aspect-video rounded-md overflow-hidden bg-gray-800">
+                <% if video.poster_url %>
+                  <%= image_tag video.poster_url, alt: "", loading: "lazy", class: "absolute inset-0 w-full h-full object-cover" %>
+                <% end %>
+                <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-gray-900 text-white text-xs font-semibold"><%= video.length_text || video.site_name %></span>
+              </span>
+              <span class="text-sm font-semibold text-gray-900 line-clamp-2"><%= video.display_title %></span>
             </span>
-            <span class="text-sm font-semibold text-gray-900 line-clamp-2"><%= video.display_title %></span>
           </button>
         <% end %>
       </div>

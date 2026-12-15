@@ -38,6 +38,22 @@ RSpec.describe "Public profiles", type: :request do
       expect(clips.last["data-src"]).to eq("https://www.instagram.com/reel/C8abcDEF_-1/embed/")
       expect(page.at_css("a[href='https://www.facebook.com/watch/?v=123456789']").text).to include("On the news on facebook.com")
       expect(page.at_css("template[data-profile-reel-target='next']")).to be_present
+      # As the screens drew it: the clip in the player is not in the list, and
+      # the others stand beside the player as a picture with its name under it.
+      expect(clips.map { |clip| clip["class"].split.include?("hidden") }).to eq([ true, false, false ])
+      expect(page.at_css("[data-controller='profile-reel']")["data-clips"]).to eq("beside")
+      expect(clips[1]["aria-label"]).to eq("Play Hosting")
+    end
+
+    it "puts the clips under the player once there are more than three of them" do
+      5.times { |number| person.profile_videos.create!(title: "Clip #{number}", url: "https://vimeo.com/12345678#{number}") }
+
+      get public_profile_path("danamorris")
+
+      reel = Nokogiri::HTML(response.body).at_css("[data-controller='profile-reel']")
+      expect(reel["data-clips"]).to eq("under")
+      expect(reel["class"]).not_to include("lg:grid-cols")
+      expect(reel.css("[data-profile-reel-target='clip']").size).to eq(5)
     end
 
     it "shows a video's length, and its site's name for it when the performer gave none" do

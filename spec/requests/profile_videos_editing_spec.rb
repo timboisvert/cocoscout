@@ -93,6 +93,16 @@ RSpec.describe "Editing a profile's videos", type: :request do
       expect(rows[1].text).not_to include("Your reel")
       expect(rows[2].text).to include("can’t play in your profile", "opens it on facebook.com")
       expect(section["data-profile-videos-details-url-value"]).to eq(profile_video_details_path)
+      # As the screen drew it: what the first video leads, what happens to a
+      # link that can't play, and the reel as a visitor sees it, its other
+      # clips under the player.
+      expect(section.text).to include("The first one is your reel: it leads your public profile and your profile card. Drag to change the order.")
+      expect(section.at_css("[data-cant-play-here]").text).to include("When a link can’t play here", "On your public profile it is a button that opens the site.")
+      preview = section.at_css("[data-reel-preview]")
+      expect(preview.text).to include("On your public profile, as a visitor sees it", "Reel")
+      expect(preview.at_css("[data-controller='profile-reel']")["data-clips"]).to eq("under")
+      expect(preview.css("[data-profile-reel-target='clip']").map { |one| [ one["data-name"], one["class"].split.include?("hidden") ] })
+        .to eq([ [ "My reel", true ], [ "Hosting", false ] ])
     end
 
     # Tim, 2026-12-14: no line of text buttons on a row. With a mouse a row is
