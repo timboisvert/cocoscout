@@ -114,7 +114,7 @@ RSpec.describe "Sign-in steps", type: :request do
     it "confirms the address with a code, enters a name, and has an account with no password" do
       expect { complete_signup("New@Example.com", first_name: "Maya", last_name: "Okafor") }.to change(User, :count).by(1)
 
-      expect(response).to redirect_to(my_dashboard_path)
+      expect(response).to redirect_to(manage_producer_setup_path)
       user = User.find_by!(email_address: "new@example.com")
       expect(user.password_chosen?).to be(false)
       expect(user.email_verified_at).to be_present
