@@ -85,8 +85,8 @@ RSpec.describe SuperadminNotices do
     end
 
     it "counts a trial as the start, and the trial turning paid as nothing new" do
-      sync(subscription(status: "trialing", interval: "month"))
-      expect(tim.notifications.find_by(kind: "pro_started").title).to eq("The Holly Problem started Pro, monthly, on a trial")
+      sync(subscription(status: "trialing", interval: "month", period_end: Time.zone.local(2026, 12, 30, 10, 30).to_i))
+      expect(tim.notifications.find_by(kind: "pro_started").title).to eq("The Holly Problem started Pro, monthly, with the first payment due Dec 30")
 
       sync(subscription(status: "active", interval: "month"))
       expect(told("pro_started").where(user: tim).count).to eq(1)

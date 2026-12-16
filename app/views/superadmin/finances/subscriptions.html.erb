@@ -53,7 +53,7 @@
           <tr class="hover:bg-gray-50">
             <td class="px-4 py-2"><%= link_to org.name, finances_org_detail_path(org_id: org.id), class: "font-medium text-gray-900 hover:text-pink-600" %></td>
             <td class="px-4 py-2"><span class="inline-flex rounded-full border px-2 py-0.5 text-xs <%= plan_tone(org) %>"><%= plan_words(org) %></span></td>
-            <td class="px-4 py-2 text-gray-700"><%= org.subscription_current_period_end && !org.comped? ? org.subscription_current_period_end.strftime("%b %-d, %Y") : "—" %></td>
+            <td class="px-4 py-2 text-gray-700"><%= org.subscription_current_period_end && (!org.comped? || plan_after_comp(org)) ? org.subscription_current_period_end.strftime("%b %-d, %Y") : "—" %></td>
             <td class="px-4 py-2 text-gray-700">
               <%= pluralize(usage[:performers], "performer") %>, <%= pluralize(usage[:staff], "staff member") %>
               <% if org.bills_usage? %><span class="text-gray-500">· <%= usd(usage[:performers] * PerformerBillingService::PER_ACTIVE_PERFORMER_CENTS + usage[:staff] * StaffBillingService::PER_ACTIVE_STAFF_CENTS) %> so far</span><% end %>

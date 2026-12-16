@@ -208,7 +208,11 @@ class SuperadminNotices
       return "Pro on the monthly bill" if via.to_sym == :monthly_bill
 
       plan = organization.subscription_interval == "year" ? "Pro, yearly" : "Pro, monthly"
-      organization.subscription_status == "trialing" ? "#{plan}, on a trial" : plan
+      first_payment = organization.subscription_current_period_end
+      # Stripe's "trial" is the rest of a comp: a paid plan that starts when it ends.
+      return plan unless organization.subscription_status == "trialing" && first_payment
+
+      "#{plan}, with the first payment due #{first_payment.strftime('%b %-d')}"
     end
 
     def urls = Rails.application.routes.url_helpers
