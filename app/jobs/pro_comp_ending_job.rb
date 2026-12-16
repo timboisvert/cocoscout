@@ -10,7 +10,7 @@ class ProCompEndingJob < ApplicationJob
       ending = ProCompEnding.new(organization, now: now)
       ending.due_reminders.each do |stage|
         organization.billing_contacts.each do |contact|
-          AppMailer.with(template_key: "pro_comp_ending", to: contact.email, variables: ending.email_variables(contact.first_name)).send_template.deliver_now
+          AppMailer.with(template_key: ending.template_key, to: contact.email, variables: ending.email_variables(contact.first_name)).send_template.deliver_now
         end
         ending.mark_sent!(stage)
       end

@@ -131,6 +131,19 @@ class PlatformTemplates
                    { "name" => "price_line", "description" => "What Pro costs: the plan and the usage" },
                    { "name" => "lose_lines", "description" => "What they'd lose on Producer, as a list" },
                    { "name" => "keep_url", "description" => "Their Billing & Plan page, where Keep Pro is" } ] },
+    # The same reminder for a nonprofit, which was offered months with no
+    # monthly fee and never "Pro" (Tim, 2026-12-16).
+    { key: "nonprofit_comp_ending", name: "Nonprofit months with no monthly fee ending", channel: "email",
+      subject: "Your time with no monthly fee ends {{ends_on}}",
+      body: %(<p>Hi {{first_name}},</p><p>{{organization_name}}'s time on CocoScout with no monthly fee ends on <strong>{{ends_on}}</strong>, {{days_left}} from now.</p>{{value_lines}}<p>To keep all of it, choose <strong>Keep everything</strong> on your <a href="{{keep_url}}">Billing &amp; Plan page</a>. Nothing changes, and there is nothing to set up again. {{price_line}}</p><p>If you don't, nothing is charged, and {{organization_name}} moves to the free plan on {{ends_on}}, without:</p>{{lose_lines}}<p>Questions? Just reply to this email.</p>),
+      variables: [ { "name" => "first_name", "description" => "The billing contact's first name" },
+                   { "name" => "organization_name", "description" => "The organization" },
+                   { "name" => "ends_on", "description" => "The last day with no monthly fee, e.g. July 12" },
+                   { "name" => "days_left", "description" => "How long until then, e.g. 14 days" },
+                   { "name" => "value_lines", "description" => "What CocoScout did for them in the last three months, as a list (empty when nothing happened)" },
+                   { "name" => "price_line", "description" => "What it costs to keep everything: the monthly fee and the usage" },
+                   { "name" => "lose_lines", "description" => "What the free plan doesn't have, as a list" },
+                   { "name" => "keep_url", "description" => "Their Billing & Plan page, where Keep everything is" } ] },
     # One email, once, to everyone with an account who hasn't opened the app
     # (AppAnnouncement). Its own links, so the layout leaves its footer line
     # about the app off. Tim and Andie's words (2026-11-13); the store badges
