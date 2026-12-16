@@ -191,7 +191,7 @@ RSpec.describe StripeWithdrawalPlan do
     it "carries each monthly vendor's last bill forward until the real one comes" do
       bill(13_900, Date.new(2026, 11, 1))
       december = bill(13_500, Date.new(2026, 12, 1))
-      # Paid back to Tim: only CocoScout's share leaves the bank.
+      # Paid back to Tim: only CocoScout's share leaves the bank, on the 1st.
       bill(18_000, Date.new(2026, 10, 20), vendor: "Anthropic", share_percent: 50, paid_by: "reimbursed")
       bill(20_000, Date.new(2026, 11, 20), vendor: "Anthropic", share_percent: 50, paid_by: "reimbursed")
       # Once, and one that stopped months ago.
@@ -201,7 +201,7 @@ RSpec.describe StripeWithdrawalPlan do
       bank(balance: 0)
 
       rows = -> { plan(nil).must.bills.map { |row| [ row.vendor, row.cents, row.due_on, row.kind ] } }
-      expect(rows.call).to eq([ [ "Anthropic", 10_000, Date.new(2026, 12, 20), :expected ], [ "Amazon", 13_500, Date.new(2027, 1, 1), :expected ] ])
+      expect(rows.call).to eq([ [ "Amazon", 13_500, Date.new(2027, 1, 1), :expected ], [ "Anthropic", 10_000, Date.new(2027, 1, 1), :expected ] ])
 
       correction = CompanyUpcomingBill.create!(vendor: "Amazon", amount_cents: 15_000, due_on: Date.new(2027, 1, 3), expected_from: december, expected_on: Date.new(2027, 1, 1))
       expect(rows.call.last).to eq([ "Amazon", 15_000, Date.new(2027, 1, 3), :corrected ])
@@ -215,6 +215,15 @@ RSpec.describe StripeWithdrawalPlan do
       # January's bill arrives: it counts as it is, and what was expected goes.
       bill(14_200, Date.new(2027, 1, 2))
       expect(rows.call).to eq([ [ "Amazon", 14_200, Date.new(2027, 1, 2), :received ] ])
+    end
+
+    it "counts a bill Tim paid on the 1st, when the bank pays him back, even once it's on the Costs page" do
+      bill(20_000, Date.new(2026, 11, 20), vendor: "Anthropic", share_percent: 50, paid_by: "reimbursed", paid_on: Date.new(2026, 11, 20))
+      travel_to Time.zone.local(2026, 12, 22, 10)
+      bill(23_000, Date.new(2026, 12, 20), vendor: "Anthropic", share_percent: 50, paid_by: "reimbursed", paid_on: Date.new(2026, 12, 20))
+      bank(balance: 0, through: Date.new(2027, 2, 5))
+      expect(plan(nil).must.bills.map { |row| [ row.cents, row.due_on, row.kind ] })
+        .to eq([ [ 11_500, Date.new(2027, 1, 1), :received ], [ 11_500, Date.new(2027, 2, 1), :expected ] ])
     end
 
     it "counts a bill due since the balance was entered, and a withdrawal still on its way" do

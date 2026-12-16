@@ -3,7 +3,8 @@
 # The bills about to leave the company's bank for CocoScout, soonest first.
 # Nothing tells CocoScout what's coming, so each monthly vendor's last bill
 # on the Costs page is carried forward: the same amount, the same day of the
-# next month, marked expected (Tim, 2026-12-16). Each can be corrected or
+# next month, marked expected (Tim, 2026-12-16). One Tim paid and is paid
+# back for leaves the bank on the 1st (leaves_bank_on). Each can be corrected or
 # removed, and others added (CompanyUpcomingBill). When the real bill is on
 # the Costs page, it takes the expected one's place.
 #
@@ -47,18 +48,29 @@ class CompanyUpcomingBills
     expense.paid_by == "reimbursed" ? expense.amount_cents : expense.bill_total_cents.to_i
   end
 
-  # The day a bill left the bank, or the day it was billed when nobody
-  # recorded that. Nil when it has neither.
-  def self.day_of(expense) = expense.paid_on || expense.billed_on
+  # The day a bill was paid, or the day it was billed when nobody recorded
+  # that. Nil when it has neither.
+  def self.charged_on(expense) = expense.paid_on || expense.billed_on
+
+  # The day a bill leaves the company's bank. One Tim paid himself leaves
+  # his own account that day, and the company's on the 1st of the next
+  # month, when it pays him back (Tim, 2026-12-16).
+  def self.leaves_bank_on(expense)
+    day = charged_on(expense)
+    expense.paid_by == "reimbursed" ? day&.next_month&.beginning_of_month : day
+  end
 
   private
 
   def received
-    CompanyExpense.confirmed.where("COALESCE(paid_on, billed_on) BETWEEN ? AND ?", @from, @through).filter_map do |expense|
+    # A month back too, for one that's paid back later than it was charged.
+    CompanyExpense.confirmed.where("COALESCE(paid_on, billed_on) BETWEEN ? AND ?", @from.prev_month.beginning_of_month, @through).filter_map do |expense|
+      leaves_on = self.class.leaves_bank_on(expense)
       cents = self.class.leaves_bank_cents(expense)
-      next if cents.zero? || (@paid_after && expense.paid_on && expense.paid_on <= @paid_after)
+      next if cents.zero? || !leaves_on.between?(@from, @through)
+      next if @paid_after && expense.paid_by == "company" && expense.paid_on && expense.paid_on <= @paid_after
 
-      Bill.new(vendor: expense.vendor, cents: cents, due_on: self.class.day_of(expense), kind: :received, expected_from: nil, expected_on: nil, record: expense)
+      Bill.new(vendor: expense.vendor, cents: cents, due_on: leaves_on, kind: :received, expected_from: nil, expected_on: nil, record: expense)
     end
   end
 
@@ -85,7 +97,7 @@ class CompanyUpcomingBills
       cents = self.class.leaves_bank_cents(expense)
       next [] if cents.zero?
 
-      day = self.class.day_of(expense)
+      day = self.class.leaves_bank_on(expense)
       (1..).lazy.map { |months| day.next_month(months) }.take_while { |on| on <= @through.next_month }.map do |on|
         Bill.new(vendor: expense.vendor, cents: cents, due_on: on, kind: :expected, expected_from: expense, expected_on: on, record: nil)
       end.to_a
@@ -94,8 +106,8 @@ class CompanyUpcomingBills
 
   def monthly_vendors_last_bills
     CompanyExpense.confirmed.where("COALESCE(paid_on, billed_on) >= ?", @today - STOPPED_AFTER - 2.months).group_by(&:vendor).filter_map do |_, bills|
-      last = bills.max_by { |bill| [ self.class.day_of(bill), bill.id ] }
-      next if self.class.day_of(last) < @today - STOPPED_AFTER
+      last = bills.max_by { |bill| [ self.class.charged_on(bill), bill.id ] }
+      next if self.class.charged_on(last) < @today - STOPPED_AFTER
 
       last if bills.any? { |bill| bill.period_month == last.period_month.prev_month }
     end
