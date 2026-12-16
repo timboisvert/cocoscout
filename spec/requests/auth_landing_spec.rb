@@ -16,6 +16,13 @@ RSpec.describe "Post-authentication landing", type: :request do
       expect(response).to redirect_to(manage_producer_setup_path)
     end
 
+    it "takes someone an organization had already added straight to My" do
+      create(:person, email: "cast@example.com", user: nil).organizations << create(:organization)
+      complete_signup("cast@example.com")
+
+      expect(response).to redirect_to(my_dashboard_path)
+    end
+
     it "returns to an auth-walled page the visitor was trying to reach" do
       get my_tasks_path
       expect(response).to redirect_to(signin_path)

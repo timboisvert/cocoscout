@@ -90,9 +90,10 @@ module Authentication
 
   # A new person who said nothing about why they came is asked: "What brings
   # you to CocoScout?" (FirstSetup; Tim, 2026-12-16). Not in the app, which
-  # never offers producing, and not someone already on a team.
+  # never offers producing, not someone already on a team, and not someone an
+  # organization had already added: we know why they're here.
   def asks_what_brings_them?(user)
-    !turbo_native_app? && user.accessible_organizations.none?
+    !turbo_native_app? && user.accessible_organizations.none? && !user.person&.organizations&.any?
   end
 
   # Someone who runs an organization has a live contract that lives nowhere
