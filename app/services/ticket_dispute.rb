@@ -8,6 +8,10 @@
 # the dispute stands (waiting for a response, with the bank, won, lost) is
 # ChargeDispute, which the notices read.
 #
+# A bank can also send an inquiry first. Stripe takes nothing for one unless
+# it becomes a dispute, so nothing leaves the organization's money until then
+# (settle!, 2026-12-16).
+#
 # The charge can be for a ticket order, or for something bought with no
 # order: a pass (a "They choose" season is one), a membership, a donation
 # given by itself, or a course registration (disputed). Each is handled the
@@ -15,7 +19,7 @@
 class TicketDispute
   STRIPE_FEE_CENTS = 1_500
 
-  def self.handle(dispute, event_type)
+  def self.handle(dispute)
     record = disputed(dispute.payment_intent.presence, dispute.charge.presence)
     return unless record
 
@@ -23,31 +27,48 @@ class TicketDispute
     # Where it stands (ChargeDispute), on every event: a response sent moves
     # it to the bank's review, which is when the notices stop asking for one.
     ChargeDispute.record!(record, dispute) if dispute.respond_to?(:id)
-    case event_type
-    when "charge.dispute.created" then opened!(record, dispute.amount.to_i)
-    when "charge.dispute.closed" then closed!(record) if dispute.status == "won"
+    settle!(record, dispute)
+    return unless dispute.status == "warning_needs_response"
+
+    TicketingNotifier.notify(record.organization, :dispute, variables: TicketingNotificationContent.dispute(record, stage: :inquiry, amount_cents: dispute.amount.to_i),
+                                                            about: record, occasion: "inquiry", once: true)
+  end
+
+  # Makes the organization's money match where the dispute stands: out once
+  # Stripe has taken it, and back when it's won. It goes by the status, not
+  # the event, so an inquiry that became a dispute is taken then, whichever
+  # of an event or the hourly pass says so first.
+  def self.settle!(record, dispute)
+    if ChargeDispute.money_taken?(dispute.status)
+      opened!(record, dispute.amount.to_i, respond: dispute.status == "needs_response") unless open?(record)
+    elsif open?(record) && !taken_by_another?(record, dispute)
+      closed!(record, won: dispute.status == "won")
     end
   end
 
   # Asks Stripe where every dispute that isn't closed stands
   # (ChargeDisputeRefreshJob), so a missed event never leaves a notice
-  # asking for a response that was sent, or a won dispute's money out of the
-  # balance. A dispute from before ChargeDispute is found by its order's
-  # dispute id or its payment, and recorded.
+  # asking for a response that was sent, a won dispute's money out of the
+  # balance, or an inquiry that became a dispute not taken. A dispute from
+  # before ChargeDispute is found by its order's dispute id or its payment,
+  # and recorded.
   def self.refresh_all!
     OrgCashEntry.where(entry_type: "ticket_dispute").where(amount_cents: ...0).includes(:source).find_each do |entry|
       record = entry.source
       next if record.nil? || ChargeDispute.exists?(source: record)
 
       dispute = at_stripe(record)
-      ChargeDispute.record!(record, dispute) if dispute
+      next unless dispute
+
+      ChargeDispute.record!(record, dispute)
+      settle!(record, dispute)
     rescue Stripe::StripeError => e
       Rails.logger.warn("[TicketDispute] couldn't find the dispute for #{entry.source_type} #{entry.source_id}: #{e.message}")
     end
     ChargeDispute.still_open.includes(:source).find_each do |row|
       dispute = Stripe::Dispute.retrieve(row.stripe_dispute_id)
       ChargeDispute.record!(row.source, dispute)
-      closed!(row.source) if dispute.status == "won" && open?(row.source)
+      settle!(row.source, dispute)
     rescue Stripe::StripeError => e
       Rails.logger.warn("[TicketDispute] couldn't read dispute #{row.stripe_dispute_id}: #{e.message}")
     end
@@ -84,33 +105,48 @@ class TicketDispute
     record || find.call(CourseRegistration)
   end
 
-  def self.opened!(record, amount_cents)
+  # Both ledgers together: settle! skips a dispute whose cash entry is there,
+  # so one can't be left without the other. `respond: false` is a dispute
+  # first heard of after the time to respond.
+  def self.opened!(record, amount_cents, respond: true)
     cents = amount_cents + STRIPE_FEE_CENTS
     organization = record.organization
-    OrgCashEntry.post!(organization: organization, entry_type: "ticket_dispute", amount_cents: -cents,
-                       source: record, description: memo(record))
-    TicketingNotifier.notify(organization, :dispute, variables: TicketingNotificationContent.dispute(record, opened: true, amount_cents: amount_cents),
+    OrgCashEntry.transaction do
+      OrgCashEntry.post!(organization: organization, entry_type: "ticket_dispute", amount_cents: -cents,
+                         source: record, description: memo(record))
+      LedgerPosting.post!(organization: organization, source: record, kind: "dispute",
+                          entry_date: Date.current, cash_date: Date.current, memo: memo(record),
+                          lines: [
+                            { account: :cocoscout_balance, amount_cents: -cents },
+                            { account: :other_expenses, amount_cents: cents, **dims(record) }
+                          ])
+    end
+    TicketingNotifier.notify(organization, :dispute, variables: TicketingNotificationContent.dispute(record, stage: :opened, amount_cents: amount_cents, respond: respond),
                                                      about: record, occasion: "opened", once: true)
-    LedgerPosting.post!(organization: organization, source: record, kind: "dispute",
-                        entry_date: Date.current, cash_date: Date.current, memo: memo(record),
-                        lines: [
-                          { account: :cocoscout_balance, amount_cents: -cents },
-                          { account: :other_expenses, amount_cents: cents, **dims(record) }
-                        ])
   end
 
-  def self.closed!(record)
+  # `won: false` gives back what should never have been taken (an inquiry
+  # charged before 2026-12-16), and sends nothing: no dispute was won.
+  def self.closed!(record, won: true)
     entry = OrgCashEntry.find_by(source_type: record.class.polymorphic_name, source_id: record.id, entry_type: "ticket_dispute")
-    OrgCashEntry.unpost!(source: record, entry_type: "ticket_dispute")
-    LedgerPosting.unpost!(source: record, kind: "dispute")
-    return unless entry
+    OrgCashEntry.transaction do
+      OrgCashEntry.unpost!(source: record, entry_type: "ticket_dispute")
+      LedgerPosting.unpost!(source: record, kind: "dispute")
+    end
+    return unless entry && won
 
-    TicketingNotifier.notify(record.organization, :dispute, variables: TicketingNotificationContent.dispute(record, opened: false, amount_cents: -entry.amount_cents - STRIPE_FEE_CENTS),
+    TicketingNotifier.notify(record.organization, :dispute, variables: TicketingNotificationContent.dispute(record, stage: :won, amount_cents: -entry.amount_cents - STRIPE_FEE_CENTS),
                                                             about: record, occasion: "won", once: true)
   end
 
   def self.open?(record)
     OrgCashEntry.exists?(source_type: record.class.polymorphic_name, source_id: record.id, entry_type: "ticket_dispute")
+  end
+
+  # Another dispute on the same charge has the money: an inquiry that closes
+  # doesn't give that back.
+  def self.taken_by_another?(record, dispute)
+    ChargeDispute.where(source: record).where.not(stripe_dispute_id: dispute.try(:id)).any?(&:money_taken?)
   end
 
   def self.memo(record)
@@ -133,5 +169,5 @@ class TicketDispute
     end
   end
 
-  private_class_method :memo, :dims, :at_stripe
+  private_class_method :settle!, :taken_by_another?, :memo, :dims, :at_stripe
 end

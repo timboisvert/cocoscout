@@ -160,11 +160,16 @@ class TicketingDashboard
     # neither is asked about again (Tim, 2026-12-14).
     waiting = ChargeDispute.waiting_sources(@organization)
     if waiting.any?
-      order_id = waiting.one? && waiting.first.first == "TicketOrder" ? waiting.first.last : nil
       list << Alert.new(eyebrow: "Disputes", headline: "#{waiting.size} disputed #{waiting.one? ? 'charge' : 'charges'} #{waiting.one? ? 'needs' : 'need'} a response",
                         body: "A buyer requested the money back from their bank. Respond in Stripe; check-in times on the order are good evidence.",
-                        actions: [ order_id ? { text: "Open the order", path: routes.manage_ticket_order_path(order_id) } : { text: "See orders", path: routes.manage_ticket_orders_path } ],
-                        tone: :amber)
+                        actions: [ disputed_order_action(waiting, routes) ], tone: :amber)
+    end
+    # A bank's inquiry has taken nothing, so it's said apart from them.
+    inquiries = ChargeDispute.waiting_sources(@organization, inquiries: true)
+    if inquiries.any?
+      list << Alert.new(eyebrow: "Bank inquiries", headline: "#{inquiries.size} bank #{inquiries.one? ? 'inquiry needs' : 'inquiries need'} a response",
+                        body: "No money has left your balance, but an inquiry can become a dispute. Respond in Stripe; check-in times on the order are good evidence.",
+                        actions: [ disputed_order_action(inquiries, routes) ], tone: :amber)
     end
     count = drafts_soon.count
     if count.positive?
@@ -181,6 +186,14 @@ class TicketingDashboard
   end
 
   private
+
+  # The one order to respond about, or the orders list.
+  def disputed_order_action(sources, routes)
+    type, id = sources.first if sources.one?
+    return { text: "See orders", path: routes.manage_ticket_orders_path } unless type == "TicketOrder"
+
+    { text: "Open the order", path: routes.manage_ticket_order_path(id) }
+  end
 
   def listings
     @organization.ticket_listings.joins(:show).includes(:production, show: %i[location location_space])

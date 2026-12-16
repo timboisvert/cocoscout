@@ -34,10 +34,19 @@
     <% if @disputed %>
       <% stripe_root = "https://dashboard.stripe.com#{'/test' unless Rails.env.production?}" %>
       <%# Where the dispute stands (ChargeDispute): a response is only asked
-          for while Stripe still waits for one. %>
+          for while Stripe still waits for one, and a bank's inquiry has
+          taken no money. %>
       <%
         due = @dispute&.evidence_due_by
-        dispute_headline, dispute_body = if @dispute&.under_review?
+        respond_by = " by #{due.strftime('%B %-d, %Y')}" if due
+        inquiry = @dispute&.open_inquiry? && !TicketDispute.open?(@order)
+        dispute_headline, dispute_body = if inquiry && @dispute.under_review?
+          [ "The bank is reviewing your response to its inquiry",
+            "Your response was sent. No money has left your balance. If the inquiry becomes a dispute, the amount and Stripe's $15 fee come out of it." ]
+        elsif inquiry
+          [ "The buyer's bank sent an inquiry about this charge",
+            "It isn't a dispute yet, and no money has left your balance. If it becomes one, the amount and Stripe's $15 fee come out of it. Respond to it in Stripe#{respond_by}; the check-in times below are good evidence." ]
+        elsif @dispute&.under_review?
           [ "The bank is reviewing this dispute",
             "Your response was sent. The amount and Stripe's $15 fee stay out of your balance until the bank decides, and both come back if the dispute is won." ]
         elsif @dispute&.lost?
@@ -47,14 +56,14 @@
           [ "This dispute is closed", "The amount and Stripe's $15 fee came out of your balance." ]
         else
           [ "The buyer disputed this charge with their bank",
-            "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, both come back. Respond to it in Stripe#{" by #{due.strftime('%B %-d, %Y')}" if due}; the check-in times below are good evidence." ]
+            "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, both come back. Respond to it in Stripe#{respond_by}; the check-in times below are good evidence." ]
         end
       %>
       <%= render "shared/alert_panel",
-            eyebrow: "Disputed",
+            eyebrow: inquiry ? "Bank inquiry" : "Disputed",
             headline: dispute_headline,
             body: dispute_body,
-            actions: [ { text: "Open the dispute in Stripe",
+            actions: [ { text: inquiry ? "Open the inquiry in Stripe" : "Open the dispute in Stripe",
                          path: (@order.stripe_dispute_id.present? ? "#{stripe_root}/disputes/#{@order.stripe_dispute_id}" : "#{stripe_root}/payments/#{@order.payment_intent_id}"),
                          target: "_blank" } ] %>
     <% end %>

@@ -30,7 +30,7 @@ RSpec.describe TicketDispute do
 
   def disputes_won_and_lost(record, intent)
     available = CocoScoutBalance.raw_available_cents(org)
-    perform_enqueued_jobs { described_class.handle(dispute(intent, 6_000), "charge.dispute.created") }
+    perform_enqueued_jobs { described_class.handle(dispute(intent, 6_000)) }
 
     expect(OrgCashEntry.where(source: record, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-7_500)
     expect(CocoScoutBalance.raw_available_cents(org)).to eq(available - 7_500)
@@ -40,7 +40,7 @@ RSpec.describe TicketDispute do
     mail = ActionMailer::Base.deliveries.find { |m| m.to.include?("owner@sg.example") && m.subject.start_with?("Disputed charge") }
     expect(mail).to be_present
 
-    perform_enqueued_jobs { described_class.handle(dispute(intent, 6_000, "won"), "charge.dispute.closed") }
+    perform_enqueued_jobs { described_class.handle(dispute(intent, 6_000, "won")) }
     expect(described_class.open?(record)).to be(false)
     expect(CocoScoutBalance.raw_available_cents(org)).to eq(available)
     mail
@@ -77,7 +77,7 @@ RSpec.describe TicketDispute do
                                                          stripe_payment_intent_id: "pi_course", cocoscout_fee_cents: 1_000)
     OrgCashEntry.where(source: registration).update_all(occurred_at: 3.days.ago)
 
-    perform_enqueued_jobs { described_class.handle(dispute("pi_course", 6_000), "charge.dispute.created") }
+    perform_enqueued_jobs { described_class.handle(dispute("pi_course", 6_000)) }
     expect(OrgCashEntry.where(source: registration, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-7_500)
     expect(CocoScoutBalance.summary(org).sources.values_at(:courses, :tickets)).to eq([ 9_000 - 7_500, 0 ])
     expect(matched("pi_course")).to eq(registration)
@@ -85,6 +85,6 @@ RSpec.describe TicketDispute do
   end
 
   it "leaves a charge it can't place alone" do
-    expect { described_class.handle(dispute("pi_nobody", 6_000), "charge.dispute.created") }.not_to change(OrgCashEntry, :count)
+    expect { described_class.handle(dispute("pi_nobody", 6_000)) }.not_to change(OrgCashEntry, :count)
   end
 end

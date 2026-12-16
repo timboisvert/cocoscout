@@ -63,12 +63,12 @@ RSpec.describe TicketShowCancellation do
       order = sold(1, name: "Dana Scully", email: "dana@example.com")
       dispute = double("dispute", payment_intent: "pi_dana-scully", charge: nil, amount: 2_142, status: "needs_response")
 
-      TicketDispute.handle(dispute, "charge.dispute.created")
+      TicketDispute.handle(dispute)
       expect(OrgCashEntry.balance_cents(org)).to eq(2_000 - 3_642)
       expect(TicketDispute.open?(order)).to be(true)
       expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
 
-      TicketDispute.handle(double("dispute", payment_intent: "pi_dana-scully", charge: nil, amount: 2_142, status: "won"), "charge.dispute.closed")
+      TicketDispute.handle(double("dispute", payment_intent: "pi_dana-scully", charge: nil, amount: 2_142, status: "won"))
       expect(OrgCashEntry.balance_cents(org)).to eq(2_000)
       expect(TicketDispute.open?(order)).to be(false)
     end

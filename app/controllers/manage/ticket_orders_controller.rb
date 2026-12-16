@@ -42,8 +42,8 @@ module Manage
       # it, and outside it the review asks for Refund anyway.
       @policy_check = TicketOrderRefund.policy_check(@order)
       @refunds_allowed = true
-      @disputed = TicketDispute.open?(@order)
-      @dispute = ChargeDispute.for(@order) if @disputed
+      @dispute = ChargeDispute.for(@order)
+      @disputed = TicketDispute.open?(@order) || @dispute&.open_inquiry?
       @exchanges_out = @order.exchanges_out.includes(to_order: { ticket_listing: :show }).order(:id).to_a
       @movable = @order.paid? && @order.money_path.in?(%w[cocoscout none]) && @order.gift_certificate_cents.zero? && TicketOrderExchange.movable(@order).exists?
       # Everything ticked, fees as the policy has them: how the refund choices start.

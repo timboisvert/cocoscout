@@ -205,13 +205,19 @@ class TicketingNotificationContent
 
   # A disputed charge (TicketDispute): a ticket order, or a pass, a
   # membership, a donation, or a course registration bought without one.
-  def self.dispute(record, opened:, amount_cents:)
-    explanation = if opened
-      "The buyer requested their money back from their bank. The amount and Stripe's $15 fee came out of your balance. Respond in Stripe#{record.is_a?(TicketOrder) ? '; the check-in times on the order are good evidence' : ''}."
-    else
-      "The bank sided with you. The money and the dispute fee are back in your balance."
+  # `stage` is :inquiry (the bank's, before any dispute, with no money
+  # taken), :opened, or :won.
+  def self.dispute(record, stage:, amount_cents:, respond: true)
+    evidence = record.is_a?(TicketOrder) ? "; the check-in times on the order are good evidence" : ""
+    headline, explanation = case stage
+    when :inquiry
+      [ "Bank inquiry", "The buyer's bank sent an inquiry about this charge. It isn't a dispute yet, and no money has left your balance. Respond in Stripe#{evidence}. If it becomes a dispute, the amount and Stripe's $15 fee come out of your balance." ]
+    when :opened
+      [ "Disputed charge", "The buyer requested their money back from their bank. The amount and Stripe's $15 fee came out of your balance.#{" Respond in Stripe#{evidence}." if respond}" ]
+    when :won
+      [ "Dispute won", "The bank sided with you. The money and the dispute fee are back in your balance." ]
     end
-    { headline: opened ? "Disputed charge" : "Dispute won", explanation: explanation, amount: money(amount_cents) }.merge(disputed_vars(record))
+    { headline: headline, explanation: explanation, amount: money(amount_cents) }.merge(disputed_vars(record))
   end
 
   # What was disputed, who bought it, and the page that shows it.
