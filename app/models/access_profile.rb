@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # A location's or room's accessibility, answers merged (a room inherits the
-# location's unless it says "different here"), summed up in plain words for
+# location's unless it says "different here", and what this organization has
+# not answered is what others at the venue did: VenueAccessAnswers), summed up in plain words for
 # guests and for performers and crew (accessibility plan §1). We describe;
 # we never certify.
 class AccessProfile
@@ -18,13 +19,32 @@ class AccessProfile
   def location_answers = @location_answers ||= location.access_answers.index_by(&:feature_key)
   def room_answers = @room_answers ||= room ? room.access_answers.index_by(&:feature_key) : {}
 
-  # The answer that applies here: the room's own, else the location's.
-  def record(key) = room_answers[key.to_s] || location_answers[key.to_s]
+  # The answer that applies here: the room's own, else the location's, else
+  # what the other organizations at the venue answered.
+  def record(key) = own_record(key) || shared_record(key)
+  def own_record(key) = room_answers[key.to_s] || location_answers[key.to_s]
+  def shared_record(key) = (venue_answers[key] unless own_record(key))
+  def venue_answers = @venue_answers ||= VenueAccessAnswers.new(location, room)
   def answer(key) = record(key)&.answer
   def note(key) = record(key)&.note
   def inherited?(key) = room.present? && room_answers[key.to_s].nil?
   def yes?(key) = answer(key) == "yes"
   def answered? = AccessFeatures::KEYS.any? { |k| answer(k) }
+  def answered_here? = AccessFeatures::KEYS.any? { |k| own_record(k) }
+
+  # Whether this organization's answers are passed on to others.
+  def shared? = location.venue.present? && !location.venue.private_home?
+
+  # Whose words an audience reads: "Stars & Garters", "Stars & Garters and
+  # other organizations at this venue", or only the others.
+  def described_by(audience = :guests)
+    read = AccessFeatures::CATALOG.select { |f| audience == :guests ? f.guests? : f.backstage? }.select { |f| answer(f.key) }
+    others = "other organizations at this venue"
+    from_others = read.select { |f| shared_record(f.key) }
+    return location.organization.name if from_others.empty?
+
+    from_others.size == read.size ? others : "#{location.organization.name} and #{others}"
+  end
 
   # The guide's own words: the room's, else the location's. The heading is
   # "Getting to The Lodge" until the organization writes its own.

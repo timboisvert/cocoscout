@@ -2,8 +2,9 @@
 
 # One organization's use of a place (Venue, shared by everyone there). Its
 # name and address are the venue's, kept here as a copy that Venue keeps up to
-# date; its rooms, notes, seat charts, and access answers are the
-# organization's own, and nobody else sees them.
+# date; its rooms, notes, and seat charts are the organization's own, and
+# nobody else sees them. Its access answers are its own to change, and others
+# at the venue show them until they answer themselves (VenueAccessAnswers).
 class Location < ApplicationRecord
   belongs_to :organization
   # Set before every save: a location entered by name and address finds the

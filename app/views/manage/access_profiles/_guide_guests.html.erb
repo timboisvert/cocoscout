@@ -4,5 +4,5 @@
     <h3 class="text-xl coustard-regular text-gray-900"><%= profile.guide_title %></h3>
     <% if owner.is_a?(LocationSpace) && owner.floor_label.present? %><p class="text-sm text-gray-600"><%= owner.floor_label %></p><% end %>
   </div>
-  <%= render "shared/access/guide", profile: profile, organization: Current.organization %>
+  <%= render "shared/access/guide", profile: profile %>
 </div>

@@ -6,7 +6,7 @@
     organization's own words on it ("Venue is just one floor"), so it is
     shown (Tim, 2026-12-10). The organization's own words, if any, come
     before and after the list.
-    Locals: profile (AccessProfile), organization. %>
+    Locals: profile (AccessProfile). %>
 <%
   room = profile.room
   spaces = room&.wheelchair_spaces.to_i
@@ -47,4 +47,4 @@
 <% if profile.guide_closing %>
   <div class="rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm text-gray-700 space-y-2" data-access-guide-closing><%= simple_format(profile.guide_closing, {}, wrapper_tag: "p") %></div>
 <% end %>
-<p class="text-center text-xs text-gray-500">Described by <%= organization.name %>, feature by feature.</p>
+<p class="text-center text-xs text-gray-500">Described by <%= profile.described_by %>, feature by feature.</p>

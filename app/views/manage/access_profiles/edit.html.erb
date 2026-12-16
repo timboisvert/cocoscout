@@ -19,7 +19,7 @@
 
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
     <div class="lg:col-span-3 space-y-6">
-      <p class="text-sm text-gray-700">Answer Yes, No, or Ask us. Each answer is saved as you choose it<%= room ? ", and #{room.name} uses #{possessive(@location.name)} answer on every line until you switch on Different here" : ", and every room here uses these answers until one is changed for that room" %>.</p>
+      <p class="text-sm text-gray-700">Answer Yes, No, or Ask us. Each answer is saved as you choose it<%= room ? ", and #{room.name} uses #{possessive(@location.name)} answer on every line until you switch on Different here" : ", and every room here uses these answers until one is changed for that room" %>.<% if @profile.shared? %> Other organizations at this venue show your Yes and No answers and their notes until they enter their own.<% end %></p>
 
       <% AccessFeatures::GROUPS.each do |group| %>
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden" data-access-group="<%= group[:key] %>">
@@ -120,7 +120,7 @@
         <div data-tabs-target="panel" class="hidden px-5 py-5">
           <div id="access-guide-backstage"><%= render "manage/access_profiles/guide_backstage", owner: @owner %></div>
         </div>
-        <p class="px-5 pb-4 text-xs text-gray-600">The guide describes the place; it does not certify it. A question nobody has answered is left out, and so is a No, unless the No has a note.</p>
+        <p class="px-5 pb-4 text-xs text-gray-600">The guide describes the venue; it does not certify it. A question nobody has answered is left out, and so is a No, unless the No has a note.</p>
       </div>
     </div>
   </div>

@@ -7,6 +7,9 @@
   url = room ? manage_location_space_access_path(location, room) : manage_location_access_path(location)
   own = owner.access_answers.find { |a| a.feature_key == feature.key }
   theirs = room ? location.access_answers.find { |a| a.feature_key == feature.key } : nil
+  # What the other organizations at the venue say, while this one hasn't.
+  shared = profile.shared_record(feature.key)
+  shared_words = "From other organizations at this venue: #{shared.answer_label}#{" · #{shared.note}" if shared.note.present?}" if shared
   different = room && (own || open)
   answering = !room || different
   note_class = "block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
@@ -16,7 +19,9 @@
     <div class="min-w-0 flex-1">
       <div class="text-sm font-medium text-gray-900"><%= feature.label %></div>
       <% if room && !different %>
-        <div class="text-sm text-gray-600"><%= theirs ? "Same as #{location.name}: #{theirs.answer_label}#{" · #{theirs.note}" if theirs.note.present?}" : "Same as #{location.name}, which has not answered" %></div>
+        <div class="text-sm text-gray-600"><%= theirs ? "Same as #{location.name}: #{theirs.answer_label}#{" · #{theirs.note}" if theirs.note.present?}" : (shared_words || "Same as #{location.name}, which has not answered") %></div>
+      <% elsif shared_words %>
+        <div class="text-sm text-gray-600" data-access-shared><%= shared_words %></div>
       <% end %>
     </div>
     <% if room %>
