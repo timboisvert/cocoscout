@@ -12,7 +12,7 @@
 #   organizations  each organization once, with every way this person is
 #                  tied to it, strongest first: team ties (owner, manager,
 #                  roles, production team, staff, cast, contracts, courses
-#                  taught, talent pools, Contacts, groups), then ties as an
+#                  taught, talent pools, Contacts), then ties as an
 #                  audience member (courses taken, audition requests,
 #                  sign-ups, ticket purchases, mailing lists)
 #   account_story  how the account came to be, in sentences that are true
@@ -185,12 +185,6 @@ class SuperadminPersonProfile
       person.organization_ids.each { |org_id| tie(ties, org_id, "In Contacts", :team, 9) }
     end
 
-    safely(:groups) do
-      person.groups.includes(:organizations).each do |group|
-        group.organizations.each { |org| tie(ties, org.id, "In the group #{group.name}", :team, 10) }
-      end
-    end
-
     safely(:courses_taken) do
       Production.joins(:course_offerings)
                 .where(course_offerings: { id: person.course_registrations.select(:course_offering_id) })
@@ -270,9 +264,6 @@ class SuperadminPersonProfile
     end
     if (invite = PersonInvitation.where("LOWER(email) IN (?)", emails).where(accepted_at: window).includes(:organization).first)
       return "an invitation from #{org_name(invite.organization)}"
-    end
-    if (group = GroupInvitation.where("LOWER(email) IN (?)", emails).where(accepted_at: window).includes(:group).first)
-      return "an invitation to the group #{group.group&.name || 'a group'}"
     end
     nil
   end

@@ -1,5 +1,5 @@
 # Reserved Public Keys
-# These keys cannot be used as public_key values for people or groups
+# These keys cannot be used as public_key values for people or productions
 # to prevent conflicts with system routes and reserved words
 
 # System routes
@@ -28,6 +28,7 @@
 - about
 - contact
 - help
+- whats-new
 - support
 - faq
 - terms
@@ -163,6 +164,7 @@
 - report
 - reports
 - tickets
+- venues
 - door
 
 # Miscellaneous

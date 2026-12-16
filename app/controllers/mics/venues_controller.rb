@@ -16,8 +16,8 @@ module Mics
         []
       else
         like = "%#{q.downcase.strip}%"
-        rough_matches = Venue.where(
-          "LOWER(name) LIKE :like OR LOWER(city) LIKE :like",
+        rough_matches = Venue.shared.where(
+          "LOWER(name) LIKE :like OR LOWER(city) LIKE :like OR LOWER(ARRAY_TO_STRING(also_called, ' ')) LIKE :like",
           like: like
         ).limit(40)
 

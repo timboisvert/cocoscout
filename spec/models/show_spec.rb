@@ -12,7 +12,7 @@ RSpec.describe Show, type: :model do
     it 'is invalid without a location or is_online' do
       show = build(:show, location: nil, is_online: false)
       expect(show).not_to be_valid
-      expect(show.errors[:base]).to include('Please select a location or mark this event as online')
+      expect(show.errors[:base]).to include('Please select a location, mark this event as online, or say its location is to be announced')
     end
 
     it 'is valid when is_online is true and location is nil' do
@@ -292,7 +292,7 @@ RSpec.describe Show, type: :model do
     let!(:intermission) { create(:role, production: production, name: 'Intermission', category: 'break', position: 3) }
     let!(:magic2) { create(:role, production: production, name: 'Magic', position: 4) }
     let(:dancer) { create(:person) }
-    let(:duo) { create(:group) }
+    let(:duo) { create(:person) }
 
     it 'delegates the casting mode to the production' do
       expect(show).to be_act_based

@@ -1,0 +1,23 @@
+<%# Launch page: Sync my calendar (LaunchPage). A smaller thing, so a smaller
+    page in a design of its own. Every picture is drawn. %>
+<section class="bg-pink-200 overflow-hidden">
+  <%= render "launch_pages/header" %>
+  <div class="px-5 pt-5 lg:px-14 lg:pt-7 flex flex-col items-center text-center gap-[18px]">
+    <h1 class="coustard-regular max-w-[820px] text-[40px] lg:text-[62px] leading-[1.08] text-gray-900 text-balance">Your shows, on the calendar you already use</h1>
+    <p class="max-w-[640px] text-[17px] lg:text-xl leading-relaxed text-gray-700 text-balance">Every show, rehearsal, and shift in CocoScout, beside the rest of your life.</p>
+    <%= render "shared/button", text: "Sync my calendar", variant: "primary", size: "large", path: my_calendar_sync_path, classes: "w-full sm:w-auto min-h-[50px] !text-base font-semibold" %>
+    <div class="mt-6 -mb-[90px] w-[310px] lg:w-[402px] max-w-full"><%= render "launch_pages/my_calendar/phone" %></div>
+  </div>
+</section>
+<section class="px-5 pt-11 pb-14 lg:px-14 lg:pt-[72px] lg:pb-[88px]">
+  <ol class="mx-auto max-w-[1040px] grid lg:grid-cols-3 gap-[26px] lg:gap-12">
+    <% [ [ "Press Sync my calendar", "It's on your Home in CocoScout." ],
+         [ "Choose your calendar", "Apple, Google, or Outlook." ],
+         [ "That's it", "When a show moves or is canceled, your calendar changes with it." ] ].each.with_index(1) do |(heading, words), number| %>
+      <li class="flex lg:flex-col items-baseline gap-4 lg:gap-2">
+        <span class="coustard-regular text-3xl lg:text-[40px] leading-none text-pink-500" aria-hidden="true"><%= number %></span>
+        <span class="flex flex-col gap-1"><span class="text-lg font-semibold text-gray-900"><%= heading %></span><span class="text-base leading-relaxed text-gray-700"><%= words %></span></span>
+      </li>
+    <% end %>
+  </ol>
+</section>

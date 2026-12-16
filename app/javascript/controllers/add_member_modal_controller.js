@@ -13,10 +13,10 @@ export default class extends Controller {
     openWithDetails(details) {
         const { talentPoolId, talentPoolName } = details;
 
-        // Update the modal title - now just "Add Person or Group to Talent Pool"
+        // Update the modal title - now just "Add Person to Talent Pool"
         const modalTitle = this.element.querySelector("#modal-title");
         if (modalTitle) {
-            modalTitle.textContent = "Add Person or Group to Talent Pool";
+            modalTitle.textContent = "Add Person to Talent Pool";
         }
 
         // Set the talent pool ID in the search controller (still needed for excluding existing members)
@@ -52,7 +52,6 @@ export default class extends Controller {
         event.preventDefault();
         const button = event.currentTarget;
         const memberId = button.dataset.memberId;
-        const memberType = button.dataset.memberType;
         const talentPoolId = button.dataset.talentPoolId;
         const productionId = this.element.dataset.productionId;
 
@@ -61,18 +60,14 @@ export default class extends Controller {
             return;
         }
 
-        // Determine endpoint and parameter based on member type
         // Routes are now collection routes (no talent pool id in URL)
-        const endpoint = memberType === "Person" ? "add_person" : "add_group";
-        const paramKey = memberType === "Person" ? "person_id" : "group_id";
-
-        fetch(`/manage/casting/${productionId}/talent-pools/${endpoint}`, {
+        fetch(`/manage/casting/${productionId}/talent-pools/add_person`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 "X-CSRF-Token": document.querySelector('meta[name=csrf-token]').content
             },
-            body: JSON.stringify({ [paramKey]: memberId })
+            body: JSON.stringify({ person_id: memberId })
         })
             .then(r => r.text())
             .then(html => {

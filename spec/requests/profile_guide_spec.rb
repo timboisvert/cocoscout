@@ -2,10 +2,11 @@
 
 require "rails_helper"
 
-# The profile's first-visit education is the profile_intro guide on the page
-# itself — the old full-page welcome takeover (and its profile_welcomed_at
-# redirect) is gone.
-RSpec.describe "Profile intro guide", type: :request do
+# The profile opens on the performer: their picture, their name, and the
+# list of what is left. It has no welcome box (Tim, 2026-12-14: "Get rid of
+# the big welcome to my profile box. That's not the right way to do it"),
+# and the full-page welcome before that (with its redirect) is long gone.
+RSpec.describe "The profile's first visit", type: :request do
   let(:password) { "Password123!" }
   let(:user) { create(:user, password: password) }
 
@@ -14,19 +15,20 @@ RSpec.describe "Profile intro guide", type: :request do
     post handle_signin_path, params: { email_address: user.email_address, password: password }
   end
 
-  it "renders the profile page directly with the guide — no welcome redirect" do
+  it "opens on the performer and what is left, with no welcome box and no redirect" do
     get profile_path
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include('data-intro-guide="profile_intro"')
-    expect(response.body).to include("Welcome to your profile")
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css("[data-intro-guide]")).to be_nil
+    expect(response.body).not_to include("Welcome to your")
+    expect(page.at_css("#basic-info input[name='person[name]']")["value"]).to eq("Performer")
+    expect(page.at_css("#profile-checklist h2").text).to eq("0 of 7 done")
   end
 
-  it "hides the guide once dismissed" do
+  it "has no welcome guide left to dismiss" do
     post guide_dismiss_path("profile_intro")
-    get profile_path
 
-    expect(response.body).not_to include('data-intro-guide="profile_intro"')
-    expect(response.body).not_to include("Show it on the page", "data-intro-guide-help") # closed means gone, no "?" circle
+    expect(response).to have_http_status(:unprocessable_content)
   end
 end

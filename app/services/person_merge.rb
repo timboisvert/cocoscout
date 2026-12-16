@@ -41,6 +41,11 @@ class PersonMerge
     [ "shift_vacancies", "vacated_by_id", nil ],
     [ "shift_vacancies", "filled_by_id", nil ],
     [ "show_change_notices", "person_id", nil ],
+    [ "people", "signed_up_from_person_id", nil ],
+    [ "profile_inquiries", "person_id", nil ],
+    [ "profile_hidden_dates", "person_id", nil ],
+    [ "outside_show_people", "person_id", nil ],
+    [ "outside_shows", "added_by_person_id", nil ],
     [ "message_recipients", "recipient_id", "recipient_type" ],
     [ "email_logs", "recipient_entity_id", "recipient_entity_type" ]
   ].freeze
@@ -109,7 +114,7 @@ class PersonMerge
     ActiveRecord::Base.connection
   end
 
-  # Talent pools, organizations, groups, and role eligibility: the kept
+  # Talent pools, organizations, and role eligibility: the kept
   # person joins whatever they aren't in already, and the merged-away
   # person's own memberships are then removed.
   def move_memberships
@@ -119,16 +124,12 @@ class PersonMerge
     @source.organizations.each do |organization|
       @target.organizations << organization unless @target.organizations.include?(organization)
     end
-    @source.group_memberships.each do |membership|
-      membership.update!(person_id: @target.id) unless @target.group_memberships.exists?(group_id: membership.group_id)
-    end
     @source.role_eligibilities.each do |eligibility|
       eligibility.update!(member: @target) unless @target.role_eligibilities.exists?(role_id: eligibility.role_id)
     end
 
     @source.reload
     @source.talent_pool_memberships.destroy_all
-    @source.group_memberships.destroy_all
     @source.role_eligibilities.destroy_all
     @source.organizations.clear
   end

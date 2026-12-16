@@ -158,12 +158,7 @@ module Manage
                        .includes(profile_headshots: { image_attachment: :blob })
                        .distinct
 
-        groups = Group.joins(:talent_pool_memberships)
-                      .where(talent_pool_memberships: { talent_pool_id: talent_pool.id })
-                      .includes(profile_headshots: { image_attachment: :blob })
-                      .distinct
-
-        @talent_pool_members = (people.to_a + groups.to_a).sort_by(&:name)
+        @talent_pool_members = people.to_a.sort_by(&:name)
       else
         @talent_pool_members = []
       end

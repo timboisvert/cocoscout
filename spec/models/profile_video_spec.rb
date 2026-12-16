@@ -8,8 +8,8 @@ require "rails_helper"
 RSpec.describe ProfileVideo do
   let(:person) { create(:person) }
 
-  def video(url)
-    described_class.new(profileable: person, title: "Reel", url: url, position: 0).tap(&:valid?)
+  def video(url, title: "Reel")
+    described_class.new(profileable: person, title: title, url: url, position: 0).tap(&:valid?)
   end
 
   describe "the link" do
@@ -29,6 +29,149 @@ RSpec.describe ProfileVideo do
         "ftp://example.com/reel.mp4", "http://", "not a link" ].each do |url|
         expect(video(url).errors[:url]).to include("must be a valid URL"), url
       end
+    end
+  end
+
+  # What a performer's page needs to play a video in place.
+  describe "playing in the page" do
+    it "gives the player's address, built from the id, and starts it when asked" do
+      reel = video("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
+
+      expect(reel).to be_playable
+      expect(reel.embed_src).to eq("https://www.youtube.com/embed/dQw4w9WgXcQ")
+      expect(reel.embed_src(autoplay: true)).to eq("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&enablejsapi=1")
+      expect(video("https://vimeo.com/123456789").embed_src(autoplay: true)).to eq("https://player.vimeo.com/video/123456789?autoplay=1")
+    end
+
+    it "knows a YouTube video's picture, and no other site's" do
+      expect(video("https://youtu.be/dQw4w9WgXcQ").poster_url).to eq("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+      expect(video("https://vimeo.com/123456789").poster_url).to be_nil
+      expect(video("https://www.youtube.com/watch?v=abc%22%3E%3Cscript%3E").poster_url).to be_nil
+    end
+
+    it "can't play a site it has no player for, and names that site by its address" do
+      clip = video("https://www.facebook.com/watch/?v=123456789")
+
+      expect(clip).not_to be_playable
+      expect(clip.site_name).to eq("facebook.com")
+      expect(video("https://vimeo.com/123456789").site_name).to eq("Vimeo")
+    end
+
+    it "plays an Instagram reel or post, and not a link to a whole account" do
+      reel = video("https://www.instagram.com/reel/C8abcDEF_-1/?igsh=xyz")
+      post = video("https://instagram.com/p/C8abcDEF_-1/")
+      named = video("https://www.instagram.com/danamorris/reel/C8abcDEF_-1/")
+      account = video("https://www.instagram.com/danamorris/")
+
+      expect(reel).to be_instagram.and be_playable.and be_tall
+      expect(reel.embed_src(autoplay: true)).to eq("https://www.instagram.com/reel/C8abcDEF_-1/embed/")
+      expect(post.embed_src).to eq("https://www.instagram.com/p/C8abcDEF_-1/embed/")
+      expect(named.embed_src).to eq("https://www.instagram.com/reel/C8abcDEF_-1/embed/")
+      expect(reel.site_name).to eq("Instagram")
+      expect(account).to be_instagram
+      expect(account).not_to be_playable
+      expect(video("https://www.instagram.com/reel/abc%22%3E%3Cscript%3E/")).not_to be_playable
+      expect(video("https://notinstagram.com/reel/C8abcDEF_-1/")).to be_other
+    end
+
+    it "plays a TikTok video from its number, and not a short link that has none" do
+      clip = video("https://www.tiktok.com/@danamorris/video/7301234567890123456?lang=en")
+
+      expect(clip).to be_tiktok.and be_playable.and be_tall
+      expect(clip.embed_src).to eq("https://www.tiktok.com/player/v1/7301234567890123456")
+      expect(clip.embed_src(autoplay: true)).to eq("https://www.tiktok.com/player/v1/7301234567890123456?autoplay=1")
+      expect(clip.site_name).to eq("TikTok")
+      expect(video("https://vm.tiktok.com/ZMabc123/")).not_to be_playable
+    end
+
+    it "plays a YouTube Short in a tall player, and a live video in a wide one" do
+      short = video("https://www.youtube.com/shorts/hjwbwagZtE0?feature=share")
+      live = video("https://www.youtube.com/live/hjwbwagZtE0")
+
+      expect(short.embed_src).to eq("https://www.youtube.com/embed/hjwbwagZtE0")
+      expect(short).to be_tall
+      expect(live.embed_src).to eq("https://www.youtube.com/embed/hjwbwagZtE0")
+      expect(live).not_to be_tall
+      expect(video("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).not_to be_tall
+    end
+
+    it "has a name to show when none was given" do
+      expect(described_class.new(profileable: person, url: "https://vimeo.com/123456789").tap(&:valid?).display_title).to eq("Vimeo video")
+      expect(video("https://vimeo.com/123456789").display_title).to eq("Reel")
+    end
+  end
+
+  describe "what its site said about it" do
+    def details(**given) = VideoLinkDetails::Details.new(answered: true, found: true, plays_here: true, **given)
+
+    it "keeps the name, picture, and length, and shows them" do
+      clip = video("https://vimeo.com/123456789", title: nil)
+      clip.take_details(details(title: "Stand-up reel 2026", poster_url: "https://i.vimeocdn.com/video/1_640.jpg", duration_seconds: 168))
+      clip.save!
+
+      expect(clip.reload.display_title).to eq("Stand-up reel 2026")
+      expect(clip.poster_url).to eq("https://i.vimeocdn.com/video/1_640.jpg")
+      expect(clip.length_text).to eq("2:48")
+      expect(clip.site_and_length).to eq("Vimeo · 2:48")
+      expect(clip.details_checked_at).to be_present
+    end
+
+    it "shows the name the performer gave before the site's own" do
+      clip = video("https://vimeo.com/123456789")
+      clip.take_details(details(title: "untitled_final_v3.mov"))
+
+      expect(clip.display_title).to eq("Reel")
+    end
+
+    it "writes an hour and more with the hour, and nothing for no length" do
+      expect(described_class.new(duration_seconds: 3727).length_text).to eq("1:02:07")
+      expect(described_class.new(duration_seconds: 59).length_text).to eq("0:59")
+      expect(described_class.new.length_text).to be_nil
+      expect(video("https://vimeo.com/123456789").site_and_length).to eq("Vimeo")
+    end
+
+    it "shows a picture only from a video site's own picture address" do
+      clip = video("https://vimeo.com/123456789").tap(&:save!)
+
+      [ "https://evil.example/x.jpg", "http://i.vimeocdn.com/video/1.jpg", "javascript:alert(1)", "not a link" ].each do |address|
+        clip.update_column(:poster_url, address)
+        expect(clip.reload.poster_url).to be_nil, address
+      end
+    end
+
+    it "is a link, not a player, once its site says it can't play elsewhere" do
+      clip = video("https://vimeo.com/123456789")
+      clip.take_details(VideoLinkDetails::Details.new(answered: true, found: true, plays_here: false))
+
+      expect(clip.embed_src).to be_present
+      expect(clip).not_to be_playable
+    end
+
+    it "keeps nothing from an answer that never came" do
+      clip = video("https://vimeo.com/123456789")
+      clip.take_details(VideoLinkDetails::Details.new(answered: false))
+
+      expect(clip.details_checked_at).to be_nil
+      expect(clip.plays_here).to be_nil
+    end
+
+    it "forgets it all when the link changes, and asks the new video's site later" do
+      clip = video("https://vimeo.com/123456789")
+      clip.take_details(details(title: "Old", poster_url: "https://i.vimeocdn.com/video/1.jpg", duration_seconds: 60))
+      clip.save!
+
+      expect { clip.update!(url: "https://vimeo.com/987654321") }.to have_enqueued_job(ProfileVideoDetailsJob).with(clip)
+      expect(clip.reload).to have_attributes(found_title: nil, duration_seconds: nil, plays_here: nil, details_checked_at: nil)
+      expect(clip.poster_url).to be_nil
+    end
+
+    it "asks later for a new video, but not for a site that can't be asked, and not when only its name changes" do
+      expect { video("https://youtu.be/dQw4w9WgXcQ").save! }.to have_enqueued_job(ProfileVideoDetailsJob)
+      expect { video("https://www.instagram.com/reel/C8abcDEF_-1/").save! }.not_to have_enqueued_job(ProfileVideoDetailsJob)
+      expect { video("https://example.com/reel.mp4").save! }.not_to have_enqueued_job(ProfileVideoDetailsJob)
+
+      clip = video("https://vimeo.com/123456789").tap(&:save!)
+      expect { clip.update!(title: "New name") }.not_to have_enqueued_job(ProfileVideoDetailsJob)
     end
   end
 
@@ -59,7 +202,7 @@ RSpec.describe ProfileVideo do
 
     it "is nothing for a link with no player" do
       expect(video("https://example.com/reel.mp4").embed_html).to be_nil
-      expect(video("https://www.youtube.com/shorts/hjwbwagZtE0").embed_html).to be_nil
+      expect(video("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv").embed_html).to be_nil
     end
 
     # A good web address can still carry markup: the id is decoded out of it.

@@ -119,18 +119,9 @@ RSpec.describe "Cross-org isolation: indirect lookups (manage)", type: :request 
   end
 
   describe "contact availability" do
-    let!(:my_group) { create(:group).tap { |g| org.groups << g } }
-
     it "won't write my person's availability onto a foreign org's show" do
       expect {
         patch update_availability_manage_person_path(my_person),
-              params: { "availability_#{victim_show.id}" => "available" }
-      }.not_to change(ShowAvailability, :count)
-    end
-
-    it "won't write my group's availability onto a foreign org's show" do
-      expect {
-        patch update_availability_manage_group_path(my_group),
               params: { "availability_#{victim_show.id}" => "available" }
       }.not_to change(ShowAvailability, :count)
     end
@@ -139,7 +130,7 @@ RSpec.describe "Cross-org isolation: indirect lookups (manage)", type: :request 
   describe "casting table wizard, members chosen by hand" do
     before { my_show.update!(casting_enabled: true) }
 
-    it "drops people and groups that aren't in my organization" do
+    it "drops people who aren't in my organization" do
       post manage_casting_tables_save_productions_path, params: { production_ids: [ production.id ] }
       post manage_casting_tables_save_events_path, params: { show_ids: [ my_show.id ] }
       post manage_casting_tables_save_members_path,

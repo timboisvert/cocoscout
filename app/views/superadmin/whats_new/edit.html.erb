@@ -1,0 +1,5 @@
+<% content_for :title, "Change item" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ], [ "What's new", superadmin_whats_new_path ] ], text: "Change item", links: [] } %>
+  <%= render "superadmin/whats_new/form", item: @item %>
+</div>

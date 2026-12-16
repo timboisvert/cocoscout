@@ -48,11 +48,10 @@ module Manage
       )
     end
 
-    def talent_left_production(recipient_user, production, person, groups)
+    def talent_left_production(recipient_user, production, person)
       @recipient = recipient_user
       @production = production
       @person = person
-      @groups = groups
 
       mail(
         to: recipient_user.email_address,

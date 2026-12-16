@@ -7,7 +7,11 @@
   <%= render partial: "shared/notice", locals: { notice: notice } %>
 
   <%# Home at the very top, then everything that needs you, then the calendar (Tim, 2026-10-21). %>
-  <%= render "shared/module_header", title: home_title %>
+  <%= render "shared/module_header", title: home_title, beside: (render("shared/whats_new/button") if turbo_native_app?) %>
+
+  <% if @whats_new_card %>
+    <div class="mb-4 sm:mb-6"><%= render "shared/whats_new/card", item: @whats_new_card %></div>
+  <% end %>
 
   <% primary = @people.first %>
 
@@ -190,13 +194,12 @@
             }
           }
         },
-        (@people.count > 1 || @groups.any?) ? { separator: true } : nil,
-        (@people.count > 1 || @groups.any?) ? {
+        @people.count > 1 ? { separator: true } : nil,
+        @people.count > 1 ? {
           partial: "shared/filters/entity_filter",
           locals: {
             path_helper: method(:my_dashboard_path),
             people: @people,
-            groups: @groups,
             entity_filter: @entity_filter,
             label: "Include",
             event_type: @event_type_filter.join(","),

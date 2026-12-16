@@ -46,6 +46,8 @@
           <% if @wizard_state[:online_location_info].present? %>
             <p class="text-sm text-gray-600"><%= @wizard_state[:online_location_info] %></p>
           <% end %>
+        <% elsif @wizard_state[:place_to_be_announced] %>
+          <p class="text-base text-gray-900">To be announced</p>
         <% elsif @location %>
           <p class="text-base text-gray-900"><%= @location.name %><% if @location_space&.worth_naming? %> · <%= @location_space.name %><% end %></p>
           <% if @location.full_address.present? %>

@@ -41,7 +41,7 @@ module Manage
     end
 
     def show
-      # Get the requestable (Person or Group)
+      # Get the requestable (a Person)
       @requestable = @audition_request.requestable
 
       # Eager load profile data for the requestable
@@ -394,12 +394,11 @@ module Manage
     private
 
     # The decision this request already has, and the two emails the decide
-    # modal opens with, written to this person (a group's: [Name], filled in
-    # per member when it's sent).
+    # modal opens with, written to this person.
     def load_decision
       @decision_stage = @audition_cycle.cast_assignment_stages.active
                                        .find_by(assignable_type: @requestable.class.name, assignable_id: @requestable.id)
-      name = @requestable.is_a?(Person) ? (@requestable.first_name.presence || @requestable.name) : "[Name]"
+      name = @requestable.first_name.presence || @requestable.name
       vars = { recipient_name: name, production_name: @production.name }
       @decision_drafts = {
         "cast" => ContentTemplateService.render("audition_added_to_cast",

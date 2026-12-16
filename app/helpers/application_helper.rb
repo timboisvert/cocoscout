@@ -105,6 +105,8 @@ module ApplicationHelper
       "TikTok"
     when "linkedin"
       "LinkedIn"
+    when "imdb"
+      "IMDb"
     else
       platform.titleize
     end
@@ -129,14 +131,14 @@ module ApplicationHelper
   def safe_headshot_url(entity, variant: :thumb)
     return nil unless entity
 
-    # Handle both Person and Group
+    # A Person, by their primary headshot
     if entity.respond_to?(:primary_headshot)
       headshot = entity.primary_headshot
       return nil unless headshot&.image&.attached?
 
       begin
         # Generate variant and return URL
-        variant_obj = headshot.image.variant(variant)
+        variant_obj = headshot.picture(variant)
         return rails_representation_url(variant_obj) if variant_obj
       rescue ActiveStorage::InvariableError, ActiveStorage::FileNotFoundError => e
         Rails.logger.error("Failed to generate variant for #{entity.name}'s headshot: #{e.message}")

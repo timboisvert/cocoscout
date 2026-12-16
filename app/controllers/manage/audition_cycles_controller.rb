@@ -15,7 +15,7 @@ module Manage
       @custom_questions = @audition_cycle.questions.order(:position)
       @audition_requests = @audition_cycle.audition_requests.active.includes(:requestable).order(created_at: :desc)
 
-      # For in-person auditions, get person requests (not group requests)
+      # For in-person auditions, get person requests
       @accepted_requests = @audition_requests.where(requestable_type: "Person")
 
       # Get people added to casts during this audition cycle via cast_assignment_stages

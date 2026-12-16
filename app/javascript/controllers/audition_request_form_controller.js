@@ -3,7 +3,6 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
     static targets = [
         "profileSetupModal",
-        "entitySelectorModal",
         "profileSection",
         "requestableType",
         "requestableId",
@@ -88,34 +87,6 @@ export default class extends Controller {
         form.submit()
     }
 
-    selectGroupFromDropdown(event) {
-        event.preventDefault()
-        const groupId = event.currentTarget.dataset.groupId
-        this.requestableTypeTarget.value = "Group"
-        this.requestableIdTarget.value = groupId
-        this.closeDropdown()
-
-        // Submit the form to update the session
-        const form = document.createElement('form')
-        form.method = 'GET'
-        form.action = window.location.pathname
-
-        const typeInput = document.createElement('input')
-        typeInput.type = 'hidden'
-        typeInput.name = 'requestable_type'
-        typeInput.value = 'Group'
-        form.appendChild(typeInput)
-
-        const idInput = document.createElement('input')
-        idInput.type = 'hidden'
-        idInput.name = 'requestable_id'
-        idInput.value = groupId
-        form.appendChild(idInput)
-
-        document.body.appendChild(form)
-        form.submit()
-    }
-
     openProfileSetup(event) {
         event.preventDefault()
         this.profileSetupModalTarget.classList.remove('hidden')
@@ -151,38 +122,6 @@ export default class extends Controller {
         } catch (error) {
             console.error('Error submitting profile:', error)
         }
-    }
-
-    openEntitySelector(event) {
-        event.preventDefault()
-        this.entitySelectorModalTarget.classList.remove('hidden')
-    }
-
-    closeEntitySelector(event) {
-        event.preventDefault()
-        this.entitySelectorModalTarget.classList.add('hidden')
-    }
-
-    selectPerson(event) {
-        event.preventDefault()
-        const personId = this.requestableIdTarget.dataset.personId
-        this.requestableTypeTarget.value = "Person"
-        this.requestableIdTarget.value = personId
-        this.closeEntitySelector(event)
-
-        // Reload the page to update the UI
-        window.location.reload()
-    }
-
-    selectGroup(event) {
-        event.preventDefault()
-        const groupId = event.currentTarget.dataset.groupId
-        this.requestableTypeTarget.value = "Group"
-        this.requestableIdTarget.value = groupId
-        this.closeEntitySelector(event)
-
-        // Reload the page to update the UI
-        window.location.reload()
     }
 
     stopPropagation(event) {

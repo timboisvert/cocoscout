@@ -114,30 +114,24 @@ class VacancyController < ApplicationController
 
   private
 
-  # Everyone this link speaks for: the person's own profiles, and the groups
-  # any of those profiles is a member of.
+  # Everyone this link speaks for: the person's own profiles.
   def my_people_ids
     @my_people_ids ||= @person.user ? @person.user.people.active.pluck(:id) : [ @person.id ]
   end
 
-  def my_group_ids
-    @my_group_ids ||= Group.active.joins(:group_memberships).where(group_memberships: { person_id: my_people_ids }).distinct.pluck(:id)
-  end
-
   def mine?(type, id)
-    (type == "Person" && my_people_ids.include?(id)) || (type == "Group" && my_group_ids.include?(id))
+    type == "Person" && my_people_ids.include?(id)
   end
 
-  # What this person still holds on the show: their own assignments first,
-  # then their groups', each in the show's order. An assignment already given
-  # up isn't held; on a linked show it stays on the cast until the production
-  # team decides, so it is left out by its vacancy.
+  # What this person still holds on the show, in the show's order. An
+  # assignment already given up isn't held; on a linked show it stays on the
+  # cast until the production team decides, so it is left out by its vacancy.
   def held_assignments
     assignments = @show.show_person_role_assignments.includes(:role, :assignable).to_a
                        .select { |assignment| assignment.role && mine?(assignment.assignable_type, assignment.assignable_id) }
     given_up = RoleVacancy.where(show: @show).where.not(status: %w[filled cancelled]).pluck(:role_id, :vacated_by_type, :vacated_by_id).to_set
     assignments.reject! { |assignment| given_up.include?([ assignment.role_id, assignment.assignable_type, assignment.assignable_id ]) }
-    assignments.sort_by { |assignment| [ assignment.assignable_type == "Person" ? 0 : 1, assignment.role.position || 0 ] }
+    assignments.sort_by { |assignment| assignment.role.position || 0 }
   end
 
   # Format: "role_id:assignable_type:assignable_id"

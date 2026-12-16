@@ -37,7 +37,6 @@ module Mics
       @show_manage_sidebar = false
       @show_manage_header_only = false
       @show_group_sidebar = false
-      @show_account_sidebar = false
     end
 
     # `chicago-il` → ["Chicago", "IL"]. Also accepts `chicago` (assumes IL

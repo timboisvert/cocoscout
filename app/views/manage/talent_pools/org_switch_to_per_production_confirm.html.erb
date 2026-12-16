@@ -26,7 +26,7 @@
           <strong>Current:</strong> Single pool with
           <%= @org_pool ? pluralize(@org_pool.cached_member_counts[:total], 'member') : '0 members' %>
         </div>
-        <% if @production_pool_stats.any? { |s| s[:people_count] > 0 || s[:groups_count] > 0 } %>
+        <% if @production_pool_stats.any? { |s| s[:people_count] > 0 } %>
           <div class="text-sm text-gray-600 mt-1">
             <strong>Note:</strong> Some productions have existing pools from before the switch.
           </div>

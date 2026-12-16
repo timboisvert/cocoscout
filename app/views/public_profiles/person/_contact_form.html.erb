@@ -1,0 +1,37 @@
+<%#
+  Inside the window the Contact button opens: the form, or that the message
+  was sent (ProfileInquiriesController puts either in this place).
+  Locals: person, inquiry, sent, problem (what stopped it, when nothing in the form did).
+%>
+<% inquiry = local_assigns[:inquiry] || ProfileInquiry.new(name: Current.user&.person&.name, email: Current.user&.email_address) %>
+<% field = "block w-full rounded-lg border px-3 py-2.5 text-base sm:text-sm text-gray-900 shadow-sm focus:border-pink-500 focus:ring-pink-500" %>
+<div id="profile-contact">
+  <% if local_assigns[:sent] %>
+    <div class="flex flex-col items-start gap-4" role="status" data-contact-sent>
+      <h4 class="coustard-regular text-2xl leading-tight text-gray-900">Your message was sent to <%= person.first_name %></h4>
+      <p class="text-[15px] leading-relaxed text-gray-700">If <%= person.first_name %> replies, the answer comes to <span class="font-semibold break-words"><%= inquiry.email %></span>.</p>
+      <%= render "shared/button", text: "Done", variant: "secondary", size: "large", classes: "min-h-11 max-sm:w-full", type: :button, data: { action: "click->modal#close" } %>
+    </div>
+  <% else %>
+    <%= form_with(model: inquiry, scope: :profile_inquiry, url: profile_inquiries_path(person.public_key), method: :post, class: "flex flex-col gap-4", html: { novalidate: true }) do |form| %>
+      <% if local_assigns[:problem] %>
+        <p class="rounded-lg border border-pink-200 bg-pink-50 px-4 py-3 text-sm text-gray-900" role="alert"><%= problem %></p>
+      <% end %>
+      <% [ [ :name, "Your name", :text_field, "name", 80 ], [ :email, "Your email address", :email_field, "email", 100 ], [ :body, "Message", :text_area, "off", 4000 ] ].each do |name, label, kind, fill, most| %>
+        <% wrong = inquiry.errors[name].first %>
+        <div class="flex flex-col gap-1.5" data-controller="field-problem" data-action="input->field-problem#clear">
+          <%= form.label name, label, class: "text-sm font-medium text-gray-700" %>
+          <%= form.public_send(kind, name, **{ autocomplete: fill, maxlength: most, required: true, autofocus: (wrong && name == inquiry.errors.attribute_names.first), class: "#{field} #{wrong ? "border-pink-500" : "border-gray-300"}",
+                                             aria: { invalid: wrong ? true : nil, describedby: wrong ? "contact-#{name}-error" : nil } }.merge(kind == :text_area ? { rows: 5 } : {})) %>
+          <% if wrong %><p id="contact-<%= name %>-error" class="text-sm text-pink-700" data-field-problem-target="problem"><%= wrong %></p><% end %>
+        </div>
+      <% end %>
+      <%# Nobody sees or reaches this one; a script fills it in. %>
+      <div class="absolute -left-[9999px]" aria-hidden="true"><label>Website <%= text_field_tag :website, nil, id: nil, tabindex: -1, autocomplete: "off" %></label></div>
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+        <%= render "shared/button", text: "Send", variant: "primary", size: "large", classes: "min-h-11 max-sm:w-full", type: :submit %>
+        <p class="text-sm text-gray-600"><%= person.first_name %> sees your name and email address with your message.</p>
+      </div>
+    <% end %>
+  <% end %>
+</div>

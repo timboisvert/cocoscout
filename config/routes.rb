@@ -547,6 +547,26 @@ Rails.application.routes.draw do
     get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
     post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
     post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
+    # Shared venues: the ones that might be the same, the joins, and each
+    # venue's own page. Only CocoScout corrects or joins them.
+    get    "/venues",                   to: "superadmin/venues#index",        as: "superadmin_venues"
+    get    "/venues/search",            to: "superadmin/venues#search",       as: "search_superadmin_venues"
+    post   "/venues/pairs/:id/answer",  to: "superadmin/venues#answer",       as: "answer_superadmin_venue_pair", constraints: { id: /\d+/ }
+    post   "/venues/joins/:id/undo",    to: "superadmin/venues#undo",         as: "undo_superadmin_venue_join",   constraints: { id: /\d+/ }
+    post   "/venues/corrections/:id/done", to: "superadmin/venues#correction_done", as: "done_superadmin_venue_correction", constraints: { id: /\d+/ }
+    post   "/venues/:id/join",          to: "superadmin/venues#join",         as: "join_superadmin_venue",        constraints: { id: /\d+/ }
+    post   "/venues/:id/move",          to: "superadmin/venues#move",         as: "move_superadmin_venue",        constraints: { id: /\d+/ }
+    get    "/venues/:id",               to: "superadmin/venues#show",         as: "superadmin_venue",             constraints: { id: /\d+/ }
+    patch  "/venues/:id",               to: "superadmin/venues#update",       constraints: { id: /\d+/ }
+    # What's new, written: the items and the launch pages they can open.
+    get    "/whats-new",                to: "superadmin/whats_new#index",     as: "superadmin_whats_new"
+    post   "/whats-new",                to: "superadmin/whats_new#create",    as: "create_superadmin_whats_new_item"
+    get    "/whats-new/new",            to: "superadmin/whats_new#new",       as: "new_superadmin_whats_new_item"
+    post   "/whats-new/preview",        to: "superadmin/whats_new#preview",   as: "superadmin_whats_new_preview"
+    get    "/whats-new/:id/edit",       to: "superadmin/whats_new#edit",      as: "edit_superadmin_whats_new_item",      constraints: { id: /\d+/ }
+    patch  "/whats-new/:id",            to: "superadmin/whats_new#update",    as: "superadmin_whats_new_item",           constraints: { id: /\d+/ }
+    delete "/whats-new/:id",            to: "superadmin/whats_new#destroy",   constraints: { id: /\d+/ }
+    post   "/whats-new/:id/take-down",  to: "superadmin/whats_new#take_down", as: "take_down_superadmin_whats_new_item", constraints: { id: /\d+/ }
     get    "/finances/costs",          to: "superadmin/costs#index",       as: "finances_costs"
     post   "/finances/costs",          to: "superadmin/costs#create"
     post   "/finances/costs/upload",   to: "superadmin/costs#upload",      as: "finances_costs_upload"
@@ -1036,6 +1056,16 @@ Rails.application.routes.draw do
   get "/manage/integrations/google_calendar/callback", to: "my/calendar_sync#callback",
       constraints: ->(request) { My::CalendarSyncController.started?(request) }
 
+  # Adding a place: the venues a name finds, and whether an address is right.
+  get  "/venues/search", to: "venues#search", as: "search_venues"
+  post "/venues/check",  to: "venues#check",  as: "check_venue"
+
+  # What's new: the list, kept for good, and the launch pages (LaunchPage).
+  get  "/whats-new",             to: "whats_new#index",   as: "whats_new"
+  get  "/whats-new/:id/open",    to: "whats_new#open",    as: "open_whats_new",    constraints: { id: /\d+/ }
+  post "/whats-new/:id/dismiss", to: "whats_new#dismiss", as: "dismiss_whats_new", constraints: { id: /\d+/ }
+  get  "/whats-new/:page",       to: "whats_new#page",    as: "launch_page",       constraints: { page: /[a-z-]+/ }
+
   # Management interface
   # Dismissible intro guides (shared/_intro_guide) — root-level because they
   # render on both the manage side and the talent dashboard.
@@ -1493,8 +1523,6 @@ Rails.application.routes.draw do
     post "/casting/:production_id/talent-pools/invite_to_pool", to: "talent_pools#invite_to_pool", as: "casting_talent_pool_invite_to_pool"
     post "/casting/:production_id/talent-pools/revoke_invitation", to: "talent_pools#revoke_invitation", as: "casting_talent_pool_revoke_invitation"
     post "/casting/:production_id/talent-pools/remove_person", to: "talent_pools#remove_person", as: "casting_talent_pool_remove_person"
-    post "/casting/:production_id/talent-pools/add_group", to: "talent_pools#add_group", as: "casting_talent_pool_add_group"
-    post "/casting/:production_id/talent-pools/remove_group", to: "talent_pools#remove_group", as: "casting_talent_pool_remove_group"
     get  "/casting/:production_id/talent-pools/upcoming_assignments/:id", to: "talent_pools#upcoming_assignments", as: "casting_talent_pool_upcoming_assignments"
     patch "/casting/:production_id/talent-pools/update_shares", to: "talent_pools#update_shares", as: "casting_talent_pool_update_shares"
     get  "/casting/:production_id/talent-pools/leave_shared_pool_confirm", to: "talent_pools#leave_shared_pool_confirm", as: "casting_talent_pool_leave_shared_pool_confirm"
@@ -1532,16 +1560,12 @@ Rails.application.routes.draw do
 
     # Audition Email Assignments
 
-    # Contacts - unified people and groups listing
+    # Contacts - the people listing
     get "/contacts",          to: "directory#index", as: "contacts"
 
     # Contacts - people (new URL pattern: /manage/contacts/people/:id)
     get "/contacts/people/:id", to: "people#show", as: "contacts_person"
     patch "/contacts/people/:id", to: "people#update", as: "update_contacts_person"
-
-    # Contacts - groups (new URL pattern: /manage/contacts/groups/:id)
-    get "/contacts/groups/:id", to: "groups#show", as: "contacts_group"
-    delete "/contacts/groups/:id", to: "groups#destroy", as: "destroy_contacts_group"
 
     resources :organizations, except: %i[edit] do
       collection do
@@ -1679,18 +1703,12 @@ Rails.application.routes.draw do
         patch :update_availability
         get :availability_modal
         get :history
+        # The profile card: a person at a glance, opened from their name or headshot.
+        get :card
       end
     end
 
-    resources :groups, only: %i[show destroy] do
-      member do
-        post :remove_from_organization
-        patch :update_availability
-        get :availability_modal
-      end
-    end
-
-    # Email logs are accessed through contacts (people/groups)
+    # Email logs are accessed through contacts (people)
     scope "/contacts" do
     end
 
@@ -1699,6 +1717,10 @@ Rails.application.routes.draw do
         get :cannot_delete
         patch :archive
         patch :restore
+        # The venue it's at is shared by everyone there (Venue): it is
+        # changed for another, or CocoScout is asked to correct it.
+        post :change_venue
+        post :request_correction
       end
     end
 
@@ -2913,45 +2935,43 @@ Rails.application.routes.draw do
 
   # Profile routes (top-level) - supports optional :person_id for multi-profile editing
   get    "/profile",         to: "profile#index",   as: "profile"
+  # A section of the profile, each at its own address (ProfileEditorHelper::SECTIONS).
+  get    "/profile/:section", to: "profile#index", as: "profile_section",
+         constraints: { section: /about|headshots|links|shows|videos|credits|training|skills|resumes|post/ }
   patch  "/profile", to: "profile#update"  # Fallback for requests without ID (uses default profile)
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
+  # One date on or off the public profile (ProfileHiddenDate).
+  patch  "/profile/shows/:show_id/visibility", to: "profile#update_date_visibility", as: "update_profile_date_visibility", constraints: { show_id: /\d+/ }
+  # Shows elsewhere that they add themselves (OutsideShow).
+  post   "/profile/shows/added", to: "profile#add_show", as: "add_profile_show"
+  patch  "/profile/shows/added/:outside_show_id", to: "profile#change_show", as: "added_profile_show", constraints: { outside_show_id: /\d+/ }
+  delete "/profile/shows/added/:outside_show_id", to: "profile#remove_show", constraints: { outside_show_id: /\d+/ }
+  patch  "/profile/shows/added/:outside_show_id/visibility", to: "profile#update_added_show_visibility", as: "update_added_profile_show_visibility", constraints: { outside_show_id: /\d+/ }
+  post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
-  delete "/profile/leave_group/:id", to: "profile#leave_group", as: "leave_group_profile"
-  patch  "/profile/toggle_group_visibility", to: "profile#toggle_group_visibility", as: "toggle_group_visibility_profile"
+
+  # Which part of a headshot is shown (HeadshotFrame).
+  patch  "/profile/headshots/:id/frame", to: "profile#frame_headshot", as: "frame_headshot"
 
   # Profile routes with ID (for editing specific profiles)
   get    "/profile/:id", to: "profile#show", as: "edit_profile", constraints: { id: /\d+/ }
+  get    "/profile/:id/:section", to: "profile#show", as: "edit_profile_section",
+         constraints: { id: /\d+/, section: /about|headshots|links|shows|videos|credits|training|skills|resumes|post/ }
   patch  "/profile/:id", to: "profile#update", as: "update_profile", constraints: { id: /\d+/ }
   post   "/profile/:id/check-url-availability", to: "profile#check_url_availability", as: "check_url_availability_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/update-url", to: "profile#update_url", as: "update_url_profile", constraints: { id: /\d+/ }
+  # The shows they were in on CocoScout, added to their credits as confirmed.
+  post   "/profile/:id/show-credits", to: "profile#add_show_credits", as: "show_credits_profile", constraints: { id: /\d+/ }
   get    "/profile/:id/change-email", to: "profile#change_email", as: "change_email_profile", constraints: { id: /\d+/ }
   patch  "/profile/:id/change-email", to: "profile#update_email", as: "update_email_profile", constraints: { id: /\d+/ }
 
-  # Groups routes (top-level, use profile layout)
-  get    "/groups",                   to: "groups#index",      as: "groups"
-  get    "/groups/new",               to: "groups#new",        as: "new_group"
-  post   "/groups",                   to: "groups#create",     as: "create_group"
-  patch  "/groups/:group_id/headshots/:id/set_primary", to: "groups#set_primary_headshot",
-                                                        as: "set_primary_group_headshot"
-  post   "/groups/:id/check-url-availability", to: "groups#check_url_availability", as: "check_url_availability_group"
-  patch  "/groups/:id/update-url", to: "groups#update_url", as: "update_url_group"
-  patch  "/groups/:id/visibility", to: "groups#update_visibility", as: "update_group_visibility"
-  get    "/groups/:id",               to: "groups#edit",       as: "edit_group"
-  get    "/groups/:id/settings",      to: "groups#settings",   as: "settings_group"
-  patch  "/groups/:id",               to: "groups#update",     as: "update_group"
-  patch  "/groups/:id/update_member_role", to: "groups#update_member_role", as: "update_member_role_group"
-  delete "/groups/:id/remove_member", to: "groups#remove_member", as: "remove_member_group"
-  patch  "/groups/:id/update_member_notifications", to: "groups#update_member_notifications",
-                                                    as: "update_member_notifications_group"
-  patch  "/groups/:id/archive",       to: "groups#archive",    as: "archive_group"
-
-  # Group invitations
-  post "/groups/:group_id/invitations", to: "group_invitations#create", as: "group_invitations"
-  delete "/groups/:group_id/invitations/:id", to: "group_invitations#revoke", as: "revoke_group_invitation"
-  get "/group_invitations/:token/accept", to: "group_invitations#accept", as: "accept_group_invitation"
-  post "/group_invitations/:token/accept", to: "group_invitations#do_accept", as: "do_accept_group_invitation"
-
   # Public profiles (must be last to catch any remaining paths)
+  # The résumé a performer's profile makes, as a PDF.
+  get "/:public_key/resume", to: "public_profiles#resume", as: "public_profile_resume",
+                             constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/ }
+  # What the Contact button on a performer's public profile sends.
+  post "/:public_key/contact", to: "profile_inquiries#create", as: "profile_inquiries",
+                               constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/ }
   get "/:public_key/:show_id", to: "public_profiles#production_show", as: "public_profile_show",
                                constraints: { public_key: /[a-z0-9][a-z0-9-]{2,29}/, show_id: /\d+/ }
   get "/:public_key", to: "public_profiles#show", as: "public_profile",

@@ -1,0 +1,27 @@
+<%# What is left on the profile (Profile refresh, piece 4). Redrawn after every
+    save. person: the profile being edited. %>
+<% list = ProfileChecklist.new(person) %>
+<section id="profile-checklist" class="<%= profile_card_class("p-5") %> flex flex-col gap-3" aria-labelledby="profile-checklist-title">
+  <h2 id="profile-checklist-title" class="text-[17px] font-semibold text-gray-900"><%= list.done_count %> of <%= list.steps.size %> done</h2>
+  <div class="h-1.5 rounded-full bg-gray-200" aria-hidden="true">
+    <div class="h-1.5 rounded-full bg-pink-500" style="width: <%= list.percent %>%"></div>
+  </div>
+  <ul class="flex flex-col divide-y divide-gray-100">
+    <% list.steps.each do |step| %>
+      <li class="flex items-center justify-between gap-3 min-h-11 py-1" data-step="<%= step.key %>" data-done="<%= step.done %>">
+        <% if step.done %>
+          <span class="flex items-center gap-2 text-[15px] text-gray-600">
+            <svg class="w-5 h-5 flex-none text-green-700" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>
+            <span><%= step.label %><span class="sr-only">, done</span></span>
+          </span>
+        <% else %>
+          <span class="text-[15px] font-semibold text-gray-900"><%= step.label %></span>
+          <%= render "shared/button", text: "Add", title: "Add #{step.label.sub(/\A[A-Z]/, &:downcase)}", variant: "secondary", size: "small", classes: "min-h-11 sm:min-h-9", path: profile_editor_path(person, step.section) + (step.section == "overview" ? "#basic-info" : "") %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+  <% if list.complete? %>
+    <p class="text-[15px] text-gray-700">Your profile has everything on this list.</p>
+  <% end %>
+</section>

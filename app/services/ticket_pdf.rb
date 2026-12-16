@@ -111,13 +111,14 @@ class TicketPdf
     return nil unless profile.answered?
 
     slug = TicketingProfile.for(show.production.organization).slug
-    "Accessibility: #{profile.guest_summary}. Access guide: #{Rails.application.routes.url_helpers.tickets_access_guide_url(org: slug, room: room.id, **(Rails.application.config.action_mailer.default_url_options || { host: "cocoscout.com" }))}"
+    "Accessibility: #{profile.guest_words}. Access guide: #{Rails.application.routes.url_helpers.tickets_access_guide_url(org: slug, room: room.id, **(Rails.application.config.action_mailer.default_url_options || { host: "cocoscout.com" }))}"
   end
 
   # The room (where the venue has several), then the venue, then its address;
   # online shows say so.
   def place_words(show)
     return "Online" if show.is_online
+    return Show::TO_BE_ANNOUNCED if show.place_to_be_announced?
 
     location = show.location
     address = [ location&.address1, [ location&.city, location&.state ].compact_blank.join(", ") ].compact_blank.join(", ")

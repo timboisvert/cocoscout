@@ -56,20 +56,13 @@ export default class extends Controller {
         }
     }
 
-    // Open modal for a specific person/group
+    // Open modal for a specific person
     async openMemberModal(event) {
         event.preventDefault()
-        const memberType = event.currentTarget.dataset.memberType
         const memberId = event.currentTarget.dataset.memberId
         const memberName = event.currentTarget.dataset.memberName
 
-        // Build URL based on member type
-        let modalUrl
-        if (memberType === 'Person') {
-            modalUrl = `/manage/people/${memberId}/availability_modal`
-        } else {
-            modalUrl = `/manage/groups/${memberId}/availability_modal`
-        }
+        let modalUrl = `/manage/people/${memberId}/availability_modal`
 
         // Add production_id if available to select the right tab
         if (this.hasProductionIdValue && this.productionIdValue) {

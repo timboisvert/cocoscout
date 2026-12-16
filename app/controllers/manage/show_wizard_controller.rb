@@ -46,6 +46,7 @@ module Manage
             location_id: original_show.location_id,
             location_space_id: original_show.location_space_id,
             is_online: original_show.is_online,
+            place_to_be_announced: original_show.place_to_be_announced,
             online_location_info: original_show.online_location_info,
             secondary_name: original_show.secondary_name,
             casting_enabled: Show.casting_default_for(@production, original_show.event_type, like: original_show),
@@ -144,13 +145,15 @@ module Manage
     end
 
     def save_location
-      @wizard_state[:is_online] = params[:is_online] == "true"
+      where = params[:where].presence || (params[:is_online] == "true" ? "online" : "location")
+      @wizard_state[:is_online] = where == "online"
+      @wizard_state[:place_to_be_announced] = where == "announced"
       @wizard_state[:location_id] = params[:location_id]
       @wizard_state[:location_space_id] = params[:location_space_id]
       @wizard_state[:online_location_info] = params[:online_location_info]
 
-      if !@wizard_state[:is_online] && @wizard_state[:location_id].blank?
-        flash.now[:alert] = "Please select a location or mark as online"
+      if where == "location" && @wizard_state[:location_id].blank?
+        flash.now[:alert] = "Please select a location, mark it as online, or say it is to be announced"
         @locations = Current.organization.locations.pickable(@wizard_state[:location_id]).includes(:location_spaces).order(:created_at)
         render :location, status: :unprocessable_content and return
       end
@@ -270,15 +273,19 @@ module Manage
       base - (@wizard_state[:call_time_offset_minutes].presence || 60).to_i.minutes
     end
 
+    # Its location and room, for a show that is at one.
+    def wizard_place(key) = @wizard_state[:is_online] || @wizard_state[:place_to_be_announced] ? nil : @wizard_state[key]
+
     def create_single_event
       tickets = new_date_tickets
       @show = @production.shows.new(
         event_type: @wizard_state[:event_type],
         date_and_time: @wizard_state[:date_and_time],
         duration_minutes: @wizard_state[:duration_minutes],
-        location_id: @wizard_state[:is_online] ? nil : @wizard_state[:location_id],
-        location_space_id: @wizard_state[:is_online] ? nil : @wizard_state[:location_space_id],
+        location_id: wizard_place(:location_id),
+        location_space_id: wizard_place(:location_space_id),
         is_online: @wizard_state[:is_online],
+        place_to_be_announced: @wizard_state[:place_to_be_announced] || false,
         online_location_info: @wizard_state[:online_location_info],
         secondary_name: @wizard_state[:secondary_name],
         casting_enabled: @wizard_state[:casting_enabled],
@@ -321,9 +328,10 @@ module Manage
           event_type: @wizard_state[:event_type],
           date_and_time: date,
           duration_minutes: @wizard_state[:duration_minutes],
-          location_id: @wizard_state[:is_online] ? nil : @wizard_state[:location_id],
-          location_space_id: @wizard_state[:is_online] ? nil : @wizard_state[:location_space_id],
+          location_id: wizard_place(:location_id),
+          location_space_id: wizard_place(:location_space_id),
           is_online: @wizard_state[:is_online],
+          place_to_be_announced: @wizard_state[:place_to_be_announced] || false,
           online_location_info: @wizard_state[:online_location_info],
           secondary_name: @wizard_state[:secondary_name],
           casting_enabled: @wizard_state[:casting_enabled],

@@ -1,0 +1,15 @@
+<%#
+  The grip a list row is dragged by with a mouse (Tim, 2026-12-14: no row of
+  text buttons). It takes the keyboard too: the up and down arrow keys move
+  the row. Hidden on a phone or a tablet, where the row's menu
+  (shared/row_actions) moves it. The list is a reorderable controller whose
+  handle value is this grip's class.
+
+  Locals: handle (the class the list drags by), name (what is moved, for a
+  screen reader).
+%>
+<span class="<%= handle %> hidden sm:pointer-fine:flex flex-none w-8 h-9 items-center justify-center rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-100 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+      role="button" tabindex="0" title="Drag to move" aria-label="Move <%= name %>. Drag it, or press the up and down arrow keys."
+      data-row-grip data-action="keydown.up->reorderable#moveUp:prevent keydown.down->reorderable#moveDown:prevent">
+  <svg class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.6"/><circle cx="13" cy="5" r="1.6"/><circle cx="7" cy="10" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="7" cy="15" r="1.6"/><circle cx="13" cy="15" r="1.6"/></svg>
+</span>

@@ -109,9 +109,7 @@ module Manage
 
       people = talent_pool.people.includes(profile_headshots: { image_attachment: :blob })
 
-      groups = talent_pool.groups.includes(profile_headshots: { image_attachment: :blob })
-
-      members = (people.to_a + groups.to_a).sort_by(&:name)
+      members = people.to_a.sort_by(&:name)
 
       render json: members.map { |m|
         {
@@ -131,17 +129,13 @@ module Manage
 
       # Preload assignables
       person_ids = assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id)
-      group_ids = assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id)
 
       people_by_id = Person.where(id: person_ids)
                            .includes(profile_headshots: { image_attachment: :blob })
                            .index_by(&:id)
-      groups_by_id = Group.where(id: group_ids)
-                          .includes(profile_headshots: { image_attachment: :blob })
-                          .index_by(&:id)
 
       assignments_data = assignments.map do |a|
-        assignable = a.assignable_type == "Person" ? people_by_id[a.assignable_id] : groups_by_id[a.assignable_id]
+        assignable = people_by_id[a.assignable_id]
         {
           id: a.id,
           role_name: a.role&.name || "Unknown Role",
@@ -201,14 +195,10 @@ module Manage
 
       # Preload assignables for display
       person_ids = current_assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id)
-      group_ids = current_assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id)
 
       people_by_id = Person.where(id: person_ids)
                            .includes(profile_headshots: { image_attachment: :blob })
                            .index_by(&:id)
-      groups_by_id = Group.where(id: group_ids)
-                          .includes(profile_headshots: { image_attachment: :blob })
-                          .index_by(&:id)
 
       # Determine source and target roles
       if switching_to == "custom"
@@ -231,7 +221,7 @@ module Manage
 
       # Build migration mappings
       mappings = current_assignments.map do |assignment|
-        assignable = assignment.assignable_type == "Person" ? people_by_id[assignment.assignable_id] : groups_by_id[assignment.assignable_id]
+        assignable = people_by_id[assignment.assignable_id]
         current_role = assignment.role
 
         # Find matching target role by match_key (case-insensitive name + ordinal)
@@ -456,18 +446,14 @@ module Manage
 
       # Preload assignables
       person_ids = assignments.select { |a| a.assignable_type == "Person" }.map(&:assignable_id)
-      group_ids = assignments.select { |a| a.assignable_type == "Group" }.map(&:assignable_id)
 
       people_by_id = Person.where(id: person_ids)
                            .includes(profile_headshots: { image_attachment: :blob })
                            .index_by(&:id)
-      groups_by_id = Group.where(id: group_ids)
-                          .includes(profile_headshots: { image_attachment: :blob })
-                          .index_by(&:id)
 
       # Build assignments data
       assignments_data = assignments.map.with_index do |a, index|
-        assignable = a.assignable_type == "Person" ? people_by_id[a.assignable_id] : groups_by_id[a.assignable_id]
+        assignable = people_by_id[a.assignable_id]
         {
           assignment_id: a.id,
           assignable_id: a.assignable_id,

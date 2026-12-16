@@ -106,8 +106,6 @@ class CastingTable < ApplicationRecord
   # Called after sending emails
   def record_notifications!(email_body: nil)
     casting_table_draft_assignments.includes(:show, :role, :assignable).find_each do |draft|
-      next if draft.assignable_type == "Group" # Groups don't get individual notifications
-
       draft.show.show_cast_notifications.find_or_initialize_by(
         assignable: draft.assignable,
         role: draft.role
@@ -119,23 +117,20 @@ class CastingTable < ApplicationRecord
     end
   end
 
-  # Get people/groups from talent pools of included productions
+  # Get people from talent pools of included productions
   def talent_pool_members
     person_ids = Set.new
-    group_ids = Set.new
 
     productions.each do |production|
       production.talent_pool_members.each do |member|
         case member.memberable_type
         when "Person"
           person_ids << member.memberable_id
-        when "Group"
-          group_ids << member.memberable_id
         end
       end
     end
 
-    { person_ids: person_ids.to_a, group_ids: group_ids.to_a }
+    { person_ids: person_ids.to_a }
   end
 
   # Check if any shows are already used in a finalized casting table

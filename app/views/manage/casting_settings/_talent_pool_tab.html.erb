@@ -4,14 +4,12 @@
      data-talent-pool-inline-add-global-person-url-value="<%= manage_casting_talent_pool_add_global_person_path(@production) %>"
      data-talent-pool-inline-invite-to-pool-url-value="<%= manage_casting_talent_pool_invite_to_pool_path(@production) %>"
      data-talent-pool-inline-revoke-invitation-url-value="<%= manage_casting_talent_pool_revoke_invitation_path(@production) %>"
-     data-talent-pool-inline-add-group-url-value="<%= manage_casting_talent_pool_add_group_path(@production) %>"
      data-talent-pool-inline-remove-person-url-value="<%= manage_casting_talent_pool_remove_person_path(@production) %>"
-     data-talent-pool-inline-remove-group-url-value="<%= manage_casting_talent_pool_remove_group_path(@production) %>"
      data-talent-pool-inline-members-url-value="<%= manage_casting_talent_pool_path(@production) %>">
 
   <%# The pool's people, in the box every settings section has. %>
   <div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-    <%= render "shared/section_heading", title: "Talent Pool", intro: "The talent pool contains the people and groups available for casting in this production." %>
+    <%= render "shared/section_heading", title: "Talent Pool", intro: "The talent pool contains the people available for casting in this production." %>
     <div class="px-6 py-5" data-talent-pool-inline-target="membersList">
       <%= render 'manage/casting_settings/talent_pool_members', talent_pool: @talent_pool %>
     </div>
@@ -67,7 +65,7 @@
           <% end %>
           <div class="p-4">
             <p class="text-sm text-gray-600">This pool isn't shared with any other production.</p>
-            <p class="mt-2 text-sm text-gray-500">Share it so another production can cast from the same people and groups.</p>
+            <p class="mt-2 text-sm text-gray-500">Share it so another production can cast from the same people.</p>
           </div>
 
           <% if joinable_pools.any? %>
@@ -200,8 +198,8 @@
 
   <!-- Modal for adding members -->
   <% if current_user_can_manage?(Current.production) %>
-    <%# Add to the pool: the shared People Picker (V1.1 plan §5): people and
-        groups here, people on CocoScout outside the organization, or an
+    <%# Add to the pool: the shared People Picker (V1.1 plan §5): people
+        here, people on CocoScout outside the organization, or an
         invitation by email. %>
     <%= render "shared/people_picker", id: "talent-pool-picker", title: "Add to the talent pool", scope: "members",
           talent_pool_id: @talent_pool.id, outside: true, invite: true, invite_name: true,

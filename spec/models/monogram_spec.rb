@@ -15,10 +15,9 @@ RSpec.describe Monogram do
     expect(Production.new(name: "Hags").initials).to eq("H")
   end
 
-  it "does the same for people and groups" do
+  it "does the same for people" do
     expect(Person.new(name: "Mary Jane Van Der Berg").initials).to eq("MJ")
     expect(Person.new(name: "clay smith").initials).to eq("CS")
-    expect(Group.new(name: "The Comedy Troupe").initials).to eq("CT")
   end
 
   it "falls back to the name's own words when every word is a little one, and to nothing for no name" do

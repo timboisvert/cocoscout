@@ -5,7 +5,9 @@ class TrainingCredit < ApplicationRecord
 
   # Validations
   validates :institution, presence: true, length: { maximum: 200 }
-  validates :program, presence: true, length: { maximum: 200 }
+  # A class with one teacher often has no program's name: the school, studio,
+  # or teacher is enough.
+  validates :program, length: { maximum: 200 }
   validates :notes, length: { maximum: 1000 }
   validates :year_start, presence: true, numericality: {
     only_integer: true,
@@ -25,8 +27,15 @@ class TrainingCredit < ApplicationRecord
   default_scope { order(:position) }
 
   # Callbacks
-  before_validation :set_default_position, on: :create
   before_validation :clear_year_end_if_ongoing
+  before_validation { self.program = program.to_s }
+  before_save :place_by_year, if: -> { new_record? && !@position_given }
+
+  # A position given by hand is kept, 0 included.
+  def position=(value)
+    @position_given = true
+    super
+  end
 
   def display_year_range
     return year_start.to_s if year_end.blank? && !ongoing?
@@ -35,12 +44,14 @@ class TrainingCredit < ApplicationRecord
     "#{year_start}-#{year_end}"
   end
 
+  # In words, as the public profile and the résumé write them: "2024",
+  # "2022 to 2024", "2025 to now".
   def display_year_range_with_present
-    return "#{year_start}-Present" if ongoing?
+    return "#{year_start} to now" if ongoing?
     return year_start.to_s if year_end.blank?
     return year_start.to_s if year_start == year_end
 
-    "#{year_start}-#{year_end}"
+    "#{year_start} to #{year_end}"
   end
 
   private
@@ -57,10 +68,19 @@ class TrainingCredit < ApplicationRecord
     errors.add(:year_end, "must be greater than or equal to start year")
   end
 
-  def set_default_position
-    return if position.present?
-
-    max_position = person&.training_credits&.maximum(:position) || -1
-    self.position = max_position + 1
+  # New training takes its place by its year: above the first entry that
+  # is older, so a list kept newest first stays that way. A position given
+  # by hand is kept.
+  def place_by_year
+    siblings = TrainingCredit.unscoped.where(person_id: person_id).order(:position, :id).to_a
+    at = siblings.index { |training| training.year_start.to_i < year_start.to_i } || siblings.size
+    siblings.insert(at, self)
+    siblings.each_with_index do |training, index|
+      if training.equal?(self)
+        self.position = index
+      elsif training.position != index
+        training.update_columns(position: index)
+      end
+    end
   end
 end

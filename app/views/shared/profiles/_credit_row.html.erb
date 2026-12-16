@@ -1,0 +1,105 @@
+<%#
+  One credit in the profile editor: a row (a grip, the credit, a pencil, and
+  an X with a mouse; one menu on a phone), and under it the fields the
+  pencil opens. The fields are the form's own, so a save sends them as they
+  stand; Cancel puts them back.
+
+  Locals: credit_form (the credit's form builder), count (how many are in
+  its list), section_options, input_class, label_class.
+%>
+<%
+  credit = credit_form.object
+  key = credit.id || "new-#{credit.object_id}"
+  title = credit.title.presence || "Credit"
+  meta = [ credit.role.presence, credit.location.presence, (credit.display_year_range_with_present if credit.year_start) ].compact.join(" · ")
+  open_data = { action: "click->profile-rows#edit" }
+  # A confirmed credit that is removed can be brought back: its show is listed under "Shows you left off".
+  remove_message = credit.confirmed? ? "#{title} comes off your profile. You can add it again from “Shows you left off”, at the foot of Credits." : "#{title} comes off your profile."
+%>
+<div class="credit-item bg-white" data-row data-credit-id="<%= key %>" data-row-key="credit-<%= key %>" data-position="<%= credit_form.index %>">
+  <%= credit_form.hidden_field :id %>
+  <%= credit_form.hidden_field :position %>
+  <%= credit_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
+
+  <div class="flex items-center gap-2 sm:gap-3 min-h-[68px] py-2 pl-4 pr-3 sm:pointer-fine:pl-3 hover:bg-gray-50 transition-colors" data-row-line>
+    <%= render "shared/row_grip", handle: "credit-drag-handle", name: title %>
+    <div class="flex-1 min-w-0">
+      <p class="flex flex-wrap items-center gap-x-2 text-base font-semibold text-gray-900">
+        <span class="min-w-0 break-words" data-row-title><%= title %></span>
+      </p>
+      <% if meta.present? %><p class="text-sm text-gray-600 break-words"><%= meta %></p><% end %>
+      <% if credit.confirmed? %>
+        <p class="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700" data-confirmed>
+          <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+          Confirmed by <%= credit.location %>
+        </p>
+      <% end %>
+    </div>
+    <%= render "shared/row_actions", id: "credit-#{key}-actions", title: title,
+          moves: { first: credit_form.index.zero?, last: credit_form.index == count - 1 },
+          edit: { text: "Edit credit", data: open_data },
+          remove: { text: "Remove credit", data: { action: "click->profile-rows#remove", remove_title: "Remove this credit?", remove_message: remove_message } } %>
+  </div>
+
+  <% footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->profile-rows#cancel" } %>
+    <%= render "shared/button", text: "Save", variant: "primary", type: :button, data: { action: "click->profile-rows#save" } %>
+  <% end %>
+  <%= render layout: "shared/profiles/row_panel", locals: { title: "Edit credit", footer: footer, wide: true } do %>
+    <% if credit.confirmed? %>
+      <%# The show's name, the organization, and the years are the organization's: said, not offered as fields. %>
+      <p class="mb-3 text-sm text-gray-700" data-confirmed-note>
+        <span class="font-semibold text-gray-900"><%= title %>, <%= credit.display_year_range_with_present %>.</span>
+        <%= credit.location %> confirmed this credit, so the show’s name, the organization, and the dates come from them. The role wording, the section, the link, and the note are yours.
+      </p>
+    <% end %>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <% unless credit.confirmed? %>
+      <div class="sm:col-span-2">
+        <%= credit_form.label :title, "Show or production", class: label_class %>
+        <%= credit_form.text_field :title, class: input_class, maxlength: 200, autocomplete: "off", data: { required: "Enter the show or production." } %>
+      </div>
+      <% end %>
+      <div>
+        <%= credit_form.label :role, "Role", class: label_class %>
+        <%= credit_form.text_field :role, class: input_class, maxlength: 100, autocomplete: "off" %>
+      </div>
+      <% unless credit.confirmed? %>
+      <div>
+        <%= credit_form.label :location, "Company or venue", class: label_class %>
+        <%= credit_form.text_field :location, class: input_class, maxlength: 100, autocomplete: "off" %>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <%= credit_form.label :year_start, "From", class: label_class %>
+          <%= credit_form.number_field :year_start, class: input_class, min: 1900, max: Time.current.year + 5, inputmode: "numeric", data: { required: "Enter the year, like #{Time.current.year}." } %>
+        </div>
+        <div>
+          <%= credit_form.label :year_end, "To", class: label_class %>
+          <%= credit_form.number_field :year_end, class: "#{input_class} disabled:bg-gray-100 disabled:text-gray-400", min: 1900, max: Time.current.year + 5, inputmode: "numeric", disabled: credit.ongoing?, data: { year_end: true, invalid: "Enter the year it ended, like #{Time.current.year}, or leave it empty." } %>
+        </div>
+        <label class="col-span-2 flex items-center gap-2 min-h-11 sm:min-h-0 text-sm text-gray-700 cursor-pointer">
+          <%= credit_form.check_box :ongoing, class: "h-4 w-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500", data: { ongoing: true, action: "change->profile-rows#toggleOngoing" } %>
+          Still running
+        </label>
+      </div>
+      <% end %>
+      <div>
+        <%= credit_form.label :section_choice, "Section", class: label_class %>
+        <%= credit_form.select :section_choice, options_for_select(section_options, credit.performance_section_id.to_s), {}, class: input_class, data: { section_select: true, action: "change->profile-rows#sectionChosen" } %>
+        <div class="mt-2" hidden data-new-section>
+          <%= credit_form.label :new_section_name, "Name the new section", class: label_class %>
+          <%= credit_form.text_field :new_section_name, class: input_class, maxlength: 50, autocomplete: "off", data: { required: "Enter a name for the new section." } %>
+        </div>
+      </div>
+      <div class="sm:col-span-2">
+        <%= credit_form.label :link_url, "Link (optional)", class: label_class %>
+        <%= credit_form.text_field :link_url, class: input_class, placeholder: "A review, a clip, or the show’s page", autocomplete: "off", inputmode: "url" %>
+      </div>
+      <div class="sm:col-span-2">
+        <%= credit_form.label :notes, "Note (optional)", class: label_class %>
+        <%= credit_form.text_area :notes, class: input_class, rows: 2, maxlength: 1000 %>
+      </div>
+    </div>
+  <% end %>
+</div>

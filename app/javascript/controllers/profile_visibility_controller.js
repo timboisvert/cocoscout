@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-    static targets = ["checkbox", "content", "sections", "form", "menuItems"]
+    static targets = ["checkbox", "content", "off", "sections", "form", "menuItems"]
 
     connect() {
         this.updateVisibility()
@@ -37,14 +37,10 @@ export default class extends Controller {
     updateVisibility() {
         const enabled = this.checkboxTarget.checked
 
-        // Toggle content visibility (URL box and buttons)
-        if (this.hasContentTarget) {
-            if (enabled) {
-                this.contentTarget.classList.remove('hidden')
-            } else {
-                this.contentTarget.classList.add('hidden')
-            }
-        }
+        // What only shows while the page is on (its address and the ways to
+        // share it), and what only shows while it is off.
+        this.contentTargets.forEach(piece => piece.classList.toggle('hidden', !enabled))
+        this.offTargets.forEach(piece => piece.classList.toggle('hidden', enabled))
 
         // Toggle sections visibility (all profile sections)
         if (this.hasSectionsTarget) {

@@ -71,8 +71,8 @@
          data-compose-message-recipient-name-value="<%= @person.name %>"
          data-compose-message-recipient-headshot-value="<%= @person.safe_headshot_variant(:thumb) ? url_for(@person.safe_headshot_variant(:thumb)) : '' %>">
       <%= render "shared/button", text: "Contact", variant: "outline", size: "small", type: :button, data: { action: "click->compose-message#open" } %>
-      <% if @person.public_key.present? && @person.public_key.match?(/\A[a-z0-9][a-z0-9-]{2,29}\z/) %>
-        <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(@person.public_key), variant: "outline", size: "small", target: "_blank" } %>
+      <% if (page_key = @person.open_public_page_key) %>
+        <%= render partial: "shared/button", locals: { text: "Public Profile", path: public_profile_path(page_key), variant: "outline", size: "small", target: "_blank" } %>
       <% end %>
     </div>
   </div>
@@ -152,6 +152,9 @@
       </div>
     </div>
   <% end %>
+
+  <%# Their credits, training, and skills, as they show them on their profile. %>
+  <%= render "manage/people/profile_parts", person: @person, organization: Current.organization %>
 
   <%# Actions — full-width row %>
   <% if current_user_can_manage? || Current.user&.superadmin? %>

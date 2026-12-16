@@ -308,25 +308,23 @@ module Manage
       counts = grouped.count
       shows_per = grouped.distinct.count(:show_id)
       people = Person.where(id: counts.keys.select { |type, _| type == "Person" }.map(&:last)).index_by(&:id)
-      groups = Group.where(id: counts.keys.select { |type, _| type == "Group" }.map(&:last)).index_by(&:id)
       rows = counts.filter_map do |(type, id), assignment_count|
-        entity = type == "Person" ? people[id] : groups[id]
+        entity = people[id] if type == "Person"
         next if entity.nil?
 
-        [ entity.name, type == "Person" ? "Performer" : "Group", shows_per[[ type, id ]].to_i, assignment_count ]
-      end.sort_by { |r| [ -r[2], r[0].to_s.downcase ] }
+        [ entity.name, shows_per[[ type, id ]].to_i, assignment_count ]
+      end.sort_by { |r| [ -r[1], r[0].to_s.downcase ] }
       render_report(
         key: :cast_participation, title: "Cast Participation",
-        subtitle: "How many of the period's shows each performer and group is in, and how many roles that adds up to.",
+        subtitle: "How many of the period's shows each performer is in, and how many roles that adds up to.",
         stats: [
-          { label: "Performers", value: rows.count { |r| r[1] == "Performer" } },
-          { label: "Groups", value: rows.count { |r| r[1] == "Group" } },
+          { label: "Performers", value: rows.size },
           { label: "Shows cast", value: assignments.distinct.count(:show_id) },
-          { label: "Role assignments", value: rows.sum { |r| r[3] } }
+          { label: "Role assignments", value: rows.sum { |r| r[2] } }
         ],
-        columns: [ col("Name"), col("Type"), col("Shows", :number), col("Role assignments", :number) ],
+        columns: [ col("Name"), col("Shows", :number), col("Role assignments", :number) ],
         rows: rows,
-        total_row: [ @period[:label], nil, nil, rows.sum { |r| r[3] } ],
+        total_row: [ @period[:label], nil, rows.sum { |r| r[2] } ],
         switches: report_switches
       )
     end

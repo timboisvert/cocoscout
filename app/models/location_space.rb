@@ -8,6 +8,13 @@
 # admission cap when a production sets no counts.
 class LocationSpace < ApplicationRecord
   belongs_to :location
+  # Its name in the venue's shared list of rooms (VenueRoom): none for "Main
+  # room", which CocoScout makes by itself, or for a room in someone's home.
+  belongs_to :venue_room, optional: true
+  before_save :find_its_shared_name, if: -> { name_changed? || location_id_changed? }
+  after_commit { @unused_names&.each(&:discard_if_unused); @unused_names = nil }
+
+  MAIN_ROOM = "Main room"
 
   has_many :space_rentals, dependent: :restrict_with_error
   has_many :shows, dependent: :nullify
@@ -32,6 +39,7 @@ class LocationSpace < ApplicationRecord
   # Ensure only one default space per location
   before_save :ensure_single_default
   after_create :set_as_default_if_only_space
+  after_destroy { (@unused_names ||= []) << venue_room if venue_room }
 
   scope :by_name, -> { order(:name) }
 
@@ -58,12 +66,26 @@ class LocationSpace < ApplicationRecord
     upcoming_shows(limit: 1).first
   end
 
+  # Its location is at another venue now, or the venue's rooms changed.
+  def find_its_shared_name!
+    find_its_shared_name
+    save! if changed?
+  end
+
   # The one room can't be deleted; neither can one with bookings or shows.
   def deletable?
     space_rentals.none? && shows.none? && location.location_spaces.where.not(id: id).exists?
   end
 
   private
+
+  def find_its_shared_name
+    was = venue_room
+    venue = location&.venue
+    self.venue_room = (VenueRoom.named(venue, name) if venue && !venue.private_home? && name.present? && !name.casecmp?(MAIN_ROOM))
+    self.name = venue_room.name if venue_room
+    (@unused_names ||= []) << was if was && was != venue_room
+  end
 
   def ensure_single_default
     return unless default?

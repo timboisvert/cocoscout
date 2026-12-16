@@ -25,13 +25,10 @@
         <div class="text-sm text-gray-600">
           <strong>Current:</strong> <%= pluralize(@productions.count, 'production') %> with separate talent pools
         </div>
-        <% if @all_members[:people_count] > 0 || @all_members[:groups_count] > 0 %>
+        <% if @all_members[:people_count] > 0 %>
           <div class="text-sm text-gray-600 mt-1">
             <strong>Combined total:</strong>
             <%= pluralize(@all_members[:people_count], 'person') %>
-            <% if @all_members[:groups_count] > 0 %>
-              and <%= pluralize(@all_members[:groups_count], 'group') %>
-            <% end %>
             across all pools
           </div>
         <% end %>

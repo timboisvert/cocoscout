@@ -1,6 +1,6 @@
 class MessageRecipient < ApplicationRecord
   belongs_to :message
-  belongs_to :recipient, polymorphic: true  # Person or Group
+  belongs_to :recipient, polymorphic: true  # Person
 
   validates :message_id, uniqueness: { scope: [ :recipient_type, :recipient_id ] }
 
@@ -35,7 +35,6 @@ class MessageRecipient < ApplicationRecord
   def user
     case recipient
     when Person then recipient.user
-    when Group then nil  # Groups don't have a single user
     end
   end
 

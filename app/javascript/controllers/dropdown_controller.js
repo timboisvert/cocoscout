@@ -11,6 +11,9 @@ export default class extends Controller {
     connect() {
         this.boundHide = this.hide.bind(this)
         document.addEventListener("click", this.boundHide)
+        // Escape closes an open menu and gives the keyboard back to its button.
+        this.boundEscape = this.escape.bind(this)
+        document.addEventListener("keydown", this.boundEscape)
         if (this.fixedValue) {
             this.boundClose = this.close.bind(this)
             window.addEventListener("scroll", this.boundClose, true)
@@ -20,6 +23,7 @@ export default class extends Controller {
 
     disconnect() {
         document.removeEventListener("click", this.boundHide)
+        document.removeEventListener("keydown", this.boundEscape)
         if (this.boundClose) {
             window.removeEventListener("scroll", this.boundClose, true)
             window.removeEventListener("resize", this.boundClose)
@@ -29,8 +33,10 @@ export default class extends Controller {
     toggle(event) {
         event.stopPropagation()
 
-        // Close all other dropdowns first
-        document.querySelectorAll('[data-controller="dropdown"]').forEach(dropdown => {
+        // Close all other dropdowns first: also one that shares its element
+        // with another controller (a row's dot menu is "action-menu dropdown"),
+        // or two rows' menus would stand open at once.
+        document.querySelectorAll('[data-controller~="dropdown"]').forEach(dropdown => {
             if (dropdown !== this.element) {
                 const menu = dropdown.querySelector('[data-dropdown-target="menu"]')
                 if (menu) {
@@ -83,6 +89,13 @@ export default class extends Controller {
 
     close() {
         this.menuTarget.classList.add("hidden")
+    }
+
+    escape(event) {
+        if (event.key !== "Escape" || !this.hasMenuTarget || this.menuTarget.classList.contains("hidden")) return
+        const inside = this.element.contains(document.activeElement)
+        this.close()
+        if (inside) this.element.querySelector("button, [role='button'], a")?.focus({ preventScroll: true })
     }
 
     hide(event) {

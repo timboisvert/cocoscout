@@ -13,7 +13,7 @@
     <div class="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-3">
       <%= render "manage/casting_settings/choice", name: "production[casting_source]", value: "talent_pool", checked: !@production.casting_manual?,
             title: "Talent Pool",
-            help: "Cast the people and groups in this production's talent pool." %>
+            help: "Cast the people in this production's talent pool." %>
       <%= render "manage/casting_settings/choice", name: "production[casting_source]", value: "manual", checked: @production.casting_manual?,
             title: "Manual Entry",
             help: "Add anyone by name or email as you need them. Good for guests and one-off events." %>

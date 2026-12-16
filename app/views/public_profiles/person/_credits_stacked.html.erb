@@ -1,0 +1,15 @@
+<%# Credits on a phone: the year on the left, and the rest of each stacked. Locals: credits. %>
+<ul class="bg-white border border-gray-200 rounded-lg divide-y divide-gray-200">
+  <% credits.each do |credit| %>
+    <li class="flex items-start gap-3 px-4 py-3.5 text-sm">
+      <span class="flex-none w-[58px] text-gray-600"><%= profile_years(credit) %></span>
+      <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+        <p class="text-[15px] leading-5 font-semibold text-gray-900 break-words"><%= profile_credit_title(credit) %></p>
+        <% if credit.role.present? %><p class="text-gray-800 break-words"><%= credit.role %></p><% end %>
+        <% if credit.location.present? %><p class="text-gray-600 break-words"><%= credit.location %></p><% end %>
+        <% if credit.notes.present? %><p class="mt-1 text-gray-600 break-words"><%= credit.notes %></p><% end %>
+      </div>
+      <%= profile_confirmed_tick if credit.confirmed? %>
+    </li>
+  <% end %>
+</ul>

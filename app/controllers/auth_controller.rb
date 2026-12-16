@@ -275,6 +275,9 @@ class AuthController < ApplicationController
       return show_step(status: :unprocessable_content)
     end
 
+    brought_by = session.delete(:signup_from_page)
+    result.person&.update_column(:signed_up_from_person_id, brought_by) if brought_by && Person.exists?(id: brought_by)
+
     clear_sign_in_state
     start_new_session_for result.user, sign_in_method: "code"
     AuthMailer.signup(result.user).deliver_later
@@ -300,6 +303,7 @@ class AuthController < ApplicationController
     @code_sent = state["sent"] if @step == "code"
     @code_purpose = state["purpose"] if @step == "code"
     @signup_token ||= SignupFormToken.generate if @step == "start"
+    @page_owner = page_that_brought_them if @step == "start"
     # The sign-in screen is a page, whatever the request asked for.
     render :signin, status: status, formats: [ :html ]
   end

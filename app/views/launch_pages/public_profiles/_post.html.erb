@@ -1,0 +1,15 @@
+<%# Drawn: My shows this month, posted. Never a role (the rule for the real one). %>
+<div class="bg-gray-100 rounded-[14px] p-5 sm:p-[34px] flex justify-center" aria-hidden="true">
+  <div class="w-[300px] bg-white rounded-xl overflow-hidden shadow-[0_14px_34px_rgba(16,24,40,.16)]">
+    <div class="flex items-center gap-2.5 px-3.5 py-[11px]"><span class="w-7"><%= render "launch_pages/face", classes: "rounded-full aspect-square" %></span><span class="text-[13px] font-semibold text-gray-900">danamorris</span></div>
+    <div class="bg-pink-500 text-white aspect-[4/5] p-6 flex flex-col justify-between">
+      <span class="coustard-regular text-4xl leading-[1.02]">My shows this month</span>
+      <div class="flex flex-col">
+        <% [ [ "4", "Open Mic Night", "Blue Room Theater" ], [ "18", "The Friday Showcase", "Blue Room Theater" ], [ "26", "Late Lineup", "The Laugh Cellar" ] ].each do |number, name, place| %>
+          <span class="flex gap-3.5 py-[9px] border-t border-white/55"><span class="coustard-regular text-[21px] w-[30px]"><%= number %></span><span class="flex flex-col text-[13px] leading-snug"><span class="font-bold"><%= name %></span><span><%= place %></span></span></span>
+        <% end %>
+      </div>
+      <span class="text-xs font-semibold">cocoscout.com/danamorris</span>
+    </div>
+  </div>
+</div>

@@ -1,160 +1,158 @@
-<% content_for :title, "Edit Profile" %>
+<% content_for :title, "My Profile" %>
+<% @bar_title = "My Profile" %>
+<% content_for(:bar_end) { render "profile/bar_link", person: @person } %>
 
+<%#
+  A performer's own profile, as they edit it: full screen (layouts/full_screen),
+  with its sections down the left of the page like a settings page's
+  (shared/section_list), each at its own address and drawing only its own
+  part (@section). On a phone the sections are one row that opens them in a
+  sheet (shared/section_picker).
+%>
 <%
   # Profile switcher data
   all_profiles = Current.user.people.active.includes(:profile_headshots).order(:created_at)
-  group_memberships = Current.user.person&.groups&.active || []
-  has_multiple_profiles = all_profiles.count > 1 || group_memberships.any?
+  has_multiple_profiles = all_profiles.count > 1
+  nav_sections = profile_editor_sections(@person).map { |section| section.merge(active: section[:key] == @section) }
+  page_key = @person.open_public_page_key
 %>
 
-<!-- Main Content -->
-<div class="w-full" data-controller="profile-modals">
-  <div id="notice-container">
-    <%= render partial: "shared/notice", locals: { notice: notice } %>
+<div class="w-full" data-controller="profile-modals" data-profile-editor="<%= @section %>">
+  <%# Where a save says "Profile saved". %>
+  <div id="notice-container"><%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %></div>
+
+  <div data-settings-sections>
+    <%= render "shared/section_picker", id: "profile-sections-sheet", list_from: "md", sections: nav_sections %>
   </div>
 
-  <%# First-visit education for the profile, replacing the old full-page
-      welcome takeover. Dismissible, with a "Show guide" way back. %>
+  <div class="md:flex md:items-start md:gap-8 lg:gap-10">
+    <%= render layout: "shared/navigation/side_column", locals: { sections: nav_sections } do %>
+      <% if has_multiple_profiles %>
+        <%# Their other profiles, one press away. %>
+        <div class="flex-none mt-4 px-2.5 flex flex-col gap-1" data-other-profiles>
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Also edit</p>
+          <% all_profiles.reject { |profile| profile.id == @person.id }.each do |profile| %>
+            <%= link_to profile.name, edit_profile_path(profile), class: "block py-1 text-sm font-medium text-gray-700 hover:text-gray-900 truncate" %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <div class="flex-1 min-w-0 space-y-6">
+  <% case @section %>
+  <% when "overview" %>
   <%
-    profile_guide_body = <<~HTML.html_safe
-      <p>This profile is what producers see when they're casting, booking, and paying people:</p>
-      <ol>
-        <li><strong>Add headshots and a resume</strong> — make one photo your primary; that's your face across CocoScout.</li>
-        <li><strong>Show your work</strong> — link performance videos and reels, and list your skills.</li>
-        <li><strong>Control what's visible</strong> — visibility settings decide what's public, and your profile link is yours to share anywhere.</li>
-      </ol>
-      <p>Producers you work with always see the essentials; the rest is up to you.</p>
-    HTML
+    photo_count = @person.profile_headshots.count { |photo| photo.persisted? && photo.image.attached? }
+    bio_words = @person.bio.to_s.gsub(/<[^>]+>/, " ").split.size
+    visibility_path = update_profile_visibility_path(id: @person.id)
+    # What the profile holds, section by section, with the switch that
+    # shows it or leaves it off.
+    held = [
+      [ "about", "Bio", (bio_words.positive? ? "#{pluralize(bio_words, "word")}" : "None yet"), "bio_visible", @person.bio_visible? ],
+      [ "headshots", "Headshots", (photo_count.positive? ? pluralize(photo_count, "photo") : "None yet"), "headshots_visible", @person.headshots_visible? ],
+      [ "links", "Links", (@person.socials.any? ? pluralize(@person.socials.size, "link") : "None yet"), "social_media_visible", @person.social_media_visible? ],
+      [ "videos", "Reel and clips", (@person.profile_videos.any? ? pluralize(@person.profile_videos.size, "video") : "None yet"), "videos_visible", @person.videos_visible? ],
+      [ "credits", "Credits", (@person.performance_credits.any? ? pluralize(@person.performance_credits.size, "credit") : "None yet"), "performance_credits_visible", @person.performance_credits_visible? ],
+      [ "training", "Training", (@person.training_credits.any? ? pluralize(@person.training_credits.size, "entry") : "None yet"), "training_credits_visible", @person.training_credits_visible? ],
+      [ "skills", "Skills", (@person.profile_skills.any? ? pluralize(@person.profile_skills.size, "skill") : "None yet"), "profile_skills_visible", @person.profile_skills_visible? ],
+      [ "resumes", "Résumés", (@person.profile_resumes.any? ? pluralize(@person.profile_resumes.size, "file") : "None yet"), "resumes_visible", @person.resumes_visible? ]
+    ]
+    # The shows they were cast in on CocoScout that are not in their credits.
+    shows_offered = ProfileShowCredits.new(@person).offered
+    switch = "w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"
   %>
-  <%= render "shared/intro_guide",
-        guide_key: "profile_intro",
-        variant: "welcome",
-        title: "Welcome to your profile",
-        body: profile_guide_body %>
+  <%# The performer first, as the top of their public profile shows them.
+      Then the shows CocoScout knows they were in, and what each section
+      holds. Beside those on a wide screen: where the public profile is and
+      who can open it, what is left, and what stays private. On a phone
+      the order is the performer, the public profile, the shows, what is
+      left, the sections, what stays private. %>
+  <div class="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+    <div class="max-xl:contents xl:flex xl:flex-col xl:gap-5 xl:min-w-0">
 
-  <div id="profile-card">
-    <%= render "shared/me_card", person: @person, line: "@#{@person.public_key}" %>
-  </div>
+      <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, id: "basic-info-form", class: "max-xl:order-1", data: { controller: "profile-auto-save", turbo: true }) do |person_form| %>
+        <%= render "profile/identity", person: @person, person_form: person_form %>
+      <% end %>
+      <%= render "profile/pronouns_sheet", person: @person %>
+      <%= render "profile/union_sheet", person: @person %>
 
-  <% if has_multiple_profiles %>
-    <% other_profiles = all_profiles.reject { |p| p.id == @person.id } %>
-    <%# Your other profiles and groups, one tap away: a compact strip of chips. %>
-    <div class="-mt-3 mb-6 flex flex-wrap items-center gap-2">
-      <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide mr-1">Also edit</span>
-      <% other_profiles.each do |profile| %>
-        <%= link_to edit_profile_path(profile), data: { turbo: false },
-              class: "inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-lg border border-gray-200 bg-white hover:border-pink-300 hover:bg-pink-50 transition-colors" do %>
-          <% phs = profile.safe_headshot_variant(:thumb) %>
-          <% if phs %>
-            <%= image_tag phs, alt: profile.name, class: "w-6 h-6 rounded-lg object-cover" %>
-          <% else %>
-            <span class="w-6 h-6 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-[10px]"><%= profile.initials %></span>
-          <% end %>
-          <span class="text-xs font-medium text-gray-900"><%= profile.name %></span>
+      <% if shows_offered.any? %>
+        <section id="overview-shows" class="max-xl:order-3 rounded-lg border border-pink-200 bg-pink-50 p-5 sm:p-6" data-shows-you-were-in>
+          <h2 class="text-[17px] font-semibold text-gray-900"><%= shows_offered.one? ? "1 show you were in is not in your credits" : "#{shows_offered.size} shows you were in are not in your credits" %></h2>
+          <p class="mt-1 mb-3 text-sm text-gray-700">
+            <%= shows_offered.one? ? "It comes with the show, your role, the organization, and its confirmation. If you skip it, we won't suggest it again." : "They come with the show, your role, the organization, and its confirmation. Untick any you don't want. We won't suggest them again." %>
+          </p>
+          <div class="rounded-lg bg-white border border-pink-100 px-4 py-2 divide-y divide-gray-100">
+            <%= render "shared/profiles/shows_you_were_in", entries: shows_offered, form_id: "overview-shows-form", ticked: true, sections: @person.performance_sections.select(&:persisted?), split: true %>
+          </div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <%= render "shared/button", text: "Add to my credits", variant: "primary", type: :submit, form_id: "overview-shows-form", classes: "min-h-11" %>
+            <%= render "shared/button", text: shows_to_skip_words(shows_offered), variant: "secondary", type: :submit, form_id: "overview-shows-form", name: "skip", value: "1", classes: "min-h-11" %>
+          </div>
+        </section>
+        <%= form_with url: show_credits_profile_path(@person), method: :post, id: "overview-shows-form", data: { turbo: true, turbo_action: "replace" } do %>
+          <%= hidden_field_tag :from, "overview", id: nil %>
         <% end %>
       <% end %>
-      <% group_memberships.each do |group| %>
-        <%= link_to edit_group_path(group), data: { turbo: false },
-              class: "inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-lg border border-gray-200 bg-white hover:border-pink-300 hover:bg-pink-50 transition-colors" do %>
-          <% if group.headshot&.attached? %>
-            <%= image_tag group.headshot.variant(resize_to_fill: [24, 24]), alt: group.name, class: "w-6 h-6 rounded-lg object-cover" %>
-          <% else %>
-            <span class="w-6 h-6 rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-[10px]"><%= group.initials %></span>
-          <% end %>
-          <span class="text-xs font-medium text-gray-900"><%= group.name %></span>
-        <% end %>
-      <% end %>
-    </div>
-  <% end %>
 
-  <!-- Public Profile Card -->
-  <div id="public-profile" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6">
-    <%= render "shared/section_heading", padding: "px-4 py-3 sm:px-6 sm:py-4", title: "Public Profile" %>
-    <div class="p-4 sm:p-6">
-      <div class="space-y-4">
-        <!-- Enable/Disable Toggle -->
-        <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, data: { turbo: true, profile_visibility_target: "form" }) do |f| %>
-          <div class="flex items-center justify-between">
-            <div class="flex-1">
-              <p class="text-sm font-medium text-gray-700">Enable Public Profile</p>
-              <p class="text-xs text-gray-500 mt-1">
-                When enabled, your profile will be visible to anyone with your profile URL
-              </p>
-            </div>
-            <label class="relative inline-flex items-center cursor-pointer ml-4">
-              <%= f.check_box :public_profile_enabled,
-                { class: "sr-only peer",
-                  data: {
-                    action: "change->profile-visibility#toggle",
-                    profile_visibility_target: "checkbox"
-                  }
-                } %>
-              <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
-            </label>
-          </div>
-        <% end %>
-
-        <!-- Profile Content (hidden when disabled) -->
-        <div data-profile-visibility-target="content" class="pt-4 border-t border-gray-200 <%= 'hidden' unless @person.public_profile_enabled %>">
-          <!-- URL Box -->
-          <div>
-            <%= render "shared/copy_url", url: (public_profile_url(@person.public_key) if @person.public_key.present?), label: "Your Public Profile URL" %>
-            <p class="mt-1 mb-4 text-xs text-gray-500">
-              <a href="javascript:void(0)" data-action="click->profile-modals#openChangeUrl" class="text-pink-500 hover:text-pink-600 underline">Change URL</a>
-            </p>
-          </div>
-
-          <!-- Action Buttons -->
-          <div class="flex flex-wrap gap-3">
-            <%= render "shared/button",
-                text: "View Public Profile",
-                variant: "primary",
-                icon: "eye",
-                target: "_blank",
-                path: public_profile_url(@person.public_key) %>
-            <%= render "shared/button",
-                text: "Share Profile",
-                variant: "outline",
-                icon: "share",
-                data: { action: "click->profile-modals#openShare" },
-                type: :button %>
-          </div>
+      <%# What the profile holds, section by section: a way into each, and its switch. %>
+      <section id="profile-holds" class="max-xl:order-5 <%= profile_card_class("overflow-hidden") %>" aria-labelledby="profile-holds-title">
+        <div class="px-5 sm:px-6 pt-5 pb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="profile-holds-title" class="text-[17px] font-semibold text-gray-900">On your profile</h2>
+          <p class="text-sm text-gray-600">Switch a section off to leave it off your public profile.</p>
         </div>
+        <ul class="divide-y divide-gray-100 border-t border-gray-100">
+          <% held.each do |key, name, words, visibility_field, shown| %>
+            <li class="flex items-stretch" data-held-row="<%= key %>">
+              <%= link_to profile_editor_path(@person, key), class: "flex-1 min-w-0 flex items-center gap-3 min-h-[56px] pl-5 sm:pl-6 pr-2 py-2 hover:bg-gray-50 transition-colors", data: { held: key } do %>
+                <span class="w-24 sm:w-28 flex-none text-[15px] font-semibold text-gray-900"><%= name %></span>
+                <span class="flex-1 min-w-0 text-[15px] text-gray-600 truncate"><%= words %></span>
+                <span class="flex-none text-sm font-semibold text-gray-700 max-sm:hidden"><%= words == "None yet" ? "Add" : "Edit" %></span>
+                <svg class="w-4 h-4 flex-none text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+              <% end %>
+              <label class="flex-none flex items-center min-h-11 pl-3 pr-5 sm:pr-6 border-l border-gray-100 cursor-pointer"
+                     data-controller="visibility-toggle" data-visibility-toggle-url-value="<%= visibility_path %>" data-visibility-toggle-field-value="<%= visibility_field %>">
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" <%= "checked" if shown %> class="sr-only peer" aria-label="Show <%= name %> on your public profile" data-action="change->visibility-toggle#toggle">
+                  <span class="<%= switch %>"></span>
+                </span>
+              </label>
+            </li>
+          <% end %>
+        </ul>
+      </section>
+    </div>
+
+    <div class="max-xl:contents xl:flex xl:flex-col xl:gap-5 xl:min-w-0">
+      <div class="max-xl:order-2"><%= render "profile/public_profile", person: @person %></div>
+      <div class="max-xl:order-4"><%= render "profile/checklist", person: @person %></div>
+      <section id="profile-private" class="max-xl:order-6 <%= profile_card_class("p-5") %> flex flex-col gap-2 text-sm text-gray-700">
+        <h2 class="text-[17px] font-semibold text-gray-900">What stays private</h2>
+        <p>Your email address and phone number are never on your public profile. <%= !@person.contact_button? ? "A Contact button can open a short form instead. Switch it on in About you." : "The Contact button opens a short form, and the message comes to you #{"here and " if @person.user}by email." %></p>
+        <p>Your pay, tax forms, and availability are never on your public profile. Only the organizations you work with see them.</p>
+      </section>
+    </div>
+  </div>
+  <% when "about" %>
+    <%= render "shared/profiles/bio", entity: @person %>
+
+    <%# Contact, and what the public profile shows of it. %>
+    <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, id: "contact-form", data: { controller: "profile-auto-save", turbo: true }) do |person_form| %>
+    <div id="contact" class="mb-6">
+      <div class="mb-5">
+        <h2 class="coustard-regular text-[26px] sm:text-[28px] leading-tight text-gray-900">Contact</h2>
+        <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">How the organizations you work with reach you, and how everyone else can.</p>
       </div>
-    </div>
-  </div>
-
-  <!-- Profile Sections (hidden when profile disabled) -->
-  <div data-profile-visibility-target="sections" class="<%= 'hidden' unless @person.public_profile_enabled %>">
-    <!-- Basic Information Section -->
-    <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, id: "basic-info-form", data: { controller: "profile-auto-save", turbo: true }) do |person_form| %>
-    <div id="basic-info" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6">
-      <%= render "shared/section_heading", padding: "px-4 py-3 sm:px-6 sm:py-4", title: "Basic Information" %>
-      <div class="p-4 sm:p-6 space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div class="md:col-span-2">
-            <%= person_form.label :name, "Name (Your stage name or performing name)", class: "block text-sm font-medium text-gray-700 #{@person.errors[:name].any? ? 'text-pink-600' : ''}" %>
-            <%= person_form.text_field :name, class: "mt-1 block w-full rounded-lg border #{@person.errors[:name].any? ? 'border-pink-500' : 'border-gray-300'} px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { action: "blur->profile-auto-save#save" } %>
-            <% if @person.errors[:name].any? %>
-              <p class="mt-1 text-sm text-pink-600"><%= @person.errors[:name].first %></p>
-            <% end %>
-          </div>
-
-          <div>
-            <%= person_form.label :pronouns, "Pronouns (optional)", class: "block text-sm font-medium text-gray-700" %>
-            <%= person_form.text_field :pronouns, placeholder: "e.g., she/her, he/him, they/them", class: "mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { action: "blur->profile-auto-save#save" } %>
-          </div>
-        </div>
-
+      <div class="<%= profile_card_class("p-5 sm:p-6") %> space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <%= person_form.label :email, "Email", class: "block text-sm font-medium text-gray-700" %>
             <div class="mt-1 relative">
               <%= person_form.email_field :email, disabled: true, class: "block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm bg-gray-50 text-gray-500 cursor-not-allowed" %>
             </div>
-            <p class="mt-1 text-xs text-gray-500">
-              <a href="javascript:void(0)" data-action="click->profile-modals#openChangeEmail" class="text-pink-500 hover:text-pink-600 underline">Change email address</a>
-            </p>
+            <div class="mt-2">
+              <%= render "shared/button", text: "Change email address", variant: "secondary", size: "small", classes: "min-h-11 sm:min-h-9", type: :button, data: { action: "click->profile-modals#openChangeEmail" } %>
+            </div>
             <% if @person.errors[:email].any? %>
               <p class="mt-1 text-sm text-pink-600"><%= @person.errors[:email].first %></p>
             <% end %>
@@ -166,18 +164,16 @@
           </div>
         </div>
 
-        <!-- Privacy Settings moved here -->
         <div class="pt-4 border-t border-gray-200">
-          <h4 class="text-sm font-semibold text-gray-900 mb-3">Privacy Settings</h4>
           <div class="flex items-center justify-between">
             <div class="flex-1">
-              <p class="text-sm font-medium text-gray-700">Show Contact Information</p>
-              <p class="text-xs text-gray-500 mt-1">
-                When enabled, your email and phone will be visible on your public profile
+              <p class="text-sm font-medium text-gray-900">Contact button</p>
+              <p class="text-sm text-gray-600 mt-1">
+                A button on your public profile opens a short form, and what people write comes to you <%= "as a notification and " if @person.user %>by email. Your email address and phone number are never shown.
               </p>
             </div>
             <label class="relative inline-flex items-center cursor-pointer ml-4">
-              <%= person_form.check_box :show_contact_info, { class: "sr-only peer", data: { action: "change->profile-auto-save#save" } } %>
+              <%= person_form.check_box :contact_button, { class: "sr-only peer", data: { action: "change->profile-auto-save#save" } } %>
               <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-pink-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
             </label>
           </div>
@@ -185,29 +181,30 @@
       </div>
     </div>
     <% end %>
-
-    <!-- About/Bio Section -->
-    <%= render "shared/profiles/bio", entity: @person %>
-
-    <!-- Social Media & Links Section -->
-    <%= render "shared/profiles/social_media", entity: @person %>
-
-    <!-- Headshots Section -->
+  <% when "headshots" %>
     <%= render "shared/profiles/headshots", entity: @person %>
-
-    <!-- New Profile Sections -->
-      <%= render "shared/profiles/videos", entity: @person %>
-        <%= render "shared/profiles/performance_credits", entity: @person %>
-        <%= render "shared/profiles/training_credits", entity: @person %>
-        <%= render "shared/profiles/skills", entity: @person %>
-
-    <!-- Resumes Section -->
+  <% when "links" %>
+    <%= render "shared/profiles/social_media", entity: @person %>
+  <% when "shows" %>
+    <%= render "profile/upcoming_shows", person: @person %>
+  <% when "videos" %>
+    <%= render "shared/profiles/videos", entity: @person %>
+  <% when "credits" %>
+    <%= render "shared/profiles/performance_credits", entity: @person %>
+  <% when "training" %>
+    <%= render "shared/profiles/training_credits", entity: @person %>
+  <% when "skills" %>
+    <%= render "shared/profiles/skills", entity: @person %>
+  <% when "resumes" %>
     <%= render "shared/profiles/resumes", entity: @person %>
-
-    <!-- Groups Section -->
-    <%= render "shared/profiles/groups", entity: @person %>
+  <% when "post" %>
+    <%= render "profile/post", person: @person,
+          post: ProfilePost.new(@person, month: params[:month],
+                                address: (profile_address_words(@person) if page_key),
+                                link: (canonical_address(public_profile_path(page_key)) if page_key)) %>
+  <% end %>
+    </div>
   </div>
-  <!-- End Profile Sections -->
 
   <!-- Image Modal -->
   <div id="imageModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-controller="modal" data-action="click->modal#close">
@@ -221,190 +218,5 @@
     </div>
   </div>
 
-  <!-- Profile Modals -->
-  <!-- Change URL Modal -->
-  <div data-profile-modals-target="changeUrlModal" data-action="click->profile-modals#closeModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full" data-action="click->profile-modals#stopPropagation" data-controller="url-checker" data-url-checker-check-url-value="<%= check_url_availability_profile_path(@person) %>">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-xl font-semibold text-gray-900 coustard-regular">Change Public Profile URL</h2>
-      </div>
-      <div class="p-6">
-        <%= form_with(model: @person, url: update_url_profile_path(@person), method: :patch, data: { url_checker_target: "form" }) do |f| %>
-          <div class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-2">Current URL</label>
-              <div class="p-3 bg-gray-50 rounded-lg border border-gray-200">
-                <div class="text-sm font-mono text-gray-600"><%= public_profile_url(@person.public_key) %></div>
-              </div>
-            </div>
-            <div>
-              <%= f.label :public_key, "New URL", class: "block text-sm font-medium text-gray-700 mb-2" %>
-              <div class="flex items-center gap-2">
-                <span class="text-sm text-gray-500"><%= request.base_url %>/</span>
-                <%= f.text_field :public_key, value: "", placeholder: "your-new-url", pattern: "[a-z0-9][a-z0-9\\-]{2,29}", class: "flex-1 rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { url_checker_target: "input", action: "input->url-checker#inputChanged" } %>
-              </div>
-              <p class="mt-2 text-xs text-gray-500">3-30 characters: lowercase letters, numbers, hyphens only</p>
-            </div>
-
-            <!-- Status Message -->
-            <div data-url-checker-target="message" class="rounded-lg border p-3 text-sm hidden"></div>
-          </div>
-          <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
-            <%= render "shared/button",
-                text: "Cancel",
-                variant: "ghost-cancel",
-                data: { action: "click->profile-modals#closeModal" },
-                type: :button %>
-            <%= render "shared/button",
-                text: "Check Availability",
-                variant: "primary",
-                size: "medium",
-                data: { action: "click->url-checker#checkAvailability", url_checker_target: "checkButton" },
-                type: :button %>
-            <%= render "shared/button",
-                text: "Update URL",
-                variant: "primary",
-                size: "medium",
-                data: { action: "click->url-checker#submitForm", url_checker_target: "updateButton" },
-                style: "display: none;",
-                type: :button %>
-          </div>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
-  <!-- Change Email Modal -->
-  <div data-profile-modals-target="changeEmailModal" data-action="click->profile-modals#closeModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full" data-action="click->profile-modals#stopPropagation">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-xl font-semibold text-gray-900 coustard-regular">Change Email Address</h2>
-      </div>
-      <div class="p-6">
-        <%= form_with(model: @person, url: update_email_profile_path(@person), method: :patch) do |f| %>
-          <div class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-2">Current Email</label>
-              <div class="p-3 bg-gray-50 rounded-lg border border-gray-200">
-                <div class="text-sm text-gray-600"><%= @person.email %></div>
-              </div>
-            </div>
-
-            <div>
-              <%= f.label :email, "New Email", class: "block text-sm font-medium text-gray-700 mb-2" %>
-              <%= f.email_field :email, value: @person.email, placeholder: "your.email@example.com", class: "block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500" %>
-              <p class="mt-2 text-xs text-gray-500">This will update the contact email for this profile. Organizations will use this email to contact you about casting and productions.</p>
-              <p class="mt-1 text-xs text-gray-500">To change your login email address, go to your <%= link_to "Account Settings", account_path, class: "text-pink-500 hover:text-pink-600 underline" %>.</p>
-            </div>
-          </div>
-          <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
-            <%= render "shared/button",
-                text: "Cancel",
-                variant: "ghost-cancel",
-                data: { action: "click->profile-modals#closeModal" },
-                type: :button %>
-            <%= render "shared/button",
-                text: "Update Email",
-                variant: "primary",
-                size: "medium",
-                type: :submit %>
-          </div>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
-  <%= render "shared/share_profile_modal", entity: @person %>
-
-  <!-- Add Social Media Modal -->
-  <div data-profile-modals-target="addSocialModal" data-action="click->profile-modals#closeModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-md w-full" data-action="click->profile-modals#stopPropagation" data-controller="social-form">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-xl font-semibold text-gray-900 coustard-regular">Add Social Media/Link</h2>
-      </div>
-      <div class="p-6">
-        <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, data: { action: "turbo:submit-end->profile-modals#closeModal" }) do |f| %>
-          <%= f.fields_for :socials, @person.socials.build do |sf| %>
-            <div class="space-y-4">
-              <div>
-                <%= sf.label :platform, "Platform", class: "block text-sm font-medium text-gray-700 mb-2" %>
-                <%= sf.select :platform, Social.platforms.keys.map { |k| [social_platform_display_name(k), k] }, {}, class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { action: "change->social-form#updateLabel", social_form_target: "platform" } %>
-              </div>
-              <div data-social-form-target="nameField" class="hidden">
-                <%= sf.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-2" %>
-                <%= sf.text_field :name, placeholder: "Display name", class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { social_form_target: "name" } %>
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2" data-social-form-target="label">Username/Handle</label>
-                <div class="relative">
-                  <span data-social-form-target="urlPrefix" class="hidden absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 pointer-events-none">https://</span>
-                  <%= sf.text_field :handle, placeholder: "your-username", class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { social_form_target: "handle" } %>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
-              <%= render "shared/button",
-                  text: "Cancel",
-                  variant: "ghost-cancel",
-                  data: { action: "click->profile-modals#closeModal" },
-                  type: :button %>
-              <%= render "shared/button",
-                  text: "Add Social Media/Link",
-                  variant: "primary",
-                  size: "medium",
-                  type: :submit %>
-            </div>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
-  <!-- Edit Social Media Modal -->
-  <div data-profile-modals-target="editSocialModal" data-action="click->profile-modals#closeModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg shadow-xl max-w-md w-full" data-action="click->profile-modals#stopPropagation" data-controller="social-form">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h2 class="text-xl font-semibold text-gray-900 coustard-regular">Edit Social Media/Link</h2>
-      </div>
-      <div class="p-6">
-        <%= form_with(model: @person, url: update_profile_path(@person), method: :patch, id: "edit-social-form", data: { action: "turbo:submit-end->profile-modals#closeModal" }) do |f| %>
-          <%= f.fields_for :socials, @person.socials.build do |sf| %>
-            <%= sf.hidden_field :id, id: "edit-social-id" %>
-            <div class="space-y-4">
-              <div>
-                <%= sf.label :platform, "Platform", class: "block text-sm font-medium text-gray-700 mb-2" %>
-                <%= sf.select :platform, Social.platforms.keys.map { |k| [social_platform_display_name(k), k] }, {}, id: "edit-social-platform", class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { action: "change->social-form#updateLabel", social_form_target: "platform" } %>
-              </div>
-              <div data-social-form-target="nameField" class="hidden">
-                <%= sf.label :name, "Name", class: "block text-sm font-medium text-gray-700 mb-2" %>
-                <%= sf.text_field :name, placeholder: "Display name", id: "edit-social-name", class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { social_form_target: "name" } %>
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2" data-social-form-target="label">Username/Handle</label>
-                <div class="relative">
-                  <span data-social-form-target="urlPrefix" class="hidden absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400 pointer-events-none">https://</span>
-                  <%= sf.text_field :handle, placeholder: "your-username", id: "edit-social-handle", class: "w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-pink-500 focus:ring-pink-500", data: { social_form_target: "handle" } %>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
-              <%= render "shared/button",
-                  text: "Cancel",
-                  variant: "ghost-cancel",
-                  data: { action: "click->profile-modals#closeModal" },
-                  type: :button %>
-              <%= render "shared/button",
-                  text: "Save Changes",
-                  variant: "primary",
-                  size: "medium",
-                  type: :submit %>
-            </div>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
+  <%= render "profile/windows", person: @person %>
 </div>

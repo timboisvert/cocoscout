@@ -72,7 +72,7 @@ export default class extends Controller {
 
         if (!listContainer) return
 
-        const castMembers = listContainer.querySelectorAll('[data-drag-cast-member-target="person"], [data-drag-cast-member-target="group"]')
+        const castMembers = listContainer.querySelectorAll('[data-drag-cast-member-target="person"]')
         const castHeaders = listContainer.querySelectorAll('h3')
         const castContainers = listContainer.querySelectorAll('.mb-3')
 
@@ -108,10 +108,8 @@ export default class extends Controller {
             // Check role eligibility filter
             if (this.roleFilter && shouldShow) {
                 const eligibleMembers = this.eligibleByRole[this.roleFilter] || []
-                // Build the member key in format "Person_123" or "Group_456"
-                const isGroup = member.dataset.dragCastMemberTarget === 'group'
-                const memberId = isGroup ? member.dataset.groupId : member.dataset.personId
-                const memberKey = `${isGroup ? 'Group' : 'Person'}_${memberId}`
+                // Build the member key in format "Person_123"
+                const memberKey = `Person_${member.dataset.personId}`
                 shouldShow = eligibleMembers.includes(memberKey)
             }
 
@@ -133,13 +131,13 @@ export default class extends Controller {
         castHeaders.forEach((header, index) => {
             const container = castContainers[index]
             if (container) {
-                const visibleMembers = container.querySelectorAll('[data-drag-cast-member-target="person"]:not([style*="display: none"]), [data-drag-cast-member-target="group"]:not([style*="display: none"])')
+                const visibleMembers = container.querySelectorAll('[data-drag-cast-member-target="person"]:not([style*="display: none"])')
                 container.style.display = visibleMembers.length > 0 ? '' : 'none'
             }
         })
 
-        // Check if there are any visible members (people OR groups)
-        const visibleMembers = listContainer.querySelectorAll('[data-drag-cast-member-target="person"]:not([style*="display: none"]), [data-drag-cast-member-target="group"]:not([style*="display: none"])')
+        // Check if there are any visible members
+        const visibleMembers = listContainer.querySelectorAll('[data-drag-cast-member-target="person"]:not([style*="display: none"])')
         const emptyState = document.getElementById('cast-members-empty-state')
         const messageElement = document.getElementById('empty-state-message')
 

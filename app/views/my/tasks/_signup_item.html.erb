@@ -7,8 +7,8 @@
   Required locals:
     - item: Hash with :show, :entity, :entity_key, :instance,
             :registration (SignUpRegistration or nil), :declined (boolean)
-    - has_groups: Boolean — show a small headshot when the user answers
-      for multiple profiles/groups
+    - several_profiles: Boolean — show a small headshot when the user answers
+      for several profiles
 %>
 <%
   show = item[:show]
@@ -45,8 +45,8 @@
       </div>
     </div>
 
-    <%# Who this answer is for — only matters with multiple profiles/groups %>
-    <% if local_assigns.fetch(:has_groups, false) %>
+    <%# Who this answer is for — only matters with several profiles %>
+    <% if local_assigns.fetch(:several_profiles, false) %>
       <% headshot_variant = entity.safe_headshot_variant(:thumb) %>
       <% if headshot_variant %>
         <%= image_tag headshot_variant, alt: entity.name, class: "w-8 h-8 rounded-lg object-cover flex-shrink-0" %>

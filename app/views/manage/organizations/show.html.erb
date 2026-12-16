@@ -9,7 +9,7 @@
   current: @section
 } do %>
   <%# Section content still hangs off these page-level controllers. %>
-  <div data-controller="org-team-modals org-locations-settings org-messages">
+  <div data-controller="org-team-modals org-messages">
     <%= render "manage/organizations/sections/#{@section}" %>
   </div>
 <% end %>

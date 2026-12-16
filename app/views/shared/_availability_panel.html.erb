@@ -7,12 +7,12 @@
   Required locals:
     - show: Show
     - availability: ShowAvailability or nil
-    - entity: Person or Group
+    - entity: Person
     - current_status: string ('available','unavailable','unset')
 %>
 
 <%
-  entity_key = entity.is_a?(Person) ? "person_#{entity.id}" : "group_#{entity.id}"
+  entity_key = "person_#{entity.id}"
   availability_note = availability&.note
 %>
 

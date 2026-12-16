@@ -2099,8 +2099,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.string "wheelchair_spaces_note"
     t.string "stage_access"
     t.string "floor_label"
+    t.bigint "venue_room_id"
     t.index ["location_id", "default"], name: "index_location_spaces_one_default_per_location", unique: true, where: "(\"default\" = true)"
     t.index ["location_id"], name: "index_location_spaces_on_location_id"
+    t.index ["venue_room_id"], name: "index_location_spaces_on_venue_room_id"
   end
 
   create_table "locations", force: :cascade do |t|
@@ -2121,7 +2123,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.datetime "archived_at"
     t.string "access_email"
     t.string "access_phone"
+    t.bigint "venue_id"
+    t.bigint "joined_into_id"
+    t.index ["joined_into_id"], name: "index_locations_on_joined_into_id"
     t.index ["organization_id"], name: "index_locations_on_organization_id"
+    t.index ["venue_id"], name: "index_locations_on_venue_id"
   end
 
   create_table "mail_volume_months", force: :cascade do |t|
@@ -2835,6 +2841,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.index ["person_id", "organization_id"], name: "index_organizations_people_on_person_id_and_organization_id"
   end
 
+  create_table "outside_show_people", force: :cascade do |t|
+    t.bigint "outside_show_id", null: false
+    t.bigint "person_id", null: false
+    t.boolean "hidden", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["outside_show_id", "person_id"], name: "index_outside_show_people_on_outside_show_id_and_person_id", unique: true
+    t.index ["person_id"], name: "index_outside_show_people_on_person_id"
+  end
+
+  create_table "outside_shows", force: :cascade do |t|
+    t.string "name", limit: 120, null: false
+    t.bigint "venue_id", null: false
+    t.string "room_name", limit: 80
+    t.datetime "starts_at", null: false
+    t.string "tickets_url", limit: 500
+    t.bigint "show_id"
+    t.bigint "added_by_person_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["added_by_person_id"], name: "index_outside_shows_on_added_by_person_id"
+    t.index ["show_id"], name: "index_outside_shows_on_show_id", unique: true
+    t.index ["venue_id", "starts_at"], name: "index_outside_shows_on_venue_id_and_starts_at"
+    t.index ["venue_id"], name: "index_outside_shows_on_venue_id"
+  end
+
   create_table "passkeys", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "external_id", null: false
@@ -3029,11 +3061,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.date "availability_confirmed_through"
     t.datetime "availability_confirmed_at"
     t.boolean "payout_details_due", default: false, null: false
+    t.string "headline", limit: 80
+    t.string "city", limit: 80
+    t.boolean "coming_dates_visible", default: true, null: false
+    t.bigint "signed_up_from_person_id"
+    t.string "union_status", limit: 60
+    t.bigint "shows_left_off_credits", default: [], null: false, array: true
+    t.string "representation", limit: 120
+    t.boolean "contact_button", default: true, null: false
     t.index ["archived_at"], name: "index_people_on_archived_at"
     t.index ["created_at"], name: "index_people_on_created_at"
     t.index ["email"], name: "index_people_on_email"
     t.index ["name"], name: "index_people_on_name"
     t.index ["public_key"], name: "index_people_on_public_key", unique: true
+    t.index ["signed_up_from_person_id"], name: "index_people_on_signed_up_from_person_id"
     t.index ["stripe_account_id"], name: "index_people_on_stripe_account_id", unique: true, where: "(stripe_account_id IS NOT NULL)"
     t.index ["user_id"], name: "index_people_on_user_id"
   end
@@ -3054,7 +3095,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.datetime "updated_at", null: false
     t.bigint "performance_section_id"
     t.boolean "ongoing", default: false, null: false
+    t.bigint "production_id"
     t.index ["performance_section_id"], name: "index_performance_credits_on_performance_section_id"
+    t.index ["production_id"], name: "index_performance_credits_on_production_id"
     t.index ["profileable_type", "profileable_id", "section_name", "position"], name: "index_performance_credits_on_profileable_and_section"
     t.index ["profileable_type", "profileable_id"], name: "index_performance_credits_on_profileable"
   end
@@ -3444,8 +3487,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "frame"
     t.index ["profileable_type", "profileable_id", "position"], name: "idx_on_profileable_type_profileable_id_position_66776b16f6"
     t.index ["profileable_type", "profileable_id"], name: "index_profile_headshots_on_profileable"
+  end
+
+  create_table "profile_hidden_dates", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.bigint "show_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id", "show_id"], name: "index_profile_hidden_dates_on_person_id_and_show_id", unique: true
+    t.index ["show_id"], name: "index_profile_hidden_dates_on_show_id"
+  end
+
+  create_table "profile_inquiries", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.string "name", null: false
+    t.string "email", null: false
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email", "created_at"], name: "index_profile_inquiries_on_email_and_created_at"
+    t.index ["person_id", "created_at"], name: "index_profile_inquiries_on_person_id_and_created_at"
   end
 
   create_table "profile_resumes", force: :cascade do |t|
@@ -3467,6 +3531,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.string "skill_name", limit: 50, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "position", default: 0, null: false
     t.index ["profileable_type", "profileable_id", "category", "skill_name"], name: "index_profile_skills_unique", unique: true
     t.index ["profileable_type", "profileable_id"], name: "index_profile_skills_on_profileable"
   end
@@ -3480,6 +3545,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "found_title", limit: 200
+    t.string "poster_url", limit: 500
+    t.integer "duration_seconds"
+    t.boolean "plays_here"
+    t.datetime "details_checked_at"
     t.index ["profileable_type", "profileable_id", "position"], name: "idx_on_profileable_type_profileable_id_position_7b4c262cd5"
     t.index ["profileable_type", "profileable_id"], name: "index_profile_videos_on_profileable"
   end
@@ -4369,6 +4439,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.string "tagline"
     t.jsonb "content_note_keys", default: [], null: false
     t.text "content_note_text"
+    t.boolean "place_to_be_announced", default: false, null: false
     t.index ["casting_mode"], name: "index_shows_on_casting_mode"
     t.index ["casting_source"], name: "index_shows_on_casting_source"
     t.index ["course_offering_id"], name: "index_shows_on_course_offering_id"
@@ -6280,6 +6351,62 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.index ["webauthn_id"], name: "index_users_on_webauthn_id", unique: true
   end
 
+  create_table "venue_corrections", force: :cascade do |t|
+    t.bigint "venue_id", null: false
+    t.bigint "organization_id"
+    t.bigint "user_id"
+    t.text "note", null: false
+    t.datetime "answered_at"
+    t.bigint "answered_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["answered_by_id"], name: "index_venue_corrections_on_answered_by_id"
+    t.index ["organization_id"], name: "index_venue_corrections_on_organization_id"
+    t.index ["user_id"], name: "index_venue_corrections_on_user_id"
+    t.index ["venue_id"], name: "index_venue_corrections_on_venue_id"
+  end
+
+  create_table "venue_joins", force: :cascade do |t|
+    t.string "kind", default: "venue", null: false
+    t.bigint "kept_id", null: false
+    t.bigint "gone_id", null: false
+    t.jsonb "moved", default: {}, null: false
+    t.boolean "automatic", default: false, null: false
+    t.bigint "joined_by_id"
+    t.datetime "undone_at"
+    t.bigint "undone_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["joined_by_id"], name: "index_venue_joins_on_joined_by_id"
+    t.index ["kind", "kept_id"], name: "index_venue_joins_on_kind_and_kept_id"
+    t.index ["undone_by_id"], name: "index_venue_joins_on_undone_by_id"
+  end
+
+  create_table "venue_lookalikes", force: :cascade do |t|
+    t.string "kind", default: "venue", null: false
+    t.bigint "first_id", null: false
+    t.bigint "second_id", null: false
+    t.string "reason", null: false
+    t.string "answer"
+    t.bigint "answered_by_id"
+    t.datetime "answered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["answer"], name: "index_venue_lookalikes_on_answer"
+    t.index ["answered_by_id"], name: "index_venue_lookalikes_on_answered_by_id"
+    t.index ["kind", "first_id", "second_id"], name: "index_venue_lookalikes_on_kind_and_first_id_and_second_id", unique: true
+  end
+
+  create_table "venue_rooms", force: :cascade do |t|
+    t.bigint "venue_id", null: false
+    t.string "name", limit: 80, null: false
+    t.bigint "joined_into_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["joined_into_id"], name: "index_venue_rooms_on_joined_into_id"
+    t.index ["venue_id"], name: "index_venue_rooms_on_venue_id"
+  end
+
   create_table "venues", force: :cascade do |t|
     t.string "name", null: false
     t.string "address1"
@@ -6299,9 +6426,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "city_hub_id"
+    t.string "also_called", default: [], null: false, array: true
+    t.string "street_key"
+    t.boolean "private_home", default: false, null: false
+    t.bigint "added_by_organization_id"
+    t.bigint "joined_into_id"
+    t.index ["added_by_organization_id"], name: "index_venues_on_added_by_organization_id"
     t.index ["city", "state"], name: "index_venues_on_city_and_state"
     t.index ["city_hub_id"], name: "index_venues_on_city_hub_id"
+    t.index ["joined_into_id"], name: "index_venues_on_joined_into_id"
     t.index ["lat", "lng"], name: "index_venues_on_lat_and_lng"
+    t.index ["street_key"], name: "index_venues_on_street_key"
   end
 
   create_table "w9_requests", force: :cascade do |t|
@@ -6432,6 +6567,43 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
     t.index ["created_by_user_id"], name: "index_website_forms_on_created_by_user_id"
     t.index ["organization_id"], name: "index_website_forms_on_organization_id"
     t.index ["short_code"], name: "index_website_forms_on_short_code", unique: true
+  end
+
+  create_table "whats_new_items", force: :cascade do |t|
+    t.string "title", default: "", null: false
+    t.string "audience", default: "performers", null: false
+    t.string "opens", default: "nothing", null: false
+    t.string "launch_page"
+    t.string "place"
+    t.string "web_address"
+    t.string "button_text"
+    t.string "second_button_text"
+    t.string "second_place"
+    t.string "second_web_address"
+    t.string "icon", default: "megaphone", null: false
+    t.boolean "on_home", default: true, null: false
+    t.integer "home_days", default: 7, null: false
+    t.boolean "notify", default: false, null: false
+    t.datetime "notified_at"
+    t.datetime "shows_at"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audience", "shows_at"], name: "index_whats_new_items_on_audience_and_shows_at"
+    t.index ["created_by_id"], name: "index_whats_new_items_on_created_by_id"
+  end
+
+  create_table "whats_new_views", force: :cascade do |t|
+    t.bigint "whats_new_item_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "seen_at"
+    t.datetime "read_at"
+    t.datetime "opened_at"
+    t.datetime "dismissed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_whats_new_views_on_user_id"
+    t.index ["whats_new_item_id", "user_id"], name: "index_whats_new_views_on_whats_new_item_id_and_user_id", unique: true
   end
 
   add_foreign_key "access_answers", "users", column: "updated_by_id"
@@ -6681,7 +6853,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "ledger_month_balances", "ledger_accounts"
   add_foreign_key "ledger_month_balances", "organizations"
   add_foreign_key "location_spaces", "locations"
+  add_foreign_key "location_spaces", "venue_rooms", on_delete: :nullify
+  add_foreign_key "locations", "locations", column: "joined_into_id"
   add_foreign_key "locations", "organizations"
+  add_foreign_key "locations", "venues"
   add_foreign_key "mailing_list_memberships", "followers"
   add_foreign_key "mailing_list_memberships", "mailing_lists"
   add_foreign_key "mailing_list_productions", "mailing_lists"
@@ -6744,6 +6919,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "organizations", "users", column: "books_categories_set_up_by_id"
   add_foreign_key "organizations", "users", column: "books_locked_by_id"
   add_foreign_key "organizations", "users", column: "owner_id"
+  add_foreign_key "outside_show_people", "outside_shows", on_delete: :cascade
+  add_foreign_key "outside_show_people", "people", on_delete: :cascade
+  add_foreign_key "outside_shows", "people", column: "added_by_person_id", on_delete: :nullify
+  add_foreign_key "outside_shows", "shows", on_delete: :nullify
+  add_foreign_key "outside_shows", "venues"
   add_foreign_key "passkeys", "users"
   add_foreign_key "payout_batch_items", "payout_batches"
   add_foreign_key "payout_batches", "organizations"
@@ -6760,6 +6940,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "payout_schemes", "productions"
   add_foreign_key "people", "users"
   add_foreign_key "performance_credits", "performance_sections"
+  add_foreign_key "performance_credits", "productions", on_delete: :nullify
   add_foreign_key "performer_activations", "organizations"
   add_foreign_key "performer_activations", "people"
   add_foreign_key "person_advances", "people"
@@ -6799,6 +6980,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "production_ticketings", "ticket_sets", on_delete: :nullify
   add_foreign_key "productions", "agreement_templates"
   add_foreign_key "productions", "organizations"
+  add_foreign_key "profile_hidden_dates", "people", on_delete: :cascade
+  add_foreign_key "profile_hidden_dates", "shows", on_delete: :cascade
+  add_foreign_key "profile_inquiries", "people"
   add_foreign_key "question_options", "questions"
   add_foreign_key "questionnaire_answers", "questionnaire_responses"
   add_foreign_key "questionnaire_answers", "questions"
@@ -7141,7 +7325,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "user_identities", "users"
   add_foreign_key "users", "people"
   add_foreign_key "users", "people", column: "default_person_id"
+  add_foreign_key "venue_corrections", "organizations", on_delete: :nullify
+  add_foreign_key "venue_corrections", "users", column: "answered_by_id", on_delete: :nullify
+  add_foreign_key "venue_corrections", "users", on_delete: :nullify
+  add_foreign_key "venue_corrections", "venues"
+  add_foreign_key "venue_joins", "users", column: "joined_by_id", on_delete: :nullify
+  add_foreign_key "venue_joins", "users", column: "undone_by_id", on_delete: :nullify
+  add_foreign_key "venue_lookalikes", "users", column: "answered_by_id", on_delete: :nullify
+  add_foreign_key "venue_rooms", "venue_rooms", column: "joined_into_id"
+  add_foreign_key "venue_rooms", "venues"
   add_foreign_key "venues", "city_hubs"
+  add_foreign_key "venues", "organizations", column: "added_by_organization_id", on_delete: :nullify
+  add_foreign_key "venues", "venues", column: "joined_into_id"
   add_foreign_key "w9_requests", "organizations"
   add_foreign_key "w9_requests", "people"
   add_foreign_key "w9_submissions", "organization_staff_members", on_delete: :nullify
@@ -7155,4 +7350,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   add_foreign_key "website_form_submissions", "website_forms"
   add_foreign_key "website_forms", "organizations"
   add_foreign_key "website_forms", "users", column: "created_by_user_id"
+  add_foreign_key "whats_new_items", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "whats_new_views", "users"
+  add_foreign_key "whats_new_views", "whats_new_items"
 end

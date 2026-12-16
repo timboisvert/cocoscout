@@ -1,10 +1,10 @@
 <%# What the People Picker found (Manage::PeoplePickerController#search).
-    Locals: query, listing (the pool before a search), people, groups,
+    Locals: query, listing (the pool before a search), people,
     outside, already ({ "Person_1" => label }), badges ({ "Person_1" =>
     [labels] }), ineligible (keys), invite_email, invite_name, guest,
     extras ({ "Person_1" => { pick: { more for the pick }, detail: words
     under the name } }), heading, empty. %>
-<% rows = (people + groups) %>
+<% rows = people %>
 <% if query.to_s.length < 2 && !listing %>
   <p class="text-sm text-gray-400 text-center py-6">Type a name to find someone.</p>
 <% elsif rows.empty? && outside.empty? && invite_email.blank? && !(guest && !listing) %>

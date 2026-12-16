@@ -1,0 +1,51 @@
+<%#
+  Credits (when there are only one or two, which would be lost in a table on
+  a band of their own), training, and skills, each a short column: stacked
+  beside the reel when there is one video, and side by side otherwise.
+
+  Locals: credit_lists (empty unless there are only a few), training, skills,
+  beside (true in the column next to the reel).
+%>
+<%
+  parts = [ credit_lists, training, skills ].count(&:any?)
+  across = local_assigns[:beside] ? "gap-9" : "gap-10 #{{ 2 => "md:grid-cols-2", 3 => "md:grid-cols-3" }[parts]}"
+%>
+<div class="grid <%= across %> content-start min-w-0" data-parts="<%= local_assigns[:beside] ? "beside" : "across" %>">
+  <% if credit_lists.any? %>
+    <section id="credits" class="min-w-0 flex flex-col gap-3.5 scroll-mt-4" data-few-credits>
+      <h2 class="coustard-regular text-2xl text-gray-900">Credits</h2>
+      <% credit_lists.each do |heading, credits| %>
+        <% if heading %><h3 class="text-sm font-semibold text-gray-600"><%= heading %></h3><% end %>
+        <% credits.each do |credit| %>
+          <div class="flex items-start justify-between gap-3 text-[15px] leading-[21px]">
+            <div class="min-w-0 flex flex-col gap-0.5 break-words">
+              <p class="font-semibold text-gray-900"><%= profile_credit_title(credit) %></p>
+              <p class="text-gray-600"><%= [ credit.role.presence, credit.location.presence, profile_years(credit) ].compact.join(" · ") %></p>
+              <% if credit.notes.present? %><p class="text-sm text-gray-600"><%= credit.notes %></p><% end %>
+            </div>
+            <%= profile_confirmed_tick if credit.confirmed? %>
+          </div>
+        <% end %>
+      <% end %>
+      <% if credit_lists.flat_map(&:last).any? { |credit| credit.confirmed? && credit.location.present? } %>
+        <%= render "public_profiles/person/confirmed_legend" %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if training.any? %>
+    <% first, rest = profile_fold(training, 4) %>
+    <section id="training" class="min-w-0 flex flex-col gap-3.5 scroll-mt-4" data-controller="show-more">
+      <h2 class="coustard-regular text-2xl text-gray-900">Training</h2>
+      <div class="flex flex-col gap-3 text-[15px]"><%= render partial: "public_profiles/person/training", collection: first, as: :credit %></div>
+      <% if rest.any? %>
+        <div data-show-more-target="button"><%= render "shared/show_more", text: "Show all #{training.size}" %></div>
+        <div class="flex flex-col gap-3 text-[15px] focus:outline-none" data-show-more-target="rest" hidden><%= render partial: "public_profiles/person/training", collection: rest, as: :credit %></div>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if skills.any? %>
+    <%= render "public_profiles/person/skills", skills: skills %>
+  <% end %>
+</div>

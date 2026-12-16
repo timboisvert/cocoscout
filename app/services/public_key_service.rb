@@ -15,7 +15,7 @@ class PublicKeyService
 
   # The kinds of record that share cocoscout.com/<address>, in the order a
   # public address is looked up.
-  KINDS = [ Person, Group, Production ].freeze
+  KINDS = [ Person, Production ].freeze
 
   # True when a record of another kind holds this record's address now.
   # Each model checks its own kind itself (SharedPublicAddress asks this).
@@ -52,7 +52,7 @@ class PublicKeyService
     unless format_valid?(@key)
       return {
         available: false,
-        message: "URL must be 3-30 characters: lowercase letters, numbers, and hyphens only"
+        message: "An address is 3 to 30 characters: lowercase letters, numbers, and hyphens."
       }
     end
 
@@ -61,7 +61,7 @@ class PublicKeyService
       if @exclude_entity.public_key_changed_at && @exclude_entity.public_key_changed_at > cooldown_days.ago
         return {
           available: false,
-          message: "You changed your public URL too recently."
+          message: "This address was changed too recently to change it again."
         }
       end
 
@@ -69,7 +69,7 @@ class PublicKeyService
       if @key == @exclude_entity.public_key
         return {
           available: false,
-          message: "This is already your current URL"
+          message: "This is the address now."
         }
       end
     end
@@ -78,7 +78,7 @@ class PublicKeyService
     if reserved?(@key)
       return {
         available: false,
-        message: "This URL is reserved for CocoScout system pages"
+        message: "This address is kept for CocoScout's own pages."
       }
     end
 
@@ -86,12 +86,12 @@ class PublicKeyService
     if taken?(@key, exclude_entity: @exclude_entity)
       return {
         available: false,
-        message: "This URL is already taken"
+        message: "This address is already taken."
       }
     end
 
     # Available!
-    { available: true, message: "This URL is available!" }
+    { available: true, message: "This address is available." }
   end
 
   private
@@ -112,14 +112,12 @@ class PublicKeyService
 
   def taken?(key, exclude_entity: nil)
     person_query = Person.where(public_key: key)
-    group_query = Group.where(public_key: key)
     production_query = Production.where(public_key: key)
 
     person_query = person_query.where.not(id: exclude_entity.id) if @entity_type == :person && exclude_entity
-    group_query = group_query.where.not(id: exclude_entity.id) if @entity_type == :group && exclude_entity
     production_query = production_query.where.not(id: exclude_entity.id) if @entity_type == :production && exclude_entity
 
-    person_query.exists? || group_query.exists? || production_query.exists?
+    person_query.exists? || production_query.exists?
   end
 
   def cooldown_days

@@ -53,7 +53,7 @@
                   <%= image_tag headshot_variant, alt: auditionee.name, class: "w-5 h-5 rounded object-cover flex-shrink-0", draggable: false %>
                 <% else %>
                   <div class="w-5 h-5 rounded bg-gray-200 flex items-center justify-center text-black font-bold text-xs flex-shrink-0">
-                    <%= auditionee.is_a?(Person) ? auditionee.initials : raw('<i class="fa-solid fa-users text-xs"></i>') %>
+                    <%= auditionee.initials %>
                   </div>
                 <% end %>
                 <span><%= auditionee.name %></span>
@@ -103,7 +103,7 @@
                   <%= image_tag headshot_variant, alt: auditionee.name, class: "w-5 h-5 rounded object-cover flex-shrink-0", draggable: false %>
                 <% else %>
                   <div class="w-5 h-5 rounded bg-red-200 flex items-center justify-center text-red-700 font-bold text-xs flex-shrink-0">
-                    <%= auditionee.is_a?(Person) ? auditionee.initials : raw('<i class="fa-solid fa-users text-xs"></i>') %>
+                    <%= auditionee.initials %>
                   </div>
                 <% end %>
                 <span><%= auditionee.name %></span>

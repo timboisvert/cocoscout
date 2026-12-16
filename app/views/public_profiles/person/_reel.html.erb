@@ -1,0 +1,84 @@
+<%# A performer's videos, played in the page. The first one is the reel.
+    playable: videos we have a player for; linked_only: the rest, as links.
+    clips: where the other clips go. "beside" (the public profile): in a column beside the player on a wide
+      screen while there are three or fewer, and under it otherwise. "under" (the editor's picture of it,
+      and anywhere narrow): always under it, three across. As the screens drew them: each clip is its
+      picture with its name under it and its length on the picture, and the one in the player is not in the list.
+      "line" (a panel with little room, as at an audition): put away, behind "2 more clips" on the line under the player. %>
+<% if playable.any? %>
+  <% first = playable.first %>
+  <% placing = local_assigns.fetch(:clips, "beside") %>
+  <% beside = placing == "beside" && playable.size.between?(2, 4) %>
+  <% put_away = placing == "line" %>
+  <div class="grid <%= put_away ? "gap-3" : "gap-5" %> <%= "lg:grid-cols-[minmax(0,1fr)_16.25rem]" if beside %>" data-controller="profile-reel" data-clips="<%= beside ? "beside" : (put_away ? "line" : "under") %>"
+       data-profile-reel-src-value="<%= first.embed_src(autoplay: true) %>"
+       data-profile-reel-name-value="<%= first.display_title %>"
+       data-profile-reel-tall-value="<%= first.tall? %>"
+       data-profile-reel-allow-value="<%= ProfileVideo::PLAYER_ALLOW %>">
+    <div class="flex flex-col gap-3 min-w-0 <%= "max-w-4xl" if playable.size == 1 %>">
+    <%# A phone video (Instagram, TikTok, a YouTube Short) gets a tall player; everything else a wide one. %>
+    <div class="relative w-full aspect-video data-[tall=true]:aspect-[9/16] data-[tall=true]:max-w-[22rem] data-[tall=true]:mx-auto rounded-lg overflow-hidden bg-gray-900" data-profile-reel-target="stage" data-tall="<%= first.tall? %>">
+      <button type="button" data-action="profile-reel#play" aria-label="Play" class="group absolute inset-0 w-full h-full flex items-center justify-center cursor-pointer">
+        <% if first.poster_url %>
+          <%= image_tag first.poster_url, alt: "", class: "absolute inset-0 w-full h-full object-cover" %>
+        <% end %>
+        <span class="relative w-20 h-20 rounded-full bg-pink-500 group-hover:bg-pink-600 flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" class="w-8 h-8" aria-hidden="true"><path d="M10 6l15 9-15 9z" fill="#ffffff"/></svg>
+        </span>
+      </button>
+    </div>
+    <p class="text-base font-semibold text-gray-900">
+      <span data-profile-reel-target="title"><%= first.display_title %></span>
+      <span class="font-normal text-gray-600">· <span data-profile-reel-target="site"><%= first.site_and_length %></span></span>
+      <% if put_away && playable.size > 1 %>
+        <span class="font-normal text-gray-600">·</span>
+        <button type="button" class="font-normal text-gray-700 underline decoration-gray-400 hover:text-gray-900 cursor-pointer" aria-expanded="false"
+                data-profile-reel-target="more" data-action="profile-reel#toggleClips"><%= pluralize(playable.size - 1, "more clip") %></button>
+      <% end %>
+    </p>
+    </div>
+    <% if playable.size > 1 %>
+      <%# Shown where the player was when a video ends: the next clip, one press away. %>
+      <template data-profile-reel-target="next">
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 bg-gray-900 text-center" data-reel-next>
+          <p class="text-sm font-semibold uppercase tracking-wide text-gray-300">Next</p>
+          <p class="text-lg font-semibold text-white" data-reel-next-title></p>
+          <div class="flex flex-wrap justify-center gap-3">
+            <%= render "shared/button", text: "Play it", variant: "primary", size: "medium", classes: "min-h-11", type: :button, data: { action: "profile-reel#playNext" } %>
+            <%= render "shared/button", text: "Play this one again", variant: "secondary", size: "medium", classes: "min-h-11", type: :button, data: { action: "profile-reel#play" } %>
+          </div>
+        </div>
+      </template>
+    <% end %>
+    <% if playable.size > 1 %>
+      <div class="<%= "hidden" if put_away %>" data-profile-reel-target="clips">
+      <div class="grid grid-cols-2 sm:grid-cols-3 <%= "lg:grid-cols-1 lg:gap-4" if beside %> gap-3 content-start" data-reel-clips>
+        <% playable.each_with_index do |video, index| %>
+          <%# No display class on the button itself, so "hidden" always wins on it. %>
+          <button type="button" class="text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 <%= "hidden" if index.zero? %>"
+                  aria-label="Play <%= video.display_title %>" data-profile-reel-target="clip" data-action="profile-reel#choose"
+                  data-src="<%= video.embed_src(autoplay: true) %>" data-name="<%= video.display_title %>" data-site="<%= video.site_and_length %>" data-tall="<%= video.tall? %>">
+            <span class="flex flex-col gap-1.5">
+              <span class="relative block w-full aspect-video rounded-md overflow-hidden bg-gray-800">
+                <% if video.poster_url %>
+                  <%= image_tag video.poster_url, alt: "", loading: "lazy", class: "absolute inset-0 w-full h-full object-cover" %>
+                <% end %>
+                <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-gray-900 text-white text-xs font-semibold"><%= video.length_text || video.site_name %></span>
+              </span>
+              <span class="text-sm font-semibold text-gray-900 line-clamp-2"><%= video.display_title %></span>
+            </span>
+          </button>
+        <% end %>
+      </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+<% if linked_only.any? %>
+  <%# A site we have no player for: a button that opens the video there. %>
+  <div class="flex flex-wrap gap-3 <%= "mt-5" if playable.any? %>">
+    <% linked_only.each do |video| %>
+      <%= render "shared/button", text: "#{video.display_title} on #{video.site_name}", variant: "secondary", size: "medium", classes: "min-h-11 max-w-full whitespace-normal! text-center", path: video.safe_url, target: "_blank", rel: "noopener" %>
+    <% end %>
+  </div>
+<% end %>

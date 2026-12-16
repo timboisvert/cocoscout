@@ -153,19 +153,16 @@ class LinkedTicketSales
     return nil unless level && production
 
     people_ids = user.people.pluck(:id)
-    group_ids = GroupMembership.where(person_id: people_ids).distinct.pluck(:group_id)
-    return nil if people_ids.empty? && group_ids.empty?
+    return nil if people_ids.empty?
 
-    theirs = "(assignable_type = 'Person' AND assignable_id IN (:p)) OR (assignable_type = 'Group' AND assignable_id IN (:g))"
-    binds = { p: people_ids.presence || [ 0 ], g: group_ids.presence || [ 0 ] }
-    in_this_date = show && ShowPersonRoleAssignment.visible_to_performers.where(show_id: show.id).where(theirs, binds).exists?
+    theirs = { assignable_type: "Person", assignable_id: people_ids }
+    in_this_date = show && ShowPersonRoleAssignment.visible_to_performers.where(show_id: show.id).where(theirs).exists?
     return level if in_this_date
     return nil if connection.cast_sales == "show_cast"
 
     pool = production.effective_talent_pool
-    in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id)
-                                                   .where("(member_type = 'Person' AND member_id IN (:p)) OR (member_type = 'Group' AND member_id IN (:g))", binds).exists?
-    in_any_date = ShowPersonRoleAssignment.visible_to_performers.joins(:show).where(shows: { production_id: production.id }).where(theirs, binds).exists?
+    in_pool = pool.present? && TalentPoolMembership.where(talent_pool_id: pool.id, member_type: "Person", member_id: people_ids).exists?
+    in_any_date = ShowPersonRoleAssignment.visible_to_performers.joins(:show).where(shows: { production_id: production.id }).where(theirs).exists?
     level if in_pool || in_any_date
   end
   private_class_method :cast_level

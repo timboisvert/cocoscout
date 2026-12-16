@@ -1,0 +1,165 @@
+<%# An item, as Tim approved it on the canvas (screen 94): the words, what its
+    button opens, where it shows, and beside it what a reader sees. %>
+<%
+  label = "text-sm font-semibold text-gray-700"
+  input = "w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-[15px] text-gray-900 focus:border-pink-500 focus:ring-pink-500"
+  box = "bg-white border border-gray-200 rounded-xl p-5 sm:p-[22px] flex flex-col gap-[18px]"
+  places = WhatsNewItem::PLACES.map { |key, (name, _)| [ name, key ] } + [ [ "A web address", "" ] ]
+  problem = ->(field) { item.errors[field].map { |words| tag.p(words, class: "text-sm text-red-600", data: { problem: field }) }.then { |all| safe_join(all) } }
+  standard_days = WhatsNewItem::HOME_DAYS.include?(item.home_days)
+%>
+<%= form_with model: item, scope: :whats_new_item, url: item.persisted? ? superadmin_whats_new_item_path(item) : create_superadmin_whats_new_item_path, id: "whats-new-form",
+      data: { turbo_action: "replace", controller: "whats-new-form", "whats-new-form-preview-url-value": superadmin_whats_new_preview_path,
+              action: "input->whats-new-form#changed change->whats-new-form#changed trix-change->whats-new-form#changed" } do |f| %>
+  <div class="grid xl:grid-cols-[minmax(0,1fr)_440px] gap-8 items-start">
+    <div class="min-w-0 flex flex-col gap-[18px]">
+      <section class="<%= box %>">
+        <div class="flex flex-col gap-[7px]"><%= f.label :title, "Title", class: label %><%= f.text_field :title, maxlength: 120, class: input %><%= problem[:title] %></div>
+        <div class="flex flex-col gap-[7px]">
+          <span class="<%= label %>" id="whats-new-words">Words</span>
+          <div class="border border-gray-300 rounded-lg bg-white overflow-hidden" data-words-box>
+            <trix-toolbar id="whats-new-toolbar" class="!m-0 !p-0 !border-0 !rounded-none !max-w-none">
+              <div class="flex flex-wrap gap-1 px-2 py-1.5 border-b border-gray-200 bg-[#f9f9f7] text-sm text-gray-700">
+                <% tool = "min-w-[30px] h-[30px] px-2 inline-flex items-center justify-center rounded-[5px] cursor-pointer hover:bg-gray-200 [&.trix-active]:bg-gray-200" %>
+                <button type="button" class="<%= tool %> font-bold" data-trix-attribute="bold" data-trix-key="b" title="Bold" tabindex="-1">B</button>
+                <button type="button" class="<%= tool %> italic" data-trix-attribute="italic" data-trix-key="i" title="Italic" tabindex="-1">I</button>
+                <button type="button" class="<%= tool %> underline" data-trix-attribute="href" data-trix-action="link" data-trix-key="k" title="Link" tabindex="-1">Link</button>
+                <button type="button" class="<%= tool %>" data-trix-attribute="bullet" title="Bulleted list" tabindex="-1">List</button>
+                <button type="button" class="min-w-[30px] h-[30px] px-2 inline-flex items-center rounded-[5px] cursor-pointer bg-pink-50 text-pink-700 font-semibold hover:bg-pink-100" data-action="whats-new-form#address" tabindex="-1">Their address</button>
+              </div>
+              <div data-trix-dialogs>
+                <div class="hidden [&[data-trix-active]]:flex flex-wrap items-center gap-2 px-2 py-2 border-b border-gray-200 bg-white" data-trix-dialog="href" data-trix-dialog-attribute="href">
+                  <input type="url" name="href" class="flex-1 min-w-[200px] h-9 rounded border border-gray-300 px-2 text-sm" placeholder="https://example.com" aria-label="Web address" required data-trix-input disabled>
+                  <%= render "shared/button", text: "Link", variant: "primary", size: "small", type: :button, data: { trix_method: "setAttribute" } %>
+                  <%= render "shared/button", text: "Unlink", variant: "secondary", size: "small", type: :button, data: { trix_method: "removeAttribute" } %>
+                </div>
+              </div>
+            </trix-toolbar>
+            <%= f.rich_text_area :body, toolbar: "whats-new-toolbar", "aria-labelledby": "whats-new-words", class: "!border-0 !rounded-none !shadow-none !ring-0 min-h-[92px] px-3.5 py-3 text-[15px] leading-[1.6] text-gray-900", data: { whats_new_form_target: "words" } %>
+          </div>
+          <span class="text-[13px] leading-normal text-gray-600">Their address fills in each person's own, such as cocoscout.com/danamorris.</span>
+        </div>
+        <div class="flex flex-col gap-[7px]">
+          <span class="<%= label %>">Picture</span>
+          <% LaunchPage.all.each do |page| %>
+            <div class="flex flex-wrap items-center gap-4" data-whats-new-form-target="pagePicture" data-page="<%= page.key %>">
+              <div class="flex-none w-[250px]"><%= render page.partial("card") %></div>
+              <span class="flex-1 min-w-[200px] text-sm text-gray-600">This one comes with the <%= page.name %> launch page. Each launch page brings its own.</span>
+            </div>
+          <% end %>
+          <div class="flex flex-wrap items-center gap-3.5 p-[3px]" data-whats-new-form-target="icons">
+            <% WhatsNewItem::ICONS.each do |icon| %>
+              <label class="w-[52px] h-[52px] rounded-[10px] bg-pink-50 text-pink-500 flex items-center justify-center cursor-pointer outline-offset-2 has-checked:outline-3 has-checked:outline-pink-500 has-focus-visible:ring-2 has-focus-visible:ring-pink-300" title="<%= icon.humanize %>">
+                <%= f.radio_button :icon, icon, class: "sr-only accent-pink-500", "aria-label": icon.humanize %><%= whats_new_icon(icon, classes: "w-[23px] h-[23px]", width: 1.8) %>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      </section>
+
+      <section class="<%= box %>">
+        <div><h2 class="text-lg font-semibold text-gray-900">What it opens</h2><p class="text-sm text-gray-600 mt-1">The main button on the item.</p></div>
+        <% { "launch_page" => [ "A launch page", "A page built for this." ], "place" => [ "Somewhere in CocoScout, or a web address", "Such as My Profile or the app page." ], "nothing" => [ "Nothing", "The words are all there is." ] }.each do |kind, (heading, words)| %>
+          <div class="rounded-[10px] border border-gray-300 p-4 flex flex-col gap-3.5 has-[input[data-kind]:checked]:border-pink-500 has-[input[data-kind]:checked]:ring-1 has-[input[data-kind]:checked]:ring-pink-500" data-opens="<%= kind %>">
+            <label class="flex gap-3 cursor-pointer">
+              <%= f.radio_button :opens, kind, class: "mt-1 h-[18px] w-[18px] flex-none accent-pink-500", data: { kind: kind } %>
+              <span class="flex flex-col gap-0.5"><span class="text-[15px] font-semibold text-gray-900"><%= heading %></span><span class="text-sm text-gray-600"><%= words %></span></span>
+            </label>
+            <% if kind == "launch_page" %>
+              <div class="sm:pl-[30px] flex flex-wrap gap-[18px]" data-whats-new-form-target="when" data-when="launch_page">
+                <% LaunchPage.all.each do |page| %>
+                  <label class="group flex flex-col gap-2 cursor-pointer">
+                    <%= f.radio_button :launch_page, page.key, class: "sr-only accent-pink-500" %>
+                    <span class="block w-[200px] h-[124px] rounded-lg overflow-hidden border border-gray-200 outline-offset-2 group-has-checked:outline-3 group-has-checked:outline-pink-500"><%= render page.partial("thumb") %></span>
+                    <span class="text-sm text-gray-700 group-has-checked:font-semibold"><%= page.name %></span>
+                  </label>
+                <% end %>
+                <div class="w-full"><%= problem[:launch_page] %></div>
+              </div>
+            <% elsif kind == "place" %>
+              <div class="sm:pl-[30px] grid sm:grid-cols-2 gap-3.5" data-whats-new-form-target="when" data-when="place">
+                <div class="flex flex-col gap-[7px]"><%= f.label :place, "It opens", class: label %><%= f.select :place, places, {}, class: input, data: { whats_new_form_target: "place" } %></div>
+                <div class="flex flex-col gap-[7px]" data-whats-new-form-target="address"><%= f.label :web_address, "The web address", class: label %><%= f.text_field :web_address, class: input, placeholder: "https://example.com" %><%= problem[:web_address] %></div>
+              </div>
+            <% end %>
+            <% unless kind == "nothing" %><div class="sm:pl-[30px] flex flex-col gap-[7px]" data-whats-new-form-target="when" data-when="<%= kind %>" data-button-words></div><% end %>
+          </div>
+        <% end %>
+        <div class="flex flex-col gap-[7px]" data-whats-new-form-target="buttonWords"><%= f.label :button_text, "The button says", class: label %><%= f.text_field :button_text, class: input, placeholder: "See how it works", maxlength: 40 %></div>
+        <div class="border-t border-gray-200 pt-[18px] grid sm:grid-cols-2 gap-3.5">
+          <div class="flex flex-col gap-[7px]"><%= f.label :second_button_text, "A second button (optional)", class: label %><%= f.text_field :second_button_text, class: input, maxlength: 40 %></div>
+          <div class="flex flex-col gap-[7px]"><%= f.label :second_place, "It opens", class: label %><%= f.select :second_place, places, {}, class: input, data: { whats_new_form_target: "secondPlace" } %></div>
+          <div class="flex flex-col gap-[7px] sm:col-start-2" data-whats-new-form-target="secondAddress"><%= f.label :second_web_address, "The web address", class: label %><%= f.text_field :second_web_address, class: input, placeholder: "https://example.com" %><%= problem[:second_web_address] %></div>
+        </div>
+      </section>
+
+      <section class="<%= box %>">
+        <h2 class="text-lg font-semibold text-gray-900">Where it shows</h2>
+        <% pill = "inline-flex items-center min-h-11 px-[18px] rounded-full border border-gray-300 text-sm font-semibold text-gray-700 cursor-pointer has-checked:border-pink-500 has-checked:ring-1 has-checked:ring-pink-500 has-checked:bg-pink-50 has-checked:text-pink-700 has-focus-visible:ring-2" %>
+        <fieldset class="flex flex-col gap-[7px]"><legend class="<%= label %> mb-[7px]">Who it is for</legend>
+          <div class="flex flex-wrap gap-2.5">
+            <% WhatsNewItem::AUDIENCES.each do |key, name| %><label class="<%= pill %>"><%= f.radio_button :audience, key, class: "sr-only accent-pink-500" %><%= name %></label><% end %>
+          </div>
+        </fieldset>
+        <p class="text-sm text-gray-700">It is always in the What's new list, and stays there.</p>
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-5">
+            <span><span class="block text-[15px] font-semibold text-gray-900">A card on Home</span><span class="block text-sm text-gray-600 mt-0.5" data-whats-new-form-target="homeWords">Until its days are up, or until they dismiss it. Only the newest card shows.</span></span>
+            <%= render "shared/toggle_switch", form: f, field: :on_home, data: { whats_new_form_target: "onHome" } %>
+          </div>
+          <fieldset class="flex flex-col gap-[7px]" data-whats-new-form-target="homeDays"><legend class="<%= label %> mb-[7px]">How long the card shows</legend>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <% WhatsNewItem::HOME_DAYS.each do |days| %><label class="<%= pill %>"><%= f.radio_button :home_days, days, class: "sr-only accent-pink-500" %><%= days %> days</label><% end %>
+              <label class="<%= pill %>"><%= f.radio_button :home_days, "other", checked: !standard_days, class: "sr-only accent-pink-500", data: { whats_new_form_target: "otherDays" } %>Another number</label>
+              <span class="inline-flex items-center gap-2 text-sm text-gray-700" data-whats-new-form-target="daysBox"><%= number_field_tag "whats_new_item[home_days_other]", (item.home_days_before_type_cast unless standard_days), min: 1, max: WhatsNewItem::MOST_HOME_DAYS, id: "home-days-other", "aria-label": "Number of days", class: "w-24 min-h-11 rounded-lg border border-gray-300 px-3 text-[15px]", data: { whats_new_form_target: "daysNumber" } %> days</span>
+            </div>
+            <%= problem[:home_days] %>
+          </fieldset>
+        </div>
+        <div class="flex items-center justify-between gap-5">
+          <span><span class="block text-[15px] font-semibold text-gray-900">A notification</span>
+            <span class="block text-sm text-gray-600 mt-0.5">
+              <% if item.notified_at %>It was sent <%= whats_new_time(item.notified_at) %>, and is never sent twice.
+              <% elsif item.persisted? && item.showing? %>It goes when an item starts showing, so this one can't send it now.
+              <% else %>Once, in Notifications, and on their phone if they have the app.<% end %>
+            </span></span>
+          <%= render "shared/toggle_switch", form: f, field: :notify, disabled: (item.notified_at.present? || (item.persisted? && item.showing?)), data: { whats_new_form_target: "notify" } %>
+        </div>
+      </section>
+
+      <% settled = item.persisted? && !item.shows_at_in_database.nil? %>
+      <div class="flex flex-wrap gap-2.5">
+        <% if settled %><%= render "shared/button", text: "Save", variant: "primary", size: "medium", name: "show", value: "save" %><% end %>
+        <% unless settled && item.showing? %>
+          <%= render "shared/button", text: "Show it now", variant: settled ? "secondary" : "primary", size: "medium", type: :button, data: { controller: "modal", action: "whats-new-form#ask click->modal#open", modal_id: "show-it-now" } %>
+          <%= render "shared/button", text: settled ? "Choose another date" : "Choose a date", variant: "secondary", size: "medium", type: :button, data: { controller: "modal", action: "whats-new-form#ask click->modal#open", modal_id: "choose-a-date" } %>
+          <%= render "shared/button", text: "Save as a draft", variant: "secondary", size: "medium", name: "show", value: "draft" %>
+        <% end %>
+      </div>
+      <% if item.persisted? && item.scheduled? %><p class="text-sm text-gray-700">It shows <%= whats_new_time(item.shows_at) %>.</p><% end %>
+      <%= problem[:shows_at] %>
+    </div>
+
+    <div class="xl:sticky xl:top-6 flex flex-col gap-3 max-w-[440px] w-full">
+      <span class="<%= label %>" data-whats-new-form-target="readerWords">As a performer sees it</span>
+      <div data-whats-new-form-target="preview" aria-live="off"><%= render "superadmin/whats_new/preview", item: WhatsNewItem.new(item.attributes.except("id", "shows_at")).tap { |copy| copy.body = item.body.body&.to_trix_html } %></div>
+    </div>
+  </div>
+<% end %>
+
+<%# Both ask first: these buttons send the form above. %>
+<% { "show-it-now" => [ "Show it now?", "Show it now", "now" ], "choose-a-date" => [ "When should it show?", "Set the date", "date" ] }.each do |id, (heading, yes, value)| %>
+  <%= render layout: "shared/sheet", locals: { id: id, title: heading } do %>
+    <div class="flex flex-col gap-4">
+      <% if value == "date" %>
+        <div class="flex flex-col gap-[7px]"><label class="<%= label %>" for="shows-at">Date and time, Central</label>
+          <%= datetime_local_field_tag :shows_at, (item.shows_at || 1.day.from_now).in_time_zone(Superadmin::WhatsNewController::ZONE).strftime(item.shows_at ? "%Y-%m-%dT%H:%M" : "%Y-%m-%dT09:00"), id: "shows-at", form: "whats-new-form", class: input %></div>
+      <% end %>
+      <p class="text-sm text-gray-700" data-whats-new-ask></p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "modal#close" } %>
+        <%= render "shared/button", text: yes, variant: "primary", size: "medium", form_id: "whats-new-form", name: "show", value: value %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

@@ -42,13 +42,10 @@ class Show < ApplicationRecord
   has_many :show_service_changes, dependent: :destroy
   has_many :show_person_role_assignments, dependent: :destroy
 
-  # Polymorphic associations for cast members (people or groups)
+  # Polymorphic associations for cast members (people)
   has_many :cast_people, lambda {
     where(show_person_role_assignments: { assignable_type: "Person" })
   }, through: :show_person_role_assignments, source: :assignable, source_type: "Person"
-  has_many :cast_groups, lambda {
-    where(show_person_role_assignments: { assignable_type: "Group" })
-  }, through: :show_person_role_assignments, source: :assignable, source_type: "Group"
 
   # Convenience methods for backward compatibility
   has_many :people, through: :show_person_role_assignments, source: :assignable, source_type: "Person"
@@ -306,6 +303,8 @@ class Show < ApplicationRecord
   # A room only makes sense within its own location — drop it if the location
   # changed (or was cleared, e.g. when the show went online)
   before_validation :clear_mismatched_location_space
+  # "To be announced" lasts until there is a place, or it's online.
+  before_validation { self.place_to_be_announced = false if place_to_be_announced? && (location_id.present? || location.present? || is_online? || follows_contract?) }
   # A new show with a location but no room lands in the location's room when
   # it has one. Where it has several, no room is "Entire venue": the date
   # takes every room, and stays that way (Tim, 2026-12-10: "definitely keep
@@ -625,7 +624,7 @@ class Show < ApplicationRecord
 
   # ---- Act-based lineup ---------------------------------------------------
 
-  # The cast, one entry per payee, for pay: people/groups once each, plus
+  # The cast, one entry per payee, for pay: people once each, plus
   # guest assignments. In an act-based production a guest holding two acts is
   # one payee (their first assignment stands in for them); in a role-based one
   # each guest slot is its own payee, as before.
@@ -1302,11 +1301,11 @@ class Show < ApplicationRecord
   end
 
   def location_or_online_required
-    return if location.present? || location_id.present? || is_online?
+    return if location.present? || location_id.present? || is_online? || place_to_be_announced?
     # Its place is the show it follows: the other organization's venue.
     return if follows_contract?
 
-    errors.add(:base, "Please select a location or mark this event as online")
+    errors.add(:base, "Please select a location, mark this event as online, or say its location is to be announced")
   end
 
   # A venue is an organization's own: a raw location_id from a form put a
@@ -1463,6 +1462,8 @@ class Show < ApplicationRecord
   # location.
   def place_name = room_name || location&.name
 
+  TO_BE_ANNOUNCED = "Location to be announced"
+
   # The organization whose date this follows, for "Booked at …".
   def followed_organization = (linked_show&.production&.organization if follows_contract?)
 
@@ -1475,7 +1476,7 @@ class Show < ApplicationRecord
     if will_save_change_to_date_and_time? || will_save_change_to_canceled?
       errors.add(:base, "This date is booked at #{seller} and is set by the contract. To move or cancel it, request a change from #{seller}.")
     elsif will_save_change_to_location_id? || will_save_change_to_is_online?
-      errors.add(:base, "This date is booked at #{seller}: its place is theirs.")
+      errors.add(:base, "This date is booked at #{seller}: its location is theirs.")
     end
   end
 

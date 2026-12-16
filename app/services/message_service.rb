@@ -8,8 +8,8 @@ class MessageService
       people = show.show_person_role_assignments.includes(:assignable).filter_map do |assignment|
         next if assignment.assignable.nil? # orphaned assignment (assignable was deleted)
 
-        assignment.assignable.is_a?(Person) ? assignment.assignable : assignment.assignable.members
-      end.flatten.uniq
+        assignment.assignable
+      end.uniq
 
       create_message(
         sender: sender,
@@ -101,24 +101,6 @@ class MessageService
         template_key: template_key,
         push_body: push_body,
         custom_words: custom_words
-      )
-    end
-
-    # Send to a Group (all members receive, show-scoped)
-    def send_to_group(sender:, group:, subject:, body:, show: nil, production: nil, parent_message: nil)
-      prod = production || group.production || show&.production
-
-      create_message(
-        sender: sender,
-        recipients: group.members.to_a,
-        subject: subject,
-        body: body,
-        organization: prod&.organization,
-        production: prod,
-        show: show,
-        visibility: show ? :show : :production,
-        message_type: :cast_contact,
-        parent_message: parent_message
       )
     end
 

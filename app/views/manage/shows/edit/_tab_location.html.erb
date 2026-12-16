@@ -6,7 +6,7 @@
   <%= render layout: "manage/shows/edit/card", locals: { title: "Where" } do %>
     <div class="flex flex-wrap items-center justify-between gap-4" data-show-contract-room>
       <div>
-        <p class="text-sm font-medium text-gray-900"><%= [ @show.location&.name, @show.location_space&.name ].compact.join(" · ").presence || "No place yet" %></p>
+        <p class="text-sm font-medium text-gray-900"><%= [ @show.location&.name, @show.location_space&.name ].compact.join(" · ").presence || "No location yet" %></p>
         <p class="text-sm text-gray-600">Booked by the contract with <%= contract.contractor_name %>. A different room is part of moving the date.</p>
       </div>
       <% unless @show.canceled? %>
@@ -15,45 +15,49 @@
     </div>
   <% end %>
 <% else %>
+<% where = @show.place_to_be_announced? ? "announced" : (@show.is_online ? "online" : "location") %>
 <%= render layout: "manage/shows/edit/card", locals: { title: "Where" } do %>
-  <%= form.hidden_field :is_online, value: @show.is_online, data: { "location-modal-target": "isOnlineField" } %>
+<div class="space-y-5" data-controller="location-toggle" data-location-toggle-spaces-value="<%= location_spaces_map.to_json %>" data-show-where>
+  <fieldset>
+    <legend class="block text-sm font-medium text-gray-700 mb-2">Where is it?</legend>
+    <div class="space-y-3">
+      <% [ [ "location", "At a location", "inPersonRadio" ], [ "online", "Online", "onlineRadio" ],
+           [ "announced", "To be announced", "announcedRadio", "The show's page says \"#{Show::TO_BE_ANNOUNCED}\" until you choose one." ] ].each do |value, words, target, line| %>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="radio" name="show[where]" value="<%= value %>" <%= "checked" if where == value %> class="flex-none mt-0.5 h-[18px] w-[18px] accent-pink-500 focus:ring-pink-500"
+                 data-action="change->location-toggle#toggle" data-location-toggle-target="<%= target %>">
+          <span class="min-w-0"><span class="block text-[15px] font-medium text-gray-900"><%= words %></span>
+            <% if line %><span class="block mt-0.5 text-sm text-gray-600"><%= line %></span><% end %></span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
 
-  <%# In person %>
-  <div data-location-modal-target="inPersonContainer" class="space-y-4 <%= 'hidden' if @show.is_online %>">
+  <div data-location-toggle-target="inPersonFields" class="space-y-4 <%= 'hidden' unless where == "location" %>">
     <div>
       <%= form.label :location_id, "Location", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
       <%= form.collection_select :location_id, Current.organization.locations.pickable(@show.location_id).order(:created_at), :id, :name,
             { prompt: "Select a location" },
             { class: "#{input_class} #{'!border-pink-500' if @show.errors[:location_id].any?}",
-              data: { "location-modal-target": "locationSelect", action: "change->location-modal#handleLocationChange" } } %>
-      <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-        <a href="#" data-action="click->location-modal#openModal" class="font-medium text-pink-600 hover:text-pink-700">Add a location</a>
-        <a href="#" data-action="click->location-modal#toggleLocationType" class="font-medium text-pink-600 hover:text-pink-700" data-location-modal-target="toggleLink">
-          <span data-location-modal-target="toggleLinkText">Host <%= @show.event_type&.titleize&.downcase || 'event' %> online</span>
-        </a>
-      </div>
+              data: { "location-modal-target": "locationSelect", "location-toggle-target": "locationSelect", action: "change->location-toggle#locationChanged" } } %>
+      <div class="mt-2"><%= render "shared/button", text: "Add a location", variant: "secondary", size: "small", type: :button, data: { action: "click->location-modal#openModal" } %></div>
     </div>
 
     <% current_spaces = location_spaces_map[@show.location_id] || [] %>
-    <div data-location-modal-target="spaceContainer" class="<%= 'hidden' if current_spaces.empty? %>">
+    <div data-location-toggle-target="spaceFields" class="<%= 'hidden' if current_spaces.empty? %>">
       <%= form.label :location_space_id, "Room", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
       <%= form.select :location_space_id,
             options_for_select(current_spaces.map { |s| [ s[:name], s[:id] ] }, @show.location_space_id),
             { include_blank: "Entire venue" },
-            { class: input_class, data: { "location-modal-target": "spaceSelect" } } %>
+            { class: input_class, data: { "location-toggle-target": "spaceSelect" } } %>
     </div>
   </div>
 
-  <%# Online %>
-  <div data-location-modal-target="onlineContainer" class="<%= 'hidden' unless @show.is_online %>">
-    <%= form.label :online_location_info, "Online details", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
+  <div data-location-toggle-target="onlineFields" class="<%= 'hidden' unless where == "online" %>">
+    <%= form.label :online_location_info, "Online details (optional)", class: "block text-sm font-medium text-gray-700 mb-1.5" %>
     <%= form.text_field :online_location_info, placeholder: "A Zoom link, a YouTube Live address, or 'Link will be emailed'", class: input_class %>
-    <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-      <span class="text-gray-500">Optional: a link or instructions for joining.</span>
-      <a href="#" data-action="click->location-modal#toggleLocationType" class="font-medium text-pink-600 hover:text-pink-700" data-location-modal-target="toggleLink">
-        <span data-location-modal-target="toggleLinkText">Host <%= @show.event_type&.titleize&.downcase || 'event' %> in person</span>
-      </a>
-    </div>
+    <p class="mt-1.5 text-sm text-gray-600">A link or instructions for joining.</p>
   </div>
+</div>
 <% end %>
 <% end %>

@@ -5,12 +5,11 @@
 # Key structure examples:
 #   - people/{person_id}/headshots/{blob_key}
 #   - people/{person_id}/resumes/{blob_key}
-#   - groups/{group_id}/headshots/{blob_key}
 #   - organizations/{org_id}/productions/{prod_id}/posters/{blob_key}
 #   - organizations/{org_id}/productions/{prod_id}/shows/{show_id}/posters/{blob_key}
 #   - action_text/{record_type}/{record_id}/{blob_key}
 #
-# People and Groups are first-class citizens (not nested under organizations).
+# People are first-class citizens (not nested under organizations).
 #
 class StorageKeyGeneratorService
   class << self
@@ -75,8 +74,6 @@ class StorageKeyGeneratorService
       case profileable
       when Person
         "people/#{profileable.id}/headshots/#{blob_key}"
-      when Group
-        "groups/#{profileable.id}/headshots/#{blob_key}"
       end
     end
 
@@ -86,8 +83,6 @@ class StorageKeyGeneratorService
       case profileable
       when Person
         "people/#{profileable.id}/resumes/#{blob_key}"
-      when Group
-        "groups/#{profileable.id}/resumes/#{blob_key}"
       end
     end
 

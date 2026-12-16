@@ -191,7 +191,7 @@
           %>
           <div class="border border-pink-200 rounded-lg overflow-hidden bg-white" data-follows-contract>
             <%= render "shared/section_heading", padding: "px-4 py-3", title: "Booked at #{booked_at}",
-                  intro: "This date comes from your contract with #{booked_at}, so its time and place are set by them. If they move or cancel it, it will change here too, and you'll be prompted to let your cast know.#{booking_words} If you need a different time, you can request a change in Contracts." %>
+                  intro: "This date comes from your contract with #{booked_at}, so its time and location are set by them. If they move or cancel it, it will change here too, and you'll be prompted to let your cast know.#{booking_words} If you need a different time, you can request a change in Contracts." %>
             <div class="p-4">
               <%= render "shared/button", text: "Edit #{sanitize(@show.event_type.titleize)}", path: manage_edit_show_path(@production, @show), variant: "primary", size: "small" %>
             </div>
@@ -461,11 +461,7 @@
                         is_guest = assignment.guest?
                         assignable = nil
                         unless is_guest
-                          assignable = if assignment.assignable_type == "Person"
-                            @people_by_id[assignment.assignable_id] || assignment.assignable
-                          else
-                            @groups_by_id[assignment.assignable_id] || assignment.assignable
-                          end
+                          assignable = @people_by_id[assignment.assignable_id] || assignment.assignable
                           next unless assignable # Skip if assignable was deleted
                         end
                         cant_make_it = !is_guest && cancelled_vacancies[[role.id, assignable.class.name, assignable.id]].present?
@@ -475,7 +471,7 @@
                       <%
                         headshot_variant = assignable&.safe_headshot_variant(:thumb)
                         assignable_path = unless is_guest
-                          assignment.assignable_type == "Person" ? manage_contacts_person_path(assignable) : manage_contacts_group_path(assignable)
+                          manage_contacts_person_path(assignable)
                         end
                       %>
                       <div class="relative">
@@ -548,11 +544,7 @@
                   @roles.each do |role|
                     @show.show_person_role_assignments.select { |a| a.role_id == role.id }.each do |assignment|
                       next if assignment.guest?
-                      assignable = if assignment.assignable_type == "Person"
-                        @people_by_id[assignment.assignable_id] || assignment.assignable
-                      else
-                        @groups_by_id[assignment.assignable_id] || assignment.assignable
-                      end
+                      assignable = @people_by_id[assignment.assignable_id] || assignment.assignable
                       next unless assignable
                       vacancy = cancelled_vacancies[[role.id, assignable.class.name, assignable.id]]
                       if vacancy
@@ -791,6 +783,11 @@
               <p class="text-sm text-gray-500">No additional details provided for this online event.</p>
             <% end %>
           </div>
+        </div>
+      <% elsif @show.place_to_be_announced? && !@show.canceled %>
+        <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+          <%= render "shared/section_heading", padding: "px-4 py-3", title: "Location" %>
+          <p class="p-4 text-sm text-gray-700">To be announced</p>
         </div>
       <% elsif @show.venue_location.present? && !@show.canceled %>
         <!-- In-Person Location Card (a date that follows a contract date shows the other organization's venue) -->

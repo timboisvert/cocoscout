@@ -5,16 +5,18 @@
     person  - the Person whose history this is
     entry   - the most-recent PersonHistoryFeed::Entry, or nil
     modal_id - DOM id used to scope the open/close action (defaults to "history-modal-<person.id>")
+    roomy   - true where the tile sits among roomier cards (an audition request): their padding and heading
 %>
+<% roomy = local_assigns[:roomy] %>
 <% modal_id = local_assigns.fetch(:modal_id, "history-modal-#{person.id}") %>
 
 <div data-controller="history-modal"
      data-history-modal-url-value="<%= history_manage_person_path(person) %>"
      data-history-modal-modal-id-value="<%= modal_id %>">
 
-  <div class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:border-pink-400 transition-colors"
+  <div class="<%= roomy ? "bg-white p-5" : "p-3" %> border border-gray-200 rounded-lg cursor-pointer hover:border-pink-400 transition-colors"
        data-action="click->history-modal#open">
-    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">History</div>
+    <div class="<%= roomy ? "text-[17px] font-semibold text-gray-900" : "text-xs font-semibold text-gray-500 uppercase tracking-wide" %> mb-2">History</div>
     <% if entry %>
       <%= render partial: "manage/people/history_entry", locals: { entry: entry, compact: true } %>
     <% else %>

@@ -85,6 +85,14 @@
                   <% end %>
                 </div>
               </div>
+            <% elsif @show.place_to_be_announced? %>
+              <div class="flex items-center gap-3 text-gray-700">
+                <svg class="w-5 h-5 text-pink-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                </svg>
+                <span><%= Show::TO_BE_ANNOUNCED %></span>
+              </div>
             <% end %>
           </div>
         </div>
@@ -177,7 +185,7 @@
           <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
             <% cast_assignments.each do |assignment| %>
               <% member = assignment.assignable %>
-              <% has_public_profile = member.respond_to?(:public_profile_enabled) && member.public_profile_enabled && member.public_key.present? %>
+              <% has_public_profile = member.respond_to?(:open_public_page_key) && member.open_public_page_key.present? %>
               <% if has_public_profile %>
                 <%= link_to public_profile_path(member.public_key), class: "group text-center" do %>
                   <div class="aspect-square rounded-lg overflow-hidden bg-gray-100 mb-2">
@@ -197,9 +205,6 @@
                     <% end %>
                   </div>
                   <p class="text-xs font-medium text-gray-900 group-hover:text-pink-600 transition-colors truncate"><%= member.name %></p>
-                  <% if member.is_a?(Group) %>
-                    <p class="text-xs text-gray-500 truncate">Group</p>
-                  <% end %>
                 <% end %>
               <% else %>
                 <div class="text-center">
@@ -220,9 +225,6 @@
                     <% end %>
                   </div>
                   <p class="text-xs font-medium text-gray-700 truncate"><%= member.name %></p>
-                  <% if member.is_a?(Group) %>
-                    <p class="text-xs text-gray-500 truncate">Group</p>
-                  <% end %>
                 </div>
               <% end %>
             <% end %>

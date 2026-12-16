@@ -24,6 +24,7 @@
         { icon: "calendar", text: "Availability", description: "Track who can make each show", path: some_path, badge: 2 },
         ...
       ],
+      beside: render(...),                                 # optional, at the right end of the title row (Home's What's new)
       buttons: true   # optional: force the title-row buttons even with 3+ actions
 
   Action keys: icon, text, description (cards only), path, data, badge,
@@ -54,6 +55,7 @@
         <% end %>
       </div>
     <% end %>
+    <% if local_assigns[:beside].present? %><div class="flex-shrink-0 ml-auto"><%= beside %></div><% end %>
   </div>
 
   <%# lead: something that matters more right now than the description and

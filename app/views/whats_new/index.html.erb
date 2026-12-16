@@ -1,0 +1,18 @@
+<%# What's new: every item that has shown, newest first, kept for good.
+    From WhatsNewController#index: @whats_new, and @new (item => not opened yet). %>
+<% content_for :title, "What's new" %>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/module_header", title: "What's new" %>
+  <div class="flex flex-col gap-4">
+    <% @whats_new.items.each_with_index do |item, index| %>
+      <div class="lg:grid lg:grid-cols-[116px_minmax(0,1fr)] lg:gap-5">
+        <p class="hidden lg:block pt-6 text-sm text-gray-600"><%= whats_new_date(item.shows_at) %></p>
+        <%= render "shared/whats_new/entry", item: item, large: index.zero?, unopened: @new[item] && whats_new_main_button?(item) %>
+      </div>
+    <% end %>
+    <% if @whats_new.items.empty? %>
+      <p class="bg-white border border-gray-200 rounded-xl px-6 py-8 text-[15px] text-gray-700">There is nothing here yet. New things in CocoScout are listed here when they arrive.</p>
+    <% end %>
+  </div>
+</div>

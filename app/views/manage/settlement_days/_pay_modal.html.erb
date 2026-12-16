@@ -188,7 +188,6 @@
               data: { turbo_action: "replace", controller: "person-field", person_field_picker_id_value: picker_id,
                       action: "people-picker:pick@window->person-field#picked submit->person-field#check" } do %>
           <%= hidden_field_tag :return_to, return_to, id: nil %>
-          <%= hidden_field_tag :payee_type, "Person", id: nil %>
           <%= hidden_field_tag :payee_id, nil, id: nil, data: { person_field_target: "field" } %>
           <span class="text-gray-700">Add someone</span>
           <%= render "shared/button", text: "Pick a person", icon: "search", variant: "secondary", size: "small", type: :button,

@@ -2,12 +2,16 @@
 
 module My
   class DashboardController < ApplicationController
+    include ShowsWhatsNew
+
     def index
       # Someone already signed in when their organization was made opens it
       # from here, once (ContractLanding).
       if (first_visit = first_visit_path_for(Current.user) || contract_to_place_path_for(Current.user))
         return redirect_to(first_visit)
       end
+
+      set_whats_new("performers")
 
       # Everything on their calendar comes from the one list (MyCalendar),
       # which Sync my calendar reads too.
@@ -21,7 +25,6 @@ module My
       @all_profiles = @people # alias for backward compatibility with view
       @person = Current.user.person # primary person for vacancy links
       people_ids = @people.map(&:id)
-      @groups = calendar.groups
       @productions = calendar.productions
       @entity_filter = calendar.entities
 

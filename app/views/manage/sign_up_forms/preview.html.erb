@@ -127,7 +127,7 @@
               <% profile = Current.user&.person %>
               <div class="flex items-center gap-3 px-4 py-3 bg-white border border-gray-300 rounded-lg">
                 <% if profile&.headshot&.attached? %>
-                  <%= image_tag profile.headshot.variant(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded object-cover flex-shrink-0" %>
+                  <%= image_tag profile.primary_headshot.picture(resize_to_fill: [48, 48]), class: "w-12 h-12 rounded object-cover flex-shrink-0" %>
                 <% else %>
                   <div class="w-12 h-12 rounded bg-gray-200 flex items-center justify-center flex-shrink-0">
                     <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">

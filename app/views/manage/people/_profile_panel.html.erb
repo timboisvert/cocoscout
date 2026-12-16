@@ -1,0 +1,98 @@
+<%# A person's profile where a producer is deciding about them: at an audition
+    request (Profile refresh, piece 8; the screen Tim approved is the canvas's
+    "Where a producer sees it: an audition"). Their picture and what is under
+    their name, their reel playing in place, their newest credits, and the
+    ways on to everything else.
+    card: a ProfileCard. Like the card, it shows from their profile only
+    what they show on it (a few words about them, credits, skills). %>
+<% person = card.person %>
+<% headshot = person.safe_headshot_variant(:tile) %>
+<% under = [ person.pronouns.presence, person.union_and_representation_line ].compact.join(" · ") %>
+<%# The first file they uploaded; with none, the résumé their profile makes, once it has enough on it and while anyone may open it. %>
+<% resume_path =
+     if card.resume
+       rails_blob_path(card.resume.file, disposition: "inline")
+     elsif person.public_page_key && person.public_profile_enabled && person.resumes_visible? && ProfileResumePdf.new(person, address: "").enough?
+       public_profile_resume_path(person.public_page_key)
+     end %>
+<%# Their page in Contacts, for someone the organization has there; for anyone else, their public profile while it is open. %>
+<% public_page = (page_key = person.open_public_page_key) ? public_profile_path(page_key) : nil %>
+<% full_path = card.in_contacts? ? manage_contacts_person_path(person) : public_page %>
+<% all_path = card.in_contacts? ? manage_contacts_person_path(person, anchor: "profile") : public_page %>
+<div class="bg-white border border-gray-200 rounded-lg p-5 sm:p-6 flex flex-col gap-5" data-profile-panel="<%= person.id %>">
+  <div class="flex items-start gap-5">
+    <% if headshot %>
+      <%= image_tag headshot, alt: "", class: "w-28 sm:w-[140px] flex-none aspect-[4/5] rounded-lg object-cover" %>
+    <% else %>
+      <div class="w-28 sm:w-[140px] flex-none aspect-[4/5] rounded-lg bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-3xl" aria-hidden="true"><%= person.initials %></div>
+    <% end %>
+    <div class="min-w-0 flex flex-col gap-1.5">
+      <% if card.headline %><p class="text-lg font-semibold leading-snug text-gray-900" data-panel-headline><%= card.headline %></p><% end %>
+      <% if under.present? %><p class="text-sm text-gray-700"><%= under %></p><% end %>
+      <% if person.email.present? %>
+        <p class="text-sm"><%= link_to person.email, "mailto:#{person.email}", class: "text-gray-700 underline decoration-gray-400 hover:text-gray-900 break-all" %></p>
+      <% end %>
+      <% if card.bio %><p class="text-sm leading-relaxed text-gray-700 line-clamp-6 break-words" data-panel-bio><%= card.bio %></p><% end %>
+      <% links = person.socials.select { |social| social.url.present? } %>
+      <% if links.any? %>
+        <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm" data-panel-links>
+          <% links.each do |social| %>
+            <%= link_to social.display_name, social.url, target: "_blank", rel: "noopener", class: "text-gray-700 underline decoration-gray-400 hover:text-gray-900 break-all" %>
+          <% end %>
+        </p>
+      <% end %>
+      <% if card.more_photos.any? %>
+        <div class="pt-1" data-panel-photos>
+          <%= render "shared/media_thumbnails", items: card.more_photos, type: "headshot", label: false %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <% if card.videos.any? %>
+    <%# A phone video stands tall; here it is kept small enough to leave the rest in view. %>
+    <div class="[&_[data-tall=true]]:max-w-[13rem]!" data-panel-reel>
+      <%= render "public_profiles/person/reel", playable: card.videos, linked_only: [], clips: "line" %>
+    </div>
+  <% end %>
+
+  <% if card.panel_credits.any? %>
+    <section class="flex flex-col gap-2" data-panel-credits>
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-600">Credits</h3>
+      <% card.panel_credits.each do |credit, ours| %>
+        <p class="flex gap-3 text-sm leading-snug">
+          <span class="flex-none w-9 text-gray-600"><%= credit.year_start %></span>
+          <span class="min-w-0 break-words text-gray-800"><span class="font-semibold text-gray-900"><%= credit.title %></span><% if credit.role.present? %> · <%= credit.role %><% end %><% if ours %> · <span class="text-gray-600">with you</span><% elsif credit.location.present? %> · <span class="text-gray-600"><%= credit.location %></span><% end %></span>
+        </p>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if card.profile_parts_count.positive? && all_path %>
+    <p>
+      <%= link_to "All #{pluralize(card.profile_parts_count, "credit, training, and skill", plural: "credits, training, and skills")}",
+            all_path, target: ("_blank" unless card.in_contacts?), rel: ("noopener" unless card.in_contacts?),
+            class: "inline-flex items-center min-h-11 text-sm font-semibold text-gray-900 underline decoration-gray-400 hover:text-pink-600",
+            data: { profile_card: "false", panel_all: true } %>
+    </p>
+  <% end %>
+
+  <div class="flex flex-wrap gap-2"
+       <% if local_assigns[:message] %>
+         data-controller="compose-message"
+         data-compose-message-recipient-type-value="person"
+         data-compose-message-recipient-id-value="<%= person.id %>"
+         data-compose-message-recipient-name-value="<%= person.name %>"
+         data-compose-message-recipient-headshot-value="<%= person.safe_headshot_variant(:thumb) ? url_for(person.safe_headshot_variant(:thumb)) : "" %>"
+       <% end %>>
+    <% if full_path %>
+      <%= render "shared/button", text: "Full profile", variant: "primary", classes: "min-h-11", path: full_path, target: ("_blank" unless card.in_contacts?), rel: ("noopener" unless card.in_contacts?), data: { profile_card: "false" } %>
+    <% end %>
+    <% if resume_path %>
+      <%= render "shared/button", text: "Résumé", variant: "secondary", classes: "min-h-11", path: resume_path, target: "_blank", rel: "noopener", data: { panel_resume: true } %>
+    <% end %>
+    <% if local_assigns[:message] %>
+      <%= render "shared/button", text: "Message", variant: "secondary", classes: "min-h-11", type: :button, data: { action: "click->compose-message#open" } %>
+    <% end %>
+  </div>
+</div>

@@ -116,16 +116,6 @@ RSpec.describe "A production's shared folder", type: :request do
       expect(response.body).not_to include("No documents have been shared with the cast yet.")
     end
 
-    it "is shown to a talent pool member through their group" do
-      group = create(:group)
-      GroupMembership.create!(group: group, person: member_person)
-      TalentPoolMembership.create!(talent_pool: pool, member: group)
-      sign_in_as(member)
-
-      get my_documents_path
-      expect(response.body).to include("Rehearsal files")
-    end
-
     it "is shown to the production team" do
       create(:person, user: owner).tap { |p| owner.update!(default_person: p) }
       sign_in_as(owner)

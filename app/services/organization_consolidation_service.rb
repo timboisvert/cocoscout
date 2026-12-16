@@ -76,7 +76,7 @@ class OrganizationConsolidationService
       # 5. Move agreement templates
       migrate_agreement_templates
 
-      # 6. Move directory (people and groups)
+      # 6. Move directory (people)
       migrate_directory
 
       # 9. Move team members
@@ -271,13 +271,10 @@ class OrganizationConsolidationService
 
   def analyze_directory
     people_count = source_org.people.count
-    groups_count = source_org.groups.count
 
     people_already_in_target = source_org.people.where(id: target_org.people.select(:id)).count
-    groups_already_in_target = source_org.groups.where(id: target_org.groups.select(:id)).count
 
     new_people = people_count - people_already_in_target
-    new_groups = groups_count - groups_already_in_target
 
     if new_people > 0
       @analysis[:migrations] << {
@@ -292,14 +289,6 @@ class OrganizationConsolidationService
         category: "People (Already in Target)",
         count: people_already_in_target,
         action: "Already exist in target — will be skipped"
-      }
-    end
-
-    if new_groups > 0
-      @analysis[:migrations] << {
-        category: "Groups (Directory)",
-        count: new_groups,
-        action: "Will be added to target organization's directory"
       }
     end
   end
@@ -425,23 +414,9 @@ class OrganizationConsolidationService
     source = Location.find_by(id: source_location_id)
     return nil unless source
 
-    new_location = target_org.locations.create!(
-      name: source.name,
-      address1: source.address1,
-      address2: source.address2,
-      city: source.city,
-      state: source.state,
-      postal_code: source.postal_code,
-      default: false
-    )
-
-    source.location_spaces.find_each do |space|
-      new_location.location_spaces.create!(
-        name: space.name,
-        description: space.description,
-        default: space.default
-      )
-    end
+    # Its own location at the same venue; one it already has there is used.
+    new_location = Location.at_the_same_venue(source, target_org)
+    new_location.copy_rooms_from(source)
 
     @changes_made << "Copied location '#{source.name}' to target org"
     new_location
@@ -507,13 +482,6 @@ class OrganizationConsolidationService
     new_people.find_each { |person| target_org.people << person }
     people_added = new_people.count
     @changes_made << "Added #{people_added} people to target directory" if people_added > 0
-
-    # Groups
-    existing_group_ids = target_org.groups.pluck(:id)
-    new_groups = source_org.groups.where.not(id: existing_group_ids)
-    new_groups.find_each { |group| target_org.groups << group }
-    groups_added = new_groups.count
-    @changes_made << "Added #{groups_added} groups to target directory" if groups_added > 0
   end
 
   def migrate_team_members

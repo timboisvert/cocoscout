@@ -68,9 +68,6 @@ class Person < ApplicationRecord
   # Course registrations
   has_many :course_registrations, dependent: :destroy
 
-  has_many :group_memberships, dependent: :destroy
-  has_many :groups, through: :group_memberships
-
   # Advances
   has_many :person_advances, dependent: :destroy
   has_many :show_advance_waivers, dependent: :destroy
@@ -80,8 +77,25 @@ class Person < ApplicationRecord
   has_many :agreement_signatures, dependent: :destroy
 
   # Profile system associations
-  has_many :profile_headshots, as: :profileable, dependent: :destroy
+  # In the order they were added. With no order, the database gives back the one last saved at the end.
+  has_many :profile_headshots, -> { order(:position, :id) }, as: :profileable, dependent: :destroy
+  # A performer's union, in their own words; these are offered as they type.
+  UNION_SUGGESTIONS = [ "Non-union", "SAG-AFTRA", "Actors' Equity (AEA)", "SAG-AFTRA and Actors' Equity", "AGVA", "AGMA", "Equity Membership Candidate (EMC)", "SAG-AFTRA eligible" ].freeze
+  validates :union_status, length: { maximum: 60 }
+  # Who represents them (an agency, an agent, a manager), in their own words.
+  validates :representation, length: { maximum: 120 }
+
+  # Their union and who represents them, as one line: "SAG-AFTRA · Represented by Stewart Talent".
+  def union_and_representation_line
+    [ union_status.to_s.strip.presence, (representation.to_s.strip.presence && "Represented by #{representation.to_s.strip}") ].compact.join(" · ").presence
+  end
+
   has_many :profile_resumes, as: :profileable, dependent: :destroy
+  has_many :profile_inquiries, dependent: :destroy
+  has_many :profile_hidden_dates, dependent: :destroy
+  # Shows they added themselves, or said they are in.
+  has_many :outside_show_people, dependent: :delete_all
+  has_many :outside_shows, through: :outside_show_people
   has_many :profile_videos, as: :profileable, dependent: :destroy
   has_many :performance_sections, as: :profileable, dependent: :destroy
   has_many :performance_credits, as: :profileable, dependent: :destroy
@@ -114,6 +128,7 @@ class Person < ApplicationRecord
   validates :name, presence: true, length: { minimum: 2, maximum: 100 }
   validates :email, presence: true, length: { maximum: 100 }
   validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "must be a valid email address" }
+  validates :headline, :city, length: { maximum: 80 }
   validates :public_key, uniqueness: true, allow_nil: true
   validates :public_key,
             format: { with: /\A[a-z0-9][a-z0-9-]{2,29}\z/, message: "must be 3-30 characters, lowercase letters, numbers, and hyphens only" }, allow_blank: true
@@ -132,6 +147,28 @@ class Person < ApplicationRecord
   before_save :track_public_key_change
 
   # Extract first name from full name
+  # What a person does and where, under their name on their page:
+  # "Comic and host · Chicago". Nil until either is filled in.
+  # Their address when the public profile's route can serve it, and nothing
+  # otherwise: one person from before addresses had to be three characters
+  # long has "em", and a link built from it raises. Every link to a public
+  # profile asks this, never public_key itself.
+  PUBLIC_PAGE_KEY = /\A[a-z0-9][a-z0-9-]{2,29}\z/
+  def public_page_key
+    public_key if public_key.to_s.match?(PUBLIC_PAGE_KEY)
+  end
+
+  # Their address while anyone can open their public profile there, and
+  # nothing while it is turned off or has only a name on it (PublicProfile).
+  # What a link to a public profile asks.
+  def open_public_page_key
+    public_page_key if PublicProfile.new(self).open?
+  end
+
+  def headline_line
+    [ headline, city ].filter_map { |part| part.to_s.strip.presence }.join(" · ").presence
+  end
+
   def first_name
     return nil if name.blank?
 
@@ -194,13 +231,7 @@ class Person < ApplicationRecord
   end
 
   def safe_headshot_variant(variant_name)
-    hs = headshot
-    return nil unless hs&.attached?
-
-    hs.variant(variant_name)
-  rescue ActiveStorage::InvariableError, ActiveStorage::FileNotFoundError => e
-    Rails.logger.error("Failed to generate variant for #{name}'s headshot: #{e.message}")
-    nil
+    primary_headshot&.safe_image_variant(variant_name)
   end
 
   # Cached card data for display in lists (talent pools, directories, etc.)
@@ -332,15 +363,6 @@ class Person < ApplicationRecord
     Production.where(id: (own_pool_ids + shared_pool_ids).uniq)
   end
 
-  # Virtual attribute for inverted contact info visibility logic
-  def show_contact_info
-    !hide_contact_info
-  end
-
-  def show_contact_info=(value)
-    self.hide_contact_info = !ActiveModel::Type::Boolean.new.cast(value)
-  end
-
   # True when this person belongs to at least one talent pool (direct membership).
   def in_any_talent_pool?
     talent_pools.exists?
@@ -455,11 +477,7 @@ class Person < ApplicationRecord
   # Precomputed audience membership used to resolve document visibility in one
   # query (see ProductionDocument.visible_to_person).
   def document_audience_context
-    group_ids = groups.pluck(:id)
-    pool_ids = TalentPoolMembership.where(
-      "(member_type = 'Person' AND member_id = :pid) OR (member_type = 'Group' AND member_id IN (:gids))",
-      pid: id, gids: group_ids.presence || [ 0 ]
-    ).distinct.pluck(:talent_pool_id)
+    pool_ids = TalentPoolMembership.where(member_type: "Person", member_id: id).distinct.pluck(:talent_pool_id)
 
     { pool_ids: pool_ids, team_production_ids: team_production_ids_for_user }
   end

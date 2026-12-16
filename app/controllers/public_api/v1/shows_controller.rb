@@ -211,7 +211,10 @@ module PublicApi
         name = given[:name].to_s.squish
         raise Error.new("missing_parameter", "location needs a name.", status: :bad_request) if name.blank?
 
-        location = current_organization.locations.where(archived_at: nil).find_by("LOWER(name) = ?", name.downcase) ||
+        # By its name, or another name its venue goes by.
+        known = current_organization.locations.active.includes(:venue).order(:id)
+        location = known.find_by("LOWER(locations.name) = ?", name.downcase) ||
+                   known.detect { |one| one.venue&.names.to_a.any? { |other| VenueWords.same_name?(other, name) } } ||
                    current_organization.locations.create!(Api::Params.location_attributes(given).merge(name: name))
         show.is_online = false
         show.location = location
@@ -259,6 +262,7 @@ module PublicApi
           show.location = last.location
           show.location_space = last.location_space
           show.is_online = last.is_online
+          show.place_to_be_announced = last.place_to_be_announced
           show.online_location_info = last.online_location_info if show.respond_to?(:online_location_info=)
         end
         show.duration_minutes = last.duration_minutes unless body.key?(:duration_minutes)

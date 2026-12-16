@@ -126,16 +126,6 @@ RSpec.describe CastingConflicts do
       expect(map["Person_#{person.id}"].map(&:kind)).to eq([ :overlap ])
     end
 
-    it "matches groups as groups" do
-      group = create(:group)
-      other = create(:show, production: other_production, date_and_time: showtime, duration_minutes: 120)
-      role = create(:role, production: other_production)
-      create(:show_person_role_assignment, show: other, role: role, assignable: group)
-
-      map = described_class.busy_map(show: show, members: [ group ])
-      expect(map.keys).to eq([ "Group_#{group.id}" ])
-    end
-
     it "is empty for a show with no date" do
       dateless = build(:show, production: production, date_and_time: nil)
       dateless.save(validate: false)

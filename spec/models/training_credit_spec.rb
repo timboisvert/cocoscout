@@ -25,10 +25,11 @@ RSpec.describe TrainingCredit, type: :model do
       expect(credit.errors[:institution]).to be_present
     end
 
-    it 'is invalid without a program' do
+    # A class with one teacher often has no program's name.
+    it 'is valid without a program, which is kept as an empty one' do
       credit = TrainingCredit.new(person: person, institution: 'University', program: nil, year_start: 2020)
-      expect(credit).not_to be_valid
-      expect(credit.errors[:program]).to include("can't be blank")
+      expect(credit).to be_valid
+      expect(credit.program).to eq('')
     end
 
     it 'is invalid with a program exceeding 200 characters' do
@@ -86,7 +87,7 @@ RSpec.describe TrainingCredit, type: :model do
 
     it 'shows Present for ongoing credits' do
       credit = TrainingCredit.new(person: person, institution: 'University', program: 'Acting', year_start: 2020, ongoing: true)
-      expect(credit.display_year_range_with_present).to eq('2020-Present')
+      expect(credit.display_year_range_with_present).to eq('2020 to now')
     end
 
     it 'returns just the start year when no end year and not ongoing' do
@@ -98,18 +99,23 @@ RSpec.describe TrainingCredit, type: :model do
   describe 'callbacks' do
     let(:person) { create(:person) }
 
-    describe '#set_default_position' do
-      it 'sets position to 0 for first credit' do
-        credit = TrainingCredit.new(person: person, institution: 'University', program: 'Acting', year_start: 2020, position: nil)
-        credit.valid?
+    describe 'its place among the training beside it' do
+      it 'is first when it is the only one' do
+        credit = TrainingCredit.create!(person: person, institution: 'University', program: 'Acting', year_start: 2020)
         expect(credit.position).to eq(0)
       end
 
-      it 'increments position for subsequent credits' do
-        TrainingCredit.create!(person: person, institution: 'University', program: 'Acting', year_start: 2020, position: 0)
-        credit = TrainingCredit.new(person: person, institution: 'Another School', program: 'Dance', year_start: 2021, position: nil)
-        credit.valid?
-        expect(credit.position).to eq(1)
+      it 'goes above the first entry that is older, and moves the rest down' do
+        newest = TrainingCredit.create!(person: person, institution: 'A', program: 'Newest', year_start: 2024)
+        oldest = TrainingCredit.create!(person: person, institution: 'B', program: 'Oldest', year_start: 2019)
+        middle = TrainingCredit.create!(person: person, institution: 'C', program: 'Middle', year_start: 2022)
+
+        expect([ newest, middle, oldest ].map { |credit| credit.reload.position }).to eq([ 0, 1, 2 ])
+      end
+
+      it 'keeps a position given by hand' do
+        credit = TrainingCredit.create!(person: person, institution: 'University', program: 'Acting', year_start: 2020, position: 3)
+        expect(credit.position).to eq(3)
       end
     end
 

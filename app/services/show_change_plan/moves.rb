@@ -195,7 +195,6 @@ class ShowChangePlan
       people = ShowChanges.cast_entries(dest.show).map { |e| e["person_id"] }
       return [] if people.empty?
 
-      groups = GroupMembership.where(person_id: people).pluck(:group_id, :person_id)
       others = Show.joins(:production).where(productions: { organization_id: change.organization_id }, canceled: false)
                    .where(date_and_time: (dest.now_starts - 1.day)..dest.now_ends).where.not(id: moving)
                    .includes(:production).select { |s| overlaps?(dest.now_starts, dest.now_ends, s.date_and_time, s.ends_at) }
@@ -203,11 +202,8 @@ class ShowChangePlan
 
       by_show = others.index_by(&:id)
       found = {}
-      ShowPersonRoleAssignment.where(show_id: by_show.keys).each do |a|
-        ids = if a.assignable_type == "Person" then [ a.assignable_id ]
-        else groups.select { |g, _| g == a.assignable_id }.map(&:last)
-        end
-        (ids & people).each { |pid| found[pid] ||= by_show[a.show_id] }
+      ShowPersonRoleAssignment.where(show_id: by_show.keys, assignable_type: "Person").each do |a|
+        found[a.assignable_id] ||= by_show[a.show_id] if people.include?(a.assignable_id)
       end
       records = Person.where(id: found.keys).index_by(&:id)
       found.filter_map do |pid, other|

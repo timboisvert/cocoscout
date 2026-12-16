@@ -1,0 +1,12 @@
+<%# The profile item's picture, the size that fits its card. %>
+<div class="rounded-[10px] overflow-hidden border border-pink-200 bg-white" aria-hidden="true">
+  <div class="px-3 py-[7px] bg-pink-50 text-[11px] text-gray-600">cocoscout.com/danamorris</div>
+  <div class="flex items-center gap-3.5 p-3.5">
+    <div class="flex-none w-[74px]"><%= render "launch_pages/face", classes: "rounded-md aspect-[4/5]" %></div>
+    <div class="flex flex-col items-start gap-[5px]">
+      <span class="coustard-regular text-xl leading-tight text-gray-900">Dana Morris</span>
+      <span class="text-xs text-gray-600">Comic and host · Chicago</span>
+      <%= render "launch_pages/drawn_button", text: "Contact Dana", main: true, size: 11 %>
+    </div>
+  </div>
+</div>

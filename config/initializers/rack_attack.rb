@@ -117,11 +117,19 @@ class Rack::Attack
 
   # Website forms (WebsiteFormPostsController): a person sends a booking
   # inquiry once or twice; a script sends hundreds. Each one is an email.
+  # The forms post to /f/<key> (they were at /forms/<token> for a day).
   throttle("website_forms/ip", limit: 5, period: 1.minute) do |req|
-    req.ip if req.post? && req.path.start_with?("/forms/")
+    req.ip if req.post? && req.path.start_with?("/f/")
   end
   throttle("website_forms/ip/day", limit: 30, period: 1.day) do |req|
-    req.ip if req.post? && req.path.start_with?("/forms/")
+    req.ip if req.post? && req.path.start_with?("/f/")
+  end
+
+  # The Contact button on a performer's public profile
+  # (ProfileInquiriesController): each one is an email to a performer, and a
+  # script could write to every performer in turn.
+  throttle("profile_inquiries/ip/day", limit: 40, period: 1.day) do |req|
+    req.ip if req.post? && req.path.match?(%r{\A/[a-z0-9-]+/contact/?\z})
   end
 
   # Gift certificate codes: a few tries is a typo, more is a guesser (Tim,

@@ -79,17 +79,14 @@
                   is_signed_up = show_data[:is_signed_up]
                   cast_roles = show_data[:cast_roles] || []
                   registration = show_data[:registration]
-                  is_person = @member.is_a?(Person)
                 %>
-                <div class="flex items-stretch border border-gray-200 rounded-lg hover:bg-gray-50 transition overflow-visible relative <%= is_person ? 'cursor-pointer' : '' %>"
-                     <% if is_person %>
+                <div class="flex items-stretch border border-gray-200 rounded-lg hover:bg-gray-50 transition overflow-visible relative cursor-pointer"
                      data-action="click->availability-popup#openPopup"
                      data-show-id="<%= show.id %>"
                      data-member-id="<%= @member.id %>"
                      data-member-name="<%= @member.name %>"
                      data-cast-roles="<%= cast_roles.to_json %>"
-                     data-is-signed-up="<%= is_signed_up %>"
-                     <% end %>>
+                     data-is-signed-up="<%= is_signed_up %>">
                   <%# Left panel (50%): Show info %>
                   <div class="w-1/2 flex items-center gap-3 p-3">
                     <%# Date Box %>

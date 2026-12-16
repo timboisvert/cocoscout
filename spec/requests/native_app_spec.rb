@@ -98,16 +98,14 @@ RSpec.describe "The iOS app's web side", type: :request do
       end
     end
 
-    it "offers Groups only to someone in one" do
+    # Groups were removed with the Profile refresh (Tim, 2026-12-14).
+    it "never offers Groups" do
       sign_in
-      get my_account_path, headers: in_app
-      expect(menu.map { |item| item["id"] }).not_to include("groups")
-      expect(response.body).not_to include(">My Groups<")
 
-      GroupMembership.create!(group: create(:group), person: person)
       get my_account_path, headers: in_app
-      expect(menu.map { |item| item["id"] }).to include("groups")
-      expect(response.body).to include("My Groups")
+
+      expect(menu.map { |item| item["id"] }).not_to include("groups")
+      expect(response.body).not_to include("My Groups")
     end
 
     it "sends an empty menu and nobody to a signed-out app, and nothing to a browser" do
@@ -218,13 +216,19 @@ RSpec.describe "The iOS app's web side", type: :request do
     expect(response.body).to include("Producing your own shows?")
   end
 
-  it "drops the profile pages' web menu inside the app" do
+  it "drops the profile's own bar inside the app, and keeps its sections in the page" do
     sign_in
+    # On the web the profile is full screen under a bar of its own.
     get profile_path
-    expect(response.body).to include("#basic-info")
+    expect(Nokogiri::HTML(response.body).at_css("header[data-full-screen-bar]")).to be_present
 
+    # In the app the app's own bar is the way back; the profile's sections
+    # are part of the page, so they stay.
     get profile_path, headers: in_app
-    expect(response.body).not_to include("href=\"#basic-info\"")
+    app = Nokogiri::HTML(response.body)
+    expect(app.at_css("header[data-full-screen-bar]")).to be_nil
+    expect(app.css("[data-settings-sections] a").map { |a| a["href"] }).to include("/profile/credits")
+    expect(response.body).to include("profile-checklist")
     expect(response.body).to include("bridge--menu")
   end
 

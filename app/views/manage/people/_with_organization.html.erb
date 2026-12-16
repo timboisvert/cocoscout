@@ -1,0 +1,23 @@
+<%# What this organization already knows of a person from its own casting,
+    beside their profile where a producer is deciding about them.
+    card: a ProfileCard. also: one more sentence for this page (how many of
+    the dates they said they can do). %>
+<% first = card.first_date %>
+<% since = first && (first.year == Time.current.year ? first.strftime("%B") : first.strftime("%B %Y")) %>
+<div class="bg-white border border-gray-200 rounded-lg p-5 flex flex-col gap-1.5" data-with-organization>
+  <h3 class="text-[17px] font-semibold text-gray-900">With <%= card.organization.name %></h3>
+  <% if card.roles_sentence %>
+    <p class="text-[15px] text-gray-900"><%= card.roles_sentence %><%= " since #{since}" if since %>.<% if card.most_recent_date %> Last on stage <%= card.most_recent_date.strftime(card.most_recent_date.year == Time.current.year ? "%B %-d" : "%B %-d, %Y") %>.<% end %></p>
+  <% else %>
+    <p class="text-[15px] text-gray-900">No dates on stage with <%= card.organization.name %> yet.</p>
+  <% end %>
+  <% if card.next_date %>
+    <p class="text-[15px] text-gray-700">Next cast <%= card.next_date.strftime("%A, %B %-d, %Y") %>.</p>
+  <% end %>
+  <% if card.pools_sentence %>
+    <p class="text-[15px] text-gray-700"><%= ProfileCard.stopped(card.pools_sentence) %></p>
+  <% end %>
+  <% if local_assigns[:also].present? %>
+    <p class="text-[15px] text-gray-700" data-with-also><%= also %></p>
+  <% end %>
+</div>

@@ -145,14 +145,11 @@ RSpec.describe ShowPayout do
       expect(payout.customization_summary).to eq("Jane Doe $100, Gigi (guest) $40")
     end
 
-    it "names a group and a person by their own keys, and an older bare-id key as a person" do
-      role = create(:role, production: production)
-      band = create(:group, name: "The Band")
+    it "names a person by an older bare-id key" do
       solo = create(:person, name: "Solo Sam")
-      create(:show_person_role_assignment, show: show, role: role, assignable: band)
       organization.people << solo
-      payout.update!(override_rules: scheme.rules.merge("performer_overrides" => { "Group_#{band.id}" => { "flat_amount" => 80.0 }, solo.id.to_s => { "flat_amount" => 20.0 } }))
-      expect(payout.customization_summary).to eq("The Band $80, Solo Sam $20")
+      payout.update!(override_rules: scheme.rules.merge("performer_overrides" => { solo.id.to_s => { "flat_amount" => 20.0 } }))
+      expect(payout.customization_summary).to eq("Solo Sam $20")
     end
 
     it "never names someone from another organization" do
@@ -298,26 +295,6 @@ RSpec.describe ShowPayout do
         expect(amounts["guest_#{gigi_cast.id}"]).to eq(150.0)
         expect(amounts["guest_#{gigi_two.id}"]).to eq(10.0)
         expect(payout.calculated_total).to eq(460.0)
-      end
-
-      it "keeps a person and a group that share an id apart" do
-        # Force the same id on a Person and a Group so a bare-id key would collide.
-        shared_id = [ Person.maximum(:id).to_i, Group.maximum(:id).to_i ].max + 1
-        person = create(:person, id: shared_id, name: "Person Pat")
-        group = create(:group, id: shared_id, name: "Group Gee")
-        create(:show_person_role_assignment, show: show, role: role, assignable: group)
-        show.show_person_role_assignments.where(assignable: [ jane, jack ]).destroy_all
-        gigi_cast.destroy!
-        create(:show_person_role_assignment, show: show, role: role, assignable: person)
-        show.reload
-
-        payout.update!(override_rules: PayoutRulesBuilder.override(scheme.rules, performer_overrides: {
-          "Person_#{shared_id}" => { flat_amount: "100" }, "Group_#{shared_id}" => { flat_amount: "500" }
-        }))
-
-        expect(payout.current_amounts).to eq("Person_#{shared_id}" => 100.0, "Group_#{shared_id}" => 500.0)
-        expect(payout.override_amount_for(person)).to eq(100.0)
-        expect(payout.override_amount_for(group)).to eq(500.0)
       end
     end
 

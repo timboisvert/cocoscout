@@ -8,6 +8,16 @@
 # body is kept for the template's editor and says the same.
 class SuperadminTemplates
   TEMPLATES = [
+    { key: "superadmin_venues_look_alike", name: "Venues that might be the same (to superadmins)", channel: "message",
+      subject: "{{what}}",
+      body: %(<p>{{what}}.</p><p><a href="{{venues_url}}">Compare them</a></p>),
+      variables: [ { "name" => "what", "description" => "Which two, or how many pairs" },
+                   { "name" => "venues_url", "description" => "Superadmin → Venues" } ] },
+    { key: "superadmin_venue_correction", name: "A correction to a venue (to superadmins)", channel: "message",
+      subject: "Correction requested for {{venue_name}}: {{note}}",
+      body: %(<p>{{sender}} requested a correction to <strong>{{venue_name}}</strong>: {{note}}</p><p><a href="{{venue_url}}">Open the venue</a></p>),
+      variables: [ { "name" => "venue_name", "description" => "The venue" }, { "name" => "sender", "description" => "Who requested it" },
+                   { "name" => "note", "description" => "What they wrote" }, { "name" => "venue_url", "description" => "The venue in Superadmin" } ] },
     { key: "superadmin_organization_created", name: "New organization (to superadmins)", channel: "message",
       subject: "New organization: {{organization_name}}, made by {{owner_name}}",
       body: %(<p>{{owner_name}} made a new organization on CocoScout: <strong>{{organization_name}}</strong>.</p><p><a href="{{organization_url}}">Open it in Superadmin</a></p>),

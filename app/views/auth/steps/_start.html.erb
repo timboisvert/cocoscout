@@ -1,4 +1,4 @@
-<% content_for :title, "Sign in or create an account" %>
+<% content_for :title, session[:signup_intent] == "page" ? "Make your page" : "Sign in or create an account" %>
 <%
   # Who lands here: a performer who clicked a cast message, a producer heading
   # to Manage or arriving from "Start free", someone whose session lapsed,
@@ -10,6 +10,18 @@
     else
       "Everything about your shows lives here: your calendar, cast messages, contracts and pay, and any organization you run. Enter your email address to sign in or to create your account."
     end
+%>
+<%
+  # Someone who pressed "Make yours" on a performer's page: the screen says
+  # what they came for, and whose page brought them.
+  making_a_page = session[:signup_intent] == "page"
+  page_owner = @page_owner
+  heading = making_a_page ? "Make your page" : "Sign in or create an account"
+  lede = "A professional page of your own at cocoscout.com/yourname, free and yours for good. Enter your email address to start, or to sign in." if making_a_page
+  strip = if page_owner
+    render("shared/auth/strip", image: page_owner.safe_headshot_variant(:thumb), initial: page_owner.name,
+           text: safe_join([ "You are making a page like ", content_tag(:strong, "#{page_owner.name}’s", class: "font-semibold text-slate-900"), "." ]))
+  end
 %>
 <% notices = capture do %>
   <% if @reset_link_expired_or_invalid %>
@@ -29,7 +41,7 @@
 <% end %>
 
 <%= render layout: "shared/auth/shell",
-      locals: { title: "Sign in or create an account", lede: lede, notices: notices } do %>
+      locals: { title: heading, lede: lede, notices: notices, strip: strip } do %>
   <%= render "shared/auth/email_form",
         signup_token: @signup_token,
         email_value: @email_address,

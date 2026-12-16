@@ -126,6 +126,8 @@
           <%= venue %><% if address.present? %> · <%= address %><% end %>
           <% if map_url %> · <%= link_to "Directions", map_url, target: "_blank", rel: "noopener", class: "text-pink-700 hover:text-pink-800" %><% end %>
         </p>
+      <% elsif show.place_to_be_announced? %>
+        <p class="page-text text-sm text-gray-600"><%= Show::TO_BE_ANNOUNCED %></p>
       <% end %>
       <% if own_title %><p class="page-text text-sm text-gray-600"><%= title %></p><% end %>
     <% end %>

@@ -109,9 +109,9 @@ class ApplicationMailer < ActionMailer::Base
   end
 
   def find_recipient_entity
-    # Find the recipient entity (Person or Group) from instance variables
+    # Find the recipient entity (a Person) from instance variables
     # Check @user.person as fallback for mailers that only set @user
-    @person || @group || @recipient || @user&.person
+    @person || @recipient || @user&.person
   end
 
   def find_organization
@@ -121,7 +121,6 @@ class ApplicationMailer < ActionMailer::Base
       @show&.production&.organization ||
       @production&.organization ||
       @person&.organizations&.first ||
-      @group&.organization ||
       @team_invitation&.organization ||
       Current.organization
   end

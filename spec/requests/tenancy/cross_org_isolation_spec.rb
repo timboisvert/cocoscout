@@ -116,20 +116,6 @@ RSpec.describe "Cross-org isolation (manage)", type: :request do
     end
   end
 
-  describe "groups (C-6)" do
-    let!(:victim_group) { create(:group).tap { |g| victim_org.groups << g } }
-
-    it "404s on show and destroy of a foreign group" do
-      get manage_contacts_group_path(victim_group)
-      expect(response).to have_http_status(:not_found)
-
-      expect {
-        delete manage_destroy_contacts_group_path(victim_group)
-      }.not_to change(Group, :count)
-      expect(response).to have_http_status(:not_found)
-    end
-  end
-
   describe "messages (C-2)" do
     let!(:victim_thread) do
       Message.create!(sender: victim_owner, subject: "Private cast plans", body: "secret",

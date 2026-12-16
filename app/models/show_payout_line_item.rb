@@ -2,7 +2,7 @@
 
 class ShowPayoutLineItem < ApplicationRecord
   belongs_to :show_payout
-  belongs_to :payee, polymorphic: true, optional: true  # Person or Group (optional for guests)
+  belongs_to :payee, polymorphic: true, optional: true  # Person (optional for guests)
   belongs_to :manually_paid_by, class_name: "User", optional: true
   # Removed (Tim, 2026-11-30: "people who are never gonna put their info in...
   # stars and garters should be able to just choose to take that back"): the
@@ -38,7 +38,7 @@ class ShowPayoutLineItem < ApplicationRecord
   has_one :payout_contribution, as: :source, dependent: :destroy
 
   # Payee types that carry a company-wide payout balance (guests do not).
-  LEDGER_PAYEE_TYPES = %w[Person Contractor Group].freeze
+  LEDGER_PAYEE_TYPES = %w[Person Contractor].freeze
 
   # Payment methods for tracking how payments were made. "stripe" is the internal
   # marker for a line paid through a payout run and "n/a" for $0 lines — both are

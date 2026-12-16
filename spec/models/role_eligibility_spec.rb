@@ -22,13 +22,6 @@ RSpec.describe RoleEligibility, type: :model do
       expect(role_eligibility.member).to eq(person)
       expect(role_eligibility.member_type).to eq("Person")
     end
-
-    it 'can have a Group as member' do
-      group = create(:group)
-      role_eligibility = create(:role_eligibility, member: group)
-      expect(role_eligibility.member).to eq(group)
-      expect(role_eligibility.member_type).to eq("Group")
-    end
   end
 
   describe 'validations' do
@@ -56,19 +49,6 @@ RSpec.describe RoleEligibility, type: :model do
       eligibility2 = build(:role_eligibility, member: person, role: role2)
 
       expect(eligibility2).to be_valid
-    end
-
-    it 'allows different member types with same ID for the same role' do
-      role = create(:role)
-      person = create(:person)
-      group = create(:group)
-
-      # Create eligibility for person
-      create(:role_eligibility, role: role, member: person)
-
-      # Should be able to create eligibility for group even if IDs happen to match
-      eligibility = build(:role_eligibility, role: role, member: group)
-      expect(eligibility).to be_valid
     end
   end
 end

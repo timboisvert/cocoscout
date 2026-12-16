@@ -22,7 +22,6 @@
     <% if pool_members.any? %>
       <div class="space-y-1">
         <% pool_members.each do |member| %>
-          <% is_person = member.is_a?(Person) %>
           <%
             # Use preloaded set for assignment check instead of DB query
             member_key = "#{member.class.name}_#{member.id}"
@@ -53,8 +52,8 @@
             headshot_url = headshot_variant ? url_for(headshot_variant) : nil
           %>
           <div class="flex items-center gap-2 p-2 border border-gray-200 rounded-lg hover:border-gray-400 transition-all cursor-grab bg-white <%= 'opacity-50' if has_show_person_role_assignment && !act_mode %>"
-              data-drag-cast-member-target="<%= is_person ? 'person' : 'group' %>"
-              data-<%= is_person ? 'person' : 'group' %>-id="<%= member.id %>"
+              data-drag-cast-member-target="person"
+              data-person-id="<%= member.id %>"
               data-person-name="<%= member.name %>"
               data-person-initials="<%= member.initials %>"
               data-person-headshot-url="<%= headshot_url %>"

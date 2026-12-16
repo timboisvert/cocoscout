@@ -8,7 +8,6 @@ export default class extends Controller {
         const searchValue = select.dataset.filterSelectSearchValue
         const showValue = select.dataset.filterSelectShowValue
         const filterValue = select.dataset.filterSelectFilterValue
-        const typeValue = select.dataset.filterSelectTypeValue
         const talentPoolIdValue = select.dataset.filterSelectTalentPoolIdValue
         const qValue = select.dataset.filterSelectQValue
         const productionIdValue = select.dataset.filterSelectProductionIdValue
@@ -28,13 +27,11 @@ export default class extends Controller {
             if (eventTypeValue) params.set("event_type", eventTypeValue)
         } else if (select.name === "filter") {
             params.set("filter", select.value)
-            if (typeValue) params.set("type", typeValue)
             if (productionIdValue) params.set("production_id", productionIdValue)
             if (orderValue) params.set("order", orderValue)
         } else if (select.name === "talent_pool_id") {
             params.set("talent_pool_id", select.value)
             if (filterValue) params.set("filter", filterValue)
-            if (typeValue) params.set("type", typeValue)
         } else if (select.name === "production_id") {
             if (select.value) params.set("production_id", select.value)
             if (filterValue) params.set("filter", filterValue)
@@ -44,14 +41,9 @@ export default class extends Controller {
             params.set("order", select.value)
             if (filterValue) params.set("filter", filterValue)
             if (productionIdValue) params.set("production_id", productionIdValue)
-        } else if (select.name === "type") {
-            params.set("type", select.value)
-            if (filterValue) params.set("filter", filterValue)
-            if (talentPoolIdValue) params.set("talent_pool_id", talentPoolIdValue)
         } else if (select.name === "sort") {
             params.set("sort", select.value)
             if (filterValue) params.set("filter", filterValue)
-            if (typeValue) params.set("type", typeValue)
             if (talentPoolIdValue) params.set("talent_pool_id", talentPoolIdValue)
         }
 

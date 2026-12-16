@@ -45,6 +45,9 @@
             <% end %>
           </dl>
         <% end %>
+        <% if rows.any? { |feature, _, _| profile.shared_record(feature.key) } %>
+          <p class="text-gray-600">Described by <%= profile.described_by(:backstage) %>.</p>
+        <% end %>
         <% if contact.any? %>
           <p class="text-gray-600">Questions about getting in or backstage: <span class="text-gray-900 select-all"><%= contact.join(" · ") %></span></p>
         <% end %>

@@ -47,8 +47,44 @@ RSpec.describe Social, type: :model do
   describe 'enums' do
     it 'defines platform enum' do
       expect(described_class.platforms.keys).to include(
-        'instagram', 'tiktok', 'x', 'facebook', 'youtube', 'linkedin', 'website', 'other'
+        'instagram', 'tiktok', 'x', 'facebook', 'youtube', 'linkedin', 'imdb', 'website', 'other'
       )
+    end
+  end
+
+  # Tim, 2026-12-15: "Can you add native support for IMDb to the links list as well?"
+  describe 'IMDb' do
+    let(:person) { create(:person) }
+
+    def imdb(handle) = described_class.new(sociable: person, platform: :imdb, handle: handle)
+
+    it 'keeps the number from any way the page is copied' do
+      [ 'nm0000151', 'NM0000151', ' https://www.imdb.com/name/nm0000151/ ', 'imdb.com/name/nm0000151',
+        'https://m.imdb.com/name/nm0000151/?ref_=ext_shr_lnk', 'https://www.imdb.com/es/name/nm0000151/',
+        'https://www.imdb.com/es-es/name/nm0000151/bio', 'https://pro.imdb.com/name/nm0000151/about' ].each do |given|
+        link = imdb(given)
+        expect(link).to be_valid, given
+        expect([ link.handle, link.url ]).to eq([ 'nm0000151', 'https://imdb.com/name/nm0000151' ])
+      end
+    end
+
+    it 'takes the short address IMDb gives its paying members' do
+      link = imdb('https://www.imdb.me/danamorris')
+      expect(link).to be_valid
+      expect([ link.handle, link.url ]).to eq([ 'imdb.me/danamorris', 'https://imdb.me/danamorris' ])
+    end
+
+    it 'refuses what is not a person there' do
+      [ 'danamorris', 'https://www.imdb.com/title/tt0111161/', 'https://example.com/name/nm0000151',
+        'https://notimdb.com/name/nm0000151', 'https://www.imdb.com/', 'javascript:alert(1)//imdb.com/name/nm0000151' ].each do |given|
+        expect(imdb(given)).not_to be_valid, given
+      end
+    end
+
+    it 'is called IMDb, with its own mark, and says where it goes' do
+      link = imdb('nm0000151')
+      expect([ link.display_name, link.address ]).to eq([ 'IMDb', 'imdb.com/name/nm0000151' ])
+      expect(link.icon(16)).to include('viewBox="0 0 448 512"', 'width="16"')
     end
   end
 

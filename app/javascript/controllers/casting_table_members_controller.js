@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // A casting table's Talent Pool tab: the shared People Picker ("table-picker",
-// the organization's people and groups) picks who to add; the pick posts the
+// the organization's people) picks who to add; the pick posts the
 // page's add-member form, which comes back with them listed.
 export default class extends Controller {
     static targets = ["form", "type", "id"]

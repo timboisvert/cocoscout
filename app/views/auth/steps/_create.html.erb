@@ -12,7 +12,7 @@
 
 <%= render layout: "shared/auth/shell",
       locals: { title: "Create your account",
-                lede: "Enter your name the way organizations should see it on cast lists, messages, and contracts.",
+                lede: (session[:signup_intent] == "page" ? "Enter your name the way it should read on your page. Organizations see it on cast lists, messages, and contracts too." : "Enter your name the way organizations should see it on cast lists, messages, and contracts."),
                 pill: "Free to join · No card needed", notices: notices, legal: "creating an account" } do %>
   <%= form_with url: handle_signin_path, class: "space-y-4" do |form| %>
     <%= hidden_field_tag :step, "create", id: nil %>

@@ -19,18 +19,14 @@ module Manage
       @shows = @casting_table.shows.order(:date_and_time)
       @productions = @casting_table.productions
 
-      # Get members (people and groups)
+      # Get members
       person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
-      group_ids = @casting_table.casting_table_members.where(memberable_type: "Group").pluck(:memberable_id)
 
       @people = Person.where(id: person_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .order(:name)
-      @groups = Group.where(id: group_ids)
-                     .includes(profile_headshots: { image_attachment: :blob })
-                     .order(:name)
 
-      @members = @people.to_a + @groups.to_a
+      @members = @people.to_a
 
       # Load availability data
       @availability = load_availability_data
@@ -206,10 +202,8 @@ module Manage
 
       # Get unique people who will be notified
       person_ids = @draft_assignments.where(assignable_type: "Person").pluck(:assignable_id).uniq
-      group_ids = @draft_assignments.where(assignable_type: "Group").pluck(:assignable_id).uniq
 
       @people_to_notify = Person.where(id: person_ids).includes(:user).order(:name)
-      @groups_to_notify = Group.where(id: group_ids).order(:name)
 
       # Load notification history for finalized casting tables
       if @casting_table.finalized?
@@ -292,14 +286,10 @@ module Manage
     # Edit members/talent pool page
     def edit_members
       person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
-      group_ids = @casting_table.casting_table_members.where(memberable_type: "Group").pluck(:memberable_id)
 
       @people = Person.where(id: person_ids)
                       .includes(profile_headshots: { image_attachment: :blob })
                       .order(:name)
-      @groups = Group.where(id: group_ids)
-                     .includes(profile_headshots: { image_attachment: :blob })
-                     .order(:name)
 
       @productions = @casting_table.productions
 
@@ -380,17 +370,13 @@ module Manage
       memberable_type = params[:memberable_type]
       memberable_id = params[:memberable_id]
 
-      unless %w[Person Group].include?(memberable_type)
+      unless memberable_type == "Person"
         redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Invalid member type"
         return
       end
 
       # Verify the member belongs to this organization
-      memberable = if memberable_type == "Person"
-        Current.organization.people.find_by(id: memberable_id)
-      else
-        Current.organization.groups.find_by(id: memberable_id)
-      end
+      memberable = Current.organization.people.find_by(id: memberable_id)
 
       unless memberable
         redirect_to manage_casting_table_edit_members_path(@casting_table), alert: "Member not found"
@@ -458,7 +444,7 @@ module Manage
       type = params[:assignable_type]
       id = params[:assignable_id].to_i
 
-      unless show && %w[Person Group].include?(type) &&
+      unless show && type == "Person" &&
              @casting_table.casting_table_members.exists?(memberable_type: type, memberable_id: id)
         render json: { error: "That event or member isn't on this casting table." }, status: :unprocessable_content
         return nil
@@ -558,14 +544,10 @@ module Manage
     def load_availability_data
       show_ids = @casting_table.shows.pluck(:id)
       person_ids = @casting_table.casting_table_members.where(memberable_type: "Person").pluck(:memberable_id)
-      group_ids = @casting_table.casting_table_members.where(memberable_type: "Group").pluck(:memberable_id)
 
-      # ShowAvailability: polymorphic available_entity (Person/Group), show_id, status (enum)
+      # ShowAvailability: polymorphic available_entity (Person), show_id, status (enum)
       availabilities = ShowAvailability.where(show_id: show_ids)
-                                        .where(
-                                          "(available_entity_type = 'Person' AND available_entity_id IN (?)) OR (available_entity_type = 'Group' AND available_entity_id IN (?))",
-                                          person_ids, group_ids
-                                        )
+                                        .where(available_entity_type: "Person", available_entity_id: person_ids)
 
       # Build hash: [show_id, entity_type, entity_id] => status
       result = {}
@@ -642,7 +624,7 @@ module Manage
     end
 
     def send_casting_notifications
-      # Group assignments by person/group
+      # Group assignments by person
       assignments_by_assignable = @casting_table.casting_table_draft_assignments
                                                  .includes(:show, :role)
                                                  .group_by { |da| [ da.assignable_type, da.assignable_id ] }
@@ -679,7 +661,6 @@ module Manage
             system_generated: true
           )
         end
-        # For groups, we could notify group members or skip
       end
     end
 

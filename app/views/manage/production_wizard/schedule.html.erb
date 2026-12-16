@@ -207,26 +207,10 @@
           <!-- Location -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">Location</label>
-            <div class="flex items-center gap-3 mb-3">
-              <label class="inline-flex items-center cursor-pointer">
-                <input type="radio" name="details[is_online]" value="false"
-                       <%= "checked" unless is_online %>
-                       class="sr-only peer"
-                       data-action="change->location-toggle#toggle"
-                       data-location-toggle-target="inPersonRadio">
-                <span class="px-4 py-2 rounded-lg border-2 text-sm peer-checked:border-pink-500 peer-checked:bg-pink-50 border-gray-200 bg-white transition-colors">In-Person</span>
-              </label>
-              <label class="inline-flex items-center cursor-pointer">
-                <input type="radio" name="details[is_online]" value="true"
-                       <%= "checked" if is_online %>
-                       class="sr-only peer"
-                       data-action="change->location-toggle#toggle"
-                       data-location-toggle-target="onlineRadio">
-                <span class="px-4 py-2 rounded-lg border-2 text-sm peer-checked:border-pink-500 peer-checked:bg-pink-50 border-gray-200 bg-white transition-colors">Online</span>
-              </label>
-            </div>
+            <% where = d.call(:place_to_be_announced) ? "announced" : (is_online ? "online" : "location") %>
+            <%= render "manage/shows/where_choice", name: "details[where]", where: where %>
 
-            <div data-location-toggle-target="inPersonFields" class="<%= 'hidden' if is_online %>">
+            <div data-location-toggle-target="inPersonFields" class="<%= 'hidden' unless where == "location" %>">
               <select name="details[location_id]" class="<%= input_cls %>"
                       data-location-toggle-target="locationSelect"
                       data-location-modal-target="locationSelect"

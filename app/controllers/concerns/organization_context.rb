@@ -9,10 +9,14 @@ module OrganizationContext
 
   private
 
-  # "manage" or "my": the mode this person was last in on this browser, or
+  # "manage" or "my": the side the page they pressed something on was drawn
+  # for (PageMode); else the mode this person was last in on this browser, or
   # on their account when this browser hasn't seen them pick one.
   def last_mode
     return "my" unless Current.user
+
+    here = PageMode.from(request)
+    return here if here
 
     prefs = cookies.encrypted[:last_dashboard]
     remembered = prefs.is_a?(Hash) ? prefs[Current.user.id.to_s] : nil

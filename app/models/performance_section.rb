@@ -14,6 +14,11 @@ class PerformanceSection < ApplicationRecord
   before_validation :set_default_position, on: :create
   before_validation :set_credit_profileable
 
+  def position=(value)
+    @position_given = true
+    super
+  end
+
   private
 
   def set_credit_profileable
@@ -23,8 +28,10 @@ class PerformanceSection < ApplicationRecord
     end
   end
 
+  # A new section goes last, unless its position was given by hand (the
+  # column's own default is 0, so the value alone can't say).
   def set_default_position
-    return if position.present?
+    return if @position_given
 
     max_position = profileable&.performance_sections&.maximum(:position) || -1
     self.position = max_position + 1

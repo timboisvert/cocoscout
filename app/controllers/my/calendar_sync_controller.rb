@@ -34,8 +34,8 @@ module My
       settings = @calendar.settings.dup
       settings["kinds"] = PersonalCalendar::KINDS.keys.index_with { |kind| params.dig(:kinds, kind) == "1" }
       settings["title"] = PersonalCalendar::TITLE_PARTS.keys.index_with { |key| params.dig(:title, key) == "1" }
-      # Only what is switched off is kept, so a group joined later is on.
-      # "Whose dates" is only on the page with a second profile or a group.
+      # Only what is switched off is kept, so a profile added later is on.
+      # "Whose dates" is only on the page with a second profile.
       if params[:entities].present?
         settings["entities"] = @calendar.choices.default_entities.reject { |key| params.dig(:entities, key) == "1" }.index_with { false }
       end

@@ -45,13 +45,8 @@
             }
 
             # For manage context, use the appropriate update endpoint
-            if member.is_a?(Person)
-              data_attrs["availability-person-id-value"] = member.id
-              data_attrs["availability-update-url-value"] = update_availability_manage_person_path(member)
-            else
-              data_attrs["availability-group-id-value"] = member.id
-              data_attrs["availability-update-url-value"] = update_availability_manage_group_path(member)
-            end
+            data_attrs["availability-person-id-value"] = member.id
+            data_attrs["availability-update-url-value"] = update_availability_manage_person_path(member)
           %>
           <div class="flex items-stretch py-3"
                <%= data_attrs.map { |k, v| "data-#{k}=\"#{v}\"" }.join(" ").html_safe %>>
@@ -68,9 +63,6 @@
                 <% end %>
                 <div class="flex-1 min-w-0">
                   <div class="font-medium text-sm text-gray-900 truncate"><%= member.name %></div>
-                  <% if member.is_a?(Group) %>
-                    <div class="text-xs text-purple-600">Group</div>
-                  <% end %>
                 </div>
               </div>
             </div>

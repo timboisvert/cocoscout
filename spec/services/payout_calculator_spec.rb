@@ -725,40 +725,24 @@ RSpec.describe PayoutCalculator do
       end
     end
 
-    context "with a person and a group sharing an id" do
-      let(:shared_id) { [ Person.maximum(:id).to_i, Group.maximum(:id).to_i ].max + 1 }
-      let!(:person) { create(:person, id: shared_id) }
-      let!(:group) { create(:group, id: shared_id) }
+    context "with an older bare-id key" do
+      let!(:person) { create(:person) }
 
       before do
         show.show_person_role_assignments.destroy_all
         create(:show_person_role_assignment, show: show, role: role, assignable: person)
-        create(:show_person_role_assignment, show: show, role: role, assignable: group)
         create(:show_financials, :complete, show: show, ticket_revenue: 1000.0, expenses: 0.0)
         create(:show_payout, show: show)
       end
 
-      it "pays each their own customized amount" do
+      it "reads it as the person" do
         rules = {
           "distribution" => { "method" => "flat_fee", "flat_amount" => 50.0 },
-          "performer_overrides" => { "Person_#{shared_id}" => { "flat_amount" => 10.0 }, "Group_#{shared_id}" => { "flat_amount" => 90.0 } }
-        }
-        result = described_class.calculate(show: show, rules: rules)
-        expect(result[:success]).to be(true), result[:error]
-
-        expect(result[:line_items].find { |li| li.payee == person }.amount.to_f).to eq(10.0)
-        expect(result[:line_items].find { |li| li.payee == group }.amount.to_f).to eq(90.0)
-      end
-
-      it "reads an older bare-id key as the person, never the group" do
-        rules = {
-          "distribution" => { "method" => "flat_fee", "flat_amount" => 50.0 },
-          "performer_overrides" => { shared_id.to_s => { "flat_amount" => 10.0 } }
+          "performer_overrides" => { person.id.to_s => { "flat_amount" => 10.0 } }
         }
         result = described_class.calculate(show: show, rules: rules)
 
         expect(result[:line_items].find { |li| li.payee == person }.amount.to_f).to eq(10.0)
-        expect(result[:line_items].find { |li| li.payee == group }.amount.to_f).to eq(50.0)
       end
     end
 

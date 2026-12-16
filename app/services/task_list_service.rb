@@ -18,7 +18,7 @@ class TaskListService
   # days while the page used 120 — unified here.
   UPCOMING_WINDOW = 120.days
 
-  attr_reader :user, :people, :groups,
+  attr_reader :user, :people,
               :open_availability_items, :answered_availability_items,
               :open_signup_items, :answered_signup_items,
               :non_event_signups,
@@ -28,27 +28,14 @@ class TaskListService
     new(user, include_details: false).counts[:total]
   end
 
-  def initialize(user, selected_person_ids: nil, selected_group_ids: nil, include_details: true)
+  def initialize(user, selected_person_ids: nil, include_details: true)
     @user = user
     @include_details = include_details
 
     @people = user ? user.people.active.order(:created_at).to_a : []
     @people_by_id = @people.index_by(&:id)
 
-    @groups = if @people.any?
-                Group.active
-                     .joins(:group_memberships)
-                     .where(group_memberships: { person_id: @people_by_id.keys })
-                     .distinct
-                     .order(:name)
-                     .to_a
-    else
-                []
-    end
-    @groups_by_id = @groups.index_by(&:id)
-
     @selected_person_ids = selected_person_ids || @people_by_id.keys
-    @selected_group_ids = selected_group_ids || @groups_by_id.keys
 
     load_show_items
     load_questionnaire_items
@@ -70,10 +57,8 @@ class TaskListService
   def any_productions?
     return @any_productions if defined?(@any_productions)
 
-    productions_exist = @people.any? &&
+    @any_productions = @people.any? &&
       Production.joins(talent_pools: :people).where(people: { id: @people_by_id.keys }).exists?
-    groups_in_productions = @groups.any? { |g| g.talent_pool_memberships.joins(talent_pool: :production).exists? }
-    @any_productions = productions_exist || groups_in_productions
   end
 
   # Builds a single sign-up item hash, computing the declined state with
@@ -162,9 +147,6 @@ class TaskListService
       entity = item[:entity]
 
       if shows_with_signup.include?(show.id)
-        # Sign-up tasks exist for people only, never groups.
-        next unless item[:entity_type] == "Person"
-
         instance = show.sign_up_form_instances.find { |i|
           %w[scheduled open].include?(i.status) && i.sign_up_form&.archived_at.nil?
         }
@@ -221,33 +203,21 @@ class TaskListService
     all_shows_with_source = []
 
     if @selected_person_ids.any?
-      upcoming_pool_shows(production: { talent_pools: :people }, source: :people, ids: @selected_person_ids).each do |s|
-        add_show_source(all_shows_with_source, s, :source_person_id, @people_by_id, "Person", "person")
+      upcoming_pool_shows(production: { talent_pools: :people }, ids: @selected_person_ids).each do |s|
+        add_show_source(all_shows_with_source, s)
       end
-      upcoming_pool_shows(production: { talent_pool_shares: { talent_pool: :people } }, source: :people, ids: @selected_person_ids).each do |s|
-        add_show_source(all_shows_with_source, s, :source_person_id, @people_by_id, "Person", "person", dedupe: true)
-      end
-    end
-
-    if @selected_group_ids.any?
-      upcoming_pool_shows(production: { talent_pools: :groups }, source: :groups, ids: @selected_group_ids).each do |s|
-        add_show_source(all_shows_with_source, s, :source_group_id, @groups_by_id, "Group", "group")
-      end
-      upcoming_pool_shows(production: { talent_pool_shares: { talent_pool: :groups } }, source: :groups, ids: @selected_group_ids).each do |s|
-        add_show_source(all_shows_with_source, s, :source_group_id, @groups_by_id, "Group", "group", dedupe: true)
+      upcoming_pool_shows(production: { talent_pool_shares: { talent_pool: :people } }, ids: @selected_person_ids).each do |s|
+        add_show_source(all_shows_with_source, s, dedupe: true)
       end
     end
 
     all_shows_with_source
   end
 
-  def upcoming_pool_shows(production:, source:, ids:)
-    id_column = source == :people ? "people.id as source_person_id" : "groups.id as source_group_id"
-    source_table = source == :people ? :people : :groups
-
+  def upcoming_pool_shows(production:, ids:)
     scope = Show.joins(production: production)
-                .select("shows.*, #{id_column}")
-                .where(source_table => { id: ids })
+                .select("shows.*, people.id as source_person_id")
+                .where(people: { id: ids })
                 .where.not(canceled: true)
                 .where("date_and_time > ?", Time.current)
                 .where("date_and_time <= ?", UPCOMING_WINDOW.from_now)
@@ -263,34 +233,21 @@ class TaskListService
     scope.to_a
   end
 
-  def add_show_source(list, show, id_attr, entities_by_id, entity_type, key_prefix, dedupe: false)
-    entity_id = show.read_attribute(id_attr)
-    entity = entities_by_id[entity_id]
+  def add_show_source(list, show, dedupe: false)
+    entity_id = show.read_attribute(:source_person_id)
+    entity = @people_by_id[entity_id]
     return unless entity
 
-    entity_key = "#{key_prefix}_#{entity_id}"
+    entity_key = "person_#{entity_id}"
     return if dedupe && list.any? { |item| item[:show].id == show.id && item[:entity_key] == entity_key }
 
-    list << { show: show, entity_key: entity_key, entity: entity, entity_type: entity_type }
+    list << { show: show, entity_key: entity_key, entity: entity, entity_type: "Person" }
   end
 
   def fetch_availabilities(show_ids)
-    conditions = []
-    params = []
+    return {} if @selected_person_ids.empty?
 
-    @selected_person_ids.each do |pid|
-      conditions << "(available_entity_type = 'Person' AND available_entity_id = ?)"
-      params << pid
-    end
-    @selected_group_ids.each do |gid|
-      conditions << "(available_entity_type = 'Group' AND available_entity_id = ?)"
-      params << gid
-    end
-
-    return {} if conditions.empty?
-
-    ShowAvailability.where(show_id: show_ids)
-                    .where(conditions.join(" OR "), *params)
+    ShowAvailability.where(show_id: show_ids, available_entity_type: "Person", available_entity_id: @selected_person_ids)
                     .index_by { |a| [ a.show_id, a.available_entity_type, a.available_entity_id ] }
   end
 

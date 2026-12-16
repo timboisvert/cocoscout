@@ -1,159 +1,168 @@
 <%
-  # Profile videos form section
+  # The videos on a profile: links, played in the page. Paste a link and the
+  # video's own site is asked for its name, picture, and length before it is
+  # added (VideoLinkDetails). The first video is the reel.
   # Parameters:
-  # - entity: Person or Group instance
-  entity_name = entity.is_a?(Person) ? 'person' : 'group'
-  form_url = entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity)
+  # - entity: Person instance
+  entity_name = 'person'
+  form_url = update_profile_path(entity)
+  field_class = "w-full min-h-11 rounded-lg border border-gray-300 px-3 py-2 focus:border-pink-500 focus:ring-pink-500"
+  row_number = 0
+  last_row = entity.profile_videos.count(&:persisted?) - 1
+  # Beside the list on a wide screen: the reel as the public profile plays it.
+  preview_playable = entity.profile_videos.select { |video| video.persisted? && video.playable? }
 %>
 
-<div id="videos" class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-videos profile-section">
+<div id="videos" class="mb-6" data-controller="profile-videos profile-section"
+     data-profile-videos-details-url-value="<%= profile_video_details_path %>" data-profile-videos-scope-value="<%= entity_name %>">
 <%= form_with(model: entity, scope: entity_name, url: form_url, method: :patch, id: "videos-form", data: { turbo: true }) do |entity_form| %>
   <%= render "shared/section_header",
     entity: entity,
-    title: "Videos & Reels",
-    collapsible: true,
+    title: "Reel and clips",
+    description: "Videos by link. Each plays in your profile, and the video stays where you posted it.",
     visibility_toggle: true,
     visibility_field: "videos_visible",
     visibility_checked: entity.videos_visible? %>
 
-  <div class="p-4 sm:p-6" data-profile-section-target="content">
-    <p class="text-sm text-gray-600 mb-4">
-      Add links to your demo reels, performance videos, or other video content.
-    </p>
+  <%# The cards, and beside them on a wide screen the reel as a visitor sees it. %>
+  <div class="grid gap-5 <%= "xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:items-start" if preview_playable.any? %>" data-profile-section-target="content">
+    <div class="min-w-0 flex flex-col gap-5">
+    <div class="<%= profile_card_class("p-5") %> flex flex-col gap-3">
+      <h3 class="text-[17px] font-semibold text-gray-900">Add a video</h3>
+      <label for="new-video-link" class="text-sm font-medium text-gray-700">Paste a link</label>
+      <div class="flex flex-wrap gap-2">
+        <input id="new-video-link" type="url" inputmode="url" autocomplete="off" placeholder="https://"
+               class="<%= field_class %> flex-1 min-w-[14rem] bg-white" data-profile-videos-target="link"
+               data-action="paste->profile-videos#pasted keydown.enter->profile-videos#find:prevent">
+        <%= render "shared/button", text: "Find it", variant: "secondary", classes: "min-h-11", type: :button, data: { action: "profile-videos#find" } %>
+      </div>
+      <p class="hidden text-sm text-red-700" role="alert" data-profile-videos-target="problem"></p>
 
-    <div id="videos-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-profile-videos-target="list">
-      <%= entity_form.fields_for :profile_videos do |video_form| %>
-        <div class="border border-gray-200 rounded-lg overflow-hidden"
-             data-video-id="<%= video_form.object.id || "new-#{video_form.object.object_id}" %>"
-             data-title="<%= video_form.object.title %>"
-             data-url="<%= video_form.object.url %>">
-          <%= video_form.hidden_field :id %>
-          <%= video_form.hidden_field :title %>
-          <%= video_form.hidden_field :url %>
-          <%= video_form.hidden_field :position %>
-          <%= video_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
-
-          <!-- Video Embed -->
-          <% if video_form.object.url.present? %>
-            <% if video_form.object.url =~ /youtube\.com|youtu\.be/ %>
-              <% youtube_id = video_form.object.url[/(?:v=|\/)([0-9A-Za-z_-]{11})/, 1] %>
-              <% if youtube_id %>
-                <div class="w-full" style="aspect-ratio: 16/9;">
-                  <iframe class="w-full h-full"
-                          src="https://www.youtube.com/embed/<%= youtube_id %>"
-                          frameborder="0"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowfullscreen>
-                  </iframe>
-                </div>
-              <% end %>
-            <% elsif video_form.object.url =~ /vimeo\.com/ %>
-              <% vimeo_id = video_form.object.url[/vimeo\.com\/(\d+)/, 1] %>
-              <% if vimeo_id %>
-                <div class="w-full" style="aspect-ratio: 16/9;">
-                  <iframe class="w-full h-full"
-                          src="https://player.vimeo.com/video/<%= vimeo_id %>"
-                          frameborder="0"
-                          allow="autoplay; fullscreen; picture-in-picture"
-                          allowfullscreen>
-                  </iframe>
-                </div>
-              <% end %>
-            <% elsif video_form.object.url =~ /drive\.google\.com/ %>
-              <% google_drive_id = video_form.object.url[/\/file\/d\/([^\/\?]+)/, 1] || video_form.object.url[/[?&]id=([^&]+)/, 1] %>
-              <% if google_drive_id %>
-                <div class="w-full" style="aspect-ratio: 16/9;">
-                  <iframe class="w-full h-full"
-                          src="https://drive.google.com/file/d/<%= google_drive_id %>/preview"
-                          frameborder="0"
-                          allow="autoplay"
-                          allowfullscreen>
-                  </iframe>
-                </div>
-              <% end %>
-            <% end %>
-          <% end %>
-
-          <!-- Video Info and Actions -->
-          <div class="p-4">
-            <div class="flex items-center justify-between">
-              <div class="flex-1">
-                <div class="font-medium text-gray-900"><%= video_form.object.title %></div>
-              </div>
-              <div class="flex gap-2 ml-4">
-                <button type="button"
-                        class="text-xs text-pink-500 hover:text-pink-700 underline cursor-pointer"
-                        data-action="click->profile-videos#edit"
-                        data-video-id="<%= video_form.object.id || "new-#{video_form.object.object_id}" %>">
-                  Edit
-                </button>
-                <button type="button"
-                        class="text-xs text-pink-500 hover:text-pink-700 underline cursor-pointer"
-                        data-action="click->profile-videos#remove"
-                        data-video-id="<%= video_form.object.id || "new-#{video_form.object.object_id}" %>">
-                  Remove
-                </button>
-              </div>
-            </div>
+      <%# As the screen drew it: what we found in a tinted box, then the name it gets and Add on one line. %>
+      <div class="hidden" data-profile-videos-target="found">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center gap-3.5 p-3 rounded-lg bg-pink-50 border border-pink-300">
+          <span class="relative block w-32 flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
+            <img alt="" class="hidden absolute inset-0 w-full h-full object-cover" data-profile-videos-target="foundPicture">
+          </span>
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <p class="text-[13px] font-semibold text-pink-800" data-profile-videos-target="foundHeading">We found it</p>
+            <p class="text-[15px] font-semibold text-gray-900 break-words" data-profile-videos-target="foundTitle"></p>
+            <p class="text-[13px] text-gray-600" data-profile-videos-target="foundSite"></p>
+            <p class="hidden mt-1 text-sm text-gray-700" data-profile-videos-target="foundNote"></p>
           </div>
         </div>
-      <% end %>
-    </div>
-
-    <%= render "shared/button",
-        text: "Add Video",
-        variant: "outline-pink",
-        icon: "plus",
-        classes: entity.profile_videos.any? ? 'mt-4' : '',
-        data: { action: "click->profile-videos#openModal" },
-        type: :button %>
-  </div>
-
-  <!-- Video Modal -->
-  <div class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-       data-profile-videos-target="modal"
-       data-action="click->profile-videos#closeModal">
-    <div class="bg-white rounded-lg shadow-xl max-w-lg w-full p-6"
-         data-action="click->profile-videos#stopPropagation">
-      <h3 class="text-lg font-semibold text-gray-900 mb-4 coustard-regular">Add Video</h3>
-
-      <div data-profile-videos-target="form">
-        <div class="space-y-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Title</label>
-            <input type="text"
-                   name="title"
-                   data-field="title"
-                   data-action="keydown->profile-videos#handleKeydown"
-                   placeholder="e.g., Demo Reel 2024"
-                   class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-pink-500 focus:ring-pink-500">
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Video URL</label>
-            <input type="text"
-                   name="url"
-                   data-field="url"
-                   placeholder="https://youtube.com/watch?v=... or https://vimeo.com/..."
-                   class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-pink-500 focus:ring-pink-500">
-            <p class="mt-1 text-xs text-gray-500">Supports YouTube, Vimeo, and most video platforms</p>
-          </div>
-        </div>
-
-        <div class="flex justify-end gap-2 mt-6">
-          <button type="button"
-                  class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg text-sm font-medium cursor-pointer"
-                  data-action="click->profile-videos#closeModal">
-            Cancel
-          </button>
-          <button type="button"
-                  data-action="click->profile-videos#save"
-                  class="px-4 py-2 bg-pink-500 hover:bg-pink-600 text-white rounded-lg text-sm font-medium cursor-pointer">
-            Save Video
-          </button>
+        <div class="flex flex-wrap items-end gap-2.5">
+          <label class="flex-1 min-w-[14rem] flex flex-col gap-1.5 text-sm font-medium text-gray-700">Name on your profile
+            <input type="text" maxlength="100" class="<%= field_class %> bg-white font-normal" data-profile-videos-target="name"
+                   data-action="keydown.enter->profile-videos#add:prevent">
+          </label>
+          <%= render "shared/button", text: "Add", variant: "primary", classes: "min-h-11", type: :button, data: { action: "profile-videos#add" } %>
+          <%= render "shared/button", text: "Cancel", variant: "secondary", classes: "min-h-11", type: :button, data: { action: "profile-videos#cancel" } %>
         </div>
       </div>
+      </div>
+
+      <p class="text-sm text-gray-600">Works with YouTube, Vimeo, Instagram, TikTok, and Google Drive. The video stays where you posted it, so there is nothing to upload. Add as many as you like.</p>
     </div>
+
+    <% if entity.profile_videos.any? %>
+      <%# A row is its picture and its name, and one dot menu that holds
+          everything it can do (Tim, 2026-12-14: "Dot menu everywhere"). With a
+          mouse it also has a grip to drag it by, or the arrow keys. %>
+      <div class="<%= profile_card_class("overflow-hidden") %>">
+      <h3 class="px-5 pt-5 pb-3 text-[17px] font-semibold text-gray-900">Your videos</h3>
+      <ul class="flex flex-col divide-y divide-gray-100 border-t border-gray-100"
+          data-profile-videos-target="list" data-controller="reorderable" data-reorderable-target="list" data-reorderable-handle-value=".video-drag-handle">
+        <%= entity_form.fields_for :profile_videos do |video_form| %>
+          <% video = video_form.object %>
+          <% next unless video.persisted? %>
+          <li class="flex items-center gap-x-3 sm:gap-x-4 py-3 pl-4 pr-3 sm:pointer-fine:pl-3 bg-white" data-profile-videos-target="row" data-video-id="<%= video.id %>" data-position="<%= row_number %>">
+            <%= video_form.hidden_field :id %>
+            <%= video_form.hidden_field :title, data: { field: "title" } %>
+            <%= video_form.hidden_field :url %>
+            <%= video_form.hidden_field :position, data: { field: "position" } %>
+            <%= video_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
+
+            <span class="video-drag-handle hidden sm:pointer-fine:flex flex-none w-8 h-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-100 cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                  role="button" tabindex="0" title="Drag to move" aria-label="Move <%= video.display_title %>. Drag it, or press the up and down arrow keys."
+                  data-row-grip data-action="keydown.up->profile-videos#moveUp:prevent keydown.down->profile-videos#moveDown:prevent">
+              <svg class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.6"/><circle cx="13" cy="5" r="1.6"/><circle cx="7" cy="10" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="7" cy="15" r="1.6"/><circle cx="13" cy="15" r="1.6"/></svg>
+            </span>
+
+            <span class="relative block w-20 sm:w-32 flex-none aspect-video rounded-md overflow-hidden bg-gray-800">
+              <% if video.poster_url %>
+                <%= image_tag video.poster_url, alt: "", loading: "lazy", draggable: false, class: "absolute inset-0 w-full h-full object-cover" %>
+              <% end %>
+            </span>
+
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div data-name-view>
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-gray-900">
+                  <span class="min-w-0 break-words"><%= video.display_title %></span>
+                  <% if row_number.zero? %>
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-pink-100 text-pink-800 text-xs font-semibold">Your reel</span>
+                  <% end %>
+                </p>
+                <p class="text-sm text-gray-600">
+                  <% if video.safe_url %>
+                    <%= link_to video.site_and_length, video.safe_url, target: "_blank", rel: "noopener", draggable: false, class: "underline decoration-gray-300 text-gray-600 hover:text-gray-900" %>
+                  <% else %>
+                    <%= video.site_and_length %>
+                  <% end %>
+                </p>
+                <% unless video.playable? %>
+                  <p class="text-sm text-gray-700">This one can’t play in your profile. There it is a button that opens it on <%= video.site_name %>.</p>
+                <% end %>
+              </div>
+              <div class="hidden" data-name-edit>
+                <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">Name on your profile
+                  <input type="text" maxlength="100" value="<%= video.title %>" class="<%= field_class %> font-normal"
+                         data-action="keydown.enter->profile-videos#saveName:prevent keydown.esc->profile-videos#cancelName">
+                </label>
+                <div class="flex flex-wrap gap-2 mt-2">
+                  <%= render "shared/button", text: "Save", variant: "primary", size: "small", classes: "min-h-11", type: :button, data: { action: "profile-videos#saveName" } %>
+                  <%= render "shared/button", text: "Cancel", variant: "secondary", size: "small", classes: "min-h-11", type: :button, data: { action: "profile-videos#cancelName" } %>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex-none flex items-center" data-row-actions>
+              <div>
+                <%= render "shared/action_menu", id: "video-#{video.id}-actions", title: video.display_title, label: "Change #{video.display_title}", fixed: true, items: [
+                  ({ text: "Make this your reel", data: { action: "profile-videos#makeFirst" } } unless row_number.zero?),
+                  ({ text: "Move up", data: { action: "profile-videos#moveUp" } } unless row_number.zero?),
+                  ({ text: "Move down", data: { action: "profile-videos#moveDown" } } unless row_number == last_row),
+                  { text: "Rename", data: { action: "profile-videos#editName" } },
+                  { text: "Remove", data: { action: "profile-videos#remove" } }
+                ] %>
+              </div>
+            </div>
+          </li>
+          <% row_number += 1 %>
+        <% end %>
+      </ul>
+      <p class="px-5 py-4 border-t border-gray-100 text-sm text-gray-600">The first one is your reel: it leads your public profile, your profile card, and what a producer sees at an audition.
+        <span class="hidden sm:pointer-fine:inline">Drag to change the order.</span><span class="sm:pointer-fine:hidden" data-order-by-menu>To change the order, open a video’s menu.</span></p>
+      </div>
+    <% end %>
+
+    <div class="<%= profile_card_class("p-5") %> flex flex-col gap-2" data-cant-play-here>
+      <h3 class="text-[17px] font-semibold text-gray-900">When a link can’t play here</h3>
+      <p class="text-sm text-gray-700">If a video is private, or its site doesn’t allow playing elsewhere, we say so here when you paste it. On your public profile it is a button that opens the site.</p>
+    </div>
+    </div>
+
+    <%# The reel as it is on the public profile, playing here the same way. It is as it was saved: a change shows after the page is next opened. %>
+    <% if preview_playable.any? %>
+      <div class="min-w-0 max-xl:hidden" data-reel-preview>
+        <p class="mb-3 text-[13px] font-semibold uppercase tracking-wide text-gray-600">On your public profile, as a visitor sees it</p>
+        <div class="<%= profile_card_class("p-6") %> flex flex-col gap-4">
+          <h3 class="coustard-regular text-[28px] leading-tight text-gray-900">Reel</h3>
+          <%= render "public_profiles/person/reel", playable: preview_playable, linked_only: [], clips: "under" %>
+        </div>
+      </div>
+    <% end %>
   </div>
 <% end %>
 </div>

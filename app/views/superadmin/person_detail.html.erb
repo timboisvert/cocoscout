@@ -44,7 +44,7 @@
               <% if @person.public_key.present? %>
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-gray-500">Public Profile:</span>
-                  <%= link_to @person.public_key, public_profile_path(@person.public_key), class: "text-pink-600 hover:text-pink-700" %>
+                  <%= link_to_if @person.open_public_page_key, @person.public_key, (@person.open_public_page_key && public_profile_path(@person.public_page_key)), class: "text-pink-600 hover:text-pink-700" %>
                 </div>
               <% end %>
               <% if @person.user.present? %>
@@ -116,7 +116,9 @@
           <div>
             <dt class="text-gray-500">Profile Status</dt>
             <dd class="font-medium">
-              <% if @person.public_profile_enabled? && @person.public_key.present? %>
+              <% if PublicProfile.new(@person).waiting? %>
+                <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Only a name, so not open yet</span>
+              <% elsif @person.public_profile_enabled? && @person.public_key.present? %>
                 <span class="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Active</span>
               <% elsif @person.public_key.present? %>
                 <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Disabled</span>

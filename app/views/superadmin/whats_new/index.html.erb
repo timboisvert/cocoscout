@@ -1,0 +1,68 @@
+<%# Superadmin, What's new (Superadmin::WhatsNewController): every item with
+    what people did with it, and the launch pages. From the controller:
+    @items, @counts (seen/opened/dismissed, by item id), @pages, and
+    @showing (launch page key => showing items that open it). %>
+<% content_for :title, "What's new" %>
+<%
+  pills = { "Showing" => "bg-green-100 text-green-800", "Draft" => "bg-gray-100 text-gray-700", "Scheduled" => "bg-blue-100 text-blue-900" }
+  state = ->(item) { item.draft? ? "Draft" : (item.scheduled? ? "Scheduled" : "Showing") }
+  columns = "lg:grid lg:grid-cols-[minmax(0,2.1fr)_120px_minmax(0,1.3fr)_90px_90px_100px_44px] lg:gap-[18px] lg:items-center"
+  number = ->(item, what) { number_with_delimiter(@counts[what][item.id].to_i) unless item.draft? || item.scheduled? || (what == "opened_at" && !item.opens_anything? && !item.second_button?) || (what == "dismissed_at" && !item.on_home?) }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ] ], text: "What's new",
+        links: [ { text: "New item", path: new_superadmin_whats_new_item_path } ] } %>
+
+  <section class="bg-white border border-gray-200 rounded-xl">
+    <div class="hidden <%= columns %> px-5 py-2.5 border-b border-gray-200 text-[13px] text-gray-600"><span>Item</span><span>State</span><span>Opens</span><span>Saw it</span><span>Opened it</span><span>Dismissed it</span><span></span></div>
+    <div class="divide-y divide-gray-100">
+      <% @items.each do |item| %>
+        <div class="relative flex flex-col gap-2 pr-16 lg:pr-5 <%= columns %> px-5 py-3.5" data-item="<%= item.id %>">
+          <div class="min-w-0">
+            <%= link_to item.title, edit_superadmin_whats_new_item_path(item), class: "text-[15px] font-semibold text-gray-900 hover:underline" %>
+            <div class="text-[13px] text-gray-600"><%= WhatsNewItem::AUDIENCES[item.audience] %> · <%= item.draft? ? "not showing yet" : (item.scheduled? ? whats_new_time(item.shows_at) : whats_new_date(item.shows_at)) %></div>
+          </div>
+          <div><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold <%= pills[state[item]] %>"><%= state[item] %></span></div>
+          <div class="text-sm text-gray-700 min-w-0 truncate"><span class="lg:hidden text-gray-600">Opens: </span><%= item.opens_words %></div>
+          <% { "seen_at" => "Saw it", "opened_at" => "Opened it", "dismissed_at" => "Dismissed it" }.each do |what, label| %>
+            <% count = number[item, what] %>
+            <div class="text-sm text-gray-700 tabular-nums <%= "max-lg:hidden" if count.nil? %>" data-count="<%= what %>"><span class="lg:hidden text-gray-600"><%= label %>: </span><%= count %></div>
+          <% end %>
+          <div class="absolute right-4 top-3 lg:static">
+            <%= render "shared/action_menu", id: "whats-new-#{item.id}", title: item.title, label: "Actions for #{item.title}", fixed: true, items: [
+                  { text: "Change", path: edit_superadmin_whats_new_item_path(item) },
+                  ({ text: "Take it down", data: { controller: "modal", action: "click->modal#open", modal_id: "take-down-#{item.id}" } } unless item.draft?),
+                  { text: "Delete", data: { controller: "modal", action: "click->modal#open", modal_id: "delete-#{item.id}" } }
+                ] %>
+          </div>
+        </div>
+      <% end %>
+      <% if @items.empty? %><p class="px-5 py-6 text-sm text-gray-600">No items yet. Start one with New item.</p><% end %>
+    </div>
+  </section>
+
+  <% @items.each do |item| %>
+    <%= render "shared/confirm_modal", id: "take-down-#{item.id}", title: "Take it down?", message: "\"#{h(item.title)}\" leaves What's new and Home for everyone, and is kept here as a draft.#{" A notification that was already sent stays in people's lists." if item.notified_at}",
+          confirm_text: "Take it down", url: take_down_superadmin_whats_new_item_path(item), method: :post unless item.draft? %>
+    <%= render "shared/confirm_modal", id: "delete-#{item.id}", title: "Delete this item?", message: "\"#{h(item.title)}\" and its counts are deleted. This can't be undone.",
+          confirm_text: "Delete", url: superadmin_whats_new_item_path(item), method: :delete %>
+  <% end %>
+
+  <h2 class="mt-7 text-lg font-semibold text-gray-900">Launch pages</h2>
+  <p class="mt-1 text-sm text-gray-600">Each one is built by hand and appears here once it is deployed. Only superadmins can open it until an item that opens it is showing.</p>
+  <div class="mt-4 grid lg:grid-cols-2 gap-4">
+    <% @pages.each do |page| %>
+      <% showing = @showing[page.key].to_a.size %>
+      <article class="bg-white border border-gray-200 rounded-xl p-[18px] flex flex-col sm:flex-row sm:items-center gap-5" data-launch-page="<%= page.key %>">
+        <div class="flex-none w-[220px] h-[124px] rounded-lg overflow-hidden border border-gray-200"><%= render page.partial("thumb") %></div>
+        <div class="min-w-0 flex flex-col items-start gap-2">
+          <h3 class="text-[17px] font-semibold text-gray-900"><%= page.name %></h3>
+          <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold <%= showing.positive? ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900" %>"><%= showing.positive? ? "Open" : "Only superadmins" %></span>
+          <p class="text-sm text-gray-600"><%= showing.zero? ? "Opens to everyone when its item is showing." : (showing == 1 ? "One item opens it." : "#{showing} items open it.") %></p>
+          <%= render "shared/button", text: "Open the page", variant: "secondary", size: "small", path: launch_page_path(page) %>
+        </div>
+      </article>
+    <% end %>
+  </div>
+</div>

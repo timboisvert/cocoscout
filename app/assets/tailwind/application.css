@@ -290,3 +290,9 @@ body[data-sheet][data-page-colors] main .from-white { --tw-gradient-from: var(--
 /* Warnings stay readable on a dark sheet. */
 body[data-sheet="dark"] main .text-amber-700 { color: #fbbf24; }
 body[data-sheet="dark"] main .text-red-600 { color: #f87171; }
+
+/* "their address" in superadmin's What's new words (whats_new_form_controller). */
+::highlight(their-address) {
+  background-color: var(--color-pink-50);
+  color: var(--color-pink-700);
+}

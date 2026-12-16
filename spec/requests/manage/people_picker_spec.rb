@@ -105,10 +105,9 @@ RSpec.describe "Manage::PeoplePicker for casting", type: :request do
   let(:abby) { create(:person, name: "Avail Abby").tap { |p| org.people << p } }
   let(:ned) { create(:person, name: "Ned Nope").tap { |p| org.people << p } }
   let(:quinn) { create(:person, name: "Quiet Quinn").tap { |p| org.people << p } }
-  let(:group) { create(:group, name: "The Ensemble") }
 
   before do
-    [ abby, ned, quinn, group ].each { |m| create(:talent_pool_membership, talent_pool: production.talent_pool, member: m) }
+    [ abby, ned, quinn ].each { |m| create(:talent_pool_membership, talent_pool: production.talent_pool, member: m) }
     ShowAvailability.create!(show: show, available_entity: abby, status: :available)
     ShowAvailability.create!(show: show, available_entity: ned, status: :unavailable)
     post handle_signin_path, params: { email_address: owner.email_address, password: password }
@@ -127,7 +126,7 @@ RSpec.describe "Manage::PeoplePicker for casting", type: :request do
   it "lists the talent pool before a search, available first, then no answer, then unavailable" do
     doc = search(list: "pool", scope: "members", production_id: production.id, show_id: show.id)
     expect(doc.text).to include("In the talent pool")
-    expect(keys(doc)).to eq([ "Person_#{abby.id}", "Person_#{quinn.id}", "Person_#{ned.id}", "Group_#{group.id}" ])
+    expect(keys(doc)).to eq([ "Person_#{abby.id}", "Person_#{quinn.id}", "Person_#{ned.id}" ])
     expect(doc.at_css("[data-people-picker-row='Person_#{abby.id}']").text).to include("Available")
     expect(doc.at_css("[data-people-picker-row='Person_#{ned.id}']").text).to include("Unavailable")
   end
@@ -170,9 +169,9 @@ RSpec.describe "Manage::PeoplePicker for casting", type: :request do
     expect(doc.at_css("[data-people-picker-guest] [data-people-picker-target='guestName']")["value"]).to eq("zz")
     expect(doc.at_css("[data-people-picker-guest] button")["data-action"]).to eq("click->people-picker#guest")
 
-    doc = search(list: "pool", scope: "members", production_id: production.id, invited: [ abby.id ], exclude: [ "Group_#{group.id}" ], exclude_label: "Can't make it")
+    doc = search(list: "pool", scope: "members", production_id: production.id, invited: [ abby.id ], exclude: [ "Person_#{ned.id}" ], exclude_label: "Can't make it")
     expect(doc.at_css("[data-people-picker-row='Person_#{abby.id}'] [data-people-picker-taken]").text).to eq("Already invited")
-    expect(doc.at_css("[data-people-picker-row='Group_#{group.id}'] [data-people-picker-taken]").text).to eq("Can't make it")
+    expect(doc.at_css("[data-people-picker-row='Person_#{ned.id}'] [data-people-picker-taken]").text).to eq("Can't make it")
   end
 end
 

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= dev_title_prefix %><%= content_for(:title) || "CocoScout" %></title>
+    <meta name="viewport" content="<%= native_viewport %>">
+    <%# A form that lands back on the same page keeps the reader where they were (layouts/application). %>
+    <meta name="turbo-refresh-scroll" content="preserve">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Coustard:wght@400;900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+
+    <%= yield :head %>
+
+    <%= canonical_link_tag %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+    <%= Sentry.get_trace_propagation_meta.html_safe %>
+  </head>
+
+  <% show_impersonation_bar = impersonating? && !turbo_native_app? %>
+
+  <%# My Profile and Account settings are full screen: one bar across the top
+      (shared/navigation/full_screen_bar) and the page under it, with its
+      sections down the left (shared/navigation/side_column). Neither has the
+      white panel (Tim, 2026-12-15). The page gives its name in @bar_title and
+      what goes at the bar's right end in content_for :bar_end. %>
+  <body data-mode="<%= page_mode %>" class="inter-regular text-slate-700 bg-[#f9f9f7] <%= "impersonating" if show_impersonation_bar %>">
+  <%= render "shared/dev_indicator" %>
+
+    <%= render "shared/impersonation_bar" if show_impersonation_bar %>
+    <%= render "shared/native/production_strip" if turbo_native_app? %>
+
+    <% hide_nav = @hide_sidebar || turbo_native_app? %>
+    <%# In the app, the app's own bar is the way back. %>
+    <%= render "shared/navigation/full_screen_bar" unless hide_nav %>
+
+    <div class="flex min-h-screen">
+
+        <main class="flex-1 <%= if turbo_native_app? then "px-4 pt-3 #{page_bottom}" elsif @hide_sidebar then "" else "px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-10" end %> min-w-0 overflow-x-clip">
+            <div id="flash-messages"></div>
+            <%= content_for?(:screen) ? yield(:screen) : yield %>
+        </main>
+        <%= render "shared/native/bridge" %>
+
+    </div>
+  </body>
+</html>

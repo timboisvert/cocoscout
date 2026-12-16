@@ -2,11 +2,11 @@
 
 module Manage
   class PeopleController < Manage::ManageController
-    before_action :set_person, only: %i[show update update_availability availability_modal history]
-    before_action :ensure_user_is_global_manager, except: %i[show availability_modal history]
+    before_action :set_person, only: %i[show update update_availability availability_modal history card]
+    before_action :ensure_user_is_global_manager, except: %i[show availability_modal history card]
 
     def show
-      @profile_headshots = @person.profile_headshots.order(is_primary: :desc, position: :asc)
+      @profile_headshots = @person.profile_headshots.reorder(is_primary: :desc, position: :asc, id: :asc)
       @profile_resumes = @person.profile_resumes.order(is_primary: :desc, position: :asc)
       @profile_videos = @person.profile_videos.order(:position)
       @profile_skills = @person.profile_skills.order(:category, :skill_name)
@@ -15,6 +15,12 @@ module Manage
       @socials = @person.socials
       @talent_pools = @person.talent_pools.includes(:production)
       @recent_history_entry = PersonHistoryFeed.new(@person, organization: Current.organization).most_recent
+    end
+
+    # The profile card: this person at a glance, for whoever can open their
+    # page. It opens in a sheet from their name or headshot (profile_card_controller).
+    def card
+      render partial: "manage/people/card", locals: { card: ProfileCard.new(@person, organization: Current.organization) }
     end
 
     # Paginated JSON feed of a person's activity (used by the History modal).

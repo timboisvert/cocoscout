@@ -17,10 +17,10 @@ module Mics
         # row rather than creating a near-duplicate. Otherwise fall
         # back to the prior find-or-initialize on name+city+state.
         @venue =
-          if params[:venue_id].present? && (existing = Venue.find_by(id: params[:venue_id]))
+          if params[:venue_id].present? && (existing = Venue.shared.find_by(id: params[:venue_id]))
             existing
           else
-            Venue.find_or_initialize_by(
+            Venue.shared.find_or_initialize_by(
               name: venue_params[:name],
               city: venue_params[:city],
               state: venue_params[:state]

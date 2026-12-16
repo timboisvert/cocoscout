@@ -70,24 +70,6 @@ namespace :communications do
         "Manage::Auditions::CyclesController"
       ]
     },
-    group_invitation: {
-      name: "Group Invitation",
-      category: :profiles,
-      channel: :email,
-      mailer: "GroupInvitationMailer#invitation",
-      template_key: "group_invitation",
-      description: "Invite someone to join a group",
-      callers: [ "GroupInvitationsController#create" ]
-    },
-    group_member_added: {
-      name: "Added to Group",
-      category: :profiles,
-      channel: :message,
-      service: "MessageService.send_direct",
-      template_key: "group_member_added",
-      description: "Notify existing user they were added to a group",
-      callers: [ "GroupInvitationsController#create" ]
-    },
     team_organization_invitation: {
       name: "Team Organization Invitation",
       category: :profiles,

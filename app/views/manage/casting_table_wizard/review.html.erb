@@ -67,12 +67,12 @@
           <div class="bg-gray-50 rounded-lg p-4">
             <div class="flex items-center justify-between mb-2">
               <h4 class="text-sm font-semibold text-gray-700">
-                Members (<%= @people.count + @groups.count %>)
+                Members (<%= @people.count %>)
               </h4>
               <%= link_to "Edit", manage_casting_tables_members_path, class: "text-xs text-pink-600 hover:text-pink-700" %>
             </div>
             <div class="flex flex-wrap gap-1">
-              <% (@people + @groups).each do |member| %>
+              <% @people.each do |member| %>
                 <% headshot = member.safe_headshot_variant(:thumb) %>
                 <% if headshot %>
                   <%= image_tag headshot, alt: member.name, class: "w-8 h-8 rounded-lg object-cover", title: member.name %>

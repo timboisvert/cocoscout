@@ -1,0 +1,92 @@
+<%# Superadmin, one shared venue: what everyone sees of it, and who uses it. %>
+<% content_for :title, @venue.name %>
+<%
+  term = "text-sm font-medium text-gray-600"
+  rooms = @venue.venue_rooms.in_use.by_name.to_a
+  field = "block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  opens = ->(id) { { controller: "modal", action: "click->modal#open", modal_id: id } }
+  rows = @locations.map { |location| { what: "location", item: location, name: location.organization.name, opens: organization_detail_path(location.organization), open_text: "Open the organization",
+           line: [ "Organization", pluralize(number_with_delimiter(@show_counts[location.id].to_i), "show"), pluralize(location.location_spaces.size, "room"), ("archived" if location.archived?) ].compact.join(" · ") } } +
+         @outside_shows.map { |show| { what: "outside_show", item: show, name: show.title, line: "Show · #{show.local_time.strftime("%B %-d, %Y")} · added by a performer" } } +
+         @mics.map { |mic| { what: "mic", item: mic, name: mic.name, line: "Open mic" } }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ], [ "Venues", superadmin_venues_path ] ], text: @venue.name,
+        links: [ ({ text: "Join with another venue", type: :button, data: opens["join-with"] } unless @venue.private_home?), { text: "Edit venue", type: :button, variant: "primary", data: opens["edit-venue"] } ].compact } %>
+
+  <% if @corrections.any? %>
+    <section class="mb-5 bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <%= render "shared/section_heading", title: "Corrections requested" %>
+      <div class="divide-y divide-gray-200"><% @corrections.each do |correction| %><%= render "superadmin/venues/correction", correction: correction %><% end %></div>
+    </section>
+  <% end %>
+
+  <section class="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <%= render "shared/section_heading", title: "The venue", intro: (@venue.private_home? ? "Someone's home. Only the organization that added it sees it." : "A change here shows for everyone who uses it.") %>
+    <dl class="px-6 py-5 flex flex-wrap gap-x-14 gap-y-4 text-[15px] text-gray-900 leading-6">
+      <% { "Address" => [ @venue.address1, @venue.address2, "#{@venue.city}, #{@venue.state} #{@venue.postal_code}".strip ], "Neighborhood" => [ @venue.neighborhood ],
+           "Also called" => @venue.also_called, "Rooms" => rooms.map(&:name), "Seen by" => [ @venue.private_home? ? "Only its organization" : "Everyone" ] }.each do |words, lines| %>
+        <% next if lines.compact_blank.empty? %>
+        <div class="min-w-0"><dt class="<%= term %>"><%= words %></dt><dd class="mt-1 break-words"><%= safe_join(lines.compact_blank, tag.br) %></dd></div>
+      <% end %>
+    </dl>
+  </section>
+
+  <section class="mt-5 bg-white border border-gray-200 rounded-xl">
+    <%= render "shared/section_heading", title: "Used by" %>
+    <div class="divide-y divide-gray-100">
+      <% rows.each do |row| %>
+        <% key = "#{row[:what]}-#{row[:item].id}" %>
+        <div class="px-6 py-3 flex items-center justify-between gap-4" data-used-by="<%= key %>">
+          <div class="min-w-0"><p class="text-[15px] font-semibold text-gray-900 break-words"><%= row[:name] %></p><p class="text-sm text-gray-600"><%= row[:line] %></p></div>
+          <%= render "shared/action_menu", id: "used-by-#{key}", title: row[:name], label: "Actions for #{row[:name]}", items: [
+                ({ text: "Move to another venue", data: opens["move-item"].merge(controller: "modal venue-mover", action: "click->venue-mover#fill click->modal#open", venue_mover_what_value: row[:what], venue_mover_item_value: row[:item].id, venue_mover_name_value: row[:name]) } unless @venue.private_home?),
+                ({ text: row[:open_text], path: row[:opens] } if row[:opens]) ] %>
+        </div>
+      <% end %>
+      <% if rows.empty? %><p class="px-6 py-6 text-[15px] text-gray-600">Nothing uses this venue.</p><% end %>
+    </div>
+  </section>
+
+  <%= render layout: "shared/sheet", locals: { id: "edit-venue", title: "Edit venue",
+        footer: safe_join([ render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }), render("shared/button", text: "Save", variant: "primary", size: "medium", form_id: "edit-venue-form") ]) } do %>
+    <%= form_with url: superadmin_venue_path(@venue), method: :patch, id: "edit-venue-form", class: "space-y-4", data: { turbo_action: "replace" } do %>
+      <% [ [ :name, "Name", true ], [ :address1, "Street address" ], [ :address2, "Suite or floor" ] ].each do |name, words, required| %>
+        <div><label for="venue-<%= name %>" class="<%= label %>"><%= words %></label><input type="text" id="venue-<%= name %>" name="venue[<%= name %>]" value="<%= @venue[name] %>" <%= "required" if required %> class="<%= field %>"></div>
+      <% end %>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="col-span-2 sm:col-span-1"><label for="venue-city" class="<%= label %>">City</label><input type="text" id="venue-city" name="venue[city]" value="<%= @venue.city %>" required class="<%= field %>"></div>
+        <div><label for="venue-state" class="<%= label %>">State</label><select id="venue-state" name="venue[state]" class="<%= field %>"><%= options_for_select([ *venue_state_options, *([ @venue.state ] - venue_state_options) ], @venue.state) %></select></div>
+        <div><label for="venue-zip" class="<%= label %>">ZIP code</label><input type="text" id="venue-zip" name="venue[postal_code]" value="<%= @venue.postal_code %>" class="<%= field %>"></div>
+      </div>
+      <div><label for="venue-neighborhood" class="<%= label %>">Neighborhood</label><input type="text" id="venue-neighborhood" name="venue[neighborhood]" value="<%= @venue.neighborhood %>" class="<%= field %>"></div>
+      <div><label for="venue-also" class="<%= label %>">Also called</label><textarea id="venue-also" name="venue[also_called]" rows="3" aria-describedby="venue-also-help" class="<%= field %>"><%= @venue.also_called.join("\n") %></textarea>
+        <p id="venue-also-help" class="mt-1.5 text-sm text-gray-600">One name on each line. Searching for any of them finds this venue.</p></div>
+      <% rooms.each do |room| %>
+        <div><label for="venue-room-<%= room.id %>" class="<%= label %>">Room</label><input type="text" id="venue-room-<%= room.id %>" name="rooms[<%= room.id %>]" value="<%= room.name %>" maxlength="80" class="<%= field %>"></div>
+      <% end %>
+      <div><label for="venue-seen" class="<%= label %>">Seen by</label><select id="venue-seen" name="venue[seen_by]" class="<%= field %>"><%= options_for_select([ [ "Everyone", "everyone" ], [ "Only its organization (someone's home)", "organization" ] ], @venue.private_home? ? "organization" : "everyone") %></select></div>
+    <% end %>
+  <% end %>
+
+  <% unless @venue.private_home? %>
+    <%= render layout: "shared/sheet", locals: { id: "join-with", title: "Join with another venue" } do %>
+      <div class="min-h-64" data-controller="venue-pick" data-venue-pick-url-value="<%= search_superadmin_venues_path(except: @venue.id) %>" data-venue-pick-visit-value="true"><%= render "superadmin/venues/pick", id: "join-with-search", label: "The other venue" %></div>
+    <% end %>
+    <% if @other %>
+      <% first, second = [ @venue, @other ].sort_by { |venue| [ -(venue == @venue ? @use : @other_use).total, venue.id ] } %>
+      <%= render "superadmin/venues/join_window", id: "join-these", one: first, two: second, url: join_superadmin_venue_path(@venue), params: { other_id: @other.id }, shown: true %>
+    <% end %>
+
+    <%= render layout: "shared/sheet", locals: { id: "move-item", title: "Move to another venue",
+          footer: safe_join([ render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }), render("shared/button", text: "Move", variant: "primary", size: "medium", form_id: "move-item-form") ]) } do %>
+      <%= form_with url: move_superadmin_venue_path(@venue), id: "move-item-form", class: "min-h-64", data: { turbo_action: "replace", controller: "venue-pick", action: "submit->venue-pick#check", venue_pick_url_value: search_superadmin_venues_path(except: @venue.id) } do %>
+        <input type="hidden" name="what"><input type="hidden" name="item_id">
+        <p class="mb-4 text-[15px] text-gray-700"><span class="font-semibold text-gray-900" data-move-name></span> moves, with its shows and rooms. Nothing else at <%= @venue.name %> changes.</p>
+        <%= render "superadmin/venues/pick", id: "move-item-search", label: "The venue it is at" %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

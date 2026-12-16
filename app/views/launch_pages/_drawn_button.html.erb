@@ -1,0 +1,5 @@
+<%# A button inside a drawing: it looks like one and does nothing.
+    main: pink. size: its letters, in px. %>
+<% size = local_assigns[:size] || 13 %>
+<span class="inline-flex items-center justify-center rounded font-semibold whitespace-nowrap border <%= local_assigns[:main] ? "bg-pink-500 border-pink-500 text-white" : "bg-white border-gray-300 text-gray-700" %>"
+      style="font-size: <%= size %>px; padding: <%= (size * 0.6).round %>px <%= size %>px"><%= text %></span>

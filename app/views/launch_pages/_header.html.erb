@@ -1,0 +1,11 @@
+<%# The top of a launch page: CocoScout, and the way back to What's new.
+    Left out in the apps, whose own bar does both. dark: on a dark page. %>
+<% dark = local_assigns[:dark] %>
+<% unless turbo_native_app? %>
+  <header class="flex items-center justify-between px-5 py-[18px] lg:px-14 lg:py-[22px]">
+    <%= link_to "CocoScout", mode_home_path, class: "coustard-regular text-[22px] #{dark ? "text-white" : "text-pink-700"}" %>
+    <%= link_to whats_new_path, class: "inline-flex items-center gap-2 min-h-11 text-sm font-semibold hover:underline #{dark ? "text-white" : "text-gray-700"}" do %>
+      <%= whats_new_icon("megaphone") %>What's new
+    <% end %>
+  </header>
+<% end %>

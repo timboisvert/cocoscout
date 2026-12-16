@@ -1,0 +1,29 @@
+<%#
+  The end of a list row: one dot menu that holds everything the row can do,
+  by name, on a computer and a phone alike (Tim, 2026-12-14: never a row of
+  text buttons, then "consistent little dot things, dot menus", and "Dot
+  menu everywhere" when asked whether a computer keeps its pencil and X).
+  shared/action_menu: a dropdown, and a sheet on a phone.
+
+  Locals:
+    id      unique on the page
+    title   the row's name: the sheet's header, and the menu button's label
+    remove  { text:, data: } the menu's last item
+    edit    { text:, data: } optional: the menu's item before it
+    moves   optional { first:, last: }: Move up and Move down in the menu,
+            for a row in a reorderable list
+%>
+<%
+  edit = local_assigns[:edit]
+  moves = local_assigns[:moves]
+  items = []
+  if moves
+    items << { text: "Move up", data: { action: "reorderable#moveUp" } } unless moves[:first]
+    items << { text: "Move down", data: { action: "reorderable#moveDown" } } unless moves[:last]
+  end
+  items << { text: edit[:text], data: edit[:data] } if edit
+  items << { text: remove[:text], data: remove[:data] }
+%>
+<div class="flex-none flex items-center" data-row-actions>
+  <%= render "shared/action_menu", id: id, title: title, label: "Actions for #{title}", fixed: true, items: items %>
+</div>

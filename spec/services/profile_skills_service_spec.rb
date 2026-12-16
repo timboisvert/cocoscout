@@ -10,9 +10,10 @@ RSpec.describe ProfileSkillsService do
       expect(categories).to all(be_a(String))
     end
 
-    it "returns sorted categories" do
+    it "returns them in the order the editor lists them, not by the alphabet" do
       categories = described_class.all_categories
-      expect(categories).to eq(categories.sort)
+      expect(categories.first(3)).to eq(%w[comedy_styles acting_on_camera accents_dialects])
+      expect(categories).not_to eq(categories.sort)
     end
   end
 
@@ -63,14 +64,32 @@ RSpec.describe ProfileSkillsService do
     it "returns an array of section names" do
       sections = described_class.suggested_sections
       expect(sections).to be_an(Array)
-      expect(sections).to include("Theatre", "Film", "Television")
+      expect(sections).to include("Theater", "Film", "Television")
     end
   end
 
   describe ".category_display_name" do
-    it "titleizes and formats category name" do
-      expect(described_class.category_display_name("voice_acting")).to eq("Voice Acting")
-      expect(described_class.category_display_name("dance")).to eq("Dance")
+    it "names a category in plain words" do
+      expect(described_class.category_display_name("dance_styles")).to eq("Dance")
+      expect(described_class.category_display_name("accents_dialects")).to eq("Accents and dialects")
+      expect(described_class.category_display_name("languages")).to eq("Languages")
+      expect(described_class.category_display_name(ProfileSkill::OWN)).to eq("Your own")
+    end
+
+    it "has words for every category on the list" do
+      names = described_class.all_categories.map { |category| described_class.category_display_name(category) }
+      expect(names).to all(match(/\A[A-Z][a-z]+(,? and|,? [a-z-]+)*\z/))
+      expect(names.uniq.size).to eq(16)
+    end
+  end
+
+  describe ".find_listed" do
+    it "finds a listed skill however it was typed" do
+      expect(described_class.find_listed("  spanish ")).to eq(%w[languages Spanish])
+      # A name that is both a language and an accent is the accent, as it was: accents come first.
+      expect(described_class.find_listed("french")).to eq(%w[accents_dialects French])
+      expect(described_class.find_listed("Auctioneering")).to be_nil
+      expect(described_class.find_listed("")).to be_nil
     end
   end
 end

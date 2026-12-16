@@ -1,74 +1,36 @@
-<% content_for :title, "Profile/Page Not Found" %>
+<%#
+  What an address with nothing to see says: no public profile there, or one
+  that is turned off or has only a name on it, or no page of another kind.
+  A visitor is told the same thing for all of them. The person whose address
+  it is is told which, and gets the way to change it.
 
-<div class="min-h-screen bg-white">
-  <!-- Header -->
-  <%= link_to root_path, class: "flex flex-col items-center pt-6 sm:pt-10 pb-8 hover:opacity-80 transition-opacity" do %>
-    <%= render "shared/cocoscout_logo", size: :medium %>
-    <h1 class="mt-3 text-3xl sm:text-4xl coustard-regular text-pink-500">CocoScout</h1>
-  <% end %>
-
-  <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
-    <!-- Card Container -->
-    <div class="bg-gradient-to-br from-pink-50 to-white border border-pink-200 rounded-lg p-6 sm:p-8 shadow-sm">
-      <!-- Icon -->
-      <div class="mb-6 flex justify-center">
-        <div class="p-4 bg-pink-100 rounded-full">
-          <svg class="h-12 w-12 text-pink-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-        </div>
-      </div>
-
-      <!-- Heading -->
-      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 text-center">
-        Profile/Page Not Found
-      </h2>
-
-      <!-- Subheading -->
-      <p class="text-slate-600 mb-8 text-center">
-        The profile/page you're looking for doesn't exist or isn't publicly available.
-      </p>
-
-      <!-- Divider -->
-      <div class="my-6 border-t border-pink-200"></div>
-
-      <!-- Call to Action Section -->
-      <div class="text-center mb-8">
-        <h3 class="text-lg font-semibold text-slate-900 mb-3">
-          Ready to join CocoScout?
-        </h3>
-        <p class="text-slate-600 mb-6">
-          Create a free profile to showcase your talent, discover opportunities, and connect with industry professionals.
-        </p>
-
-        <!-- Features List -->
-        <div class="mb-6 space-y-2 text-left max-w-xs mx-auto">
-          <div class="flex items-center gap-3">
-            <svg class="w-5 h-5 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            <span class="text-sm text-slate-700">Sign up for auditions easily</span>
-          </div>
-          <div class="flex items-center gap-3">
-            <svg class="w-5 h-5 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            <span class="text-sm text-slate-700">Build your talent portfolio</span>
-          </div>
-          <div class="flex items-center gap-3">
-            <svg class="w-5 h-5 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            <span class="text-sm text-slate-700">Connect with performing arts professionals</span>
-          </div>
-        </div>
-
-        <%= link_to signup_path do %>
-          <%= render "shared/button", text: "Create your Free Profile", variant: "primary", size: "large" %>
-        <% end %>
-      </div>
-
-
-    </div>
-  </div>
+  Reads @missing (:profile or :page), @own_page, and @public_profile.
+%>
+<% address = canonical_address(request.path).sub(%r{\Ahttps?://}, "") %>
+<% own = @own_page && @public_profile %>
+<% heading =
+     if own then @public_profile.waiting? ? "Your public profile is not open yet" : "Your public profile is disabled"
+     elsif @missing == :profile then "No public profile here"
+     else "Nothing here"
+     end %>
+<% content_for :title, heading %>
+<div class="bg-white text-gray-900 flex flex-col <%= "min-h-dvh -mb-8" unless turbo_native_app? %>" data-nothing-here="<%= own ? "own" : @missing %>">
+  <section class="flex-1 flex flex-col items-center justify-center gap-3 sm:gap-3.5 px-5 py-16 text-center">
+    <h1 class="coustard-regular text-[30px] sm:text-5xl leading-tight text-balance"><%= heading %></h1>
+    <p class="max-w-[460px] text-[17px] sm:text-[19px] leading-relaxed text-gray-700 text-pretty">
+      <% if own && @public_profile.waiting? %>
+        It opens by itself when there is more on it than your name, such as a headshot or one line about what you do.
+      <% elsif own %>
+        Nobody can open <span class="font-semibold text-gray-900 break-words"><%= address %></span> until you enable it again.
+      <% elsif @missing == :profile %>
+        Nobody has a public profile at <span class="font-semibold text-gray-900 break-words"><%= address %></span> right now.
+      <% else %>
+        There is nothing to see at <span class="font-semibold text-gray-900 break-words"><%= address %></span> right now.
+      <% end %>
+    </p>
+    <% if own %>
+      <div class="pt-3"><%= render "shared/button", text: "Edit My Profile", variant: "primary", size: "large", classes: "min-h-11", path: profile_editor_path(@person) %></div>
+    <% end %>
+  </section>
+  <%= render "public_profiles/create_yours", from: nil %>
 </div>

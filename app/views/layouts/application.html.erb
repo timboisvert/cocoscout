@@ -47,7 +47,7 @@
       the native app, which has no web chrome. %>
   <% show_impersonation_bar = impersonating? && !turbo_native_app? && !content_for?(:impersonation_banner) %>
 
-  <body class="inter-regular text-slate-700 bg-[#f9f9f7] <%= "impersonating" if show_impersonation_bar %>" <% if Current.user.present? %>data-controller="upgrade-modal"<% end %>>
+  <body data-mode="<%= page_mode %>" class="inter-regular text-slate-700 bg-[#f9f9f7] <%= "impersonating" if show_impersonation_bar %>" <% if Current.user.present? %>data-controller="upgrade-modal"<% end %>>
   <%= render "shared/dev_indicator" %>
 
   <%= render "shared/impersonation_bar" if show_impersonation_bar %>
@@ -70,13 +70,6 @@
         <%= render "shared/navigation/manage_mobile" %>
         <main class="flex-1 px-5 pt-14 pb-8 lg:pt-20 min-w-0 overflow-x-clip">
 
-      <% elsif @show_group_sidebar %>
-
-        <%= render "shared/navigation/group_header" %>
-        <%= render "shared/navigation/group_mobile" %>
-        <%= render "shared/navigation/group" %>
-        <main class="flex-1 px-5 pt-14 pb-8 lg:pt-20 lg:ml-64 min-w-0 overflow-x-clip">
-
       <% elsif @show_my_sidebar %>
 
         <%= render "shared/navigation/my_mobile" %>
@@ -87,12 +80,6 @@
 
         <%= render "shared/navigation/superadmin_mobile" %>
         <%= render "shared/navigation/superadmin" %>
-        <main class="flex-1 px-5 pt-14 pb-8 lg:pt-6 lg:ml-[272px] min-w-0 overflow-x-clip">
-
-      <% elsif @show_account_sidebar %>
-
-        <%= render "shared/navigation/account_mobile" %>
-        <%= render "shared/navigation/account" %>
         <main class="flex-1 px-5 pt-14 pb-8 lg:pt-6 lg:ml-[272px] min-w-0 overflow-x-clip">
 
       <% else %>
@@ -113,6 +100,8 @@
 
     <%# Global modal turbo frames %>
     <%= turbo_frame_tag "contact_modal" %>
+    <%# The profile card, wherever a person appears on the organization's pages. %>
+    <%= render "manage/people/card_sheet" if controller_path.start_with?("manage/") && Current.organization.present? && Current.user.present? %>
     <%# Modals teleported here to escape overflow-hidden containers %>
     <%= yield :modals %>
 

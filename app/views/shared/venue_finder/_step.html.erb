@@ -1,0 +1,19 @@
+<%# One step of the venue finder: the pink header, the body, and its buttons.
+    Locals: name (what the script calls it), title, window (the window's id),
+    footer (its buttons, the main one last), open (the one shown first). %>
+<section data-venue-finder-target="step" data-step="<%= name %>" data-title="<%= title %>" class="<%= "hidden" unless local_assigns[:open] %> flex flex-col min-h-0 max-h-[90vh]" aria-labelledby="<%= window %>-<%= name %>-title">
+  <div class="flex-shrink-0 bg-gradient-to-r from-pink-500 to-pink-600">
+    <span class="sm:hidden block mx-auto mt-2 w-10 h-1 rounded-full bg-white/70" aria-hidden="true"></span>
+    <div class="flex items-center justify-between gap-3 pl-5 pr-2 sm:px-6 py-2 sm:py-4">
+      <h3 id="<%= window %>-<%= name %>-title" class="text-[17px] sm:text-lg font-semibold text-white min-w-0 truncate"><%= title %></h3>
+      <button type="button" data-action="click->venue-finder#close" aria-label="Close"
+              class="w-11 h-11 sm:w-auto sm:h-auto sm:p-1 flex items-center justify-center rounded-full text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 sm:py-6"><%= yield %></div>
+  <div class="flex-shrink-0 px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto">
+    <%= footer %>
+  </div>
+</section>

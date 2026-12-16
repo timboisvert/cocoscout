@@ -1,0 +1,11 @@
+<%# One correction someone requested. Locals: correction, open (link to the venue). %>
+<div class="px-5 sm:px-6 py-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3" data-correction="<%= correction.id %>">
+  <div class="min-w-0 flex-1 basis-64">
+    <% if local_assigns[:open] %><%= link_to correction.venue.name, superadmin_venue_path(correction.venue), class: "text-[15px] font-semibold text-gray-900 hover:underline" %><% end %>
+    <p class="text-[15px] text-gray-900 whitespace-pre-line break-words"><%= correction.note %></p>
+    <p class="mt-1 text-sm text-gray-600"><%= [ correction.sender.presence, whats_new_date(correction.created_at) ].compact.join(" · ") %></p>
+  </div>
+  <%= form_with url: done_superadmin_venue_correction_path(correction), data: { turbo_action: "replace" } do %>
+    <%= render "shared/button", text: "Mark as done", variant: "secondary", size: "small" %>
+  <% end %>
+</div>

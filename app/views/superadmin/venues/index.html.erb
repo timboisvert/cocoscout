@@ -1,0 +1,117 @@
+<%# Superadmin, Venues (Superadmin::VenuesController): the venues that might be
+    the same, the joins, the corrections people requested, and every venue. %>
+<% content_for :title, "Venues" %>
+<%
+  counted = ->(words, count) { count.positive? ? "#{words} (#{number_with_delimiter(count)})" : words }
+  views = [ [ "same", counted["Might be the same", @pairs.size] ], [ "joined", "Joined" ], [ "corrections", counted["Corrections", @corrections.size] ], [ "all", "All venues" ] ]
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render partial: "shared/top_menu", locals: { breadcrumbs: [ [ "Superadmin", superadmin_path ] ], text: "Venues" } %>
+
+  <nav class="flex flex-wrap gap-2 mb-6" aria-label="Venues">
+    <% views.each do |key, words| %>
+      <%= link_to words, superadmin_venues_path(view: (key unless key == "same")), "aria-current": ("page" if key == @view),
+            class: "min-h-11 sm:min-h-10 inline-flex items-center px-3.5 rounded-full border text-sm font-semibold #{key == @view ? "bg-pink-500 border-pink-500 text-white" : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"}" %>
+    <% end %>
+  </nav>
+
+  <% if @view == "all" %>
+    <%= form_with url: superadmin_venues_path, method: :get, class: "mb-4 flex gap-2 max-w-xl", data: { turbo_action: "replace" } do %>
+      <%= hidden_field_tag :view, "all", id: nil %>
+      <label for="venue-search" class="sr-only">Find a venue</label>
+      <input type="search" id="venue-search" name="search" value="<%= params[:search] %>" placeholder="Name, street, or city" class="flex-1 min-w-0 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+      <%= render "shared/button", text: "Search", variant: "secondary", size: "medium" %>
+    <% end %>
+  <% end %>
+
+  <section class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200">
+    <% case @view %>
+    <% when "same" %>
+      <% @pairs.each do |pair| %>
+        <div class="px-5 sm:px-6 py-5 flex flex-wrap items-center gap-x-6 gap-y-4" data-pair="<%= pair.id %>">
+          <div class="min-w-0 flex-1 basis-80">
+            <span class="inline-flex px-2.5 py-0.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700"><%= pair.reason %></span>
+            <div class="mt-2 grid sm:grid-cols-2 gap-x-6 gap-y-3">
+              <% [ pair.first, pair.second ].each do |place| %>
+                <div class="min-w-0">
+                  <%= link_to place.name, superadmin_venue_path(pair.room? ? place.venue : place), class: "text-base font-semibold text-gray-900 hover:underline break-words" %>
+                  <% if pair.room? %>
+                    <p class="text-sm text-gray-600">at <%= place.venue.name %></p>
+                    <p class="text-sm text-gray-600"><%= [ pluralize(place.organizations_count, "organization"), pluralize(number_with_delimiter(place.shows_count), "show") ].join(", ") %></p>
+                  <% else %>
+                    <p class="text-sm text-gray-600"><%= place.short_address %></p>
+                    <p class="text-sm text-gray-600"><%= @use[place.id].words %></p>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+          <div class="flex gap-2 w-full sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+            <%= form_with url: answer_superadmin_venue_pair_path(pair), data: { turbo_action: "replace" } do %>
+              <%= render "shared/button", text: (pair.room? ? "Different rooms" : "Different venues"), variant: "secondary", size: "medium", name: "answer", value: "different", classes: "w-full" %>
+            <% end %>
+            <%= render "shared/button", text: (pair.room? ? "Same room" : "Same venue"), variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "join-#{pair.id}" } %>
+          </div>
+        </div>
+      <% end %>
+      <% if @pairs.empty? %><p class="px-6 py-6 text-[15px] text-gray-600">Nothing to answer. You'll be notified when two venues or rooms might be the same.</p><% end %>
+
+    <% when "joined" %>
+      <% @joins.each do |joins| %>
+        <% join = joins.first %>
+        <% names = joins.flat_map { |one| one.room? ? [ one.gone&.name ].compact : Array(one.moved["names"]) }.uniq.sort_by(&:downcase) %>
+        <div class="px-5 sm:px-6 py-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-join="<%= join.id %>">
+          <div class="min-w-0 flex-1 basis-72">
+            <%= link_to join.kept.name, superadmin_venue_path(join.room? ? join.kept.venue : join.kept), class: "text-base font-semibold text-gray-900 hover:underline" %>
+            <p class="text-sm text-gray-600 break-words"><%= venue_join_words(joins, names) %></p>
+          </div>
+          <div class="flex items-center gap-5">
+            <span class="text-sm text-gray-600"><%= join.automatic? ? "When venues became shared" : [ whats_new_date(join.created_at), ("by #{join.joined_by.person&.first_name.presence || 'a superadmin'}" if join.joined_by) ].compact.join(", ") %></span>
+            <%= render "shared/button", text: "Undo", variant: "secondary", size: "small", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "undo-#{join.id}" } %>
+          </div>
+        </div>
+      <% end %>
+      <% if @joins.empty? %><p class="px-6 py-6 text-[15px] text-gray-600">Nothing has been joined.</p><% end %>
+
+    <% when "corrections" %>
+      <% @corrections.each do |correction| %><%= render "superadmin/venues/correction", correction: correction, open: true %><% end %>
+      <% if @corrections.empty? %><p class="px-6 py-6 text-[15px] text-gray-600">No corrections are waiting.</p><% end %>
+
+    <% when "all" %>
+      <% @venues.each do |venue| %>
+        <%= link_to superadmin_venue_path(venue), class: "px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 hover:bg-gray-50" do %>
+          <span class="min-w-0"><span class="block text-[15px] font-semibold text-gray-900"><%= venue.name %><% if venue.private_home? %> <span class="ml-1 inline-flex px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">Private</span><% end %></span>
+            <span class="block text-sm text-gray-600"><%= venue.address_line %></span></span>
+          <span class="text-sm text-gray-600"><%= @use[venue.id].words %></span>
+        <% end %>
+      <% end %>
+      <% if @venues.empty? %><p class="px-6 py-6 text-[15px] text-gray-600">No venue found.</p><% end %>
+    <% end %>
+  </section>
+
+  <% if @view == "all" && @pagy.pages > 1 %>
+    <div class="mt-4 flex items-center justify-between gap-4">
+      <p class="text-sm text-gray-600">Page <%= @pagy.page %> of <%= @pagy.pages %></p>
+      <div class="flex gap-2">
+        <% { "Previous" => @pagy.previous, "Next" => @pagy.next }.each do |words, page| %>
+          <% if page %><%= render "shared/button", text: words, variant: "secondary", size: "small", path: superadmin_venues_path(view: "all", search: params[:search].presence, page: page) %><% end %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @view == "same" %>
+    <% @pairs.each do |pair| %>
+      <% most_used = [ pair.first, pair.second ].sort_by { |place| [ -(pair.room? ? place.organizations_count : @use[place.id].total), place.id ] } %>
+      <%= render "superadmin/venues/join_window", id: "join-#{pair.id}", one: most_used.first, two: most_used.last, url: answer_superadmin_venue_pair_path(pair), params: { answer: "same" } %>
+    <% end %>
+  <% elsif @view == "joined" %>
+    <% @joins.each do |joins| %>
+      <% join = joins.first %>
+      <%= render "shared/confirm_modal", id: "undo-#{join.id}", title: "Undo this join?",
+            message: "What was joined into #{h(join.kept.name)} becomes separate again, and everything that moved goes back.",
+            confirm_text: "Undo", url: undo_superadmin_venue_join_path(join), method: :post %>
+    <% end %>
+  <% end %>
+</div>

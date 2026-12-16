@@ -21,7 +21,6 @@
       <p>Contacts is your whole company in one directory:</p>
       <ol>
         <li><strong>Invite people</strong> — performers and staff join with their own account, so their profile, headshots, and availability stay up to date.</li>
-        <li><strong>Organize into groups</strong> — a team or ensemble acts like a single contact you can cast and message.</li>
         <li><strong>Collect what you need</strong> — send questionnaires when you need information from everyone at once.</li>
       </ol>
       <p>From here, people flow into your talent pools, casting, and messages.</p>
@@ -78,7 +77,6 @@
       <%= f.hidden_field :sort, value: @sort %>
       <%= f.hidden_field :show, value: @show %>
       <%= f.hidden_field :filter, value: @filter %>
-      <%= f.hidden_field :type, value: @type %>
     <% end %>
   </div>
 
@@ -110,8 +108,7 @@
             data_attributes: {
               action: "change->filter-select#update",
               filter_select_search_value: @search,
-              filter_select_show_value: @show,
-              filter_select_type_value: @type
+              filter_select_show_value: @show
             }
           }
         },
@@ -127,31 +124,10 @@
               action: "change->filter-select#update",
               filter_select_search_value: @search,
               filter_select_show_value: @show,
-              filter_select_filter_value: @filter,
-              filter_select_type_value: @type
-            }
-          }
-        } : nil),
-        { separator: true },
-        {
-          partial: "shared/filters/dropdown_filter",
-          locals: {
-            label: "Include",
-            name: "type",
-            options: [
-              { value: "all", text: "People & Groups" },
-              { value: "people", text: "Just People" },
-              { value: "groups", text: "Just Groups" }
-            ],
-            selected: @type,
-            data_attributes: {
-              action: "change->filter-select#update",
-              filter_select_search_value: @search,
-              filter_select_show_value: @show,
               filter_select_filter_value: @filter
             }
           }
-        },
+        } : nil),
         { separator: true },
         {
           partial: "shared/filters/dropdown_filter",
@@ -169,8 +145,7 @@
               action: "change->filter-select#update",
               filter_select_search_value: @search,
               filter_select_filter_value: @filter,
-              filter_select_show_value: @show,
-              filter_select_type_value: @type
+              filter_select_show_value: @show
             }
           }
         },
@@ -182,8 +157,7 @@
             current_mode: @show,
             q: @search,
             sort: @sort,
-            filter: @filter,
-            type: @type
+            filter: @filter
           }
         }
       ]
@@ -215,11 +189,11 @@
     <% if @pagy.pages > 1 && @pagy.page < @pagy.pages %>
       <%= turbo_frame_tag "pagination" do %>
         <div data-controller="infinite-scroll"
-             data-infinite-scroll-url-value="<%= manage_contacts_path(page: @pagy.page + 1, q: @search, sort: @sort, show: @show, filter: @filter, type: @type, format: :turbo_stream) %>"
+             data-infinite-scroll-url-value="<%= manage_contacts_path(page: @pagy.page + 1, q: @search, sort: @sort, show: @show, filter: @filter, format: :turbo_stream) %>"
              data-infinite-scroll-page-value="<%= @pagy.page %>"
              data-infinite-scroll-pages-value="<%= @pagy.pages %>">
           <%= link_to "Load More",
-                  manage_contacts_path(page: @pagy.page + 1, q: @search, sort: @sort, show: @show, filter: @filter, type: @type, format: :turbo_stream),
+                  manage_contacts_path(page: @pagy.page + 1, q: @search, sort: @sort, show: @show, filter: @filter, format: :turbo_stream),
                   data: {
                     infinite_scroll_target: "nextLink"
                   },
@@ -236,12 +210,12 @@
     <% if @search.present? %>
       <%= render "shared/empty_state", icon: "search", title: "No results found", body: "Try adjusting your filters or search.", actions: [ { text: "Clear all filters", path: manage_contacts_path, variant: "secondary" } ] %>
     <% else %>
-      <%= render "shared/empty_state", icon: "people", title: "No people or groups yet", body: "Invite people and they show up here, with their groups." %>
+      <%= render "shared/empty_state", icon: "people", title: "No people yet", body: "Invite people and they show up here." %>
     <% end %>
   <% end %>
 
   </div><%# Close module content wrapper %>
 </div>
 
-<%# Compose Message Modal for contacting people/groups %>
+<%# Compose Message Modal for contacting people %>
 <%= render "shared/compose_message_modal" %>

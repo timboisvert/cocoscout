@@ -1,10 +1,26 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-    static targets = ["comment", "count", "previous", "next", "left"]
-    static values = { saveUrl: String, othersUnvoted: Number, voted: Boolean }
+    static targets = ["comment", "count", "previous", "next", "left", "voted"]
+    static values = { saveUrl: String, othersUnvoted: Number, voted: Boolean, reviewers: Number }
 
-    // Phone: swipe the vote bar left for the next one, right for the previous.
+    // The vote is a bar pinned to the bottom of a scheduled audition's page
+    // (shared/_vote_bar) and a card on an audition request's
+    // (manage/audition_requests/_vote_card). The card's answers say which
+    // one is pressed.
+    connect() {
+        this.element.querySelectorAll('[data-vote-look="card"]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.pressed === 'true'))
+    }
+
+    // What a vote changes here: this reviewer has voted, which answer is
+    // pressed, the counts, and how many reviewers have voted.
+    drawVote({ vote, counts }) {
+        this.markVoted()
+        if (vote) this.updateVoteButtons(vote)
+        this.updateCounts(counts)
+    }
+
+    // Phone: swipe the vote bar (or the vote card) left for the next one, right for the previous.
     touchStart(event) {
         const t = event.changedTouches[0]
         this.touchOrigin = { x: t.clientX, y: t.clientY }
@@ -70,9 +86,7 @@ export default class extends Controller {
             .then(data => {
                 console.log('[vote-form] vote response data', data)
                 if (data.success) {
-                    this.markVoted()
-                    this.updateVoteButtons(vote)
-                    this.updateCounts(data.counts)
+                    this.drawVote({ vote, counts: data.counts })
                     this.updateVotesList(data.votes_html)
                 }
             })
@@ -87,6 +101,13 @@ export default class extends Controller {
                 span.textContent = counts[key]
             }
         })
+        if (this.hasVotedTarget) {
+            const voted = ['yes', 'no', 'maybe'].reduce((sum, key) => sum + (Number(counts[key]) || 0), 0)
+            const reviewers = Math.max(this.reviewersValue, voted)
+            this.votedTarget.textContent = voted === 0
+                ? 'No one has voted yet.'
+                : `${voted} of ${reviewers} ${reviewers === 1 ? 'reviewer' : 'reviewers'} ${voted === 1 ? 'has' : 'have'} voted.`
+        }
     }
 
     updateVotesList(html) {
@@ -111,6 +132,12 @@ export default class extends Controller {
 
         this.element.querySelectorAll('[data-vote-form-vote-param]').forEach(btn => {
             const btnVote = btn.dataset.voteFormVoteParam
+            // The card's answers are drawn by their pressed state, not by these classes.
+            if (btn.dataset.voteLook === 'card') {
+                btn.dataset.pressed = String(btnVote === selectedVote)
+                btn.setAttribute('aria-pressed', btnVote === selectedVote)
+                return
+            }
             if (btnVote === selectedVote) {
                 btn.classList.remove(...inactiveClasses)
                 btn.classList.add(...activeClasses)

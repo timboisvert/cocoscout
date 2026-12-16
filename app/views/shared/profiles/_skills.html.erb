@@ -1,114 +1,158 @@
+<%#
+  Skills in the profile editor.
+
+  "Your skills" are chips in the performer's own order: the first few are
+  what a producer sees on their profile card. With a mouse a chip is dragged
+  (or moved with the left and right arrow keys) and has an X; on a phone or
+  a tablet a tap on it opens one menu: Move to the front, Move earlier,
+  Move later, Remove. Under them, every listed skill by category, found by
+  typing, and added or taken off with a tap; and a field for one that is
+  not on the list. Every change saves as it is made.
+
+  Locals: entity (a Person; defaults to @person).
+%>
 <%
-  # Skills form section with category sidebar
-  # Parameters:
-  # - entity: Person or Group instance (defaults to @person for backward compatibility)
   entity ||= @person
-  # Group existing skills by category
-  skills_by_category = entity.profile_skills.group_by(&:category)
-  all_categories = ProfileSkillsService.all_categories
+  scope = "person"
+  input_class = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+  label_class = "block text-sm font-medium text-gray-700 mb-1"
+  mine = entity.profile_skills.select(&:persisted?).sort_by { |skill| [ skill.position, skill.id ] }
+  mine_by_name = mine.index_by { |skill| [ skill.category, skill.skill_name ] }
+  count_by_category = mine.group_by(&:category).transform_values(&:size)
+  categories = ProfileSkillsService.all_categories
 %>
 
 <div id="skills">
-<%= form_with(model: entity, url: entity.is_a?(Person) ? update_profile_path(entity) : update_group_path(entity), method: :patch, id: "skills-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
-<div class="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6" data-controller="profile-skills profile-section">
+<%= form_with(model: entity, url: update_profile_path(entity), method: :patch, id: "skills-form", data: { turbo: true, controller: "profile-auto-save" }) do |person_form| %>
+<div class="mb-6" data-controller="profile-skills profile-section" data-profile-skills-scope-value="<%= scope %>">
   <%= render "shared/section_header",
     entity: entity,
-    title: "Skills & Talents",
-    collapsible: true,
+    title: "Skills",
+    description: "What you can do, found by typing or by category. Yours are kept in the order you put them in.",
     visibility_toggle: true,
     visibility_field: "profile_skills_visible",
     visibility_checked: entity.profile_skills_visible? %>
 
-  <div class="p-4 sm:p-6" data-profile-section-target="content">
-    <p class="text-sm text-gray-600 mb-4">
-      Select skills from the categories below. Click a category to view and select skills.
-    </p>
-
-    <div class="flex flex-col md:flex-row gap-4 md:gap-6">
-      <!-- Category Sidebar -->
-      <div class="w-full md:w-56 flex-shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
-        <% all_categories.each_with_index do |category, index| %>
-          <%
-            selected_count = skills_by_category[category]&.reject { |s| s.marked_for_destruction? }&.count || 0
-            is_first = index == 0
-          %>
-          <button type="button"
-                  class="w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between group cursor-pointer <%= is_first ? 'bg-pink-50 text-pink-700' : 'text-gray-700 hover:bg-gray-50' %>"
-                  data-action="click->profile-skills#selectCategory"
-                  data-category="<%= category %>"
-                  data-profile-skills-target="categoryButton">
-            <span class="text-sm font-medium"><%= ProfileSkillsService.category_display_name(category) %></span>
-            <% if selected_count > 0 %>
-              <span class="px-2 py-0.5 text-xs font-medium bg-pink-500 text-white rounded-full">
-                <%= selected_count %>
+  <div class="space-y-5" data-profile-section-target="content">
+    <%# Their own, in their own order. %>
+    <div class="<%= profile_card_class("p-5") %>" data-your-skills>
+      <h3 class="text-[17px] font-semibold text-gray-900">Your skills (<%= mine.size %>)</h3>
+      <% if mine.any? %>
+        <p class="mt-1 text-sm text-gray-600">
+          The first <%= %w[zero one two three four five six seven eight nine ten][ProfileCard::SKILLS_SHOWN] || ProfileCard::SKILLS_SHOWN %> are on your profile card, where a producer sees you at a glance, so put your strongest first.
+          <span class="hidden sm:pointer-fine:inline">Drag a skill to move it.</span>
+          <span class="sm:pointer-fine:hidden">Tap a skill to move it.</span>
+        </p>
+        <ul class="mt-3 flex flex-wrap gap-2" data-profile-skills-target="mine">
+          <%= person_form.fields_for :profile_skills, mine do |skill_form| %>
+            <% skill = skill_form.object %>
+            <li class="inline-flex items-center gap-1 min-h-11 sm:pointer-fine:min-h-9 pl-3.5 pr-3.5 sm:pointer-fine:pr-1 rounded-full border border-pink-500 bg-pink-50 text-sm font-medium text-pink-700 cursor-pointer sm:pointer-fine:cursor-grab focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                tabindex="0" role="button" draggable="true" data-skill-chip data-skill-id="<%= skill.id %>" data-skill-name="<%= skill.skill_name %>"
+                aria-label="<%= skill.skill_name %>. Press to move it or take it off; the left and right arrow keys move it."
+                data-action="click->profile-skills#chipPressed keydown.left->profile-skills#earlier:prevent keydown.right->profile-skills#later:prevent keydown.enter->profile-skills#chipPressed:prevent">
+              <%= skill_form.hidden_field :id %>
+              <%= skill_form.hidden_field :position %>
+              <%= skill_form.hidden_field :_destroy, value: "0", class: "destroy-field" %>
+              <span><%= skill.skill_name %></span>
+              <span class="hidden sm:pointer-fine:inline-flex">
+                <button type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-full text-pink-700 hover:bg-pink-100 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                        aria-label="Remove <%= skill.skill_name %>" title="Remove" data-action="click->profile-skills#remove:stop">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
               </span>
-            <% end %>
-          </button>
-        <% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="mt-1 text-sm text-gray-600">None yet. Tap a skill below to add it.</p>
+      <% end %>
+    </div>
+
+    <%# The list, found by typing or by category. %>
+    <div class="<%= profile_card_class("overflow-hidden") %>">
+      <div class="p-5 bg-gray-50 border-b border-gray-200">
+      <div class="sm:max-w-md">
+        <label for="skill-search" class="block text-[17px] font-semibold text-gray-900 mb-2">Find a skill</label>
+        <input type="search" id="skill-search" class="<%= input_class %>" autocomplete="off" placeholder="Juggling, Spanish, tap"
+               data-profile-skills-target="search" data-action="input->profile-skills#find keydown.enter->profile-skills#stay">
+      </div>
+      <p class="mt-2 text-sm text-gray-600">Tap a skill to add it, and tap it again to take it off. Changes save as you make them.</p>
       </div>
 
-      <!-- Skills Grid -->
-      <div class="flex-1">
-        <% all_categories.each_with_index do |category, index| %>
-          <div class="<%= index == 0 ? '' : 'hidden' %>"
-               data-category="<%= category %>"
-               data-profile-skills-target="categoryPanel">
-            <h4 class="text-sm font-semibold text-gray-900 mb-3">
-              <%= ProfileSkillsService.category_display_name(category) %>
-            </h4>
+      <div class="p-5 flex flex-col md:flex-row gap-4 md:gap-6">
+        <div class="w-full md:w-72 flex-shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0" data-profile-skills-target="categories">
+          <% categories.each_with_index do |category, index| %>
+            <button type="button"
+                    class="flex-none md:w-full text-left min-h-11 md:min-h-0 px-3 py-2 rounded-lg transition-colors flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap md:whitespace-normal <%= index.zero? ? "bg-pink-50 text-pink-700" : "text-gray-700 hover:bg-gray-50" %>"
+                    aria-pressed="<%= index.zero? %>"
+                    data-action="click->profile-skills#selectCategory" data-category="<%= category %>" data-profile-skills-target="categoryButton">
+              <span class="text-sm font-medium"><%= ProfileSkillsService.category_display_name(category) %></span>
+              <% if count_by_category[category].to_i > 0 %>
+                <span class="flex-none px-2 py-0.5 text-xs font-medium bg-pink-500 text-white rounded-full"><%= count_by_category[category] %></span>
+              <% end %>
+            </button>
+          <% end %>
+        </div>
 
-            <div class="flex flex-wrap gap-2">
-              <% available_skills = ProfileSkillsService.skills_for_category(category) %>
-              <% available_skills.each do |skill_name| %>
-                <%
-                  existing_skill = entity.profile_skills.find { |s| s.category == category && s.skill_name == skill_name }
-                  is_checked = existing_skill.present?
-                %>
-
-                <label class="inline-flex items-center px-3 py-1.5 rounded-full border cursor-pointer transition-all <%= is_checked ? 'bg-pink-50 border-pink-500 text-pink-700' : 'bg-gray-50 border-gray-300 text-gray-700 hover:border-gray-400' %>">
-                  <% if existing_skill %>
-                    <%= person_form.fields_for :profile_skills, existing_skill do |skill_form| %>
-                      <%= skill_form.hidden_field :id %>
-                      <%= skill_form.hidden_field :category %>
-                      <%= skill_form.hidden_field :skill_name %>
-                      <%= skill_form.check_box :_destroy,
-                          { checked: true, class: "sr-only skill-checkbox", data: { action: "change->profile-skills#updateBadge change->profile-auto-save#save", skill_category: category, skill_name: skill_name } },
-                          "0", "1" %>
-                    <% end %>
-                  <% else %>
-                    <input type="checkbox"
-                           name="person[profile_skills_attributes][<%= category %>_<%= skill_name.parameterize.underscore %>][category]"
-                           value="<%= category %>"
-                           class="sr-only skill-checkbox"
-                           data-skill-category="<%= category %>"
-                           data-skill-name="<%= skill_name %>"
-                           data-action="change->profile-skills#updateBadge change->profile-auto-save#save"
-                           onchange="this.checked ? this.nextElementSibling.value = '<%= skill_name %>' : this.nextElementSibling.value = ''">
-                    <input type="hidden"
-                           name="person[profile_skills_attributes][<%= category %>_<%= skill_name.parameterize.underscore %>][skill_name]"
-                           value="">
-                  <% end %>
-                  <span class="text-sm"><%= skill_name %></span>
-                </label>
+        <div class="flex-1 min-w-0">
+          <% categories.each_with_index do |category, index| %>
+            <div class="mb-4" <%= "hidden" unless index.zero? %> data-category="<%= category %>" data-profile-skills-target="categoryPanel">
+              <h4 class="text-sm font-semibold text-gray-900 mb-3"><%= ProfileSkillsService.category_display_name(category) %></h4>
+              <div class="flex flex-wrap gap-2">
+                <% ProfileSkillsService.skills_for_category(category).each do |skill_name| %>
+                  <% have = mine_by_name[[ category, skill_name ]] %>
+                  <button type="button" aria-pressed="<%= have.present? %>"
+                          class="inline-flex items-center min-h-11 sm:min-h-9 px-3.5 rounded-full border text-sm cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 <%= have ? "bg-pink-50 border-pink-500 text-pink-700 font-medium" : "bg-gray-50 border-gray-300 text-gray-700 hover:border-gray-400" %>"
+                          data-action="click->profile-skills#toggle" data-listed-skill data-category="<%= category %>" data-name="<%= skill_name %>" data-skill-id="<%= have&.id %>">
+                    <%= skill_name %>
+                  </button>
+                <% end %>
+              </div>
+              <% if (hint = ProfileSkillsService.category_hint(category)) %>
+                <p class="mt-3 text-sm text-gray-600" data-category-hint><%= hint %></p>
               <% end %>
             </div>
-          </div>
-        <% end %>
+          <% end %>
+          <p class="text-sm text-gray-600" hidden data-profile-skills-target="none">Nothing on our list matches. Add it as a skill of your own, below.</p>
+        </div>
       </div>
     </div>
-  </div>
-</div>
 
-<style>
-  .skill-checkbox:checked + span,
-  .skill-checkbox:checked ~ span {
-    font-weight: 500;
-  }
-  label:has(.skill-checkbox:checked) {
-    background-color: rgb(253 242 248);
-    border-color: rgb(236 72 153);
-    color: rgb(190 24 93);
-  }
-</style>
+    <%# One that is not on the list: asked for in a window of its own. %>
+    <div class="<%= profile_card_class("p-5") %> flex flex-col sm:flex-row sm:items-center gap-3" data-own-skill>
+      <div class="flex-1 min-w-0">
+        <h3 class="text-[17px] font-semibold text-gray-900">Can’t find it?</h3>
+        <p class="mt-1 text-sm text-gray-600">Add a skill of your own, in your own words.</p>
+      </div>
+      <%= render "shared/button", text: "Add your own skill", variant: "secondary", icon: "plus", type: :button, classes: "min-h-11",
+            data: { controller: "modal", action: "click->modal#open click->profile-skills#ownOpened", modal_id: "skill-own-sheet" } %>
+    </div>
+  </div>
+
+  <%# The window for a skill of their own. Its field has no name: the script sends it. %>
+  <% own_footer = capture do %>
+    <%= render "shared/button", text: "Cancel", variant: "secondary", type: :button, data: { action: "click->modal#close" } %>
+    <%= render "shared/button", text: "Add skill", variant: "primary", type: :button, data: { action: "click->profile-skills#addOwn" } %>
+  <% end %>
+  <%= render layout: "shared/sheet", locals: { id: "skill-own-sheet", title: "Add your own skill", footer: own_footer } do %>
+    <label for="skill-own" class="block text-sm font-medium text-gray-700 mb-1">Skill</label>
+    <input type="text" id="skill-own" class="<%= input_class %>" maxlength="50" autocomplete="off" placeholder="Puppetry, auctioneering, a regional accent"
+           data-profile-skills-target="own" data-action="keydown.enter->profile-skills#addOwn:prevent">
+    <p class="mt-1 text-sm text-red-600" hidden data-profile-skills-target="ownError">Enter the skill.</p>
+    <p class="mt-3 text-sm text-gray-600">It is added to your skills, where you can put it in any place you like.</p>
+  <% end %>
+
+  <%# What a tap on one of your skills opens, on a phone or a tablet. One for the whole list. %>
+  <%= render layout: "shared/sheet", locals: { id: "skill-actions", title: "Skill" } do %>
+    <div class="-mx-4 sm:-mx-6 -my-5" role="menu">
+      <%= render "shared/action_menu_items", size: :sheet, items: [
+            { text: "Move to the front", data: { action: "click->profile-skills#act", act: "front" } },
+            { text: "Move earlier", data: { action: "click->profile-skills#act", act: "earlier" } },
+            { text: "Move later", data: { action: "click->profile-skills#act", act: "later" } },
+            { text: "Remove", data: { action: "click->profile-skills#act", act: "remove" } }
+          ] %>
+    </div>
+  <% end %>
+</div>
 <% end %>
 </div>

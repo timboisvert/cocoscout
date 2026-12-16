@@ -7,11 +7,10 @@
   <% if talent_pool.members.any? %>
     <% talent_pool.members.each do |member| %>
       <div class="relative group"
-           data-person-id="<%= member.id %>"
-           data-member-type="<%= member.class.name %>">
-        <%= link_to member.is_a?(Person) ? manage_person_path(member) : manage_group_path(member),
+           data-person-id="<%= member.id %>">
+        <%= link_to manage_person_path(member),
                     data: { turbo_frame: "_top", action: "click->tile-sheet#open", tile_name: member.name,
-                            tile_remove: can_manage, tile_person_id: member.id, tile_member_type: member.class.name },
+                            tile_remove: can_manage, tile_person_id: member.id },
                     class: "block" do %>
           <div class="relative aspect-square rounded-lg overflow-hidden bg-gray-100 mb-2">
             <% if member.headshot&.attached? %>
@@ -21,15 +20,9 @@
                             alt: member.name %>
             <% else %>
               <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200">
-                <% if member.is_a?(Person) %>
-                  <div class="text-2xl font-bold text-gray-500">
-                    <%= member.initials %>
-                  </div>
-                <% else %>
-                  <svg class="w-1/2 h-1/2 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-7 8c0-2.66 5.33-4 8-4s8 1.34 8 4v2H5v-2zm10-8c2.21 0 4-1.79 4-4s-1.79-4-4-4c-.21 0-.41.02-.61.05A5.978 5.978 0 0117 8c0 2.31-1.31 4.31-3.22 5.32.63-.13 1.3-.2 2-.2 2.67 0 8 1.34 8 4v2h-4v-2.12c-.65-.68-2.05-1.36-3.78-1.7-.92-.16-1.84-.28-2.77-.28z"/>
-                  </svg>
-                <% end %>
+                <div class="text-2xl font-bold text-gray-500">
+                  <%= member.initials %>
+                </div>
               </div>
             <% end %>
           </div>
@@ -44,7 +37,6 @@
                   class="max-sm:hidden absolute bottom-8 left-1 right-1 z-20 text-pink-500 bg-white rounded-md px-2 py-1 text-xs font-bold shadow hover:bg-pink-100 transition-all border border-pink-200 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 cursor-pointer"
                   data-action="talent-pool-inline#openRemoveModal"
                   data-person-id="<%= member.id %>"
-                  data-member-type="<%= member.class.name %>"
                   data-member-name="<%= member.name %>">
             Remove
           </button>

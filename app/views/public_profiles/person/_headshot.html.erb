@@ -1,0 +1,40 @@
+<%#
+  The headshot at the top of a public profile. With one or two other photos,
+  those are small under it, and pressing one puts it in the large frame and
+  the photo that was there in its place (three or more have a section of
+  their own further down). The headshot is never in both places. When there
+  are other photos it opens whole, over the page, as they do.
+
+  Locals: person, main_image, short, others (every other photo shown),
+  small (the ones under it).
+%>
+<%
+  side = short ? [ 1200, 1500 ] : [ 900, 1200 ]
+  picture = "block w-full aspect-[4/5] object-cover bg-gray-100"
+  data_for = lambda do |photo, words|
+    { shown: url_for(photo.picture(resize_to_limit: side)), small: url_for(photo.picture(resize_to_limit: [ 240, 300 ])),
+      large: url_for(photo.image.variant(resize_to_limit: [ 1600, 1600 ])), alt: words }
+  end
+%>
+<% if others.empty? %>
+  <%= image_tag main_image.picture(resize_to_limit: side), alt: person.name, class: "#{picture} sm:rounded-lg" %>
+<% else %>
+  <div data-controller="profile-gallery" data-headshot>
+    <button type="button" class="block w-full sm:rounded-lg overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500" title="See this photo large"
+            data-profile-gallery-target="main" data-action="profile-gallery#open" <%= tag.attributes(data: data_for.call(main_image, person.name)) %>>
+      <%= image_tag main_image.picture(resize_to_limit: side), alt: person.name, class: picture %>
+    </button>
+    <% if small.any? %>
+      <div class="flex gap-2 pt-2 max-sm:px-5" data-small-photos>
+        <% small.each_with_index do |photo, index| %>
+          <% words = "#{person.name}, photo #{index + 2}" %>
+          <button type="button" class="block flex-none w-[88px] rounded-md overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500"
+                  data-action="profile-gallery#swap" <%= tag.attributes(data: data_for.call(photo, words)) %>>
+            <%= image_tag photo.picture(resize_to_limit: [ 240, 300 ]), alt: words, class: picture %>
+          </button>
+        <% end %>
+      </div>
+    <% end %>
+    <%= render "public_profiles/person/photo_window" %>
+  </div>
+<% end %>

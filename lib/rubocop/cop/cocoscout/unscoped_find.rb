@@ -11,11 +11,11 @@ module RuboCop
       # Scope the lookup through the tenant instead:
       #
       #   # bad
-      #   @group = Group.find(params[:id])
+      #   @person = Person.find(params[:id])
       #   @cycle = AuditionCycle.find_by(id: params[:cycle_id])
       #
       #   # good
-      #   @group = Current.organization.groups.find(params[:id])
+      #   @person = Current.organization.people.find(params[:id])
       #   @cycle = @production.audition_cycles.find(params[:cycle_id])
       #
       # Not flagged (receiver is already a scope, or the lookup is keyed by

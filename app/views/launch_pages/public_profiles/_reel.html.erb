@@ -1,0 +1,13 @@
+<%# Drawn: a reel playing, and the link being pasted. %>
+<div class="relative pb-14" aria-hidden="true">
+  <div class="relative aspect-video rounded-[14px] overflow-hidden bg-[#2b1230]">
+    <svg viewBox="0 0 640 360" class="block w-full h-full"><g transform="translate(150 0)"><path d="M250 0h140l130 360H120z" fill="#4a1d4f"/><path d="M290 0h60l70 360H220z" fill="#6d2a63"/><ellipse cx="320" cy="330" rx="170" ry="26" fill="#8c3478"/><circle cx="320" cy="150" r="30" fill="#e0a583"/><path d="M290 150c0-34 14-46 32-46s30 16 28 44c-12-4-24-12-30-24-6 14-18 22-30 26z" fill="#1a0b1f"/><path d="M262 330c2-90 18-140 58-140s56 50 58 140z" fill="#f6339a"/><path d="M372 178v152M372 178l-14-16" stroke="#e5e7eb" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="355" cy="158" r="8" fill="#e5e7eb"/></g></svg>
+    <span class="absolute left-[34%] top-[46%] -translate-x-1/2 -translate-y-1/2 w-[68px] h-[68px] rounded-full bg-white flex items-center justify-center">
+      <svg width="26" height="26" viewBox="0 0 24 24" class="fill-pink-500"><path d="M8 5v14l11-7z"/></svg>
+    </span>
+  </div>
+  <div class="absolute inset-x-[6%] bottom-0 flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-[18px] py-4 shadow-[0_14px_34px_rgba(16,24,40,.16)]">
+    <span class="flex-1 min-w-0 truncate rounded-md border border-gray-300 px-3 py-2.5 text-[13px] text-gray-700">youtube.com/watch?v=dana-at-the-cellar</span>
+    <%= render "launch_pages/drawn_button", text: "Add", main: true %>
+  </div>
+</div>

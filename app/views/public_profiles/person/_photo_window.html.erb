@@ -1,0 +1,9 @@
+<%# A photo, whole and large, over the page. Inside an element the profile-gallery controller is on. %>
+<dialog data-profile-gallery-target="dialog" data-action="click->profile-gallery#outside" aria-label="Photo" class="m-auto max-w-[94vw] max-h-[94vh] bg-transparent p-0 backdrop:bg-black/80">
+  <div class="relative">
+    <img data-profile-gallery-target="image" src="" alt="" class="block max-w-[94vw] max-h-[94vh] rounded-lg">
+    <button type="button" data-action="profile-gallery#close" aria-label="Close" class="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" class="w-4 h-4" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    </button>
+  </div>
+</dialog>

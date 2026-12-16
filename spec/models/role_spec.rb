@@ -69,11 +69,6 @@ RSpec.describe Role, type: :model do
       expect(role).to respond_to(:eligible_people)
     end
 
-    it 'responds to eligible_groups' do
-      role = create(:role)
-      expect(role).to respond_to(:eligible_groups)
-    end
-
     it 'defaults restricted to false' do
       role = create(:role)
       expect(role.restricted?).to be false
@@ -82,18 +77,11 @@ RSpec.describe Role, type: :model do
     describe '#eligible?' do
       let(:role) { create(:role) }  # Start unrestricted
       let(:person) { create(:person) }
-      let(:group) { create(:group) }
 
       it 'returns true for eligible person' do
         create(:role_eligibility, role: role, member: person)
         role.update!(restricted: true)
         expect(role.eligible?(person)).to be true
-      end
-
-      it 'returns true for eligible group' do
-        create(:role_eligibility, role: role, member: group)
-        role.update!(restricted: true)
-        expect(role.eligible?(group)).to be true
       end
 
       it 'returns false for ineligible member' do
@@ -118,31 +106,28 @@ RSpec.describe Role, type: :model do
       let(:person1) { create(:person, organizations: [ organization ]) }
       let(:person2) { create(:person, organizations: [ organization ]) }
       let(:person3) { create(:person, organizations: [ organization ]) }
-      let(:group1) { create(:group, organizations: [ organization ]) }
 
       before do
         # Add all members to the talent pool
         create(:talent_pool_membership, talent_pool: talent_pool, member: person1)
         create(:talent_pool_membership, talent_pool: talent_pool, member: person2)
         create(:talent_pool_membership, talent_pool: talent_pool, member: person3)
-        create(:talent_pool_membership, talent_pool: talent_pool, member: group1)
       end
 
       context 'when role is not restricted' do
-        it 'returns all talent pool members including groups' do
+        it 'returns everyone in the talent pool' do
           eligible = role.eligible_assignees([ talent_pool.id ])
-          expect(eligible).to include(person1, person2, person3, group1)
+          expect(eligible).to include(person1, person2, person3)
         end
       end
 
       context 'when role is restricted' do
         it 'returns only eligible members who are also in the talent pool' do
           create(:role_eligibility, role: role, member: person1)
-          create(:role_eligibility, role: role, member: group1)
           role.update!(restricted: true)
 
           eligible = role.eligible_assignees([ talent_pool.id ])
-          expect(eligible).to include(person1, group1)
+          expect(eligible).to include(person1)
           expect(eligible).not_to include(person2, person3)
         end
 

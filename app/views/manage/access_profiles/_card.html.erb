@@ -4,7 +4,7 @@
 <div class="bg-white border border-gray-200 rounded-lg">
   <%= render "shared/section_heading", title: "Accessibility" do %>
     <%= link_to path do %>
-      <%= render "shared/button", text: (profile.answered? ? "Edit" : "Answer"), variant: "tertiary", size: "small" %>
+      <%= render "shared/button", text: (profile.answered_here? ? "Edit" : "Answer"), variant: "tertiary", size: "small" %>
     <% end %>
   <% end %>
   <dl class="px-6 py-4 space-y-3 text-sm">
@@ -14,4 +14,7 @@
       <div><dt class="font-medium text-gray-500">Wheelchair spaces</dt><dd class="mt-1 text-gray-900"><%= owner.wheelchair_spaces %><%= " · #{owner.wheelchair_spaces_note}" if owner.wheelchair_spaces_note.present? %></dd></div>
     <% end %>
   </dl>
+  <% if AccessFeatures::KEYS.any? { |key| profile.shared_record(key) } %>
+    <p class="px-6 pb-4 text-sm text-gray-600" data-access-shared><%= profile.answered_here? ? "Some of this comes" : "This comes" %> from other organizations at this venue. Your own answers replace theirs.</p>
+  <% end %>
 </div>

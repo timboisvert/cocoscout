@@ -137,7 +137,7 @@ class RoleVacancy < ApplicationRecord
       end
 
       shows_to_update.each do |affected_show|
-        # Remove the old cast assignment for the entity who vacated (Person or Group)
+        # Remove the old cast assignment for the person who vacated
         if vacated_by.present?
           affected_show.show_person_role_assignments
               .where(role_id: role_id, assignable_type: vacated_by_type, assignable_id: vacated_by_id)
@@ -198,7 +198,7 @@ class RoleVacancy < ApplicationRecord
       # For linked shows, the assignment was kept throughout - nothing to restore
       # For non-linked shows, the assignment was removed and needs to be recreated
       unless show.linked?
-        # Restore the assignment if it was a Person or Group
+        # Restore the assignment if it was a Person
         if vacated_by.present?
           show.show_person_role_assignments.find_or_create_by!(
             role: role,

@@ -1,0 +1,108 @@
+<%#
+  Adding a venue, one window for an organization's location and a performer's
+  show (shared venues, screens 1 to 6 and 18). Type a name and choose the
+  venue; or add a new one, whose address is corrected and compared with the
+  venues already there. The last step is the caller's, in the block.
+
+  Rendered as a layout around its last step's body:
+    render layout: "shared/venue_finder", locals: { id: "add-location", ... } do ... end
+  and opened by any element with
+    data: { controller: "venue-opener", action: "click->venue-opener#open", venue_opener_window_value: id }
+  or by the script (its "open" event, or openWindow()).
+
+  Every field in it says form="<id>-fields", a form there isn't: the window
+  can sit inside a page's own form and send nothing with it.
+
+  Locals:
+    id          the window's id
+    for_whom    :organization (its locations are tagged Added), :change (an
+                organization moving a location to another venue), or :performer
+    title       the first and last steps' title
+    url         where the last step is saved (JSON)
+    save_text   the last step's button
+    search_in_last  the search box is in the last step, above its other fields
+    before      fields above the venue in the last step (HTML)
+    extra       more steps (HTML), for the caller
+  Events, from the window: "venue-finder:saved" with what the save answered.
+%>
+<%
+  search_in_last = local_assigns[:search_in_last]
+  button = ->(text, action, variant: "secondary", **data) { render "shared/button", text: text, variant: variant, size: "medium", type: :button, classes: "min-h-11", data: { action: "click->venue-finder##{action}", **data } }
+  input = "block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  field = lambda do |name, words, optional: false, **more|
+    tag.div(class: more.delete(:wrap)) do
+      safe_join([ tag.label(safe_join([ words, (tag.span(" (optional)", class: "font-normal text-gray-600") if optional) ].compact), for: "#{id}-#{name}", class: label),
+                  tag.input(type: "text", id: "#{id}-#{name}", name: "place[#{name}]", class: input, form: "#{id}-fields", data: { field: name }, **more),
+                  tag.p("", class: "hidden mt-1.5 text-sm font-medium text-red-700", data: { venue_finder_target: "error", for: name }) ].compact)
+    end
+  end
+%>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-[60] flex items-end sm:items-center justify-center sm:p-4" data-controller="venue-finder" data-sheet
+     data-action="click->venue-finder#backdrop keydown->venue-finder#enter"
+     data-venue-finder-search-url-value="<%= search_venues_path %>" data-venue-finder-check-url-value="<%= check_venue_path %>" data-venue-finder-save-url-value="<%= url %>"
+     data-venue-finder-for-value="<%= for_whom %>" data-venue-finder-first-value="<%= search_in_last ? "last" : "search" %>">
+  <div class="bg-white w-full sm:max-w-[540px] rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="<%= id %>-<%= search_in_last ? "last" : "search" %>-title">
+    <% unless search_in_last %>
+      <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "search", title: title, open: true,
+            footer: safe_join([ button.call("Cancel", "close"), button.call("Continue", "chooseHighlighted", variant: "primary", main: true) ]) } do %>
+        <%= render "shared/venue_finder/search", window: id, label: "Name of the venue" %>
+      <% end %>
+    <% end %>
+
+    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "new", title: "Add a new venue",
+          footer: safe_join([ button.call("Back", "back"), button.call("Continue", "check", variant: "primary", main: true) ]) } do %>
+      <div class="flex flex-col gap-5" data-venue-finder-target="place">
+        <%= field.call("name", "Name", maxlength: 120) %>
+        <%= field.call("address1", "Street address", autocomplete: "off") %>
+        <%= field.call("address2", "Suite or floor", optional: true, autocomplete: "off") %>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <%= field.call("city", "City", wrap: "col-span-2 sm:col-span-1", autocomplete: "off") %>
+          <div>
+            <label for="<%= id %>-state" class="<%= label %>">State</label>
+            <select id="<%= id %>-state" name="place[state]" form="<%= id %>-fields" data-field="state" class="<%= input %>"><option value=""></option><%= options_for_select(venue_state_options) %></select>
+            <p class="hidden mt-1.5 text-sm font-medium text-red-700" data-venue-finder-target="error" data-for="state"></p>
+          </div>
+          <%= field.call("postal_code", "ZIP code", autocomplete: "off", inputmode: "text") %>
+        </div>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" name="place[private_home]" value="1" form="<%= id %>-fields" data-field="private_home" class="flex-none mt-0.5 h-[18px] w-[18px] text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500">
+          <span><span class="block text-[15px] font-medium text-gray-900">This is someone's home</span>
+            <span class="block mt-0.5 text-sm text-gray-600"><%= for_whom.to_s != "performer" ? "It will never be offered to another organization." : "It will never be offered to anyone else." %></span></span>
+        </label>
+      </div>
+    <% end %>
+
+    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "corrected", title: "Did you mean this address?",
+          footer: safe_join([ button.call("Back", "back"), button.call("Use this address", "useAddress", variant: "primary", main: true) ]) } do %>
+      <div class="flex flex-col gap-2.5" data-venue-finder-target="corrected">
+        <%= render "shared/venue_finder/choice", name: "#{id}-address", value: "corrected", line: "The corrected address", checked: true %>
+        <%= render "shared/venue_finder/choice", name: "#{id}-address", value: "entered", line: "What you entered" %>
+      </div>
+    <% end %>
+
+    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "same", title: "Is it this one?",
+          footer: safe_join([ button.call("Back", "back"), button.call("Continue", "settleSame", variant: "primary", main: true) ]) } do %>
+      <p class="text-[15px] text-gray-700 mb-4" data-venue-finder-target="sameWords"></p>
+      <div class="flex flex-col gap-2.5" data-venue-finder-target="same"></div>
+      <template data-venue-finder-target="sameTemplate"><%= render "shared/venue_finder/choice", name: "#{id}-same" %></template>
+    <% end %>
+
+    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "last", title: title, open: search_in_last,
+          footer: safe_join([ button.call((search_in_last ? "Cancel" : "Back"), (search_in_last ? "close" : "back")), button.call(save_text, "save", variant: "primary", main: true) ]) } do %>
+      <p class="hidden mb-4 px-3.5 py-2.5 rounded-lg bg-red-50 text-sm font-medium text-red-800" data-venue-finder-target="error" data-for="base"></p>
+      <div class="flex flex-col gap-5" data-venue-finder-target="last">
+        <%= local_assigns[:before] %>
+        <% if search_in_last %><%= render "shared/venue_finder/search", window: id, label: "Venue" %><% end %>
+        <div class="hidden flex items-center gap-3.5 p-4 rounded-lg border border-gray-200 bg-gray-50" data-venue-finder-target="chosen">
+          <span class="flex-none text-pink-600"><%= render "shared/venue_finder/pin" %></span>
+          <span class="flex-1 min-w-0"><span class="block text-[15px] font-semibold text-gray-900 break-words" data-venue-finder-target="chosenName"></span>
+            <span class="block text-sm text-gray-600 break-words" data-venue-finder-target="chosenAddress"></span></span>
+          <%= button.call("Change", "change") %>
+        </div>
+        <%= yield %>
+      </div>
+    <% end %>
+    <%= local_assigns[:extra] %>
+  </div>
+</div>

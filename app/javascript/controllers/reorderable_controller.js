@@ -9,6 +9,8 @@ import { Controller } from "@hotwired/stimulus"
 // group). An item only ever moves within its own list: a drag that started in
 // an inner item is ignored by the outer item it bubbles through, and nothing
 // drops into a list it didn't come from.
+const MOVED = "reorderable-moved"
+
 export default class extends Controller {
     static targets = ["list"]
     static values = {
@@ -19,6 +21,25 @@ export default class extends Controller {
     connect() {
         this.injectStyles()
         this.listTargets.forEach(list => this.setupList(list))
+        this.refocusMovedRow()
+    }
+
+    // A row moved with the arrow keys is saved, and the save redraws the
+    // list: the keyboard goes back to that row's grip, so it can be moved
+    // again. Rows say who they are with data-row-key.
+    refocusMovedRow() {
+        // A browser that refuses sessionStorage only loses this nicety.
+        let moved
+        try { moved = JSON.parse(sessionStorage.getItem(MOVED) || "null") } catch { return }
+        if (!moved) return
+        if (Date.now() - moved.at > 10000) return sessionStorage.removeItem(MOVED)
+        // Only this controller's own rows: a list inside this one has its own controller and its own grips.
+        const rows = this.listTargets.flatMap(list => Array.from(list.querySelectorAll(":scope > [data-row-key]")))
+        const row = rows.find(item => item.dataset.rowKey === moved.key)
+        if (!row) return
+        sessionStorage.removeItem(MOVED)
+        const grip = row.querySelector(this.handleValue)
+        if (grip && grip.offsetParent) grip.focus({ preventScroll: true })
     }
 
     setupList(list) {
@@ -199,6 +220,9 @@ export default class extends Controller {
         }
         this.updatePositions(list)
         event.currentTarget.focus()
+        if (event.type === "keydown" && item.dataset.rowKey) {
+            try { sessionStorage.setItem(MOVED, JSON.stringify({ key: item.dataset.rowKey, at: Date.now() })) } catch { /* no storage: the row still moves */ }
+        }
         if (this.autoSaveValue) this.autoSave()
     }
 

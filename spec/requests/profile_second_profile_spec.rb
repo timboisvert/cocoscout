@@ -18,7 +18,7 @@ RSpec.describe "Editing a second profile", type: :request do
   end
 
   it "points each section's switch at the profile on the page" do
-    get edit_profile_path(stage_profile)
+    get edit_profile_section_path(stage_profile, "about")
 
     expect(response).to have_http_status(:ok)
     urls = Nokogiri::HTML(response.body).css('[data-controller~="visibility-toggle"]').map { |node| node["data-visibility-toggle-url-value"] }
@@ -72,14 +72,5 @@ RSpec.describe "Editing a second profile", type: :request do
       expect(response).to have_http_status(:not_found)
       expect(theirs.reload.is_primary).to be(false)
     end
-  end
-
-  it "saves a group's switch for a second profile's group" do
-    membership = create(:group_membership, group: create(:group), person: stage_profile, show_on_profile: true)
-
-    patch toggle_group_visibility_profile_path, params: { membership_id: membership.id, show_on_profile: false }, as: :json
-
-    expect(response).to have_http_status(:ok)
-    expect(membership.reload.show_on_profile).to be(false)
   end
 end

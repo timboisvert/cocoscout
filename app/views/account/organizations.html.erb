@@ -39,28 +39,19 @@
                       </span>
                     <% end %>
                   </div>
-                  <% if connections[:people].any? || connections[:groups].any? %>
+                  <% if connections[:people].any? %>
                     <div class="flex items-center gap-2 mt-2">
                       <% connections[:people].first(3).each do |person| %>
                         <% headshot = person.primary_headshot %>
                         <% if headshot&.image&.attached? %>
-                          <%= image_tag headshot.image.variant(resize_to_fill: [24, 24]), class: "w-6 h-6 rounded object-cover border border-white shadow-sm", title: person.name %>
+                          <%= image_tag headshot.picture(resize_to_fill: [24, 24]), class: "w-6 h-6 rounded object-cover border border-white shadow-sm", title: person.name %>
                         <% else %>
                           <div class="w-6 h-6 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center text-xs font-medium border border-white shadow-sm" title="<%= person.name %>">
                             <%= person.initials %>
                           </div>
                         <% end %>
                       <% end %>
-                      <% connections[:groups].first(2).each do |group| %>
-                        <% if group.headshot&.attached? %>
-                          <%= image_tag group.headshot.variant(resize_to_fill: [24, 24]), class: "w-6 h-6 rounded-full object-cover border border-white shadow-sm", title: group.name %>
-                        <% else %>
-                          <div class="w-6 h-6 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-xs font-medium border border-white shadow-sm" title="<%= group.name %>">
-                            <%= group.name.split.map(&:first).first(2).join.upcase %>
-                          </div>
-                        <% end %>
-                      <% end %>
-                      <% extra = (connections[:people].size + connections[:groups].size) - 5 %>
+                      <% extra = connections[:people].size - 3 %>
                       <% if extra > 0 %>
                         <span class="text-xs text-gray-500">+<%= extra %> more</span>
                       <% end %>

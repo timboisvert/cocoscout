@@ -1,0 +1,10 @@
+<%# One of two or more answers in the venue finder, a whole card to press.
+    Locals: name, value, title, line, checked; title_data and line_data mark
+    the words the script fills in. %>
+<label class="flex items-start gap-3 p-4 rounded-lg border-2 border-gray-200 bg-white has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 cursor-pointer">
+  <input type="radio" name="<%= name %>" form="none" value="<%= local_assigns[:value] %>" <%= "checked" if local_assigns[:checked] %> class="flex-none mt-0.5 h-[18px] w-[18px] accent-pink-500 focus:ring-pink-500">
+  <span class="min-w-0">
+    <span class="block text-[15px] font-semibold text-gray-900 break-words" data-choice-title><%= local_assigns[:title] %></span>
+    <span class="block mt-0.5 text-sm text-gray-600 break-words" data-choice-line><%= local_assigns[:line] %></span>
+  </span>
+</label>
