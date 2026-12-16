@@ -312,6 +312,7 @@ module NavigationHelper
       ] },
       { label: "Business", items: [
         { label: "Finances", path: finances_path, icon: "money", active: action_name.to_s.start_with?("finances") },
+        { label: "Sales", path: superadmin_sales_path, icon: "followers", active: controller_path.start_with?("superadmin/sales") },
         { label: "App", path: app_usage_path, icon: "overview", active: action_name == "app_usage" }
       ] },
       { label: "Content", items: [

@@ -118,7 +118,7 @@ module Manage
 
       @organization.start_pro_on_monthly_bill!
       from = @organization.comped? && !@organization.comped_indefinitely? ? @organization.comped_until.next_day.strftime("%B %-d") : "today"
-      redirect_to org_billing_tab_path, notice: "You're keeping Pro. From #{from} it's $#{SubscriptionPlan.monthly_dollars} a month on your one monthly bill."
+      redirect_to org_billing_tab_path, notice: ProCompEnding.new(@organization).kept_line(from)
     end
 
     # POST /manage/billing/cancel_pro — end Pro paid on the monthly bill at the

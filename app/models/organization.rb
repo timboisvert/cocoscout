@@ -12,6 +12,8 @@ class Organization < ApplicationRecord
   belongs_to :owner, class_name: "User"
   belongs_to :books_locked_by, class_name: "User", optional: true
   belongs_to :books_categories_set_up_by, class_name: "User", optional: true
+  # Who sold CocoScout to them (Superadmin, Sales). Never shown to them.
+  has_many :sales_assignments, dependent: :delete_all
   # CocoScout's bills to it, and its monthly statements. CocoScout's own
   # records of money it earned keep their amounts if the org is ever deleted.
   has_many :billing_invoices, dependent: :destroy
@@ -327,6 +329,8 @@ class Organization < ApplicationRecord
   after_create_commit :offer_owner_their_contracts, unless: :made_for_contractor?
   # Every organization starts with the same few segments (SegmentStarters).
   after_create_commit { SegmentStarters.ensure!(self) }
+  # One of Sales' leads, signing up (Superadmin, Sales).
+  after_create_commit { Sales::Linker.organization_created(self) }
 
   # Made by CocoScout for a contractor who ran no organization, so their
   # contract had one to live in (ContractLanding).

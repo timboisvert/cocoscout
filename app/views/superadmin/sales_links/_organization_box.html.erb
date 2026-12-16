@@ -1,0 +1,41 @@
+<%# An organization's sales rep, on its Superadmin page and nowhere else: the
+    organization never sees it. %>
+<%
+  assignment = SalesAssignment.now_for(organization) || SalesAssignment.latest_for(organization)
+  reps = SalesRep.current.to_a
+  lead = assignment&.lead || Lead.find_by(organization: organization)
+  first_sale = Sales::Rate.first_sale_at(organization)
+%>
+<%= sales_card "Sales rep", right: sales_pill("Only in Superadmin"), id: "sales-rep" do %>
+  <% if assignment %>
+    <% rep = assignment.sales_rep %>
+    <% changes = Sales::Rate.changes_on(organization) %>
+    <% facts = [ [ "Rep", rep.name ], [ "Counts from", sales_date(assignment.starts_on) ],
+         ([ "Last day", sales_date(assignment.ends_on) ] if assignment.ends_on),
+         ([ "Came from", link_to([ lead.name, lead.lead_import&.filename ].compact.join(", "), superadmin_sales_lead_path(lead), class: "underline") ] if lead),
+         ([ lead&.nonprofit? ? "No monthly fee" : "Free Pro", "Through #{sales_date(organization.comped_until)}" ] if organization.comped_until&.future?),
+         [ "First paid sale", first_sale ? sales_date(first_sale) : "Not yet" ],
+         ([ "Now", first_sale.nil? || changes.future? ? "#{rep.first_year_percent}%, year one" : "#{rep.later_percent}%" ] unless assignment.ended?),
+         ([ "From #{sales_date(changes)}", "#{rep.later_percent}%" ] if changes&.future? && !assignment.ended?),
+         [ "Earned so far", sales_money(CommissionEntry.where(organization: organization, sales_rep: rep).sum(:commission_cents)) ] ].compact %>
+    <dl class="grid grid-cols-2 lg:grid-cols-4 gap-4 text-[15px]"><% facts.each do |label, value| %><div class="min-w-0"><dt class="text-sm text-gray-600"><%= label %></dt><dd class="font-semibold text-gray-900 break-words"><%= value %></dd></div><% end %></dl>
+    <div class="mt-4 flex flex-wrap gap-2"><%= sales_opens assignment.ended? ? "Give it a rep" : "Change the rep", "give-rep" if reps.any? %><%= sales_opens "End commission", "end-commission" unless assignment.ends_on %></div>
+  <% else %>
+    <p class="text-[15px] text-gray-700 mb-3"><strong>No rep.</strong> No commission is earned on it.</p>
+    <%= reps.any? ? sales_opens("Give it a rep", "give-rep") : link_to("Add a sales rep in Sales settings", superadmin_sales_settings_path, class: "text-[15px] underline") %>
+  <% end %>
+<% end %>
+<% if reps.any? %>
+  <%= sales_window "give-rep", "Sales rep for #{organization.name}", submit: "Save", url: organization_sales_rep_path(organization) do %>
+    <%= sales_field "Sales rep", "give-rep-who" do %><%= select_tag :rep, options_for_select(reps.map { |rep| [ rep.name, rep.id ] }), id: "give-rep-who", class: sales_input %><% end %>
+    <%= sales_field "Counts from", "give-rep-from", hint: "What it sells from this day on earns commission. Whoever had it before keeps what they earned." do %><input type="date" id="give-rep-from" name="starts_on" value="<%= Date.current.iso8601 %>" required class="<%= sales_input %>"><% end %>
+    <%= sales_field "Note", "give-rep-note" do %><input type="text" id="give-rep-note" name="note" placeholder="Optional" maxlength="200" class="<%= sales_input %>"><% end %>
+  <% end %>
+<% end %>
+<% if assignment && assignment.ends_on.nil? %>
+  <%= sales_window "end-commission", "End commission", submit: "End it", url: organization_sales_rep_path(organization), method: :delete do %>
+    <p class="text-[15px] text-gray-700">What <%= assignment.sales_rep.name %> earned up to the last day stays.</p>
+    <%= sales_field "Last day that counts", "end-on" do %><input type="date" id="end-on" name="ends_on" value="<%= Date.current.iso8601 %>" required class="<%= sales_input %>"><% end %>
+    <%= sales_field "Why", "end-why" do %><input type="text" id="end-why" name="note" placeholder="Optional" maxlength="200" class="<%= sales_input %>"><% end %>
+  <% end %>
+<% end %>

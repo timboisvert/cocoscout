@@ -1,0 +1,70 @@
+<%# Superadmin, Sales (Superadmin::SalesController): what is waiting today,
+    the ways in, and how far the leads have come. %>
+<% content_for :title, "Sales" %>
+<%
+  approving = @day ? @day.to_read.size : 0
+  follow_ups = @day ? @day.follow_ups.size : 0
+  nothing = @replies.empty? && @calls.empty? && @matches.empty? && approving.zero? && follow_ups.zero? && @failed.empty?
+  names = ->(leads) { leads.map(&:name).uniq.then { |all| all.size > 3 ? "#{all.first(3).join(', ')}, and #{all.size - 3} more" : all.to_sentence } }
+%>
+<div class="w-full mb-10">
+  <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+  <%= render "shared/module_header", title: "Sales",
+        description: "<p>Every lead, from a name on a sheet to an organization selling tickets, and what each sales rep has earned.</p>",
+        actions: [
+          { icon: "users", text: "Leads", description: (@leads_count.zero? ? "Add your first sheet" : "#{number_with_delimiter(@leads_count)}#{" from #{pluralize(@sheets_count, 'sheet')}" if @sheets_count.positive?}"), path: superadmin_sales_leads_path },
+          { icon: "mail", text: "Emails", description: "Programs, texts, and today's", path: superadmin_sales_emails_path },
+          { icon: "heart", text: "The offer", description: "Free months for signing up", path: superadmin_sales_offer_path },
+          { icon: "dollar-sign", text: "Commission", description: (@owed_cents.positive? ? "#{sales_money(@owed_cents)} ready to pay" : "Nothing owed yet"), path: superadmin_sales_commission_path },
+          { icon: "cog", text: "Settings", description: "Reps, inboxes, and address", path: superadmin_sales_settings_path }
+        ] %>
+
+  <% if (paused = Sales::Settings.paused) %>
+    <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-[15px] text-amber-900 min-w-0 flex-1 basis-64"><strong>Every sales email is paused.</strong> <%= paused["because"] %></p>
+      <%= render "shared/button", text: "Start again", variant: "secondary", size: "small", path: superadmin_sales_pause_path, method: :delete %>
+    </div>
+  <% end %>
+
+  <%= sales_card "Today, #{sales_day(Date.current)}", flush: true do %>
+    <% if sales_rep.nil? %>
+      <%= sales_row "Add a sales rep", "Their leads, their inbox, and what they earn start there." do %><%= render "shared/button", text: "Settings", size: "small", path: superadmin_sales_settings_path %><% end %>
+    <% end %>
+    <% if @replies.any? %>
+      <% leads = @replies.map(&:lead).uniq %>
+      <%= sales_row "#{pluralize(@replies.size, 'reply')} to answer", names[leads] do %><%= render "shared/button", text: "Answer", size: "small", path: superadmin_sales_lead_path(leads.first) %><% end %>
+    <% end %>
+    <% if approving.positive? || follow_ups.positive? %>
+      <%= sales_row(approving.positive? ? "#{pluralize(approving, 'first email')} to approve" : "No first emails to approve",
+            "#{follow_ups.zero? ? 'No follow-ups are due.' : "#{pluralize(follow_ups, 'follow-up')} #{follow_ups == 1 ? 'goes' : 'go'} out by #{follow_ups == 1 ? 'itself' : 'themselves'}."} Emails go out between 10:00 AM and 3:00 PM.") do %>
+        <%= render "shared/button", text: "Review", size: "small", variant: (approving.positive? ? "primary" : "secondary"), path: superadmin_sales_today_path %>
+      <% end %>
+    <% end %>
+    <% if @calls.any? %>
+      <%= sales_row "#{pluralize(@calls.size, 'call')} to make", names[@calls] do %><%= render "shared/button", text: "Start calling", size: "small", variant: "secondary", path: superadmin_sales_leads_path(calls: 1) %><% end %>
+    <% end %>
+    <% @matches.each do |match| %>
+      <%= sales_row "Is this your lead?", "#{match.organization.name} signed up #{sales_date(match.organization.created_at)}. #{match.reason}" do %><%= render "shared/button", text: "Look", size: "small", variant: "secondary", path: superadmin_sales_lead_path(match.lead) %><% end %>
+    <% end %>
+    <% if @failed.any? %>
+      <%= sales_row "#{pluralize(@failed.size, 'email')} might not have gone out", names[@failed.map(&:lead)] do %><%= render "shared/button", text: "Look", size: "small", variant: "secondary", path: superadmin_sales_follow_ups_path %><% end %>
+    <% end %>
+    <% if nothing && sales_rep %><p class="px-4 sm:px-5 py-5 text-[15px] text-gray-600">Nothing is waiting for you today.</p><% end %>
+  <% end %>
+
+  <% if @leads_count.positive? %>
+    <% steps = { "Chosen" => %w[chosen emailing talking signed_up selling], "Emailing" => %w[emailing talking signed_up selling], "Talking" => %w[talking signed_up selling], "Signed up" => %w[signed_up selling], "Selling" => %w[selling] } %>
+    <% counts = steps.transform_values { |stages| @stages.values_at(*stages).compact.sum } %>
+    <% most = [ counts.values.max, 1 ].max %>
+    <%= sales_card "From lead to organization", sub: "How many leads have come at least this far." do %>
+      <div class="space-y-1.5">
+        <% counts.each do |words, count| %>
+          <div class="relative flex items-center justify-between gap-4 px-3 py-2 text-[15px]">
+            <span class="absolute inset-y-0 left-0 rounded-md bg-pink-100" style="width: <%= count.zero? ? 0 : [ count * 100 / most, 3 ].max %>%" aria-hidden="true"></span>
+            <span class="relative text-gray-900"><%= words %></span><span class="relative font-semibold text-gray-900 tabular-nums"><%= count %></span>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

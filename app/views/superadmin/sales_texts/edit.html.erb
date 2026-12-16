@@ -1,0 +1,50 @@
+<%# Sales, Emails, Texts, one: write on one side, see it on the other. %>
+<% content_for :title, @title %>
+<%
+  footer = Sales::Texts.footer?(@text)
+  first = Sales::Texts.first_email?(@text)
+  fill_ins = footer ? Sales::Texts::FOOTER_FILL_INS : Sales::Texts::FILL_INS
+  fill_ins = fill_ins.except("sentence") unless first
+  fill_ins = fill_ins.except("free_until") if @program
+%>
+<div class="w-full mb-10">
+  <%= sales_top @title, [ "Emails", superadmin_sales_emails_path ], [ "Texts", superadmin_sales_texts_path ], links: [ { text: "Older versions", path: superadmin_sales_text_versions_path(@text), variant: "secondary" } ] %>
+  <div class="grid lg:grid-cols-2 gap-4 items-start" data-controller="sales-text" data-sales-text-preview-url-value="<%= superadmin_sales_text_preview_path(@text) %>" data-sales-text-test-url-value="<%= superadmin_sales_text_test_path(@text) %>">
+    <%= sales_card @program&.name || (footer ? "On every sales email" : "Starting text for a reply") do %>
+      <%= form_with url: superadmin_sales_text_path(@text), method: :patch, id: "text-form", data: { turbo_action: "replace", sales_text_target: "form" } do %>
+        <% if Sales::Texts.own?(@text) %>
+          <label for="name" class="<%= sales_label %>">Name</label><input type="text" id="name" name="name" value="<%= @text.name %>" required maxlength="80" class="<%= sales_input %> mb-4">
+        <% end %>
+        <% if first %>
+          <label for="subject" class="<%= sales_label %>">Subject</label>
+          <input type="text" id="subject" name="subject" value="<%= @subject %>" required maxlength="150" data-sales-text-target="field" data-action="sales-text#changed focus->sales-text#use" class="<%= sales_input %>">
+        <% elsif !footer %>
+          <p class="<%= sales_label %>">Subject</p><p class="text-[15px] text-gray-600"><%= @program ? "The same thread as email 1" : "The same thread as the email it answers" %></p>
+        <% end %>
+        <label for="body" class="<%= sales_label %> mt-4">Text</label>
+        <textarea id="body" name="body" rows="<%= footer ? 4 : 18 %>" required data-sales-text-target="field body" data-action="sales-text#changed focus->sales-text#use" class="<%= sales_input %> leading-relaxed"><%= @body %></textarea>
+        <p class="<%= sales_label %> mt-4">Fill in for each lead</p>
+        <div class="flex flex-wrap gap-2">
+          <% fill_ins.each do |key, words| %><%= render "shared/button", text: words, variant: "secondary", size: "small", type: :button, data: { action: "sales-text#fillIn", fill_in: "{{#{key}}}" } %><% end %>
+        </div>
+        <p class="mt-3 text-sm text-gray-600">
+          <% if footer %>The law requires the mailing address and the unsubscribe link, so both stay in it.
+          <% elsif @program %>Your name and the footer are added at the end. Leave an empty line between paragraphs.
+          <% else %>Your first name is added at the end. Put anything to write by hand in [brackets]: the reply can't be sent until it's written.<% end %>
+        </p>
+        <div class="mt-5 flex flex-wrap gap-2">
+          <%= render "shared/button", text: "Save", size: "medium" %>
+          <%= render "shared/button", text: "Send me a test", variant: "secondary", size: "medium", type: :button, data: { action: "sales-text#test", sales_text_target: "testButton" } %>
+          <% if Sales::Texts.own?(@text) %><%= sales_opens "Remove", "remove-text", size: "medium" %><% end %>
+        </div>
+        <p class="mt-3 text-[15px] text-gray-700" data-sales-text-target="told" role="status"></p>
+      <% end %>
+    <% end %>
+    <div class="min-w-0 lg:sticky lg:top-4">
+      <%= sales_card "How it looks", sub: "To The Lantern Room, a made-up organization." do %>
+        <div data-sales-text-target="preview"><%= render "superadmin/sales_texts/preview", subject: @seen_subject, body: @seen_body, footer: @seen_footer %></div>
+      <% end %>
+    </div>
+  </div>
+  <% if Sales::Texts.own?(@text) %><%= render "shared/confirm_modal", id: "remove-text", title: "Remove this text?", message: "Replies already sent don't change.", confirm_text: "Remove", url: superadmin_sales_text_path(@text), method: :delete %><% end %>
+</div>

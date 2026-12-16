@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_090200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -828,6 +828,44 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
     t.index ["organization_id"], name: "index_cocoscout_ledger_entries_on_organization_id"
     t.index ["source_type", "source_id", "entry_type"], name: "index_cocoscout_ledger_entries_on_source_and_type", unique: true
     t.index ["source_type", "source_id"], name: "index_cocoscout_ledger_entries_on_source"
+  end
+
+  create_table "commission_entries", force: :cascade do |t|
+    t.bigint "organization_id"
+    t.bigint "sales_rep_id", null: false
+    t.string "organization_name", null: false
+    t.string "source_type", null: false
+    t.bigint "source_id", null: false
+    t.string "kind", null: false
+    t.date "month", null: false
+    t.datetime "earned_at", null: false
+    t.integer "fee_cents", null: false
+    t.integer "percent", null: false
+    t.integer "commission_cents", null: false
+    t.integer "units", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_commission_entries_on_organization_id"
+    t.index ["sales_rep_id", "month"], name: "index_commission_entries_on_sales_rep_id_and_month"
+    t.index ["sales_rep_id"], name: "index_commission_entries_on_sales_rep_id"
+    t.index ["source_type", "source_id", "kind", "month"], name: "index_commission_entries_one_per_month", unique: true
+  end
+
+  create_table "commission_months", force: :cascade do |t|
+    t.bigint "sales_rep_id", null: false
+    t.date "month", null: false
+    t.integer "earned_cents", default: 0, null: false
+    t.integer "carried_in_cents", default: 0, null: false
+    t.datetime "closed_at", null: false
+    t.date "paid_on"
+    t.string "paid_how"
+    t.string "paid_note"
+    t.bigint "paid_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["paid_by_id"], name: "index_commission_months_on_paid_by_id"
+    t.index ["sales_rep_id", "month"], name: "index_commission_months_on_sales_rep_id_and_month", unique: true
+    t.index ["sales_rep_id"], name: "index_commission_months_on_sales_rep_id"
   end
 
   create_table "comp_requests", force: :cascade do |t|
@@ -2072,6 +2110,104 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
     t.index ["payee_type", "payee_id"], name: "index_journal_lines_on_payee_type_and_payee_id"
     t.index ["production_id"], name: "index_journal_lines_on_production_id"
     t.index ["show_id"], name: "index_journal_lines_on_show_id"
+  end
+
+  create_table "lead_contacts", force: :cascade do |t|
+    t.bigint "lead_id", null: false
+    t.string "name"
+    t.string "title"
+    t.string "email"
+    t.string "phone"
+    t.boolean "main", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email"], name: "index_lead_contacts_on_email"
+    t.index ["lead_id"], name: "index_lead_contacts_on_lead_id"
+  end
+
+  create_table "lead_events", force: :cascade do |t|
+    t.bigint "lead_id", null: false
+    t.bigint "user_id"
+    t.string "kind", null: false
+    t.text "body"
+    t.datetime "happened_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["lead_id", "happened_at"], name: "index_lead_events_on_lead_id_and_happened_at"
+    t.index ["lead_id"], name: "index_lead_events_on_lead_id"
+    t.index ["user_id"], name: "index_lead_events_on_user_id"
+  end
+
+  create_table "lead_imports", force: :cascade do |t|
+    t.string "filename", null: false
+    t.string "source"
+    t.string "status", default: "columns", null: false
+    t.jsonb "headers", default: [], null: false
+    t.jsonb "rows", default: [], null: false
+    t.jsonb "columns", default: {}, null: false
+    t.jsonb "answers", default: {}, null: false
+    t.integer "added_count", default: 0, null: false
+    t.integer "updated_count", default: 0, null: false
+    t.bigint "created_by_id"
+    t.datetime "added_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_lead_imports_on_created_by_id"
+  end
+
+  create_table "lead_matches", force: :cascade do |t|
+    t.bigint "lead_id", null: false
+    t.bigint "organization_id", null: false
+    t.string "reason", null: false
+    t.datetime "answered_at"
+    t.boolean "matched"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["lead_id", "organization_id"], name: "index_lead_matches_on_lead_id_and_organization_id", unique: true
+    t.index ["lead_id"], name: "index_lead_matches_on_lead_id"
+    t.index ["organization_id"], name: "index_lead_matches_on_organization_id"
+  end
+
+  create_table "leads", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "kind"
+    t.string "city"
+    t.string "state"
+    t.string "time_zone"
+    t.string "website"
+    t.string "ticketing_site"
+    t.text "notes"
+    t.boolean "nonprofit", default: false, null: false
+    t.string "stage", default: "new", null: false
+    t.datetime "stage_changed_at"
+    t.bigint "sales_program_id"
+    t.bigint "sales_rep_id"
+    t.bigint "lead_import_id"
+    t.string "source"
+    t.string "email_found_at"
+    t.text "sentence"
+    t.datetime "chosen_at"
+    t.string "next_step"
+    t.datetime "next_step_at"
+    t.date "write_again_on"
+    t.date "emails_wait_until"
+    t.string "token", null: false
+    t.jsonb "offer"
+    t.datetime "offered_at"
+    t.datetime "offer_started_at"
+    t.bigint "signed_up_user_id"
+    t.bigint "organization_id"
+    t.datetime "signed_up_at"
+    t.datetime "demo_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["lead_import_id"], name: "index_leads_on_lead_import_id"
+    t.index ["organization_id"], name: "index_leads_on_organization_id"
+    t.index ["sales_program_id"], name: "index_leads_on_sales_program_id"
+    t.index ["sales_rep_id"], name: "index_leads_on_sales_rep_id"
+    t.index ["signed_up_user_id"], name: "index_leads_on_signed_up_user_id"
+    t.index ["stage", "sales_rep_id"], name: "index_leads_on_stage_and_sales_rep_id"
+    t.index ["token"], name: "index_leads_on_token", unique: true
   end
 
   create_table "ledger_accounts", force: :cascade do |t|
@@ -3848,6 +3984,92 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
     t.index ["delivered", "failed", "processing", "deliver_after", "created_at"], name: "index_rpush_notifications_multi", where: "((NOT delivered) AND (NOT failed))"
   end
 
+  create_table "sales_assignments", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "sales_rep_id", null: false
+    t.bigint "lead_id"
+    t.date "starts_on", null: false
+    t.date "ends_on"
+    t.string "note"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_sales_assignments_on_created_by_id"
+    t.index ["lead_id"], name: "index_sales_assignments_on_lead_id"
+    t.index ["organization_id"], name: "index_sales_assignments_on_organization_id"
+    t.index ["organization_id"], name: "index_sales_assignments_one_now", unique: true, where: "(ends_on IS NULL)"
+    t.index ["sales_rep_id"], name: "index_sales_assignments_on_sales_rep_id"
+  end
+
+  create_table "sales_emails", force: :cascade do |t|
+    t.bigint "lead_id", null: false
+    t.bigint "sales_rep_id"
+    t.string "kind", null: false
+    t.integer "step"
+    t.string "status", null: false
+    t.string "to_email"
+    t.string "from_email"
+    t.string "from_name"
+    t.string "subject"
+    t.text "body"
+    t.date "due_on"
+    t.string "held_because"
+    t.datetime "sent_at"
+    t.bigint "approved_by_id"
+    t.datetime "approved_at"
+    t.datetime "answered_at"
+    t.string "gmail_message_id"
+    t.string "gmail_thread_id"
+    t.string "message_id_header"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["approved_by_id"], name: "index_sales_emails_on_approved_by_id"
+    t.index ["gmail_message_id"], name: "index_sales_emails_on_gmail_message_id", unique: true
+    t.index ["gmail_thread_id"], name: "index_sales_emails_on_gmail_thread_id"
+    t.index ["lead_id", "step"], name: "index_sales_emails_one_per_step", unique: true, where: "((kind)::text = 'program'::text)"
+    t.index ["lead_id"], name: "index_sales_emails_on_lead_id"
+    t.index ["sales_rep_id"], name: "index_sales_emails_on_sales_rep_id"
+    t.index ["status", "due_on"], name: "index_sales_emails_on_status_and_due_on"
+  end
+
+  create_table "sales_programs", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.date "starts_on"
+    t.datetime "paused_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_sales_programs_on_key", unique: true
+  end
+
+  create_table "sales_reps", force: :cascade do |t|
+    t.bigint "user_id"
+    t.string "name", null: false
+    t.integer "first_year_percent", default: 20, null: false
+    t.integer "later_percent", default: 10, null: false
+    t.date "ended_on"
+    t.string "inbox_email"
+    t.text "inbox_credentials"
+    t.string "inbox_status", default: "none", null: false
+    t.string "inbox_error"
+    t.datetime "inbox_connected_at"
+    t.datetime "inbox_checked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_sales_reps_on_user_id", unique: true
+  end
+
+  create_table "sales_stops", force: :cascade do |t|
+    t.string "email", null: false
+    t.string "reason", null: false
+    t.bigint "lead_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email"], name: "index_sales_stops_on_email", unique: true
+    t.index ["lead_id"], name: "index_sales_stops_on_lead_id"
+  end
+
   create_table "sales_tax_remittances", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "tax_name", null: false
@@ -3879,6 +4101,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["organization_id", "tax_name"], name: "index_sales_tax_schedules_on_organization_id_and_tax_name", unique: true
+  end
+
+  create_table "sales_text_versions", force: :cascade do |t|
+    t.bigint "content_template_id", null: false
+    t.string "subject"
+    t.text "body", null: false
+    t.bigint "user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["content_template_id"], name: "index_sales_text_versions_on_content_template_id"
+    t.index ["user_id"], name: "index_sales_text_versions_on_user_id"
   end
 
   create_table "seat_chart_labels", force: :cascade do |t|
@@ -6718,6 +6951,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
   add_foreign_key "charge_disputes", "organizations"
   add_foreign_key "city_hub_memberships", "city_hubs"
   add_foreign_key "cocoscout_ledger_entries", "organizations"
+  add_foreign_key "commission_entries", "organizations", on_delete: :nullify
+  add_foreign_key "commission_entries", "sales_reps"
+  add_foreign_key "commission_months", "sales_reps"
+  add_foreign_key "commission_months", "users", column: "paid_by_id", on_delete: :nullify
   add_foreign_key "comp_requests", "organizations"
   add_foreign_key "comp_requests", "ticket_listings"
   add_foreign_key "comp_requests", "users", column: "decided_by_id"
@@ -6871,6 +7108,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
   add_foreign_key "journal_lines", "journal_entries"
   add_foreign_key "journal_lines", "ledger_accounts"
   add_foreign_key "journal_lines", "organizations"
+  add_foreign_key "lead_contacts", "leads", on_delete: :cascade
+  add_foreign_key "lead_events", "leads", on_delete: :cascade
+  add_foreign_key "lead_events", "users", on_delete: :nullify
+  add_foreign_key "lead_imports", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "lead_matches", "leads", on_delete: :cascade
+  add_foreign_key "lead_matches", "organizations", on_delete: :cascade
+  add_foreign_key "leads", "lead_imports", on_delete: :nullify
+  add_foreign_key "leads", "organizations", on_delete: :nullify
+  add_foreign_key "leads", "sales_programs", on_delete: :nullify
+  add_foreign_key "leads", "sales_reps", on_delete: :nullify
+  add_foreign_key "leads", "users", column: "signed_up_user_id", on_delete: :nullify
   add_foreign_key "ledger_accounts", "organizations"
   add_foreign_key "ledger_month_balances", "ledger_accounts"
   add_foreign_key "ledger_month_balances", "organizations"
@@ -7027,9 +7275,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_190000) do
   add_foreign_key "roles", "shows", on_delete: :cascade
   add_foreign_key "room_ticketing_settings", "location_spaces"
   add_foreign_key "room_ticketing_settings", "organizations"
+  add_foreign_key "sales_assignments", "leads", on_delete: :nullify
+  add_foreign_key "sales_assignments", "organizations", on_delete: :cascade
+  add_foreign_key "sales_assignments", "sales_reps"
+  add_foreign_key "sales_assignments", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "sales_emails", "leads", on_delete: :cascade
+  add_foreign_key "sales_emails", "sales_reps", on_delete: :nullify
+  add_foreign_key "sales_emails", "users", column: "approved_by_id", on_delete: :nullify
+  add_foreign_key "sales_reps", "users", on_delete: :nullify
+  add_foreign_key "sales_stops", "leads", on_delete: :nullify
   add_foreign_key "sales_tax_remittances", "organizations"
   add_foreign_key "sales_tax_remittances", "users", column: "recorded_by_id"
   add_foreign_key "sales_tax_schedules", "organizations"
+  add_foreign_key "sales_text_versions", "content_templates", on_delete: :cascade
+  add_foreign_key "sales_text_versions", "users", on_delete: :nullify
   add_foreign_key "seat_chart_labels", "seat_charts"
   add_foreign_key "seat_charts", "location_spaces"
   add_foreign_key "seat_charts", "organizations"

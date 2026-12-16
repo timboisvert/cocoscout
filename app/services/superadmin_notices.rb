@@ -24,6 +24,19 @@ class SuperadminNotices
       )
     end
 
+    # A lead answered a sales email (Sales::Reader): their rep hears, and
+    # nobody else. With no rep's account, every superadmin.
+    def sales_reply(email)
+      lead = email.lead
+      contact = lead.lead_contacts.find_by(email: email.from_email)
+      deliver(
+        kind: "sales_reply", template_key: "superadmin_sales_reply", subject: lead, to: [ email.sales_rep&.user ].compact.presence,
+        variables: { sender: contact&.name.presence || email.from_name.presence || "Someone", lead_name: lead.name, excerpt: email.body.to_s.squish.truncate(200),
+                     lead_url: urls.superadmin_sales_lead_url(lead, **url_options) },
+        path: urls.superadmin_sales_lead_path(lead)
+      )
+    end
+
     # An organization that wasn't paying for Pro now is, once per upgrade:
     # via: :subscription (a Pro subscription of its own; SubscriptionSyncService)
     # or :monthly_bill (Organization#start_pro_on_monthly_bill!). A renewal, a
@@ -167,8 +180,8 @@ class SuperadminNotices
 
     private
 
-    def deliver(kind:, template_key:, variables:, path:, subject:)
-      recipients.each do |user|
+    def deliver(kind:, template_key:, variables:, path:, subject:, to: nil)
+      (to || recipients).each do |user|
         Notifier.deliver(user: user, category: CATEGORY, kind: kind, template_key: template_key,
                          variables: variables, path: path, subject: subject)
       end

@@ -1,0 +1,10 @@
+<% content_for :title, @lead.name %>
+<div class="w-full mb-10">
+  <%= sales_top "Edit", [ "Leads", superadmin_sales_leads_path ], [ @lead.name_was || @lead.name, superadmin_sales_lead_path(@lead) ] %>
+  <%= form_with url: superadmin_sales_lead_path(@lead), method: :patch do %>
+    <%= sales_card "The organization" do %><%= render "superadmin/sales_leads/fields", lead: @lead %><% end %>
+    <div class="flex flex-wrap gap-2"><%= render "shared/button", text: "Save", size: "medium" %><%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", path: superadmin_sales_lead_path(@lead) %>
+      <span class="ml-auto"><%= sales_opens "Delete this lead", "delete-lead", size: "medium" %></span></div>
+  <% end %>
+  <%= render "shared/confirm_modal", id: "delete-lead", title: "Delete this lead?", message: "Its history and emails go with it. If they asked not to be emailed, that stays.", confirm_text: "Delete", url: superadmin_sales_lead_path(@lead), method: :delete %>
+</div>

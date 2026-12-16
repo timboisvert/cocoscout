@@ -98,8 +98,18 @@ class CocoScoutFinances
   end
 
   def outside_cost_cents
-    @outside_cost_cents ||= outside_costs.sum(:amount_cents)
+    @outside_cost_cents ||= outside_costs.sum(:amount_cents) + commission_cents
   end
+
+  # What sales reps earned (Superadmin, Sales), each month whole: a cost in
+  # the month it counts in, whenever it is paid. Never in the ledger, which
+  # has to match Stripe.
+  def commissions
+    scope = CommissionEntry.all
+    range ? scope.where(month: range.first.to_date.beginning_of_month..range.last.to_date) : scope
+  end
+
+  def commission_cents = @commission_cents ||= commissions.sum(:commission_cents)
 
   # Building and running CocoScout, in its two parts, each vendor a line:
   #   [{ key: :building, name:, lines: [["Anthropic (Claude)", cents], ...], cents: }, { key: :running, ... }]
@@ -111,8 +121,13 @@ class CocoScoutFinances
         lines = sums.select { |(_, category), _| CompanyExpense.part_of(category) == key }.sort_by { |_, cents| -cents }
                     .map { |(vendor, category), cents| [ "#{vendor} (#{CompanyExpense.category_label(category).downcase})", cents ] }
         { key: key, name: name, lines: lines, cents: lines.sum(&:last) } if lines.any?
-      end
+      end + commission_costs
     end
+  end
+
+  def commission_costs
+    lines = commissions.joins(:sales_rep).group("sales_reps.name").sum(:commission_cents).reject { |_, cents| cents.zero? }.sort_by { |_, cents| -cents }
+    lines.any? ? [ { key: :commission, name: "Sales commission", lines: lines, cents: lines.sum(&:last) } ] : []
   end
 
   def income_cents = by_type(:income).sum { |_, cents| cents } + adjustment_cents
@@ -200,13 +215,14 @@ class CocoScoutFinances
     costs = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: CocoScoutLedgerEntry.types_in(:cost)).group(month).sum(:amount_cents)
     fees = CocoScoutLedgerEntry.where(occurred_at: from..now, entry_type: "ticket_fee").group(month).sum(:amount_cents)
     outside = CompanyExpense.confirmed.where(period_month: from.to_date..now.to_date).group(:period_month).sum(:amount_cents)
+    commissions = CommissionEntry.where(month: from.to_date..now.to_date).group(:month).sum(:commission_cents)
     (0...months).map do |back|
       day = (now - back.months).to_date.beginning_of_month
       adjust = by_month.fetch(day, [])
       unpaid = adjust.select { |_, _, what, _| what == :unpaid }.sum(&:last)
       earned = income[day].to_i + adjust.sum(&:last)
       stripe = -costs[day].to_i
-      fixed = outside[day].to_i
+      fixed = outside[day].to_i + commissions[day].to_i
       spent = stripe + fixed
       { month: day, earned_cents: earned, stripe_cents: stripe, after_stripe_cents: earned - stripe, fixed_cents: fixed,
         spent_cents: spent, kept_cents: earned - spent, unpaid_cents: unpaid,

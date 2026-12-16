@@ -6,6 +6,10 @@
 # Pro. Nothing switches to paid unless they choose it; if they don't, they
 # drop to Producer when the comp ends, and their last month's usage is still
 # billed (StaffMeterService.sync_usage_subscription!).
+#
+# A nonprofit hears about its months with no monthly fee, never "Pro" (Tim,
+# 2026-12-16): that is what it was offered (Sales::Offer). What it can keep
+# is the same plan at the same price until the nonprofit plans open.
 class ProCompEnding
   WARN_WITHIN = 30.days
   REMINDERS = { "two_weeks" => 14.days, "three_days" => 3.days }.freeze
@@ -40,6 +44,31 @@ class ProCompEnding
   def ends_on = organization.comped_until.to_date
   def days_left = [ (ends_on - @now.to_date).to_i, 0 ].max
 
+  # A nonprofit: its lead says so, or it said so itself in Books.
+  def nonprofit?
+    return @nonprofit if defined?(@nonprofit)
+
+    @nonprofit = organization.books_nonprofit? || Lead.exists?(organization_id: organization.id, nonprofit: true)
+  end
+
+  def template_key = nonprofit? ? "nonprofit_comp_ending" : "pro_comp_ending"
+  def heading = "#{nonprofit? ? 'Your time with no monthly fee' : 'Your complimentary Pro'} ends #{ends_on.strftime('%B %-d')}"
+  def keep_words = nonprofit? ? "Keep everything" : "Keep Pro"
+  def free_plan = nonprofit? ? "the free plan" : "the free Producer plan"
+  def value_heading(who) = "In the last three months, with #{nonprofit? ? 'CocoScout' : 'Pro'}, #{who}:"
+
+  def keep_line
+    return "Keep everything and nothing changes: the monthly fee starts the day after, with nothing to set up again. Nothing is charged unless you choose it." if nonprofit?
+
+    "Keep Pro and nothing changes: it picks up the day your complimentary access ends, with nothing to set up again. Nothing is charged unless you choose it."
+  end
+
+  # Shown once they've chosen to keep it, on the monthly bill.
+  def kept_line(from)
+    price = "$#{SubscriptionPlan.monthly_dollars} a month on your one monthly bill."
+    nonprofit? ? "You're keeping everything. From #{from}, the monthly fee is #{price}" : "You're keeping Pro. From #{from} it's #{price}"
+  end
+
   # What Pro did for them over the last 90 days, in their own numbers, each a
   # short sentence; only what happened.
   def value_lines
@@ -65,7 +94,7 @@ class ProCompEnding
 
   # What Pro costs from the day the comp ends, in words.
   def price_line
-    "Pro is #{money(SubscriptionPlan::PRO_MONTHLY_CENTS)} a month on your one monthly bill (or #{money(SubscriptionPlan::PRO_ANNUAL_CENTS)} a year, " \
+    "#{nonprofit? ? 'The monthly fee is' : 'Pro is'} #{money(SubscriptionPlan::PRO_MONTHLY_CENTS)} a month on your one monthly bill (or #{money(SubscriptionPlan::PRO_ANNUAL_CENTS)} a year, " \
       "saving $#{SubscriptionPlan.annual_savings_dollars}), plus usage: $5 for each staff member and $3 for everyone else you pay through CocoScout that month."
   end
 
@@ -93,7 +122,7 @@ class ProCompEnding
       "organization_name" => organization.name,
       "ends_on" => ends_on.strftime("%B %-d"),
       "days_left" => days_left == 1 ? "1 day" : "#{days_left} days",
-      "value_lines" => value_lines.any? ? "<p>In the last three months, with Pro, #{ERB::Util.html_escape(organization.name)}:</p>#{list.call(value_lines)}" : "",
+      "value_lines" => value_lines.any? ? "<p>#{ERB::Util.html_escape(value_heading(organization.name))}</p>#{list.call(value_lines)}" : "",
       "price_line" => price_line,
       "lose_lines" => list.call(PRO_UNLOCKS),
       "keep_url" => Rails.application.routes.url_helpers.section_manage_organization_url(organization, section: "billing", **url_options)

@@ -90,7 +90,9 @@ Rails.application.configure do
     "www.cocoscout.com",
     # The API and the MCP server (plan: ~/.claude/plans/cocoscout-api.md).
     "api.cocoscout.com",
-    "mcp.cocoscout.com"
+    "mcp.cocoscout.com",
+    # The sales domain, once there is one (Sales::Settings.host).
+    *[ ENV["SALES_HOST"].presence ].compact.flat_map { |host| [ host, "www.#{host}" ] }
   ]
 
   # Skip host authorization for the health check endpoint — the ALB health

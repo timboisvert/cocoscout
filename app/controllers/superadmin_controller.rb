@@ -15,6 +15,9 @@ class SuperadminController < ApplicationController
   before_action :require_superadmin
   skip_before_action :require_superadmin, only: %i[stop_impersonating]
   before_action :use_superadmin_sidebar
+  # A sales text is changed in Sales, which keeps its older versions and
+  # what the law requires at its foot.
+  before_action :sales_texts_are_changed_in_sales, only: %i[content_template_edit content_template_update content_template_destroy]
 
   # Render superadmin pages inside the dashboard chrome with a dedicated Super
   # Admin sidebar, so navigating between tools doesn't bounce back to the
@@ -1737,6 +1740,11 @@ class SuperadminController < ApplicationController
     params.require(:content_template).permit(:key, :name, :subject, :body, :message_body, :description, :category, :active,
                                              :template_type, :mailer_class, :mailer_action, :notes, :channel, :push, :push_body,
                                              available_variables: [ :name, :description ])
+  end
+
+  def sales_texts_are_changed_in_sales
+    template = ContentTemplate.find_by(id: params[:id])
+    redirect_to edit_superadmin_sales_text_path(template) if template&.category == Sales::Texts::CATEGORY
   end
 
   def require_superadmin

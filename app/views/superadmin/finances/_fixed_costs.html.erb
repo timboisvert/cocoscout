@@ -5,7 +5,7 @@
   <div class="mt-4 rounded-lg border border-gray-200 bg-white">
     <div class="px-4 py-3 border-b border-gray-200">
       <h2 class="text-sm font-semibold text-gray-900">Building and running CocoScout</h2>
-      <p class="text-xs text-gray-500 mt-0.5">Owed with or without a single payment. Each bill is on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline", data: { turbo_frame: "_top" } %>.</p>
+      <p class="text-xs text-gray-500 mt-0.5">Owed with or without a single payment. Each bill is on <%= link_to "Costs", finances_costs_path, class: "text-pink-600 hover:underline", data: { turbo_frame: "_top" } %><% if finances.commission_cents.nonzero? %>, and sales commission is on <%= link_to "Commission", superadmin_sales_commission_path, class: "text-pink-600 hover:underline", data: { turbo_frame: "_top" } %><% end %>.</p>
     </div>
     <dl class="divide-y divide-gray-100 text-sm">
       <% parts.each do |part| %>

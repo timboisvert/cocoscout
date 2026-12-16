@@ -42,6 +42,7 @@ class ContentTemplate < ApplicationRecord
     messages
     ticketing
     mailing_lists
+    sales
   ].freeze
 
   # Template types - describes how the template is used in the app

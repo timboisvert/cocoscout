@@ -180,6 +180,11 @@ development:
     class: ApiHousekeepingJob
     schedule: at 4:20am every day America/Chicago
 
+  # Sales (Superadmin, Sales): commission checked, and months closed on the 5th.
+  sales_commission_nightly:
+    class: Sales::CommissionNightlyJob
+    schedule: at 4:40am every day America/Chicago
+
 production:
   mics_signup_alert_scheduler:
     class: MicSignupAlertSchedulerJob
@@ -452,3 +457,14 @@ production:
   api_housekeeping:
     class: ApiHousekeepingJob
     schedule: at 4:20am every day America/Chicago
+
+  # Sales (Superadmin, Sales): commission checked, and months closed on the 5th.
+  sales_commission_nightly:
+    class: Sales::CommissionNightlyJob
+    schedule: at 4:40am every day America/Chicago
+
+  # Sales emails: replies brought in, then the next approved email sent.
+  # Production only: a copy of its data on a laptop must never write to a lead.
+  sales_mail:
+    class: Sales::MailJob
+    schedule: every 3 minutes

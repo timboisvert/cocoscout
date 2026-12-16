@@ -1,0 +1,29 @@
+<%# Sales, Emails, Follow-ups: what goes out by itself in the next two
+    weeks, and anything held for a look. %>
+<% content_for :title, "Follow-ups" %>
+<div class="w-full mb-10">
+  <%= sales_top "Follow-ups", [ "Emails", superadmin_sales_emails_path ] %>
+  <% title = ->(email) { "Email #{email.step}: #{@titles[email.lead.sales_program&.text_key(email.step)]}" } %>
+  <% if @held.any? %>
+    <%= sales_card "Needs a look", flush: true do %>
+      <% @held.each do |email| %>
+        <%= sales_row email.lead.name, "#{title[email]}. #{email.held_because}", path: superadmin_sales_lead_path(email.lead) do %>
+          <% if email.status == "failed" %>
+            <%= sales_opens "Send it again", "again-#{email.id}" %>
+          <% else %><%= render "shared/button", text: "Let it go out", variant: "secondary", size: "small", path: superadmin_sales_follow_up_path(email, hold: 0), method: :patch %><% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% @held.select { |email| email.status == "failed" }.each do |email| %>
+      <%= render "shared/confirm_modal", id: "again-#{email.id}", title: "Send it again?", message: "Look in the inbox's Sent folder first. If the email is there, it already went to #{h email.lead.name}, and this would send it twice.", confirm_text: "Send it again", url: superadmin_sales_follow_up_path(email), method: :patch, params: { hold: "0" } %>
+    <% end %>
+  <% end %>
+  <% @coming.each do |date, emails| %>
+    <%= sales_card date <= Date.current ? "Today" : sales_day(date), sub: pluralize(emails.size, "follow-up"), flush: true do %>
+      <% emails.each do |email| %>
+        <%= sales_row email.lead.name, title[email], path: superadmin_sales_lead_path(email.lead) do %><%= render "shared/button", text: "Hold", variant: "secondary", size: "small", path: superadmin_sales_follow_up_path(email, hold: 1), method: :patch %><% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <% if @coming.empty? && @held.empty? %><%= render "shared/empty_state", title: "No follow-ups in the next two weeks", body: "They are set when a first email goes out.", icon: "calendar" %><% end %>
+</div>

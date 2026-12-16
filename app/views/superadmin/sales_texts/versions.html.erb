@@ -1,0 +1,15 @@
+<%# Sales, Emails, Texts, one, as it read before. %>
+<% content_for :title, "Older versions" %>
+<div class="w-full mb-10">
+  <%= sales_top "Older versions", [ "Texts", superadmin_sales_texts_path ], [ @title, edit_superadmin_sales_text_path(@text) ] %>
+  <% versions = @versions.reject { |version| version.body == @text.body && version.subject == @text.subject } %>
+  <% versions.each do |version| %>
+    <% who = version.user&.person&.first_name %>
+    <%= sales_card "From #{sales_date(version.created_at)}", sub: (who ? "Written by #{who}" : "As first written"), right: sales_opens("Bring it back", "back-#{version.id}") do %>
+      <% if Sales::Texts.first_email?(@text) %><p class="font-semibold text-[15px] text-gray-900"><%= version.subject %></p><% end %>
+      <div class="text-[15px] text-gray-800 whitespace-pre-line break-words mt-2"><%= version.body %></div>
+    <% end %>
+    <%= render "shared/confirm_modal", id: "back-#{version.id}", title: "Bring this version back?", message: "Every email that hasn't gone out uses it. The text it replaces is kept here.", confirm_text: "Bring it back", url: superadmin_sales_text_version_path(@text, version), method: :post %>
+  <% end %>
+  <% if versions.empty? %><%= render "shared/empty_state", title: "No older versions", body: "Each time this text is changed, how it read before is kept here.", icon: "document" %><% end %>
+</div>

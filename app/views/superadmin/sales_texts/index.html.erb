@@ -1,0 +1,30 @@
+<%# Sales, Emails, Texts: every one, and anyone who sells can change it. %>
+<% content_for :title, "Sales texts" %>
+<%
+  read = lambda do |text|
+    changed = Sales::Texts.changed(text)
+    changed ? "Changed#{" by #{changed[:by].person&.first_name}" if changed[:by]&.person}, #{changed[:at].strftime('%B %-d')}" : "As first written"
+  end
+%>
+<div class="w-full mb-10">
+  <%= sales_top "Texts", [ "Emails", superadmin_sales_emails_path ] %>
+  <% @programs.each do |program, texts| %>
+    <%= sales_card program.name, flush: true do %>
+      <% texts.each_with_index do |text, i| %>
+        <%= sales_row "Email #{i + 1}, #{SalesProgram.day_words(i + 1).downcase}", "#{text.name}. #{read[text]}", path: edit_superadmin_sales_text_path(text) do %><%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: edit_superadmin_sales_text_path(text) %><% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <%= sales_card "Starting texts for replies", sub: "Choose one when you answer a lead, then change what needs changing.", flush: true, right: sales_opens("Add a text", "add-text") do %>
+    <% @replies.each do |text| %>
+      <%= sales_row text.name, read[text], path: edit_superadmin_sales_text_path(text) do %><%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: edit_superadmin_sales_text_path(text) %><% end %>
+    <% end %>
+  <% end %>
+  <%= sales_card "Footer", flush: true do %>
+    <%= sales_row "On every sales email", "The mailing address and the unsubscribe link are always in it. #{read[@footer]}", path: edit_superadmin_sales_text_path(@footer) do %><%= render "shared/button", text: "Change", variant: "secondary", size: "small", path: edit_superadmin_sales_text_path(@footer) %><% end %>
+  <% end %>
+  <%= sales_window "add-text", "Add a starting text", submit: "Add", url: superadmin_sales_texts_path do %>
+    <%= sales_field "Name", "text-name", hint: "What the lead said, like \"They ask about group tickets.\"" do %><input type="text" id="text-name" name="name" required maxlength="80" class="<%= sales_input %>"><% end %>
+    <%= sales_field "Text", "text-body", hint: "{{organization}} and {{first_name}} are filled in for each lead. Your name is added at the end." do %><textarea id="text-body" name="body" rows="8" required class="<%= sales_input %>"></textarea><% end %>
+  <% end %>
+</div>

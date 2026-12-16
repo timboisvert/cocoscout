@@ -50,7 +50,7 @@
       </svg>
     </button>
 
-    <div data-dropdown-target="menu" class="hidden absolute left-0 mt-1 min-w-[140px] py-1 bg-pink-500 rounded-lg shadow-lg z-50">
+    <div data-dropdown-target="menu" class="hidden absolute left-0 mt-1 min-w-[140px] py-1 bg-pink-500 rounded-lg shadow-lg z-50 <%= 'max-h-80 overflow-y-auto' if options.size > 12 %>">
       <div class="flex flex-col">
         <% options.each do |option| %>
           <% next unless option[:condition].nil? || option[:condition] %>

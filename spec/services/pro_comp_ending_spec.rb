@@ -71,6 +71,38 @@ RSpec.describe "Complimentary Pro ending", type: :request do
     end
   end
 
+  # Tim, 2026-12-16: a nonprofit is offered months with no monthly fee, and
+  # is never told about "Pro" when they end.
+  it "never says Pro to a nonprofit, in the email, on the Billing tab, or once it's kept" do
+    PlatformTemplates.ensure!(keys: %w[nonprofit_comp_ending])
+    create(:lead, organization: org, nonprofit: true)
+    travel_to now do
+      create(:show, production: create(:production, organization: org), date_and_time: now - 5.days)
+      expect { ProCompEndingJob.perform_now }.to change { ActionMailer::Base.deliveries.size }.by(1)
+      mail = ActionMailer::Base.deliveries.last
+      html = mail.html_part&.body&.decoded || mail.body.decoded
+      expect(mail.subject).to eq("Your time with no monthly fee ends December 31")
+      expect(html).to include("14 days from now", "with CocoScout, Stars &amp; Garters:", "Ran 1 show", "Keep everything", "The monthly fee is $29 a month", "moves to the free plan")
+      expect(html).not_to match(/\bPro\b|Producer|complimentary|\{\{/i)
+
+      post handle_signin_path, params: { email_address: owner.email_address, password: password }
+      get manage_path
+      get section_manage_organization_path(org, section: "billing")
+      expect(response.body).to include("Your time with no monthly fee ends December 31", "Keep everything, $29/month", "Keep everything, $299/year", "On the free plan you")
+      expect(response.body).not_to include("Keep Pro", "Your complimentary Pro ends")
+
+      allow(Stripe::Customer).to receive(:retrieve).and_return(Stripe::Customer.construct_from(id: "cus_sg", invoice_settings: { default_payment_method: "pm_bank" }))
+      allow(StaffMeterService).to receive(:ensure_staffing_subscription!)
+      post manage_billing_keep_pro_path(interval: "month")
+      expect(flash[:notice]).to eq("You're keeping everything. From January 1, the monthly fee is $29 a month on your one monthly bill.")
+    end
+  end
+
+  it "knows a nonprofit that said so in Books" do
+    org.update!(books_nonprofit: true)
+    expect(ProCompEnding.new(org).template_key).to eq("nonprofit_comp_ending")
+  end
+
   it "starts a yearly plan's first year when the comp ends" do
     travel_to now do
       post handle_signin_path, params: { email_address: owner.email_address, password: password }

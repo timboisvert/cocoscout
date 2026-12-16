@@ -1,0 +1,1 @@
+<%= render "shared/wizard_steps", current_index: current, steps: [ { name: "File", path: new_superadmin_sales_sheet_path }, { name: "Columns", path: (superadmin_sales_sheet_path(@import, step: "columns") if @import) }, { name: "Review" } ] %>

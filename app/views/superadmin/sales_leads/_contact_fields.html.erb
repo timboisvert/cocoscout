@@ -1,0 +1,6 @@
+<%# Someone to talk to. %>
+<div class="grid sm:grid-cols-2 gap-4">
+  <% [ [ "Name", "name", "text" ], [ "Title", "title", "text" ], [ "Email", "email", "email" ], [ "Phone", "phone", "tel" ] ].each do |label, field, type| %>
+    <%= sales_field label, "#{key}-#{field}" do %><input type="<%= type %>" id="<%= key %>-<%= field %>" name="contact[<%= field %>]" value="<%= contact&.public_send(field) %>" class="<%= sales_input %>"><% end %>
+  <% end %>
+</div>

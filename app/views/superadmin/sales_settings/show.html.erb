@@ -1,0 +1,106 @@
+<%# Sales, Settings: the reps and their inboxes, the mailing address, and the
+    addresses we never write to. %>
+<% content_for :title, "Sales settings" %>
+<% configured = Sales::GmailApi.configured? %>
+<div class="w-full mb-10">
+  <%= sales_top "Settings" %>
+
+  <% missing = [ *("The sales domain isn't set up yet." unless Sales::Settings.host), *("Google sign-in for sales isn't set up yet." unless configured), *("Our mailing address is missing." unless Sales::Settings.mailing_address) ] %>
+  <% if missing.any? %>
+    <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-5 py-4 text-[15px] text-amber-900">
+      <p class="font-semibold">No sales email can go out yet.</p>
+      <ul class="mt-1 list-disc pl-5"><% missing.each do |one| %><li><%= one %></li><% end %></ul>
+    </div>
+  <% end %>
+
+  <%= sales_card "Inboxes", flush: true, right: sales_opens("Add a rep", "add-rep") do %>
+    <% @reps.each do |rep| %>
+      <% line = if rep.ended_on then "Last day #{sales_date(rep.ended_on)}"
+         elsif rep.inbox_connected? then rep.inbox_email
+         elsif rep.inbox_error then rep.inbox_error
+         else "No inbox connected yet" end %>
+      <%= sales_row rep.name, "#{line}. Earns #{rep.first_year_percent}% in year one, then #{rep.later_percent}%." do %>
+        <% if rep.inbox_connected? %><%= sales_pill "Connected", :green %>
+        <% elsif rep.current? %><%= render "shared/button", text: "Connect inbox", size: "small", path: superadmin_sales_inbox_path(rep), data: { turbo: false } %><% end %>
+        <%= render "shared/action_menu", id: "rep-#{rep.id}", title: rep.name, label: "Actions for #{rep.name}", fixed: true, items: [
+              { text: "Change", data: { controller: "modal", action: "click->modal#open", modal_id: "change-rep-#{rep.id}" } },
+              ({ text: "Connect a different inbox", path: superadmin_sales_inbox_path(rep), data: { turbo: false } } if rep.inbox_connected?),
+              ({ text: "Disconnect the inbox", data: { controller: "modal", action: "click->modal#open", modal_id: "disconnect-#{rep.id}" } } if rep.inbox_connected?),
+              ({ text: "Enter a last day", data: { controller: "modal", action: "click->modal#open", modal_id: "end-rep-#{rep.id}" } } if rep.current?)
+            ].compact %>
+      <% end %>
+    <% end %>
+    <% if @reps.empty? %><p class="px-4 sm:px-5 py-5 text-[15px] text-gray-600">Nobody sells CocoScout here yet. Add a rep to start.</p><% end %>
+  <% end %>
+
+  <%= sales_card "What CocoScout does with a connected inbox" do %>
+    <ul class="list-disc pl-5 text-[15px] text-gray-700 space-y-1">
+      <li>Sends the first emails its rep approved, and their follow-ups</li>
+      <li>Finds replies and bounces, and puts them on the lead</li>
+      <li>Sends the rep's answers in the same thread</li>
+    </ul>
+    <p class="mt-3 text-[15px] text-gray-600">Mail from anyone who isn't a lead is never kept. Nothing at cocoscout.com can be connected: those addresses send tickets and sign-in codes.</p>
+  <% end %>
+
+  <%= sales_card "Mailing address", sub: "The law requires it at the foot of every sales email, where it follows our name." do %>
+    <%= form_with url: superadmin_sales_settings_path, method: :patch, data: { turbo_action: "replace" } do %>
+      <label for="mailing-address" class="<%= sales_label %>">Address</label>
+      <div class="flex flex-wrap gap-2">
+        <input type="text" id="mailing-address" name="mailing_address" value="<%= Sales::Settings.mailing_address %>" placeholder="100 Main Street, Suite 2, Chicago, IL 60601" class="<%= sales_input %> flex-1 basis-64">
+        <%= render "shared/button", text: "Save", size: "medium" %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%= sales_card "Every sales email", sub: "One switch for all of them, whoever they're from." do %>
+    <% if (paused = Sales::Settings.paused) %>
+      <p class="text-[15px] text-gray-700 mb-3"><strong>Paused.</strong> <%= paused["because"] %></p>
+      <%= render "shared/button", text: "Start again", size: "small", path: superadmin_sales_pause_path, method: :delete %>
+    <% else %>
+      <p class="text-[15px] text-gray-700 mb-3">They pause by themselves if more than 3 of the last 100 bounce. Pause them yourself if anyone reports one as spam.</p>
+      <%= render "shared/button", text: "Pause them all", variant: "secondary", size: "small", path: superadmin_sales_pause_path, method: :post %>
+    <% end %>
+  <% end %>
+
+  <%= sales_card "Never written to", sub: "#{pluralize(number_with_delimiter(@stops_count), 'address')}. Left out of every sheet, for good." do %>
+    <%= form_with url: superadmin_sales_stops_path, data: { turbo_action: "replace" }, class: "flex flex-wrap items-end gap-2" do %>
+      <div class="flex-1 basis-64"><label for="stop-email" class="<%= sales_label %>">Add an address</label>
+        <input type="email" id="stop-email" name="email" required placeholder="hello@example.com" class="<%= sales_input %>"></div>
+      <%= render "shared/button", text: "Add", variant: "secondary", size: "medium" %>
+    <% end %>
+    <% if @stops.any? %>
+      <details class="mt-4"><summary class="cursor-pointer text-[15px] font-semibold text-gray-900">See the list</summary>
+        <ul class="mt-2 divide-y divide-gray-100"><% @stops.each do |stop| %><li class="py-2 flex flex-wrap justify-between gap-x-4 text-[15px]"><span class="text-gray-900 break-all"><%= stop.email %></span><span class="text-gray-600"><%= SalesStop::REASONS[stop.reason] %>, <%= sales_date(stop.created_at) %></span></li><% end %></ul>
+      </details>
+    <% end %>
+  <% end %>
+
+  <%= sales_window "add-rep", "Add a sales rep", submit: "Add rep", url: superadmin_sales_reps_path do %>
+    <% if @people.any? %>
+      <%= sales_field "CocoScout account", "rep-user", hint: "Only someone who can open Superadmin can approve emails and answer leads." do %>
+        <%= select_tag :user_id, options_for_select([ *@people.map { |user| [ user.person&.name || user.email_address, user.id ] }, [ "No account", "" ] ]), id: "rep-user", class: sales_input %>
+      <% end %>
+    <% end %>
+    <%= sales_field "Name", "rep-name", hint: "As it should read at the end of their emails. Leave it blank to use their account's name." do %><input type="text" id="rep-name" name="name" class="<%= sales_input %>"><% end %>
+    <p class="text-sm text-gray-600">They earn 20% of our fee in an organization's first year of selling, and 10% after that.</p>
+  <% end %>
+
+  <% @reps.each do |rep| %>
+    <%= sales_window "change-rep-#{rep.id}", "Change #{rep.name}", submit: "Save", url: superadmin_sales_rep_path(rep), method: :patch do %>
+      <%= sales_field "Name", "name-#{rep.id}" do %><input type="text" id="name-<%= rep.id %>" name="name" value="<%= rep.name %>" required class="<%= sales_input %>"><% end %>
+      <div class="grid grid-cols-2 gap-3">
+        <%= sales_field "Year one, percent", "first-#{rep.id}" do %><input type="number" min="0" max="100" id="first-<%= rep.id %>" name="first_year_percent" value="<%= rep.first_year_percent %>" required class="<%= sales_input %>"><% end %>
+        <%= sales_field "After that, percent", "later-#{rep.id}" do %><input type="number" min="0" max="100" id="later-<%= rep.id %>" name="later_percent" value="<%= rep.later_percent %>" required class="<%= sales_input %>"><% end %>
+      </div>
+      <p class="text-sm text-gray-600">A new percentage counts from the next sale on.</p>
+    <% end %>
+    <% if rep.current? %>
+      <%= sales_window "end-rep-#{rep.id}", "#{rep.name}'s last day", submit: "Save last day", url: superadmin_sales_rep_path(rep), method: :patch do %>
+        <%= sales_field "Last day", "last-#{rep.id}", hint: "Nothing sold after it earns commission, for any of their organizations. What they earned before it stays." do %><input type="date" id="last-<%= rep.id %>" name="ended_on" value="<%= Date.current.iso8601 %>" required class="<%= sales_input %>"><% end %>
+      <% end %>
+    <% end %>
+    <% if rep.inbox_connected? %>
+      <%= render "shared/confirm_modal", id: "disconnect-#{rep.id}", title: "Disconnect this inbox?", message: "Nothing goes out from #{h rep.inbox_email}, and no replies come in, until an inbox is connected again.", confirm_text: "Disconnect", url: superadmin_sales_inbox_path(rep), method: :delete %>
+    <% end %>
+  <% end %>
+</div>

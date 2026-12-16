@@ -62,6 +62,8 @@ class CocoScoutLedgerPoster
                                    description: description_for(record))
       end
     end
+    # The sales rep's share of our fee, worked out from the same record.
+    Sales::CommissionPoster.post_for!(record) unless record.destroyed?
   rescue StandardError => e
     raise if Rails.env.test?
 

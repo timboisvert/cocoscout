@@ -1,0 +1,69 @@
+<%# Sales, Commission: a rep's months, and what each organization brought. %>
+<% content_for :title, "Commission" %>
+<div class="w-full mb-10">
+  <%= sales_top "Commission", links: (@rep ? [ { text: "Download", path: superadmin_sales_commission_path(format: :csv, rep: @rep.id), variant: "secondary", data: { turbo: false } } ] : []) %>
+  <% if @rep.nil? %>
+    <%= render "shared/empty_state", title: "No sales rep yet", body: "Add one, and what they earn shows up here.", icon: "people", actions: [ { text: "Settings", path: superadmin_sales_settings_path } ] %>
+  <% else %>
+    <% ready = @closed.select(&:ready?) %>
+    <% paid = @closed.select(&:paid?) %>
+    <% if @reps.many? %>
+      <div class="mb-4"><%= render "shared/filters/dropdown_filter", label: "Rep", name: "rep", selected: @rep.id, options: @reps.map { |rep| { value: rep.id, text: rep.name } } %></div>
+    <% else %>
+      <p class="mb-4 text-[15px] text-gray-700"><%= @rep.name %> earns <%= @rep.first_year_percent %>% of our fee in an organization's first year of selling, and <%= @rep.later_percent %>% after that.</p>
+    <% end %>
+    <% open_month = @open_months.first || @now_month %>
+    <%= sales_tiles [ "Earned so far in #{open_month.strftime('%B')}", sales_money(@open_cents[open_month]), "The month closes on #{(open_month.next_month + 4).strftime('%B %-d')}" ],
+          [ "Ready to pay", sales_money(ready.sum(&:owed_cents)), ready.map { |month| month.month.strftime("%B %Y") }.reverse.to_sentence ],
+          [ "Paid so far", sales_money(paid.sum(&:owed_cents)), (paid.any? ? paid.map { |month| month.month.strftime("%B") }.reverse.first(3).to_sentence : "Nothing yet") ],
+          [ "Earned in all", sales_money(@total_cents), nil ] %>
+
+    <%= sales_card "By month", flush: true do %>
+      <% @open_months.each do |month| %>
+        <%= sales_row month.strftime("%B %Y"), "Still open", path: superadmin_sales_commission_path(rep: @rep.id, month: month.strftime("%Y-%m")) do %>
+          <span class="font-semibold text-gray-900 tabular-nums"><%= sales_money(@open_cents[month]) %></span><%= sales_pill "Open" %>
+        <% end %>
+      <% end %>
+      <% @closed.each do |month| %>
+        <% line = [ pluralize(@organizations[month.month].to_i, "organization"), (pluralize(@refunds[month.month], "refund") if @refunds[month.month]) ].compact.join(", ") %>
+        <% line += ". #{sales_money(month.carried_in_cents)} carried in" if month.carried_in_cents.negative? %>
+        <% line += ". Paid #{month.paid_on.strftime('%B %-d')}, #{CommissionMonth::PAID_HOW[month.paid_how].to_s.downcase}#{", #{month.paid_note}" if month.paid_note}" if month.paid? %>
+        <%= sales_row month.month.strftime("%B %Y"), line, path: superadmin_sales_commission_path(rep: @rep.id, month: month.month.strftime("%Y-%m")) do %>
+          <span class="font-semibold text-gray-900 tabular-nums"><%= sales_money(month.total_cents) %></span>
+          <% if month.ready? %><%= sales_opens "Mark as paid", "paid-#{month.id}", variant: "primary" %>
+          <% elsif month.paid? %><%= sales_pill "Paid", :green %>
+          <% else %><%= sales_pill(month.total_cents.negative? ? "Carries forward" : "Nothing to pay") %><% end %>
+        <% end %>
+      <% end %>
+      <% if @open_months.empty? && @closed.empty? %><p class="px-4 sm:px-5 py-5 text-[15px] text-gray-600">Nothing earned yet. It starts with the first paid ticket of an organization that has a rep.</p><% end %>
+    <% end %>
+
+    <% if @lines.any? %>
+      <%= sales_card "By organization, #{@month.strftime('%B %Y')}", flush: true do %>
+        <% grid = "grid grid-cols-[1.7fr_1fr_1fr] sm:grid-cols-[2.2fr_1fr_1fr_.7fr_1.1fr] gap-3 px-4 sm:px-5 tabular-nums" %>
+        <div class="<%= grid %> py-2 text-[13px] text-gray-500"><span>Organization</span><span class="hidden sm:block">Year</span><span class="text-right">Our fees</span><span class="text-right hidden sm:block">Rate</span><span class="text-right">Commission</span></div>
+        <% @lines.each do |line| %>
+          <% what = case line.kind when "sale" then "#{pluralize(number_with_delimiter(line.units), 'ticket or seat', plural: 'tickets or seats')}"
+             when "refund" then "Refunded" when "dispute" then "Disputed" else "Email credits" end %>
+          <div class="<%= grid %> py-2.5 text-[15px] text-gray-900">
+            <span class="min-w-0"><span class="block font-semibold break-words"><%= line.name %></span><span class="block text-sm text-gray-600"><%= what %></span></span>
+            <span class="hidden sm:block"><%= line.percent == @rep.first_year_percent ? "Year one" : "After year one" %></span>
+            <span class="text-right"><%= sales_money(line.fee_cents) %></span><span class="text-right hidden sm:block"><%= line.percent %>%</span><span class="text-right font-semibold"><%= sales_money(line.commission_cents) %></span>
+          </div>
+        <% end %>
+        <div class="<%= grid %> py-2.5 text-[15px] font-semibold text-gray-900 !border-t-2 !border-gray-200"><span>In all</span><span class="hidden sm:block"></span><span class="text-right"><%= sales_money(@lines.sum(&:fee_cents)) %></span><span class="hidden sm:block"></span><span class="text-right"><%= sales_money(@lines.sum(&:commission_cents)) %></span></div>
+      <% end %>
+    <% end %>
+
+    <p class="text-sm text-gray-600 max-w-3xl">Our fee on every sale and email credits count. Pro, the fees for people paid, and card processing don't. A month closes on the 5th of the next one and never changes after that, so a refund that arrives later comes out of the month it lands in.</p>
+
+    <% ready.each do |month| %>
+      <%= sales_window "paid-#{month.id}", "Mark #{month.month.strftime('%B %Y')} as paid", submit: "Mark as paid", url: superadmin_sales_commission_paid_path(month) do %>
+        <p class="text-[15px] text-gray-700"><%= @rep.name %> earned <strong><%= sales_money(month.owed_cents) %></strong> in <%= month.month.strftime("%B") %>. Marking it as paid keeps a record and moves no money.</p>
+        <%= sales_field "Date it was paid", "paid-on-#{month.id}" do %><input type="date" id="paid-on-<%= month.id %>" name="paid_on" value="<%= Date.current.iso8601 %>" required class="<%= sales_input %>"><% end %>
+        <%= sales_field "How it was paid", "paid-how-#{month.id}" do %><%= select_tag :paid_how, options_for_select(CommissionMonth::PAID_HOW.invert), id: "paid-how-#{month.id}", class: sales_input %><% end %>
+        <%= sales_field "Note", "paid-note-#{month.id}" do %><input type="text" id="paid-note-<%= month.id %>" name="note" placeholder="Optional" maxlength="200" class="<%= sales_input %>"><% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

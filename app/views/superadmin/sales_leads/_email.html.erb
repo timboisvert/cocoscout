@@ -1,0 +1,15 @@
+<%# One email in a lead's history, its words one press away. %>
+<%
+  title = case email.kind
+  when "program" then "Email #{email.step} sent#{" by #{email.sales_rep.first_name}" if email.sales_rep}."
+  when "answer" then "#{email.sales_rep&.first_name || 'We'} wrote."
+  when "received" then "#{email.from_name.presence || email.from_email} replied."
+  when "automatic" then "An automatic answer came back."
+  else "The email bounced." end
+  title = "This one might not have gone out." if email.status == "failed"
+%>
+<details class="text-[15px] text-gray-900" <%= "open" if email.kind == "received" %>>
+  <summary class="cursor-pointer"><strong><%= title %></strong> <%= email.subject %></summary>
+  <% if email.status == "failed" %><p class="text-sm text-amber-800 mt-1"><%= email.held_because %></p><% end %>
+  <div class="mt-2 rounded-lg bg-slate-50 px-4 py-3 whitespace-pre-line break-words"><%= email.body %></div>
+</details>
