@@ -15,19 +15,22 @@ RSpec.describe "What's new", type: :request do
 
   def page = Nokogiri::HTML(response.body)
   def home = (get my_dashboard_path; page)
-  def megaphone = page.at_css("nav[data-v11-panel] [data-universal-icon='whats_new']")["aria-label"]
+  def megaphone = page.at_css("nav[data-v11-panel] [data-universal-icon='whats_new']")&.[]("aria-label")
   def sign_in(who = user) = post(handle_signin_path, params: { email_address: who.email_address, password: password })
 
   before { sign_in }
 
-  it "has an empty list, and no count on the megaphone, until something shows" do
+  it "has no megaphone, card, or button until there is something in the list for them" do
     item(shows_at: nil)
     item(shows_at: 1.day.from_now)
     expect(home.at_css("[data-whats-new-card]")).to be_nil
-    expect(megaphone).to eq("What's new")
+    expect(page.css("[data-universal-icon]").map { |icon| icon["data-universal-icon"] }.uniq).to eq(%w[messages notifications])
+    get my_dashboard_path, headers: { "User-Agent" => "CocoScout/1.5 Turbo Native iOS" }
     expect(page.at_css("[data-whats-new-button]")).to be_nil
-    get whats_new_path
-    expect(page.css("[data-whats-new-item]")).to be_empty
+
+    item
+    home
+    expect(megaphone).to eq("What's new, 1 you haven't seen")
   end
 
   it "shows the card and the count on the very first visit, and the count goes once the list is opened" do
@@ -87,7 +90,7 @@ RSpec.describe "What's new", type: :request do
   it "keeps production teams' items out of a performer's list" do
     item(title: "For teams", audience: "production_teams")
     home
-    expect(megaphone).to eq("What's new")
+    expect(megaphone).to be_nil
     get whats_new_path
     expect(response.body).not_to include("For teams")
   end

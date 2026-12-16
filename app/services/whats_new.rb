@@ -25,10 +25,15 @@ class WhatsNew
 
   def self.audiences_for(user) = [ "performers", ("production_teams" if user.accessible_organizations.exists?) ].compact
 
-  # The number on the megaphone, asked for on every page.
+  # The number on the megaphone, asked for on every page. Nil while the list
+  # has nothing in it for them, and then there is no megaphone (Tim,
+  # 2026-12-15: "until we have at least one item in there, like don't show it").
   def self.unseen_count(user)
-    seen = WhatsNewView.where(user: user).where.not(read_at: nil).select(:whats_new_item_id)
-    WhatsNewItem.for_audience(audiences_for(user)).showing.where(shows_at: [ user.created_at, NEW_FOR.ago ].max..).where.not(id: seen).count
+    items = WhatsNewItem.for_audience(audiences_for(user)).showing.pluck(:id, :shows_at)
+    return if items.empty?
+
+    recent = items.filter_map { |id, shows_at| id if shows_at >= [ user.created_at, NEW_FOR.ago ].max }
+    recent.size - (recent.any? ? WhatsNewView.where(user: user, whats_new_item_id: recent).where.not(read_at: nil).count : 0)
   end
 
   def items = @items ||= WhatsNewItem.for_audience(@audiences).showing.newest_first.with_rich_text_body.to_a

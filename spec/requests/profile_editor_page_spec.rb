@@ -34,10 +34,10 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       expect([ address.text.squish, address["href"], address["target"] ]).to eq([ "www.example.com/danamorris", public_profile_url("danamorris"), "_blank" ])
       expect(box.at_css("[data-copy-url-target='button']")["data-url"]).to eq(public_profile_url("danamorris"))
       expect(box.css("[data-controller='copy-url'] button").map { |button| button.text.squish }).to eq([ "Copy link", "Share" ])
-      # "Public" is said once, in the box's name: the state is "Enabled", and pressing it offers to turn it off.
+      # "Public" is said once outside the menu, in the box's name: the state is "Enabled", and pressing it offers to disable it.
       state = box.at_css("button[data-enabled-state]")
       expect([ state.text.squish, state["data-modal-id"] ]).to eq([ "Enabled", "disable-public-profile" ])
-      expect(box.text.scan("ublic").size).to eq(1)
+      expect(box.text.gsub("Disable my public profile", "").scan("ublic").size).to eq(1)
       menu = box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }
       expect(menu).to eq([ "Change address", "Disable my public profile" ])
       # No switch: turning it off asks first.

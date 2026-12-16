@@ -76,16 +76,17 @@ module NavigationHelper
 
   # The universal icons at the top of every panel, the same in both modes:
   # What's new, Messages, and Notifications: where each goes and how many are
-  # unread. What's new holds what is for the person, on either side (WhatsNew). Messages is the one inbox (V1.1 plan
+  # unread. What's new holds what is for the person, on either side, and is left out while that is nothing (WhatsNew). Messages is the one inbox (V1.1 plan
   # §0a; MessagesInbox): the same threads and count in either mode, drawn in
   # the mode's own frame.
   def panel_universal_icons(production_mode:)
     messages = { path: messages_path, count: Current.user.unread_message_count.to_i }
+    unseen = WhatsNew.unseen_count(Current.user)
     {
-      whats_new: { path: whats_new_path, count: WhatsNew.unseen_count(Current.user), active: controller_path == "whats_new" },
+      whats_new: ({ path: whats_new_path, count: unseen, active: controller_path == "whats_new" } if unseen),
       messages: messages.merge(active: controller_name == "messages"),
       notifications: { path: notifications_path, count: Current.user.unread_notification_count, active: controller_name == "notifications" }
-    }
+    }.compact
   end
 
   # The account menu's mode switch, at its bottom (Tim, 2026-10-20): nil for

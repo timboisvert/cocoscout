@@ -118,6 +118,7 @@ RSpec.describe "The phone's navigation on the website", type: :request do
   end
 
   it "has the icons in the top bar, no switcher, and Enter production mode at the bottom of the menu" do
+    WhatsNewItem.create!(title: "One address", body: "For you.", shows_at: 1.hour.ago)
     get my_dashboard_path
     expect(phone_nav.css("[data-universal-icon]").map { |a| a["data-universal-icon"] }).to eq(%w[whats_new messages notifications])
     expect(phone_nav.text).not_to include("Talent Dashboard", "Switch dashboard")
