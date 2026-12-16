@@ -105,4 +105,72 @@ RSpec.describe "Amended contract documents carry the amended dates", type: :requ
       expect(html).not_to include("Fri Oct 2, 2026")
     end
   end
+
+  # Tim, 2026-12-16: a 60/40 split, amended to add four dates, went to Prepare
+  # with "$75.00" as each new date's rent. It was Booth Tech, 3 hours at $25.
+  describe "a ticket split with a service and a rehearsal" do
+    let(:rehearsal_at) { Time.zone.local(2026, 11, 5, 18, 0) }
+    let(:config) do
+      { "settlement_basis" => "revenue_share", "revenue_our_share" => "60", "revenue_source" => "ticket_sales", "who_sells_tickets" => "org",
+        "event_rates" => [ { "event_type" => "rehearsal", "unit" => "hourly", "amount" => 24.0, "direction" => "incoming", "settlement" => "payout_deduction" } ] }
+    end
+    let(:booth_tech) do
+      { "name" => "Booth Tech", "unit" => "hourly", "unit_price" => 25.0, "direction" => "incoming", "settlement" => "payout_deduction", "per_event" => true,
+        "events" => [ { "starts_at" => added_at.iso8601, "hours" => 3.0 } ] }
+    end
+
+    def rents(document)
+      table = Nokogiri::HTML(document).css("table").find { |t| t.css("th").map(&:text).include?("Rent") }
+      table.css("tbody tr").to_h { |row| [ row.css("td").first.text, row.css("td").last.text ] }
+    end
+
+    def amend(extra = {})
+      contract.update!(draft_data: contract.draft_data.merge("payment_structure" => "revenue_share", "payment_config" => config))
+      contract.update_amend_data({
+        "payment_structure" => "revenue_share", "payment_config" => config,
+        "new_bookings" => [
+          { "location_id" => location.id, "starts_at" => rehearsal_at.iso8601, "duration" => "2", "event_type" => "rehearsal" },
+          { "location_id" => location.id, "starts_at" => added_at.iso8601, "duration" => "3", "event_type" => "show" }
+        ],
+        "services" => [ booth_tech ],
+        "payments" => [ { "amount" => 0, "amount_tbd" => true, "due_date" => added_at.to_date.iso8601, "direction" => "outgoing", "description" => "Nov 6 — 40% to them" } ]
+      }.merge(extra))
+      post apply_amendments_manage_contract_path(contract), params: { requires_signature: "1" }
+      contract.reload.current_version.content_snapshot
+    end
+
+    it "states the share as the show's rent and the rehearsal's own charge as the rehearsal's" do
+      document = amend
+
+      expect(rents(document)).to eq("Fri Oct 2, 2026" => "60% of ticket sales", "Thu Nov 5, 2026" => "$48.00", "Fri Nov 6, 2026" => "60% of ticket sales")
+      expect(document).to include("Rehearsal")
+      expect(document).not_to include("$75.00")
+      expect(document).not_to include("Payment schedule")
+    end
+
+    it "gives a date its own share" do
+      document = amend("date_terms" => { added_at.iso8601 => { "share" => 70.0 } })
+
+      expect(rents(document)).to include("Fri Oct 2, 2026" => "60% of ticket sales", "Fri Nov 6, 2026" => "70% of ticket sales")
+    end
+
+    it "lists a payment added by hand on a show's date under the dates, not as its rent" do
+      document = amend("payments" => [ { "amount" => 120, "due_date" => added_at.to_date.iso8601, "direction" => "incoming", "description" => "Set storage", "extra" => true } ])
+
+      expect(rents(document)["Fri Nov 6, 2026"]).to eq("60% of ticket sales")
+      expect(document).to include("Payment schedule", "Set storage", "$120.00")
+    end
+  end
+
+  it "leaves a service out of a per-event fee's rent" do
+    config = { "settlement_basis" => "flat", "per_event_amount" => "300", "per_event_direction" => "incoming", "per_event_timing" => "per_event" }
+    contract.update!(draft_data: contract.draft_data.merge("payment_structure" => "per_event", "payment_config" => config))
+    payment = contract.contract_payments.create!(description: "Oct 2 event", amount: 300, direction: "incoming", due_date: original_at.to_date, show: show)
+    contract.update_draft_step(:services, [ { "name" => "Booth Tech", "unit" => "flat", "unit_price" => 50.0, "direction" => "incoming", "per_event" => true, "events" => [ { "starts_at" => original_at.iso8601 } ] } ])
+    contract.bill_services!(contract.draft_services)
+
+    expect(payment.reload.amount).to eq(350)
+    expect(contract.reload.render_signable_document).to include("$300.00")
+    expect(contract.render_signable_document).not_to include("$350.00")
+  end
 end

@@ -521,7 +521,10 @@ class Contract < ApplicationRecord
     event_type = default_event_type
     # Fresh queries, not the cached associations: an amendment being previewed
     # has just rewritten these rows inside a savepoint.
-    SpaceRental.where(contract_id: id).order(:starts_at).map do |rental|
+    SpaceRental.where(contract_id: id).order(:starts_at).includes(:shows).map do |rental|
+      # What kind of night it is and any terms of its own are its show's: a
+      # rehearsal listed as a show would read the show's share of the tickets.
+      show = rental.shows.min_by { |s| [ s.canceled? ? 1 : 0, s.date_and_time ] }
       {
         "starts_at" => rental.starts_at.iso8601,
         "ends_at" => rental.ends_at&.iso8601,
@@ -529,7 +532,8 @@ class Contract < ApplicationRecord
         "location_space_id" => rental.location_space_id,
         "event_starts_at" => rental.event_starts_at&.iso8601,
         "event_ends_at" => rental.event_ends_at&.iso8601,
-        "event_type" => event_type
+        "event_type" => show&.event_type || event_type,
+        "contract_terms" => terms_for(show)
       }
     end
   end
@@ -565,15 +569,33 @@ class Contract < ApplicationRecord
   def document_payments
     return billed_draft_payments if status_draft?
 
-    ContractPayment.where(contract_id: id).where.not(status: "cancelled").order(:due_date, :id).map do |payment|
+    ContractPayment.where(contract_id: id).where.not(status: "cancelled").order(:due_date, :id).includes(:show).map do |payment|
       {
         "description" => payment.description,
         "amount" => payment.amount.to_f,
         "amount_tbd" => payment.amount_tbd?,
         "due_date" => payment.due_date&.iso8601,
-        "direction" => payment.direction
+        "direction" => payment.direction,
+        # For the license grid, which is about the rent: the services and
+        # other payments folded into this one, and whether it is rent at all.
+        "folded" => payment.components_total,
+        "not_rent" => billed_beside_the_rent?(payment)
       }
     end
+  end
+
+  # A charge the document already states somewhere else: a service (Booth
+  # Tech), a date with its own rate (a rehearsal), or what a night's ticket
+  # sales came to. Signing and amending make these payment rows due on the
+  # show's date, and the Rent column read them as that date's rent: $75 of
+  # Booth Tech on a 60/40 split (Tim, 2026-12-16).
+  def billed_beside_the_rent?(payment)
+    return true if service_charge?(payment)
+
+    rated = draft_event_rates.map { |rate| EventTypes.labels[rate["event_type"]] || rate["event_type"].to_s.titleize }
+    return true if rated.any? { |name| payment.description.to_s.start_with?("#{name} — ") }
+
+    (revenue_share? || ticket_revenue_minus_fee?) && settlement_payment?(payment)
   end
 
   def draft_booking_rules
@@ -2807,8 +2829,10 @@ class Contract < ApplicationRecord
     return "" if payments.empty?
 
     booking_dates = license_booking_dates
-    # Everything already shown as per-date rent above → nothing to add.
-    return "" unless payments.any? { |p| booking_dates.exclude?(p[:due]) }
+    # Everything already shown as per-date rent above → nothing to add. On a
+    # deal settled from ticket sales the Rent column never shows a payment, so
+    # any there is (one added by hand) is listed here.
+    return "" unless rent_from_ticket_sales? || payments.any? { |p| booking_dates.exclude?(p[:due]) }
 
     esc = ->(s) { ERB::Util.html_escape(s.to_s) }
     out = +%(<h4>Payment schedule</h4><table><thead><tr><th>Payment</th><th>Amount</th><th>Due</th></tr></thead><tbody>)
@@ -2823,7 +2847,7 @@ class Contract < ApplicationRecord
   # placeholders), oldest first, shaped for the payment-schedule grid.
   def license_concrete_payments
     document_payments.filter_map do |p|
-      next if p["amount_tbd"]
+      next if p["amount_tbd"] || p["not_rent"]
 
       amount = p["amount"].to_f
       next unless amount.positive?
@@ -2931,9 +2955,8 @@ class Contract < ApplicationRecord
   def license_date_rent(booking)
     event_type = booking["event_type"].presence || "show"
     return license_rated_rent(booking) if event_rate_for_type(event_type)
-    return nil unless status_draft?
 
-    terms = date_terms_for_booking(booking["starts_at"])
+    terms = license_date_terms(booking)
     case date_term_field(event_type)
     when :amount
       return nil unless terms.key?("amount")
@@ -2947,6 +2970,11 @@ class Contract < ApplicationRecord
     end
   end
 
+  # A date's own terms: its show's once the contract is live, else the draft's.
+  def license_date_terms(booking)
+    booking["contract_terms"] || date_terms_for_booking(booking["starts_at"])
+  end
+
   # A rehearsal (any kind of date with its own rate) is outside the deal: it
   # has no payment row of its own on the draft, so the deal's rent would land
   # on it. It costs its own rate, or that date's own terms: four hours at an
@@ -2957,7 +2985,7 @@ class Contract < ApplicationRecord
     rate = event_rate_for_type(event_type)
     return nil unless rate
 
-    terms = date_terms_for_booking(booking["starts_at"])
+    terms = license_date_terms(booking)
     cost = if hourly_rated?(event_type)
       hourly_date_cost(event_type, terms, event_rate_hours(booking))
     else
@@ -2995,11 +3023,16 @@ class Contract < ApplicationRecord
   # carry a due_date on the event date, so this lines each booking up with its own
   # dollar figure. Only real, settled-in amounts land here — TBD/revenue-share
   # placeholders are skipped so they fall through to the worded pricing label.
+  #
+  # Never for a deal settled from ticket sales: its rent is the share or the
+  # fee, in words, whatever is due that day.
   def license_concrete_rent_by_date
-    document_payments.each_with_object({}) do |payment, map|
-      next if payment["amount_tbd"]
+    return {} if rent_from_ticket_sales?
 
-      amount = payment["amount"].to_f
+    document_payments.each_with_object({}) do |payment, map|
+      next if payment["amount_tbd"] || payment["not_rent"]
+
+      amount = (payment["amount"].to_f - payment["folded"].to_f).round(2)
       next unless amount.positive?
 
       date = parse_booking_time(payment["due_date"])&.to_date
@@ -3007,6 +3040,11 @@ class Contract < ApplicationRecord
 
       map[date] ||= deal_money(amount)
     end
+  end
+
+  def rent_from_ticket_sales?
+    draft_payment_structure == "revenue_share" ||
+      (draft_payment_structure == "flat_fee" && draft_payment_config["flat_fee_direction"] == "ticket_revenue_minus_fee")
   end
 
   # How the rent reads when there's no concrete dated amount — the deal's pricing
