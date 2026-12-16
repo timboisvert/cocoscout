@@ -7,11 +7,12 @@ import { Controller } from "@hotwired/stimulus"
 // fields, and "venue-finder:saved" says what came back.
 export default class extends Controller {
     static targets = ["step", "search", "query", "results", "resultTemplate", "pin", "plus", "error", "place", "corrected", "same", "sameWords", "sameTemplate",
-        "last", "chosen", "chosenName", "chosenAddress", "room", "rooms", "roomTemplate", "noRooms"]
+        "last", "chosen", "chosenName", "chosenAddress", "withVenue", "rooms", "roomTemplate", "asked", "askedWords"]
     static values = { searchUrl: String, checkUrl: String, saveUrl: String, for: String, first: String }
 
     connect() {
-        this.openHandler = (event) => this.openWindow(event.detail || {})
+        this.saveUrl = this.saveUrlValue
+        this.openHandler = (event) => this.openWindow(event.detail)
         this.element.addEventListener("venue-finder:open", this.openHandler)
         this.escape = (event) => { if (event.key === "Escape" && !this.element.classList.contains("hidden")) { event.stopPropagation(); this.close() } }
         document.addEventListener("keydown", this.escape)
@@ -25,9 +26,24 @@ export default class extends Controller {
 
     // ---- the window ----
 
-    openWindow() {
+    // change: { url, title, save, venue, fields } fills it in, to change
+    // something added before.
+    openWindow(change) {
         this.openedBy = document.activeElement
         this.reset()
+        this.saveUrl = change?.url || this.saveUrlValue
+        this.method = change ? "PATCH" : "POST"
+        const last = this.stepTargets.find((step) => step.dataset.step === "last")
+        last.querySelector("h3").textContent = change?.title || last.dataset.title
+        const main = last.querySelector("[data-main]")
+        main.dataset.words ||= main.textContent.trim()
+        main.textContent = change?.save || main.dataset.words
+        if (change) {
+            this.choice = { venue: change.venue }
+            this.showChosen()
+            Object.entries(change.fields).forEach(([name, value]) => { this.lastTarget.querySelector(`[name="${name}"]`).value = value || "" })
+            this.element.dispatchEvent(new CustomEvent("venue-finder:filled", { bubbles: true }))
+        }
         this.element.classList.remove("hidden")
         this.go(this.firstValue)
     }
@@ -237,6 +253,7 @@ export default class extends Controller {
         const chosen = this.choice
         this.chosenTarget.classList.toggle("hidden", !chosen)
         if (this.firstValue === "last") this.searchTarget.classList.toggle("hidden", !!chosen)
+        this.withVenueTargets.forEach((one) => one.classList.toggle("hidden", !chosen))
         if (!chosen) return
         const place = chosen.place
         this.chosenNameTarget.textContent = chosen.venue?.name || place.name
@@ -265,9 +282,13 @@ export default class extends Controller {
         this.element.dispatchEvent(new CustomEvent("venue-finder:rooms", { detail: { names }, bubbles: true }))
     }
 
-    async save(event) {
+    save(event) { this.send(event.currentTarget) }
+
+    // The answer to "Is it this one?" goes with everything they entered.
+    sendAnswer(event) { this.send(event.currentTarget, this.askedTarget.querySelector("input:checked").value) }
+
+    async send(button, same) {
         if (!this.choice) return this.showErrors({ venue: "Choose the venue." })
-        const button = event.currentTarget
         button.disabled = true
         this.clearErrors()
         const data = new FormData()
@@ -276,25 +297,33 @@ export default class extends Controller {
         })
         if (this.choice.venue) data.append("venue_id", this.choice.venue.id)
         else this.form({ place: this.choice.place, different: this.choice.different ? "1" : "" }, data)
-        // What a step of the caller's own answered (a performer's "I'm in this one").
-        Object.entries(JSON.parse(this.element.dataset.more || "{}")).forEach(([name, value]) => data.append(name, value))
-        const answer = await this.ask(this.saveUrlValue, data)
+        if (same) data.append("same", same)
+        const answer = await this.ask(this.saveUrl, data, this.method)
         button.disabled = false
         if (!answer) return this.showErrors({ base: "Something went wrong. Please try again." })
         if (answer.errors) { this.show("last"); return this.showErrors(answer.errors) }
-        const question = this.dispatch("answered", { detail: answer, cancelable: true })
-        if (question.defaultPrevented) return
+        if (answer.asks) return this.askWhich(answer)
         this.close()
         this.dispatch("saved", { detail: answer })
+    }
+
+    // A show like theirs is here already: is it the same one?
+    askWhich({ asks, words }) {
+        this.askedWordsTarget.textContent = words
+        const rows = asks.map(({ value, line }) => this.sameRow(value, "Yes, I’m in this one", line))
+        rows.push(this.sameRow("different", "No, it’s a different show", "Yours will be added as a show of its own."))
+        this.askedTarget.replaceChildren(...rows)
+        this.askedTarget.querySelector("input").checked = true
+        this.go("asked")
     }
 
     // ---- shared ----
 
     // JSON back, or nothing when the request failed.
-    async ask(url, body) {
+    async ask(url, body, method = "POST") {
         try {
             const response = await fetch(url, {
-                method: body ? "POST" : "GET", body, credentials: "same-origin",
+                method: body ? method : "GET", body, credentials: "same-origin",
                 headers: { Accept: "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" }
             })
             return response.ok || response.status === 422 ? await response.json() : null
@@ -314,10 +343,11 @@ export default class extends Controller {
     showErrors(errors) {
         let first
         Object.entries(errors).forEach(([field, words]) => {
-            const line = this.errorTargets.find((one) => one.dataset.for === field) || this.errorTargets.find((one) => one.dataset.for === "base")
+            const line = this.current.querySelector(`[data-venue-finder-target~="error"][data-for="${field}"]`) || this.current.querySelector('[data-venue-finder-target~="error"][data-for="base"]')
+            if (!line) return
             line.textContent = [words].flat()[0]
             line.classList.remove("hidden")
-            const input = this.element.querySelector(`[data-field="${field}"]`)
+            const input = this.current.querySelector(`[data-field="${field}"]`)
             input?.classList.add("!border-red-600")
             first ||= input || line
         })

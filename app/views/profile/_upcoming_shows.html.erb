@@ -1,8 +1,10 @@
 <%#
   My Profile's Upcoming shows (canvas screens 96 and 97; Tim, 2026-12-15): the
   dates they are cast in, each with a switch that keeps it off their public
-  profile, under the one switch for all of them. Nothing here is typed in: the
-  dates come from the casting (ProfileComingDates), hidden ones included.
+  profile, under the one switch for all of them. The dates they are cast in
+  come from the casting; a show elsewhere is one they add (OutsideShow), with
+  a dot menu to change or remove it. ProfileComingDates lists both, hidden
+  ones included.
 
   Each switch saves as it is pressed (visibility_toggle_controller), and what
   is gray or tagged Hidden follows the switch itself, so a save that fails puts
@@ -16,9 +18,12 @@
   switch = "block w-11 h-6 bg-gray-300 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-pink-300 rounded-full peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"
 %>
 <section id="upcoming-shows">
-  <div class="mb-5">
-    <h2 class="coustard-regular text-[26px] sm:text-[28px] leading-tight text-gray-900">Upcoming shows</h2>
-    <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">The dates you are cast in, once you have been notified and when the organization shows its cast.</p>
+  <div class="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <div class="min-w-0 flex-1 basis-72">
+      <h2 class="coustard-regular text-[26px] sm:text-[28px] leading-tight text-gray-900">Upcoming shows</h2>
+      <p class="mt-1.5 max-w-2xl text-[15px] text-gray-600">The dates you are cast in are here once you have been notified, when the organization shows its cast. Add your shows anywhere else yourself.</p>
+    </div>
+    <%= render "shared/button", text: "Add a show", variant: "secondary", size: "medium", icon: "plus", type: :button, data: { controller: "venue-opener", action: "click->venue-opener#open", venue_opener_window_value: "add-show-window" } %>
   </div>
   <div class="group/all <%= profile_card_class("overflow-hidden") %>">
     <label class="flex items-center gap-4 min-h-[60px] px-4 sm:px-6 py-4 cursor-pointer"
@@ -35,9 +40,11 @@
       <ul class="divide-y divide-gray-100 border-t border-gray-100 group-has-[[data-all-dates]:not(:checked)]/all:hidden">
         <% dates.each do |date| %>
           <% starts = date.starts_at %>
-          <li>
-            <label class="group/date flex items-center gap-3.5 sm:gap-5 px-4 sm:px-6 py-3.5 cursor-pointer"
-                   data-profile-date="<%= date.show.id %>" data-controller="visibility-toggle" data-visibility-toggle-url-value="<%= update_profile_date_visibility_path(date.show.id, id: person.id) %>">
+          <% is_hidden = date.added? ? date.hidden : hidden.include?(date.show.id) %>
+          <% toggle_path = date.added? ? update_added_profile_show_visibility_path(date.added.id, id: person.id) : update_profile_date_visibility_path(date.show.id, id: person.id) %>
+          <li class="flex items-center">
+            <label class="group/date flex-1 min-w-0 flex items-center gap-3.5 sm:gap-5 pl-4 sm:pl-6 pr-3 py-3.5 cursor-pointer"
+                   data-profile-date="<%= date.key %>" data-controller="visibility-toggle" data-visibility-toggle-url-value="<%= toggle_path %>">
               <span class="flex-none w-10 text-center text-pink-700 group-has-[input:not(:checked)]/date:text-gray-500">
                 <span class="block text-[11px] font-bold tracking-widest uppercase"><%= starts.strftime("%b") %></span>
                 <span class="block coustard-regular text-[22px] leading-[26px] text-gray-900 group-has-[input:not(:checked)]/date:text-gray-500"><%= starts.day %></span>
@@ -53,15 +60,30 @@
                 </span>
               </span>
               <span class="relative flex-none">
-                <input type="checkbox" <%= "checked" unless hidden.include?(date.show.id) %> class="sr-only peer" aria-label="Show <%= date.name %>, <%= starts.strftime("%B %-d") %>, on your public profile" data-action="change->visibility-toggle#toggle">
+                <input type="checkbox" <%= "checked" unless is_hidden %> class="sr-only peer" aria-label="Show <%= date.name %>, <%= starts.strftime("%B %-d") %>, on your public profile" data-action="change->visibility-toggle#toggle">
                 <span class="<%= switch %>"></span>
               </span>
             </label>
+            <div class="flex-none w-11 mr-2 sm:mr-4 flex justify-center">
+              <% if date.added? %>
+                <% outside = date.added %>
+                <% change = { text: "Change", data: { controller: "venue-opener", action: "click->venue-opener#open", venue_opener_window_value: "add-show-window", venue_opener_change_value: {
+                     url: added_profile_show_path(outside.id, id: person.id), title: "Change this show", save: "Save", venue: { id: outside.venue_id, name: outside.venue.name, address: outside.venue.address_line },
+                     fields: { name: outside.name, room_name: outside.room_name, date: starts.strftime("%Y-%m-%d"), time: starts.strftime("%H:%M"), tickets_url: outside.tickets_url } }.to_json } } if outside.theirs_to_change?(person) %>
+                <%= render "shared/row_actions", id: "added-show-#{outside.id}", title: date.name, edit: change,
+                      remove: { text: "Remove", data: { controller: "modal", action: "click->modal#open", modal_id: "remove-show-#{outside.id}" } } %>
+              <% end %>
+            </div>
           </li>
         <% end %>
       </ul>
     <% else %>
-      <p class="px-4 sm:px-6 py-5 border-t border-gray-100 text-[15px] text-gray-600" data-no-dates>You have no upcoming shows yet. When you are cast in one, it is listed here.</p>
+      <p class="px-4 sm:px-6 py-5 border-t border-gray-100 text-[15px] text-gray-600" data-no-dates>You have no upcoming shows yet. When you are cast in one, it is listed here, and you can add your shows anywhere else.</p>
     <% end %>
   </div>
+  <% dates.select(&:added?).each do |date| %>
+    <%= render "shared/confirm_modal", id: "remove-show-#{date.added.id}", title: "Remove this show?", message: "#{h(date.name)} on #{date.starts_at.strftime("%B %-d")} leaves your upcoming shows and your public profile.",
+          confirm_text: "Remove", url: added_profile_show_path(date.added.id, id: person.id), method: :delete %>
+  <% end %>
+  <%= render "profile/add_show_window", person: person %>
 </section>

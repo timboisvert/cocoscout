@@ -28,18 +28,38 @@ class OutsideShow < ApplicationRecord
   validates :venue, presence: { message: "Choose the venue." }
   validate :tickets_are_at_a_web_address
 
+  # Someone's home, added for a show, goes when nothing is there any more.
+  after_destroy { self.class.forget_a_home(venue_id) }
+
+  def self.forget_a_home(venue_id)
+    venue = Venue.find_by(id: venue_id, private_home: true)
+    venue.destroy! if venue && venue.outside_shows.none? && venue.locations.none? && venue.mics.none?
+  end
+
+  # An organization's date that anyone can see is one a performer can say
+  # they are in. A course's dates are its classes.
+  def self.public_date?(show) = !show.canceled? && !show.production.type_course? && show.public_profile_visible?
+
+  # An organization's clock.
+  def self.zone_of(show) = ActiveSupport::TimeZone[show.production.organization.time_zone.to_s] || Time.zone
+
   def title = show ? show.production.name : name
   def at = show ? show.date_and_time : starts_at
 
   # On the venue's own clock, whoever is reading.
   def local_time = at.in_time_zone(zone)
 
-  def zone = show ? (ActiveSupport::TimeZone[show.production.organization.time_zone.to_s] || venue.zone) : venue.zone
+  def zone = show ? self.class.zone_of(show) : venue.zone
 
-  # Whether it is still going to happen, as far as CocoScout knows.
-  def on? = show.nil? || !show.canceled?
+  # Whether it is still happening, and an organization's own date is still
+  # one that anyone can see.
+  def on? = show.nil? || self.class.public_date?(show)
 
-  def tickets_site = tickets_url && TicketLink.recognize(tickets_url)&.dig(:name)
+  # "The Annoyance Theatre, Chicago". Never the street: it may be a home.
+  def place = [ venue.name, venue.city ].compact.uniq.join(", ")
+
+  # One performer's to change: their own words, and nobody else in it.
+  def theirs_to_change?(person) = show_id.nil? && added_by_person_id == person.id && outside_show_people.all? { |one| one.person_id == person.id }
 
   private
 

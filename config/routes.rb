@@ -2936,6 +2936,11 @@ Rails.application.routes.draw do
   patch  "/profile/visibility", to: "profile#update_visibility", as: "update_profile_visibility"
   # One date on or off the public profile (ProfileHiddenDate).
   patch  "/profile/shows/:show_id/visibility", to: "profile#update_date_visibility", as: "update_profile_date_visibility", constraints: { show_id: /\d+/ }
+  # Shows elsewhere that they add themselves (OutsideShow).
+  post   "/profile/shows/added", to: "profile#add_show", as: "add_profile_show"
+  patch  "/profile/shows/added/:outside_show_id", to: "profile#change_show", as: "added_profile_show", constraints: { outside_show_id: /\d+/ }
+  delete "/profile/shows/added/:outside_show_id", to: "profile#remove_show", constraints: { outside_show_id: /\d+/ }
+  patch  "/profile/shows/added/:outside_show_id/visibility", to: "profile#update_added_show_visibility", as: "update_added_profile_show_visibility", constraints: { outside_show_id: /\d+/ }
   post   "/profile/video_details", to: "profile#video_details", as: "profile_video_details"
   patch  "/profile/headshots/:id/set_primary", to: "profile#set_primary_headshot", as: "set_primary_headshot"
 

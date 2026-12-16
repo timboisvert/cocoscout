@@ -95,6 +95,7 @@ class Person < ApplicationRecord
   has_many :profile_hidden_dates, dependent: :destroy
   # Shows they added themselves, or said they are in.
   has_many :outside_show_people, dependent: :delete_all
+  has_many :outside_shows, through: :outside_show_people
   has_many :profile_videos, as: :profileable, dependent: :destroy
   has_many :performance_sections, as: :profileable, dependent: :destroy
   has_many :performance_credits, as: :profileable, dependent: :destroy

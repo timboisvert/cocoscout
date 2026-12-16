@@ -3,6 +3,7 @@
 class ProfileController < ApplicationController
   include ModeNeutralPage
   before_action :set_person
+  include ProfileAddedShows
   # Each call asks a video site about one link.
   rate_limit to: 30, within: 1.minute, only: :video_details, name: "profile_video_details",
              with: -> { head :too_many_requests }

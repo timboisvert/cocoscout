@@ -20,7 +20,7 @@ RSpec.describe "Upcoming shows in My Profile", type: :request do
   end
 
   def page = Nokogiri::HTML(response.body)
-  def row(show) = page.at_css("[data-profile-date='#{show.id}']")
+  def row(show) = page.at_css("[data-profile-date='show-#{show.id}']")
   def switch_date(show, value, **more) = patch(update_profile_date_visibility_path(show.id, **more), params: { value: value }, headers: turbo, as: :json)
 
   def public_names
@@ -42,7 +42,7 @@ RSpec.describe "Upcoming shows in My Profile", type: :request do
     expect(public_names).to eq([ "The Friday Showcase" ])
 
     get profile_section_path("shows")
-    expect(page.css("[data-profile-date]").map { |date| date["data-profile-date"].to_i }).to eq([ showcase.id, reading.id ])
+    expect(page.css("[data-profile-date]").map { |date| date["data-profile-date"].delete_prefix("show-").to_i }).to eq([ showcase.id, reading.id ])
     expect(row(showcase).at_css("input")["checked"]).to be_present
     expect(row(reading).at_css("input")["checked"]).to be_nil
 

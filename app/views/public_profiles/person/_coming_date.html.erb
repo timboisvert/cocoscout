@@ -2,7 +2,7 @@
     date: a ProfileComingDates::Entry. %>
 <% starts = date.starts_at %>
 <% ticket_button, ticket_words = profile_date_tickets(date) %>
-<article class="flex gap-4 p-5 rounded-lg bg-gray-800" data-coming-date="<%= date.show.id %>">
+<article class="flex gap-4 p-5 rounded-lg bg-gray-800" data-coming-date="<%= date.key %>">
   <div class="flex-none w-14 text-center">
     <div class="text-xs font-bold tracking-widest uppercase text-pink-300"><%= starts.strftime("%b") %></div>
     <div class="coustard-regular text-3xl leading-tight"><%= starts.day %></div>

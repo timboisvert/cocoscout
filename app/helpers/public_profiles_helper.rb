@@ -104,10 +104,7 @@ module PublicProfilesHelper
     [ date.role_names.to_sentence.presence, profile_date_venue(date) ].compact.join(" · ")
   end
 
-  def profile_date_venue(date)
-    show = date.show
-    [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?) || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?)
-  end
+  def profile_date_venue(date) = date.place
 
   # Tickets for a date, as [what its button says, what plain words say]: a
   # button while they can be purchased, words otherwise, and neither with none.

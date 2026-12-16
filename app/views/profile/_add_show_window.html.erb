@@ -1,0 +1,53 @@
+<%# My Profile, Upcoming shows: "Add a show", for one that nobody cast them in
+    on CocoScout (shared venues, screens 18 and 19). Only the venue is chosen;
+    a room is a small extra (Tim, 2026-12-16: "it's not a normal thing for
+    them to list which room it's in"). Locals: person. %>
+<%
+  id = "add-show-window"
+  input = "block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  label = "block text-sm font-medium text-gray-700 mb-1.5"
+  problem = ->(field) { tag.p("", class: "hidden mt-1.5 text-sm font-medium text-red-700", data: { venue_finder_target: "error", for: field }) }
+  asked = capture do %>
+  <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "asked", title: "Is it this one?",
+        footer: safe_join([ render("shared/button", text: "Back", variant: "secondary", size: "medium", type: :button, classes: "min-h-11", data: { action: "click->venue-finder#back" }),
+                            render("shared/button", text: "Continue", variant: "primary", size: "medium", type: :button, classes: "min-h-11", data: { action: "click->venue-finder#sendAnswer", main: true }) ]) } do %>
+    <p class="text-[15px] text-gray-700 mb-4" data-venue-finder-target="askedWords"></p>
+    <div class="flex flex-col gap-2.5" data-venue-finder-target="asked"></div>
+  <% end %>
+<% end
+  before = capture do %>
+  <div>
+    <label for="<%= id %>-title" class="<%= label %>">Name of the show</label>
+    <input type="text" id="<%= id %>-title" name="name" form="<%= id %>-fields" data-field="name" maxlength="120" class="<%= input %>">
+    <%= problem["name"] %>
+  </div>
+<% end %>
+<div data-controller="open-added" data-action="venue-finder:saved->open-added#open">
+  <%= render layout: "shared/venue_finder", locals: { id: id, for_whom: :performer, title: "Add a show", url: add_profile_show_path(id: person.id), save_text: "Add show",
+        search_in_last: true, before: before, extra: asked } do %>
+    <div class="hidden -mt-2.5" data-venue-finder-target="withVenue" data-controller="small-field" data-action="venue-finder:reset@window->small-field#close venue-finder:filled@window->small-field#openIfFilled">
+      <button type="button" data-small-field-target="link" data-action="click->small-field#open" class="text-sm text-gray-700 underline underline-offset-2 hover:text-gray-900 cursor-pointer">Add a room (optional)</button>
+      <div class="hidden mt-2.5" data-small-field-target="field">
+        <label for="<%= id %>-room" class="<%= label %>">Room <span class="font-normal text-gray-600">(optional)</span></label>
+        <input type="text" id="<%= id %>-room" name="room_name" form="<%= id %>-fields" maxlength="80" class="<%= input %>">
+      </div>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-x-3 gap-y-5">
+      <div>
+        <label for="<%= id %>-date" class="<%= label %>">Date</label>
+        <input type="date" id="<%= id %>-date" name="date" form="<%= id %>-fields" data-field="date" min="<%= Date.current.iso8601 %>" class="<%= input %>">
+        <%= problem["date"] %>
+      </div>
+      <div>
+        <label for="<%= id %>-time" class="<%= label %>">Time</label>
+        <input type="time" id="<%= id %>-time" name="time" form="<%= id %>-fields" data-field="time" class="<%= input %>">
+        <%= problem["time"] %>
+      </div>
+    </div>
+    <div>
+      <label for="<%= id %>-tickets" class="<%= label %>">Ticket link <span class="font-normal text-gray-600">(optional)</span></label>
+      <input type="text" inputmode="url" autocapitalize="off" autocomplete="off" id="<%= id %>-tickets" name="tickets_url" form="<%= id %>-fields" data-field="tickets_url" placeholder="https://" class="<%= input %>">
+      <%= problem["tickets_url"] %>
+    </div>
+  <% end %>
+</div>

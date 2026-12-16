@@ -6,8 +6,8 @@
 # The picture itself is drawn in the browser (profile_post_controller.js);
 # nothing is stored.
 #
-# The dates are the ones their public profile would list
-# (ProfileComingDates): nobody is announced before they were told, and an
+# The dates are the ones their public profile would list, with the shows
+# elsewhere they added (ProfileComingDates): nobody is announced before they were told, and an
 # organization that hides its cast hides it here too. Their own "Show on
 # profile" switch for coming dates is not asked: a post is theirs to make.
 # A date they hid is left out of it, so it isn't posted by accident.
@@ -74,10 +74,9 @@ class ProfilePost
   # 2026-12-14: "I don't want the role on any of these").
   def date_for(entry)
     starts = entry.starts_at
-    show = entry.show
     {
-      key: "show-#{show.id}", day: starts.day, weekday: starts.strftime("%a"), title: entry.name,
-      venue: (show.is_online? ? "Online" : show.place_name.presence || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?)), time: self.class.clock(starts), from: "You are cast"
+      key: entry.key, day: starts.day, weekday: starts.strftime("%a"), title: entry.name,
+      venue: entry.short_place, time: self.class.clock(starts), from: (entry.added? ? "You added it" : "You are cast")
     }
   end
 

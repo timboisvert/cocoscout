@@ -358,7 +358,7 @@ RSpec.describe "Public profiles", type: :request do
 
       page = Nokogiri::HTML(response.body)
       cards = page.css("[data-coming-date]")
-      expect(cards.map { |card| card["data-coming-date"] }).to eq([ show.id.to_s ])
+      expect(cards.map { |card| card["data-coming-date"] }).to eq([ "show-#{show.id}" ])
       expect(cards.first.text).to include("The Friday Showcase", "Host")
       expect(cards.first.at_css("a").text).to include("Tickets from $")
       expect(page.at_css("section#shows")).to be_present
