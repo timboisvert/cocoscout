@@ -126,6 +126,21 @@ RSpec.describe "What's new", type: :request do
     expect(page.at_css("[data-whats-new-button]").text.squish).to eq("What's new 1")
   end
 
+  it "leaves Get the app out inside the apps, where they have it, and never says it is unopened there" do
+    item(title: "CocoScout on iPhone", opens: "place", place: "app_page", button_text: "Get the app", launch_page: nil)
+    item(title: "Both", opens: "place", place: "my_profile", button_text: "Open My Profile", launch_page: nil, second_button_text: "Get the app", second_place: "app_page")
+
+    get whats_new_path, headers: { "User-Agent" => "CocoScout/1.5 Turbo Native iOS" }
+    expect(response.body).to include("CocoScout on iPhone", "Open My Profile")
+    expect(response.body).not_to include("Get the app")
+    expect(page.css("[data-whats-new-item]").count { |entry| entry.text.include?("You haven't opened this") }).to eq(1)
+
+    WhatsNewView.delete_all
+    get whats_new_path
+    expect(page.css("[data-whats-new-item]").count { |entry| entry.text.include?("Get the app") }).to eq(2)
+    expect(page.css("[data-whats-new-item]").count { |entry| entry.text.include?("You haven't opened this") }).to eq(2)
+  end
+
   it "takes nothing but plain formatting from the words" do
     thing = item(body: "<strong>Bold</strong> <img src=x onerror=alert(1)> {{their address}}")
     expect(thing.words(address: "<b>x</b>")).to include("<strong>Bold</strong>", "&lt;b&gt;x&lt;/b&gt;").and(satisfy { |html| html.exclude?("img") })

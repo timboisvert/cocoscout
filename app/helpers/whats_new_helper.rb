@@ -29,6 +29,12 @@ module WhatsNewHelper
 
   def whats_new_time(time) = time.in_time_zone(Superadmin::WhatsNewController::ZONE).strftime("%B %-d at %-l:%M %p")
 
+  # An item's buttons, for where this reader is. The app page is left out
+  # inside the apps: they have the app, and it only took them Home.
+  def whats_new_main_button?(item) = item.opens_anything? && !(item.opens == "place" && whats_new_app_page_here?(item.place))
+  def whats_new_second_button?(item) = item.second_button? && !whats_new_app_page_here?(item.second_place)
+  def whats_new_app_page_here?(place) = place == "app_page" && turbo_native_app?
+
   # This reader's public profile address, as people say it; a sample one in superadmin's preview.
   def whats_new_address(sample: false)
     return "cocoscout.com/danamorris" if sample

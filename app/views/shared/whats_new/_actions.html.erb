@@ -6,9 +6,9 @@
            path: item.persisted? ? open_whats_new_path(item, **more) : "#", data: { turbo_prefetch: false, turbo: destination.to_s.start_with?("/") }
   end
 %>
-<% if item.opens_anything? || item.second_button? %>
+<% if whats_new_main_button?(item) || whats_new_second_button?(item) %>
   <div class="flex flex-col @2xl:flex-row @2xl:flex-wrap gap-2.5 <%= local_assigns[:classes] %>">
-    <%= link.call(item.button_words, item.destination, local_assigns[:main] || "primary") if item.opens_anything? %>
-    <%= link.call(item.second_button_text, item.second_destination, "secondary", second: 1) if item.second_button? %>
+    <%= link.call(item.button_words, item.destination, local_assigns[:main] || "primary") if whats_new_main_button?(item) %>
+    <%= link.call(item.second_button_text, item.second_destination, "secondary", second: 1) if whats_new_second_button?(item) %>
   </div>
 <% end %>
