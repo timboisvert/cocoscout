@@ -567,6 +567,12 @@ Rails.application.routes.draw do
     get    "/finances/months/:month", to: "superadmin/finances#month", as: "finances_month"
     post   "/finances/add_funds", to: "superadmin/finances#add_funds", as: "finances_add_funds"
     post   "/finances/withdraw", to: "superadmin/finances#withdraw", as: "finances_withdraw"
+    # What the company's bank needs: its balance, the least to keep, and the
+    # bills about to leave it, all typed in (BankMustMove).
+    patch  "/finances/bank", to: "superadmin/company_bank#update", as: "finances_bank"
+    post   "/finances/bank/bills", to: "superadmin/company_bank#save_bill", as: "finances_bank_bills"
+    delete "/finances/bank/bills", to: "superadmin/company_bank#remove_bill"
+    delete "/finances/bank/bills/:id/correction", to: "superadmin/company_bank#undo", as: "finances_bank_bill_undo"
     post   "/finances/bills/give_back_all", to: "superadmin/finances#give_back_all", as: "finances_give_back_all"
     post   "/finances/bills/:id/give_back", to: "superadmin/finances#give_back", as: "finances_give_back"
     post   "/finances/orgs/:org_id/statements", to: "superadmin/finances#make_statement", as: "finances_make_statement"

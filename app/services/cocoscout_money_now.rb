@@ -15,9 +15,10 @@
 #   adjustments         the opening difference and lines explained by hand
 #   = ours in Stripe    the sum of CocoScout's ledger
 #
-# Of ours in Stripe, what can go to the bank today is capped by Stripe's
-# available balance (the rest of Stripe's balance is still arriving), from
-# the latest daily check.
+# Of ours in Stripe, what can go to the bank today is StripeCanMove's:
+# only what's available and isn't needed there. What the bank needs is
+# another question (BankMustMove), and StripeWithdrawalPlan puts the
+# two side by side.
 class CocoScoutMoneyNow
   # An unpaid bill this many days old, or one whose payment failed, is late.
   LATE_AFTER = 7.days
@@ -86,40 +87,19 @@ class CocoScoutMoneyNow
     check&.details&.dig("stripe_available_cents")
   end
 
-  # What CocoScout can send to its bank today: ours, less what we owe back.
-  def withdrawable_cents
-    ours = ours_in_stripe_cents - held_back_cents
-    return 0 unless ours.positive?
-    return 0 if stripe_available_cents.nil?
+  # What can safely leave Stripe for the bank, line by line.
+  def can_move
+    @can_move ||= StripeCanMove.new(money: self, now: @now)
+  end
 
-    [ [ ours, stripe_available_cents ].min, 0 ].max
+  # The most CocoScout can send to its bank today.
+  def withdrawable_cents
+    can_move.cents.to_i
   end
 
   # Ours, but still on its way into Stripe's available balance.
   def arriving_cents
-    [ ours_in_stripe_cents - held_back_cents - withdrawable_cents, 0 ].max
-  end
-
-  # Stripe takes its own monthly fees (Connect: active accounts, payouts,
-  # volume) from this same balance around midnight as the month ends. Last
-  # month's, as the best guess at this month's; zero once this month's are
-  # already taken.
-  def month_end_fee_cents
-    @month_end_fee_cents ||= begin
-      month = @now.to_date.beginning_of_month
-      connect_fee_cents(month).positive? ? 0 : connect_fee_cents(month.prev_month)
-    end
-  end
-
-  def connect_fee_cents(month)
-    -CocoScoutLedgerEntry.where(entry_type: "stripe_fee", occurred_at: month.beginning_of_day..month.end_of_month.end_of_day)
-                         .where("description LIKE ?", "Connect%").sum(:amount_cents)
-  end
-
-  # What to withdraw and still cover Stripe's fees as the month ends: whole
-  # dollars. Zero when what's ours today wouldn't cover them.
-  def suggested_withdrawal_cents
-    ([ withdrawable_cents - month_end_fee_cents, 0 ].max / 100) * 100
+    can_move.arriving_cents
   end
 
   # -- Short: Stripe holds less than the organizations' balances add up to.
@@ -252,12 +232,6 @@ class CocoScoutMoneyNow
   # bill less for.
   def unused_credit_cents
     @unused_credit_cents ||= BillingInvoice.unused_credit_cents
-  end
-
-  # In Stripe and ours, but spoken for: overcharges to refund and credit
-  # that pays down coming bills.
-  def held_back_cents
-    owed_back_paid_cents + unused_credit_cents
   end
 
   def unpaid_cents(state = nil)
