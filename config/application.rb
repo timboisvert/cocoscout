@@ -43,7 +43,7 @@ module Cocoscout
     # rubocop: custom cops (loaded only by RuboCop via .rubocop.yml `require`),
     # not by the app — and their RuboCop:: constants don't match zeitwerk's
     # path-based naming, so they must stay out of autoload/eager-load.
-    config.autoload_lib(ignore: %w[assets tasks rubocop])
+    config.autoload_lib(ignore: %w[assets tasks rubocop dev])
 
     config.log_level = ENV["LOG_LEVEL"] || :info
     # config.semantic_logger.application = "cocoscout"
