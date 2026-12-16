@@ -48,7 +48,7 @@ module Sales
     end
 
     # A link on the sales domain; ours until there is one.
-    def url(path) = host ? "https://#{host}#{path}" : home_url(path)
+    def url(path) = host ? "https://#{host}#{path}" : main_site(path)
 
     # On cocoscout.com, where people sign up.
     def main_site(path = "/")
