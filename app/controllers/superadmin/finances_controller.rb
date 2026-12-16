@@ -29,6 +29,7 @@ module Superadmin
           @check = PlatformReconciliation.latest
           @give_back = UsageOverbilling.all_rows
           @money_now = CocoScoutMoneyNow.new(check: @check, give_back: @give_back)
+          @plan = StripeWithdrawalPlan.new(money: @money_now)
         end
         format.csv do
           finances = CocoScoutFinances.new(params[:period], give_back: UsageOverbilling.all_rows)
@@ -108,11 +109,12 @@ module Superadmin
     end
 
     # Send CocoScout's own money from Stripe to its bank (a Stripe payout).
-    # Never more than what's ours and available: the rest of Stripe's
-    # balance is the organizations'. Stripe is read fresh first, so a
-    # withdrawal made a minute ago (here or in Stripe) is already counted,
-    # and nothing goes while the books and Stripe disagree, since what's
-    # ours isn't certain then.
+    # Never more than can move (StripeCanMove): the rest of Stripe's
+    # balance is the organizations', or is about to be taken from it. What
+    # the bank needs never stops a withdrawal, whichever of the two is more.
+    # Stripe is read fresh first, so a withdrawal made a minute ago (here or
+    # in Stripe) is already counted, and nothing goes while the books and
+    # Stripe disagree, since what's ours isn't certain then.
     def withdraw
       cents = (params[:amount].to_s.delete("$,").to_d * 100).round.to_i
       StripeBalanceImport.run!
@@ -124,8 +126,8 @@ module Superadmin
 
       most = CocoScoutMoneyNow.new(check: check, give_back: UsageOverbilling.all_rows).withdrawable_cents
       unless most >= 100 && cents.between?(100, most)
-        redirect_to finances_path, alert: most >= 100 ? "Withdraw between $1 and #{helpers.usd(most)}, which is what's ours and available in Stripe right now." :
-                                                        "Nothing is ours to withdraw right now."
+        redirect_to finances_path, alert: most >= 100 ? "Withdraw between $1 and #{helpers.usd(most)}, the most that can safely leave Stripe right now." :
+                                                        "Nothing can leave Stripe right now. Can move, on this page, shows why."
         return
       end
 

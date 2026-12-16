@@ -48,6 +48,11 @@ class PlatformReconciliationCheck
         "import_complete" => stripe_cents.nil? || stripe_cents == imported,
         "in_transit_cents" => transit_cents,
         "in_transit" => transit,
+        # Whose money is still settling, and what organizations below zero
+        # are short: what CocoScout can move (StripeCanMove) is worked
+        # out from the same moment as the balances above.
+        "settling" => StripeSettling.days.map(&:to_detail),
+        "orgs_below_zero_cents" => OrgCashEntry.group(:organization_id).sum(:amount_cents).values.select(&:negative?).sum.abs,
         "missing_from_stripe" => missing,
         "missing_count" => missing.values.sum { |ids| ids.size },
         "oldest_unmatched_at" => StripeBalanceTransaction.where(match_status: "unmatched").minimum(:occurred_at)&.iso8601

@@ -510,7 +510,7 @@ RSpec.describe UsageOverbilling do
     expect(described_class.all_rows.map(&:invoice)).to eq([ second ])
 
     money = CocoScoutMoneyNow.new(check: nil)
-    expect([ money.owed_back_cents, money.held_back_cents, money.profit_cents ]).to eq([ 15_900, 15_900, 15_900 ])
+    expect([ money.owed_back_cents, money.owed_back_paid_cents, money.profit_cents ]).to eq([ 15_900, 15_900, 15_900 ])
     expect(CocoScoutFinances.monthly.find { |row| row[:month] == Date.new(2026, 10, 1) }[:earned_cents]).to eq(15_900)
 
     expect(Stripe::CreditNote).to receive(:create)
@@ -536,7 +536,7 @@ RSpec.describe UsageOverbilling do
                                        amount_due_cents: 20_100, amount_paid_cents: 20_100, paid_at: Time.current, credit_notes_cents: 2_500,
                                        period_start: Time.zone.local(2026, 9, 1), period_end: Time.zone.local(2026, 10, 1))
     money = CocoScoutMoneyNow.new(check: nil, give_back: [])
-    expect([ september.earned_adjustment_cents, money.unused_credit_cents, money.profit_cents, money.held_back_cents ]).to eq([ -2_500, 2_500, 17_600, 2_500 ])
+    expect([ september.earned_adjustment_cents, money.unused_credit_cents, money.profit_cents ]).to eq([ -2_500, 2_500, 17_600 ])
 
     BillingInvoice.create!(organization: org, stripe_invoice_id: "in_dec", number: "SG-0006", kind: "usage", status: "paid",
                            amount_due_cents: 13_400, amount_paid_cents: 13_400, paid_at: Time.current, balance_applied_cents: 2_500,

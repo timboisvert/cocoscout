@@ -1,10 +1,8 @@
-<%# Send CocoScout's own money from Stripe to its bank: how much is ours today, what Stripe will take from it as the month ends, and an amount.
-    The controller checks Stripe again before anything moves. locals: id, money (CocoScoutMoneyNow) %>
+<%# Send CocoScout's own money from Stripe to its bank: the most that can go, what the bank needs, and an amount.
+    The controller checks Stripe again before anything moves. locals: id, money (CocoScoutMoneyNow), plan (StripeWithdrawalPlan) %>
 <% m = money %>
-<% fee = m.month_end_fee_cents %>
-<% suggested = m.suggested_withdrawal_cents %>
-<% this_month = Date.current.strftime("%B") %>
-<% amount = fee.positive? && suggested.positive? ? suggested : m.withdrawable_cents %>
+<% can = plan.can.cents %>
+<% amount = plan.suggested_cents || can %>
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
      data-controller="modal" data-action="click->modal#closeOnBackdrop">
   <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-xl overflow-hidden" data-action="click->modal#stopPropagation">
@@ -16,22 +14,16 @@
     </div>
     <%= form_with url: finances_withdraw_path, method: :post do %>
       <div class="px-6 py-5 text-sm text-gray-700 space-y-3">
-        <p><span class="font-semibold text-gray-900"><%= usd(m.withdrawable_cents) %></span> is ours and available in Stripe today. Only our own money can go; the organizations' money stays in Stripe.</p>
-        <% if fee.positive? %>
-          <div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-amber-900">
-            <p class="font-medium">Stripe takes its own fees for <%= this_month %> from this same balance as the month ends.</p>
-            <p class="mt-1">
-              <%= Date.current.prev_month.strftime("%B") %>'s came to <%= usd(fee) %>.
-              <% if suggested.positive? %>
-                Withdrawing <%= usd(suggested) %> leaves enough here to cover about that much.
-              <% else %>
-                That's more than what's ours today, so anything withdrawn now leaves us short when they come out, unless we earn it back before then.
-              <% end %>
-            </p>
-          </div>
-        <% end %>
+        <p><span class="font-semibold text-gray-900"><%= usd(can) %></span> can safely leave Stripe. The organizations' money, refunds, and Stripe's own fees still to come are already out of it.</p>
+        <p>
+          <% case plan.state when :covered %>The bank needs at least <%= usd(plan.must.cents) %>. Anything over that is a choice.
+          <% when :partly %>The bank needs <%= usd(plan.must.cents) %>, so it's still short <%= usd(plan.shortfall_cents) %> after this.
+          <% when :choice %>The bank has enough, so moving any of it is a choice.
+          <% else %>What the bank needs isn't known until you enter <%= plan.must.missing_words.to_sentence %>.
+          <% end %>
+        </p>
         <% if m.usage_so_far_cents.positive? %>
-          <p class="text-gray-600"><%= this_month %>'s usage bills, <%= usd(m.usage_so_far_cents) %> so far, are charged on <%= Date.current.next_month.beginning_of_month.strftime("%b %-d") %> and land about <%= m.usage_lands_on.strftime("%b %-d") %>.</p>
+          <p class="text-gray-600"><%= Date.current.strftime("%B") %>'s usage bills, <%= usd(m.usage_so_far_cents) %> so far, are charged on <%= Date.current.next_month.beginning_of_month.strftime("%b %-d") %> and land about <%= m.usage_lands_on.strftime("%b %-d") %>.</p>
         <% end %>
         <div>
           <label class="block text-sm font-medium text-gray-900 mb-1" for="<%= id %>-amount">Amount to withdraw</label>
@@ -40,7 +32,7 @@
             <input type="text" inputmode="decimal" name="amount" id="<%= id %>-amount" value="<%= format('%.2f', amount / 100.0) %>"
                    class="block w-full pl-7 pr-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition">
           </div>
-          <p class="mt-1 text-xs text-gray-500">Up to <%= usd(m.withdrawable_cents) %>. Stripe is checked again before anything moves, and the money reaches our bank in about two business days.</p>
+          <p class="mt-1 text-xs text-gray-500">Up to <%= usd(can) %>. Stripe is checked again before anything moves, and the money reaches our bank about <%= plan.arrives_on.strftime("%B %-d") %>.</p>
         </div>
       </div>
       <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">

@@ -1,0 +1,41 @@
+<%# A bill about to leave the bank: a new one, or one to correct. locals: id, bill (CompanyUpcomingBills::Bill or nil), ids (what finds it again) %>
+<% ids = local_assigns[:ids] || {} %>
+<% input = "block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition" %>
+<div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center sm:p-4"
+     data-controller="modal" data-action="click->modal#closeOnBackdrop">
+  <div class="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-xl overflow-hidden max-h-[90vh] flex flex-col" data-action="click->modal#stopPropagation">
+    <div class="flex items-center justify-between bg-gradient-to-r from-pink-500 to-pink-600 px-6 py-4">
+      <h3 class="text-lg font-semibold text-white"><%= bill ? "Edit this bill" : "Add a bill" %></h3>
+      <button type="button" data-action="click->modal#close" aria-label="Close" class="rounded-full p-1 text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <%= form_with url: finances_bank_bills_path, method: :post, data: { turbo_action: "replace" }, class: "flex flex-col min-h-0" do %>
+      <% ids.each do |name, value| %><%= hidden_field_tag name, value, id: "#{id}-#{name}" %><% end %>
+      <div class="px-6 py-5 text-sm text-gray-700 space-y-4 overflow-y-auto">
+        <p>This is only for what the bank needs. A bill counts in Costs and Profit once you add it on the Costs page.</p>
+        <div>
+          <label class="block text-sm font-medium text-gray-900 mb-1" for="<%= id %>-vendor">Who it's from</label>
+          <input type="text" name="vendor" id="<%= id %>-vendor" value="<%= bill&.vendor %>" required class="<%= input %>">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-900 mb-1" for="<%= id %>-amount">What leaves the bank</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-3 flex items-center text-gray-500">$</span>
+              <input type="text" inputmode="decimal" name="amount" id="<%= id %>-amount" value="<%= format('%.2f', bill.cents / 100.0) if bill %>" required class="<%= input %> pl-7 tabular-nums">
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-900 mb-1" for="<%= id %>-due">The day it leaves</label>
+            <input type="date" name="due_on" id="<%= id %>-due" value="<%= bill&.due_on&.iso8601 %>" required class="<%= input %>">
+          </div>
+        </div>
+      </div>
+      <div class="px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:py-4 bg-gray-50 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 [&>*]:w-full sm:[&>*]:w-auto [&_button]:w-full sm:[&_button]:w-auto">
+        <%= render "shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" } %>
+        <%= render "shared/button", text: bill ? "Save" : "Add it", variant: "primary", size: "medium", type: :submit %>
+      </div>
+    <% end %>
+  </div>
+</div>

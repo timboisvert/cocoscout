@@ -471,7 +471,7 @@ RSpec.describe "StripeWebhooksController", type: :request do
       expect(JournalEntry.live.where(source: order).count).to eq(1)
     end
 
-    it "takes a disputed charge out of the theater's money, and gives it back on a win" do
+    it "takes a disputed charge out of the theater's money, and gives back all but Stripe's fee on a win" do
       deliver("payment_intent.succeeded", intent)
       dispute = ->(status) { Stripe::Dispute.construct_from(id: "dp_1", payment_intent: "pi_tix", charge: "ch_tix", amount: order.total_cents, status: status) }
 
@@ -484,7 +484,20 @@ RSpec.describe "StripeWebhooksController", type: :request do
       expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-(order.total_cents + 1_500))
 
       deliver("charge.dispute.closed", dispute.call("won"))
-      expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute")).to be_empty
+      expect(OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents)).to eq(-1_500)
+    end
+
+    it "takes nothing for a bank's inquiry until it becomes a dispute" do
+      deliver("payment_intent.succeeded", intent)
+      held = OrgCashEntry.balance_cents(order.organization)
+      dispute = ->(status) { Stripe::Dispute.construct_from(id: "dp_1", payment_intent: "pi_tix", charge: "ch_tix", amount: order.total_cents, status: status) }
+
+      deliver("charge.dispute.created", dispute.call("warning_needs_response"))
+      deliver("charge.dispute.closed", dispute.call("warning_closed"))
+      expect(OrgCashEntry.balance_cents(order.organization)).to eq(held)
+
+      deliver("charge.dispute.updated", dispute.call("needs_response"))
+      expect(OrgCashEntry.balance_cents(order.organization)).to eq(held - order.total_cents - 1_500)
     end
   end
 end

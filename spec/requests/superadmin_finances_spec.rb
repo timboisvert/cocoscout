@@ -35,9 +35,10 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
     end
 
     it "says what's ours to withdraw, what's owed to us, and where each stream's profit comes from" do
-      PlatformReconciliation.create!(checked_at: Time.current, checked_on: Date.current, stripe_balance_cents: 500_000, held_for_orgs_cents: 480_000,
-                                     cocoscout_cents: 20_000, imported_net_cents: 500_000, difference_cents: 0,
-                                     details: { "stripe_available_cents" => 12_000, "stripe_pending_cents" => 488_000 })
+      PlatformReconciliation.create!(checked_at: Time.current, checked_on: Date.current, stripe_balance_cents: 500_000, held_for_orgs_cents: 493_000,
+                                     cocoscout_cents: 7_000, imported_net_cents: 500_000, difference_cents: 0,
+                                     details: { "stripe_available_cents" => 12_000, "stripe_pending_cents" => 488_000,
+                                                "settling" => [ { "on" => Date.tomorrow.iso8601, "cents" => 488_000, "orgs_cents" => 488_000, "waiting_cents" => 0 } ] })
       CocoScoutLedgerEntry.create!(entry_type: "ticket_fee", amount_cents: 15_000, occurred_at: Time.current, organization: organization)
       CocoScoutLedgerEntry.create!(entry_type: "ticket_processing", amount_cents: 9_000, occurred_at: Time.current, organization: organization)
       CocoScoutLedgerEntry.create!(entry_type: "processing_cost", amount_cents: -8_000, occurred_at: Time.current, source_type: "TicketOrder", source_id: 1)
@@ -53,9 +54,9 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
 
       get finances_path
       body = response.body
-      # Profit $120 (the paid Pro bill counts), $50 already at the bank: $70 ours; Stripe has $120 available.
-      expect(body).to include("Ready to withdraw", "Profit since we started", "already gone to our bank", "Ours, still in Stripe")
-      expect(body).to include("$70.00 ready to withdraw, $0.00 still arriving")
+      # Profit $120 (the paid Pro bill counts), $50 already at the bank: $70 ours; Stripe has $120 available, $50 of it the organizations'.
+      expect(body).to include("Can move", "Must move", "Profit since we started", "already gone to our bank", "Ours, still in Stripe")
+      expect(body).to include("$70.00 can move, $0.00 still arriving")
       # The late bill is earned, just not collected: $162 profit, $42 of it still to collect.
       expect(body).to include("$162.00", "Less bills sent, not collected yet")
       expect(body).to include("Owed to us", "Late", late.title, "$42.00", "Bills not yet paid")
@@ -104,7 +105,7 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
 
       get finances_path
       expect(response.body).to include("Charged too much (2)", "SG-0004", "SG-0005", "A second bill for October", "Paid, so it can be given back now",
-                                       "Its payment is still landing, about Nov 5", "Give back after Nov 5", "Credit next bill", "Plus what we owe back", "$159.00 owed back")
+                                       "Its payment is still landing, about Nov 5", "Give back after Nov 5", "Credit next bill", "Plus what we owe back")
       expect(response.body).not_to include("Refund all", "Credit all")
 
       allow(Stripe::Invoice).to receive(:retrieve).and_return(Stripe::Invoice.construct_from(id: "in_b", post_payment_credit_notes_amount: 0))
@@ -172,7 +173,7 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
       body = response.body
       expect(body).to include("CocoScout is short $178.41", "Coming in", "October 2026 usage · lands about Thu Nov 5", "$159.00",
                               "still $19.41 short", "Add $20.00 from our bank", "To be even today", "add $179.00",
-                              "About 40 more tickets", "Or leave it", "Nothing until the $178.41")
+                              "About 40 more tickets", "Or leave it", "Nothing can move right now")
     end
 
     it "adds money from CocoScout's bank to Stripe" do
@@ -201,11 +202,13 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
         allow(StripeBalanceImport).to receive(:run!)
       end
 
-      it "offers what's ours, and says what Stripe takes as the month ends" do
+      it "offers what's ours, less what Stripe takes as the month ends" do
         check_row
         get finances_path
-        expect(response.body).to include("Withdraw to our bank", "$250.00</span> is ours and available in Stripe today",
-                                         "came to $136.00", "Withdrawing $114.00 leaves enough here", 'value="114.00"')
+        expect(response.body).to include("Withdraw to our bank", "$114.00</span> can safely leave Stripe", "Stripe&#39;s own fees still to come",
+                                         "$136.00", 'value="114.00"')
+        # The bank's side isn't known, and that never stops a withdrawal.
+        expect(response.body).to include("Not known", "isn't known until you enter the bank&#39;s balance")
       end
 
       it "sends our own money, and never the organizations'" do
@@ -213,7 +216,7 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
         expect(Stripe::Payout).to receive(:create).once.with(hash_including(amount: 11_400, currency: "usd"), hash_including(:idempotency_key))
                                                   .and_return(Stripe::Payout.construct_from(id: "po_1", arrival_date: Time.utc(2026, 12, 15).to_i))
         post finances_withdraw_path, params: { amount: "300" }
-        expect(flash[:alert]).to include("Withdraw between $1 and $250.00")
+        expect(flash[:alert]).to include("Withdraw between $1 and $114.00")
 
         expect { post finances_withdraw_path, params: { amount: "$114.00" } }.to have_enqueued_job(PlatformCheckNowJob)
         expect(flash[:notice]).to include("Withdrawing $114.00 to CocoScout's bank", "about Dec 15")
@@ -232,7 +235,84 @@ RSpec.describe "Superadmin Finances - Org Payouts", type: :request do
         allow(PlatformReconciliationCheck).to receive(:run!).and_return(check_row)
         expect(Stripe::Payout).not_to receive(:create)
         post finances_withdraw_path, params: { amount: "50" }
-        expect(flash[:alert]).to include("Nothing is ours to withdraw")
+        expect(flash[:alert]).to include("Nothing can leave Stripe right now")
+      end
+    end
+
+    describe "what the bank needs" do
+      let!(:december) do
+        [ 13_000, 13_500 ].each_with_index.map do |cents, index|
+          CompanyExpense.create!(vendor: "Amazon", bill_total_cents: cents, period_month: Date.new(2026, 11 + index, 1), billed_on: Date.new(2026, 11 + index, 1), confirmed_at: Time.current)
+        end.last
+      end
+
+      before do
+        travel_to Time.zone.local(2026, 12, 16, 10)
+        PlatformReconciliation.create!(checked_at: Time.current, checked_on: Date.current, stripe_balance_cents: 525_000, held_for_orgs_cents: 500_000,
+                                       cocoscout_cents: 25_000, imported_net_cents: 525_000, difference_cents: 0, details: { "stripe_available_cents" => 525_000, "settling" => [] })
+        CocoScoutLedgerEntry.create!(entry_type: "ticket_fee", amount_cents: 25_000, occurred_at: Time.current, organization: organization)
+      end
+
+      after { travel_back }
+
+      def number(name) = Nokogiri::HTML(response.body).at_css("[data-number='#{name}']").text
+
+      it "shows both numbers, the recommendation, and the shortfall, from what's typed in" do
+        patch finances_bank_path, params: { balance: "$40.00", least: "0", through: "2027-01-11" }
+        get finances_path
+        expect([ number("can-move"), number("must-move") ]).to eq([ "$250.00", "$95.00" ])
+        expect(response.body).to include("Withdraw at least $95.00", "Expected, from December&#39;s bill", "before the next bill: Amazon, $135.00 on January 1")
+
+        patch finances_bank_path, params: { balance: "0", least: "200", through: "2027-01-11" }
+        get finances_path
+        expect([ number("can-move"), number("must-move") ]).to eq([ "$250.00", "$335.00" ])
+        expect(response.body).to include("the bank is still short $85.00", "Another account", "Withdraw to our bank", 'value="250.00"')
+      end
+
+      it "saves nothing it can't read, and clears what's blank" do
+        patch finances_bank_path, params: { balance: "about 40", least: "0" }
+        expect(flash[:alert]).to include("wasn't saved")
+        expect(CompanyBank.current.balance_cents).to be_nil
+
+        patch finances_bank_path, params: { balance: "40", least: "0", through: "" }
+        expect(CompanyBank.current).to have_attributes(balance_cents: 4_000, least_cents: 0, entered_on: Date.new(2026, 12, 16), through_on: nil)
+        patch finances_bank_path, params: { balance: "", least: "" }
+        expect(CompanyBank.current).to have_attributes(balance_cents: nil, least_cents: nil, entered_on: nil)
+      end
+
+      it "never dates an old balance today when only the least to keep changes" do
+        patch finances_bank_path, params: { balance: "40", least: "0" }
+        travel_to Time.zone.local(2026, 12, 28, 10)
+        get finances_path
+        expect(response.body).to include("more than a week ago", "Leave it blank to keep $40.00 from December 16")
+        patch finances_bank_path, params: { balance: "", least: "50" }
+        expect(CompanyBank.current).to have_attributes(balance_cents: 4_000, entered_on: Date.new(2026, 12, 16), least_cents: 5_000)
+        # The same amount, entered again, is today's.
+        patch finances_bank_path, params: { balance: "40", least: "50" }
+        expect(CompanyBank.current.entered_on).to eq(Date.new(2026, 12, 28))
+      end
+
+      it "corrects, removes, and puts back an expected bill, and adds one by hand" do
+        ids = { expected_from_id: december.id, expected_on: "2027-01-01" }
+        patch finances_bank_path, params: { balance: "0", least: "0", through: "2027-01-11" }
+        post finances_bank_bills_path, params: ids.merge(vendor: "Amazon", amount: "150.00", due_on: "2027-01-03")
+        get finances_path
+        expect(number("must-move")).to eq("$150.00")
+
+        delete finances_bank_bills_path, params: { id: CompanyUpcomingBill.sole.id }
+        get finances_path
+        expect(number("must-move")).to eq("$0.00")
+        expect(response.body).to include("you removed it", "Put it back")
+
+        delete finances_bank_bill_undo_path(CompanyUpcomingBill.sole)
+        post finances_bank_bills_path, params: { vendor: "Mailgun", amount: "18.00", due_on: "2027-01-07" }
+        get finances_path
+        expect(number("must-move")).to eq("$153.00")
+
+        post finances_bank_bills_path, params: { vendor: "Mailgun", amount: "lots", due_on: "2027-01-07" }
+        expect(flash[:alert]).to include("wasn't saved")
+        # None of it counts as a cost.
+        expect(CompanyExpense.count).to eq(2)
       end
     end
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_010200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_160000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -871,6 +871,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_010200) do
     t.datetime "updated_at", null: false
     t.index ["period_month"], name: "index_company_expenses_on_period_month"
     t.index ["vendor", "bill_number"], name: "index_company_expenses_on_vendor_and_bill_number", unique: true, where: "(bill_number IS NOT NULL)"
+  end
+
+  create_table "company_upcoming_bills", force: :cascade do |t|
+    t.bigint "amount_cents", null: false
+    t.datetime "created_at", null: false
+    t.date "due_on", null: false
+    t.bigint "expected_from_id"
+    t.date "expected_on"
+    t.datetime "removed_at"
+    t.datetime "updated_at", null: false
+    t.string "vendor", null: false
+    t.index ["expected_from_id", "expected_on"], name: "index_company_upcoming_bills_on_expected", unique: true
   end
 
   create_table "content_templates", force: :cascade do |t|
@@ -6629,6 +6641,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_010200) do
   add_foreign_key "comp_requests", "ticket_listings"
   add_foreign_key "comp_requests", "users", column: "decided_by_id"
   add_foreign_key "comp_requests", "users", column: "requested_by_id"
+  add_foreign_key "company_upcoming_bills", "company_expenses", column: "expected_from_id", on_delete: :cascade
   add_foreign_key "contract_appendixes", "contracts"
   add_foreign_key "contract_connection_watchers", "contract_connections", on_delete: :cascade
   add_foreign_key "contract_connection_watchers", "users", column: "enabled_by_id", on_delete: :nullify
