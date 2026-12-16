@@ -53,6 +53,6 @@ RSpec.describe VenueLookalike do
     venue("The Annoyance Theatre")
     second = venue("Annoyance Chicago")
     2.times { VenueLookalikesJob.perform_now("venue", second.id) }
-    expect(tim.notifications.sole).to have_attributes(title: "2 venues might be the same place: The Annoyance Theatre and Annoyance Chicago", path: "/superadmin/venues")
+    expect(tim.notifications.sole).to have_attributes(title: "2 venues might be the same: The Annoyance Theatre and Annoyance Chicago", path: "/superadmin/venues")
   end
 end

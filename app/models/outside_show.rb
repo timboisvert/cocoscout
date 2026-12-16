@@ -55,8 +55,9 @@ class OutsideShow < ApplicationRecord
   # one that anyone can see.
   def on? = show.nil? || self.class.public_date?(show)
 
-  # "The Annoyance Theatre, Chicago". Never the street: it may be a home.
-  def place = [ venue.name, venue.city ].compact.uniq.join(", ")
+  # "The Annoyance Theatre, Chicago", and the room when they gave one. Never
+  # the street: it may be a home.
+  def place = [ [ venue.name, venue.city ].compact.uniq.join(", "), room_name ].compact.join(" · ")
 
   # One performer's to change: their own words, and nobody else in it.
   def theirs_to_change?(person) = show_id.nil? && added_by_person_id == person.id && outside_show_people.all? { |one| one.person_id == person.id }

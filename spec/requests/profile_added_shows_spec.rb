@@ -130,8 +130,15 @@ RSpec.describe "Shows a performer adds", type: :request do
     add(same: "different")
     expect(answer["errors"]["base"]).to eq("This show is already in your list.")
 
-    patch added_profile_show_path(show), params: given.merge(time: "21:30", room_name: "Upstairs")
-    expect(show.reload).to have_attributes(room_name: "Upstairs")
+    # Spelled as the venue's own list has it, and renamed with it.
+    room = venue.venue_rooms.create!(name: "Mainstage")
+    patch added_profile_show_path(show), params: given.merge(time: "21:30", room_name: "mainstage ")
+    expect(show.reload.place).to eq("The Annoyance Theatre, Chicago · Mainstage")
+    other = venue.venue_rooms.create!(name: "Main Stage")
+    VenueRoomMerge.new(room, into: other).call
+    expect(show.reload.room_name).to eq("Main Stage")
+    other.update!(name: "The Main Stage")
+    expect(show.reload.room_name).to eq("The Main Stage")
     expect(show.local_time.hour).to eq(21)
   end
 

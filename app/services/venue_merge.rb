@@ -29,7 +29,7 @@ class VenueMerge
   def call
     refuse "A venue can't be joined with itself." if @gone == @kept
     refuse "One of these was already joined with another venue." if @gone.joined_into_id || @kept.joined_into_id
-    refuse "Someone's home is never joined with another place." if @gone.private_home? || @kept.private_home?
+    refuse "Someone's home is never joined with another venue." if @gone.private_home? || @kept.private_home?
 
     ActiveRecord::Base.transaction do
       refuse_what_it_does_not_know

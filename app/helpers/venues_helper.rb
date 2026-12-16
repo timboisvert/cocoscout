@@ -22,7 +22,7 @@ module VenuesHelper
               .filter_map { |table, word| [ joins.sum { |join| join.rows_moved(table) }, word ] }.reject { |count, _| count.zero? }
       moved.any? ? "#{moved.map { |count, word| word == 'show a performer added' && count > 1 ? "#{count} shows performers added" : pluralize(count, word) }.to_sentence} moved." : "Nothing used it, so nothing moved."
     end
-    [ also, used ].compact.join(" ").presence || "#{pluralize(joins.size, 'other record')} of the same place."
+    [ also, used ].compact.join(" ").presence || "#{pluralize(joins.size, 'other record')} of the same venue."
   end
 
   def venue_state_options = VENUE_STATES.flat_map(&:last)

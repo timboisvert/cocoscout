@@ -23,7 +23,7 @@ RSpec.describe "Add Location modal pages", type: :request do
     it "renders the shared Add Location modal" do
       get manage_signups_auditions_cycle_sessions_path(production, cycle)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Name of the place")
+      expect(response.body).to include("Name of the venue")
       expect(response.body).to include(%(data-venue-finder-save-url-value="#{manage_locations_path}"))
     end
   end
@@ -36,7 +36,7 @@ RSpec.describe "Add Location modal pages", type: :request do
     it "renders the shared Add Location modal" do
       get manage_signups_auditions_wizard_sessions_path(production)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Name of the place")
+      expect(response.body).to include("Name of the venue")
       expect(response.body).to include(%(data-venue-finder-save-url-value="#{manage_locations_path}"))
     end
   end

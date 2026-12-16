@@ -143,9 +143,9 @@ class SuperadminNotices
 
       pair = pairs.first
       names = "#{pair.first.name} and #{pair.second.name}"
-      what = if pairs.many? then "#{pairs.size} pairs of venues or rooms might be the same place"
+      what = if pairs.many? then "#{pairs.size} pairs of venues or rooms might be the same"
       elsif pair.room? then "2 rooms at #{pair.first.venue.name} might be the same room: #{names}"
-      else "2 venues might be the same place: #{names}"
+      else "2 venues might be the same: #{names}"
       end
       deliver(
         kind: "venues_look_alike", template_key: "superadmin_venues_look_alike", subject: pair,

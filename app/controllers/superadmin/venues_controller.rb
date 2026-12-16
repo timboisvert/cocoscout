@@ -54,7 +54,7 @@ module Superadmin
       pair = VenueLookalike.waiting.find(params[:id])
       if params[:answer] == "different"
         pair.answer!("different", by: Current.user)
-        redirect_to superadmin_venues_path, notice: "#{pair.first.name} and #{pair.second.name} stay as two #{pair.room? ? 'rooms' : 'places'}.", status: :see_other
+        redirect_to superadmin_venues_path, notice: "#{pair.first.name} and #{pair.second.name} stay as two #{pair.room? ? 'rooms' : 'venues'}.", status: :see_other
       else
         kept, gone = [ pair.first, pair.second ].partition { |one| one.id == params.expect(:keep).to_i }.map(&:first)
         raise VenueMerge::Refused, "Choose which one everyone should see." if kept.nil? || gone.nil?

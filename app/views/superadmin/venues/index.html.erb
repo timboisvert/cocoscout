@@ -1,4 +1,4 @@
-<%# Superadmin, Venues (Superadmin::VenuesController): the places that might be
+<%# Superadmin, Venues (Superadmin::VenuesController): the venues that might be
     the same, the joins, the corrections people requested, and every venue. %>
 <% content_for :title, "Venues" %>
 <%
@@ -49,9 +49,9 @@
           </div>
           <div class="flex gap-2 w-full sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
             <%= form_with url: answer_superadmin_venue_pair_path(pair), data: { turbo_action: "replace" } do %>
-              <%= render "shared/button", text: (pair.room? ? "Different rooms" : "Different places"), variant: "secondary", size: "medium", name: "answer", value: "different", classes: "w-full" %>
+              <%= render "shared/button", text: (pair.room? ? "Different rooms" : "Different venues"), variant: "secondary", size: "medium", name: "answer", value: "different", classes: "w-full" %>
             <% end %>
-            <%= render "shared/button", text: (pair.room? ? "Same room" : "Same place"), variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "join-#{pair.id}" } %>
+            <%= render "shared/button", text: (pair.room? ? "Same room" : "Same venue"), variant: "primary", size: "medium", type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: "join-#{pair.id}" } %>
           </div>
         </div>
       <% end %>

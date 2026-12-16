@@ -6,7 +6,7 @@
   <%= render layout: "manage/shows/edit/card", locals: { title: "Where" } do %>
     <div class="flex flex-wrap items-center justify-between gap-4" data-show-contract-room>
       <div>
-        <p class="text-sm font-medium text-gray-900"><%= [ @show.location&.name, @show.location_space&.name ].compact.join(" · ").presence || "No place yet" %></p>
+        <p class="text-sm font-medium text-gray-900"><%= [ @show.location&.name, @show.location_space&.name ].compact.join(" · ").presence || "No location yet" %></p>
         <p class="text-sm text-gray-600">Booked by the contract with <%= contract.contractor_name %>. A different room is part of moving the date.</p>
       </div>
       <% unless @show.canceled? %>

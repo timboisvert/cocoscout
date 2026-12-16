@@ -1,4 +1,4 @@
-<%# Type the name of a place and choose it from the list. Locals: window (the
+<%# Type the name of a venue and choose it from the list. Locals: window (the
     window's id), label. The rows are made from the two templates. %>
 <div data-venue-finder-target="search">
   <label for="<%= window %>-search" class="block text-sm font-medium text-gray-700 mb-1.5"><%= label %></label>
@@ -6,7 +6,7 @@
          data-venue-finder-target="query" data-field="venue" data-action="input->venue-finder#type keydown->venue-finder#keys"
          class="block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
   <p class="hidden mt-1.5 text-sm font-medium text-red-700" data-venue-finder-target="error" data-for="venue"></p>
-  <div id="<%= window %>-results" role="listbox" aria-label="Places" data-venue-finder-target="results" class="hidden mt-2 border border-gray-200 rounded-lg shadow-lg overflow-hidden divide-y divide-gray-100 bg-white"></div>
+  <div id="<%= window %>-results" role="listbox" aria-label="Venues" data-venue-finder-target="results" class="hidden mt-2 border border-gray-200 rounded-lg shadow-lg overflow-hidden divide-y divide-gray-100 bg-white"></div>
 </div>
 <template data-venue-finder-target="resultTemplate">
   <button type="button" role="option" data-action="click->venue-finder#choose" class="w-full min-h-14 flex items-center gap-3.5 px-4 py-2.5 text-left bg-white hover:bg-pink-50 aria-selected:bg-pink-50 cursor-pointer">

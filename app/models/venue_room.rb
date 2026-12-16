@@ -15,7 +15,11 @@ class VenueRoom < ApplicationRecord
   scope :by_name, -> { order(Arel.sql("LOWER(venue_rooms.name)")) }
 
   # Renamed by CocoScout: every organization using it sees the new name.
-  after_update(if: :saved_change_to_name?) { LocationSpace.where(venue_room_id: id).update_all(name: name, updated_at: Time.current) }
+  # So does a performer who listed a show in it.
+  after_update(if: :saved_change_to_name?) do
+    LocationSpace.where(venue_room_id: id).update_all(name: name, updated_at: Time.current)
+    venue.outside_shows.where(room_name: name_before_last_save).update_all(room_name: name, updated_at: Time.current)
+  end
   after_create_commit { VenueLookalikesJob.perform_later("room", id) }
 
   # The room of this name there, made if it's new. A different spelling of

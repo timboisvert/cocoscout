@@ -235,7 +235,7 @@ class ProfileController < ApplicationController
     end
 
     respond_to do |format|
-      format.turbo_stream { render turbo_stream: public_profile_streams }
+      format.turbo_stream { render turbo_stream: upcoming_shows_streams }
       format.any { head :ok }
     end
   end

@@ -35,12 +35,18 @@ module ProfileAddedShows
   def update_added_show_visibility
     added_show.update!(hidden: params[:value] != "1")
     respond_to do |format|
-      format.turbo_stream { render turbo_stream: public_profile_streams }
+      format.turbo_stream { render turbo_stream: upcoming_shows_streams }
       format.any { head :ok }
     end
   end
 
   private
+
+  # The list again after a date is hidden or shown, and what the page says
+  # about the public profile, which can have opened or closed.
+  def upcoming_shows_streams
+    [ turbo_stream.replace("upcoming-shows", partial: "profile/upcoming_shows", locals: { person: @person.reload }), *public_profile_streams ]
+  end
 
   def added_show = @person.outside_show_people.find_by!(outside_show_id: params[:outside_show_id])
 

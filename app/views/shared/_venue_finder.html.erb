@@ -1,7 +1,7 @@
 <%#
-  Adding a place, one window for an organization's location and a performer's
+  Adding a venue, one window for an organization's location and a performer's
   show (shared venues, screens 1 to 6 and 18). Type a name and choose the
-  venue; or add a new place, whose address is corrected and compared with the
+  venue; or add a new one, whose address is corrected and compared with the
   venues already there. The last step is the caller's, in the block.
 
   Rendered as a layout around its last step's body:
@@ -46,11 +46,11 @@
     <% unless search_in_last %>
       <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "search", title: title, open: true,
             footer: safe_join([ button.call("Cancel", "close"), button.call("Continue", "chooseHighlighted", variant: "primary", main: true) ]) } do %>
-        <%= render "shared/venue_finder/search", window: id, label: "Name of the place" %>
+        <%= render "shared/venue_finder/search", window: id, label: "Name of the venue" %>
       <% end %>
     <% end %>
 
-    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "new", title: "Add a new place",
+    <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "new", title: "Add a new venue",
           footer: safe_join([ button.call("Back", "back"), button.call("Continue", "check", variant: "primary", main: true) ]) } do %>
       <div class="flex flex-col gap-5" data-venue-finder-target="place">
         <%= field.call("name", "Name", maxlength: 120) %>

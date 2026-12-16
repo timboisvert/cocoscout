@@ -41,6 +41,7 @@ export default class extends Controller {
         if (change) {
             this.choice = { venue: change.venue }
             this.showChosen()
+            this.drawRooms(change.venue.rooms || [])
             Object.entries(change.fields).forEach(([name, value]) => { this.lastTarget.querySelector(`[name="${name}"]`).value = value || "" })
             this.element.dispatchEvent(new CustomEvent("venue-finder:filled", { bubbles: true }))
         }
@@ -111,7 +112,7 @@ export default class extends Controller {
         this.typedFor = typed
         const answer = await this.ask(`${this.searchUrlValue}?${new URLSearchParams({ q: typed, for: this.forValue })}`)
         if (this.typedFor !== typed || this.at !== this.firstValue) return
-        this.found = [...(answer?.venues || []), { name: `Add “${typed}” as a new place`, address: "If it isn’t in the list, enter its address.", newPlace: true }]
+        this.found = [...(answer?.venues || []), { name: `Add “${typed}” as a new venue`, address: "If it isn’t in the list, enter its address.", newPlace: true }]
         this.resultsTarget.replaceChildren(...this.found.map((venue, index) => this.row(venue, index)))
         this.highlight(0)
         this.showResults(true)
@@ -156,7 +157,7 @@ export default class extends Controller {
 
     async chooseHighlighted() {
         const typed = this.queryTarget.value.trim()
-        if (typed.length < 2) return this.showErrors({ venue: "Enter the name of the place." })
+        if (typed.length < 2) return this.showErrors({ venue: "Enter the name of the venue." })
         // Enter pressed before the list came back.
         clearTimeout(this.waiting)
         if (this.typedFor !== typed || this.resultsTarget.classList.contains("hidden")) await this.find(typed)
@@ -214,7 +215,7 @@ export default class extends Controller {
         if (!venues.length) return this.settle({ place: this.placeNow })
         this.sameWordsTarget.textContent = `You entered “${this.placeNow.name}”. We already have ${venues.length > 1 ? `${venues.length} venues` : "a venue"} at ${this.checked.street}.`
         const answers = venues.map((venue, index) => this.sameRow(index, `Yes, it’s ${venue.name}`, venue.address))
-        answers.push(this.sameRow("different", "No, it’s a different place", `${this.placeNow.name} will be added at the same address.`))
+        answers.push(this.sameRow("different", "No, it’s a different venue", `${this.placeNow.name} will be added at the same address.`))
         this.sameTarget.replaceChildren(...answers)
         this.sameTarget.querySelector("input").checked = true
         this.go("same")
@@ -244,7 +245,7 @@ export default class extends Controller {
         this.choice = choice
         this.showResults(false)
         this.showChosen()
-        if (this.hasRoomsTarget) this.drawRooms(choice.venue?.rooms || [])
+        this.drawRooms(choice.venue?.rooms || [])
         this.clearErrors("venue")
         this.at === "last" ? this.show("last") : this.go("last")
     }
@@ -271,9 +272,9 @@ export default class extends Controller {
 
     // Which of the venue's rooms they use.
     drawRooms(names) {
-        this.roomsTarget.replaceChildren()
+        if (this.hasRoomsTarget) this.roomsTarget.replaceChildren()
         this.element.querySelectorAll("[data-more-room]").forEach((row) => row.remove())
-        names.forEach((name) => {
+        if (this.hasRoomsTarget) names.forEach((name) => {
             const row = this.roomTemplateTarget.content.firstElementChild.cloneNode(true)
             row.querySelector("input").value = name
             row.querySelector("span").textContent = name

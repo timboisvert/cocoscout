@@ -30,7 +30,7 @@ RSpec.describe "Superadmin venues", type: :request do
 
     it "asks about a pair, with how much each is used and what would move" do
       get superadmin_venues_path
-      expect(response.body).to include("Might be the same (1)", "Same address", "1 organization", "Not used", "Same place", "Different places", "Join these two?",
+      expect(response.body).to include("Might be the same (1)", "Same address", "1 organization", "Not used", "Same venue", "Different venues", "Join these two?",
                                        "Moving to Belmont Cabaret", "Nothing uses Belmont Cabaret, so nothing moves.")
     end
 

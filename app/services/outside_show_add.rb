@@ -104,7 +104,7 @@ class OutsideShowAdd
 
   def save_their_own
     outside = @editing || OutsideShow.new(added_by_person: @person)
-    outside.assign_attributes(venue: @venue, name: @given[:name], room_name: @given[:room_name], starts_at: @at, tickets_url: @given[:tickets_url])
+    outside.assign_attributes(venue: @venue, name: @given[:name], room_name: room_name, starts_at: @at, tickets_url: @given[:tickets_url])
     return already_listed if @editing.nil? && twice?(outside)
 
     unless outside.valid?
@@ -122,6 +122,12 @@ class OutsideShowAdd
   rescue ActiveRecord::RecordInvalid => e
     @errors[:base] = e.record.errors.map(&:message).first
     :invalid
+  end
+
+  # As the venue's list spells it, when it is one of those.
+  def room_name
+    typed = @given[:room_name].to_s.squish
+    @venue.room_names.find { |name| VenueWords.room_key(name) == VenueWords.room_key(typed) } || typed
   end
 
   def put_in(outside) = (@entry = outside.outside_show_people.find_or_create_by!(person: @person))

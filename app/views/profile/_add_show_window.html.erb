@@ -25,12 +25,21 @@
 <div data-controller="open-added" data-action="venue-finder:saved->open-added#open">
   <%= render layout: "shared/venue_finder", locals: { id: id, for_whom: :performer, title: "Add a show", url: add_profile_show_path(id: person.id), save_text: "Add show",
         search_in_last: true, before: before, extra: asked } do %>
-    <div class="hidden -mt-2.5" data-venue-finder-target="withVenue" data-controller="small-field" data-action="venue-finder:reset@window->small-field#close venue-finder:filled@window->small-field#openIfFilled">
-      <button type="button" data-small-field-target="link" data-action="click->small-field#open" class="text-sm text-gray-700 underline underline-offset-2 hover:text-gray-900 cursor-pointer">Add a room (optional)</button>
-      <div class="hidden mt-2.5" data-small-field-target="field">
-        <label for="<%= id %>-room" class="<%= label %>">Room <span class="font-normal text-gray-600">(optional)</span></label>
-        <input type="text" id="<%= id %>-room" name="room_name" form="<%= id %>-fields" maxlength="80" class="<%= input %>">
-      </div>
+    <%# A venue's known rooms are there to choose: a few as buttons, more in a list, and one that isn't there is entered. %>
+    <div class="hidden -mt-2.5" data-venue-finder-target="withVenue" data-controller="room-picker" data-action="venue-finder:rooms@window->room-picker#known venue-finder:filled@window->room-picker#fill">
+      <button type="button" data-room-picker-target="link" data-action="click->room-picker#open" class="text-sm text-gray-700 underline underline-offset-2 hover:text-gray-900 cursor-pointer">Add a room (optional)</button>
+      <fieldset class="hidden mt-2.5" data-room-picker-target="field">
+        <legend class="<%= label %>">Room <span class="font-normal text-gray-600">(optional)</span></legend>
+        <input type="hidden" name="room_name" form="<%= id %>-fields" data-room-picker-target="value">
+        <div class="flex flex-wrap gap-2" data-room-picker-target="few"></div>
+        <select class="<%= input %>" aria-label="Room" data-room-picker-target="many" data-action="change->room-picker#chooseFromMany"></select>
+        <div class="mt-2.5" data-room-picker-target="another">
+          <input type="text" maxlength="80" aria-label="Name of the room" placeholder="Name of the room" class="<%= input %>" data-room-picker-target="typed" data-action="input->room-picker#type">
+        </div>
+        <template data-room-picker-target="button">
+          <button type="button" aria-pressed="false" data-action="click->room-picker#choose" class="min-h-11 px-4 rounded-lg border text-[15px] font-medium cursor-pointer border-gray-300 bg-white text-gray-800 hover:bg-gray-50 aria-pressed:border-pink-500 aria-pressed:bg-pink-50 aria-pressed:text-pink-700"></button>
+        </template>
+      </fieldset>
     </div>
     <div class="grid sm:grid-cols-2 gap-x-3 gap-y-5">
       <div>

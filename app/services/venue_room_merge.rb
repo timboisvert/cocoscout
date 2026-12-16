@@ -18,6 +18,7 @@ class VenueRoomMerge
     ActiveRecord::Base.transaction do
       moves = PlaceMoves.new
       @gone.location_spaces.each { |room| moves.fields(room, "name" => @kept.name, "venue_room_id" => @kept.id) }
+      @gone.venue.outside_shows.where(room_name: @gone.name).find_each { |show| moves.fields(show, "room_name" => @kept.name) }
       moves.rows("venue_rooms", "joined_into_id", @gone.id, @kept.id)
       moves.fields(@gone, "joined_into_id" => @kept.id)
       VenueLookalike.about("room", @gone.id).waiting.delete_all

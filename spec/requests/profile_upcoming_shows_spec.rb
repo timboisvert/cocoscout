@@ -43,8 +43,9 @@ RSpec.describe "Upcoming shows in My Profile", type: :request do
 
     get profile_section_path("shows")
     expect(page.css("[data-profile-date]").map { |date| date["data-profile-date"].delete_prefix("show-").to_i }).to eq([ showcase.id, reading.id ])
-    expect(row(showcase).at_css("input")["checked"]).to be_present
-    expect(row(reading).at_css("input")["checked"]).to be_nil
+    expect(row(showcase).text).to include("Hide from my profile", "Confirmed by")
+    expect(row(showcase).at_css("[data-hidden-tag]")).to be_nil
+    expect(row(reading).text).to include("Hidden", "Show on my profile")
 
     switch_date(reading, "1")
     expect(public_names).to eq([ "The Friday Showcase", "Rehearsed Reading" ])
@@ -68,8 +69,7 @@ RSpec.describe "Upcoming shows in My Profile", type: :request do
     patch update_profile_visibility_path(id: person.id), params: { field: "coming_dates_visible", value: "0" }, headers: turbo, as: :json
     expect(public_names).to be_empty
     get profile_section_path("shows")
-    expect(page.at_css("[data-all-dates]")["checked"]).to be_nil
-    expect(page.at_css("[data-all-off]").text).to eq("None of them are on your public profile.")
+    expect(page.at_css("#upcoming-shows [data-section-header] input")["checked"]).to be_nil
   end
 
   it "closes the public profile when the date hidden was the only thing on it, and says so in the bar" do
@@ -94,7 +94,7 @@ RSpec.describe "Upcoming shows in My Profile", type: :request do
 
   it "says there are none yet for someone who is cast in nothing" do
     get profile_section_path("shows")
-    expect(page.at_css("[data-no-dates]").text).to include("You have no upcoming shows yet.")
+    expect(page.at_css("[data-no-dates]").text).to include("Your upcoming shows are listed here")
     expect(page.css("[data-profile-date]")).to be_empty
   end
 
