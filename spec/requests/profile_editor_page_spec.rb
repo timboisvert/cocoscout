@@ -36,14 +36,14 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       expect(box.css("[data-controller='copy-url'] button").map { |button| button.text.squish }).to eq([ "Copy link", "Share" ])
       # "Public" is said once, in the box's name: the state is "Enabled", and pressing it offers to turn it off.
       state = box.at_css("button[data-enabled-state]")
-      expect([ state.text.squish, state["data-modal-id"] ]).to eq([ "Enabled", "turn-off-public-profile" ])
+      expect([ state.text.squish, state["data-modal-id"] ]).to eq([ "Enabled", "disable-public-profile" ])
       expect(box.text.scan("ublic").size).to eq(1)
       menu = box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }
-      expect(menu).to eq([ "Change address", "Turn off" ])
+      expect(menu).to eq([ "Change address", "Disable my public profile" ])
       # No switch: turning it off asks first.
       expect(box.css("input[type='checkbox']")).to be_empty
-      asks = page.at_css("#turn-off-public-profile")
-      expect(asks.text.squish).to include("Turn off your public profile?", "Nobody will be able to open www.example.com/danamorris", "The organizations you work with still see your profile.")
+      asks = page.at_css("#disable-public-profile")
+      expect(asks.text.squish).to include("Disable your public profile?", "Nobody will be able to open www.example.com/danamorris", "The organizations you work with still see your profile.")
       expect(asks.at_css("form")["action"]).to eq(update_profile_path(person))
       expect(asks.at_css("input[name='person[public_profile_enabled]']")["value"]).to eq("0")
     end
@@ -54,7 +54,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       expect(response).to redirect_to(profile_path)
       expect(person.reload.public_profile_enabled).to be(false)
       follow_redirect!
-      expect(response.body).to include("Your public profile is turned off.")
+      expect(response.body).to include("Your public profile is disabled.")
     end
 
     it "says it is turned off, with one button to turn it on, and leaves every section open" do
@@ -63,11 +63,11 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       get profile_path
 
       box = page.at_css("#public-profile")
-      expect(box.at_css("[data-enabled-state]").text.squish).to eq("Turned off")
-      expect(box.text.squish).to include("Nobody can open www.example.com/danamorris while it is turned off. The organizations you work with still see your profile.")
-      expect(box.css("button").map { |button| button.text.squish }).to eq([ "Turn it on" ])
+      expect(box.at_css("[data-enabled-state]").text.squish).to eq("Disabled")
+      expect(box.text.squish).to include("Nobody can open www.example.com/danamorris while it is disabled. The organizations you work with still see your profile.")
+      expect(box.css("button").map { |button| button.text.squish }).to eq([ "Enable my public profile" ])
       expect(box.at_css("form input[name='person[public_profile_enabled]']")["value"]).to eq("1")
-      expect(page.at_css("#turn-off-public-profile")).to be_nil
+      expect(page.at_css("#disable-public-profile")).to be_nil
       # Organizations see the profile either way, so it can still be changed.
       expect(page.at_css("#profile-checklist").ancestors.map { |node| node["class"].to_s.split }.flatten).not_to include("hidden")
       { "about" => "bio", "headshots" => "headshots", "resumes" => "resumes" }.each do |section, id|
@@ -498,7 +498,7 @@ RSpec.describe "The profile editor, My Profile", type: :request do
       get profile_section_path("post")
 
       expect(handed).to include("address" => nil, "link" => nil)
-      expect(maker.at_css("[data-post-no-link]").text).to eq("Your public profile is switched off, so the picture leaves your link out.")
+      expect(maker.at_css("[data-post-no-link]").text).to eq("Your public profile is disabled, so the picture leaves your link out.")
       expect(maker.at_css("[data-profile-post-target='said']").text.squish).to eq("Share also copies a caption, ready to paste.")
     end
 

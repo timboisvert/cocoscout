@@ -9,7 +9,7 @@
 <% address = canonical_address(request.path).sub(%r{\Ahttps?://}, "") %>
 <% own = @own_page && @public_profile %>
 <% heading =
-     if own then @public_profile.waiting? ? "Your public profile is not open yet" : "Your public profile is turned off"
+     if own then @public_profile.waiting? ? "Your public profile is not open yet" : "Your public profile is disabled"
      elsif @missing == :profile then "No public profile here"
      else "Nothing here"
      end %>
@@ -21,7 +21,7 @@
       <% if own && @public_profile.waiting? %>
         It opens by itself when there is more on it than your name, such as a headshot or one line about what you do.
       <% elsif own %>
-        Nobody can open <span class="font-semibold text-gray-900 break-words"><%= address %></span> until you turn it on again.
+        Nobody can open <span class="font-semibold text-gray-900 break-words"><%= address %></span> until you enable it again.
       <% elsif @missing == :profile %>
         Nobody has a public profile at <span class="font-semibold text-gray-900 break-words"><%= address %></span> right now.
       <% else %>

@@ -6,8 +6,8 @@
 
   The rare things are out of the way (Tim, 2026-12-14): changing the
   address and turning the public profile off are in the box's menu, and
-  pressing "Enabled" also offers to turn it off. Turning it off asks
-  first, because every link to it stops working; turning it on does not
+  pressing "Enabled" also offers to disable it. Disabling it asks
+  first, because every link to it stops working; enabling it does not
   ask. Either way the organizations a performer works with see the
   profile, so the rest of My Profile is unchanged.
 
@@ -32,21 +32,21 @@
         <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>Not open yet
       </span>
     <% elsif enabled %>
-      <%# The state, and the way to change it: pressing it offers to turn the public profile off. %>
-      <button type="button" title="Turn off your public profile"
+      <%# The state, and the way to change it: pressing it offers to disable the public profile. %>
+      <button type="button" title="Disable your public profile"
               class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 rounded-full bg-green-50 text-xs font-semibold text-green-800 hover:bg-green-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 transition-colors cursor-pointer"
-              data-controller="modal" data-action="click->modal#open" data-modal-id="turn-off-public-profile" data-enabled-state>
+              data-controller="modal" data-action="click->modal#open" data-modal-id="disable-public-profile" data-enabled-state>
         <span class="w-2 h-2 rounded-full bg-green-600" aria-hidden="true"></span>Enabled
       </button>
     <% else %>
       <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 text-xs font-semibold text-gray-700" data-enabled-state>
-        <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>Turned off
+        <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>Disabled
       </span>
     <% end %>
     <% if enabled %>
       <%= render "shared/action_menu", id: "public-profile-actions", title: "More", label: "More", items: [
             { text: "Change address", data: { action: "click->profile-modals#openChangeUrl" } },
-            { text: "Turn off", data: { controller: "modal", action: "click->modal#open", modal_id: "turn-off-public-profile" } }
+            { text: "Disable my public profile", data: { controller: "modal", action: "click->modal#open", modal_id: "disable-public-profile" } }
           ] %>
     <% end %>
   </div>
@@ -71,21 +71,21 @@
     <p class="text-sm text-gray-600">Anyone with this address can open it. It shows only the sections you have switched on.</p>
   <% else %>
     <p class="text-[15px] text-gray-700">
-      Nobody can open <% if address %><span class="font-semibold text-gray-900 break-words"><%= shown_address %></span><% else %>it<% end %> while it is turned off.
+      Nobody can open <% if address %><span class="font-semibold text-gray-900 break-words"><%= shown_address %></span><% else %>it<% end %> while it is disabled.
       The organizations you work with still see your profile.
     </p>
     <%= form_with url: update_profile_path(person), method: :patch, data: { turbo_action: "replace" } do %>
       <%= hidden_field_tag "person[public_profile_enabled]", "1", id: nil %>
       <%= hidden_field_tag :whole_page, "1", id: nil %>
-      <%= render "shared/button", text: "Turn it on", variant: "primary", type: :submit, classes: "min-h-11" %>
+      <%= render "shared/button", text: "Enable my public profile", variant: "primary", type: :submit, classes: "min-h-11" %>
     <% end %>
   <% end %>
 </section>
 <% if enabled %>
-  <%= render "shared/confirm_modal", id: "turn-off-public-profile",
-        title: "Turn off your public profile?",
-        message: (waiting ? "It is not open yet, and it will stay closed whatever you add to your profile, until you turn it on again." : "Nobody will be able to open #{shown_address.presence || 'it'}, and every link to it stops working until you turn it on again.") + " The organizations you work with still see your profile.",
-        confirm_text: "Turn it off",
+  <%= render "shared/confirm_modal", id: "disable-public-profile",
+        title: "Disable your public profile?",
+        message: (waiting ? "It is not open yet, and it will stay closed whatever you add to your profile, until you enable it again." : "Nobody will be able to open #{shown_address.presence || 'it'}, and every link to it stops working until you enable it again.") + " The organizations you work with still see your profile.",
+        confirm_text: "Disable",
         url: update_profile_path(person), method: :patch,
         params: { "person[public_profile_enabled]" => "0", "whole_page" => "1" },
         form_data: { turbo_action: "replace" } %>

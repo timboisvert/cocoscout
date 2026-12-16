@@ -311,10 +311,10 @@ class ProfileController < ApplicationController
     ]
   end
 
-  # After pressing Turn it on or Turn off.
+  # After enabling or disabling it.
   def public_profile_notice
-    return "Your public profile is turned off." unless @person.public_profile_enabled
-    return "Your public profile is turned on. It opens when there is more on it than your name." if PublicProfile.new(@person).waiting?
+    return "Your public profile is disabled." unless @person.public_profile_enabled
+    return "Your public profile is enabled. It opens when there is more on it than your name." if PublicProfile.new(@person).waiting?
 
     "Your public profile is enabled."
   end

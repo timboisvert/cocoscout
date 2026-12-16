@@ -94,7 +94,7 @@ RSpec.describe "A public profile with little on it", type: :request do
 
       person.update!(public_profile_enabled: false)
       get public_profile_path("jreed1002")
-      expect(page.at_css("h1").text).to eq("Your public profile is turned off")
+      expect(page.at_css("h1").text).to eq("Your public profile is disabled")
     end
 
     it "is not linked from a production's page" do
@@ -126,19 +126,19 @@ RSpec.describe "A public profile with little on it", type: :request do
       box = page.at_css("#public-profile")
       expect(box.at_css("[data-enabled-state]").text.squish).to eq("Not open yet")
       expect(box.text.squish).to include("www.example.com/jreed1002 is your address. It opens by itself when your profile has more on it than your name")
-      expect(box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "Change address", "Turn off" ])
+      expect(box.css("[role='menu'] [role='menuitem']").map { |item| item.text.squish }).to eq([ "Change address", "Disable my public profile" ])
       # The Share window stays on the page, closed, for when a save opens the profile.
       expect((box.css("a") + page.css("header a")).map { |a| a["href"] }).not_to include(public_profile_url("jreed1002"))
       # Turning it off now breaks no links, so the question does not say that it does.
-      expect(page.at_css("#turn-off-public-profile").text).to include("It is not open yet, and it will stay closed")
-      expect(page.at_css("#turn-off-public-profile").text).not_to include("stops working")
+      expect(page.at_css("#disable-public-profile").text).to include("It is not open yet, and it will stay closed")
+      expect(page.at_css("#disable-public-profile").text).not_to include("stops working")
     end
 
     # Chosen from the dot menu on a computer, it did nothing: the menu's script took the place of the item's.
-    it "keeps the script that opens the question beside the menu's own, on the Turn off in the dot menu" do
+    it "keeps the script that opens the question beside the menu's own, on Disable in the dot menu" do
       get profile_path
 
-      items = page.css("#public-profile [role='menuitem']").select { |item| item.text.squish == "Turn off" }
+      items = page.css("#public-profile [role='menuitem']").select { |item| item.text.squish == "Disable my public profile" }
       expect(items.map { |item| item["data-controller"] }.uniq).to eq([ "menu-item modal" ])
     end
 
@@ -169,7 +169,7 @@ RSpec.describe "A public profile with little on it", type: :request do
       patch update_profile_path(person), params: { person: { public_profile_enabled: "1" }, whole_page: "1" }
       follow_redirect!
 
-      expect(response.body).to include("Your public profile is turned on. It opens when there is more on it than your name.")
+      expect(response.body).to include("Your public profile is enabled. It opens when there is more on it than your name.")
     end
   end
 
