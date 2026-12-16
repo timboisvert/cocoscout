@@ -1,0 +1,12 @@
+<%# One way people get tickets: the choice, and what it needs under it, shown
+    for the chosen one by CSS. Locals: value, title, line. The block is what it needs. %>
+<% body = capture { yield } %>
+<div class="group bg-white border border-gray-200 rounded-xl overflow-hidden has-[>label>input:checked]:border-pink-500">
+  <label class="flex items-start gap-3 p-4 cursor-pointer has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-pink-500">
+    <%= radio_button_tag "tickets[mode]", value, @mode == value, class: "flex-none mt-0.5 h-[18px] w-[18px] accent-pink-500" %>
+    <span><span class="block text-base font-semibold text-gray-900"><%= title %></span><span class="block mt-0.5 text-sm text-gray-600"><%= line %></span></span>
+  </label>
+  <% if body.present? %>
+    <div class="hidden group-has-[>label>input:checked]:block border-t border-pink-200 px-4 py-[18px]"><%= body %></div>
+  <% end %>
+</div>

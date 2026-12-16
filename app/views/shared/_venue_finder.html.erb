@@ -21,6 +21,7 @@
     url         where the last step is saved (JSON)
     save_text   the last step's button
     search_in_last  the search box is in the last step, above its other fields
+    direct      true where the venue is all that's needed: choosing it saves it
     before      fields above the venue in the last step (HTML)
     extra       more steps (HTML), for the caller
   Events, from the window: "venue-finder:saved" with what the save answered.
@@ -41,7 +42,7 @@
 <div id="<%= id %>" class="hidden fixed inset-0 bg-black/50 z-[60] flex items-end sm:items-center justify-center sm:p-4" data-controller="venue-finder" data-sheet
      data-action="click->venue-finder#backdrop keydown->venue-finder#enter"
      data-venue-finder-search-url-value="<%= search_venues_path %>" data-venue-finder-check-url-value="<%= check_venue_path %>" data-venue-finder-save-url-value="<%= url %>"
-     data-venue-finder-for-value="<%= for_whom %>" data-venue-finder-first-value="<%= search_in_last ? "last" : "search" %>">
+     data-venue-finder-for-value="<%= for_whom %>" data-venue-finder-direct-value="<%= local_assigns[:direct] ? true : false %>" data-venue-finder-first-value="<%= search_in_last ? "last" : "search" %>">
   <div class="bg-white w-full sm:max-w-[540px] rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="<%= id %>-<%= search_in_last ? "last" : "search" %>-title">
     <% unless search_in_last %>
       <%= render layout: "shared/venue_finder/step", locals: { window: id, name: "search", title: title, open: true,

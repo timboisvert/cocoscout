@@ -261,6 +261,7 @@ class StripeWebhooksController < ApplicationController
     return unless organization
 
     SubscriptionSyncService.new(organization, subscription).call
+    FirstSetup.pro_started!(organization) if organization.reload.on_paid_plan?
   end
 
   # Every bill Stripe sends an org is mirrored to BillingInvoice. The event
@@ -343,6 +344,7 @@ class StripeWebhooksController < ApplicationController
     if metadata["kind"] == ProMonthlyStart::KIND
       organization = Organization.find_by(id: metadata["organization_id"])
       ProMonthlyStart.from_session!(organization, session) if organization
+      FirstSetup.pro_started!(organization) if organization&.on_paid_plan?
       return
     end
 

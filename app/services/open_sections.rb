@@ -142,6 +142,8 @@ class OpenSections
 
     feature = feature.to_sym
     return false unless SECTIONS.include?(feature) && !organization.feature_available?(feature)
+    # A show ready for its first sale was never sold on Pro.
+    return false if feature == :ticketing && FirstSetup.waiting_to_sell(organization)
 
     Rails.cache.fetch([ "open_sections/left_pro", organization.id, feature ], expires_in: 1.hour) { own_things?(organization, feature) }
   end
@@ -267,6 +269,7 @@ class OpenSections
   # under "More tools" (Tim, 2026-11-30), on Pro as well (2026-12-04).
   def self.in_main_list?(organization, feature)
     return in_use?(organization, feature) if OPEN_TO_ALL.include?(feature.to_sym)
+    return true if feature.to_sym == :ticketing && FirstSetup.waiting_to_sell(organization)
 
     state(organization, feature) != :nothing
   end

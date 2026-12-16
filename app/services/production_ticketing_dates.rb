@@ -86,9 +86,23 @@ class ProductionTicketingDates
     end
   end
 
-  def self.add!(production_ticketing, show)
+  # The dates of a production that isn't selling yet, listed as drafts, so
+  # its managers can see the real page before anyone can purchase
+  # (FirstSetup): open_drafts! puts them on sale.
+  def self.draft!(production_ticketing)
+    ProductionTicketingSync.sync_all!(production_ticketing)
+    listed = production_ticketing.listings.pluck(:show_id)
+    production_ticketing.matching_shows.where.not(id: listed).find_each { |show| add!(production_ticketing, show, status: "draft") }
+  end
+
+  def self.open_drafts!(production_ticketing)
+    drafts = production_ticketing.listings.where(inherits_tiers: true, status: "draft").joins(:show)
+    drafts.where("shows.date_and_time > ?", Time.current).find_each { |listing| listing.update!(status: "on_sale") }
+  end
+
+  def self.add!(production_ticketing, show, status: "on_sale")
     TicketListing.transaction do
-      listing = TicketListing.create!(show: show, status: "on_sale", inherits_tiers: true,
+      listing = TicketListing.create!(show: show, status: status, inherits_tiers: true,
                                       on_sale_at: production_ticketing.on_sale_at_for(show.date_and_time),
                                       off_sale_at: production_ticketing.off_sale_at_for(show.date_and_time))
       ProductionTicketingSync.sync!(listing, production_ticketing)

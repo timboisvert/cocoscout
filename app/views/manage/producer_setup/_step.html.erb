@@ -1,0 +1,62 @@
+<%# One screen of the first setup (Manage::ProducerSetupController; the screens
+    Tim approved 2026-12-16: https://claude.ai/artifact/QjPP4DGCLPZFJ6n6g9yMzm).
+    No sidebar and no breadcrumbs: Coco, how far along they are, one question,
+    and one pink button.
+
+    Locals:
+      step       1 to 5
+      name       what this step is about, at the right of the bar
+      title, sub the question, and a line under it (optional)
+      url        where the step's form goes; the block is the form's fields
+      next_text  the pink button ("Next")
+      back       the step before (none on the first)
+      later      the words that leave and keep everything (none on the first)
+      after      more under the form, outside it (HTML, optional)
+      form_data, next_data, sub_data  data attributes for the form, around its
+                 button, and for the line under the question %>
+<% content_for :title, "#{name} | Set up CocoScout" %>
+<% back = local_assigns[:back] %>
+<% later = local_assigns[:later] %>
+<% quiet = "min-h-11 px-3 inline-flex items-center text-sm text-gray-600 hover:text-gray-900 bg-transparent border-0 cursor-pointer" %>
+<div class="min-h-screen bg-gradient-to-b from-pink-50/70 via-white to-white">
+  <div class="max-w-2xl mx-auto px-4 sm:px-6 pt-6 sm:pt-9 pb-12">
+    <div class="flex justify-center mb-5 sm:mb-7"><%= render "shared/cocoscout_logo", size: :auth %></div>
+    <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+
+    <div class="mb-7 sm:mb-9">
+      <div class="flex items-center justify-between gap-4 mb-2 text-xs">
+        <span class="font-semibold uppercase tracking-wider text-pink-700">Step <%= step %> of 5</span>
+        <span class="text-gray-600"><%= name %></span>
+      </div>
+      <div class="flex gap-1.5" aria-hidden="true">
+        <% (1..5).each do |i| %><div class="h-1 flex-1 rounded-full <%= i <= step ? "bg-pink-500" : "bg-gray-200" %>"></div><% end %>
+      </div>
+    </div>
+
+    <div class="text-center mb-6 sm:mb-7">
+      <h1 class="coustard-regular text-[26px] sm:text-[31px] leading-tight text-gray-900 text-balance break-words"><%= title %></h1>
+      <% if local_assigns[:sub].present? %>
+        <%= tag.p sub, class: "mt-2.5 mx-auto max-w-[540px] text-base text-gray-600 text-balance", data: local_assigns[:sub_data] || {} %>
+      <% end %>
+    </div>
+
+    <% if @errors&.dig("base") %>
+      <p class="mb-5 px-3.5 py-3 rounded-lg bg-red-50 text-[15px] font-medium text-red-800" role="alert"><%= @errors["base"] %></p>
+    <% end %>
+
+    <%= form_with url: url, method: :post, id: "setup-form", data: local_assigns[:form_data] || {}, html: { novalidate: true } do %>
+      <%= yield %>
+      <%= tag.div class: "mt-6 #{"hidden" if local_assigns[:hide_next]}", data: local_assigns[:next_data] || {} do %>
+        <%= render "shared/button", text: local_assigns[:next_text] || "Next", variant: "primary", size: "jumbo", type: :submit, classes: "min-h-[50px]" %>
+      <% end unless local_assigns[:next_text] == false %>
+    <% end %>
+
+    <% if back || later %>
+      <div class="flex justify-center gap-3 mt-2.5">
+        <% if back %><%= link_to "Back", back, class: quiet %><% end %>
+        <% if later %><%= button_to later, manage_producer_setup_later_path, method: :delete, class: quiet %><% end %>
+      </div>
+    <% end %>
+    <%= local_assigns[:after] %>
+  </div>
+</div>

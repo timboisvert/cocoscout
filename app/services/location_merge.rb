@@ -8,7 +8,7 @@
 class LocationMerge
   MOVES = [
     %w[shows location_id], %w[space_rentals location_id], %w[house_roles location_id], %w[audition_sessions location_id],
-    %w[register_days location_id], %w[ticket_orders told_location_id]
+    %w[register_days location_id], %w[ticket_orders told_location_id], %w[first_setups location_id]
   ].freeze
   ROOM_MOVES = [
     %w[shows location_space_id], %w[space_rentals location_space_id], %w[ticket_orders told_location_space_id], %w[ticket_sets location_space_id]

@@ -1,0 +1,44 @@
+<% content_for :title, "#{@production.name} is on sale" %>
+<% small = { variant: "secondary", size: "small", classes: "min-h-10" } %>
+<div class="min-h-screen bg-gradient-to-b from-pink-50/70 via-white to-white">
+  <div class="max-w-[760px] mx-auto px-4 sm:px-6 pt-6 sm:pt-9 pb-12">
+    <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
+    <div class="text-center mb-6 sm:mb-7">
+      <div class="flex justify-center mb-3.5"><%= render "shared/cocoscout_logo", size: :medium %></div>
+      <h1 class="coustard-regular text-[28px] sm:text-4xl leading-tight text-gray-900 text-balance break-words"><%= @production.name %> is on sale</h1>
+      <p class="mt-2.5 mx-auto max-w-[520px] text-base text-gray-600">You're on CocoScout Pro, and people can purchase tickets now. You'll get a summary of each day's sales.</p>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-2xl shadow-sm p-5 flex flex-col sm:flex-row items-center gap-[18px]" data-controller="copy-url qr-code" data-qr-code-url-value="<%= @link %>">
+      <canvas data-qr-code-target="canvas" role="img" aria-label="QR code for the ticket page" class="flex-none !w-[150px] !h-[150px] sm:!w-[132px] sm:!h-[132px] p-2 border border-gray-200 rounded-lg"></canvas>
+      <div class="flex-1 w-full min-w-0 text-center sm:text-left">
+        <p class="mb-2 text-[15px] text-gray-700">Share this link, or print the QR code.</p>
+        <div class="px-3.5 py-3 border border-gray-300 rounded-lg bg-gray-50 text-base font-semibold text-gray-900 break-all"><%= @link.sub(%r{\Ahttps?://(www\.)?}, "") %></div>
+        <div class="mt-3 flex flex-wrap justify-center sm:justify-start gap-2">
+          <span data-copy-url-target="button" data-url="<%= @link %>"><%= render "shared/button", text: "Copy the link", variant: "primary", size: "small", type: :button, classes: "min-h-10", data: { action: "click->copy-url#copy" } %></span>
+          <%= render "shared/button", text: "Download the QR code", type: :button, data: { action: "click->qr-code#download" }, **small %>
+          <%= render "shared/button", text: "See the page", path: @link, target: "_blank", **small %>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="coustard-regular text-[22px] text-gray-900 mt-8 mb-3">Good to do next</h2>
+    <div class="bg-white border border-gray-200 rounded-2xl shadow-sm divide-y divide-gray-200">
+      <%= render layout: "manage/producer_setup/line", locals: { icon: "envelope", title: "Buyers' questions go to your email", line: "Their replies and refund requests will go to #{@profile.support_email}." } do %>
+        <%= render "shared/button", text: "Change", path: manage_ticketing_settings_section_path(section: "box_office"), **small %>
+      <% end %>
+      <%= render layout: "manage/producer_setup/line", locals: { icon: "receipt", title: "Set up sales tax", line: "If your tickets are taxed, add your rate. No tax is charged until you do." } do %>
+        <%= render "shared/button", text: "Set up", path: manage_ticketing_settings_section_path(section: "tax"), **small %>
+      <% end %>
+      <% unless @setup.organization.withdrawal_account %>
+        <%= render layout: "manage/producer_setup/line", locals: { icon: "bank", title: "Connect a bank account", line: "Your ticket money collects in CocoScout. You'll need a bank account connected to withdraw it." } do %>
+          <%= render "shared/button", text: "Connect", path: manage_ticket_balance_path, **small %>
+        <% end %>
+      <% end %>
+      <%= render layout: "manage/producer_setup/line", locals: { icon: "picture", title: "Add a picture", line: "It appears on your ticket page, and when someone shares the link." } do %>
+        <%= render "shared/button", text: "Add", path: edit_manage_production_path(@production, tab: production_edit_tab(@production, :visual_assets)), **small %>
+      <% end %>
+    </div>
+    <div class="mt-6"><%= render "shared/button", text: "Go to Ticketing", variant: "primary", size: "jumbo", path: manage_ticketing_path, classes: "min-h-[50px]" %></div>
+  </div>
+</div>

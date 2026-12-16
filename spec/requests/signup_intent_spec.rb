@@ -53,20 +53,20 @@ RSpec.describe "Signup intent routing", type: :request do
       get signup_path(intent: "producer")
       sign_up("producer@example.com")
 
-      expect(response).to redirect_to(manage_producer_setup_path)
+      expect(response).to redirect_to(manage_producer_setup_path(from: "producer"))
     end
 
     it "carries a Go Pro plan choice into producer setup" do
       get signup_path(intent: "producer", plan: "pro", interval: "month")
       sign_up("gopro@example.com")
 
-      expect(response).to redirect_to(manage_producer_setup_path(plan: "pro", interval: "month"))
+      expect(response).to redirect_to(manage_producer_setup_path(from: "producer", plan: "pro", interval: "month"))
     end
 
-    it "sends an organic signup to the talent dashboard" do
+    it "asks an organic signup what brings them here" do
       sign_up("organic@example.com")
 
-      expect(response).to redirect_to(my_dashboard_path)
+      expect(response).to redirect_to(manage_producer_setup_path)
     end
 
     it "lets a stashed return path beat producer intent" do

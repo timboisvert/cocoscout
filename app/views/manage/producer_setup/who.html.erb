@@ -1,0 +1,31 @@
+<%
+  choices = [
+    { value: "venue", icon: "building", title: "I run a venue", line: "Put shows on sale in a room of your own." },
+    { value: "producer", icon: "ticket", title: "I produce shows", line: "Run your own shows, at any venue." }
+  ]
+  # From a button about producing, performing isn't one of the answers.
+  choices << { value: "performer", icon: "microphone", title: "I perform", line: "Find auditions and keep track of your shows." } unless @setup.answers["producing"] || @setup.organization
+  chosen = @setup.kind || choices.first[:value]
+%>
+<%= render layout: "manage/producer_setup/step", locals: { step: 1, name: "You", title: "What brings you to CocoScout?", url: manage_producer_setup_who_path,
+      sub: "Choose the one that fits best today. You can do the others later from the same account." } do %>
+  <fieldset>
+    <legend class="sr-only">What brings you to CocoScout?</legend>
+    <div class="grid gap-3 <%= choices.size == 3 ? "sm:grid-cols-3" : "sm:grid-cols-2" %>">
+      <% choices.each do |choice| %>
+        <label class="group flex sm:flex-col items-center sm:text-center gap-4 sm:gap-3.5 p-4 sm:px-4 sm:py-6 bg-white border border-gray-200 rounded-2xl shadow-sm cursor-pointer transition-colors hover:border-pink-300
+                      has-[:checked]:border-pink-500 has-[:checked]:ring-2 has-[:checked]:ring-pink-200 has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-pink-500">
+          <%= radio_button_tag "kind", choice[:value], choice[:value] == chosen, class: "sr-only accent-pink-500" %>
+          <span class="flex-none w-12 h-12 rounded-xl bg-pink-50 text-pink-600 group-has-[:checked]:bg-pink-100 flex items-center justify-center">
+            <%= render "manage/producer_setup/icon", icon: choice[:icon], class: "w-6 h-6" %>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-base font-semibold text-gray-900"><%= choice[:title] %></span>
+            <span class="block mt-1 text-sm text-gray-600"><%= choice[:line] %></span>
+          </span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+  <%= render "manage/producer_setup/error", field: "kind" %>
+<% end %>

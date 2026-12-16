@@ -1,0 +1,55 @@
+<%# Their venue: search by name and choose it, or add a new one
+    (setup_venue_controller, with the shared venue finder's window for a new
+    address). Chosen, it is a box with Change, and its fields go with the form.
+    Locals: label (the search box's words), venue (SetupVenue or nil),
+    time_zone (nil on the producer's page, which says the zone under the dates). %>
+<%
+  input = "block w-full min-h-[46px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"
+  zone = local_assigns[:time_zone]
+%>
+<div data-setup-venue-target="search" class="<%= "hidden" if venue %>">
+  <label for="setup-venue" class="block text-sm font-medium text-gray-700 mb-1.5"><%= label %></label>
+  <input type="text" id="setup-venue" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="setup-venue-results" aria-autocomplete="list"
+         data-setup-venue-target="query" data-action="input->setup-venue#type keydown->setup-venue#keys" class="<%= input %> <%= "!border-red-600" if @errors&.dig("venue") %>">
+  <p class="<%= "hidden" unless @errors&.dig("venue") %> mt-1.5 text-sm font-medium text-red-700" data-setup-venue-target="error"><%= @errors&.dig("venue") %></p>
+  <div id="setup-venue-results" role="listbox" aria-label="Venues" data-setup-venue-target="results" class="hidden mt-2 border border-gray-200 rounded-lg shadow-lg overflow-hidden divide-y divide-gray-100 bg-white"></div>
+</div>
+<div data-setup-venue-target="chosen" class="<%= "hidden" unless venue %> bg-white border border-gray-200 rounded-2xl shadow-sm">
+  <div class="flex items-center gap-3.5 p-4">
+    <span class="flex-none w-11 h-11 rounded-lg bg-pink-50 text-pink-600 flex items-center justify-center"><%= render "shared/venue_finder/pin" %></span>
+    <span class="flex-1 min-w-0">
+      <span class="block text-base font-semibold text-gray-900 break-words" data-setup-venue-target="name"><%= venue&.name %></span>
+      <span class="block text-sm text-gray-600 break-words" data-setup-venue-target="address"><%= venue&.address %></span>
+    </span>
+    <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button, classes: "min-h-10", data: { action: "click->setup-venue#change" } %>
+  </div>
+  <% if zone %>
+    <div class="border-t border-gray-200 px-4 py-3.5 text-sm text-gray-700">
+      <div class="flex items-center gap-2.5" data-setup-venue-target="zoneLine">
+        <span class="flex-none text-pink-600"><%= render "manage/producer_setup/icon", icon: "clock" %></span>
+        <p class="flex-1 min-w-0">All times are in <span class="font-semibold text-gray-900" data-setup-venue-target="zoneWords"><%= TimeZones.words(zone) %></span><span data-setup-venue-target="zoneFrom"><%= ", from your venue's address" if venue&.time_zone == zone || venue.nil? %></span>.</p>
+        <%= render "shared/button", text: "Change", variant: "secondary", size: "small", type: :button, classes: "min-h-10", data: { action: "click->setup-venue#changeZone" } %>
+      </div>
+      <div class="hidden" data-setup-venue-target="zoneField">
+        <label for="time_zone" class="block font-medium mb-1.5">Time zone</label>
+        <%= select_tag :time_zone, options_for_select(TimeZones.choices.map { |choice| [ choice.to_s, choice.name ] }, zone), class: input, data: { setup_venue_target: "zone" } %>
+      </div>
+    </div>
+  <% end %>
+</div>
+<div data-setup-venue-target="fields"><% venue&.fields&.each do |field, value| %><%= hidden_field_tag field, value, id: nil %><% end %></div>
+<template data-setup-venue-target="row">
+  <button type="button" role="option" data-action="click->setup-venue#choose" class="w-full min-h-[60px] flex items-center gap-3.5 px-4 py-2.5 text-left bg-white hover:bg-pink-50 aria-selected:bg-pink-50 cursor-pointer">
+    <span class="flex-none text-pink-600"><%= render "shared/venue_finder/pin" %></span>
+    <span class="flex-1 min-w-0">
+      <span class="block text-[15px] font-semibold text-gray-900 break-words" data-name></span>
+      <span class="block text-sm text-gray-600 break-words" data-address></span>
+    </span>
+  </button>
+</template>
+<template data-setup-venue-target="newRow">
+  <button type="button" role="option" data-action="click->setup-venue#choose" class="w-full min-h-14 flex items-center gap-3.5 px-4 py-2.5 text-left bg-white hover:bg-pink-50 aria-selected:bg-pink-50 cursor-pointer text-[15px] font-semibold text-pink-700">
+    <svg class="flex-none w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"/></svg>
+    Add a new venue
+  </button>
+</template>

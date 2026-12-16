@@ -167,6 +167,9 @@ class TicketsController < ApplicationController
     raise ActiveRecord::RecordNotFound unless production
 
     @production = production
+    if @preview && authenticated? && FirstSetup.waiting_to_sell(@organization)&.user_id == Current.user.id
+      @setup_preview = params[:from] == "ticketing" ? manage_ticketing_path : manage_producer_setup_ticket_page_path
+    end
     @listings = selling_listings.select { |l| l.production_id == @production.id }
     # A draft being previewed isn't on sale, so it isn't among the dates; it
     # joins them for its own page.
@@ -246,8 +249,11 @@ class TicketsController < ApplicationController
   # Upcoming shows that are on sale or about to be (scheduled, paused,
   # sold out, closed online) — anything the public should see listed.
   def selling_listings
+    # While the box office isn't open, the page is its managers' preview, and
+    # shows the dates that go on sale when it opens (FirstSetup).
+    statuses = @ticketing_profile.enabled? || @contract_page ? PUBLIC_STATUSES : PUBLIC_STATUSES + [ "draft" ]
     @selling_listings ||= @organization.ticket_listings
-                                       .where(status: PUBLIC_STATUSES)
+                                       .where(status: statuses)
                                        .joins(:show).where(shows: { canceled: false })
                                        .where("shows.date_and_time >= ?", Time.current)
                                        .includes(:ticket_tiers, production: :production_ticketing, show: %i[location location_space])

@@ -55,11 +55,32 @@ class TicketsAnswer
     return Result.new(mode: "cocoscout", needs_prices: true) if needs_prices
 
     ProductionTicketingSync.sync_all!(setup)
+    ProductionTicketingDates.open_drafts!(setup) if FirstSetup.unfinished.exists?(production: production)
     ProductionTicketingDates.switch!(setup, on: true)
     result = ProductionTicketingDates.sync!(setup)
     # A set saved with its rows painted on the room's chart paints them here.
     ticket_set&.paint!(setup.reload)
     Result.new(mode: "cocoscout", listings: result)
+  end
+
+  # Ticket types and fees kept for a production that isn't selling yet, on
+  # any plan (FirstSetup): its dates are drafts until sell_here!. Entered
+  # again, they replace the ones before.
+  def self.prepare!(production, tiers:, fee_mode: nil)
+    rows = tier_rows(tiers)
+    raise Error, "Add a ticket type with its price." if rows.empty?
+
+    setup = ProductionTicketing.for(production)
+    raise Error, "#{production.name} is already on sale. Change its tickets in Ticketing." if setup.enabled?
+
+    ProductionTicketing.transaction do
+      setup.update!(fee_mode: fee_mode.presence_in(TicketingProfile::FEE_MODES) || setup.fee_mode)
+      setup.ticket_tiers.destroy_all
+      rows.each_with_index { |row, i| setup.ticket_tiers.create!(row.merge(position: i)) }
+      production.update!(tickets_mode: "cocoscout", tickets_url: nil)
+      ProductionTicketingDates.draft!(setup)
+    end
+    setup
   end
 
   # A date's own answer (Show#tickets_mode), after it's saved: one sold

@@ -1,0 +1,61 @@
+<%
+  # Everything that's ready, then the one thing to press. The ticket page is a
+  # line with Preview, never a picture of itself: a picture with a checkout
+  # button in it competed with the real one (Tim, 2026-12-16).
+  production = @setup.production
+  tiers = @setup.tiers
+  buyer_pays = @listing.buyer_pays_fees?
+  prices = tiers.map { |tier| "#{tier.name} tickets cost a buyer #{tier.price_cents.zero? ? "nothing" : ticket_price(TicketPricing.all_in_price_cents(@listing, tier))}" }
+  paid = tiers.any? { |tier| tier.price_cents.positive? }
+  small = { variant: "secondary", size: "small", classes: "min-h-10" }
+  year_ends = (Date.current >> 12)
+%>
+<%= render layout: "manage/producer_setup/step", locals: { step: 5, name: "Put it on sale", title: "Put #{production.name} on sale",
+      sub: "Everything is ready. Nobody can purchase a ticket until you put it on sale.", url: manage_producer_setup_put_on_sale_path,
+      # The payment page is another website's.
+      form_data: { turbo: false }, next_text: false, back: manage_producer_setup_tickets_path, later: "Not yet, save it for later" } do %>
+  <% if @left_payment %>
+    <p class="mb-5 px-3.5 py-3 rounded-lg bg-amber-50 border border-amber-200 text-[15px] text-gray-800" role="status"><%= production.name %> isn't on sale yet, because the last step wasn't finished. Nothing was charged, and everything you entered is saved.</p>
+  <% end %>
+  <div class="bg-white border border-gray-200 rounded-2xl shadow-sm divide-y divide-gray-200">
+    <%= render layout: "manage/producer_setup/line", locals: { icon: "calendar", title: "Your show", line: "#{@setup.schedule_words}, at #{@setup.location&.name}." } do %>
+      <%= render "shared/button", text: "Edit", path: manage_producer_setup_first_show_path, **small %>
+    <% end %>
+    <%= render layout: "manage/producer_setup/line", locals: { icon: "ticket", title: "Your tickets", line: "#{prices.to_sentence}#{", with every fee included" if buyer_pays && paid}." } do %>
+      <%= render "shared/button", text: "Edit", path: manage_producer_setup_tickets_path, **small %>
+    <% end %>
+    <%= render layout: "manage/producer_setup/line", locals: { icon: "eye", title: "Your ticket page", line: "See it the way your buyers will." } do %>
+      <%= render "shared/button", text: "Preview", path: ticket_production_path(TicketingProfile.for(production.organization), production), **small %>
+    <% end %>
+  </div>
+
+  <div class="mt-5 bg-white border border-gray-200 rounded-2xl shadow-sm p-[18px] sm:p-6 flex flex-col gap-4">
+    <% if @pro %>
+      <p class="text-[15px] text-gray-600">You're on CocoScout Pro, so there's nothing more to set up.</p>
+    <% else %>
+      <div>
+        <h2 class="text-lg font-semibold text-gray-900">Selling tickets is part of CocoScout Pro</h2>
+        <p class="mt-1 text-[15px] text-gray-600">You also pay 50¢ per paid ticket, <%= buyer_pays ? "which is already in the price your buyers see" : "which comes out of what you receive" %>.</p>
+      </div>
+      <fieldset class="group/plan grid grid-cols-2 gap-2.5">
+        <legend class="sr-only">How you'd like to pay for Pro</legend>
+        <% [ [ "month", "$#{SubscriptionPlan.monthly_dollars} per month", "Cancel any time" ], [ "year", "$#{SubscriptionPlan.annual_dollars} per year", "Saves you $#{SubscriptionPlan.annual_savings_dollars}" ] ].each do |value, words, line| %>
+          <label class="min-h-[60px] flex flex-col items-center justify-center p-2 text-center border border-gray-200 rounded-[10px] cursor-pointer hover:border-pink-300 has-[:checked]:border-pink-500 has-[:checked]:ring-1 has-[:checked]:ring-pink-500 has-[:checked]:bg-pink-50/60 has-[:focus-visible]:ring-2">
+            <%= radio_button_tag :interval, value, @interval == value, class: "sr-only accent-pink-500" %>
+            <span class="text-[15px] font-semibold text-gray-900"><%= words %></span><span class="text-[13px] text-gray-600"><%= line %></span>
+          </label>
+        <% end %>
+        <div class="hidden group-has-[[value=month]:checked]/plan:block col-span-2 mt-1.5 px-4 py-3.5 rounded-[10px] bg-green-50 border border-green-200" data-charged="month">
+          <p class="text-base font-semibold text-green-800">Nothing is charged today.</p>
+          <p class="mt-1 text-sm text-gray-800">Your first bill comes on <%= @bill[:on].strftime("%B %-d, %Y") %>. It will be <%= number_to_currency(@bill[:cents] / 100.0) %>, for <%= @bill[:from].strftime("%B %-d") %><%= " to #{@bill[:to].day}" unless @bill[:from] == @bill[:to] %>.</p>
+        </div>
+        <div class="hidden group-has-[[value=year]:checked]/plan:block col-span-2 mt-1.5 px-4 py-3.5 rounded-[10px] bg-gray-50 border border-gray-200" data-charged="year">
+          <p class="text-base font-semibold text-gray-900">$<%= SubscriptionPlan.annual_dollars %> is charged today.</p>
+          <p class="mt-1 text-sm text-gray-800">It covers a year of Pro, until <%= year_ends.strftime("%B %-d, %Y") %>.</p>
+        </div>
+      </fieldset>
+    <% end %>
+    <%= render "shared/button", text: "Put it on sale", variant: "primary", size: "jumbo", type: :submit, classes: "min-h-[50px]" %>
+    <% unless @pro %><p class="-mt-1 text-center text-sm text-gray-600">You'll add a card on the next page.</p><% end %>
+  </div>
+<% end %>

@@ -1,161 +1,270 @@
 # frozen_string_literal: true
 
 module Manage
-  # Combined first-run setup for a brand-new producer: what are you creating
-  # (genre) -> name it -> pick a plan. Creates the Organization and its first
-  # Production together from one name, so a producer-tier user never has to
-  # learn what an "organization" is. Users who already belong to a (non-demo)
-  # organization are sent to the normal flows instead.
+  # A new person's first setup (FirstSetup), from "What brings you to
+  # CocoScout?" to their first show on sale: who they are, their venue or
+  # organization, their first show, its tickets, and their ticket page, where
+  # Pro is explained and started. Each step saves, and "I'll do this later"
+  # keeps what's there. Anyone already on a team uses the normal pages.
   class ProducerSetupController < Manage::ManageController
+    include Manage::ProCheckout
+
+    before_action :load_setup
     before_action :ensure_first_run
-    before_action :load_setup_state
+    before_action :work_in_its_organization
     before_action :hide_sidebar
+    before_action :earlier_steps_first, only: %i[organization save_organization first_show save_first_show tickets save_tickets price ticket_page put_on_sale]
 
-    # Step 1: What are you creating?
-    def genre
-      capture_plan_params
+    # Where they are: the first step that isn't done.
+    def show
+      remember_how_they_came
+      redirect_to step_path(@setup.next_step)
     end
 
-    def save_genre
-      genre = params[:genre].to_s
-      unless ProductionGenres.keys.include?(genre)
-        flash.now[:alert] = "Pick what you're creating to continue"
-        render :genre, status: :unprocessable_content and return
+    def who; end
+
+    def save_who
+      return leave_for_my if params[:kind] == "performer"
+
+      unless params[:kind].in?(FirstSetup::KINDS)
+        @errors = { "kind" => "Choose one to continue." }
+        return render :who, status: :unprocessable_content
+      end
+      # A producer turned venue still has the venue to choose.
+      @setup.update!(kind: params[:kind])
+      redirect_to manage_producer_setup_organization_path
+    end
+
+    def organization
+      @venue = SetupVenue.of(@setup.location)
+      @name = @setup.organization&.name
+      @time_zone = @setup.organization&.time_zone
+    end
+
+    def save_organization
+      @venue = chosen_venue if @setup.venue?
+      @name = params[:name].to_s.strip
+      @time_zone = params[:time_zone].to_s
+      @time_zone = TimeZones.named_for(@time_zone) if @time_zone.include?("/")
+      @setup.save_organization!(name: @name, venue: @venue, time_zone: @time_zone)
+      # "I only have one show, so use its name": the show's name is entered too.
+      if params[:show_name_too] == "1" && @setup.production.nil?
+        @setup.update!(answers: @setup.answers.merge("show" => @setup.answer(:show).merge("name" => @name)))
+      end
+      ensure_person_in_organization!(@setup.organization)
+      make_current(@setup.organization)
+      redirect_to manage_producer_setup_first_show_path
+    rescue FirstSetup::Invalid => e
+      again :organization, e
+    end
+
+    # The venue they chose or entered, as the page shows it: its address and
+    # its time zone. Nothing is saved.
+    def venue
+      chosen = chosen_venue
+      return render(json: { errors: { base: "That venue couldn't be used. Please choose another, or add it." } }, status: :unprocessable_content) unless chosen
+
+      render json: chosen
+    end
+
+    def first_show
+      @venue = SetupVenue.of(@setup.location)
+      @details = { "name" => @setup.production&.name || @setup.answer(:show)["name"] }.compact.reverse_merge(@setup.answer(:show))
+    end
+
+    def save_first_show
+      @details = params.fetch(:show, {}).permit(:name, :genre, :repeats, :first_date, :last_date, :time, :duration).to_h
+      @venue = @setup.venue? ? SetupVenue.of(@setup.location) : chosen_venue
+      @setup.save_show!(@details, venue: @venue)
+      make_current(@setup.organization, @setup.production)
+      redirect_to @setup.tickets_ready? ? manage_producer_setup_ticket_page_path : manage_producer_setup_tickets_path
+    rescue FirstSetup::Invalid => e
+      again :first_show, e
+    end
+
+    def tickets
+      setup = @setup.production.production_ticketing
+      @mode = @setup.production.tickets_mode.presence_in(%w[cocoscout elsewhere none]) || "cocoscout"
+      @url = @setup.production.tickets_url
+      @fee_mode = setup&.fee_mode || "buyer"
+      @tiers = @setup.tiers.map { |tier| { "name" => tier.name, "price" => format("%.2f", tier.price_cents / 100.0), "seats" => tier.quantity } }
+    end
+
+    def save_tickets
+      sent = params.fetch(:tickets, {}).permit(:mode, :url, :fee_mode, tiers: {}).to_h
+      @mode = sent["mode"].presence_in(%w[cocoscout elsewhere none]) || "cocoscout"
+      @url = sent["url"].to_s.strip
+      @fee_mode = sent["fee_mode"].presence_in(TicketingProfile::FEE_MODES) || "buyer"
+      @tiers = sent["tiers"].to_h.values.map { |row| row.to_h.slice("name", "price", "seats") }
+      @setup.save_tickets!(mode: @mode, url: @url, tiers: @tiers, fee_mode: @fee_mode)
+      return redirect_to(manage_producer_setup_ticket_page_path) if @mode == "cocoscout"
+
+      finish_without_selling
+    rescue FirstSetup::Invalid => e
+      again :tickets, e
+    end
+
+    # What a buyer pays for a price, while it's being entered.
+    def price
+      cents = (BigDecimal(params[:price].to_s.delete("$, "), exception: false).to_d * 100).round.to_i
+      return head(:unprocessable_content) unless cents.between?(0, 10_000_000)
+
+      quote = TicketPricing.quote(items: [ { price_cents: cents } ], fee_mode: params[:fee_mode].presence_in(TicketingProfile::FEE_MODES) || "buyer")
+      render json: { pays: helpers.ticket_price(quote.total_cents), receives: helpers.ticket_price(quote.org_net_cents), free: cents.zero? }
+    end
+
+    # Back from the payment page without paying, nothing goes on sale later
+    # when Pro starts for some other reason.
+    def ticket_page
+      @setup.update!(sale_requested_at: nil) if @setup.sale_requested_at && params[:payment] == "left"
+      @left_payment = params[:payment] == "left"
+      @interval = @setup.answer(:plan)["interval"].presence_in(SignupTracking::PLAN_INTERVALS) || "month"
+      @listing = @setup.first_listing
+      @pro = @setup.organization.feature_available?(:ticketing)
+      @bill = FirstSetup.first_bill
+      return unless @listing.nil?
+
+      redirect_to manage_producer_setup_first_show_path, alert: "Every date of this show has passed. Choose new dates."
+    end
+
+    def put_on_sale
+      @organization = @setup.organization
+      return redirect_to(manage_producer_setup_ticket_page_path) if @setup.first_listing.nil?
+
+      if @organization.feature_available?(:ticketing)
+        @setup.put_on_sale!
+        return redirect_to(manage_producer_setup_on_sale_path)
       end
 
-      @setup_state[:genre] = genre
-      save_setup_state
-      redirect_to manage_producer_setup_name_path
+      interval = params[:interval].presence_in(SignupTracking::PLAN_INTERVALS) || "month"
+      @setup.update!(sale_requested_at: Time.current, answers: @setup.answers.merge("plan" => { "interval" => interval }))
+      start_checkout(interval, back_to: manage_producer_setup_ticket_page_url(payment: "left"))
+    rescue TicketsAnswer::Error => e
+      redirect_to manage_producer_setup_ticket_page_path, alert: e.message
     end
 
-    # Step 2: What's it called?
-    def name
-      redirect_to manage_producer_setup_path and return if @setup_state[:genre].blank?
+    def on_sale
+      return redirect_to(manage_producer_setup_path) unless @setup.on_sale?
+
+      @production = @setup.production
+      @profile = TicketingProfile.for(@setup.organization)
+      @link = short_link_url(code: ShortLink.canonical_for!(@production).code)
     end
 
-    def save_name
-      @setup_state[:name] = params[:name]&.strip
+    # Everything entered so far stays. With tickets still to finish, the show
+    # waits on Ticketing's own list; with no organization yet, back to My.
+    def later
+      return leave_for_my if @setup.organization.nil?
 
-      if @setup_state[:name].blank?
-        flash.now[:alert] = "Please enter a name"
-        render :name, status: :unprocessable_content and return
-      end
+      Current.user.activate_guide!(:production_next_steps) if @setup.production
+      return redirect_to(manage_ticketing_path) if @setup.tickets_ready?
 
-      save_setup_state
-      redirect_to manage_producer_setup_plan_path
-    end
-
-    # Step 3: Pick a plan (Producer free vs Pro, both intervals).
-    def plan
-      redirect_to manage_producer_setup_path and return if @setup_state[:name].blank?
-    end
-
-    def complete
-      if @setup_state[:genre].blank? || @setup_state[:name].blank?
-        redirect_to manage_producer_setup_path,
-                    alert: "Your setup session expired — it only takes a minute to start again." and return
-      end
-
-      chosen_plan = params[:plan] == "pro" ? "pro" : "free"
-      interval = SignupTracking::PLAN_INTERVALS.include?(params[:interval]) ? params[:interval] : "year"
-
-      ActiveRecord::Base.transaction do
-        # One name for both: the organization stays invisible scaffolding until
-        # the user grows into needing it (a second production, a team, billing).
-        @organization = Organization.new(name: @setup_state[:name], owner: Current.user)
-        @organization.save!
-
-        OrganizationRole.create!(user: Current.user, organization: @organization, company_role: "manager")
-        ensure_person_in_organization!(@organization)
-
-        @production = @organization.productions.new(
-          name: @setup_state[:name],
-          genre: @setup_state[:genre],
-          casting_source: "talent_pool"
-        )
-        @production.save!
-      end
-
-      clear_setup_state
-
-      # Make the new org/production current, mirroring the production wizard.
-      session[:current_organization_id] ||= {}
-      session[:current_organization_id][Current.user.id.to_s] = @organization.id
-      session[:current_production_id_for_organization] ||= {}
-      session[:current_production_id_for_organization]["#{Current.user.id}_#{@organization.id}"] = @production.id
-
-      # Turn on the "here's what to do next" panel on the manage home page.
-      Current.user.activate_guide!(:production_next_steps)
-
-      if chosen_plan == "pro"
-        # Straight into Stripe checkout; the org stays on the free tier until
-        # Stripe confirms the subscription. Land on home afterwards so the
-        # what's-next panel greets them, not the billing tab.
-        session[:return_to_home_after_checkout] = true
-        redirect_to manage_billing_path(upgrade: interval)
-      else
-        redirect_to_intent_or(manage_path, notice: "#{@production.name} is ready!")
-      end
-    rescue ActiveRecord::RecordInvalid => e
-      flash.now[:alert] = e.record.errors.full_messages.to_sentence.presence || e.message
-      render :plan, status: :unprocessable_content
-    end
-
-    # Back out to My. Not manage_path: with no organization that bounces
-    # through the org picker straight back into setup.
-    def cancel
-      clear_setup_state
-      remember_my_dashboard
-      redirect_to my_dashboard_path
+      @setup.finish! if @setup.production.nil?
+      redirect_to_intent_or(manage_path, notice: "#{@setup.organization.name} is ready. Finish the rest whenever you like.")
     end
 
     private
 
-    # No org exists yet, so the manage sidebar has nothing to show.
+    def load_setup
+      @setup = FirstSetup.for(Current.user)
+    end
+
+    # For someone with no organization, or on their way through this one. Its
+    # last screen stays open once it's done.
+    def ensure_first_run
+      return if Current.user.accessible_organizations.none?
+
+      organization = @setup.organization
+      mine = organization && Current.user.accessible_organizations.exists?(id: organization.id) && organization.manageable_by?(Current.user)
+      return if mine && (action_name == "on_sale" ? @setup.on_sale? : @setup.open?)
+
+      # Already on sale, and they pressed Back to it.
+      redirect_to(mine && @setup.on_sale? ? manage_ticketing_path : manage_path)
+    end
+
+    def work_in_its_organization
+      return unless @setup.organization
+
+      make_current(@setup.organization, @setup.production) unless Current.organization == @setup.organization
+      use_time_zone_of(@setup.organization)
+    end
+
+    def earlier_steps_first
+      needs = { "organization" => @setup.kind, "save_organization" => @setup.kind, "first_show" => @setup.organization, "save_first_show" => @setup.organization,
+                "tickets" => @setup.production, "save_tickets" => @setup.production, "price" => @setup.production }
+      ready = needs.key?(action_name) ? needs[action_name].present? : @setup.tickets_ready?
+      redirect_to step_path(@setup.next_step) unless ready
+    end
+
+    def step_path(step)
+      case step
+      when :who then manage_producer_setup_who_path
+      when :organization then manage_producer_setup_organization_path
+      when :show then manage_producer_setup_first_show_path
+      when :tickets then manage_producer_setup_tickets_path
+      else manage_producer_setup_ticket_page_path
+      end
+    end
+
+    # From a button about producing, "I perform" isn't one of the answers;
+    # from a Pro button, the plan it named is the one chosen at the end.
+    def remember_how_they_came
+      came = {}
+      came["producing"] = true if params[:from] == "producer"
+      if SignupTracking::SIGNUP_PLANS.include?(params[:plan].to_s)
+        came["plan"] = { "interval" => params[:interval].to_s.presence_in(SignupTracking::PLAN_INTERVALS) || "year", "named" => true }
+      end
+      @setup.update!(answers: @setup.answers.merge(came)) if came.any?
+    end
+
+    # The venue from the form, or the one already saved.
+    def chosen_venue
+      place = params[:place].present? ? params.expect(place: Venue::PLACE_FIELDS.map(&:to_sym) + [ :private_home ]).to_h : nil
+      SetupVenue.from(venue_id: params[:venue_id], place: place, current: @setup.location)
+    end
+
+    def again(step, problem)
+      @errors = problem.errors
+      render step, status: :unprocessable_content
+    end
+
+    # Sold somewhere else, or no tickets: there's nothing to put on sale. A
+    # Pro button brought them here for Pro, so that comes next.
+    def finish_without_selling
+      @setup.finish!
+      Current.user.activate_guide!(:production_next_steps)
+      plan = @setup.answer(:plan)
+      if plan["named"] && !@setup.organization.on_paid_plan?
+        session[:return_to_home_after_checkout] = true
+        return redirect_to(manage_billing_path(upgrade: plan["interval"]))
+      end
+      redirect_to_intent_or(manage_path, notice: "#{@setup.production.name} is ready!")
+    end
+
+    # Not manage_path: with no organization that goes through the
+    # organization picker straight back here.
+    def leave_for_my
+      @setup.destroy! if @setup.persisted? && @setup.organization.nil?
+      remember_my_dashboard
+      redirect_to my_dashboard_path
+    end
+
+    def make_current(organization, production = nil)
+      user = Current.user.id.to_s
+      session[:current_organization_id] = {} unless session[:current_organization_id].is_a?(Hash)
+      session[:current_organization_id][user] = organization.id
+      Current.organization = organization
+      return unless production
+
+      session[:current_production_id_for_organization] = {} unless session[:current_production_id_for_organization].is_a?(Hash)
+      session[:current_production_id_for_organization]["#{user}_#{organization.id}"] = production.id
+    end
+
     def hide_sidebar
       @show_manage_sidebar = false
     end
 
-    # This flow is exclusively for first-run producers. Anyone who already has
-    # an organization uses the org picker and production wizard.
-    def ensure_first_run
-      return if Current.user.accessible_organizations.none?
-
-      redirect_to manage_path
-    end
-
-    def load_setup_state
-      @setup_state = (Rails.cache.read(setup_cache_key) || {}).with_indifferent_access
-    end
-
-    def save_setup_state
-      Rails.cache.write(setup_cache_key, @setup_state.to_h, expires_in: 24.hours)
-    end
-
-    def clear_setup_state
-      Rails.cache.delete(setup_cache_key)
-    end
-
-    # Keyed by user alone — unlike the production wizard, there is no
-    # organization yet.
-    def setup_cache_key
-      "producer_setup:#{Current.user.id}"
-    end
-
-    # A "Go Pro" CTA's plan choice arrives as allowlisted query params (the
-    # session keys were consumed at the post-signup landing). Remember them so
-    # the plan step can preselect Pro.
-    def capture_plan_params
-      return unless SignupTracking::SIGNUP_PLANS.include?(params[:plan].to_s)
-
-      @setup_state[:preselect_plan] = params[:plan].to_s
-      @setup_state[:preselect_interval] =
-        SignupTracking::PLAN_INTERVALS.include?(params[:interval].to_s) ? params[:interval].to_s : "year"
-      save_setup_state
-    end
-
-    # Undo a "manage" landing preference saved before the setup-loop fix, so
-    # the next sign-in lands on My too.
+    # So the next sign-in lands on My too.
     def remember_my_dashboard
       prefs = cookies.encrypted[:last_dashboard]
       prefs = {} unless prefs.is_a?(Hash)
