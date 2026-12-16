@@ -147,6 +147,10 @@ env:
     - SQUARE_APPLICATION_ID
     - SQUARE_APPLICATION_SECRET
     - SQUARE_WEBHOOK_SIGNATURE_KEY
+    # Sales emails (Sales::GmailApi): the Google sign-in a sales rep connects
+    # their inbox with, internal to the trycocoscout.com Workspace.
+    - SALES_GOOGLE_CLIENT_ID
+    - SALES_GOOGLE_CLIENT_SECRET
   clear:
     # Job processing is handled by the dedicated job server (bin/jobs)
     SOLID_QUEUE_IN_PUMA: false
@@ -178,6 +182,12 @@ env:
     # 2026-11-22, after both worked in production). Quoted, as above. Remove
     # it to show them to superadmins only again.
     SIGN_IN_WITH_PROVIDERS: "on"
+
+    # The sales domain (Sales::Settings.host; Tim, 2026-12-16), kept apart
+    # from cocoscout.com: a lead's sign-up link and the unsubscribe page. Its
+    # mail is Google Workspace's, never Mailgun's. Links in emails already
+    # sent point at it, so it stays set for as long as those should work.
+    SALES_HOST: "trycocoscout.com"
 
 # Aliases are triggered with "bin/kamal <alias>". You can overwrite arguments on invocation:
 # "bin/kamal logs -r job" will tail logs from the first server in the job section.
