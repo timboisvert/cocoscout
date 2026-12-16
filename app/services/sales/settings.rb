@@ -51,7 +51,7 @@ module Sales
     def url(path) = host ? "https://#{host}#{path}" : home_url(path)
 
     # On cocoscout.com, where people sign up.
-    def home_url(path = "/")
+    def main_site(path = "/")
       options = ActionMailer::Base.default_url_options || {}
       "#{options[:protocol] || 'https'}://#{[ options[:host] || 'cocoscout.com', options[:port] ].compact.join(':')}#{path}"
     end

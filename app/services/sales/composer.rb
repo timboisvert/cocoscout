@@ -32,10 +32,12 @@ module Sales
     def reply(template) = "#{fill(template.body)}\n\n#{rep.first_name}"
 
     def signature = "#{rep.name}\nCocoScout"
-    def footer = fill(Texts.footer.body)
+    # Nothing goes out without our address; until it's entered, a preview
+    # shows where it goes.
+    def footer = fill(Texts.footer.body, "mailing_address" => Settings.mailing_address || "(our mailing address)")
 
-    def fill(text)
-      ContentTemplate.interpolate(text, values.transform_values { |value| value || "" })
+    def fill(text, also = {})
+      ContentTemplate.interpolate(text, values.merge(also).transform_values { |value| value || "" })
     end
 
     def values

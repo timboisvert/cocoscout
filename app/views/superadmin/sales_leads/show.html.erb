@@ -86,7 +86,7 @@
       <%= sales_card "About them" do %>
         <div class="text-[15px] text-gray-900 space-y-1 break-words">
           <p><%= [ @lead.kind, @lead.city_and_state.presence ].compact.join(", ").presence || "Nothing yet" %><%= ". A nonprofit" if @lead.nonprofit? %></p>
-          <% if @lead.website %><p><%= link_to Lead.domain_of(@lead.website) || @lead.website, (@lead.website.match?(%r{\Ahttps?://}i) ? @lead.website : "https://#{@lead.website}"), target: "_blank", rel: "noopener", class: "underline" %></p><% end %>
+          <% if @lead.website %><p><%= sales_website(@lead) %></p><% end %>
           <% if @lead.ticketing_site %><p>Sells tickets on <%= @lead.ticketing_site %></p><% end %>
           <p><%= @lead.sales_program&.name || "In no program" %></p>
           <% if @lead.notes.present? %><p class="whitespace-pre-line pt-1"><%= @lead.notes %></p><% end %>

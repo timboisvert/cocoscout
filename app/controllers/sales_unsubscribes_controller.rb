@@ -41,6 +41,6 @@ class SalesUnsubscribesController < ApplicationController
     @storefront_brand = "CocoScout"
     @storefront_sold_line = ""
     @email = Sales::Unsubscribe.email(params[:token].to_s)
-    redirect_to(Sales::Settings.home_url, allow_other_host: true) if @email.nil?
+    redirect_to(Sales::Settings.main_site, allow_other_host: true) if @email.nil?
   end
 end

@@ -4,7 +4,7 @@
   <p class="text-3xl coustard-regular text-pink-600">CocoScout</p>
   <% if @lead.organization_id %>
     <h1 class="text-2xl font-bold text-gray-900"><%= @lead.name %> is already on CocoScout</h1>
-    <div class="w-full"><%= render "shared/button", text: "Sign in", size: "medium", path: Sales::Settings.home_url("/signin"), classes: "w-full" %></div>
+    <div class="w-full"><%= render "shared/button", text: "Sign in", size: "medium", path: Sales::Settings.main_site("/signin"), classes: "w-full" %></div>
   <% else %>
     <% if @offer && @lead.nonprofit? %><h1 class="text-2xl font-bold text-gray-900 text-balance"><%= words.capitalize %> months of CocoScout with no monthly fee, for <%= @lead.name %></h1>
     <% elsif @offer %><h1 class="text-2xl font-bold text-gray-900 text-balance"><%= words.capitalize %> months of CocoScout Pro, free for <%= @lead.name %></h1>

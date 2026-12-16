@@ -35,7 +35,7 @@ module SalesHelpers
     Sales::Texts.ensure!
     SuperadminTemplates.ensure!(keys: %w[superadmin_sales_reply])
     allow(Sales::Settings).to receive(:host).and_return("sales.example")
-    Sales::Settings.mailing_address = "CocoScout, 1 Example Street, Millbrook, NC 28001"
+    Sales::Settings.mailing_address = "1 Example Street, Millbrook, NC 28001"
     rep.update!(inbox_email: "andie@sales.example", inbox_status: "connected")
     FakeGmail.new.tap { |gmail| allow(Sales::GmailApi).to receive(:for).and_return(gmail) }
   end

@@ -99,10 +99,22 @@ module SalesHelper
     end
   end
 
+  # A lead's website as a link, when it's an address a browser can open.
+  def sales_website(lead)
+    address = lead.website.to_s.strip
+    uri = URI.parse(address.match?(%r{\Ahttps?://}i) ? address : "https://#{address}")
+    return address unless uri.is_a?(URI::HTTP) && uri.host.to_s.include?(".")
+
+    tag.a(Lead.domain_of(address) || address, href: uri.to_s, target: "_blank", rel: "noopener", class: "underline")
+  rescue URI::InvalidURIError
+    address
+  end
+
   private
 
   def simple_lines(paragraph)
     safe = ERB::Util.html_escape(paragraph).to_str
-    safe.gsub(%r{https?://[^\s<"]+[^\s<".,;:!?)]}) { |url| %(<a href="#{url}" class="text-blue-700 underline break-all" target="_blank" rel="noopener">#{url.sub(%r{\Ahttps?://}, '')}</a>) }.gsub("\n", "<br>").html_safe
+    safe = safe.gsub(%r{unsubscribe here: (https?://\S+)}, '<a href="\1" class="underline" target="_blank" rel="noopener">unsubscribe here</a>')
+    safe.gsub(%r{(?<!")https?://[^\s<"]+[^\s<".,;:!?)]}) { |url| %(<a href="#{url}" class="text-blue-700 underline break-all" target="_blank" rel="noopener">#{url.sub(%r{\Ahttps?://}, '')}</a>) }.gsub("\n", "<br>").html_safe
   end
 end

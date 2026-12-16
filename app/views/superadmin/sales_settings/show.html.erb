@@ -42,11 +42,11 @@
     <p class="mt-3 text-[15px] text-gray-600">Mail from anyone who isn't a lead is never kept. Nothing at cocoscout.com can be connected: those addresses send tickets and sign-in codes.</p>
   <% end %>
 
-  <%= sales_card "Mailing address", sub: "The law requires it at the foot of every sales email." do %>
+  <%= sales_card "Mailing address", sub: "The law requires it at the foot of every sales email, where it follows our name." do %>
     <%= form_with url: superadmin_sales_settings_path, method: :patch, data: { turbo_action: "replace" } do %>
       <label for="mailing-address" class="<%= sales_label %>">Address</label>
       <div class="flex flex-wrap gap-2">
-        <input type="text" id="mailing-address" name="mailing_address" value="<%= Sales::Settings.mailing_address %>" placeholder="CocoScout, 100 Main Street, Suite 2, Chicago, IL 60601" class="<%= sales_input %> flex-1 basis-64">
+        <input type="text" id="mailing-address" name="mailing_address" value="<%= Sales::Settings.mailing_address %>" placeholder="100 Main Street, Suite 2, Chicago, IL 60601" class="<%= sales_input %> flex-1 basis-64">
         <%= render "shared/button", text: "Save", size: "medium" %>
       </div>
     <% end %>

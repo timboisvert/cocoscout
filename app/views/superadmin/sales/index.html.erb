@@ -12,7 +12,7 @@
   <%= render "shared/module_header", title: "Sales",
         description: "<p>Every lead, from a name on a sheet to an organization selling tickets, and what each sales rep has earned.</p>",
         actions: [
-          { icon: "users", text: "Leads", description: (@leads_count.zero? ? "Add your first sheet" : "#{number_with_delimiter(@leads_count)} from #{pluralize(@sheets_count, 'sheet')}"), path: superadmin_sales_leads_path },
+          { icon: "users", text: "Leads", description: (@leads_count.zero? ? "Add your first sheet" : "#{number_with_delimiter(@leads_count)}#{" from #{pluralize(@sheets_count, 'sheet')}" if @sheets_count.positive?}"), path: superadmin_sales_leads_path },
           { icon: "mail", text: "Emails", description: "Programs, texts, and today's", path: superadmin_sales_emails_path },
           { icon: "heart", text: "The offer", description: "Free months for signing up", path: superadmin_sales_offer_path },
           { icon: "dollar-sign", text: "Commission", description: (@owed_cents.positive? ? "#{sales_money(@owed_cents)} ready to pay" : "Nothing owed yet"), path: superadmin_sales_commission_path },

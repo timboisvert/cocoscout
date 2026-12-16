@@ -12,10 +12,10 @@ class LeadLinksController < ApplicationController
     @storefront_brand = "CocoScout"
     @storefront_sold_line = ""
     @lead = Lead.find_by(token: params[:token].to_s)
-    return redirect_to(Sales::Settings.home_url, allow_other_host: true) if @lead.nil?
+    return redirect_to(Sales::Settings.main_site, allow_other_host: true) if @lead.nil?
 
     @offer = Sales::Offer.for(@lead)
     @offer = nil unless @offer.open? && @lead.offer_started_at.nil?
-    @signup_url = Sales::Settings.home_url("/signup?#{{ intent: 'producer', lead: @lead.token }.to_query}")
+    @signup_url = Sales::Settings.main_site("/signup?#{{ intent: 'producer', lead: @lead.token }.to_query}")
   end
 end
