@@ -13,16 +13,30 @@
 #   email_verified:  true when they just proved the address with a code
 #
 # Returns a Result; check result.user.persisted? — validation errors stay on
-# result.user for the caller's own form rendering.
+# result.user for the caller's own form rendering. When the Person can't be
+# saved it raises, and no account is left behind.
 class AccountCreator
   Result = Struct.new(:user, :person, keyword_init: true)
 
   def self.call(email:, password: nil, name: nil, email_verified: false)
     user = password.nil? ? User.new_unclaimed(email_address: email) : User.new(email_address: email, password: password)
     user.email_verified_at = Time.current if email_verified
-    return Result.new(user: user, person: nil) unless user.save
+    person = nil
 
-    name = name.to_s.squish.presence
+    # Both or neither: signing up again with an account left here would only
+    # sign in, and the name they entered would be lost (SignInCompletion names
+    # the person after the email address).
+    User.transaction do
+      if user.save
+        person = person_for(user, name: name.to_s.squish.presence, email_verified: email_verified)
+        user.update!(default_person: person)
+      end
+    end
+
+    Result.new(user: user, person: person)
+  end
+
+  def self.person_for(user, name:, email_verified:)
     # Only a Person with no account: one that belongs to someone else (who
     # has since changed their sign-in email) is theirs, not this person's.
     person = Person.where(email: user.email_address, user_id: nil).order(:created_at).first
@@ -30,15 +44,14 @@ class AccountCreator
       person.user = user
       person.name = name if name && email_verified
       person.save!
+      person
     else
-      person = Person.create!(
+      Person.create!(
         email: user.email_address,
         name: name || user.email_address.split("@").first.titleize,
         user: user
       )
     end
-
-    user.update!(default_person: person)
-    Result.new(user: user, person: person)
   end
+  private_class_method :person_for
 end

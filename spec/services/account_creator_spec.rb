@@ -49,4 +49,29 @@ RSpec.describe AccountCreator do
     expect(result.user).not_to be_persisted
     expect(result.person).to be_nil
   end
+
+  it "leaves no account behind when the person can't be saved, so signing up again works" do
+    allow(Person).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
+
+    expect { described_class.call(email: "again@example.com", name: "Try Again", email_verified: true) }
+      .to raise_error(ActiveRecord::RecordInvalid)
+    expect(User.find_by(email_address: "again@example.com")).to be_nil
+
+    allow(Person).to receive(:create!).and_call_original
+    result = described_class.call(email: "again@example.com", name: "Try Again", email_verified: true)
+
+    expect(result.user.reload.default_person).to eq(result.person)
+    expect(result.person.name).to eq("Try Again")
+  end
+
+  it "leaves the person an organization added unclaimed when they can't be saved" do
+    added = create(:person, email: "added@example.com", name: "Added Person", user: nil)
+    allow_any_instance_of(Person).to receive(:save!).and_raise(ActiveRecord::RecordInvalid)
+
+    expect { described_class.call(email: "added@example.com", email_verified: true) }
+      .to raise_error(ActiveRecord::RecordInvalid)
+
+    expect(User.find_by(email_address: "added@example.com")).to be_nil
+    expect(added.reload.user).to be_nil
+  end
 end
