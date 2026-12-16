@@ -2,8 +2,8 @@
 
 # Where a disputed charge stands at Stripe: waiting for a response, with the
 # bank, won, or lost. The money side is TicketDispute's (the amount and the
-# fee leave the balance when the dispute opens and come back if it's won; a
-# bank's inquiry, the "warning" statuses, takes nothing);
+# fee leave the balance when the dispute opens, and the amount comes back if
+# it's won; a bank's inquiry, the "warning" statuses, takes nothing);
 # this is what the notices read, so "Respond in Stripe" is only said while a
 # response is still needed (Tim, 2026-12-14). Kept current by Stripe's
 # dispute events and by ChargeDisputeRefreshJob, which asks Stripe about
@@ -15,7 +15,8 @@ class ChargeDispute < ApplicationRecord
   CLOSED = %w[won lost warning_closed prevented].freeze
   # A bank's inquiry: not a dispute unless it becomes one.
   INQUIRY = %w[warning_needs_response warning_under_review warning_closed].freeze
-  # Stripe has none of the money: it never took it, or gave it back.
+  # Stripe doesn't have the disputed amount: it never took it, or gave it
+  # back (keeping its fee, when it's won).
   NO_MONEY_TAKEN = (INQUIRY + %w[prevented won]).freeze
 
   belongs_to :organization

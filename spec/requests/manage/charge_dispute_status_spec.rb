@@ -10,6 +10,7 @@ require "rails_helper"
 # and an hourly pass asks Stripe about every dispute that isn't closed.
 RSpec.describe "A disputed charge's status", type: :request do
   include ActiveJob::TestHelper
+  include ActiveSupport::Testing::TimeHelpers
 
   let(:password) { "Password123!" }
   let(:owner) { create(:user, email_address: "owner@sg.example", password: password) }
@@ -65,7 +66,7 @@ RSpec.describe "A disputed charge's status", type: :request do
     expect { happens("under_review") }.not_to change { OrgCashEntry.where(source: order).sum(:amount_cents) }
     expect(ChargeDispute.sole.status).to eq("under_review")
     expect(notice).to be_nil
-    expect(order_panel).to include("The bank is reviewing this dispute", "Your response was sent.", "both come back if the dispute is won")
+    expect(order_panel).to include("The bank is reviewing this dispute", "Your response was sent.", "If the dispute is won, the amount comes back; Stripe keeps its fee.")
     expect(order_panel).not_to include("Respond to it")
   end
 
@@ -150,7 +151,7 @@ RSpec.describe "A disputed charge's status", type: :request do
       expect(order_panel).to include("The amount and Stripe's $15 fee came out of your balance")
 
       happens("won")
-      expect(taken).to eq([ 0, 0 ])
+      expect(taken).to eq([ -1_500, -1_500 ])
     end
 
     it "takes the money when the first word of the dispute is that it was lost, and asks for no response" do
@@ -200,6 +201,39 @@ RSpec.describe "A disputed charge's status", type: :request do
     happens("prevented")
     expect([ TicketDispute.open?(order), notice, order_panel ]).to eq([ false, nil, nil ])
     expect(ActionMailer::Base.deliveries).to be_empty
+  end
+
+  # Stripe gives back a won dispute's amount and keeps its $15 fee
+  # (2026-12-16), so the fee stays out of the organization's balance.
+  describe "a won dispute's fee" do
+    def out
+      [ OrgCashEntry.where(source: order, entry_type: "ticket_dispute").sum(:amount_cents),
+        JournalLine.joins(:journal_entry, :ledger_account).where(journal_entries: { kind: "dispute" }, ledger_accounts: { key: "cocoscout_balance" }).sum(:amount_cents) ]
+    end
+
+    it "stays out on the day it was taken, however many times the win is heard" do
+      travel_to(40.days.ago) { happens("needs_response") }
+      entry = OrgCashEntry.find_by(source: order, entry_type: "ticket_dispute")
+      taken_at = entry.occurred_at
+
+      2.times { happens("won") }
+      expect(out).to eq([ -1_500, -1_500 ])
+      expect(entry.reload).to have_attributes(occurred_at: taken_at, description: "Stripe's fee: disputed ticket charge #{order.code}")
+      expect(JournalEntry.live.where(kind: "dispute").sole.entry_date).to eq(taken_at.to_date)
+      expect(TicketDispute.open?(order)).to be(false)
+
+      mails = ActionMailer::Base.deliveries.select { |m| m.subject.start_with?("Dispute won") }
+      expect(mails.map(&:to).uniq.size).to eq(mails.size)
+      expect(mails.first.subject).to end_with(ActiveSupport::NumberHelper.number_to_currency(order.total_cents / 100.0))
+      expect(mails.first.html_part&.body&.to_s || mails.first.body.to_s).to include("The amount is back in your balance.", "keeps its $15 fee")
+    end
+
+    it "is taken when nothing was heard of the dispute before it was won" do
+      happens("warning_needs_response")
+      allow(Stripe::Dispute).to receive(:retrieve).with("dp_1").and_return(dispute("won"))
+      ChargeDisputeRefreshJob.perform_now
+      expect(out).to eq([ -1_500, -1_500 ])
+    end
   end
 
   describe "the hourly pass" do

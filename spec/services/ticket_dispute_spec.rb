@@ -6,7 +6,7 @@ require "rails_helper"
 # plan's "Fix on main first", item 4): a membership, a pass (a "They choose"
 # season is one), or a course seat. Each is found, its managers hear of it,
 # and the amount and Stripe's fee come out of the organization's balance
-# until the dispute is won, as an order's dispute does.
+# as an order's dispute does. A won one brings back the amount, never the fee.
 RSpec.describe TicketDispute do
   include ActiveJob::TestHelper
 
@@ -42,7 +42,8 @@ RSpec.describe TicketDispute do
 
     perform_enqueued_jobs { described_class.handle(dispute(intent, 6_000, "won")) }
     expect(described_class.open?(record)).to be(false)
-    expect(CocoScoutBalance.raw_available_cents(org)).to eq(available)
+    expect(CocoScoutBalance.raw_available_cents(org)).to eq(available - 1_500)
+    expect(LedgerPosting.trial_balance(org).values.sum).to eq(0)
     mail
   end
 

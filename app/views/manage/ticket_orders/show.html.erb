@@ -48,7 +48,7 @@
             "It isn't a dispute yet, and no money has left your balance. If it becomes one, the amount and Stripe's $15 fee come out of it. Respond to it in Stripe#{respond_by}; the check-in times below are good evidence." ]
         elsif @dispute&.under_review?
           [ "The bank is reviewing this dispute",
-            "Your response was sent. The amount and Stripe's $15 fee stay out of your balance until the bank decides, and both come back if the dispute is won." ]
+            "Your response was sent. The amount and Stripe's $15 fee are out of your balance while the bank decides. If the dispute is won, the amount comes back; Stripe keeps its fee." ]
         elsif @dispute&.lost?
           [ "The bank sided with the buyer",
             "The dispute is closed. The amount and Stripe's $15 fee were not returned to your balance." ]
@@ -56,7 +56,7 @@
           [ "This dispute is closed", "The amount and Stripe's $15 fee came out of your balance." ]
         else
           [ "The buyer disputed this charge with their bank",
-            "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, both come back. Respond to it in Stripe#{respond_by}; the check-in times below are good evidence." ]
+            "The amount and Stripe's $15 fee came out of your balance. If the dispute is won, the amount comes back; Stripe keeps its fee. Respond to it in Stripe#{respond_by}; the check-in times below are good evidence." ]
         end
       %>
       <%= render "shared/alert_panel",

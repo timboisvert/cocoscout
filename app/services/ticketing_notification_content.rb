@@ -215,7 +215,7 @@ class TicketingNotificationContent
     when :opened
       [ "Disputed charge", "The buyer requested their money back from their bank. The amount and Stripe's $15 fee came out of your balance.#{" Respond in Stripe#{evidence}." if respond}" ]
     when :won
-      [ "Dispute won", "The bank sided with you. The money and the dispute fee are back in your balance." ]
+      [ "Dispute won", "The bank sided with you. The amount is back in your balance. Stripe keeps its $15 fee." ]
     end
     { headline: headline, explanation: explanation, amount: money(amount_cents) }.merge(disputed_vars(record))
   end
