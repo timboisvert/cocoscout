@@ -84,7 +84,9 @@ export default class extends Controller {
         this.current.closest("[role=dialog]")?.setAttribute("aria-labelledby", `${this.element.id}-${name}-title`)
         // A phone's keyboard covers half the window: it comes up when they tap a field.
         if (window.matchMedia("(min-width: 640px)").matches || name === "search") {
-            const field = [...this.current.querySelectorAll("input, textarea, select")].find((one) => one.offsetParent && one.type !== "checkbox")
+            // The first thing still to fill in: the date, once the show and its venue are there.
+            const fields = [...this.current.querySelectorAll("input, textarea, select")].filter((one) => one.offsetParent)
+            const field = fields.find((one) => ["checkbox", "radio"].includes(one.type) || !one.value) || fields[0]
             ;(field?.type === "radio" ? this.current.querySelector("input:checked") : field)?.focus({ preventScroll: true })
         }
     }

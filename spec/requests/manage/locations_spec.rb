@@ -72,7 +72,8 @@ RSpec.describe "Locations", type: :request do
   end
 
   it "adds a new place, which the next organization is offered, unless it is someone's home" do
-    post manage_locations_path, params: { place: place }
+    # As the window sends it, with the home checkbox left empty.
+    post manage_locations_path, params: { place: place.merge(private_home: "", address2: "") }
     expect(answer["rooms"]).to eq([])
     get search_venues_path(q: "annex")
     expect(answer["venues"].size).to eq(1)

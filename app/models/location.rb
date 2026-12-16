@@ -151,6 +151,11 @@ class Location < ApplicationRecord
   end
 
   # Whether it is a home, its organization's to change and offered to nobody.
+  # A checkbox left empty sends "", which is no.
+  def private_home=(answer)
+    super(ActiveModel::Type::Boolean.new.cast(answer) || false)
+  end
+
   def home? = venue&.private_home? || false
 
   private
