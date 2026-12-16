@@ -198,7 +198,8 @@ class PersonHistoryFeed
   end
 
   def course_entries(limit, before)
-    scope = @person.course_registrations
+    # A checkout never paid for, or a request, isn't a registration.
+    scope = @person.course_registrations.where(status: %w[confirmed refunded cancelled])
       .where(course_offering_id: CourseOffering.where(production_id: organization_productions).select(:id))
     scope = scope_with_cursor(scope, "course_registrations.registered_at", before, limit)
       .includes(course_offering: :production)

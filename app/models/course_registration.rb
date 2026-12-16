@@ -84,6 +84,17 @@ class CourseRegistration < ApplicationRecord
   scope :holding, ->(at = Time.current) { where(status: "pending").where("course_registrations.expires_at > ?", at) }
   scope :stale, ->(at = Time.current) { where(status: "pending").where("course_registrations.expires_at <= ?", at) }
 
+  # What a person's own pages show, the standing that matters most first. A
+  # checkout never paid (pending, expired) and a request declined were never
+  # a place in the course, so they aren't here.
+  SHOWN_TO_STUDENT = %w[confirmed requested refunded cancelled].freeze
+  scope :shown_to_student, -> { where(status: SHOWN_TO_STUDENT) }
+
+  # One for each course, when someone registered more than once.
+  def self.one_per_course(registrations)
+    registrations.group_by(&:course_offering_id).values.map { |same| same.min_by { |r| [ SHOWN_TO_STUDENT.index(r.status), -r.registered_at.to_f ] } }
+  end
+
   def hold_expired?
     pending? && expires_at.present? && expires_at <= Time.current
   end

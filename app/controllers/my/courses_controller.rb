@@ -6,12 +6,15 @@ module My
       @person = Current.user.person
       people_ids = Current.user.people.active.pluck(:id)
 
-      # Get all course registrations (confirmed, refunded, cancelled) for the user's profiles
-      @registrations = CourseRegistration
-        .where(person_id: people_ids)
-        .includes(course_offering: { production: :organization })
-        .order(registered_at: :desc)
-        .to_a
+      # The courses the user's profiles have a place in, requested one in, or
+      # had one in. Opening a checkout and leaving is none of those (Tim,
+      # 2026-12-16: a course he never paid for said "Registered").
+      @registrations = CourseRegistration.one_per_course(
+        CourseRegistration.shown_to_student
+          .where(person_id: people_ids)
+          .includes(course_offering: { production: :organization })
+          .order(registered_at: :desc)
+      )
 
       # Also find courses where the user is an instructor (no registration needed)
       instructor_offerings = CourseOffering
@@ -136,12 +139,10 @@ module My
       # Check if user is an instructor
       @is_instructor = @course_offering.course_offering_instructors.where(person_id: people_ids).exists?
 
-      # Find user's registration for this course (any status except cancelled)
-      @registration = CourseRegistration
-        .where(person_id: people_ids, course_offering: @course_offering)
-        .where.not(status: :cancelled)
-        .order(registered_at: :desc)
-        .first
+      # The user's registration for this course, unless it was canceled
+      @registration = CourseRegistration.one_per_course(
+        CourseRegistration.shown_to_student.where(person_id: people_ids, course_offering: @course_offering).where.not(status: :cancelled)
+      ).first
 
       # Must have a registration OR be the instructor
       raise ActiveRecord::RecordNotFound unless @registration || @is_instructor

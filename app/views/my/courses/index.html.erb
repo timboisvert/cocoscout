@@ -37,7 +37,7 @@
                       <div class="flex-1 min-w-0">
                         <div class="font-medium text-gray-900 truncate"><%= offering.title %></div>
                         <div class="text-sm text-gray-600">
-                          <%= date_range %> · <%= course_data[:total_sessions] %> sessions
+                          <%= date_range %> · <%= pluralize(course_data[:total_sessions], "session") %>
                         </div>
                         <% if location %>
                           <div class="text-sm text-gray-600 flex items-center gap-1">
@@ -71,7 +71,7 @@
                                  when :student then { text: "Registered", bg: "bg-green-100", text_color: "text-green-800" }
                                  when :cancelled then { text: "Cancelled", bg: "bg-gray-200", text_color: "text-gray-600" }
                                  when :refunded then { text: "Refunded", bg: "bg-red-100", text_color: "text-red-700" }
-                                 else { text: "Registered", bg: "bg-green-100", text_color: "text-green-800" }
+                                 when :requested then { text: "Requested", bg: "bg-amber-100", text_color: "text-amber-800" }
                                  end %>
                       <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium <%= badge[:bg] %> <%= badge[:text_color] %> flex-shrink-0 ml-2"><%= badge[:text] %></span>
                     </div>
@@ -113,7 +113,7 @@
                       <div class="flex-1 min-w-0">
                         <div class="font-medium text-gray-900 truncate"><%= offering.title %></div>
                         <div class="text-sm text-gray-600">
-                          <%= date_range %> · <%= course_data[:total_sessions] %> sessions
+                          <%= date_range %> · <%= pluralize(course_data[:total_sessions], "session") %>
                         </div>
                       </div>
                     </div>
@@ -125,7 +125,10 @@
                       </div>
                       <% badge = case course_data[:role]
                                  when :instructor then { text: "Instructor", bg: "bg-purple-100", text_color: "text-purple-800" }
-                                 else { text: "Completed", bg: "bg-gray-200", text_color: "text-gray-600" }
+                                 when :student then { text: "Completed", bg: "bg-gray-200", text_color: "text-gray-600" }
+                                 when :cancelled then { text: "Cancelled", bg: "bg-gray-200", text_color: "text-gray-600" }
+                                 when :refunded then { text: "Refunded", bg: "bg-red-100", text_color: "text-red-700" }
+                                 when :requested then { text: "Requested", bg: "bg-amber-100", text_color: "text-amber-800" }
                                  end %>
                       <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium <%= badge[:bg] %> <%= badge[:text_color] %> flex-shrink-0 ml-2"><%= badge[:text] %></span>
                     </div>

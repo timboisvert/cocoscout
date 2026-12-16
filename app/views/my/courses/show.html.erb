@@ -96,6 +96,8 @@
                 Paid
               <% elsif @registration.status == "refunded" %>
                 Refunded
+              <% elsif @registration.status == "requested" %>
+                Requested
               <% end %>
             </div>
             <div class="text-lg font-bold text-gray-900"><%= @registration.formatted_amount %></div>
