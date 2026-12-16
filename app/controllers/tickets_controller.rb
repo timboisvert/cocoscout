@@ -139,7 +139,7 @@ class TicketsController < ApplicationController
   # The organization's own dates and, with the switch on, its dates under
   # contract with other organizations, soonest first.
   def page_listings
-    @page_listings ||= (selling_listings + ContractTicketPage.listings(@ticketing_profile)).uniq.sort_by { |listing| listing.show.date_and_time }
+    @page_listings ||= Ticketing::PageReads.load((selling_listings + ContractTicketPage.listings(@ticketing_profile)).uniq.sort_by { |listing| listing.show.date_and_time })
   end
 
   # A buyer who arrived from an organization's ticket page for a date this

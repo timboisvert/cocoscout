@@ -389,8 +389,13 @@ class TicketListing < ApplicationRecord
       (off_sale_at.nil? || at < off_sale_at)
   end
 
+  # A page of many dates reads these for all of them at once and hands each
+  # listing its own (Ticketing::PageReads). Nothing that sells a seat does.
+  attr_writer :inventory, :price_rules
+  attr_accessor :tax_book
+
   def inventory
-    Ticketing::Inventory.new(self)
+    @inventory || Ticketing::Inventory.new(self)
   end
 
   # The production's pricing rules, in order, read once per request.

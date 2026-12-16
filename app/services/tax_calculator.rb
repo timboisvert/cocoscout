@@ -29,6 +29,28 @@ class TaxCalculator
 
   NONE = Result.new(mode: "added", lines: []).freeze
 
+  # An organization's ticket tax rules and current rates, read once for a
+  # page of many dates (Ticketing::PageReads). It answers what rule_for and
+  # quote ask the database.
+  Book = Data.define(:rules, :rates) do
+    def self.for_tickets(organization)
+      new(rules: organization.tax_rules.where(money_kind: "tickets").order(:id).to_a, rates: organization.tax_rates.current.order(:id).to_a)
+    end
+
+    def rule_for(scopes)
+      scopes.compact.each do |scope|
+        rule = rules.find { |r| r.scope_type == scope.class.polymorphic_name && r.scope_id == scope.id }
+        return rule if rule
+      end
+      rules.find { |r| r.scope_type.nil? }
+    end
+
+    def rates_for(rule)
+      ids = Array(rule.tax_rate_ids).map(&:to_i)
+      rates.select { |rate| ids.include?(rate.id) }
+    end
+  end
+
   def self.rule_for(organization, money_kind, scopes: [])
     rules = organization.tax_rules.where(money_kind: money_kind)
     scopes.compact.each do |scope|
@@ -42,9 +64,10 @@ class TaxCalculator
   # rule says (a cash sale that holds its tax included in the price); nil leaves
   # it to the rule.
   def self.for_ticket(listing, tier, base_cents, mode: nil)
-    rule = rule_for(listing.organization, "tickets",
-                    scopes: [ tier, listing, listing.production, listing.show.location ])
-    quote(rule, base_cents, mode: mode)
+    scopes = [ tier, listing, listing.production, listing.show.location ]
+    book = listing.tax_book
+    rule = book ? book.rule_for(scopes) : rule_for(listing.organization, "tickets", scopes: scopes)
+    quote(rule, base_cents, mode: mode, rates: (book.rates_for(rule) if book && rule))
   end
 
   # A credit pass (punch card, season pass) is admission paid in advance, so
@@ -71,7 +94,8 @@ class TaxCalculator
     quote(rule, base_cents, mode: mode)
   end
 
-  def self.quote(rule, base_cents, mode: nil)
+  # rates: the rule's current rates, when the caller already has them.
+  def self.quote(rule, base_cents, mode: nil, rates: nil)
     return NONE if rule.nil?
 
     if rule.exempt?
@@ -82,7 +106,7 @@ class TaxCalculator
       ])
     end
 
-    rates = rule.tax_rates.current.order(:id).to_a
+    rates ||= rule.tax_rates.current.order(:id).to_a
     return NONE if rates.empty?
 
     included = mode ? mode == "included" : rule.included?
