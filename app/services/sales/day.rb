@@ -4,14 +4,20 @@ module Sales
   # One rep's day of program emails: how many may go, which follow-ups are
   # due, and which first emails are waiting for a person to read.
   #
-  # At most 10 a day in a rep's first week, 15 in the second, 20, 25, then
-  # 30, first emails and follow-ups together. Weekdays from 10:00 AM to 3:00
+  # At most 10 a day to start, then 15, 20, 25, and 30. It goes up after a
+  # week that sent at least half of what it could, so a quiet week is never
+  # followed by a jump. A week's most is its working days' added up (Tim,
+  # 2026-12-16: "stop andie from sending more in a week than is good").
+  # First emails, follow-ups, and new emails the rep wrote by hand in the
+  # inbox (SalesRep#hand_sent) all count; answers never do. Weekdays from 10:00 AM to 3:00
   # PM where the lead is, and nothing on a holiday.
   class Day
     MOST = [ 10, 15, 20, 25, 30 ].freeze
     HOURS = (10...15)
     # Two emails to one lead are never closer than this, however late one was.
     APART = 3.days
+    # After this long without sending, the steps start over.
+    REMEMBERS = 8.weeks
 
     attr_reader :rep, :date
 
@@ -39,18 +45,27 @@ module Sales
       date
     end
 
+    def self.working_days(from, to) = (from..to).count { |day| working?(day) }
+
     def program_emails = SalesEmail.program.where(sales_rep: rep)
     def started_on = @started_on ||= program_emails.sent.minimum(:sent_at)&.to_date
 
-    def most
-      return 0 unless self.class.working?(date)
+    def most = self.class.working?(date) ? a_day : 0
+    def week_most = a_day * self.class.working_days(date.beginning_of_week, date.end_of_week)
 
-      weeks = started_on ? ((date - started_on.beginning_of_week).to_i / 7).clamp(0, MOST.size - 1) : 0
-      MOST[weeks]
+    def sent_today = by_day[date]
+    def sent_this_week = sent_in_week(date)
+    def week_left = [ week_most - sent_this_week, 0 ].max
+    def left = [ most - sent_today, week_left ].min.clamp(0..)
+
+    # Why no more can go out today, or nil.
+    def full_because
+      return if !self.class.working?(date) || left.positive?
+      return "Today's limit of #{most} emails has been reached. More can go out on the next working day." if week_left.positive?
+
+      more_on = self.class.next_working(date.next_week)
+      "This week's limit of #{week_most} emails has been reached. More can go out on #{more_on.strftime('%A, %B %-d')}."
     end
-
-    def sent_today = program_emails.where(status: %w[sent sending], sent_at: date.all_day).count
-    def left = [ most - sent_today, 0 ].max
 
     # Follow-ups that go by themselves, oldest first.
     def follow_ups
@@ -82,6 +97,34 @@ module Sales
     end
 
     private
+
+    # How many may go out on a working day this week.
+    def a_day
+      @a_day ||= begin
+        step = 0
+        monday = [ started_on, date - REMEMBERS ].max.beginning_of_week if started_on
+        while monday && monday < date.beginning_of_week
+          could = MOST[step] * self.class.working_days([ monday, started_on ].max, monday.end_of_week)
+          step += 1 if step < MOST.size - 1 && sent_in_week(monday) * 2 >= could
+          monday += 7
+        end
+        MOST[step]
+      end
+    end
+
+    def sent_in_week(day) = by_day.sum { |on, count| on.in?(day.all_week) ? count : 0 }
+
+    # Every email that began a conversation, or followed one up, by the day.
+    def by_day
+      @by_day ||= begin
+        from = (date - REMEMBERS).beginning_of_week
+        ours = SalesEmail.where(sales_rep: rep, status: %w[sent sending], sent_at: from.beginning_of_day..)
+        ours = ours.program.or(ours.where(kind: "answer").where("gmail_message_id = gmail_thread_id"))
+        counts = Hash.new(0).merge(ours.pluck(:sent_at).map(&:to_date).tally)
+        rep.hand_sent.each { |day, count| counts[Date.iso8601(day)] += count }
+        counts
+      end
+    end
 
     def paused_programs = SalesProgram.where.not(paused_at: nil).select(:id)
   end

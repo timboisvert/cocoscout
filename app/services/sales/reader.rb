@@ -21,12 +21,28 @@ module Sales
       ids = api.list("after:#{since.to_i} -from:me")
       known = SalesEmail.where(gmail_message_id: ids.pluck("id")).pluck(:gmail_message_id).to_set
       ids.reverse_each { |found| take_in(api, found) unless known.include?(found["id"]) }
+      count_hand_sent(api)
       @rep.update!(inbox_checked_at: started, inbox_error: nil)
     rescue GmailApi::Unauthorized
       @rep.update!(inbox_status: "error", inbox_error: "Google ended the connection. Connect the inbox again.")
     end
 
     private
+
+    # New emails the rep wrote in the inbox itself, so the week's limit counts
+    # them too. Only how many: a message that began its thread has the
+    # thread's id. Today is counted again each time, and any day since the
+    # last look (this week's days, the first time).
+    def count_hand_sent(api)
+      today = Date.current
+      from = [ @rep.inbox_checked_at&.to_date || today.beginning_of_week, today - 7 ].max
+      counts = (from..today).to_h do |day|
+        ids = api.list("in:sent -to:me after:#{day.beginning_of_day.to_i} before:#{day.next_day.beginning_of_day.to_i}")
+                 .filter_map { |found| found["id"] if found["id"] == found["threadId"] }
+        [ day.iso8601, ids.size - SalesEmail.where(gmail_message_id: ids).count ]
+      end
+      @rep.hand_sent = @rep.hand_sent.merge(counts)
+    end
 
     def take_in(api, found)
       headers = api.headers_of(found["id"]).dig("payload", "headers").to_a.to_h { |header| [ header["name"].to_s.downcase, header["value"].to_s ] }

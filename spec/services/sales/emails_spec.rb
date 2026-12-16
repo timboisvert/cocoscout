@@ -160,8 +160,52 @@ RSpec.describe "Sales emails" do
     end
     expect(gmail.sent.size).to eq(10)
     travel_to Time.zone.local(2027, 1, 5, 9, 1)
-    expect(Sales::Day.new(rep, Date.new(2027, 1, 12)).most).to eq(15)
-    expect(Sales::Day.new(rep, Date.new(2027, 2, 2)).most).to eq(30)
+    expect(Sales::Day.new(rep).full_because).to start_with("Today's limit of 10")
+  end
+
+  describe "a week" do
+    def went_out(count, on:, kind: "program", **more)
+      count.times do |i|
+        one = create(:lead, name: "#{on} #{i}", email: "#{on}-#{i}@example.com")
+        one.sales_emails.create!(kind: kind, step: (1 if kind == "program"), status: "sent", sales_rep: rep, sent_at: on.in_time_zone + 11.hours, **more)
+      end
+    end
+
+    it "is its working days' most, and steps up only after a week that sent at least half" do
+      went_out(19, on: Date.new(2027, 1, 5))
+      expect(Sales::Day.new(rep, Date.new(2027, 1, 12)).most).to eq(10)
+      went_out(1, on: Date.new(2027, 1, 6))
+      expect(Sales::Day.new(rep, Date.new(2027, 1, 12))).to have_attributes(most: 15, week_most: 75)
+      # Nothing in the second week: the third is the same, short of Martin Luther King Jr. Day.
+      expect(Sales::Day.new(rep, Date.new(2027, 1, 19))).to have_attributes(most: 15, week_most: 60)
+      expect(Sales::Day.new(rep, Date.new(2027, 4, 5)).most).to eq(10)
+    end
+
+    it "stops everything new at its limit, and never an answer" do
+      start_program
+      gmail.comes_in(from: "hello@lanternroom.example", thread: "thread1", body: "What does it cost?")
+      Sales::Reader.new(rep).read!
+      rep.update!(hand_sent: { "2027-01-04" => 49 })
+      day = Sales::Day.new(rep)
+      expect(day).to have_attributes(left: 0, week_left: 0, sent_this_week: 50)
+      expect(day.full_because).to eq("This week's limit of 50 emails has been reached. More can go out on Monday, January 11.")
+      other = create(:lead, name: "Other", email: "other@example.com", stage: "chosen", sales_program: program, sales_rep: rep)
+      approve(other)
+      travel 1.hour
+      sender.send_next!
+      expect { sender.answer!(other, body: "Hello", subject: "Hello", to: "other@example.com") }.to raise_error(Sales::Sender::NotReady, /This week's limit of 50/)
+      expect(gmail.sent.size).to eq(1)
+      sender.answer!(lead, body: "It is $29 per month.", to: "hello@lanternroom.example")
+      expect(gmail.sent.size).to eq(2)
+    end
+
+    it "counts new emails the rep wrote in the inbox, once each, and not their answers" do
+      start_program
+      gmail.by_hand.push({ "id" => "a", "threadId" => "a" }, { "id" => "b", "threadId" => "b" }, { "id" => "c", "threadId" => "somebody-wrote" })
+      2.times { Sales::Reader.new(rep.reload).read! }
+      expect(rep.reload.hand_sent["2027-01-05"]).to eq(2)
+      expect(Sales::Day.new(rep)).to have_attributes(sent_today: 3, left: 7)
+    end
   end
 
   it "holds an email whose text names an offer that has ended" do

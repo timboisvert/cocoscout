@@ -37,6 +37,18 @@ class SuperadminNotices
       )
     end
 
+    # Emails to people they know, to get the sales inbox ready before the
+    # first sales emails, and the week's sales emails (Sales::Reminders; Tim,
+    # 2026-12-16: "I need you reminding her and me"): the rep and every
+    # superadmin, once a day at most.
+    def sales_reminder(rep, kind:, variables:)
+      about = rep || SalesProgram.in_order.first
+      return if Notification.where(category: CATEGORY, kind: kind, subject: about, created_at: Time.current.all_day).exists?
+
+      deliver(kind: kind, template_key: "superadmin_#{kind}", subject: about, to: [ *recipients, rep&.user ].compact.uniq,
+              variables: variables.merge(sales_url: urls.superadmin_sales_url(**url_options)), path: urls.superadmin_sales_path)
+    end
+
     # An organization that wasn't paying for Pro now is, once per upgrade:
     # via: :subscription (a Pro subscription of its own; SubscriptionSyncService)
     # or :monthly_bill (Organization#start_pro_on_monthly_bill!). A renewal, a

@@ -46,7 +46,7 @@
         </div>
       <% else %>
         <% body = if !Sales::Day.working?(Date.current) then "Sales emails go out on weekdays that aren't holidays."
-           elsif @day.left.zero? then "Today's #{@day.most} have gone out. More can go on the next working day."
+           elsif @day.full_because then @day.full_because
            else "Choose more leads to work, and their first emails come here once their program has started." end %>
         <%= render "shared/empty_state", title: "No first emails to read", body: body, icon: "check", actions: [ { text: "Leads", path: superadmin_sales_leads_path(stage: "new") } ] %>
       <% end %>
@@ -66,7 +66,7 @@
         <%= render "shared/button", text: "Look through them", variant: "secondary", size: "small", path: superadmin_sales_follow_ups_path %>
       <% end %>
       <%= sales_card "How many go out" do %>
-        <p class="text-[15px] text-gray-700">At most <%= @day.most %> today, first emails and follow-ups together, and <%= @day.sent_today %> have gone. They are spread between 10:00 AM and 3:00 PM where each lead is.</p>
+        <p class="text-[15px] text-gray-700">At most <%= @day.most %> today and <%= @day.week_most %> this week: first emails, follow-ups, and new emails written by hand in the inbox. So far, <%= @day.sent_today %> went out today and <%= @day.sent_this_week %> this week. Sales emails are spread between 10:00 AM and 3:00 PM where each lead is.</p>
       <% end %>
     </div>
   </div>

@@ -1,8 +1,8 @@
-<%# Open My Profile, and Copy the link: the reader's own address, and only
+<%# Edit My Profile, and Copy the link: the reader's own address, and only
     while anyone can open it. dark: on the dark top. %>
 <% dark = local_assigns[:dark] %>
 <div class="flex flex-wrap gap-3 w-full sm:w-auto" data-controller="clipboard">
-  <%= render "shared/button", text: "Open My Profile", variant: "primary", size: "large", path: profile_path, classes: "w-full sm:w-auto min-h-[50px] !text-base font-semibold" %>
+  <%= render "shared/button", text: "Edit My Profile", variant: "primary", size: "large", path: profile_path, classes: "w-full sm:w-auto min-h-[50px] !text-base font-semibold" %>
   <% if address %>
     <input type="hidden" value="<%= address %>" data-clipboard-target="textField">
     <%= render "shared/button", text: "Copy the link", variant: "secondary", size: "large", type: :button, data: { action: "clipboard#copy" },

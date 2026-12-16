@@ -15,7 +15,7 @@ class FakeGmail
     raise failure if failure
 
     @sent << { mail: Mail.read_from_string(raw), thread: thread_id }
-    { "id" => "out#{@sent.size}", "threadId" => thread_id || "thread#{@sent.size}" }
+    { "id" => "#{thread_id ? "out" : "thread"}#{@sent.size}", "threadId" => thread_id || "thread#{@sent.size}" }
   end
 
   def comes_in(from:, body:, thread: "other", subject: "Re: Ticketing", headers: {})
@@ -25,7 +25,14 @@ class FakeGmail
     @inbox[id] = { "id" => id, "threadId" => thread, "mail" => mail, "internalDate" => (Time.current.to_f * 1000).to_i.to_s }
   end
 
-  def list(_query, most: 200) = @inbox.values.reverse.map { |message| message.slice("id", "threadId") }.first(most)
+  # What the rep wrote in the inbox themself today: [{ "id", "threadId" }].
+  def by_hand = @by_hand ||= []
+
+  def list(query, most: 200)
+    return (query.include?("after:#{Date.current.beginning_of_day.to_i} ") ? by_hand + @sent.each_index.map { |i| { "id" => "thread#{i + 1}", "threadId" => "thread#{i + 1}" } } : []) if query.start_with?("in:sent")
+
+    @inbox.values.reverse.map { |message| message.slice("id", "threadId") }.first(most)
+  end
   def headers_of(id) = { "payload" => { "headers" => [ { "name" => "From", "value" => @inbox[id]["mail"][:from].to_s } ] } }
   def message(id) = @inbox.fetch(id)
 end
@@ -33,7 +40,7 @@ end
 module SalesHelpers
   def sales_ready(rep)
     Sales::Texts.ensure!
-    SuperadminTemplates.ensure!(keys: %w[superadmin_sales_reply])
+    SuperadminTemplates.ensure!(keys: %w[superadmin_sales_reply superadmin_sales_prime superadmin_sales_week])
     allow(Sales::Settings).to receive(:host).and_return("sales.example")
     Sales::Settings.mailing_address = "1 Example Street, Millbrook, NC 28001"
     rep.update!(inbox_email: "andie@sales.example", inbox_status: "connected")

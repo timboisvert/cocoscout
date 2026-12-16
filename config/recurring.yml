@@ -468,3 +468,9 @@ production:
   sales_mail:
     class: Sales::MailJob
     schedule: every 3 minutes
+
+  # Sales reminders to the rep and superadmins: emails to people they know
+  # in the two weeks before the program, then each week's sales emails.
+  sales_reminders:
+    class: Sales::RemindersJob
+    schedule: at 9am every weekday America/Chicago

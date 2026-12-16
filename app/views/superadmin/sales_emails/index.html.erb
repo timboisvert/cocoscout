@@ -5,6 +5,7 @@
   <%= sales_card "Today's emails", flush: true do %>
     <% if @day %>
       <%= sales_row "#{pluralize(@day.to_read.size, 'first email')} to approve", "#{pluralize(@day.sent_today, 'email')} sent today. At most #{@day.most} can go out." do %><%= render "shared/button", text: "Review", size: "small", path: superadmin_sales_today_path %><% end %>
+      <%= sales_row sales_week_words(@day), sales_week_hint(@day) %>
       <%= sales_row "#{pluralize(@day.follow_ups.size, 'follow-up')} due", (@held.positive? ? "#{pluralize(@held, 'email')} held for a look." : "They go out by themselves. Hold any you'd like to stop.") do %><%= render "shared/button", text: "Look through them", size: "small", variant: "secondary", path: superadmin_sales_follow_ups_path %><% end %>
     <% else %>
       <%= sales_row "Add a sales rep first", "First emails go out from their inbox." do %><%= render "shared/button", text: "Settings", size: "small", path: superadmin_sales_settings_path %><% end %>

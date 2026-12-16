@@ -40,6 +40,7 @@
         <%= render "shared/button", text: "Review", size: "small", variant: (approving.positive? ? "primary" : "secondary"), path: superadmin_sales_today_path %>
       <% end %>
     <% end %>
+    <% if @day %><%= sales_row sales_week_words(@day), sales_week_hint(@day) %><% end %>
     <% if @calls.any? %>
       <%= sales_row "#{pluralize(@calls.size, 'call')} to make", names[@calls] do %><%= render "shared/button", text: "Start calling", size: "small", variant: "secondary", path: superadmin_sales_leads_path(calls: 1) %><% end %>
     <% end %>

@@ -56,6 +56,9 @@ module Sales
       raise NotReady, "Choose who it goes to." unless to.to_s.match?(URI::MailTo::EMAIL_REGEXP)
 
       last = lead.sales_emails.where(status: %w[sent came_in]).where.not(gmail_thread_id: nil).order(:sent_at).last unless new_thread
+      full = Day.new(@rep)
+      raise NotReady, full.full_because || "This week's limit of #{full.week_most} emails has been reached." if last.nil? && full.week_left.zero?
+
       subject = subject.presence || (last ? "Re: #{last.subject.to_s.sub(/\ARe:\s*/i, '')}" : raise(NotReady, "Enter a subject."))
       email = lead.sales_emails.create!(kind: "answer", status: "sending", sales_rep: @rep, subject: subject, body: body.gsub(/\r\n?/, "\n").strip,
                                         to_email: to, from_email: @rep.inbox_email, from_name: @rep.name, approved_by: by, sent_at: Time.current)

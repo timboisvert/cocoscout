@@ -53,6 +53,12 @@ module SalesHelper
       render(partial: "shared/top_menu", locals: { breadcrumbs: crumbs, text: text, links: links, extra_buttons: (capture(&block) if block) })
   end
 
+  def sales_week_words(day) = "#{pluralize(day.sent_this_week, 'email')} sent this week, of #{day.week_most} at most"
+
+  def sales_week_hint(day)
+    day.full_because || "New emails written by hand in the inbox count too. Answers don't."
+  end
+
   # A button that opens a window on the page.
   def sales_opens(text, modal_id, variant: "secondary", size: "small", **options)
     render("shared/button", text: text, variant: variant, size: size, type: :button, data: { controller: "modal", action: "click->modal#open", modal_id: modal_id }, **options)
