@@ -287,6 +287,7 @@ module Manage
               location_id: online ? nil : details[:location_id].presence,
               location_space_id: online ? nil : details[:location_space_id].presence,
               is_online: online,
+              place_to_be_announced: details[:place_to_be_announced] == true,
               online_location_info: online ? details[:online_location_info].presence : nil,
               secondary_name: details[:secondary_name].presence,
               call_time_enabled: details[:call_time_enabled] == true,
@@ -468,15 +469,18 @@ module Manage
     # wizard's set: type, duration, call time, where (or online), subtitle.
     def parse_show_details(details_params)
       details = details_params.presence || {}
-      online = details[:is_online].to_s == "true"
+      where = details[:where].presence || (details[:is_online].to_s == "true" ? "online" : "location")
+      online = where == "online"
+      placed = where == "location"
       {
         event_type: EventTypes.all.include?(details[:event_type]) ? details[:event_type] : "show",
         duration_minutes: (details[:duration_minutes].presence || Show::DEFAULT_DURATION_MINUTES).to_i,
         call_time_enabled: details[:call_time_enabled].present?,
         call_time_offset_minutes: (details[:call_time_offset_minutes].presence || 60).to_i,
         is_online: online,
-        location_id: online ? nil : details[:location_id].presence,
-        location_space_id: online ? nil : details[:location_space_id].presence,
+        place_to_be_announced: where == "announced",
+        location_id: placed ? details[:location_id].presence : nil,
+        location_space_id: placed ? details[:location_space_id].presence : nil,
         online_location_info: online ? details[:online_location_info].presence : nil,
         secondary_name: details[:secondary_name].presence
       }

@@ -106,7 +106,7 @@ module PublicProfilesHelper
 
   def profile_date_venue(date)
     show = date.show
-    [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?)
+    [ show.location&.name, show.location&.city ].compact.uniq.join(", ").presence || ("Online" if show.is_online?) || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?)
   end
 
   # Tickets for a date, as [what its button says, what plain words say]: a

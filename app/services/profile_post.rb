@@ -77,7 +77,7 @@ class ProfilePost
     show = entry.show
     {
       key: "show-#{show.id}", day: starts.day, weekday: starts.strftime("%a"), title: entry.name,
-      venue: (show.is_online? ? "Online" : show.place_name.presence), time: self.class.clock(starts), from: "You are cast"
+      venue: (show.is_online? ? "Online" : show.place_name.presence || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?)), time: self.class.clock(starts), from: "You are cast"
     }
   end
 

@@ -391,26 +391,10 @@ class ProductionOrganizationTransferService
     source_location = Location.find_by(id: source_location_id)
     return nil unless source_location
 
-    # Create new location in target org with same attributes
-    new_location = target_org.locations.create!(
-      name: source_location.name,
-      address1: source_location.address1,
-      address2: source_location.address2,
-      city: source_location.city,
-      state: source_location.state,
-      postal_code: source_location.postal_code,
-      default: false # Don't make copied locations default
-    )
-
-    # Copy all spaces
-    source_location.location_spaces.find_each do |space|
-      new_location.location_spaces.create!(
-        name: space.name,
-        description: space.description,
-        default: space.default
-      )
-    end
-
+    # The target organization's own location at the same venue; one it already
+    # has there is used, with whatever rooms it is missing.
+    new_location = Location.at_the_same_venue(source_location, target_org)
+    new_location.copy_rooms_from(source_location)
     new_location
   end
 

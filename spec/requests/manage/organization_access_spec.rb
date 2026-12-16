@@ -80,7 +80,7 @@ RSpec.describe "Access by section", type: :request do
     it "reads shows but doesn't change them, and never opens Newsletters" do
       get manage_shows_path
       expect(response).to have_http_status(:ok)
-      post manage_locations_path, params: { location: { name: "The Annex" } }
+      post manage_locations_path, params: { place: { name: "The Annex" } }
       expect(flash[:notice]).to include("not change it")
       get manage_mailing_lists_path
       expect(response).to redirect_to(manage_path)
@@ -148,7 +148,7 @@ RSpec.describe "Access by section", type: :request do
       patch manage_production_path(production), params: { production: { name: "Later Night" } }
       expect(production.reload.name).to eq("Later Night")
       annex = { name: "The Annex", address1: "1 Side Street", city: "Chicago", state: "IL", postal_code: "60601" }
-      expect { post manage_locations_path, params: { location: annex } }.to change { organization.locations.count }.by(1)
+      expect { post manage_locations_path, params: { place: annex } }.to change { organization.locations.count }.by(1)
     end
 
     it "leaves archiving a production to the managers" do

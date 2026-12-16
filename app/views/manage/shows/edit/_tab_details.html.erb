@@ -8,8 +8,7 @@
     <%= render "shared/radio_pills",
           name: "show[event_type]",
           options: EventTypes.for_cards,
-          selected: @show.event_type,
-          action: "change->location-modal#updateEventType" %>
+          selected: @show.event_type %>
   </div>
 
   <div>

@@ -12,7 +12,7 @@ RSpec.describe Show, type: :model do
     it 'is invalid without a location or is_online' do
       show = build(:show, location: nil, is_online: false)
       expect(show).not_to be_valid
-      expect(show.errors[:base]).to include('Please select a location or mark this event as online')
+      expect(show.errors[:base]).to include('Please select a location, mark this event as online, or say its location is to be announced')
     end
 
     it 'is valid when is_online is true and location is nil' do

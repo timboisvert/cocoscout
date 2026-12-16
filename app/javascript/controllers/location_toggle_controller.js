@@ -1,19 +1,24 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-    static targets = ["inPersonRadio", "onlineRadio", "inPersonFields", "onlineFields", "locationSelect", "spaceFields", "spaceSelect"]
+    static targets = ["inPersonRadio", "onlineRadio", "inPersonFields", "onlineFields", "locationSelect", "spaceFields", "spaceSelect", "announcedRadio", "announcedFields"]
     static values = { spaces: Object }
 
-    toggle() {
-        const isOnline = this.onlineRadioTarget.checked
+    connect() {
+        // A location that was just added brings its rooms.
+        this.roomsHandler = ({ detail }) => { this.spacesValue = { ...this.spacesValue, [detail.id]: detail.rooms } }
+        this.element.addEventListener("location:rooms", this.roomsHandler)
+    }
 
-        if (isOnline) {
-            this.inPersonFieldsTarget.classList.add("hidden")
-            this.onlineFieldsTarget.classList.remove("hidden")
-        } else {
-            this.inPersonFieldsTarget.classList.remove("hidden")
-            this.onlineFieldsTarget.classList.add("hidden")
-        }
+    disconnect() { this.element.removeEventListener("location:rooms", this.roomsHandler) }
+
+    // At a location, online, or to be announced.
+    toggle() {
+        const online = this.onlineRadioTarget.checked
+        const announced = this.hasAnnouncedRadioTarget && this.announcedRadioTarget.checked
+        this.inPersonFieldsTarget.classList.toggle("hidden", online || announced)
+        this.onlineFieldsTarget.classList.toggle("hidden", !online)
+        if (this.hasAnnouncedFieldsTarget) this.announcedFieldsTarget.classList.toggle("hidden", !announced)
     }
 
     locationChanged() {

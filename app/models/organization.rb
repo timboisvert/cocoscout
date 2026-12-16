@@ -35,7 +35,7 @@ class Organization < ApplicationRecord
   has_many :team_invitations, dependent: :destroy
   has_many :organization_roles, dependent: :destroy
   has_many :users, through: :organization_roles
-  has_many :locations, dependent: :destroy
+  has_many :locations, -> { not_joined }, dependent: :destroy, inverse_of: :organization
   has_many :casting_tables, dependent: :destroy
   # Staffing module
   has_many :house_roles, dependent: :destroy

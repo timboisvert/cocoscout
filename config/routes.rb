@@ -547,6 +547,17 @@ Rails.application.routes.draw do
     get    "/scouting-report/:id/check",       to: "superadmin/scouting_reports#check",      as: "superadmin_scouting_report_check",      constraints: { id: /\d+/ }
     post   "/scouting-report/:id/deliver",     to: "superadmin/scouting_reports#deliver",    as: "superadmin_scouting_report_deliver",    constraints: { id: /\d+/ }
     post   "/scouting-report/:id/unschedule",  to: "superadmin/scouting_reports#unschedule", as: "superadmin_scouting_report_unschedule", constraints: { id: /\d+/ }
+    # Shared venues: the ones that might be the same, the joins, and each
+    # venue's own page. Only CocoScout corrects or joins them.
+    get    "/venues",                   to: "superadmin/venues#index",        as: "superadmin_venues"
+    get    "/venues/search",            to: "superadmin/venues#search",       as: "search_superadmin_venues"
+    post   "/venues/pairs/:id/answer",  to: "superadmin/venues#answer",       as: "answer_superadmin_venue_pair", constraints: { id: /\d+/ }
+    post   "/venues/joins/:id/undo",    to: "superadmin/venues#undo",         as: "undo_superadmin_venue_join",   constraints: { id: /\d+/ }
+    post   "/venues/corrections/:id/done", to: "superadmin/venues#correction_done", as: "done_superadmin_venue_correction", constraints: { id: /\d+/ }
+    post   "/venues/:id/join",          to: "superadmin/venues#join",         as: "join_superadmin_venue",        constraints: { id: /\d+/ }
+    post   "/venues/:id/move",          to: "superadmin/venues#move",         as: "move_superadmin_venue",        constraints: { id: /\d+/ }
+    get    "/venues/:id",               to: "superadmin/venues#show",         as: "superadmin_venue",             constraints: { id: /\d+/ }
+    patch  "/venues/:id",               to: "superadmin/venues#update",       constraints: { id: /\d+/ }
     # What's new, written: the items and the launch pages they can open.
     get    "/whats-new",                to: "superadmin/whats_new#index",     as: "superadmin_whats_new"
     post   "/whats-new",                to: "superadmin/whats_new#create",    as: "create_superadmin_whats_new_item"
@@ -1038,6 +1049,10 @@ Rails.application.routes.draw do
   # falls through to manage/google_calendar#callback as before.
   get "/manage/integrations/google_calendar/callback", to: "my/calendar_sync#callback",
       constraints: ->(request) { My::CalendarSyncController.started?(request) }
+
+  # Adding a place: the venues a name finds, and whether an address is right.
+  get  "/venues/search", to: "venues#search", as: "search_venues"
+  post "/venues/check",  to: "venues#check",  as: "check_venue"
 
   # What's new: the list, kept for good, and the launch pages (LaunchPage).
   get  "/whats-new",             to: "whats_new#index",   as: "whats_new"
@@ -1696,6 +1711,10 @@ Rails.application.routes.draw do
         get :cannot_delete
         patch :archive
         patch :restore
+        # The venue it's at is shared by everyone there (Venue): it is
+        # changed for another, or CocoScout is asked to correct it.
+        post :change_venue
+        post :request_correction
       end
     end
 

@@ -452,6 +452,7 @@ module Manage
           location_id: @last_show.location_id,
           location_space_id: @last_show.location_space_id,
           is_online: @last_show.is_online,
+          place_to_be_announced: @last_show.place_to_be_announced,
           online_location_info: @last_show.online_location_info,
           casting_enabled: Show.casting_default_for(@production, @last_show.event_type, like: @last_show),
           casting_source: @last_show.casting_source,
@@ -608,6 +609,12 @@ module Manage
       location_id = params[:show][:location_id] || @show.location_id
       location_space_id = params[:show].key?(:location_space_id) ? params[:show][:location_space_id].presence : @show.location_space_id
       is_online = params[:show][:is_online].nil? ? @show.is_online : params[:show][:is_online]
+      place_to_be_announced = @show.place_to_be_announced
+      if (where = params[:show][:where].presence)
+        is_online = where == "online"
+        place_to_be_announced = where == "announced"
+        location_id = location_space_id = nil unless where == "location"
+      end
       online_location_info = params[:show][:online_location_info] || @show.online_location_info
       # The form's own answer wins; without one the rebuilt dates follow the
       # production and the series (Show.casting_default_for).
@@ -692,6 +699,7 @@ module Manage
           location_id: location_id,
           location_space_id: location_space_id,
           is_online: is_online,
+          place_to_be_announced: place_to_be_announced,
           online_location_info: online_location_info,
           casting_enabled: casting_enabled,
           casting_source: casting_source,
@@ -1501,6 +1509,7 @@ module Manage
             location_id: template.location_id,
             location_space_id: template.location_space_id,
             is_online: template.is_online,
+            place_to_be_announced: template.place_to_be_announced,
             online_location_info: template.online_location_info,
             casting_enabled: Show.casting_default_for(@production, template.event_type, like: template),
             casting_source: template.casting_source,
@@ -1704,6 +1713,13 @@ module Manage
           permitted[:tickets_mode] = nil
           permitted[:tickets_url] = nil
         end
+      end
+
+      # Where it is: at a location, online, or to be announced.
+      if (where = params[:show][:where].presence)
+        permitted[:is_online] = where == "online"
+        permitted[:place_to_be_announced] = where == "announced"
+        permitted.merge!(location_id: nil, location_space_id: nil) if where == "announced"
       end
 
       # If is_online is true, clear location_id; if false, clear online_location_info

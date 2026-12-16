@@ -118,6 +118,7 @@ class TicketPdf
   # online shows say so.
   def place_words(show)
     return "Online" if show.is_online
+    return Show::TO_BE_ANNOUNCED if show.place_to_be_announced?
 
     location = show.location
     address = [ location&.address1, [ location&.city, location&.state ].compact_blank.join(", ") ].compact_blank.join(", ")

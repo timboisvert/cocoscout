@@ -2,7 +2,7 @@
 
 module Manage
   class LocationsController < Manage::ManageController
-    before_action :set_location, only: %i[ show update destroy cannot_delete archive restore ]
+    before_action :set_location, only: %i[ show update change_venue request_correction destroy cannot_delete archive restore ]
     before_action :ensure_user_is_global_manager, except: %i[index show]
 
     def index
@@ -16,43 +16,57 @@ module Manage
       @role = Current.user.organization_roles.find_by(organization: Current.organization)&.company_role
     end
 
+    # What the window that adds a location sends (shared/_venue_finder): a
+    # venue from the list (venue_id) or a new place's name and address
+    # (place), the rooms, notes, and whether it's the default.
     def create
-      @location = Current.organization.locations.new(location_params)
+      @location = location_here || Current.organization.locations.new
+      added = @location.new_record?
+      Location.transaction do
+        @location.restore! if @location.persisted?
+        @location.assign_attributes(params.permit(:notes).compact_blank.merge(@location.new_record? ? chosen_place : {}))
+        @location.default = true if params[:default] == "1"
+        @location.save!
+        add_rooms(Array(params[:rooms]), fresh: added)
+      end
+      expire_locations_cache
+      render json: in_a_picker(@location), status: :created
+    rescue ActiveRecord::RecordInvalid => e
+      render json: { errors: { base: e.record.errors.map(&:message).first(1) } }, status: :unprocessable_content
+    end
 
-      if @location.save
+    # What is the organization's own: its notes, whether it's the default, and
+    # someone's home's name and address. A shared venue's are CocoScout's.
+    def update
+      allowed = %i[notes default] + (@location.home? ? Venue::PLACE_FIELDS.map(&:to_sym) : [])
+      if @location.update(params.expect(location: allowed))
         expire_locations_cache
-        # Handle AJAX requests (from modal)
-        if request.accept == "application/json" || request.xhr?
-          render json: { id: @location.id, name: @location.name }, status: :created
-        else
-          redirect_to section_manage_organization_path(Current.organization, section: "locations"),
-                      notice: "Location was successfully created"
-        end
-      elsif request.accept == "application/json" || request.xhr?
-        # Handle AJAX error requests
-        render json: { errors: @location.errors.messages }, status: :unprocessable_content
+        redirect_to manage_location_path(@location), notice: "#{@location.name} was saved.", status: :see_other
       else
-        redirect_to section_manage_organization_path(Current.organization, section: "locations"),
-                    alert: "Could not create location"
+        redirect_to manage_location_path(@location), alert: @location.errors.full_messages.to_sentence, status: :see_other
       end
     end
 
-    def update
-      if @location.update(location_params)
-        expire_locations_cache
-        # Handle AJAX requests (from modal)
-        if request.accept == "application/json" || request.xhr?
-          render json: { id: @location.id, name: @location.name }, status: :ok
-        else
-          redirect_to section_manage_organization_path(Current.organization, section: "locations"),
-                      notice: "Location was successfully updated", status: :see_other
-        end
-      elsif request.accept == "application/json" || request.xhr?
-        # Handle AJAX error requests
-        render json: { errors: @location.errors.messages }, status: :unprocessable_content
+    # This location is at another venue: its shows, rooms, and notes stay.
+    def change_venue
+      @location.assign_attributes(chosen_place)
+      other = Current.organization.locations.where.not(id: @location.id).find_by(venue: @location.venue) if params[:venue_id].present?
+      return render(json: { errors: { base: "#{other.name} is already one of your locations#{' (archived)' if other.archived?}." } }, status: :unprocessable_content) if other
+
+      @location.save!
+      expire_locations_cache
+      flash[:notice] = "This location is now at #{@location.name}."
+      render json: { id: @location.id, name: @location.name, path: manage_location_path(@location) }
+    rescue ActiveRecord::RecordInvalid => e
+      render json: { errors: { base: e.record.errors.map(&:message).first(1) } }, status: :unprocessable_content
+    end
+
+    def request_correction
+      correction = @location.venue.venue_corrections.new(note: params[:note], organization: Current.organization, user: Current.user)
+      if correction.save
+        redirect_to manage_location_path(@location), notice: "Your request was sent to CocoScout.", status: :see_other
       else
-        redirect_to section_manage_organization_path(Current.organization, section: "locations"),
-                    alert: "Could not update location"
+        redirect_to manage_location_path(@location), alert: correction.errors.map(&:message).first, status: :see_other
       end
     end
 
@@ -98,8 +112,36 @@ module Manage
       @location = Current.organization.locations.find(params.expect(:id))
     end
 
-    def location_params
-      params.expect(location: %i[name address1 address2 city state postal_code notes default])
+    # The venue chosen from the list, or the new place's name and address.
+    def chosen_place
+      return { venue: Venue.shared.find(params.expect(:venue_id)) } if params[:venue_id].present?
+
+      params.expect(place: Venue::PLACE_FIELDS.map(&:to_sym) + [ :private_home ]).to_h
+    end
+
+    # The location the organization already has at that venue, even archived:
+    # adding it again brings it back.
+    def location_here
+      Current.organization.locations.order(Arel.sql("archived_at IS NOT NULL"), :id).find_by(venue_id: params[:venue_id]) if params[:venue_id].present?
+    end
+
+    # A new location's first room is the one every location is given, so the
+    # first room chosen takes its place.
+    def add_rooms(names, fresh:)
+      spare = @location.location_spaces.first if fresh
+      names.map { |name| name.to_s.squish.first(80) }.compact_blank.uniq(&:downcase).each do |name|
+        next if @location.location_spaces.reload.any? { |room| room.name.casecmp?(name) }
+
+        spare ? spare.update!(name: name) : @location.location_spaces.create!(name: name)
+        spare = nil
+      end
+    end
+
+    # What a form's location picker needs to offer it. Its rooms are listed
+    # only where there are two or more (Location#several_rooms?).
+    def in_a_picker(location)
+      rooms = location.location_spaces.reload.by_name
+      { id: location.id, name: location.name, path: manage_location_path(location), rooms: rooms.many? ? rooms.map { |room| { id: room.id, name: room.name } } : [] }
     end
 
     def fetch_locations

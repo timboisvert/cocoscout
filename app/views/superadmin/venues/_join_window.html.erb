@@ -1,0 +1,54 @@
+<%# "Join these two?": which of the two everyone should see, what moves to it,
+    and Join them. For two venues or two rooms of one.
+    Locals: id, one, two (venues or rooms), url (posts keep: the chosen one's
+    id), params (sent along), shown (open when the page opens). %>
+<%
+  rooms = one.is_a?(VenueRoom)
+  both = [ one, two ]
+  organizations = ->(room) { room.organizations_count }
+%>
+<%= render layout: "shared/sheet", locals: { id: id, title: (rooms ? "Join these two rooms?" : "Join these two?"),
+      footer: safe_join([ render("shared/button", text: "Cancel", variant: "secondary", size: "medium", type: :button, data: { action: "click->modal#close" }),
+                          render("shared/button", text: "Join them", variant: "primary", size: "medium", type: :submit, form_id: "#{id}-form") ]) } do %>
+  <%= form_with url: url, id: "#{id}-form", data: { controller: "join-window", turbo_action: "replace" } do %>
+    <% local_assigns[:params].to_h.each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+    <fieldset>
+      <legend class="text-sm font-medium text-gray-700 mb-2"><%= rooms ? "Which name should everyone see?" : "Which one should everyone see?" %></legend>
+      <div class="flex flex-col gap-2.5">
+        <% both.each_with_index do |place, index| %>
+          <label class="flex items-start gap-3 p-4 rounded-lg border-2 border-gray-200 bg-white has-[:checked]:border-pink-500 has-[:checked]:bg-pink-50 cursor-pointer">
+            <input type="radio" name="keep" value="<%= place.id %>" <%= "checked" if index.zero? %> data-join-window-target="choice" data-action="change->join-window#show" class="flex-none mt-0.5 h-[18px] w-[18px] accent-pink-500 focus:ring-pink-500">
+            <span class="min-w-0"><span class="block text-[15px] font-semibold text-gray-900 break-words"><%= place.name %></span>
+              <span class="block mt-0.5 text-sm text-gray-600 break-words"><%= rooms ? "Used by #{pluralize(organizations[place], 'organization')}" : place.address_line %></span></span>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+    <% both.each_with_index do |kept, index| %>
+      <% gone = both[1 - index] %>
+      <div class="<%= "hidden" unless index.zero? %> mt-5" data-join-window-target="moving" data-keep="<%= kept.id %>">
+        <% unless rooms %>
+          <% moving = VenueMerge.new(gone, into: kept).preview %>
+          <p class="text-sm font-semibold text-gray-900 pb-2 border-b border-gray-100"><%= moving.any? ? "Moving to #{kept.name}" : "Nothing uses #{gone.name}, so nothing moves." %></p>
+          <% moving.each do |what, count| %>
+            <div class="flex justify-between gap-4 py-2 border-b border-gray-100 text-[15px] text-gray-900"><span><%= what %></span><span class="font-semibold tabular-nums"><%= number_with_delimiter(count) %></span></div>
+          <% end %>
+        <% end %>
+        <ul class="mt-4 list-disc pl-5 space-y-1.5 text-[15px] text-gray-700">
+          <% if rooms %>
+            <% using = organizations[gone] %>
+            <% if using.positive? %>
+              <li><%= using == 1 ? "The organization" : "The #{using} organizations" %> using "<%= gone.name %>" will see "<%= kept.name %>".</li>
+              <li><%= using == 1 ? "Its" : "Their" %> shows, capacity, and seat charts for the room don't change.</li>
+            <% end %>
+          <% else %>
+            <% unless VenueWords.same_name?(kept.name, gone.name) %><li>Searching for "<%= gone.name %>" still finds it.</li><% end %>
+            <li>If one organization has both in its locations, those become one too, with its rooms and shows.</li>
+          <% end %>
+          <li>You can undo this at any time.</li>
+        </ul>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
+<% if local_assigns[:shown] %><div data-controller="open-sheet" data-open-sheet-id-value="<%= id %>"></div><% end %>

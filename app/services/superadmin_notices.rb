@@ -135,6 +135,34 @@ class SuperadminNotices
       )
     end
 
+    # Two venues, or two rooms of one, that might be the same place
+    # (VenueLookalikesJob): one notice for what was just found.
+    def lookalikes_found(pairs)
+      pairs = Array(pairs).select { |pair| pair.first && pair.second }
+      return if pairs.empty?
+
+      pair = pairs.first
+      names = "#{pair.first.name} and #{pair.second.name}"
+      what = if pairs.many? then "#{pairs.size} pairs of venues or rooms might be the same place"
+      elsif pair.room? then "2 rooms at #{pair.first.venue.name} might be the same room: #{names}"
+      else "2 venues might be the same place: #{names}"
+      end
+      deliver(
+        kind: "venues_look_alike", template_key: "superadmin_venues_look_alike", subject: pair,
+        variables: { what: what, venues_url: urls.superadmin_venues_url(**url_options) }, path: urls.superadmin_venues_path
+      )
+    end
+
+    # Someone says a shared venue's name or address is wrong (VenueCorrection).
+    def venue_correction_requested(correction)
+      deliver(
+        kind: "venue_correction", template_key: "superadmin_venue_correction", subject: correction,
+        variables: { venue_name: correction.venue.name, sender: correction.sender.presence || "Someone", note: correction.note.truncate(140),
+                     venue_url: urls.superadmin_venue_url(correction.venue, **url_options) },
+        path: urls.superadmin_venue_path(correction.venue)
+      )
+    end
+
     def recipients = User.where(email_address: User::SUPERADMIN_EMAILS).select(&:superadmin?)
 
     private

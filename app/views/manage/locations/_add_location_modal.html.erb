@@ -1,36 +1,43 @@
-<%# THE Add Location modal, for creating a location inline instead of leaving
-    for the Locations settings page.
+<%# THE window that adds a location (shared venues, screens 1 to 6): choose the
+    venue, or add a new place, then the rooms, notes, and default.
 
-    Needs an ancestor with data-controller="location-modal", a trigger with
-    data-action="click->location-modal#openModal", and a <select> tagged
-    data-location-modal-target="locationSelect" — the created location is
-    appended there, selected, and a change event is dispatched.
+    In a form it needs an ancestor with data-controller="location-modal", a
+    trigger with data-action="click->location-modal#openModal", and a <select>
+    tagged data-location-modal-target="locationSelect": the location is put in
+    it and chosen. Elsewhere, open it with the venue-opener controller; its
+    "venue-finder:saved" event carries the location's id.
 
-    The "form" is a div posting via fetch to data-form-url, so this partial is
-    safe near (though best kept outside) an enclosing form_with. %>
-<div data-location-modal-target="modal" class="hidden fixed inset-0 z-50">
-  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm" data-action="click->location-modal#closeModal"></div>
-  <div class="fixed inset-0 flex items-center justify-center p-4">
-    <div class="relative bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900">Add Location</h3>
-        <p class="text-xs text-gray-500 mt-1">Create a new location for your organization.</p>
+    It can sit inside a page's form: its fields belong to none. %>
+<%
+  window_id = local_assigns[:id] || "add-location-window"
+  toggle = "block w-11 h-6 bg-gray-400 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-pink-300 rounded-full peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"
+%>
+<%= render layout: "shared/venue_finder", locals: { id: window_id, for_whom: :organization, title: "Add a location", url: manage_locations_path, save_text: "Add location" } do %>
+  <fieldset data-controller="room-choices" data-action="venue-finder:rooms@window->room-choices#show venue-finder:reset@window->room-choices#clear">
+    <legend class="text-sm font-medium text-gray-700 mb-2.5" data-room-choices-target="words">Which rooms will you use?</legend>
+    <p class="hidden -mt-1.5 mb-2.5 text-sm text-gray-600" data-room-choices-target="none">Add its rooms if it has more than one that you use.</p>
+    <div class="flex flex-col gap-2.5" data-venue-finder-target="rooms"></div>
+    <template data-venue-finder-target="roomTemplate">
+      <label class="flex items-center gap-3 min-h-6 text-[15px] font-medium text-gray-900 cursor-pointer">
+        <input type="checkbox" name="rooms[]" form="<%= window_id %>-fields" class="flex-none h-[18px] w-[18px] text-pink-600 border-gray-300 rounded focus:ring-pink-500 accent-pink-500"><span></span>
+      </label>
+    </template>
+    <div class="flex flex-col gap-2.5 mt-2.5" data-room-choices-target="more"></div>
+    <template data-room-choices-target="another">
+      <div class="flex items-center gap-2" data-more-room>
+        <input type="text" name="rooms[]" form="<%= window_id %>-fields" maxlength="80" aria-label="Name of the room" placeholder="Name of the room" class="block w-full min-h-11 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+        <button type="button" data-action="click->room-choices#remove" aria-label="Remove this room" class="flex-none w-11 h-11 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 cursor-pointer"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
-      <div data-location-modal-target="errorContainer" class="hidden px-6 pt-4">
-        <div class="p-3 bg-red-50 border border-red-200 rounded-lg">
-          <p class="text-sm text-red-600" data-location-modal-target="errorCount"></p>
-          <ul class="mt-1 text-sm text-red-500 list-disc list-inside" data-location-modal-target="errorList"></ul>
-        </div>
-      </div>
-      <div data-location-modal-target="form" data-form-url="<%= manage_locations_path %>">
-        <div class="px-6 py-4">
-          <%= render "manage/productions/location_form_fields" %>
-        </div>
-        <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
-          <%= render "shared/button", text: "Cancel", variant: "ghost-cancel", size: "small", type: :button, data: { action: "location-modal#closeModal" } %>
-          <%= render "shared/button", text: "Create Location", variant: "primary", size: "medium", type: :button, data: { action: "click->location-modal#submitForm" } %>
-        </div>
-      </div>
-    </div>
+    </template>
+    <div class="mt-2.5"><%= render "shared/button", text: "Add another room", variant: "secondary", size: "small", type: :button, classes: "min-h-11 sm:min-h-0", data: { action: "click->room-choices#add" } %></div>
+  </fieldset>
+  <div>
+    <label for="<%= window_id %>-notes" class="block text-sm font-medium text-gray-700">Notes <span class="font-normal text-gray-600">(optional)</span></label>
+    <p class="mt-0.5 mb-1.5 text-sm text-gray-600">Parking instructions, entry details, and anything else. Only your organization sees these.</p>
+    <textarea id="<%= window_id %>-notes" name="notes" form="<%= window_id %>-fields" rows="3" class="block w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-base sm:text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500"></textarea>
   </div>
-</div>
+  <label class="flex items-center gap-4 cursor-pointer">
+    <span class="flex-1 min-w-0"><span class="block text-[15px] font-medium text-gray-900">Default location</span><span class="block mt-0.5 text-sm text-gray-600">New shows start with this location.</span></span>
+    <span class="relative flex-none"><input type="checkbox" name="default" form="<%= window_id %>-fields" value="1" class="sr-only peer"><span class="<%= toggle %>"></span></span>
+  </label>
+<% end %>

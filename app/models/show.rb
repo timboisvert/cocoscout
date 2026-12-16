@@ -303,6 +303,8 @@ class Show < ApplicationRecord
   # A room only makes sense within its own location — drop it if the location
   # changed (or was cleared, e.g. when the show went online)
   before_validation :clear_mismatched_location_space
+  # "To be announced" lasts until there is a place, or it's online.
+  before_validation { self.place_to_be_announced = false if place_to_be_announced? && (location_id.present? || location.present? || is_online? || follows_contract?) }
   # A new show with a location but no room lands in the location's room when
   # it has one. Where it has several, no room is "Entire venue": the date
   # takes every room, and stays that way (Tim, 2026-12-10: "definitely keep
@@ -1299,11 +1301,11 @@ class Show < ApplicationRecord
   end
 
   def location_or_online_required
-    return if location.present? || location_id.present? || is_online?
+    return if location.present? || location_id.present? || is_online? || place_to_be_announced?
     # Its place is the show it follows: the other organization's venue.
     return if follows_contract?
 
-    errors.add(:base, "Please select a location or mark this event as online")
+    errors.add(:base, "Please select a location, mark this event as online, or say its location is to be announced")
   end
 
   # A venue is an organization's own: a raw location_id from a form put a
@@ -1459,6 +1461,8 @@ class Show < ApplicationRecord
   # Where it is, in a word: the room at a location with several, else the
   # location.
   def place_name = room_name || location&.name
+
+  TO_BE_ANNOUNCED = "Location to be announced"
 
   # The organization whose date this follows, for "Booked at …".
   def followed_organization = (linked_show&.production&.organization if follows_contract?)

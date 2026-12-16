@@ -363,8 +363,7 @@ class LinkedDates
     end
 
     # A date that stops following: it needs a place of its own, so it gets
-    # the contractor's own record of the venue (made if they have none by
-    # that name).
+    # the contractor's own location at that venue (made if they have none).
     def stand_alone!(show, venue:, canceled: nil, released_from: nil)
       show.following_contract = true
       attributes = { linked_show_id: nil, location: own_record_of(venue, show.production.organization) }
@@ -377,8 +376,7 @@ class LinkedDates
     def own_record_of(venue, organization)
       return nil unless venue
 
-      organization.locations.where("LOWER(name) = ?", venue.name.to_s.downcase).first ||
-        organization.locations.create!(venue.slice("name", "address1", "address2", "city", "state", "postal_code"))
+      Location.at_the_same_venue(venue, organization)
     end
 
     # The other organization's dates are changed from inside this one's

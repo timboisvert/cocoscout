@@ -17,6 +17,8 @@ class VenueGeocodeJob < ApplicationJob
     return unless venue
     return if venue.geocoded?
     return if venue.address1.blank?
+    # Someone's home goes to nobody's map.
+    return if venue.private_home?
 
     address = [ venue.address1, venue.address2, venue.city, venue.state, venue.postal_code ]
               .map(&:presence).compact.join(", ")

@@ -16,7 +16,7 @@
 <div class="space-y-2.5">
   <div class="px-1">
     <div class="coustard-regular text-lg leading-tight text-gray-900 page-heading"><%= title %></div>
-    <div class="text-xs text-gray-500 page-faint"><%= show.is_online ? "Online" : [ show.location&.name, show.location_space&.name ].compact_blank.uniq.join(" · ") %></div>
+    <div class="text-xs text-gray-500 page-faint"><%= show.is_online ? "Online" : [ show.location&.name, show.location_space&.name ].compact_blank.uniq.join(" · ").presence || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?) %></div>
   </div>
   <%= render "tickets/date_picker", picker: TicketDatePicker.new(@listings, selected: @listing), date_link: date_link, card: true %>
   <%= render "tickets/picker", listing: @listing, tiers: @tiers, inventory: @inventory, tax: @tax, code: @code, preview: @preview,

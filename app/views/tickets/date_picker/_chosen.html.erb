@@ -9,7 +9,7 @@
   card = local_assigns[:card]
   show = slot.listing.show
   at = slot.starts_at
-  room = show.is_online ? "Online" : (show.location_space&.name.presence || show.location&.name)
+  room = show.is_online ? "Online" : (show.location_space&.name.presence || show.location&.name || (Show::TO_BE_ANNOUNCED if show.place_to_be_announced?))
   marker = local_assigns[:only] ? "data-only-date" : "data-chosen-date"
 %>
 <div class="rounded-2xl border border-gray-200 bg-white flex items-center <%= card ? 'gap-2.5 p-2.5' : 'gap-3.5 p-3' %>" <%= marker %>>

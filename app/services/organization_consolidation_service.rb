@@ -414,23 +414,9 @@ class OrganizationConsolidationService
     source = Location.find_by(id: source_location_id)
     return nil unless source
 
-    new_location = target_org.locations.create!(
-      name: source.name,
-      address1: source.address1,
-      address2: source.address2,
-      city: source.city,
-      state: source.state,
-      postal_code: source.postal_code,
-      default: false
-    )
-
-    source.location_spaces.find_each do |space|
-      new_location.location_spaces.create!(
-        name: space.name,
-        description: space.description,
-        default: space.default
-      )
-    end
+    # Its own location at the same venue; one it already has there is used.
+    new_location = Location.at_the_same_venue(source, target_org)
+    new_location.copy_rooms_from(source)
 
     @changes_made << "Copied location '#{source.name}' to target org"
     new_location

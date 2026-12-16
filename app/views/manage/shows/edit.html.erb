@@ -33,8 +33,7 @@
     end
   end
 %>
-<div class="w-full mb-10" data-controller="location-modal tabs" data-tabs-plain-value="true"
-     data-location-modal-event-type-value="<%= @show.event_type&.titleize&.downcase || 'event' %>" data-location-modal-spaces-value="<%= location_spaces_map.to_json %>">
+<div class="w-full mb-10" data-controller="location-modal tabs" data-tabs-plain-value="true">
   <%= render partial: "shared/notice", locals: { notice: notice, alert: alert } %>
   <%= render partial: "shared/top_menu", locals: {
     breadcrumbs: [
@@ -96,7 +95,7 @@
   <% end %>
 
   <%= render "manage/shows/edit/move_modal" %>
-  <%= render "manage/shows/edit/location_modal" %>
+  <%= render "manage/locations/add_location_modal" %>
   <%= render "manage/shows/edit/danger_modals" %>
   <%= render "manage/shows/edit/media_modals" %>
 </div>

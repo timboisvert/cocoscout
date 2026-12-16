@@ -630,6 +630,11 @@
           <% end %>
         </div>
       </div>
+    <% elsif @show.place_to_be_announced? %>
+      <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+        <%= render "shared/section_heading", padding: "px-4 py-3", title: "Location" %>
+        <p class="p-4 text-sm text-gray-700">To be announced</p>
+      </div>
     <% elsif @show.venue_location.present? %>
       <%# A date that follows a contract date shows the other organization's venue (LinkedDates). %>
       <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">

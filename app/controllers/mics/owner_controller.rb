@@ -36,9 +36,9 @@ module Mics
         end
         # The tabbed editor saves everything in one submit, so venue fields
         # (when present) ride along with the mic update.
-        apply_venue_params!
+        @requested = @mic.venue.used_beyond_mics? ? request_venue_correction : (apply_venue_params! && nil)
       end
-      redirect_to mics_owner_mic_path(@mic.slug), notice: "Saved."
+      redirect_to mics_owner_mic_path(@mic.slug), notice: (@requested ? "Saved. Your correction to the venue was sent to CocoScout: organizations use it too, so we check each change." : "Saved.")
     rescue ActiveRecord::RecordInvalid => e
       flash.now[:alert] = e.message
       render :show, status: :unprocessable_content
@@ -63,8 +63,15 @@ module Mics
 
     # Edit the *current* venue in place — name, street, neighborhood,
     # city, state, ZIP. This affects every Mic at this venue, not just
-    # this one; the view warns the owner accordingly.
+    # this one; the view warns the owner accordingly. A venue organizations
+    # use as well is CocoScout's to correct: what they entered goes there as
+    # a request, and nothing changes yet.
     def update_venue
+      if @mic.venue.used_beyond_mics?
+        requested = request_venue_correction
+        return redirect_to mics_owner_mic_path(@mic.slug), notice: (requested ? "Your correction was sent to CocoScout. Organizations use this venue too, so we check each change." : "Nothing was changed.")
+      end
+
       apply_venue_params!
       redirect_to mics_owner_mic_path(@mic.slug), notice: "Venue updated."
     rescue ActiveRecord::RecordInvalid => e
@@ -79,7 +86,7 @@ module Mics
       # to that row. Otherwise fall back to find-or-initialize by
       # name+city+state and create a fresh venue.
       target =
-        if params[:venue_id].present? && (existing = Venue.find_by(id: params[:venue_id]))
+        if params[:venue_id].present? && (existing = Venue.shared.find_by(id: params[:venue_id]))
           existing
         else
           name  = params[:venue_name].to_s.strip
@@ -92,7 +99,7 @@ module Mics
             return
           end
 
-          v = Venue.find_or_initialize_by(name: name, city: city, state: state)
+          v = Venue.shared.find_or_initialize_by(name: name, city: city, state: state)
           if v.new_record?
             v.address1     = params[:venue_address1].to_s.strip.presence
             v.neighborhood = params[:venue_neighborhood].to_s.strip.presence
@@ -378,6 +385,19 @@ module Mics
 
     # Edit the current venue in place + log the changed fields. No-op when the
     # submit didn't include venue fields (so a mic-only save leaves it alone).
+    # Whether there was anything to correct.
+    def request_venue_correction
+      venue = @mic.venue.dup
+      venue.assign_attributes(venue_params) if params[:venue].present?
+      changes = VENUE_FIELDS.filter_map do |field|
+        was, now = @mic.venue[field].to_s, venue[field].to_s
+        "#{field.humanize.sub("Address1", "Street address").sub("Address2", "Suite or floor").sub("Postal code", "ZIP code")}: #{now.presence || "none"} (it says #{was.presence || "nothing"})" if was != now
+      end
+      return false if changes.empty?
+
+      VenueCorrection.create!(venue: @mic.venue, user: current_user, note: changes.join("\n"))
+    end
+
     def apply_venue_params!
       return if params[:venue].blank?
 
